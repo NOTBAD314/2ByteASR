@@ -22,6 +22,10 @@ if (-not $env:HF_ENDPOINT) {
 # 镜像下载大文件较慢，放宽读/连接超时（默认值会导致大文件中途 ReadTimeout）
 if (-not $env:HF_HUB_DOWNLOAD_TIMEOUT) { $env:HF_HUB_DOWNLOAD_TIMEOUT = "300" }
 if (-not $env:HF_HUB_ETAG_TIMEOUT) { $env:HF_HUB_ETAG_TIMEOUT = "60" }
+# HF 新模型走 Xet 存储协议（cas-server.xethub.hf.co），国内无代理时
+# 认证 401 且“Writing request stream”极慢；禁用后回退传统 HTTPS 下载
+# （断点续传同样支持），由 hf-mirror/官方 CDN 提供。
+if (-not $env:HF_HUB_DISABLE_XET) { $env:HF_HUB_DISABLE_XET = "1" }
 
 function Resolve-ProjectPath {
     param([string]$RelativePath)
@@ -102,7 +106,12 @@ function Invoke-DirectModelFallback {
     # hf_hub 在镜像上可能因元数据头缺失报 “Local entry not found”，但 blob
     # 实际可下载。此时绕过 hf_hub，直接按 /resolve/<revision>/<file> 下载必需文件
     # （国内镜像优先，失败自动切官方源）。
+    # 大文件用多线程分片下载器（8 线程并发 + 分片级重试 + 断点复用）。
     $endpoints = @("https://hf-mirror.com", "https://huggingface.co")
+    $fastDownloader = Join-Path $PSScriptRoot "download_file_fast.py"
+    # hf.exe 所在 venv 自带 requests，用作下载器解释器
+    $DestinationPython = Join-Path $ProjectRoot ".venv-moss\Scripts\python.exe"
+    if (-not (Test-Path $DestinationPython)) { $DestinationPython = "python" }
     foreach ($relative in $Spec.required_files) {
         $out = Join-Path $Destination ($relative -replace '/', '\')
         New-Item -ItemType Directory -Path (Split-Path $out) -Force | Out-Null
@@ -110,12 +119,18 @@ function Invoke-DirectModelFallback {
         foreach ($base in $endpoints) {
             $url = "$base/$($Spec.repository)/resolve/$($Spec.revision)/$relative"
             try {
-                Write-Host "  直链下载：$url" -ForegroundColor DarkGray
-                Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing `
-                    -TimeoutSec 300 -UserAgent "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" `
-                    -ErrorAction Stop
-                $ok = $true
-                break
+                Write-Host "  直链分片下载：$url" -ForegroundColor DarkGray
+                & $DestinationPython -m pip show requests 2>$null | Out-Null
+                if ($LASTEXITCODE -eq 0) {
+                    & $DestinationPython (Join-Path $PSScriptRoot "download_file_fast.py") --url $url --out $out --threads 16
+                    if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+                } else {
+                    Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing `
+                        -TimeoutSec 300 -UserAgent "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" `
+                        -ErrorAction Stop
+                    $ok = $true
+                    break
+                }
             } catch {
                 Write-Warning "直链下载失败（$url）：$($_.Exception.Message)"
             }

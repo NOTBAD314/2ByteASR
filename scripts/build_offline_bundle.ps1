@@ -106,69 +106,15 @@ function Invoke-Download {
     throw "下载失败：$Url"
 }
 
-# 收集内置工具（tools/）：ffmpeg、minGit、Python 安装器、uv —— 便携包免联网安装依赖
-$tools = Join-Path $staging "tools"
-$tmpDownload = Join-Path $OutputDir "tools-tmp"
-New-Item -ItemType Directory -Path $tools -Force | Out-Null
-New-Item -ItemType Directory -Path $tmpDownload -Force | Out-Null
-
-# FFmpeg（gyan.dev essentials，含 ffmpeg/ffprobe）
-Write-Host "[工具] 下载 FFmpeg ..." -ForegroundColor Cyan
-$ffmpegZip = Join-Path $tmpDownload "ffmpeg.zip"
-Invoke-Download "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" $ffmpegZip
-Expand-Archive $ffmpegZip (Join-Path $tmpDownload "ffmpeg") -Force
-$ffBin = Get-ChildItem (Join-Path $tmpDownload "ffmpeg") -Recurse -Directory | Where-Object { $_.Name -eq "bin" } | Select-Object -First 1
-if (-not $ffBin) { throw "FFmpeg 解压后未找到 bin 目录。" }
-New-Item -ItemType Directory -Path (Join-Path $tools "ffmpeg\bin") -Force | Out-Null
-Copy-Item (Join-Path $ffBin.FullName "ffmpeg.exe") (Join-Path $tools "ffmpeg\bin") -Force
-Copy-Item (Join-Path $ffBin.FullName "ffprobe.exe") (Join-Path $tools "ffmpeg\bin") -Force
-
-# minGit（Git for Windows 精简便携版，含 git）；多源备援（国内代理 → GitHub 官方）
-Write-Host "[工具] 下载 minGit ..." -ForegroundColor Cyan
-$gitZip = Join-Path $tmpDownload "mingit.zip"
-$gitDownloaded = $false
-foreach ($gitUrl in @(
-    "https://ghfast.top/https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.3/MinGit-2.55.0.3-64-bit.zip",
-    "https://ghproxy.net/https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.3/MinGit-2.55.0.3-64-bit.zip",
-    "https://github.com/git-for-windows/git/releases/download/v2.55.0.windows.3/MinGit-2.55.0.3-64-bit.zip"
-)) {
-    try { Invoke-Download $gitUrl $gitZip; $gitDownloaded = $true; break } catch { Write-Warning "minGit 下载失败（$gitUrl）" }
+# 收集内置工具（tools/）：ffmpeg、minGit、Python 安装器、uv —— 便携包免联网安装依赖。
+# 复用独立收集脚本（与 Setup 安装包共用），项目根 tools/ 为共享缓存。
+$projectTools = Join-Path $ProjectRoot "tools"
+& (Join-Path $PSScriptRoot "collect_tools.ps1") -ToolsDir $projectTools
+if ($LASTEXITCODE -ne 0) {
+    throw "内置工具收集失败（退出码 $LASTEXITCODE）。"
 }
-if (-not $gitDownloaded) { throw "minGit 下载失败（国内网络受限）。" }
-Expand-Archive $gitZip (Join-Path $tools "git") -Force
-if (-not (Test-Path (Join-Path $tools "git\cmd\git.exe"))) { throw "minGit 解压后未找到 git.exe。" }
-
-# uv；多源备援
-Write-Host "[工具] 下载 uv ..." -ForegroundColor Cyan
-$uvZip = Join-Path $tmpDownload "uv.zip"
-$uvDownloaded = $false
-foreach ($uvUrl in @(
-    "https://ghfast.top/https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip",
-    "https://ghproxy.net/https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip",
-    "https://github.com/astral-sh/uv/releases/latest/download/uv-x86_64-pc-windows-msvc.zip"
-)) {
-    try { Invoke-Download $uvUrl $uvZip; $uvDownloaded = $true; break } catch { Write-Warning "uv 下载失败（$uvUrl）" }
-}
-if (-not $uvDownloaded) { throw "uv 下载失败（国内网络受限）。" }
-Expand-Archive $uvZip (Join-Path $tmpDownload "uv") -Force
-Copy-Item (Join-Path $tmpDownload "uv\uv.exe") (Join-Path $tools "uv.exe") -Force
-
-# Python 官方安装器（3.10 / 3.12）
-foreach ($py in @("3.10.11", "3.12.10")) {
-    Write-Host "[工具] 下载 Python $py 安装器 ..." -ForegroundColor Cyan
-    $pyInstaller = Join-Path $tools "python-$py-amd64.exe"
-    $ok = $false
-    foreach ($url in @(
-        "https://www.python.org/ftp/python/$py/python-$py-amd64.exe",
-        "https://mirrors.huaweicloud.com/python/$py/python-$py-amd64.exe"
-    )) {
-        try { Invoke-Download $url $pyInstaller; $ok = $true; break } catch { Write-Warning "Python $py 下载失败（$url），尝试镜像..." }
-    }
-    if (-not $ok) { throw "Python $py 安装器下载失败。" }
-}
-
-Remove-Item $tmpDownload -Recurse -Force -ErrorAction SilentlyContinue
-Write-Host "[工具] 内置工具收集完成：$tools" -ForegroundColor Green
+Copy-Item $projectTools (Join-Path $staging "tools") -Recurse -Force
+Write-Host "[工具] 已复制到便携目录：$staging\tools" -ForegroundColor Green
 
 # 思源黑体 Heavy（SIL OFL 开源）：随包分发保证所有机器字体一致；
 # 同时放进项目 assets/fonts 供本机开发预览使用。

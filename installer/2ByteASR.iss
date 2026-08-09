@@ -63,6 +63,9 @@ Source: "..\twobyteasr\*.py"; DestDir: "{app}\twobyteasr"; Flags: ignoreversion
 Source: "..\lexicons\*.json"; DestDir: "{app}\lexicons"; Flags: ignoreversion
 Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion
 Source: "..\scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
+Source: "..\scripts\download_file_fast.py"; DestDir: "{app}\scripts"; Flags: ignoreversion
+; 内置工具链（tools/）：git/ffmpeg/python 安装器/uv —— 首次配置零工具下载
+Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\2byteasr.ico"

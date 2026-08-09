@@ -28,6 +28,7 @@ $files = @(
     "scripts\bootstrap_install.ps1",
     "scripts\setup_environment.ps1",
     "scripts\download_models.ps1",
+    "scripts\download_file_fast.py",
     "twobyteasr\ui.py",
     "twobyteasr\i18n.py",
     "twobyteasr\settings.py",

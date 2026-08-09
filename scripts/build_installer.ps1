@@ -13,6 +13,11 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $InstallerScript = Join-Path $ProjectRoot "installer\2ByteASR.iss"
 
 & (Join-Path $PSScriptRoot "build_launcher.ps1")
+# Setup 内置工具链（tools/）：git/ffmpeg/python 安装器/uv —— 首次配置零工具下载
+& (Join-Path $PSScriptRoot "collect_tools.ps1")
+if ($LASTEXITCODE -ne 0) {
+    throw "内置工具收集失败（退出码 $LASTEXITCODE）。"
+}
 
 $compilerCandidates = @(
     (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
