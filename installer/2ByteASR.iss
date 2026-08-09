@@ -33,8 +33,6 @@ LicenseFile=..\LICENSE
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-CloseApplications=yes
-RestartApplications=no
 #ifdef MySignTool
 SignTool={#MySignTool}
 SignedUninstaller=yes
