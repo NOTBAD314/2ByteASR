@@ -135,6 +135,8 @@ Write-Host "[字体] 思源黑体 Heavy 已就绪：$fontStaged" -ForegroundColo
 # 剔除 torch 家族（离线装 CPU 版，GPU 机器安装后由 setup 自动升级 CUDA 版）。
 $WheelsDir = Join-Path $staging "wheels"
 New-Item -ItemType Directory -Path $WheelsDir -Force | Out-Null
+# 冻结清单等中间文件放系统临时目录
+$tmpDownload = Join-Path $env:TEMP "2byteasr-bundle"
 New-Item -ItemType Directory -Path $tmpDownload -Force | Out-Null
 $uvExe = (Get-Command uv).Source
 $wheelSpecs = @(
