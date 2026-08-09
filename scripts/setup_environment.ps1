@@ -318,39 +318,53 @@ function New-StdlibVenv {
     }
 }
 
+# torch 下载源：有 wheels/ 离线集时走 --no-index；否则用阿里云 pytorch 镜像
+# （CPU 版与 CUDA 版都在国内可达，避免无 VPN 时卡在 download.pytorch.org）。
+$gpuPresent = Get-Command nvidia-smi -ErrorAction SilentlyContinue
+$TorchIndexArgs = @()
+if ($OfflineArgs.Count -eq 0) {
+    $torchIndex = if ($gpuPresent -and -not $env:2BYTEASR_CPU_ONLY) {
+        "https://mirrors.aliyun.com/pytorch-wheels/cu130/"
+    } else {
+        "https://mirrors.aliyun.com/pytorch-wheels/cpu/"
+    }
+    # find-links 与清华 PyPI 并存：普通包走清华，torch 家族从阿里云镜像取
+    $TorchIndexArgs = @("--find-links", $torchIndex)
+    Write-Host "[网络] torch 走阿里云镜像：$torchIndex" -ForegroundColor Cyan
+}
+
 Write-Host "[环境] 创建主流程 Python $($Lock.python.main) ..."
 $MainPythonExe = Ensure-SystemPython ([string]$Lock.python.main) "主流程"
 Write-Host "[环境] 使用系统 Python：$MainPythonExe"
 New-StdlibVenv $MainPythonExe $MainEnv
 $MainPython = Join-Path $MainEnv "Scripts\python.exe"
-Invoke-External $Uv (@("pip", "install", "--python", $MainPython, "-r", (Join-Path $ProjectRoot "requirements-main.txt"), "--torch-backend=auto") + $OfflineArgs)
+Invoke-External $Uv (@("pip", "install", "--python", $MainPython, "-r", (Join-Path $ProjectRoot "requirements-main.txt")) + $TorchIndexArgs + $OfflineArgs)
 
 Write-Host "[环境] 创建 MOSS Python $($Lock.python.moss) ..."
 $MossPythonExe = Ensure-SystemPython ([string]$Lock.python.moss) "MOSS"
 Write-Host "[环境] 使用系统 Python：$MossPythonExe"
 New-StdlibVenv $MossPythonExe $MossEnv
 $MossPython = Join-Path $MossEnv "Scripts\python.exe"
-Invoke-External $Uv (@("pip", "install", "--python", $MossPython, "-e", "$MossSource[torch-runtime]", "--torch-backend=auto") + $OfflineArgs)
+Invoke-External $Uv (@("pip", "install", "--python", $MossPython, "-e", "$MossSource[torch-runtime]") + $TorchIndexArgs + $OfflineArgs)
 
 if (-not (Test-Path (Join-Path $MossEnv "Scripts\hf.exe"))) {
     Invoke-External $Uv (@("pip", "install", "--python", $MossPython, "huggingface_hub[cli]==1.24.0") + $OfflineArgs)
 }
 
 # 离线 wheels 装的是 CPU torch；检测到 NVIDIA GPU 时升级为 CUDA 版
-# （唯一联网步骤，约 2.5 GB，可断点续传；失败则继续使用 CPU 版）。
+# （唯一联网步骤，约 2.5 GB，走阿里云镜像可断点续传；失败则继续使用 CPU 版）。
 # 已有 CUDA torch（+cu 版本）时跳过，重跑不会重复下载。
-$gpuPresent = Get-Command nvidia-smi -ErrorAction SilentlyContinue
 $hasCudaTorch = $false
 if (Test-Path $MainPython) {
     $torchVersion = & $MainPython -c "import torch; print(torch.__version__)" 2>$null
     if ($torchVersion -match '\+cu') { $hasCudaTorch = $true }
 }
 if ($OfflineArgs.Count -gt 0 -and $gpuPresent -and -not $env:2BYTEASR_CPU_ONLY -and -not $hasCudaTorch) {
-    Write-Host "[环境] 检测到 NVIDIA GPU：将 torch 升级为 CUDA 版（一次性联网下载约 2.5 GB，可断点续传）..." -ForegroundColor Cyan
+    Write-Host "[环境] 检测到 NVIDIA GPU：将 torch 升级为 CUDA 版（走阿里云镜像约 2.5 GB，可断点续传）..." -ForegroundColor Cyan
     foreach ($python in @($MainPython, $MossPython)) {
-        & $Uv pip install --python $python --upgrade torch torchaudio --torch-backend=cuda
+        & $Uv pip install --python $python --upgrade torch torchaudio --find-links "https://mirrors.aliyun.com/pytorch-wheels/cu130/"
         if ($LASTEXITCODE -ne 0) {
-            Write-Warning "CUDA torch 升级失败（退出码 $LASTEXITCODE），继续使用内置 CPU 版（转写较慢）。可稍后手动升级：uv pip install --python $python --upgrade torch torchaudio --torch-backend=cuda"
+            Write-Warning "CUDA torch 升级失败（退出码 $LASTEXITCODE），继续使用内置 CPU 版（转写较慢）。可稍后手动升级：uv pip install --python $python --upgrade torch torchaudio --find-links https://mirrors.aliyun.com/pytorch-wheels/cu130/"
         }
     }
 }

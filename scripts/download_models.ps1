@@ -2,7 +2,8 @@
 param(
     [switch]$Yes,
     [switch]$VerifyOnly,
-    [switch]$IncludeQwen
+    [switch]$IncludeQwen,
+    [switch]$Minimal
 )
 
 $ErrorActionPreference = "Stop"
@@ -12,6 +13,11 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $LockPath = Join-Path $ProjectRoot "dependencies.lock.json"
 $HfExe = Join-Path $ProjectRoot ".venv-moss\Scripts\hf.exe"
 $ManifestPath = Join-Path $ProjectRoot "models\.twobyteasr-models.json"
+
+# ModelScope（魔搭）镜像（可选）：设置 2BYTEASR_MODELSCOPE_ORG=你的组织名后，
+# 直链兜底会优先从魔搭拉取（国内带宽通常优于 hf-mirror→AWS 链）。
+# 模型需先用 scripts/sync_models_to_modelscope.py 上传一次。
+$ModelscopeOrg = $env:2BYTEASR_MODELSCOPE_ORG
 
 # 国内网络默认走 HuggingFace 镜像（hf-mirror.com）；
 # 需要直连官方时设置环境变量 HF_ENDPOINT=https://huggingface.co 覆盖。
@@ -106,8 +112,14 @@ function Invoke-DirectModelFallback {
     # hf_hub 在镜像上可能因元数据头缺失报 “Local entry not found”，但 blob
     # 实际可下载。此时绕过 hf_hub，直接按 /resolve/<revision>/<file> 下载必需文件
     # （国内镜像优先，失败自动切官方源）。
-    # 大文件用多线程分片下载器（8 线程并发 + 分片级重试 + 断点复用）。
-    $endpoints = @("https://hf-mirror.com", "https://huggingface.co")
+    # 大文件用多线程分片下载器（16 线程并发 + 分片级重试 + 断点复用）。
+    # 源优先级：ModelScope（可选，需先同步）→ hf-mirror → 官方。
+    $endpoints = @()
+    if ($ModelscopeOrg) {
+        # ModelScope 文件直链：https://modelscope.cn/api/v1/models/{org}/{repo}/repo?Revision=master&FilePath={file}
+        $endpoints += "https://modelscope.cn/api/v1/models/$ModelscopeOrg/$($Spec.repository.Split('/')[-1])/repo"
+    }
+    $endpoints += @("https://hf-mirror.com", "https://huggingface.co")
     $fastDownloader = Join-Path $PSScriptRoot "download_file_fast.py"
     # hf.exe 所在 venv 自带 requests，用作下载器解释器
     $DestinationPython = Join-Path $ProjectRoot ".venv-moss\Scripts\python.exe"
@@ -117,7 +129,11 @@ function Invoke-DirectModelFallback {
         New-Item -ItemType Directory -Path (Split-Path $out) -Force | Out-Null
         $ok = $false
         foreach ($base in $endpoints) {
-            $url = "$base/$($Spec.repository)/resolve/$($Spec.revision)/$relative"
+            $url = if ($base -like "*modelscope.cn*") {
+                "$base`?Revision=master&FilePath=$relative"
+            } else {
+                "$base/$($Spec.repository)/resolve/$($Spec.revision)/$relative"
+            }
             try {
                 Write-Host "  直链分片下载：$url" -ForegroundColor DarkGray
                 & $DestinationPython -m pip show requests 2>$null | Out-Null
@@ -166,6 +182,16 @@ if (-not $IncludeQwen -and -not $Yes -and -not $VerifyOnly) {
 }
 if (-not $IncludeQwen) {
     $modelSpecs = @($modelSpecs | Where-Object { $_.Name -ne "qwen_asr" })
+}
+
+# 极简模式（-Minimal / 2BYTEASR_MINIMAL_MODELS=1）：只下基础链路
+# MOSS 转写/说话人 + VAD + 声纹（约 2 GB），FireRed 字级时间轴后续用
+# download_models.bat 补下；运行任务时缺少 FireRed 会得到明确提示。
+if (-not $Minimal -and $env:2BYTEASR_MINIMAL_MODELS) { $Minimal = $true }
+if ($Minimal) {
+    $minimalNames = @("moss", "firered_vad", "speaker_embedding")
+    $modelSpecs = @($modelSpecs | Where-Object { $_.Name -in $minimalNames })
+    Write-Host "[极简] 只下载基础链路（MOSS + VAD + 声纹，约 2 GB）；FireRed 可稍后用 download_models.bat 补下。" -ForegroundColor Yellow
 }
 
 if ($VerifyOnly) {

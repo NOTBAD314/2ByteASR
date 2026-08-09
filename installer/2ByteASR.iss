@@ -17,6 +17,10 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+; 安装前自动关闭运行中的 2ByteASR（避免“无法关闭/文件占用”后需 try again/ignore）
+AppMutex=2ByteASR.Desktop.2026
+CloseApplications=yes
+RestartApplications=yes
 OutputDir=..\dist
 OutputBaseFilename=2ByteASR-Setup-{#MyAppVersion}
 SetupIconFile=..\assets\2byteasr.ico
@@ -66,6 +70,8 @@ Source: "..\scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\scripts\download_file_fast.py"; DestDir: "{app}\scripts"; Flags: ignoreversion
 ; 内置工具链（tools/）：git/ffmpeg/python 安装器/uv —— 首次配置零工具下载
 Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 固定版本源码（third_party/）：随包分发，首次配置不再从 GitHub 拉取
+Source: "..\third_party\*"; DestDir: "{app}\third_party"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\2byteasr.ico"

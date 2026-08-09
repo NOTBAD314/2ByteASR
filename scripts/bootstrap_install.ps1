@@ -46,6 +46,17 @@ if ($DownloadModels) {
     }
     $qwenText = if ($IncludeQwenChoice) { "包含" } else { "不包含" }
     Write-Host "[选择] Qwen3-ASR 复核模型：$qwenText（可随时用 download_models.bat 补下；2BYTEASR_NO_QWEN=1 关闭提问）" -ForegroundColor Cyan
+    # 按需下载：先只下基础链路（MOSS+VAD+声纹约 2 GB）还是完整（约 7 GB）？
+    $MinimalChoice = $false
+    if (-not $env:2BYTEASR_MINIMAL_MODELS -and -not $env:2BYTEASR_FULL_MODELS) {
+        $minAnswer = Read-Host "先只下载基础模型（约 2 GB，可立即出字幕，FireRed 字级时间轴稍后补）？[y/N]"
+        if ($minAnswer -match "^[yY]") { $MinimalChoice = $true }
+    } elseif ($env:2BYTEASR_MINIMAL_MODELS) {
+        $MinimalChoice = $true
+    }
+    if ($MinimalChoice) {
+        Write-Host "[选择] 极简模式：先下载基础模型（约 2 GB）" -ForegroundColor Cyan
+    }
 }
 
 # 幂等退出：已完全配置（标记 + 双环境 + 必需模型都在）时不再破坏性重装。
@@ -329,15 +340,13 @@ if ($DownloadModels) {
     $totalText = if ($IncludeQwenChoice) { "约 11.7 GB（含 Qwen 复核模型）" } else { "约 7 GB" }
     Set-InstallStep "下载模型（$totalText，可断点续传）"
     Write-Host "[2/2] 下载固定版本模型（$totalText：MOSS 转写/说话人、FireRed 字级时间轴、声纹；可续传）..." -ForegroundColor Cyan
-    if ($IncludeQwenChoice) {
-        & $DownloadModelScript -Yes -IncludeQwen
-    } else {
-        & $DownloadModelScript -Yes
-    }
+    $downloadArgs = @("-Yes")
+    if ($IncludeQwenChoice) { $downloadArgs += "-IncludeQwen" }
+    if ($MinimalChoice) { $downloadArgs += "-Minimal" }
+    & $DownloadModelScript @downloadArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Model download failed (exit code $LASTEXITCODE)."
-    }
-} else {
+    }} else {
     Write-Host "[2/2] Model download skipped. Run download_models.bat later." -ForegroundColor Yellow
 }
 
