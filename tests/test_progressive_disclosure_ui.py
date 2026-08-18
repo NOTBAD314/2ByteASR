@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import os
+import inspect
 from pathlib import Path
+from types import SimpleNamespace
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -31,6 +33,53 @@ from twobyteasr.ui import MainWindow
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def test_real_recording_formats_are_accepted_by_home_import(tmp_path):
+    flv = tmp_path / "直播录像.flv"
+    avi = tmp_path / "游戏录像.avi"
+    unsupported = tmp_path / "说明.txt"
+    for path in (flv, avi, unsupported):
+        path.write_bytes(b"fixture")
+
+    accepted = MainWindow._supported_paths([flv, avi, unsupported])
+
+    assert accepted == [str(flv.resolve()), str(avi.resolve())]
+
+
+def test_primary_run_and_cancel_actions_are_keyboard_reachable():
+    app = QApplication.instance() or QApplication([])
+
+    class Owner(QWidget):
+        def _start_run(self):
+            pass
+
+        def _cancel_run(self):
+            pass
+
+    owner = Owner()
+    bar = MainWindow._action_bar(owner)
+
+    assert owner.start_button.shortcut().toString() == "Ctrl+Return"
+    assert 'setShortcut(QKeySequence("Escape"))' in inspect.getsource(MainWindow._progress_page)
+    bar.deleteLater()
+    owner.deleteLater()
+    app.processEvents()
+
+
+def test_main_window_close_runs_full_studio_cleanup():
+    calls = []
+    owner = SimpleNamespace(
+        worker=None,
+        studio_page=SimpleNamespace(close_page=lambda: calls.append("studio")),
+        _persist_geometry=False,
+        _gui_profiler=None,
+    )
+    event = SimpleNamespace(accept=lambda: calls.append("accept"))
+
+    MainWindow.closeEvent(owner, event)
+
+    assert calls == ["studio", "accept"]
 
 
 def _app():

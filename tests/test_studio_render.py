@@ -1,6 +1,8 @@
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from twobyteasr.studio_render import (
     CONTAINER_CODECS,
     RenderJob,
@@ -10,6 +12,7 @@ from twobyteasr.studio_render import (
     preview_job,
     run_render_job,
     probe_encoder,
+    render_fallback_job,
 )
 
 
@@ -46,6 +49,39 @@ def test_encoder_choices_only_show_machine_available_items():
     assert "libx264" in choices
     assert all(name in {"h264_nvenc", "h264_qsv", "h264_amf", "libx264"} for name in choices)
     assert probe_encoder(str(FFMPEG.resolve()), "libx264")
+
+
+def test_existing_output_requires_explicit_overwrite(tmp_path):
+    media, ass = _fixture(tmp_path)
+    output = tmp_path / "already-there.mp4"
+    output.write_bytes(b"keep")
+    job = RenderJob(str(media), str(ass), str(output), RenderSettings(encoder="libx264"))
+
+    with pytest.raises(FileExistsError, match="输出文件已存在"):
+        run_render_job(FFMPEG, job)
+    assert output.read_bytes() == b"keep"
+
+
+def test_known_hardware_and_audio_copy_failures_have_safe_fallbacks():
+    hardware = RenderJob(
+        "source.mp4", "subtitle.ass", "output.mp4",
+        RenderSettings(codec="h264", encoder="h264_nvenc"),
+    )
+    retried, notice = render_fallback_job(
+        hardware, RuntimeError("FFmpeg render failed: no capable devices found for nvenc")
+    )
+    assert retried.settings.encoder == "libx264"
+    assert "硬件编码不可用" in notice
+
+    copy_job = RenderJob(
+        "source.mp4", "subtitle.ass", "output.mp4",
+        RenderSettings(codec="h264", encoder="libx264", audio_codec="copy"),
+    )
+    retried, notice = render_fallback_job(
+        copy_job, RuntimeError("muxer does not support audio codec")
+    )
+    assert retried.settings.audio_codec == "aac"
+    assert "AAC" in notice
 
 
 def test_preview_is_centered_and_uses_same_command_builder(tmp_path):
@@ -91,7 +127,12 @@ def test_real_ass_burn_in_produces_playable_mp4(tmp_path):
     media, ass = _fixture(tmp_path)
     output = tmp_path / "burned.mp4"
     settings = RenderSettings(encoder="libx264", preset="ultrafast", quality=28)
-    rendered = run_render_job(FFMPEG, RenderJob(str(media), str(ass), str(output), settings))
+    rendered = run_render_job(
+        FFMPEG,
+        RenderJob(
+            str(media), str(ass), str(output), settings, overwrite_existing=True
+        ),
+    )
     probe = subprocess.run(
         [str(FFPROBE), "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height", "-of", "default=nw=1", str(rendered)],
         capture_output=True,
@@ -108,7 +149,12 @@ def test_render_replaces_output_only_after_success(tmp_path):
     output = tmp_path / "burned.mp4"
     output.write_bytes(b"existing")
     settings = RenderSettings(encoder="libx264", preset="ultrafast", quality=28)
-    rendered = run_render_job(FFMPEG, RenderJob(str(media), str(ass), str(output), settings))
+    rendered = run_render_job(
+        FFMPEG,
+        RenderJob(
+            str(media), str(ass), str(output), settings, overwrite_existing=True
+        ),
+    )
     assert rendered == output.resolve()
     assert output.stat().st_size > 1000
     assert not list(tmp_path.glob("*.partial.mp4"))

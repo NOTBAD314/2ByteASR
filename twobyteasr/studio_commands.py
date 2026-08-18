@@ -300,6 +300,85 @@ class SetCuePresentationCommand(QUndoCommand):
         self._apply(self.before_cue, self.before_styles, self.before_effects)
 
 
+class SetCuesPresentationCommand(QUndoCommand):
+    """Apply one presentation preset to many cues with one refresh and undo step."""
+
+    COMMAND_ID = 0x2209
+
+    def __init__(
+        self,
+        project: SubtitleProject,
+        cue_ids: Iterable[str],
+        *,
+        style_id: str,
+        effect_id: str,
+        styles=None,
+        effects=None,
+        text: str,
+        changed: ChangedCallback | None = None,
+    ) -> None:
+        super().__init__(text)
+        self.project = project
+        selected = {str(cue_id) for cue_id in cue_ids}
+        if not selected:
+            raise ValueError("at least one cue is required")
+        self.before = {
+            cue.id: (cue.style_id, cue.effect_id)
+            for cue in project.cues
+            if cue.id in selected
+        }
+        if len(self.before) != len(selected):
+            raise KeyError("one or more cues were not found")
+        self.after = {
+            cue_id: (str(style_id), str(effect_id)) for cue_id in self.before
+        }
+        self.before_styles = copy.deepcopy(project.styles)
+        self.before_effects = copy.deepcopy(project.effects)
+        self.after_styles = copy.deepcopy(styles if styles is not None else project.styles)
+        self.after_effects = copy.deepcopy(effects if effects is not None else project.effects)
+        self.changed = changed
+
+    def _apply(self, values, styles, effects) -> None:
+        for cue in self.project.cues:
+            presentation = values.get(cue.id)
+            if presentation is not None:
+                cue.style_id, cue.effect_id = presentation
+        self.project.styles = copy.deepcopy(styles)
+        self.project.effects = copy.deepcopy(effects)
+        self.project.validate()
+        if self.changed:
+            self.changed()
+
+    def redo(self) -> None:
+        self._apply(self.after, self.after_styles, self.after_effects)
+
+    def undo(self) -> None:
+        self._apply(self.before, self.before_styles, self.before_effects)
+
+    def id(self) -> int:
+        return self.COMMAND_ID
+
+    def mergeWith(self, other: QUndoCommand) -> bool:
+        if not isinstance(other, SetCuesPresentationCommand):
+            return False
+        if self.project is not other.project or self.before.keys() != other.before.keys():
+            return False
+        self.after = copy.deepcopy(other.after)
+        self.after_styles = copy.deepcopy(other.after_styles)
+        self.after_effects = copy.deepcopy(other.after_effects)
+        self.setText(other.text())
+        # PySide can retain the merged Python wrapper until a later GC pass.
+        # Release its 10k-cue payload immediately instead of retaining it per edit.
+        other.before.clear()
+        other.after.clear()
+        other.before_styles = []
+        other.before_effects = {}
+        other.after_styles = []
+        other.after_effects = {}
+        other.changed = None
+        return True
+
+
 def split_cue_command(
     project: SubtitleProject,
     cue_id: str,

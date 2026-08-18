@@ -1,3 +1,5 @@
+import copy
+
 from PySide6.QtGui import QUndoStack
 
 from twobyteasr.studio_commands import (
@@ -6,6 +8,7 @@ from twobyteasr.studio_commands import (
     SetSpeakerCommand,
     SetCueFieldsCommand,
     SetCuePresentationCommand,
+    SetCuesPresentationCommand,
     SetCueTranslationCommand,
     delete_cues_command,
     merge_cues_command,
@@ -157,3 +160,67 @@ def test_assign_selected_cues_to_speaker_is_one_undo_step():
     assert [cue.speaker_id for cue in project.cues] == ["S02", "S02"]
     stack.undo()
     assert [cue.speaker_id for cue in project.cues] == ["S01", "S01"]
+
+
+def test_bulk_presentation_change_refreshes_once_and_undoes_atomically():
+    project = _project()
+    stack = QUndoStack()
+    changed = []
+    stack.push(
+        SetCuesPresentationCommand(
+            project,
+            ["a", "b"],
+            style_id="default",
+            effect_id="fade",
+            effects={**project.effects, "fade": {"type": "fade", "duration": 180}},
+            text="Apply style to subtitles",
+            changed=lambda: changed.append("refresh"),
+        )
+    )
+
+    assert [cue.effect_id for cue in project.cues] == ["fade", "fade"]
+    assert changed == ["refresh"]
+    stack.undo()
+    assert [cue.effect_id for cue in project.cues] == ["none", "none"]
+    assert changed == ["refresh", "refresh"]
+    stack.redo()
+    assert [cue.effect_id for cue in project.cues] == ["fade", "fade"]
+    assert changed == ["refresh", "refresh", "refresh"]
+
+
+def test_consecutive_bulk_presentation_changes_merge_without_losing_end_states():
+    project = _project()
+    stack = QUndoStack()
+    original_effects = copy.deepcopy(project.effects)
+    first_effects = {**project.effects, "fade": {"type": "fade", "duration": 180}}
+    final_effects = {**project.effects, "fade": {"type": "fade", "duration": 260}}
+
+    stack.push(
+        SetCuesPresentationCommand(
+            project,
+            ["a", "b"],
+            style_id="default",
+            effect_id="fade",
+            effects=first_effects,
+            text="Apply style to subtitles",
+        )
+    )
+    stack.push(
+        SetCuesPresentationCommand(
+            project,
+            ["a", "b"],
+            style_id="default",
+            effect_id="fade",
+            effects=final_effects,
+            text="Apply style to subtitles",
+        )
+    )
+
+    assert stack.count() == 1
+    assert project.effects["fade"]["duration"] == 260
+    stack.undo()
+    assert [cue.effect_id for cue in project.cues] == ["none", "none"]
+    assert project.effects == original_effects
+    stack.redo()
+    assert [cue.effect_id for cue in project.cues] == ["fade", "fade"]
+    assert project.effects["fade"]["duration"] == 260

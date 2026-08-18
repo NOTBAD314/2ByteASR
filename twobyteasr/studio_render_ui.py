@@ -59,6 +59,7 @@ class StudioRenderDialog(QDialog):
         self._cancelled = threading.Event()
         self._running = False
         self._worker: threading.Thread | None = None
+        self._fallback_notice = ""
         self.setWindowTitle("压制成片")
         self.setMinimumWidth(620)
         apply_secondary_surface_theme(self)
@@ -410,8 +411,18 @@ class StudioRenderDialog(QDialog):
             )
         else:
             output = Path(self.output.text())
-            job = RenderJob(self.project.media.path, self.ass_path, str(output), settings)
+            overwrite = self._confirm_existing_output(output)
+            if overwrite is None:
+                return
+            job = RenderJob(
+                self.project.media.path,
+                self.ass_path,
+                str(output),
+                settings,
+                overwrite_existing=overwrite,
+            )
         self._cancelled.clear()
+        self._fallback_notice = ""
         self._running = True
         self.progress.show()
         self.render_button.setEnabled(False)
@@ -438,7 +449,16 @@ class StudioRenderDialog(QDialog):
             return
         settings = self._settings()
         output = Path(self.output.text())
-        job = RenderJob(self.project.media.path, self.ass_path, str(output), settings)
+        overwrite = self._confirm_existing_output(output)
+        if overwrite is None:
+            return
+        job = RenderJob(
+            self.project.media.path,
+            self.ass_path,
+            str(output),
+            settings,
+            overwrite_existing=overwrite,
+        )
         try:
             queued = get_render_queue(self.ffmpeg).enqueue(job)
         except Exception as exc:
@@ -447,6 +467,13 @@ class StudioRenderDialog(QDialog):
         self.status.setText(f"已加入压制队列: {queued.id[:8]}")
 
     def _progress(self, payload: dict) -> None:
+        notice = str(payload.get("notice") or "")
+        if notice:
+            existing = self._fallback_notice.splitlines()
+            if notice not in existing:
+                self._fallback_notice = "\n".join([*existing, notice])
+            self.status.setText(self._fallback_notice)
+            return
         time_value = payload.get("out_time") or payload.get("out_time_ms") or ""
         self.status.setText(f"正在压制 {time_value}" if time_value else "正在压制...")
 
@@ -455,16 +482,54 @@ class StudioRenderDialog(QDialog):
         self.progress.hide()
         self.render_button.setEnabled(True)
         self.preview_button.setEnabled(True)
-        self.status.setText("预览已生成" if preview else f"已完成: {path}")
+        suffix = f" {self._fallback_notice}" if self._fallback_notice else ""
+        self.status.setText(("预览已生成" if preview else f"已完成: {path}") + suffix)
         if not preview:
-            studio_message_box(self, QMessageBox.Icon.Information, "压制完成", path)
+            studio_message_box(
+                self,
+                QMessageBox.Icon.Information,
+                "压制完成",
+                path + (f"\n\n{self._fallback_notice}" if self._fallback_notice else ""),
+            )
 
     def _failed(self, message: str) -> None:
         self._running = False
         self.progress.hide()
         self.render_button.setEnabled(True)
         self.preview_button.setEnabled(True)
-        self.status.setText("压制已取消" if self._cancelled.is_set() else message)
+        friendly = self._friendly_error(message)
+        self.status.setText("压制已取消" if self._cancelled.is_set() else friendly)
+        if not self._cancelled.is_set():
+            studio_message_box(self, QMessageBox.Icon.Critical, "压制失败", friendly)
+
+    def _confirm_existing_output(self, output: Path) -> bool | None:
+        if not output.exists():
+            return False
+        answer = studio_message_box(
+            self,
+            QMessageBox.Icon.Warning,
+            "输出文件已存在",
+            f"是否在压制成功后替换现有文件？\n\n{output}",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        return True if answer == QMessageBox.StandardButton.Yes else None
+
+    @staticmethod
+    def _friendly_error(message: str) -> str:
+        lowered = message.lower()
+        if "permission denied" in lowered or "access is denied" in lowered:
+            return "输出目录不可写。请选择有写入权限的位置后重试。"
+        if "no space left" in lowered or "not enough space" in lowered or "disk full" in lowered:
+            return "输出磁盘空间不足。清理空间或更换输出位置后重试。"
+        if "输出文件已存在" in message or "file exists" in lowered:
+            return "输出文件已存在。确认替换或选择新的文件名后重试。"
+        if "render cancelled" in lowered:
+            return "压制已取消"
+        if "ffmpeg render failed" in lowered:
+            detail = message.split(":", 1)[-1].strip()
+            return "FFmpeg 压制失败。可调整编码器或音频设置后重试。" + (f"\n\n{detail}" if detail else "")
+        return message
 
     def reject(self) -> None:
         self._cancelled.set()

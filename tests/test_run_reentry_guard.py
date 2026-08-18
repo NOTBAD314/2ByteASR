@@ -190,17 +190,19 @@ def _release_after_result(window):
 
 
 def test_case_a_second_start_during_preparation_is_rejected(window, monkeypatch):
-    """Case A：第一次进入准备阶段（CUDA 探测阻塞），第二次立即调用 → 拒绝。"""
+    """Case A：第一次进入配置准备阶段，第二次立即调用 → 拒绝。"""
     enter = threading.Event()
     release = threading.Event()
+    save_calls = 0
 
-    def blocking_ensure_cuda():
-        window._calls["ensure_cuda"] += 1
+    def blocking_save_asr(**_kwargs):
+        nonlocal save_calls
+        save_calls += 1
         enter.set()
         release.wait(5)
         return True
 
-    monkeypatch.setattr(window, "_ensure_cuda_runtime", blocking_ensure_cuda)
+    monkeypatch.setattr(window, "_save_asr_configuration", blocking_save_asr)
     monkeypatch.setattr(PipelineWorker, "start", lambda self: None)
 
     results = {}
@@ -210,11 +212,11 @@ def test_case_a_second_start_during_preparation_is_rejected(window, monkeypatch)
 
     thread = threading.Thread(target=first_start)
     thread.start()
-    assert enter.wait(5), "第一次调用应进入 CUDA 探测"
+    assert enter.wait(5), "第一次调用应进入配置准备"
 
     # 第二次调用发生在第一次仍处于准备阶段时
     results["second"] = window._start_run()
-    assert window._calls["ensure_cuda"] == 1, "第二次调用不得进入准备流程"
+    assert save_calls == 1, "第二次调用不得进入准备流程"
     assert results["second"] is None
 
     release.set()
@@ -233,17 +235,17 @@ def test_case_b_second_start_while_worker_running_is_rejected(window):
 
 
 def test_case_c_second_start_during_cuda_check_is_rejected(window, monkeypatch):
-    """Case C：CUDA 探测阻塞窗口内重复调用 → 第二次拒绝。"""
-    # 与 Case A 相同窗口；这里断言第二次调用时 worker/token 均未创建
+    """Case C：配置准备阻塞窗口内重复调用 → 第二次拒绝。"""
+    # 与 Case A 相同窗口；这里断言第二次调用时 worker/token 均未创建。
     enter = threading.Event()
     release = threading.Event()
 
-    def blocking_ensure_cuda():
+    def blocking_save_asr(**_kwargs):
         enter.set()
         release.wait(5)
         return True
 
-    monkeypatch.setattr(window, "_ensure_cuda_runtime", blocking_ensure_cuda)
+    monkeypatch.setattr(window, "_save_asr_configuration", blocking_save_asr)
     monkeypatch.setattr(PipelineWorker, "start", lambda self: None)
     results = {}
     thread = threading.Thread(target=lambda: results.setdefault("first", window._start_run()))

@@ -1,13 +1,29 @@
 import os
+import threading
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QScrollArea, QSplitter, QToolButton
+from PySide6.QtWidgets import QApplication, QMessageBox, QScrollArea, QSplitter, QToolButton
 
-from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, load_project, save_project
-from twobyteasr.studio_ui import CueTableModel, MpvCanvas, SubtitlePositionOverlay, SubtitleStudioPage, WaveformTimeline
+import twobyteasr.studio_ui as studio_ui
+from twobyteasr.studio_project import (
+    StudioCue,
+    StudioMedia,
+    SubtitleProject,
+    load_project,
+    save_autosave,
+    save_project,
+)
+from twobyteasr.studio_ui import (
+    CueTableModel,
+    MpvCanvas,
+    SubtitlePositionOverlay,
+    SubtitleStudioPage,
+    WaveformTimeline,
+    media_relink_warning,
+)
 
 
 def _app():
@@ -111,6 +127,102 @@ def test_stale_background_results_return_to_debounce(tmp_path, monkeypatch):
     assert page._autosave_timer.isActive()
     page._preview_timer.stop()
     page._autosave_timer.stop()
+    page.deleteLater()
+
+
+def test_open_project_recovers_newer_autosave_and_save_commits_it(tmp_path, monkeypatch):
+    _app()
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    path = _path(tmp_path)
+    autosaved = load_project(path)
+    autosaved.cues[0].text = "强退前修改"
+    save_autosave(autosaved, path)
+
+    page = SubtitleStudioPage()
+    monkeypatch.setattr(page, "_recovery_choice", lambda _candidate: "recover")
+    monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(page, "_generate_waveform", lambda *_args, **_kwargs: None)
+    page.open_project(path)
+
+    assert page.project.cues[0].text == "强退前修改"
+    assert page._recovered_autosave_pending is True
+    assert "自动保存" in page.save_state.text() and "恢复" in page.save_state.text()
+    page.save()
+    assert page._recovered_autosave_pending is False
+    assert load_project(path).cues[0].text == "强退前修改"
+    page.close_page()
+    page.deleteLater()
+
+
+def test_formal_save_waits_for_running_autosave(tmp_path, monkeypatch):
+    _app()
+    page = SubtitleStudioPage()
+    page.project = SubtitleProject(
+        media=StudioMedia(str(tmp_path / "video.mp4")),
+        cues=[StudioCue("cue-1", 0, 1000, "最新文本")],
+    )
+    page.project_path = tmp_path / "ordered.2byteproj"
+    autosave_started = threading.Event()
+    release_autosave = threading.Event()
+    write_order = []
+    real_save_project = studio_ui.save_project
+
+    def blocking_autosave(_project, _path):
+        autosave_started.set()
+        assert release_autosave.wait(2)
+        write_order.append("autosave")
+
+    def tracked_formal_save(project, path):
+        write_order.append("formal")
+        return real_save_project(project, path)
+
+    monkeypatch.setattr(studio_ui, "save_autosave", blocking_autosave)
+    monkeypatch.setattr(studio_ui, "save_project", tracked_formal_save)
+    page._start_autosave_worker(1)
+    assert autosave_started.wait(2)
+    page._autosave_timer.start()
+    threading.Timer(0.05, release_autosave.set).start()
+
+    page.save()
+
+    assert write_order == ["autosave", "formal"]
+    assert not page._autosave_timer.isActive()
+    assert load_project(page.project_path).cues[0].text == "最新文本"
+    page.close_page()
+    page.deleteLater()
+
+
+def test_relink_mismatch_requires_explicit_confirmation(tmp_path, monkeypatch):
+    _app()
+    page = SubtitleStudioPage()
+    original = tmp_path / "missing.mp4"
+    candidate = tmp_path / "different.mp4"
+    candidate.write_bytes(b"candidate")
+    page.project = SubtitleProject(
+        media=StudioMedia(str(original), duration_ms=120_000, fingerprint="expected")
+    )
+    monkeypatch.setattr(
+        studio_ui.QFileDialog,
+        "getOpenFileName",
+        lambda *_args, **_kwargs: (str(candidate), ""),
+    )
+    monkeypatch.setattr(
+        studio_ui,
+        "probe_media_identity",
+        lambda _path: {"duration_ms": 30_000, "fingerprint": "different"},
+    )
+    monkeypatch.setattr(
+        studio_ui,
+        "studio_message_box",
+        lambda *_args, **_kwargs: QMessageBox.StandardButton.Cancel,
+    )
+
+    page._relink_media()
+    assert page.project.media.path == str(original)
+    warning = media_relink_warning(
+        page.project.media, {"duration_ms": 30_000, "fingerprint": "different"}
+    )
+    assert "时长不一致" in warning and "指纹不一致" in warning
     page.deleteLater()
 
 

@@ -41,6 +41,7 @@ from PySide6.QtGui import (
     QDesktopServices,
     QFont,
     QIcon,
+    QKeySequence,
     QPainter,
     QPainterPath,
     QPen,
@@ -167,7 +168,10 @@ APP_ICON_FALLBACK_PATH = APP_ROOT / "assets" / "2byteasr-icon.jpg"
 APP_ICON_PATH = APP_ROOT / "assets" / "2byteasr.ico"
 LAST_MEDIA_DIRECTORY_KEY = "paths/last_media_directory"
 SUPPORTED_MEDIA_SUFFIXES = frozenset(
-    {".mp4", ".mov", ".mkv", ".webm", ".mp3", ".wav", ".m4a", ".flac", ".aac"}
+    {
+        ".mp4", ".mov", ".mkv", ".webm", ".flv", ".avi",
+        ".mp3", ".wav", ".m4a", ".flac", ".aac",
+    }
 )
 GUI_PROFILE_ENABLED = os.environ.get("TWOBYTEASR_GUI_PROFILE") == "1"
 QWEN_API_KEY_HELP_URL = "https://help.aliyun.com/zh/model-studio/get-api-key"
@@ -5222,6 +5226,8 @@ class MainWindow(QWidget):
         self.start_button.setIcon(_icon("fa5s.play-circle", "white"))
         self.start_button.setIconSize(QSize(24, 24))
         self.start_button.setMinimumWidth(220)
+        self.start_button.setShortcut(QKeySequence("Ctrl+Return"))
+        self.start_button.setToolTip("开始生成字幕 (Ctrl+Enter)")
         self.start_button.clicked.connect(self._start_run)
         bar_layout.addWidget(cancel)
         bar_layout.addSpacing(20)
@@ -5369,6 +5375,8 @@ class MainWindow(QWidget):
         row.addStretch(1)
         self.cancel_run_button = AnimatedButton("安全取消")
         self.cancel_run_button.setObjectName("danger")
+        self.cancel_run_button.setShortcut(QKeySequence("Escape"))
+        self.cancel_run_button.setToolTip("安全取消当前任务 (Esc)")
         self.cancel_run_button.clicked.connect(self._cancel_run)
         row.addWidget(self.cancel_run_button)
         layout.addLayout(row)
@@ -7682,6 +7690,24 @@ class MainWindow(QWidget):
             event.ignore()
             self.worker.finished.connect(self.close)
             return
+        studio = getattr(self, "studio_page", None)
+        if studio is not None:
+            try:
+                studio.close_page()
+            except Exception as exc:
+                print(f"[studio] final close failed: {exc}")
+        if getattr(self, "_persist_geometry", False):
+            try:
+                settings = QSettings("2ByteASR", "2ByteASR")
+                geometry = self.geometry()
+                if geometry.width() >= 200 and geometry.height() >= 200:
+                    settings.setValue(
+                        "mainWindow/geometry",
+                        [geometry.x(), geometry.y(), geometry.width(), geometry.height()],
+                    )
+                    settings.sync()
+            except Exception as exc:
+                print(f"[ui] geometry persistence failed: {exc}")
         if self._gui_profiler is not None:
             try:
                 target = self._gui_profiler.stop()

@@ -127,6 +127,7 @@ class RenderJob:
     settings: RenderSettings = field(default_factory=RenderSettings)
     start_seconds: float | None = None
     duration_seconds: float | None = None
+    overwrite_existing: bool = False
 
 
 @lru_cache(maxsize=8)
@@ -366,7 +367,39 @@ def build_render_command(
     return command
 
 
-def run_render_job(
+def _software_encoder(codec: str) -> str:
+    return {"h264": "libx264", "hevc": "libx265", "av1": "libaom-av1"}[codec]
+
+
+def render_fallback_job(job: RenderJob, error: BaseException) -> tuple[RenderJob, str] | None:
+    """Return one conservative retry for a known encoder or audio-copy failure."""
+    message = str(error).lower()
+    encoder = str(job.settings.encoder or "")
+    hardware_markers = (
+        "nvenc", "qsv", "amf", "no capable", "device setup", "cannot load",
+        "initializing output stream", "function not implemented",
+    )
+    if encoder.endswith(("_nvenc", "_qsv", "_amf")) and any(
+        marker in message for marker in hardware_markers
+    ):
+        software = _software_encoder(job.settings.codec)
+        return (
+            replace(job, settings=replace(job.settings, encoder=software)),
+            f"硬件编码不可用，已自动改用 {software}。",
+        )
+    audio_markers = (
+        "codec not currently supported", "could not find tag", "muxer does not support",
+        "audio codec", "incorrect codec parameters",
+    )
+    if job.settings.audio_codec == "copy" and any(marker in message for marker in audio_markers):
+        return (
+            replace(job, settings=replace(job.settings, audio_codec="aac")),
+            "源音频不能直接复制，已自动改用 AAC。",
+        )
+    return None
+
+
+def _run_render_attempt(
     ffmpeg_path: str | os.PathLike[str],
     job: RenderJob,
     *,
@@ -446,6 +479,38 @@ def run_render_job(
     return output
 
 
+def run_render_job(
+    ffmpeg_path: str | os.PathLike[str],
+    job: RenderJob,
+    *,
+    progress: Callable[[dict[str, str]], None] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+) -> Path:
+    output = Path(job.output_path).resolve()
+    if output.exists() and not job.overwrite_existing:
+        raise FileExistsError(f"输出文件已存在: {output}")
+    current = job
+    attempted: set[tuple[str, str]] = set()
+    while True:
+        key = (current.settings.encoder, current.settings.audio_codec)
+        if key in attempted:
+            raise RuntimeError("render fallback repeated the same settings")
+        attempted.add(key)
+        try:
+            return _run_render_attempt(
+                ffmpeg_path, current, progress=progress, cancelled=cancelled
+            )
+        except InterruptedError:
+            raise
+        except Exception as exc:
+            fallback = render_fallback_job(current, exc)
+            if fallback is None:
+                raise
+            current, notice = fallback
+            if progress:
+                progress({"notice": notice})
+
+
 def preview_job(
     media_path: str,
     ass_path: str,
@@ -458,4 +523,12 @@ def preview_job(
     start = max(0.0, float(playhead_seconds) - duration / 2)
     if media_duration_seconds > 0:
         start = min(start, max(0.0, media_duration_seconds - duration))
-    return RenderJob(media_path, ass_path, output_path, settings, start, duration)
+    return RenderJob(
+        media_path,
+        ass_path,
+        output_path,
+        settings,
+        start,
+        duration,
+        overwrite_existing=True,
+    )

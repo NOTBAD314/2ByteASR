@@ -5,8 +5,10 @@ from __future__ import annotations
 import os
 import copy
 import ctypes
+import hashlib
 import json
 import re
+import subprocess
 import tempfile
 import threading
 import uuid
@@ -99,6 +101,7 @@ from .studio_commands import (
     SetSpeakerCommand,
     SetCueFieldsCommand,
     SetCuePresentationCommand,
+    SetCuesPresentationCommand,
     SetCueTranslationCommand,
     cue_by_id,
     delete_cues_command,
@@ -112,6 +115,7 @@ from .studio_project import (
     StudioMedia,
     SubtitleProject,
     load_project,
+    recoverable_autosave,
     save_autosave,
     save_project,
     project_archive_path,
@@ -146,6 +150,72 @@ STUDIO_WARNING = "#a96f2d"
 STUDIO_ERROR = "#b45148"
 STUDIO_RADIUS = 6
 MIN_CUE_DURATION_MS = 50
+
+
+def probe_media_identity(path: str | os.PathLike[str]) -> dict[str, object]:
+    """Read the small metadata set used to guard source-media relinking."""
+    source = Path(path).resolve()
+    ffprobe = Path(__file__).resolve().parents[1] / "tools" / "ffmpeg" / "bin" / "ffprobe.exe"
+    if not source.is_file():
+        raise FileNotFoundError(source)
+    if not ffprobe.is_file():
+        raise FileNotFoundError(f"FFprobe 不存在: {ffprobe}")
+    kwargs: dict[str, object] = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    completed = subprocess.run(
+        [
+            str(ffprobe), "-v", "error", "-show_entries",
+            "format=duration,size:stream=codec_type,codec_name,width,height,sample_rate,channels",
+            "-of", "json", str(source),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=20,
+        check=False,
+        **kwargs,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(completed.stderr.strip() or "无法读取媒体元数据")
+    payload = json.loads(completed.stdout)
+    format_info = payload.get("format", {}) if isinstance(payload, dict) else {}
+    streams = payload.get("streams", []) if isinstance(payload, dict) else []
+    video = next((item for item in streams if item.get("codec_type") == "video"), {})
+    audio = next((item for item in streams if item.get("codec_type") == "audio"), {})
+    duration_ms = round(float(format_info.get("duration") or 0) * 1000)
+    size = int(format_info.get("size") or source.stat().st_size)
+    identity = {
+        "duration_ms": duration_ms,
+        "size": size,
+        "video_codec": str(video.get("codec_name") or ""),
+        "width": int(video.get("width") or 0),
+        "height": int(video.get("height") or 0),
+        "audio_codec": str(audio.get("codec_name") or ""),
+        "sample_rate": int(audio.get("sample_rate") or 0),
+        "channels": int(audio.get("channels") or 0),
+    }
+    identity["fingerprint"] = hashlib.sha256(
+        json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()[:20]
+    return identity
+
+
+def media_relink_warning(media: StudioMedia, candidate: dict[str, object]) -> str:
+    problems: list[str] = []
+    expected_duration = int(media.duration_ms or 0)
+    actual_duration = int(candidate.get("duration_ms") or 0)
+    tolerance = max(3_000, round(expected_duration * 0.02))
+    if expected_duration and actual_duration and abs(expected_duration - actual_duration) > tolerance:
+        problems.append(
+            f"时长不一致：工程记录 {_format_ms(expected_duration)}，所选媒体 {_format_ms(actual_duration)}"
+        )
+    expected_fingerprint = str(media.fingerprint or "")
+    actual_fingerprint = str(candidate.get("fingerprint") or "")
+    if expected_fingerprint and actual_fingerprint and expected_fingerprint != actual_fingerprint:
+        problems.append("基础媒体指纹不一致")
+    return "\n".join(problems)
 
 STUDIO_COMMANDS = {
     "play_pause": ("播放 / 暂停", "Space"),
@@ -2024,6 +2094,9 @@ class SubtitleStudioPage(QWidget):
         self._ass_worker_running = False
         self._autosave_generation = 0
         self._autosave_worker_running = False
+        self._autosave_thread: threading.Thread | None = None
+        self._autosave_write_lock = threading.Lock()
+        self._recovered_autosave_pending = False
         self._waveform_generation = 0
         self._pending_suggestion: StudioSuggestion | None = None
         self._last_context_tab = 0
@@ -3690,7 +3763,32 @@ class SubtitleStudioPage(QWidget):
         )
         if not path:
             return
+        try:
+            identity = probe_media_identity(path)
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            studio_message_box(
+                self,
+                QMessageBox.Icon.Critical,
+                "无法验证所选媒体",
+                f"没有修改工程媒体路径。\n\n{exc}",
+            )
+            return
+        warning = media_relink_warning(self.project.media, identity)
+        if warning:
+            answer = studio_message_box(
+                self,
+                QMessageBox.Icon.Warning,
+                "所选媒体可能不是原素材",
+                warning + "\n\n仍要绑定这个文件吗？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return
         self.project.media.path = str(Path(path).resolve())
+        if not self.project.media.duration_ms:
+            self.project.media.duration_ms = int(identity.get("duration_ms") or 0)
+        self.project.media.fingerprint = str(identity.get("fingerprint") or "")
         self.relink_button.hide()
         self._changed()
         ready_subtitle = str(self._preview_path) if self._preview_path and self._preview_path.is_file() else ""
@@ -3698,7 +3796,7 @@ class SubtitleStudioPage(QWidget):
         self._generate_waveform(self.project.media.path)
 
     def _request_return_home(self) -> None:
-        if self.project and not self.undo_stack.isClean():
+        if self.project and (not self.undo_stack.isClean() or self._recovered_autosave_pending):
             answer = studio_message_box(
                 self,
                 QMessageBox.Icon.Question,
@@ -3742,7 +3840,14 @@ class SubtitleStudioPage(QWidget):
         if candidate.is_file():
             self.open_project(candidate)
             return
-        project = SubtitleProject(media=StudioMedia(path=str(media_path.resolve())))
+        media = StudioMedia(path=str(media_path.resolve()))
+        try:
+            identity = probe_media_identity(media_path)
+            media.duration_ms = int(identity.get("duration_ms") or 0)
+            media.fingerprint = str(identity.get("fingerprint") or "")
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+            pass
+        project = SubtitleProject(media=media)
         self.project_path = save_project(project, candidate)
         self.open_project(self.project_path)
 
@@ -3808,6 +3913,7 @@ class SubtitleStudioPage(QWidget):
         profile: dict[str, float] = {}
         try:
             project = load_project(path)
+            project, recovered_autosave = self._resolve_project_recovery(Path(path), project)
         except Exception as exc:
             studio_message_box(self, QMessageBox.Icon.Critical, "无法打开项目", str(exc))
             return
@@ -3821,8 +3927,9 @@ class SubtitleStudioPage(QWidget):
         self._remember_recent_project(self.project_path)
         self.undo_stack.clear()
         self.undo_stack.setClean()
+        self._recovered_autosave_pending = recovered_autosave
         self.filename.setText(self.project_path.name)
-        self.save_state.setText("已保存")
+        self.save_state.setText("已恢复自动保存（尚未保存）" if recovered_autosave else "已保存")
         self.cue_model.set_project(project)
         self.timeline.set_project(project)
         self._populate_speakers()
@@ -3939,10 +4046,47 @@ class SubtitleStudioPage(QWidget):
             self._generate_waveform(project.media.path)
             profile["波形缓存调度"] = perf_counter() - profile_mark
         else:
-            self.save_state.setText("源媒体已移动")
+            self.save_state.setText(
+                "源媒体已移动 · 自动保存已恢复" if recovered_autosave else "源媒体已移动"
+            )
             self.save_state.setToolTip("使用链条按钮重新定位源媒体，工程字幕仍可编辑。")
         profile["窗口打开总计"] = perf_counter() - profile_started
         self.last_open_profile = profile
+
+    def _recovery_choice(self, candidate: Path) -> str:
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle("检测到可恢复的自动保存")
+        box.setText("自动保存比上次正式保存更新。")
+        box.setInformativeText("请选择恢复自动保存、打开上次正式保存，或忽略并移除此恢复点。")
+        restore = box.addButton("恢复自动保存", QMessageBox.ButtonRole.AcceptRole)
+        saved = box.addButton("打开上次正式保存", QMessageBox.ButtonRole.ActionRole)
+        ignore = box.addButton("忽略恢复点", QMessageBox.ButtonRole.DestructiveRole)
+        box.setDefaultButton(restore)
+        apply_secondary_surface_theme(box)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is restore:
+            return "recover"
+        if clicked is ignore:
+            return "ignore"
+        return "saved" if clicked is saved else "saved"
+
+    def _resolve_project_recovery(
+        self, project_path: Path, official: SubtitleProject
+    ) -> tuple[SubtitleProject, bool]:
+        candidate = recoverable_autosave(project_path)
+        if candidate is None:
+            return official, False
+        choice = self._recovery_choice(candidate)
+        if choice == "recover":
+            return load_project(candidate), True
+        if choice == "ignore":
+            try:
+                candidate.unlink()
+            except FileNotFoundError:
+                pass
+        return official, False
 
     def _restore_playhead(self, seconds: float, attempt: int = 0) -> None:
         if not self.video.controller or not self.video.controller.running:
@@ -4352,15 +4496,22 @@ class SubtitleStudioPage(QWidget):
             if not path:
                 return
             self.project_path = Path(path)
+        self._autosave_timer.stop()
         try:
+            if self._autosave_thread and self._autosave_thread.is_alive():
+                self._autosave_thread.join()
             self.project_path = save_project(self.project, self.project_path)
             self.undo_stack.setClean()
+            self._recovered_autosave_pending = False
             self.save_state.setText("已保存")
         except Exception as exc:
+            self._autosave_timer.start()
             studio_message_box(self, QMessageBox.Icon.Critical, "保存失败", str(exc))
 
     def _autosave(self) -> None:
-        if not self.project:
+        if not self.project or (
+            self.undo_stack.isClean() and not self._recovered_autosave_pending
+        ):
             return
         self._capture_studio_state()
         self._autosave_generation += 1
@@ -4372,12 +4523,13 @@ class SubtitleStudioPage(QWidget):
             return
         project = self.project
         project_path = self.project_path
+        snapshot = copy.deepcopy(project)
         self._autosave_worker_running = True
 
         def work():
             try:
-                snapshot = copy.deepcopy(project)
-                save_autosave(snapshot, project_path)
+                with self._autosave_write_lock:
+                    save_autosave(snapshot, project_path)
             except Exception as exc:
                 try:
                     self.autosave_failed_signal.emit(generation, str(exc))
@@ -4389,7 +4541,10 @@ class SubtitleStudioPage(QWidget):
                 except RuntimeError:
                     pass
 
-        threading.Thread(target=work, daemon=True, name="studio-autosave").start()
+        self._autosave_thread = threading.Thread(
+            target=work, daemon=True, name="studio-autosave"
+        )
+        self._autosave_thread.start()
 
     def _autosave_ready(self, generation: int) -> None:
         self._autosave_worker_running = False
@@ -4402,6 +4557,15 @@ class SubtitleStudioPage(QWidget):
             self._autosave_timer.start()
         elif self.project:
             self.save_state.setToolTip(f"自动保存失败: {message}")
+
+    def flush_autosave(self) -> Path | None:
+        """Synchronously preserve the latest dirty state during normal shutdown."""
+        if not self.project or (self.undo_stack.isClean() and not self._recovered_autosave_pending):
+            return None
+        self._capture_studio_state()
+        snapshot = copy.deepcopy(self.project)
+        with self._autosave_write_lock:
+            return save_autosave(snapshot, self.project_path)
 
     def _capture_studio_state(self) -> None:
         if not self.project:
@@ -5307,22 +5471,31 @@ class SubtitleStudioPage(QWidget):
             for cue_id in cue_ids
         ) and self.project.styles == styles and self.project.effects == effects:
             return
-        self.undo_stack.beginMacro("Change subtitle style")
-        try:
-            for cue_id in cue_ids:
-                self.undo_stack.push(
-                    SetCuePresentationCommand(
-                        self.project,
-                        cue_id,
-                        cue_changes={"style_id": preset_id, "effect_id": effect},
-                        styles=styles,
-                        effects=effects,
-                        text="Apply style",
-                        changed=self._changed,
-                    )
+        if len(cue_ids) == 1:
+            self.undo_stack.push(
+                SetCuePresentationCommand(
+                    self.project,
+                    cue_ids[0],
+                    cue_changes={"style_id": preset_id, "effect_id": effect},
+                    styles=styles,
+                    effects=effects,
+                    text="Apply style",
+                    changed=self._changed,
                 )
-        finally:
-            self.undo_stack.endMacro()
+            )
+            return
+        self.undo_stack.push(
+            SetCuesPresentationCommand(
+                self.project,
+                cue_ids,
+                style_id=preset_id,
+                effect_id=effect,
+                styles=styles,
+                effects=effects,
+                text="Apply style to subtitles",
+                changed=self._changed,
+            )
+        )
 
     def _open_render_dialog(self) -> None:
         if not self.project or not self._preview_path:
@@ -5388,7 +5561,13 @@ class SubtitleStudioPage(QWidget):
         started = perf_counter()
         self._initial_preview_timer.stop()
         self._preview_timer.stop()
-        self._autosave()
+        self._autosave_timer.stop()
+        if self._autosave_thread and self._autosave_thread.is_alive():
+            self._autosave_thread.join()
+        try:
+            self.flush_autosave()
+        except Exception as exc:
+            self.save_state.setToolTip(f"关闭前自动保存失败: {exc}")
         autosave_done = perf_counter()
         self.video.close_player()
         player_done = perf_counter()
