@@ -43,17 +43,17 @@ def test_pipeline_legacy_configuration_is_kept_on_compatibility_module():
 def test_main_runtime_dependencies_are_declared():
     requirements = (ROOT / "requirements-main.txt").read_text(encoding="utf-8")
     for package in (
-        "qwen-asr",
+        "numpy",
         "pypinyin",
         "requests",
         "jieba",
-        "speechbrain",
-        "kaldiio",
-        "kaldi-native-fbank",
         "PySide6",
         "QtAwesome",
+        "huggingface_hub",
     ):
         assert package in requirements
+    for optional_engine in ("qwen-asr", "funasr", "speechbrain", "kaldiio"):
+        assert optional_engine not in requirements
 
 
 def test_correction_facade_reexports_split_implementations():

@@ -1,5 +1,10 @@
 ﻿"""Shared subtitle text normalization, numeral, and editorial safety rules."""
 
+import os
+import re
+from collections import Counter
+from difflib import SequenceMatcher
+
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.runtime import get_runtime_context
 from twobyteasr.text_similarity import phonetic_text

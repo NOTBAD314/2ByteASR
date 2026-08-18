@@ -1,0 +1,98 @@
+import numpy as np
+
+import subtitle_core
+from twobyteasr import asr
+from twobyteasr.asr import call_qwen_asr_api
+
+
+class FakeResponse:
+    status_code = 200
+    reason = "OK"
+
+    def json(self):
+        return {
+            "output": {
+                "choices": [
+                    {"message": {"content": [{"text": "测试转写。"}]}}
+                ]
+            }
+        }
+
+
+class FakeRequests:
+    def __init__(self):
+        self.calls = []
+
+    def post(self, url, **kwargs):
+        self.calls.append((url, kwargs))
+        return FakeResponse()
+
+
+class OpenAIResponse:
+    status_code = 200
+    reason = "OK"
+
+    def json(self):
+        return {"text": "云端复核文本。"}
+
+
+def test_qwen_asr_api_uses_dashscope_multimodal_payload():
+    requests = FakeRequests()
+    endpoint = {
+        "model": "qwen3-asr-flash",
+        "url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+        "api_key": "secret-test-key",
+    }
+    text = call_qwen_asr_api(
+        np.zeros(1600, dtype=np.float32),
+        "游戏专名上下文",
+        endpoint=endpoint,
+        requests_module=requests,
+    )
+    assert text == "测试转写"
+    url, kwargs = requests.calls[0]
+    assert url == endpoint["url"]
+    assert kwargs["headers"]["Authorization"] == "Bearer secret-test-key"
+    body = kwargs["json"]
+    assert body["model"] == "qwen3-asr-flash"
+    assert body["input"]["messages"][0]["content"][0]["text"] == "游戏专名上下文"
+    assert body["input"]["messages"][1]["content"][0]["audio"].startswith(
+        "data:audio/wav;base64,UklGR"
+    )
+
+
+def test_asr_api_supports_openai_compatible_transcription_protocol():
+    requests = FakeRequests()
+    requests.post = lambda url, **kwargs: (
+        requests.calls.append((url, kwargs)) or OpenAIResponse()
+    )
+    endpoint = {
+        "provider": "groq",
+        "protocol": "openai_transcription",
+        "model": "whisper-large-v3-turbo",
+        "url": "https://api.groq.com/openai/v1/audio/transcriptions",
+        "api_key": "groq-secret",
+    }
+
+    text = call_qwen_asr_api(
+        np.zeros(1600, dtype=np.float32),
+        "游戏专名上下文",
+        endpoint=endpoint,
+        requests_module=requests,
+    )
+
+    assert text == "云端复核文本"
+    _url, kwargs = requests.calls[0]
+    assert kwargs["headers"] == {"Authorization": "Bearer groq-secret"}
+    assert kwargs["data"]["model"] == "whisper-large-v3-turbo"
+    assert kwargs["data"]["prompt"] == "游戏专名上下文"
+    assert kwargs["files"]["file"][0] == "chunk.wav"
+    assert kwargs["files"]["file"][1].startswith(b"RIFF")
+
+
+def test_qwen_backend_switch_applies_without_process_restart(monkeypatch):
+    monkeypatch.setattr(asr, "QWEN_ASR_BACKEND", "local")
+    monkeypatch.setattr(asr, "USE_QWEN_ASR_REFERENCE", True)
+    monkeypatch.setattr(subtitle_core, "QWEN_ASR_BACKEND", "off")
+    monkeypatch.setattr(subtitle_core, "USE_QWEN_ASR_REFERENCE", False)
+    assert asr.transcribe_qwen_reference("missing.wav", [], shared_audio=None) == []

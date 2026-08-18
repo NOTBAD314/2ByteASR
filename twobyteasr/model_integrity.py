@@ -53,7 +53,21 @@ def verify_model_files(
     except ValueError as exc:
         raise ModelIntegrityError(f"拒绝校验项目目录外的模型：{target}") from exc
 
-    for relative, expected in spec.get("sha256", {}).items():
+    hashes = spec.get("sha256", {})
+    required_files = list(dict.fromkeys(spec.get("required_files", ())))
+    for relative in required_files:
+        candidate = (target / relative).resolve()
+        try:
+            candidate.relative_to(target)
+        except ValueError as exc:
+            raise ModelIntegrityError(f"模型锁包含非法路径：{relative}") from exc
+        if not candidate.is_file():
+            raise ModelIntegrityError(
+                f"模型必需文件缺失：{candidate}\n"
+                "请重新运行 download_models.bat，程序会断点续传并只补下载缺失文件。"
+            )
+
+    for relative, expected in hashes.items():
         candidate = (target / relative).resolve()
         try:
             candidate.relative_to(target)
@@ -62,13 +76,13 @@ def verify_model_files(
         if not candidate.is_file():
             raise ModelIntegrityError(
                 f"模型关键文件缺失：{candidate}\n"
-                "请运行 download_models.bat 补齐（断点续传，只下载缺失部分）。"
+                "请重新运行 download_models.bat，程序会断点续传并只补下载缺失文件。"
             )
         actual = sha256_file(candidate)
         if actual.lower() != str(expected).lower():
             raise ModelIntegrityError(
                 f"模型文件校验失败，已拒绝加载：{candidate.name}。"
-                "请删除对应模型目录后重新运行 download_models.bat。"
+                f"请删除损坏文件 {candidate} 后重新运行 download_models.bat。"
             )
     return target
 

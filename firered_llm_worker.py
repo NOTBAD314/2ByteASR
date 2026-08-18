@@ -1,11 +1,13 @@
-"""Optional FireRedASR2-LLM worker for disputed clips on a high-memory GPU."""
+"""Isolated FireRedASR2-LLM worker for primary and review ASR evidence."""
 
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import os
 import sys
+import time
 from pathlib import Path
 
 
@@ -29,36 +31,114 @@ def atomic_write(path, payload):
             temporary.unlink(missing_ok=True)
 
 
+def _emit(event, **payload):
+    print(
+        "[2BYTEASR_FIRERED_LLM] "
+        + json.dumps({"event": event, **payload}, ensure_ascii=False),
+        flush=True,
+    )
+
+
+def _cuda_snapshot(torch):
+    if not torch.cuda.is_available():
+        return {"available": False}
+    free, total = torch.cuda.mem_get_info(0)
+    return {
+        "available": True,
+        "device": torch.cuda.get_device_name(0),
+        "free_bytes": int(free),
+        "total_bytes": int(total),
+        "allocated_bytes": int(torch.cuda.memory_allocated(0)),
+        "reserved_bytes": int(torch.cuda.memory_reserved(0)),
+    }
+
+
 def main():
     args = parse_args()
     script_dir = Path(__file__).resolve().parent
     source_dir = script_dir / "third_party" / "FireRedASR2S"
-    if str(source_dir) not in sys.path:
-        sys.path.insert(0, str(source_dir))
+    sys.path.insert(0, str(script_dir))
+    sys.path.insert(0, str(source_dir))
+
+    import torch
+
+    from twobyteasr.model_integrity import verify_model_files
+
+    verify_model_files("firered_llm", Path(args.model_dir), root=script_dir)
+    if not torch.cuda.is_available():
+        raise RuntimeError("FireRedASR2-LLM requires an available CUDA GPU.")
 
     from fireredasr2s.fireredasr2 import FireRedAsr2, FireRedAsr2Config
 
     with open(args.manifest, "r", encoding="utf-8") as file:
-        jobs = json.load(file).get("jobs", [])
-    config = FireRedAsr2Config(
-        use_gpu=True,
-        use_half=True,
-        beam_size=1,
-        decode_min_len=0,
-        repetition_penalty=3.0,
-        llm_length_penalty=1.0,
-        temperature=1.0,
-    )
-    model = FireRedAsr2.from_pretrained("llm", args.model_dir, config)
-    results = []
-    for index, job in enumerate(jobs, 1):
-        segment_id = int(job["segment_id"])
-        value = model.transcribe([f"dispute_{segment_id}"], [job["path"]])
-        text = value[0].get("text", "") if value else ""
-        results.append({"segment_id": segment_id, "text": text})
-        print(f"完成争议片段 {index}/{len(jobs)}", flush=True)
-    atomic_write(args.output, {"results": results})
+        jobs = list(json.load(file).get("jobs", []))
+    if not jobs:
+        atomic_write(args.output, {"results": []})
+        return
+
+    model = None
+    try:
+        _emit("loading", cuda=_cuda_snapshot(torch))
+        started = time.perf_counter()
+        config = FireRedAsr2Config(
+            use_gpu=True,
+            use_half=True,
+            beam_size=1,
+            decode_min_len=0,
+            repetition_penalty=1.0,
+            llm_length_penalty=0.0,
+            temperature=1.0,
+        )
+        model = FireRedAsr2.from_pretrained("llm", args.model_dir, config)
+        _emit(
+            "loaded",
+            elapsed_seconds=round(time.perf_counter() - started, 3),
+            cuda=_cuda_snapshot(torch),
+        )
+
+        results = []
+        inference_started = time.perf_counter()
+        batch_size = 2
+        for offset in range(0, len(jobs), batch_size):
+            batch = jobs[offset : offset + batch_size]
+            ids = [int(job["segment_id"]) for job in batch]
+            values = model.transcribe(
+                [f"segment_{segment_id}" for segment_id in ids],
+                [str(job["path"]) for job in batch],
+            )
+            if len(values) != len(batch):
+                raise RuntimeError(
+                    f"FireRedASR2-LLM returned {len(values)} rows for {len(batch)} inputs."
+                )
+            for segment_id, value in zip(ids, values):
+                text = str(value.get("text") or "").strip()
+                if not text:
+                    raise RuntimeError(
+                        f"FireRedASR2-LLM returned empty text for segment {segment_id}."
+                    )
+                results.append({"segment_id": segment_id, "text": text})
+            _emit("batch", completed=min(offset + len(batch), len(jobs)), total=len(jobs))
+        atomic_write(args.output, {"results": results})
+        _emit(
+            "transcribed",
+            elapsed_seconds=round(time.perf_counter() - inference_started, 3),
+            result_count=len(results),
+            cuda=_cuda_snapshot(torch),
+        )
+    finally:
+        if model is not None:
+            del model
+        gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
+        _emit("released", cuda=_cuda_snapshot(torch))
 
 
 if __name__ == "__main__":
-    main()
+    os.environ.setdefault("PYTHONUTF8", "1")
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    try:
+        main()
+    except Exception as exc:
+        _emit("failed", error_type=type(exc).__name__, detail=str(exc))
+        raise SystemExit(1)

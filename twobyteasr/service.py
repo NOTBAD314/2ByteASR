@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import glob
 import inspect
+import json
 import os
 import threading
 import time
@@ -45,15 +46,23 @@ class CancellationToken:
 class RunOptions:
     content_name: str = ""
     enable_domain_terms: bool = False
+    enabled_glossary_ids: tuple[str, ...] = ()
     output_review_track: bool = False
     force_refresh_polish: bool = False
     force_refresh_group: bool = False
     expected_speakers: int = 0
+    dialogue_coverage_mode: str = "all_dialogue"
     overwrite_policy: str = "overwrite"
 
     def __post_init__(self) -> None:
         if not 0 <= self.expected_speakers <= 6:
             raise ValueError("expected_speakers 只能是 0（自动）或 1 到 6")
+        if self.dialogue_coverage_mode not in {
+            "all_dialogue", "host_priority", "host_only"
+        }:
+            raise ValueError(
+                "dialogue_coverage_mode 只能是 all_dialogue、host_priority 或 host_only"
+            )
         if self.overwrite_policy not in {"overwrite", "skip", "error"}:
             raise ValueError("overwrite_policy 只能是 overwrite、skip 或 error")
 
@@ -62,10 +71,17 @@ class RunOptions:
         return cls(
             content_name=str(getattr(legacy, "RUNTIME_GAME_NAME", "") or ""),
             enable_domain_terms=bool(getattr(legacy, "RUNTIME_ENABLE_DOMAIN_TERMS", False)),
+            enabled_glossary_ids=tuple(
+                getattr(legacy, "RUNTIME_ENABLED_GLOSSARY_IDS", ()) or ()
+            ),
             output_review_track=bool(getattr(legacy, "RUNTIME_OUTPUT_REVIEW_TRACK", False)),
             force_refresh_polish=bool(getattr(legacy, "RUNTIME_FORCE_REFRESH_POLISH_CACHE", False)),
             force_refresh_group=bool(getattr(legacy, "RUNTIME_FORCE_REFRESH_GROUP_CACHE", False)),
             expected_speakers=int(getattr(legacy, "RUNTIME_EXPECTED_SPEAKERS", 0) or 0),
+            dialogue_coverage_mode=str(
+                getattr(legacy, "RUNTIME_DIALOGUE_COVERAGE_MODE", "all_dialogue")
+                or "all_dialogue"
+            ),
             overwrite_policy=overwrite_policy,
         )
 
@@ -76,15 +92,27 @@ class RunOptions:
         cancellation_token: Any | None = None,
     ) -> RuntimeContext:
         canonicalize = getattr(legacy, "canonicalize_runtime_game_name", str)
+        identity = getattr(legacy, "runtime_game_identity", str)
         content_name = canonicalize(self.content_name)
+        # 规范化 enabled ids（去空、去重保序）。旧单库回退只能发生在
+        # 术语功能明确启用时，否则“空列表”会被当前内容悄悄重新启用。
+        enabled_ids = []
+        for item in self.enabled_glossary_ids:
+            text = str(item).strip()
+            if text and text not in enabled_ids:
+                enabled_ids.append(text)
+        if self.enable_domain_terms and not enabled_ids and content_name:
+            enabled_ids = [identity(content_name)]
         return RuntimeContext(
             game_name=content_name,
-            enable_domain_terms=bool(content_name and self.enable_domain_terms),
+            enable_domain_terms=bool(self.enable_domain_terms and enabled_ids),
+            enabled_glossary_ids=enabled_ids,
             output_review_track=bool(self.output_review_track),
             force_refresh_api_cache=False,
             force_refresh_polish_cache=bool(self.force_refresh_polish),
             force_refresh_group_cache=bool(self.force_refresh_group),
             expected_speakers=int(self.expected_speakers),
+            dialogue_coverage_mode=self.dialogue_coverage_mode,
             cancellation_token=cancellation_token,
         )
 
@@ -100,12 +128,14 @@ class RunOptions:
         )
         context.game_name = configured.game_name
         context.enable_domain_terms = configured.enable_domain_terms
+        context.enabled_glossary_ids = list(configured.enabled_glossary_ids)
         context.discovered_terms.clear()
         context.output_review_track = configured.output_review_track
         context.force_refresh_api_cache = configured.force_refresh_api_cache
         context.force_refresh_polish_cache = configured.force_refresh_polish_cache
         context.force_refresh_group_cache = configured.force_refresh_group_cache
         context.expected_speakers = configured.expected_speakers
+        context.dialogue_coverage_mode = configured.dialogue_coverage_mode
         context.event_log_path = ""
         context.review_items.clear()
         sync_legacy_runtime(legacy, context)
@@ -140,6 +170,7 @@ class MediaResult:
     review_path: str = ""
     report_json_path: str = ""
     report_text_path: str = ""
+    project_path: str = ""
     elapsed_seconds: float = 0.0
     error: str = ""
 
@@ -152,7 +183,10 @@ class QueueResult:
 
     @property
     def successes(self) -> tuple[MediaResult, ...]:
-        return tuple(item for item in self.results if item.status == "success")
+        return tuple(
+            item for item in self.results
+            if item.status in {"success", "degraded_success"}
+        )
 
     @property
     def failures(self) -> tuple[MediaResult, ...]:
@@ -200,10 +234,19 @@ def _event_from_payload(kind: str, payload: dict[str, Any], state: dict[str, Any
 
 
 def _existing_output(legacy: Any, media_path: str) -> bool:
-    return any(os.path.exists(path) for path in legacy.output_paths_for_media(media_path))
+    txt_path, srt_path = legacy.output_paths_for_media(media_path)
+    timeline_enabled = str(getattr(legacy, "FIRERED_ASR_BACKEND", "local")) != "off"
+    return os.path.exists(srt_path if timeline_enabled else txt_path)
+
+
+def _exception_message(exc: BaseException, fallback: str) -> str:
+    message = " ".join(str(exc).split())
+    return message or f"{fallback}（{exc.__class__.__name__}）"
 
 
 def _result_output_details(media_path: str, srt_path: str, review_enabled: bool) -> tuple[tuple[str, ...], str]:
+    if not srt_path:
+        return (), ""
     base, extension = os.path.splitext(srt_path)
     speaker_paths = tuple(sorted(glob.glob(f"{glob.escape(base)}_主播*_*{glob.escape(extension)}")))
     review_path = ""
@@ -224,8 +267,14 @@ def run_media_queue(
     _legacy: Any | None = None,
     _pipeline: Any | None = None,
     _startup_self_test: dict[str, Any] | None = None,
+    _skip_environment_preflight: bool = False,
 ) -> QueueResult:
-    """Run a media queue without opening UI dialogs or exiting the process."""
+    """Run a media queue without opening UI dialogs or exiting the process.
+
+    ``_skip_environment_preflight`` is an explicit opt-out for tests and
+    legacy callers without a managed venv layout; production paths keep the
+    environment correctness gate enabled (Phase B).
+    """
 
     if _legacy is None:
         import subtitle_core as _legacy
@@ -285,6 +334,15 @@ def run_media_queue(
 
             try:
                 token.raise_if_cancelled()
+                # Phase B：运行环境 preflight correctness gate——坏的 Main/MOSS
+                # 环境必须在真正启动 ASR/MOSS worker/FireRed pipeline 之前
+                # 被拒绝（UI 按钮检查只是更好展示，不是唯一保护）。
+                if not _skip_environment_preflight:
+                    runtime_settings = getattr(legacy, "RUNTIME_SETTINGS", None)
+                    if isinstance(runtime_settings, dict):
+                        from twobyteasr.environment import ensure_environment_ready
+
+                        ensure_environment_ready(runtime_settings)
                 pipeline.check_runtime(legacy)
                 legacy.cleanup_old_cache()
                 token.raise_if_cancelled()
@@ -314,9 +372,10 @@ def run_media_queue(
                 legacy.record_run_event("queue_cancelled", error=str(exc))
                 return QueueResult(tuple(results), time.perf_counter() - queue_started, log_path)
             except Exception as exc:
+                error = _exception_message(exc, "运行环境检查失败")
                 for path in normalized_paths:
-                    results.append(MediaResult(path, "failed", error=str(exc)))
-                legacy.record_run_event("queue_failed", error=str(exc))
+                    results.append(MediaResult(path, "failed", error=error))
+                legacy.record_run_event("queue_failed", error=error)
                 return QueueResult(tuple(results), time.perf_counter() - queue_started, log_path)
 
             for index, media_path in enumerate(normalized_paths, 1):
@@ -365,15 +424,29 @@ def run_media_queue(
                     speaker_paths, review_path = _result_output_details(
                         media_path, srt_path, run_options.output_review_track
                     )
+                    media_status = "success"
+                    if os.path.isfile(report_json):
+                        try:
+                            report_payload = json.loads(
+                                Path(report_json).read_text(encoding="utf-8")
+                            )
+                            reported_status = str(report_payload.get("status") or "")
+                            if reported_status in {"success", "degraded_success"}:
+                                media_status = reported_status
+                        except (OSError, ValueError, TypeError):
+                            pass
+                    from twobyteasr.studio_project import project_archive_path
+
                     result = MediaResult(
                         media_path=media_path,
-                        status="success",
+                        status=media_status,
                         txt_path=txt_path,
                         srt_path=srt_path,
                         speaker_paths=speaker_paths,
                         review_path=review_path,
                         report_json_path=report_json if os.path.isfile(report_json) else "",
                         report_text_path=report_text if os.path.isfile(report_text) else "",
+                        project_path=str(project_archive_path(srt_path or txt_path, media_path)),
                         elapsed_seconds=float(elapsed),
                     )
                     results.append(result)
@@ -401,13 +474,14 @@ def run_media_queue(
                 except Exception as exc:
                     elapsed = time.perf_counter() - file_started
                     durations.append(elapsed)
-                    legacy.finish_media_report("failed", elapsed_seconds=round(elapsed, 3), error=str(exc))
-                    results.append(MediaResult(media_path, "failed", elapsed_seconds=elapsed, error=str(exc)))
-                    print(f"\n[文件失败] {os.path.basename(media_path)}：{exc}")
+                    error = _exception_message(exc, "字幕处理失败")
+                    legacy.finish_media_report("failed", elapsed_seconds=round(elapsed, 3), error=error)
+                    results.append(MediaResult(media_path, "failed", elapsed_seconds=elapsed, error=error))
+                    print(f"\n[文件失败] {os.path.basename(media_path)}：{error}")
                     legacy.record_run_event(
                         "media_failed",
                         media_path=media_path,
-                        error=str(exc),
+                        error=error,
                         traceback=__import__("traceback").format_exc(),
                     )
 

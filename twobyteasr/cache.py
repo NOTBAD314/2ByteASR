@@ -1,11 +1,23 @@
 ﻿"""cache stage implementation extracted from subtitle_core."""
 
+# 显式导入本模块使用的 stdlib，不依赖 ``from subtitle_core import *`` 泄漏。
+# （subtitle_core 删除任何"看似无用"的导入都会让隐式依赖在运行期 NameError。）
+import hashlib
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import threading
+import time
+import uuid
+from contextlib import contextmanager
+
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr import reporting as task_reporting
 from twobyteasr.processes import hidden_subprocess_kwargs
 from twobyteasr.runtime import get_runtime_context
-from contextlib import contextmanager
 
 _EVENT_LOG_LOCK = threading.Lock()
 _EVENT_OBSERVER_LOCK = threading.RLock()
@@ -209,9 +221,69 @@ def media_cache_context(media_path):
     return {"identity": identity, "cache_dir": cache_dir}
 
 
-def decode_audio_to_array(media_path):
-    """用 ffmpeg 解码为统一 16k 单声道 float32。"""
+# ffmpeg 解码 watchdog（P1-6）：duration-aware absolute 上限。
+# ffmpeg 以 -v error 运行，正常解码期间 stderr 无任何进度输出，无法用
+# inactivity 检测；改用媒体时长推导上限（2x 实时余量 + 启动余量），
+# 正常长素材（解码通常远快于 2x 实时）不会被误杀，异常卡死有界。
+MIN_DECODE_TIMEOUT_SECONDS = 120.0
+DECODE_TIMEOUT_REALTIME_FACTOR = 0.5
+DECODE_TIMEOUT_STARTUP_MARGIN_SECONDS = 60.0
+# 时长探测失败（ffprobe 不可用/解析失败）时的极宽松最终上限：仅防无限挂起。
+FALLBACK_DECODE_TIMEOUT_SECONDS = 6 * 3600.0
+DECODE_CANCEL_POLL_SECONDS = 0.1
+
+
+def _probe_media_duration(media_path):
+    """用 ffprobe 获取媒体时长（秒）；失败返回 None。"""
+    probe = shutil.which("ffprobe")
+    if not probe:
+        return None
+    try:
+        completed = subprocess.run(
+            [
+                probe,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                os.fspath(media_path),
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            timeout=20,
+            **hidden_subprocess_kwargs(),
+        )
+        value = float(completed.stdout.strip())
+        return value if value > 0 else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def _decode_stall_limit(duration_seconds):
+    """duration-aware 解码上限；时长不可用时回退极宽松最终上限。"""
+    if not duration_seconds or duration_seconds <= 0:
+        return FALLBACK_DECODE_TIMEOUT_SECONDS
+    return max(
+        MIN_DECODE_TIMEOUT_SECONDS,
+        duration_seconds * DECODE_TIMEOUT_REALTIME_FACTOR
+        + DECODE_TIMEOUT_STARTUP_MARGIN_SECONDS,
+    )
+
+
+def decode_audio_to_array(media_path, cancellation_token=None, _stall_limit=None):
+    """用 ffmpeg 解码为统一 16k 单声道 float32。
+
+    - 用户取消：终止 ffmpeg 进程树后抛项目统一 ``CancelledError``；
+    - 异常卡死（duration-aware stall limit）：终止进程树后抛明确
+      ``RuntimeError``；
+    - ``cancellation_token`` 为 None 表示调用者主动选择不可取消。
+    """
     import numpy as np
+
+    from twobyteasr.processes import stop_process_tree
+    from twobyteasr.service import CancelledError
 
     command = [
         "ffmpeg",
@@ -228,17 +300,43 @@ def decode_audio_to_array(media_path):
         "f32le",
         "pipe:1",
     ]
-    completed = subprocess.run(
+    stall_limit = (
+        _stall_limit
+        if _stall_limit is not None
+        else _decode_stall_limit(_probe_media_duration(media_path))
+    )
+    process = subprocess.Popen(
         command,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        check=False,
         **hidden_subprocess_kwargs(),
     )
-    if completed.returncode != 0:
-        detail = completed.stderr.decode("utf-8", errors="replace")[-1200:]
+    started = time.monotonic()
+    # communicate(timeout) 轮询循环：每次调用都会 drain 已到达的
+    # stdout/stderr（PCM 可能数 GB），不会产生 PIPE deadlock；
+    # TimeoutExpired 只是"尚未结束"，可再次调用继续读取。
+    while True:
+        try:
+            stdout, stderr = process.communicate(timeout=DECODE_CANCEL_POLL_SECONDS)
+            break
+        except subprocess.TimeoutExpired as exc:
+            if cancellation_token is not None and cancellation_token.is_cancelled:
+                stop_process_tree(process)
+                raise CancelledError("任务已取消。") from None
+            if time.monotonic() - started > stall_limit:
+                detail = (
+                    (exc.stderr or b"").decode("utf-8", errors="replace")[-1200:]
+                )
+                stop_process_tree(process)
+                raise RuntimeError(
+                    f"音频解码长时间无响应（超过 {stall_limit:.0f} 秒），"
+                    f"ffmpeg 已被终止：{os.path.basename(os.fspath(media_path))}。"
+                    f"{detail}"
+                ) from None
+    if process.returncode != 0:
+        detail = stderr.decode("utf-8", errors="replace")[-1200:]
         raise RuntimeError(f"ffmpeg 音频解码失败：{detail}")
-    audio = np.frombuffer(completed.stdout, dtype="<f4").astype(np.float32, copy=True)
+    audio = np.frombuffer(stdout, dtype="<f4").astype(np.float32, copy=True)
     if audio.ndim != 1 or audio.size == 0:
         raise RuntimeError("统一音频解码没有得到有效的单声道采样。")
     return audio
@@ -275,7 +373,10 @@ def load_shared_audio(media_path, cache_context):
     except (OSError, ValueError, TypeError):
         pass
 
-    decoded = decode_audio_to_array(media_path)
+    decoded = decode_audio_to_array(
+        media_path,
+        cancellation_token=get_runtime_context().cancellation_token,
+    )
     temp_audio_path = audio_path + ".tmp"
     try:
         with open(temp_audio_path, "wb") as file:
@@ -308,10 +409,15 @@ def load_shared_audio(media_path, cache_context):
 
 def cache_stage_signature(stage, extra=None):
     runtime_context = get_runtime_context()
+    version = CACHE_STAGE_VERSIONS.get(stage)
+    if version is None and str(stage).startswith("primary_"):
+        version = CACHE_STAGE_VERSIONS["primary_backend"]
+    if version is None:
+        raise ValueError(f"未登记缓存阶段：{stage}")
     base = {
         "schema": CACHE_SCHEMA_VERSION,
         "stage": stage,
-        "version": CACHE_STAGE_VERSIONS[stage],
+        "version": version,
     }
     if stage == "audio":
         base.update({"sample_rate": AUDIO_SAMPLE_RATE, "format": "float32-mono"})
@@ -323,6 +429,8 @@ def cache_stage_signature(stage, extra=None):
                 "pad": QWEN_ASR_AUDIO_PAD_SECONDS,
                 "batch_size": QWEN_ASR_BATCH_SIZE,
                 "domain": CONTENT_DOMAIN_HINT,
+                # 开关必须进签名：否则关闭开关后旧缓存仍会被命中并复用 Qwen 证据。
+                "enabled": bool(USE_QWEN_ASR_REFERENCE),
             }
         )
     elif stage == "firered":
@@ -348,7 +456,7 @@ def cache_stage_signature(stage, extra=None):
                 "glossary": file_digest(GLOSSARY_PATH),
                 "game_profiles": file_digest(GAME_PROFILES_PATH),
                 "game_lexicons": (
-                    active_game_lexicon_signature()
+                    enabled_game_lexicon_signature()
                     if runtime_context.enable_domain_terms
                     else {}
                 ),

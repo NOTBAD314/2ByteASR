@@ -1,0 +1,205 @@
+{
+  "schema_version": 2,
+  "platform": "offscreen",
+  "cold_start_visible_ms": 6485.11,
+  "rss_start_mb": 157.67,
+  "studio": {
+    "home_to_studio": {
+      "count": 1,
+      "mean_ms": 176.307,
+      "p50_ms": 176.307,
+      "p95_ms": 176.307,
+      "max_ms": 176.307,
+      "over_50ms": 1,
+      "over_100ms": 1,
+      "over_250ms": 0
+    },
+    "project_open": {
+      "count": 3,
+      "mean_ms": 83.331,
+      "p50_ms": 88.486,
+      "p95_ms": 88.486,
+      "max_ms": 93.681,
+      "over_50ms": 3,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "cue_selection": {
+      "count": 40,
+      "mean_ms": 4.729,
+      "p50_ms": 4.702,
+      "p95_ms": 5.09,
+      "max_ms": 5.661,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "subtitle_text_edit": {
+      "count": 20,
+      "mean_ms": 3.491,
+      "p50_ms": 3.429,
+      "p95_ms": 3.716,
+      "max_ms": 4.812,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "subtitle_list_scroll": {
+      "count": 100,
+      "mean_ms": 3.418,
+      "p50_ms": 1.721,
+      "p95_ms": 2.858,
+      "max_ms": 129.585,
+      "over_50ms": 1,
+      "over_100ms": 1,
+      "over_250ms": 0
+    },
+    "timeline_horizontal_scroll": {
+      "count": 100,
+      "mean_ms": 3.347,
+      "p50_ms": 3.276,
+      "p95_ms": 4.274,
+      "max_ms": 15.668,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "timeline_zoom": {
+      "count": 50,
+      "mean_ms": 3.248,
+      "p50_ms": 2.629,
+      "p95_ms": 6.035,
+      "max_ms": 6.968,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "timeline_resize": {
+      "count": 50,
+      "mean_ms": 12.661,
+      "p50_ms": 6.143,
+      "p95_ms": 19.005,
+      "max_ms": 182.486,
+      "over_50ms": 1,
+      "over_100ms": 1,
+      "over_250ms": 0
+    },
+    "timeline_playhead_follow": {
+      "count": 50,
+      "mean_ms": 6.919,
+      "p50_ms": 6.934,
+      "p95_ms": 7.317,
+      "max_ms": 7.387,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "inline_edit": {
+      "count": 20,
+      "mean_ms": 11.329,
+      "p50_ms": 11.134,
+      "p95_ms": 12.167,
+      "max_ms": 12.893,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "style_change": {
+      "count": 20,
+      "mean_ms": 0.021,
+      "p50_ms": 0.013,
+      "p95_ms": 0.044,
+      "max_ms": 0.065,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "context_panel_open": {
+      "count": 20,
+      "mean_ms": 15.96,
+      "p50_ms": 9.234,
+      "p95_ms": 14.554,
+      "max_ms": 147.603,
+      "over_50ms": 1,
+      "over_100ms": 1,
+      "over_250ms": 0
+    },
+    "combobox_open": {
+      "count": 20,
+      "mean_ms": 12.976,
+      "p50_ms": 12.432,
+      "p95_ms": 14.589,
+      "max_ms": 21.938,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "ass_preview_update": {
+      "count": 10,
+      "mean_ms": 9.827,
+      "p50_ms": 0.014,
+      "p95_ms": 37.202,
+      "max_ms": 50.779,
+      "over_50ms": 1,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "waveform_paint": {
+      "count": 30,
+      "mean_ms": 28.512,
+      "p50_ms": 12.203,
+      "p95_ms": 93.492,
+      "max_ms": 246.374,
+      "over_50ms": 3,
+      "over_100ms": 2,
+      "over_250ms": 0
+    },
+    "project_save": {
+      "count": 5,
+      "mean_ms": 171.231,
+      "p50_ms": 168.452,
+      "p95_ms": 171.896,
+      "max_ms": 185.552,
+      "over_50ms": 5,
+      "over_100ms": 5,
+      "over_250ms": 0
+    },
+    "project_autosave": {
+      "count": 5,
+      "mean_ms": 13.634,
+      "p50_ms": 0.066,
+      "p95_ms": 22.281,
+      "max_ms": 45.795,
+      "over_50ms": 0,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "render_dialog_open": {
+      "count": 5,
+      "mean_ms": 319.056,
+      "p50_ms": 229.714,
+      "p95_ms": 230.379,
+      "max_ms": 676.716,
+      "over_50ms": 5,
+      "over_100ms": 5,
+      "over_250ms": 1
+    },
+    "project_close": {
+      "count": 1,
+      "mean_ms": 69.337,
+      "p50_ms": 69.337,
+      "p95_ms": 69.337,
+      "max_ms": 69.337,
+      "over_50ms": 1,
+      "over_100ms": 0,
+      "over_250ms": 0
+    },
+    "event_counts": {
+      "resize": 3287,
+      "layout_request": 660,
+      "paint": 6793
+    },
+    "main_thread_max_block_ms": 676.716
+  },
+  "rss_end_mb": 209.86
+}

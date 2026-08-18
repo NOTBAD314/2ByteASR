@@ -11,8 +11,8 @@ if exist "%LAUNCHER%" (
 )
 
 if not exist "%PYW%" (
-  echo [启动失败] 缺少固定主环境：.venv-main
-  echo            请先运行 setup_environment.bat
+  echo [FAILED] The main Python environment is missing: .venv-main
+  echo Run setup_2byteasr.bat first ^(or setup_environment.bat for environments only^).
   pause
   exit /b 1
 )

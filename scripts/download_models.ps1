@@ -3,15 +3,22 @@ param(
     [switch]$Yes,
     [switch]$VerifyOnly,
     [switch]$IncludeQwen,
-    [switch]$Minimal
+    [switch]$Minimal,
+    # Windows PowerShell 5.1 的 powershell.exe -File 无法可靠绑定数组参数。
+    # GUI 因此使用逗号分隔的一项传入，脚本内部再拆分和逐项校验。
+    [string]$Only = "",
+    [ValidateSet("AUTO", "MODELSCOPE", "HF_MIRROR", "HF_OFFICIAL", "Auto", "ModelScope", "HfMirror", "HuggingFace")]
+    [string]$Source = "AUTO"
 )
 
 $ErrorActionPreference = "Stop"
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $LockPath = Join-Path $ProjectRoot "dependencies.lock.json"
-$HfExe = Join-Path $ProjectRoot ".venv-moss\Scripts\hf.exe"
 $ManifestPath = Join-Path $ProjectRoot "models\.twobyteasr-models.json"
 
 # ModelScope（魔搭）镜像（可选）：设置 2BYTEASR_MODELSCOPE_ORG=你的组织名后，
@@ -19,12 +26,24 @@ $ManifestPath = Join-Path $ProjectRoot "models\.twobyteasr-models.json"
 # 模型需先用 scripts/sync_models_to_modelscope.py 上传一次。
 $ModelscopeOrg = $env:2BYTEASR_MODELSCOPE_ORG
 
-# 国内网络默认走 HuggingFace 镜像（hf-mirror.com）；
-# 需要直连官方时设置环境变量 HF_ENDPOINT=https://huggingface.co 覆盖。
-if (-not $env:HF_ENDPOINT) {
-    $env:HF_ENDPOINT = "https://hf-mirror.com"
-    Write-Host "[网络] HuggingFace 走国内镜像：$env:HF_ENDPOINT（可用 HF_ENDPOINT 环境变量覆盖）" -ForegroundColor Cyan
+# Canonical modes: AUTO / MODELSCOPE / HF_MIRROR / HF_OFFICIAL.
+# Legacy CLI aliases remain accepted and are normalized here.
+$Source = switch -Regex ($Source) {
+    '^(?i)auto$' { "AUTO" }
+    '^(?i)modelscope$' { "MODELSCOPE" }
+    '^(?i)hfmirror|hf[_-]?mirror$' { "HF_MIRROR" }
+    '^(?i)huggingface|hf[_-]?official$' { "HF_OFFICIAL" }
+    default { $Source.ToUpperInvariant() }
 }
+if ($Source -eq "HF_MIRROR") {
+    $env:HF_ENDPOINT = "https://hf-mirror.com"
+} elseif ($Source -eq "HF_OFFICIAL") {
+    $env:HF_ENDPOINT = "https://huggingface.co"
+} elseif ($Source -eq "AUTO" -and -not $env:HF_ENDPOINT) {
+    $env:HF_ENDPOINT = "https://hf-mirror.com"
+}
+Write-Host "[网络] 下载源：$Source" -ForegroundColor Cyan
+Write-Host '[2BYTEASR_PHASE] {"phase":"preparing"}'
 # 镜像下载大文件较慢，放宽读/连接超时（默认值会导致大文件中途 ReadTimeout）
 if (-not $env:HF_HUB_DOWNLOAD_TIMEOUT) { $env:HF_HUB_DOWNLOAD_TIMEOUT = "300" }
 if (-not $env:HF_HUB_ETAG_TIMEOUT) { $env:HF_HUB_ETAG_TIMEOUT = "60" }
@@ -42,7 +61,11 @@ function Test-ModelFiles {
     param($Spec, [switch]$VerifyHashes)
     $root = Resolve-ProjectPath $Spec.path
     foreach ($relative in $Spec.required_files) {
-        if (-not (Test-Path (Join-Path $root ($relative -replace '/', '\')))) {
+        $requiredPath = Join-Path $root ($relative -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
+            return $false
+        }
+        if ((Get-Item -LiteralPath $requiredPath).Length -le 0) {
             return $false
         }
     }
@@ -104,56 +127,83 @@ function Write-Manifest {
     Move-Item -Force $tempPath $ManifestPath
 }
 
+function Get-ModelScopeEndpoint {
+    param([Parameter(Mandatory = $true)]$Spec)
+    $repository = ""
+    if ($ModelscopeOrg) {
+        $repository = "$ModelscopeOrg/$($Spec.repository.Split('/')[-1])"
+    } elseif ($Spec.modelscope_repository) {
+        $repository = [string]$Spec.modelscope_repository
+    }
+    if (-not $repository) { return $null }
+    $revision = if ($Spec.modelscope_revision) { [string]$Spec.modelscope_revision } else { "master" }
+    return [pscustomobject]@{
+        Base = "https://modelscope.cn/api/v1/models/$repository/repo"
+        Revision = $revision
+        Repository = $repository
+    }
+}
+
+function Get-ResolvedArtifactSources {
+    param(
+        [Parameter(Mandatory = $true)][string]$ModelKey,
+        [Parameter(Mandatory = $true)][string]$Relative,
+        [Parameter(Mandatory = $true)][string]$Mode
+    )
+    $resolverPython = Join-Path $ProjectRoot ".venv-main\Scripts\python.exe"
+    if (-not (Test-Path -LiteralPath $resolverPython)) {
+        $resolverPython = Join-Path $ProjectRoot ".venv-moss\Scripts\python.exe"
+    }
+    if (-not (Test-Path -LiteralPath $resolverPython)) { $resolverPython = "python" }
+    $previous = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = "Continue"
+        Push-Location $ProjectRoot
+        $json = & $resolverPython -m twobyteasr.download_sources `
+            --model $ModelKey --file $Relative --mode $Mode --lock $LockPath 2>$null
+        $code = $LASTEXITCODE
+    } finally {
+        Pop-Location -ErrorAction SilentlyContinue
+        $ErrorActionPreference = $previous
+    }
+    if ($code -eq 2) {
+        return @()
+    }
+    if ($code -ne 0 -or -not $json) {
+        throw "无法解析下载源（$ModelKey / $Relative / $Mode）"
+    }
+    return @(ConvertFrom-Json -InputObject ([string]$json))
+}
+
+function Get-ModelDownloadFiles {
+    param([Parameter(Mandatory = $true)]$Spec)
+    $files = @($Spec.required_files | ForEach-Object { [string]$_ })
+    if ($Spec.sha256) {
+        $files += @($Spec.sha256.PSObject.Properties | ForEach-Object { [string]$_.Name })
+    }
+    return @($files | Select-Object -Unique)
+}
+
 function Invoke-DirectModelFallback {
     param(
+        [Parameter(Mandatory = $true)][string]$ModelKey,
         [Parameter(Mandatory = $true)]$Spec,
-        [Parameter(Mandatory = $true)][string]$Destination
+        [Parameter(Mandatory = $true)][string]$Destination,
+        [Parameter(Mandatory = $true)][string]$Mode
     )
-    # hf_hub 在镜像上可能因元数据头缺失报 “Local entry not found”，但 blob
-    # 实际可下载。此时绕过 hf_hub，直接按 /resolve/<revision>/<file> 下载必需文件
-    # （国内镜像优先，失败自动切官方源）。
-    # 大文件用多线程分片下载器（16 线程并发 + 分片级重试 + 断点复用）。
-    # 源优先级：ModelScope（可选，需先同步）→ hf-mirror → 官方。
-    $endpoints = @()
-    if ($ModelscopeOrg) {
-        # ModelScope 文件直链：https://modelscope.cn/api/v1/models/{org}/{repo}/repo?Revision=master&FilePath={file}
-        $endpoints += "https://modelscope.cn/api/v1/models/$ModelscopeOrg/$($Spec.repository.Split('/')[-1])/repo"
+    $repositoryPython = Join-Path $ProjectRoot ".venv-main\Scripts\python.exe"
+    if (-not (Test-Path -LiteralPath $repositoryPython)) {
+        throw "缺少主工作台 Python，无法启动官方仓库下载 Adapter。"
     }
-    $endpoints += @("https://hf-mirror.com", "https://huggingface.co")
-    $fastDownloader = Join-Path $PSScriptRoot "download_file_fast.py"
-    # hf.exe 所在 venv 自带 requests，用作下载器解释器
-    $DestinationPython = Join-Path $ProjectRoot ".venv-moss\Scripts\python.exe"
-    if (-not (Test-Path $DestinationPython)) { $DestinationPython = "python" }
-    foreach ($relative in $Spec.required_files) {
-        $out = Join-Path $Destination ($relative -replace '/', '\')
-        New-Item -ItemType Directory -Path (Split-Path $out) -Force | Out-Null
-        $ok = $false
-        foreach ($base in $endpoints) {
-            $url = if ($base -like "*modelscope.cn*") {
-                "$base`?Revision=master&FilePath=$relative"
-            } else {
-                "$base/$($Spec.repository)/resolve/$($Spec.revision)/$relative"
-            }
-            try {
-                Write-Host "  直链分片下载：$url" -ForegroundColor DarkGray
-                & $DestinationPython -m pip show requests 2>$null | Out-Null
-                if ($LASTEXITCODE -eq 0) {
-                    & $DestinationPython (Join-Path $PSScriptRoot "download_file_fast.py") --url $url --out $out --threads 16
-                    if ($LASTEXITCODE -eq 0) { $ok = $true; break }
-                } else {
-                    Invoke-WebRequest -Uri $url -OutFile $out -UseBasicParsing `
-                        -TimeoutSec 300 -UserAgent "Mozilla/5.0 (Windows NT 10.0; Win64; x64)" `
-                        -ErrorAction Stop
-                    $ok = $true
-                    break
-                }
-            } catch {
-                Write-Warning "直链下载失败（$url）：$($_.Exception.Message)"
-            }
-        }
-        if (-not $ok) { return $false }
+    Push-Location $ProjectRoot
+    try {
+        Write-Host '[2BYTEASR_PHASE] {"phase":"weights_downloading"}'
+        & $repositoryPython -m twobyteasr.repository_download `
+            --model $ModelKey --mode $Mode --lock $LockPath --destination $Destination
+        return $LASTEXITCODE -eq 0
+    } finally {
+        Pop-Location -ErrorAction SilentlyContinue
     }
-    return $true
 }
 
 
@@ -166,6 +216,28 @@ foreach ($property in $Lock.models.PSObject.Properties) {
     $modelSpecs += [pscustomobject]@{ Name = $property.Name; Spec = $property.Value }
 }
 
+# GUI 模型工坊可以只安装用户点击的模型。MOSS 是主流程骨架，运行时还依赖
+# FireRedVAD 与说话人嵌入，因此选择 moss 时自动补齐这两个轻量依赖。
+$allowedOnlyNames = @(
+    "moss", "firered_vad", "firered_aed", "qwen_asr", "speaker_embedding",
+    "qwen_aligner", "whisper_turbo", "sensevoice", "paraformer", "funasr_nano",
+    "firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b"
+)
+$onlyNames = @(
+    $Only -split ',' |
+        ForEach-Object { ([string]$_).Trim() } |
+        Where-Object { $_ }
+)
+$unsupportedOnlyNames = @($onlyNames | Where-Object { $_ -notin $allowedOnlyNames })
+if ($unsupportedOnlyNames.Count -gt 0) {
+    throw "不支持的模型标识：$($unsupportedOnlyNames -join '、')"
+}
+if ("moss" -in $onlyNames) {
+    $onlyNames += @("firered_vad", "speaker_embedding")
+}
+$onlyNames = @($onlyNames | Select-Object -Unique)
+if ("qwen_asr" -in $onlyNames) { $IncludeQwen = $true }
+
 # Qwen3-ASR 复核模型（约 4.7 GB）为可选附加：默认方案为
 # MOSS/说话人/FireRed 字级时间轴（约 7 GB）。交互确认、-IncludeQwen
 # 参数或环境变量 2BYTEASR_INCLUDE_QWEN=1 时包含；
@@ -177,21 +249,61 @@ if (-not $IncludeQwen -and $qwenSpec -and (Test-ModelFiles $qwenSpec)) {
     Write-Host "[跳过] 检测到 Qwen3-ASR 模型已存在，纳入校验。" -ForegroundColor Green
 }
 if (-not $IncludeQwen -and -not $Yes -and -not $VerifyOnly) {
-    $answer = Read-Host "附加下载 Qwen3-ASR 复核模型（约 4.7 GB，提升准确度）？[y/N]"
+    $answer = Read-Host "下载本地 Qwen3-ASR（约 4.7 GB；精度更高并增加独立词汇证据；不下载则使用更快的 API，需自行配置 Key）？[y/N]"
     if ($answer -match "^[yY]") { $IncludeQwen = $true }
 }
 if (-not $IncludeQwen) {
     $modelSpecs = @($modelSpecs | Where-Object { $_.Name -ne "qwen_asr" })
 }
 
+# 模型工坊中的扩展模型只在用户点击下载（-Only）时处理；传统安装流程
+# 仍保持 MOSS + FireRed + 声纹，以及用户可选的 Qwen3-ASR，不扩大默认体积。
+if ($onlyNames.Count -eq 0) {
+    $defaultNames = @("moss", "firered_vad", "firered_aed", "qwen_asr", "speaker_embedding")
+    $modelSpecs = @($modelSpecs | Where-Object { $_.Name -in $defaultNames })
+}
+
 # 极简模式（-Minimal / 2BYTEASR_MINIMAL_MODELS=1）：只下基础链路
 # MOSS 转写/说话人 + VAD + 声纹（约 2 GB），FireRed 字级时间轴后续用
 # download_models.bat 补下；运行任务时缺少 FireRed 会得到明确提示。
 if (-not $Minimal -and $env:2BYTEASR_MINIMAL_MODELS) { $Minimal = $true }
-if ($Minimal) {
+if ($Minimal -and $onlyNames.Count -eq 0) {
     $minimalNames = @("moss", "firered_vad", "speaker_embedding")
     $modelSpecs = @($modelSpecs | Where-Object { $_.Name -in $minimalNames })
     Write-Host "[极简] 只下载基础链路（MOSS + VAD + 声纹，约 2 GB）；FireRed 可稍后用 download_models.bat 补下。" -ForegroundColor Yellow
+}
+
+if ($onlyNames.Count -gt 0) {
+    $modelSpecs = @($modelSpecs | Where-Object { $_.Name -in $onlyNames })
+    Write-Host "[模型工坊] 只处理：$($modelSpecs.Name -join '、')" -ForegroundColor Cyan
+}
+
+# MOSS 是默认主力模型，而且它的官方 ModelScope 仓库已经声明并验证。
+# 优先下载它，让用户尽快拿到核心能力；后续辅助模型失败不会挡住 MOSS。
+$modelSpecs = @($modelSpecs | Sort-Object { if ($_.Name -eq "moss") { 0 } else { 1 } })
+
+# 模型权重与 Python 引擎都按需安装。首次 Setup 只创建工作台；用户点击
+# 某个模型后，下载窗口在同一次流程中补齐该模型需要的 Torch/FunASR/
+# MOSS 环境。已经安装好的依赖会被 uv 快速复用。
+if (-not $VerifyOnly) {
+    $backendSetup = Join-Path $PSScriptRoot "setup_model_backend.ps1"
+    $backendKeys = @($modelSpecs | ForEach-Object { [string]$_.Name } | Select-Object -Unique)
+    if ($backendKeys.Count -gt 0) {
+        $hasRuntimeInstall = @($backendKeys | Where-Object {
+            $_ -notin @("firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b")
+        }).Count -gt 0
+        if ($hasRuntimeInstall) {
+            Write-Host '[2BYTEASR_PHASE] {"phase":"runtime_installing"}'
+        }
+        Write-Host "[运行库] 正在准备所选模型环境：$($backendKeys -join '、')" -ForegroundColor Cyan
+        & $backendSetup -ModelKey $backendKeys
+        if ($LASTEXITCODE -ne 0) {
+            throw "所选模型运行库安装失败（退出码 $LASTEXITCODE）。已下载内容会保留，修复网络后可直接重试。"
+        }
+        if ($hasRuntimeInstall) {
+            Write-Host '[2BYTEASR_PHASE] {"phase":"runtime_ready"}'
+        }
+    }
 }
 
 if ($VerifyOnly) {
@@ -209,10 +321,6 @@ if ($VerifyOnly) {
     exit 0
 }
 
-if (-not (Test-Path $HfExe)) {
-    throw "缺少模型下载工具。请先运行 setup_environment.bat。"
-}
-
 $driveName = ([System.IO.Path]::GetPathRoot($ProjectRoot)).TrimEnd('\').TrimEnd(':')
 $drive = Get-PSDrive -Name $driveName
 $freeGb = [math]::Round($drive.Free / 1GB, 1)
@@ -224,14 +332,23 @@ if ($missingModels.Count -eq 0) {
     exit 0
 } else {
     Write-Host "- 需下载 $($missingModels.Count) 个模型：$($missingModels.Name -join '、')"
-    Write-Host "- 建议至少保留 15 GB 可用空间。"
+    $expectedBytes = [double](@($missingModels | ForEach-Object {
+        if ($_.Spec.download_bytes) { [double]$_.Spec.download_bytes } else { 0 }
+    }) | Measure-Object -Sum).Sum
+    $requiredFreeBytes = if ($expectedBytes -gt 0) {
+        [math]::Max(2GB, [math]::Ceiling($expectedBytes * 1.05))
+    } else {
+        15GB
+    }
+    $requiredFreeGb = [math]::Round($requiredFreeBytes / 1GB, 1)
+    Write-Host "- 预计下载约 $([math]::Round($expectedBytes / 1GB, 2)) GiB；建议至少保留 $requiredFreeGb GiB 可用空间。"
     Write-Host "- 若反复下载失败，请删除对应 models\<模型名> 目录后重试（残留损坏文件会导致重复下载）。" -ForegroundColor Yellow
 }
 Write-Host "- 当前项目盘剩余约 $freeGb GB。"
 Write-Host "- 下载可中断；重新运行会复用 Hugging Face 已完成的文件。"
 $hasMissingFiles = @($modelSpecs | Where-Object { -not (Test-ModelFiles $_.Spec) }).Count -gt 0
-if ($hasMissingFiles -and $drive.Free -lt 15GB) {
-    throw "磁盘空间不足 15 GB，请清理空间后重试。"
+if ($hasMissingFiles -and $drive.Free -lt $requiredFreeBytes) {
+    throw "磁盘空间不足 $requiredFreeGb GiB，请清理空间后重试。"
 }
 
 if (-not $Yes) {
@@ -259,34 +376,44 @@ foreach ($entry in $modelSpecs) {
     }
     $destination = Resolve-ProjectPath $spec.path
     New-Item -ItemType Directory -Path $destination -Force | Out-Null
-    # 上次中断会留下与镜像元数据不一致的 hf 缓存（“Local entry not found”），
-    # 先清掉 .cache（保留已下载的模型文件），再做全新下载
-    $hfCache = Join-Path $destination ".cache"
-    if (Test-Path $hfCache) {
-        Write-Host "[下载] 清理中断残留的 HuggingFace 元数据缓存 ..." -ForegroundColor DarkYellow
-        Remove-Item $hfCache -Recurse -Force -ErrorAction SilentlyContinue
-    }
+    # 保留 Hugging Face 的 .cache：其中包含未完成的大文件分块；用户点击重试时
+    # hf 客户端可以从断点继续。若客户端重试仍失败，下方直链下载器会绕过该缓存。
     Write-Host "[下载] $($spec.repository) @ $($spec.revision)"
-    # 国内镜像下载大文件较慢：放宽读超时、降低并发，失败自动重试（可续传）
     $downloaded = $false
-    for ($attempt = 1; $attempt -le 3; $attempt++) {
-        & $HfExe download ([string]$spec.repository) --revision ([string]$spec.revision) --local-dir $destination --max-workers 2
-        if ($LASTEXITCODE -eq 0) { $downloaded = $true; break }
-        Write-Warning "模型下载中断（第 $attempt 次），10 秒后重试续传..."
-        if ($attempt -eq 3 -and $env:HF_ENDPOINT -eq "https://hf-mirror.com") {
-            Write-Warning "国内镜像连续失败，自动尝试官方 HuggingFace 源（如无代理可能更慢；开代理时更快）..."
-            $env:HF_ENDPOINT = "https://huggingface.co"
+    if ($Source -eq "MODELSCOPE") {
+        Write-Host "[指定源] 只使用 ModelScope，失败不会改走 Hugging Face。" -ForegroundColor Cyan
+        $downloaded = Invoke-DirectModelFallback $name $spec $destination $Source
+        if ($downloaded -and -not (Test-ModelFiles $spec -VerifyHashes)) {
+            Write-Warning "ModelScope 文件不完整或哈希不匹配。"
+            $downloaded = $false
         }
-        Start-Sleep -Seconds 10
+        if (-not $downloaded) {
+            throw "ModelScope 下载失败或该模型没有可用的 ModelScope 仓库。请更换下载源后重试；已完成分片会保留。"
+        }
+    } elseif ($Source -in @("AUTO", "HF_MIRROR", "HF_OFFICIAL")) {
+        if ($Source -eq "AUTO") {
+            Write-Host "[自动] 按顺序尝试 ModelScope（若 lock 已声明）→ HF 镜像 → HF 官方；每个源失败后最多再试 1 次。" -ForegroundColor Cyan
+        } else {
+            Write-Host "[指定源] 只使用 $Source，失败不会静默改走其他源。" -ForegroundColor Cyan
+        }
+        $downloaded = Invoke-DirectModelFallback $name $spec $destination $Source
+        if ($downloaded -and -not (Test-ModelFiles $spec -VerifyHashes)) {
+            Write-Warning "下载的文件不完整或哈希不匹配。"
+            $downloaded = $false
+        }
+    }
+    if ($Source -eq "MODELSCOPE" -and -not $downloaded) {
+        throw "ModelScope 下载失败或该模型没有可用的 ModelScope 仓库。请更换下载源后重试。"
+    }
+    if ($name -eq "moss" -and $Source -eq "AUTO" -and -not $downloaded) {
+        Write-Host "[MOSS] 顺序回退仍未完成。已完成分片会保留，不会改删。" -ForegroundColor Yellow
+        throw @"
+MOSS 大模型在当前网络下无法从已声明来源持续传输。
+不需要重新安装：已完成分片会保留，恢复网络后在本窗口点击“继续重试”，或更换下载源。
+"@
     }
     if (-not $downloaded) {
-        # hf 客户端在镜像上可能报 “Local entry not found” 但文件实际可下载：
-        # 改用直链逐个拉取必需文件（镜像→官方）
-        Write-Host "[下载] hf 客户端失败，改用直链下载必需文件（镜像优先）..." -ForegroundColor Yellow
-        $downloaded = Invoke-DirectModelFallback $spec $destination
-    }
-    if (-not $downloaded) {
-        throw "模型下载失败：$($spec.repository)。请检查网络后重试，或设置 HF_ENDPOINT 环境变量切换下载源（如 HF_ENDPOINT=https://huggingface.co）。"
+        throw "模型下载失败。请检查网络后重试，或更换下载源。已完成分片会保留。"
     }
     if (-not (Test-ModelFiles $spec -VerifyHashes)) {
         throw "模型下载结束但关键文件缺失或 SHA-256 不匹配：$($spec.repository)`n请删除 models\$($spec.path.Split('/')[-1]) 目录后重跑（残留损坏文件会导致反复下载）。"

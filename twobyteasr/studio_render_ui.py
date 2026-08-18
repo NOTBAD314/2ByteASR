@@ -1,0 +1,475 @@
+"""Compact Simple/Advanced render panel for Subtitle Studio."""
+
+from __future__ import annotations
+
+import threading
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, Signal
+from PySide6.QtWidgets import (
+    QDialog,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
+    QGroupBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSpinBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .studio_project import SubtitleProject, studio_data_root
+from .studio_render import (
+    CONTAINER_CODECS,
+    RenderJob,
+    RenderSettings,
+    encoder_choices,
+    preview_job,
+    run_render_job,
+)
+from .studio_render_queue import get_render_queue
+from .studio_theme import StudioComboBox, apply_secondary_surface_theme, studio_message_box
+
+
+class StudioRenderDialog(QDialog):
+    render_succeeded = Signal(str, bool)
+    render_failed = Signal(str)
+    progress_received = Signal(object)
+
+    def __init__(
+        self,
+        project: SubtitleProject,
+        ass_path: str,
+        playhead_seconds: float,
+        parent=None,
+        *,
+        project_path: str | Path | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.project = project
+        self.ass_path = ass_path
+        self.playhead_seconds = float(playhead_seconds)
+        self.project_path = Path(project_path).resolve() if project_path else None
+        self.ffmpeg = Path(__file__).resolve().parents[1] / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
+        self._cancelled = threading.Event()
+        self._running = False
+        self._worker: threading.Thread | None = None
+        self.setWindowTitle("压制成片")
+        self.setMinimumWidth(620)
+        apply_secondary_surface_theme(self)
+        self._build()
+        self.render_succeeded.connect(self._finished)
+        self.render_failed.connect(self._failed)
+        self.progress_received.connect(self._progress)
+        self._refresh_encoders()
+
+    def _build(self) -> None:
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(18, 16, 18, 16)
+        preset_section = QGroupBox("渲染预设")
+        form = QFormLayout(preset_section)
+        self.render_preset = StudioComboBox()
+        self.render_preset.addItem("B站上传", "bilibili")
+        self.render_preset.addItem("高质量", "quality")
+        self.render_preset.addItem("高压缩存档", "archive")
+        self.render_preset.addItem("快速预览", "fast")
+        self.render_preset.currentIndexChanged.connect(self._apply_render_preset)
+        form.addRow("预设", self.render_preset)
+        layout.addWidget(preset_section)
+
+        output_section = QGroupBox("输出")
+        form = QFormLayout(output_section)
+        self.container = StudioComboBox()
+        self.container.addItems(("MP4", "MKV", "MOV", "WebM", "FLV"))
+        self.container.currentTextChanged.connect(self._container_changed)
+        form.addRow("输出格式", self.container)
+        layout.addWidget(output_section)
+
+        video_section = QGroupBox("视频")
+        form = QFormLayout(video_section)
+        self.codec = StudioComboBox()
+        self.codec.addItem("H.264", "h264")
+        self.codec.addItem("HEVC / H.265", "hevc")
+        self.codec.addItem("AV1", "av1")
+        self.codec.currentIndexChanged.connect(self._refresh_encoders)
+        form.addRow("视频编码", self.codec)
+        self.encoder = StudioComboBox()
+        self.encoder.currentIndexChanged.connect(self._refresh_quality_modes)
+        form.addRow("可用编码器", self.encoder)
+        self.quality_mode = StudioComboBox()
+        self.quality_mode.addItem("CRF / CQ", "crf")
+        self.quality_mode.addItem("VBR", "vbr")
+        self.quality_mode.addItem("固定码率", "bitrate")
+        self.quality_mode.currentIndexChanged.connect(self._quality_mode_changed)
+        form.addRow("质量模式", self.quality_mode)
+        self.quality = QSpinBox()
+        self.quality.setRange(0, 63)
+        self.quality.setValue(20)
+        form.addRow("质量", self.quality)
+        self.bitrate = QSpinBox()
+        self.bitrate.setRange(500, 200_000)
+        self.bitrate.setValue(8000)
+        self.bitrate.setSuffix(" kbps")
+        form.addRow("视频码率", self.bitrate)
+        layout.addWidget(video_section)
+
+        picture_section = QGroupBox("画面")
+        form = QFormLayout(picture_section)
+        self.resolution = StudioComboBox()
+        self.resolution.addItem("跟随源视频", (0, 0))
+        self.resolution.addItem("1920 x 1080", (1920, 1080))
+        self.resolution.addItem("1280 x 720", (1280, 720))
+        self.resolution.addItem("自定义", None)
+        self.resolution.currentIndexChanged.connect(self._resolution_changed)
+        form.addRow("分辨率", self.resolution)
+        custom_resolution = QWidget()
+        custom_resolution_layout = QHBoxLayout(custom_resolution)
+        custom_resolution_layout.setContentsMargins(0, 0, 0, 0)
+        self.custom_width = QSpinBox()
+        self.custom_height = QSpinBox()
+        for control in (self.custom_width, self.custom_height):
+            control.setRange(16, 16384)
+        self.custom_width.setValue(1920)
+        self.custom_height.setValue(1080)
+        custom_resolution_layout.addWidget(self.custom_width)
+        custom_resolution_layout.addWidget(QLabel("x"))
+        custom_resolution_layout.addWidget(self.custom_height)
+        form.addRow("自定义分辨率", custom_resolution)
+        self.custom_resolution_widget = custom_resolution
+        self.custom_resolution_label = form.labelForField(custom_resolution)
+        self.fps = QDoubleSpinBox()
+        self.fps.setRange(0, 240)
+        self.fps.setValue(0)
+        self.fps.setSpecialValueText("源帧率")
+        form.addRow("帧率", self.fps)
+        layout.addWidget(picture_section)
+
+        audio_section = QGroupBox("音频")
+        form = QFormLayout(audio_section)
+        self.audio = StudioComboBox()
+        self.audio.addItem("直接复制", "copy")
+        self.audio.addItem("AAC 192 kbps", "aac")
+        self.audio.addItem("Opus 192 kbps", "opus")
+        self.audio.currentIndexChanged.connect(self._audio_changed)
+        form.addRow("音频", self.audio)
+        self.audio_bitrate = QSpinBox()
+        self.audio_bitrate.setRange(32, 1024)
+        self.audio_bitrate.setValue(192)
+        self.audio_bitrate.setSuffix(" kbps")
+        form.addRow("音频码率", self.audio_bitrate)
+        self.audio_sample_rate = StudioComboBox()
+        for label, value in (("源采样率", 0), ("32 kHz", 32000), ("44.1 kHz", 44100), ("48 kHz", 48000), ("96 kHz", 96000)):
+            self.audio_sample_rate.addItem(label, value)
+        form.addRow("采样率", self.audio_sample_rate)
+        self.audio_channels = StudioComboBox()
+        for label, value in (("源声道", 0), ("单声道", 1), ("立体声", 2), ("5.1", 6), ("7.1", 8)):
+            self.audio_channels.addItem(label, value)
+        form.addRow("声道", self.audio_channels)
+        layout.addWidget(audio_section)
+
+        destination_section = QGroupBox("输出位置")
+        form = QFormLayout(destination_section)
+        output_row = QHBoxLayout()
+        self.output = QLineEdit()
+        media = Path(self.project.media.path)
+        archive_exports = self.project_path.parent / "exports" if self.project_path else None
+        output_dir = archive_exports if archive_exports and archive_exports.is_dir() else media.parent
+        self.output.setText(str(output_dir / f"{media.stem}_成片.mp4"))
+        browse = QPushButton("浏览")
+        browse.clicked.connect(self._browse)
+        output_row.addWidget(self.output, 1)
+        output_row.addWidget(browse)
+        form.addRow("文件", output_row)
+        layout.addWidget(destination_section)
+        self._resolution_changed()
+        self._audio_changed()
+
+        advanced = QGroupBox("高级编码设置")
+        advanced.setCheckable(True)
+        advanced.setChecked(False)
+        advanced_form = QFormLayout(advanced)
+        self.preset = StudioComboBox()
+        self.preset.addItems(("fast", "medium", "slow"))
+        self.preset.setCurrentText("medium")
+        advanced_form.addRow("编码速度", self.preset)
+        self.profile = QLineEdit()
+        advanced_form.addRow("编码 Profile", self.profile)
+        self.level = QLineEdit()
+        advanced_form.addRow("编码 Level", self.level)
+        self.pixel_format = StudioComboBox()
+        self.pixel_format.addItems(("yuv420p", "yuv420p10le"))
+        advanced_form.addRow("像素格式", self.pixel_format)
+        self.gop = QSpinBox()
+        self.gop.setRange(0, 1000)
+        self.gop.setSpecialValueText("Auto")
+        advanced_form.addRow("关键帧间隔", self.gop)
+        self.b_frames = QSpinBox()
+        self.b_frames.setRange(-1, 16)
+        self.b_frames.setSpecialValueText("Auto")
+        advanced_form.addRow("B 帧", self.b_frames)
+        self.max_bitrate = QSpinBox()
+        self.max_bitrate.setRange(500, 300_000)
+        self.max_bitrate.setValue(12_000)
+        self.max_bitrate.setSuffix(" kbps")
+        advanced_form.addRow("最大码率", self.max_bitrate)
+        self.font_directory = QLineEdit()
+        advanced_form.addRow("字体目录", self.font_directory)
+        for index in range(advanced_form.rowCount()):
+            role = QFormLayout.ItemRole.FieldRole
+            item = advanced_form.itemAt(index, role)
+            if item and item.widget():
+                item.widget().setVisible(False)
+            label_item = advanced_form.itemAt(index, QFormLayout.ItemRole.LabelRole)
+            if label_item and label_item.widget():
+                label_item.widget().setVisible(False)
+        advanced.toggled.connect(
+            lambda checked: self._set_advanced_visible(advanced_form, checked)
+        )
+        layout.addWidget(advanced)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.hide()
+        layout.addWidget(self.progress)
+        self.status = QLabel("")
+        layout.addWidget(self.status)
+        actions = QHBoxLayout()
+        actions.addStretch(1)
+        self.preview_button = QPushButton("预览 10 秒")
+        self.preview_button.clicked.connect(lambda: self._start(True))
+        actions.addWidget(self.preview_button)
+        self.render_button = QPushButton("开始压制")
+        self.render_button.setProperty("studioPrimary", True)
+        self.render_button.clicked.connect(lambda: self._start(False))
+        actions.addWidget(self.render_button)
+        queue_button = QPushButton("加入队列")
+        queue_button.clicked.connect(self._enqueue)
+        actions.addWidget(queue_button)
+        cancel = QPushButton("关闭")
+        cancel.clicked.connect(self.reject)
+        actions.addWidget(cancel)
+        layout.addLayout(actions)
+
+    def _set_advanced_visible(self, form: QFormLayout, visible: bool) -> None:
+        for index in range(form.rowCount()):
+            for role in (QFormLayout.ItemRole.LabelRole, QFormLayout.ItemRole.FieldRole):
+                item = form.itemAt(index, role)
+                if item and item.widget():
+                    item.widget().setVisible(visible)
+
+    def _refresh_encoders(self) -> None:
+        self.encoder.clear()
+        try:
+            choices = encoder_choices(self.ffmpeg, str(self.codec.currentData() or "h264"))
+        except Exception as exc:
+            self.status.setText(str(exc))
+            choices = []
+        labels = {
+            "h264_nvenc": "NVIDIA NVENC",
+            "hevc_nvenc": "NVIDIA NVENC",
+            "av1_nvenc": "NVIDIA NVENC",
+            "h264_qsv": "Intel QSV",
+            "hevc_qsv": "Intel QSV",
+            "av1_qsv": "Intel QSV",
+            "h264_amf": "AMD AMF",
+            "hevc_amf": "AMD AMF",
+            "av1_amf": "AMD AMF",
+            "libx264": "Software x264",
+            "libx265": "Software x265",
+            "libaom-av1": "Software libaom AV1",
+        }
+        for name in choices:
+            self.encoder.addItem(labels.get(name, name), name)
+        self.render_button.setEnabled(bool(choices))
+        self._refresh_quality_modes()
+
+    def _settings(self) -> RenderSettings:
+        resolution = self.resolution.currentData()
+        width, height = (
+            (self.custom_width.value(), self.custom_height.value())
+            if resolution is None
+            else resolution
+        )
+        return RenderSettings(
+            container=self.container.currentText().lower(),
+            codec=str(self.codec.currentData()),
+            encoder=str(self.encoder.currentData()),
+            quality_mode=str(self.quality_mode.currentData()),
+            quality=self.quality.value(),
+            bitrate_kbps=self.bitrate.value(),
+            max_bitrate_kbps=self.max_bitrate.value(),
+            width=width,
+            height=height,
+            fps=self.fps.value(),
+            audio_codec=str(self.audio.currentData()),
+            audio_bitrate_kbps=self.audio_bitrate.value(),
+            audio_sample_rate=int(self.audio_sample_rate.currentData() or 0),
+            audio_channels=int(self.audio_channels.currentData() or 0),
+            preset=self.preset.currentText(),
+            profile=self.profile.text().strip(),
+            level=self.level.text().strip(),
+            pixel_format=self.pixel_format.currentText(),
+            gop=self.gop.value(),
+            b_frames=self.b_frames.value(),
+            font_directory=self.font_directory.text().strip(),
+        )
+
+    def _browse(self) -> None:
+        extension = self.container.currentText().lower()
+        path, _selected = QFileDialog.getSaveFileName(
+            self, "输出视频", self.output.text(), f"{extension.upper()} (*.{extension})"
+        )
+        if path:
+            self.output.setText(path)
+
+    def _container_changed(self, value: str) -> None:
+        current = Path(self.output.text())
+        self.output.setText(str(current.with_suffix("." + value.lower())))
+        wanted = str(self.codec.currentData() or "h264")
+        allowed = CONTAINER_CODECS[value.lower()]
+        self.codec.blockSignals(True)
+        self.codec.clear()
+        labels = {"h264": "H.264", "hevc": "HEVC / H.265", "av1": "AV1"}
+        for codec in allowed:
+            self.codec.addItem(labels[codec], codec)
+        self.codec.setCurrentIndex(max(0, self.codec.findData(wanted)))
+        self.codec.blockSignals(False)
+        self._refresh_encoders()
+
+    def _refresh_quality_modes(self) -> None:
+        if not hasattr(self, "quality_mode"):
+            return
+        encoder = str(self.encoder.currentData() or "")
+        wanted = str(self.quality_mode.currentData() or "crf")
+        modes = (("CRF", "crf"), ("固定码率", "bitrate")) if encoder.startswith("lib") else (
+            ("CQ", "cq"), ("VBR", "vbr"), ("固定码率", "bitrate")
+        )
+        self.quality_mode.blockSignals(True)
+        self.quality_mode.clear()
+        for label, mode in modes:
+            self.quality_mode.addItem(label, mode)
+        self.quality_mode.setCurrentIndex(max(0, self.quality_mode.findData(wanted)))
+        self.quality_mode.blockSignals(False)
+        variable_bitrate = str(self.quality_mode.currentData()) in {"vbr", "bitrate"}
+        self.bitrate.setEnabled(variable_bitrate)
+
+    def _quality_mode_changed(self) -> None:
+        mode = str(self.quality_mode.currentData() or "")
+        self.quality.setEnabled(mode in {"crf", "cq"})
+        self.bitrate.setEnabled(mode in {"vbr", "bitrate"})
+
+    def _resolution_changed(self) -> None:
+        custom = self.resolution.currentData() is None
+        self.custom_resolution_widget.setVisible(custom)
+        self.custom_resolution_label.setVisible(custom)
+
+    def _audio_changed(self) -> None:
+        reencode = str(self.audio.currentData() or "copy") != "copy"
+        for control in (self.audio_bitrate, self.audio_sample_rate, self.audio_channels):
+            control.setEnabled(reencode)
+
+    def _apply_render_preset(self) -> None:
+        preset = str(self.render_preset.currentData() or "bilibili")
+        values = {
+            "bilibili": ("MP4", "h264", 20, "medium", (1920, 1080)),
+            "quality": ("MP4", "h264", 18, "slow", (0, 0)),
+            "archive": ("MKV", "hevc", 18, "slow", (0, 0)),
+            "fast": ("MP4", "h264", 28, "fast", (1280, 720)),
+        }[preset]
+        container, codec, quality, speed, resolution = values
+        self.container.setCurrentText(container)
+        codec_index = self.codec.findData(codec)
+        if codec_index >= 0:
+            self.codec.setCurrentIndex(codec_index)
+        self.quality.setValue(quality)
+        self.preset.setCurrentText(speed)
+        resolution_index = self.resolution.findData(resolution)
+        if resolution_index >= 0:
+            self.resolution.setCurrentIndex(resolution_index)
+
+    def _start(self, preview: bool) -> None:
+        if self._running:
+            return
+        settings = self._settings()
+        if preview:
+            directory = studio_data_root() / "render-preview"
+            directory.mkdir(parents=True, exist_ok=True)
+            output = directory / f"{self.project.project_id}.{settings.container}"
+            duration = self.project.media.duration_ms / 1000
+            job = preview_job(
+                self.project.media.path,
+                self.ass_path,
+                str(output),
+                settings,
+                self.playhead_seconds,
+                duration,
+            )
+        else:
+            output = Path(self.output.text())
+            job = RenderJob(self.project.media.path, self.ass_path, str(output), settings)
+        self._cancelled.clear()
+        self._running = True
+        self.progress.show()
+        self.render_button.setEnabled(False)
+        self.preview_button.setEnabled(False)
+        self.status.setText("正在压制...")
+
+        def work():
+            try:
+                rendered = run_render_job(
+                    self.ffmpeg,
+                    job,
+                    progress=self.progress_received.emit,
+                    cancelled=self._cancelled.is_set,
+                )
+                self.render_succeeded.emit(str(rendered), preview)
+            except Exception as exc:
+                self.render_failed.emit(str(exc))
+
+        self._worker = threading.Thread(target=work, daemon=True, name="studio-render")
+        self._worker.start()
+
+    def _enqueue(self) -> None:
+        if self._running:
+            return
+        settings = self._settings()
+        output = Path(self.output.text())
+        job = RenderJob(self.project.media.path, self.ass_path, str(output), settings)
+        try:
+            queued = get_render_queue(self.ffmpeg).enqueue(job)
+        except Exception as exc:
+            self.status.setText(str(exc))
+            return
+        self.status.setText(f"已加入压制队列: {queued.id[:8]}")
+
+    def _progress(self, payload: dict) -> None:
+        time_value = payload.get("out_time") or payload.get("out_time_ms") or ""
+        self.status.setText(f"正在压制 {time_value}" if time_value else "正在压制...")
+
+    def _finished(self, path: str, preview: bool) -> None:
+        self._running = False
+        self.progress.hide()
+        self.render_button.setEnabled(True)
+        self.preview_button.setEnabled(True)
+        self.status.setText("预览已生成" if preview else f"已完成: {path}")
+        if not preview:
+            studio_message_box(self, QMessageBox.Icon.Information, "压制完成", path)
+
+    def _failed(self, message: str) -> None:
+        self._running = False
+        self.progress.hide()
+        self.render_button.setEnabled(True)
+        self.preview_button.setEnabled(True)
+        self.status.setText("压制已取消" if self._cancelled.is_set() else message)
+
+    def reject(self) -> None:
+        self._cancelled.set()
+        super().reject()
+
+    def closeEvent(self, event: QEvent) -> None:
+        self._cancelled.set()
+        super().closeEvent(event)

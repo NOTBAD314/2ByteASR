@@ -133,3 +133,27 @@ def test_permanent_cloud_failure_marks_later_batches_as_fallback_not_cacheable()
     assert [item["category"] for item in polish_items] == ["校对回退"]
     assert [item["category"] for item in group_items] == ["断句回退"]
     assert [cue.text for cue in cues] == [segment.text]
+
+
+def test_successful_adjudication_resolves_only_matching_disagreement_items():
+    subtitle_core.reset_review_items()
+    subtitle_core.add_review_item(
+        1.0, "多模型争议", "待裁决", "甲", priority=2, segment_id=7
+    )
+    subtitle_core.add_review_item(
+        2.0, "多模型争议", "另一段", "乙", priority=2, segment_id=8
+    )
+    subtitle_core.add_review_item(
+        1.0, "低置信度", "仍需查看", "甲", priority=2, segment_id=7
+    )
+
+    removed = subtitle_core.resolve_review_items(
+        categories={"多模型争议", "多模型文本冲突"}, segment_ids={7}
+    )
+
+    assert removed == 1
+    assert [(item["category"], item.get("segment_id")) for item in subtitle_core.RUN_REVIEW_ITEMS] == [
+        ("多模型争议", 8),
+        ("低置信度", 7),
+    ]
+    subtitle_core.reset_review_items()

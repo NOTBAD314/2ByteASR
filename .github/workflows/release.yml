@@ -30,7 +30,10 @@ jobs:
 
       - name: Test public source
         run: |
-          python -m pip install pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1
+          python -m pip install -U pip
+          python -m pip install pytest==9.1.1 pypinyin==0.55.0 requests==2.33.0 jieba==0.42.1 numpy==2.2.6 PySide6==6.9.2 QtAwesome==1.4.0
+          python -m py_compile auto_asr.py moss_firered_pipeline.py subtitle_core.py moss_worker.py firered_llm_worker.py register_host_voiceprint.py twobyteasr/service.py
+          python -m compileall -q twobyteasr
           python -m pytest -q tests
           python scripts/check_release_hygiene.py
 
@@ -54,11 +57,15 @@ jobs:
       - name: Install Inno Setup
         run: choco install innosetup --version=6.7.3 --no-progress -y
 
-      - name: Build installer and checksum
+      - name: Prepare offline dependency wheels (from lock)
+        run: .\scripts\prepare_offline_dependencies.ps1
+
+      - name: Build installer, update package, and checksums
         env:
           INSTALLER_VERSION: ${{ steps.version.outputs.value }}
         run: |
           .\scripts\build_installer.ps1 -Version $env:INSTALLER_VERSION
+          .\scripts\build_hotfix.ps1 -Version $env:INSTALLER_VERSION
           $installer = "dist\2ByteASR-Setup-$env:INSTALLER_VERSION.exe"
           $hash = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  2ByteASR-Setup-$env:INSTALLER_VERSION.exe" | Set-Content -Encoding ascii "$installer.sha256"
@@ -69,6 +76,8 @@ jobs:
           path: |
             dist/2ByteASR-Setup-${{ steps.version.outputs.value }}.exe
             dist/2ByteASR-Setup-${{ steps.version.outputs.value }}.exe.sha256
+            dist/2ByteASR-Update-${{ steps.version.outputs.value }}.zip
+            dist/2ByteASR-Update-${{ steps.version.outputs.value }}.zip.sha256
           if-no-files-found: error
 
   github-release:
@@ -93,4 +102,6 @@ jobs:
           gh release create $env:RELEASE_TAG `
             "dist\2ByteASR-Setup-$env:INSTALLER_VERSION.exe" `
             "dist\2ByteASR-Setup-$env:INSTALLER_VERSION.exe.sha256" `
+            "dist\2ByteASR-Update-$env:INSTALLER_VERSION.zip" `
+            "dist\2ByteASR-Update-$env:INSTALLER_VERSION.zip.sha256" `
             --verify-tag --generate-notes --title "2ByteASR $env:RELEASE_TAG"

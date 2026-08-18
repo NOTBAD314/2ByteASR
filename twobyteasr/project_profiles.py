@@ -1,0 +1,233 @@
+"""Versioned, reusable recognition profiles containing configuration references only."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import tempfile
+import uuid
+from dataclasses import asdict, dataclass, field, fields
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Iterable
+
+
+SCHEMA_VERSION = 1
+
+
+def _utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def project_profiles_path(base: str | os.PathLike[str] | None = None) -> Path:
+    root = Path(base) if base is not None else Path(
+        os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    ) / "2ByteASR"
+    return root / "profiles.json"
+
+
+def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(handle, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    except Exception:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def _unique_strings(values: Iterable[object]) -> list[str]:
+    return list(dict.fromkeys(str(value).strip() for value in values if str(value).strip()))
+
+
+@dataclass
+class ProjectProfile:
+    id: str
+    name: str
+    recognition_plan: str = "custom"
+    primary_asr: str = ""
+    timestamp_model: str = ""
+    evidence_model: str = ""
+    llm_enabled: bool = False
+    llm_config_ref: str = ""
+    glossary_ids: list[str] = field(default_factory=list)
+    language: str = "zh"
+    subtitle_mode: str = "monolingual"
+    subtitle_style_preset: str = "default"
+    render_preset: str = "default"
+    export_format: str = "srt"
+    review_threshold: float = 0.65
+    review_strategy: str = "risk_first"
+    project_directories: list[str] = field(default_factory=list)
+    use_count: int = 0
+    created_at: str = field(default_factory=_utc_now)
+    updated_at: str = field(default_factory=_utc_now)
+    last_used_at: str = ""
+
+    def normalize(self) -> "ProjectProfile":
+        self.id = str(self.id or uuid.uuid4().hex).strip()
+        self.name = str(self.name or "未命名方案").strip()
+        self.recognition_plan = str(self.recognition_plan or "custom")
+        self.primary_asr = str(self.primary_asr or "")
+        self.timestamp_model = str(self.timestamp_model or "")
+        self.evidence_model = str(self.evidence_model or "")
+        self.llm_enabled = bool(self.llm_enabled)
+        self.llm_config_ref = str(self.llm_config_ref or "")
+        self.glossary_ids = _unique_strings(self.glossary_ids)
+        self.language = str(self.language or "zh")
+        self.subtitle_mode = "bilingual" if self.subtitle_mode == "bilingual" else "monolingual"
+        self.subtitle_style_preset = str(self.subtitle_style_preset or "default")
+        self.render_preset = str(self.render_preset or "default")
+        self.export_format = str(self.export_format or "srt")
+        self.review_threshold = min(1.0, max(0.0, float(self.review_threshold)))
+        self.review_strategy = str(self.review_strategy or "risk_first")
+        self.project_directories = _unique_strings(self.project_directories)
+        self.use_count = max(0, int(self.use_count))
+        self.created_at = str(self.created_at or _utc_now())
+        self.updated_at = str(self.updated_at or self.created_at)
+        self.last_used_at = str(self.last_used_at or "")
+        return self
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "ProjectProfile":
+        allowed = {item.name for item in fields(cls)}
+        return cls(**{key: copy.deepcopy(value) for key, value in payload.items() if key in allowed}).normalize()
+
+
+class ProjectProfileStore:
+    def __init__(self, path: str | os.PathLike[str] | None = None):
+        self.path = Path(path) if path is not None else project_profiles_path()
+
+    def _load_payload(self) -> dict[str, Any]:
+        try:
+            payload = json.loads(self.path.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError, TypeError):
+            payload = {}
+        profiles = payload.get("profiles", []) if isinstance(payload, dict) else []
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "profiles": [asdict(ProjectProfile.from_dict(item)) for item in profiles if isinstance(item, dict)],
+            "last_selected_profile_id": str(payload.get("last_selected_profile_id", "")) if isinstance(payload, dict) else "",
+        }
+
+    def _save_payload(self, payload: dict[str, Any]) -> None:
+        payload["schema_version"] = SCHEMA_VERSION
+        _atomic_write(self.path, payload)
+
+    def list(self) -> list[ProjectProfile]:
+        return [ProjectProfile.from_dict(item) for item in self._load_payload()["profiles"]]
+
+    def get(self, profile_id: str) -> ProjectProfile | None:
+        profile_id = str(profile_id or "")
+        return next((profile for profile in self.list() if profile.id == profile_id), None)
+
+    def last_selected_id(self) -> str:
+        return self._load_payload()["last_selected_profile_id"]
+
+    def create(self, name: str, **configuration: Any) -> ProjectProfile:
+        profile = ProjectProfile(id=uuid.uuid4().hex, name=name, **configuration).normalize()
+        payload = self._load_payload()
+        if any(item.get("name", "").casefold() == profile.name.casefold() for item in payload["profiles"]):
+            raise ValueError(f"profile already exists: {profile.name}")
+        payload["profiles"].append(asdict(profile))
+        payload["last_selected_profile_id"] = profile.id
+        self._save_payload(payload)
+        return profile
+
+    def update(self, profile_id: str, **configuration: Any) -> ProjectProfile:
+        payload = self._load_payload()
+        for index, item in enumerate(payload["profiles"]):
+            if item.get("id") != str(profile_id):
+                continue
+            merged = {**item, **copy.deepcopy(configuration), "id": str(profile_id), "updated_at": _utc_now()}
+            profile = ProjectProfile.from_dict(merged)
+            payload["profiles"][index] = asdict(profile)
+            self._save_payload(payload)
+            return profile
+        raise KeyError(profile_id)
+
+    def save_as(self, source_id: str, name: str, **overrides: Any) -> ProjectProfile:
+        source = self.get(source_id)
+        if source is None:
+            raise KeyError(source_id)
+        values = asdict(source)
+        for key in ("id", "name", "created_at", "updated_at", "last_used_at", "use_count"):
+            values.pop(key, None)
+        values.update(overrides)
+        return self.create(name, **values)
+
+    def rename(self, profile_id: str, name: str) -> ProjectProfile:
+        name = str(name or "").strip()
+        if not name:
+            raise ValueError("profile name is required")
+        if any(profile.id != profile_id and profile.name.casefold() == name.casefold() for profile in self.list()):
+            raise ValueError(f"profile already exists: {name}")
+        return self.update(profile_id, name=name)
+
+    def delete(self, profile_id: str) -> bool:
+        payload = self._load_payload()
+        kept = [item for item in payload["profiles"] if item.get("id") != str(profile_id)]
+        if len(kept) == len(payload["profiles"]):
+            return False
+        payload["profiles"] = kept
+        if payload.get("last_selected_profile_id") == str(profile_id):
+            payload["last_selected_profile_id"] = ""
+        self._save_payload(payload)
+        return True
+
+    def mark_used(self, profile_id: str, media_paths: Iterable[str] = ()) -> ProjectProfile:
+        profile = self.get(profile_id)
+        if profile is None:
+            raise KeyError(profile_id)
+        directories = list(profile.project_directories)
+        for raw in media_paths:
+            parent = str(Path(str(raw)).resolve().parent)
+            if parent not in directories:
+                directories.append(parent)
+        updated = self.update(
+            profile_id,
+            use_count=profile.use_count + 1,
+            last_used_at=_utc_now(),
+            project_directories=directories[-20:],
+        )
+        payload = self._load_payload()
+        payload["last_selected_profile_id"] = profile_id
+        self._save_payload(payload)
+        return updated
+
+    def recommend(
+        self,
+        media_paths: Iterable[str] = (),
+        *,
+        explicit_profile_id: str = "",
+        project_profile_id: str = "",
+        glossary_ids: Iterable[str] = (),
+    ) -> tuple[ProjectProfile | None, str]:
+        profiles = self.list()
+        by_id = {profile.id: profile for profile in profiles}
+        for profile_id, reason in (
+            (explicit_profile_id, "用户明确选择"),
+            (project_profile_id, "当前项目使用"),
+        ):
+            if profile_id in by_id:
+                return by_id[profile_id], reason
+        directories = {str(Path(str(path)).resolve().parent) for path in media_paths if str(path).strip()}
+        directory_matches = [profile for profile in profiles if directories.intersection(profile.project_directories)]
+        if directory_matches:
+            return max(directory_matches, key=lambda item: item.last_used_at), "最近用于同目录素材"
+        glossary_set = set(_unique_strings(glossary_ids))
+        glossary_matches = [profile for profile in profiles if glossary_set.intersection(profile.glossary_ids)]
+        if glossary_matches:
+            return max(glossary_matches, key=lambda item: item.last_used_at), "词库关联"
+        recent = [profile for profile in profiles if profile.last_used_at]
+        if recent:
+            return max(recent, key=lambda item: item.last_used_at), "最近使用"
+        return None, ""

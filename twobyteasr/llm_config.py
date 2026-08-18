@@ -1,4 +1,4 @@
-﻿"""Non-secret endpoint settings and local-only LLM credential storage."""
+"""Non-secret endpoint settings and local-only LLM credential storage."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ PROVIDER_PRESETS = {
 STAGE_SECRET_NAMES = {
     "polish": ("POLISH_LLM_API_KEY", "DASHSCOPE_API_KEY", "2BYTEASR_DASHSCOPE_API_KEY"),
     "group": ("GROUP_LLM_API_KEY", "DASHSCOPE_API_KEY", "2BYTEASR_DASHSCOPE_API_KEY"),
+    "qwen_asr": ("QWEN_ASR_API_KEY", "DASHSCOPE_API_KEY", "2BYTEASR_DASHSCOPE_API_KEY"),
 }
 
 
@@ -65,8 +66,10 @@ def _dpapi(operation: str, data: bytes) -> bytes:
         raise RuntimeError("本机密钥存储只支持 Windows DPAPI。")
     source, source_buffer = _blob(data)
     destination = _DataBlob()
-    crypt32 = ctypes.windll.crypt32
-    kernel32 = ctypes.windll.kernel32
+    # use_last_error=True 让 ctypes.get_last_error() 返回真实错误码；
+    # 默认 windll 不带错误追踪，失败时错误码恒为 0，排障信息失真。
+    crypt32 = ctypes.WinDLL("crypt32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     flags = 0x1  # CRYPTPROTECT_UI_FORBIDDEN
     if operation == "protect":
         ok = crypt32.CryptProtectData(
@@ -175,27 +178,88 @@ def resolve_api_key(stage: str) -> tuple[str, str]:
     return read_secret_value(*STAGE_SECRET_NAMES[stage])
 
 
-def save_api_keys(*, polish_key: str = "", group_key: str = "", share_key: bool = False) -> Path:
+def save_api_keys(
+    *,
+    polish_key: str = "",
+    group_key: str = "",
+    qwen_asr_key: str = "",
+    share_key: bool = False,
+) -> Path:
     """Save only values explicitly entered by the user; blank fields preserve current keys."""
     payload = _read_secrets()
     payload["schema"] = 2
     polish_key = str(polish_key or "").strip()
     group_key = str(group_key or "").strip()
+    qwen_asr_key = str(qwen_asr_key or "").strip()
     if polish_key:
         payload["POLISH_LLM_API_KEY"] = polish_key
     if share_key and polish_key:
         payload["GROUP_LLM_API_KEY"] = polish_key
     elif group_key:
         payload["GROUP_LLM_API_KEY"] = group_key
+    if qwen_asr_key:
+        payload["QWEN_ASR_API_KEY"] = qwen_asr_key
 
     return _write_encrypted_secrets(payload)
 
 
+def qwen_asr_endpoint_from_settings(settings: dict) -> dict:
+    models = settings.get("models", {})
+    api_key, key_source = resolve_api_key("qwen_asr")
+    return {
+        "provider": str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope").strip(),
+        "protocol": str(models.get("qwen_asr_api_protocol", "dashscope_multimodal") or "dashscope_multimodal").strip(),
+        "model": str(models.get("qwen_asr_api_model", "qwen3-asr-flash") or "").strip(),
+        "url": str(models.get("qwen_asr_api_url", "") or "").strip().rstrip("/"),
+        "api_key": api_key,
+        "key_source": key_source,
+    }
+
+
+def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> None:
+    if endpoint.get("protocol", "dashscope_multimodal") not in {"dashscope_multimodal", "openai_transcription"}:
+        raise RuntimeError("ASR API 协议无效。")
+    if not str(endpoint.get("model", "")).strip():
+        raise RuntimeError("Qwen ASR API 缺少模型名称。")
+    validate_transport_url(str(endpoint.get("url", "")), "Qwen ASR API")
+    if require_key and not str(endpoint.get("api_key", "")).strip():
+        raise RuntimeError("Qwen ASR API 缺少密钥。请填写 DashScope API Key。")
+
+
 def normalize_base_url(value: str) -> str:
+    """Normalize the user-facing Base URL, never a concrete chat endpoint.
+
+    Older settings occasionally contained the endpoint itself (including the
+    singular ``chat/completion`` typo).  Accept those values for migration,
+    while preserving a provider path such as ``/v1``.
+    """
     base = str(value or "").strip().rstrip("/")
-    if base.endswith("/chat/completions"):
-        base = base[: -len("/chat/completions")]
+    lowered = base.lower()
+    for suffix in ("/chat/completions", "/chat/completion"):
+        if lowered.endswith(suffix):
+            base = base[: -len(suffix)].rstrip("/")
+            lowered = base.lower()
+            break
+    # A repeated version segment is never useful for the OpenAI-compatible
+    # routes this application supports and otherwise produces /v1/v1/... URLs.
+    while lowered.endswith("/v1/v1"):
+        base = base[:-3].rstrip("/")
+        lowered = base.lower()
     return base
+
+
+def chat_completion_url(base_url: str) -> str:
+    """Build the one canonical chat-completion URL from a Base URL."""
+    base = normalize_base_url(base_url)
+    return f"{base}/chat/completions" if base else ""
+
+
+def models_url(base_url: str) -> str:
+    """Build the OpenAI-compatible model-list URL without duplicating /v1."""
+    base = normalize_base_url(base_url)
+    if not base:
+        return ""
+    return f"{base}/models" if urlsplit(base).path.rstrip("/").lower().endswith("/v1") else f"{base}/v1/models"
 
 
 def endpoint_from_settings(settings: dict, stage: str) -> dict:
@@ -212,12 +276,17 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     provider = str(models.get(f"{prefix}_provider", "bailian") or "bailian")
     base_url = normalize_base_url(models.get(f"{prefix}_base_url", ""))
     model = str(models.get(f"{prefix}_model", "") or "").strip()
-    api_key, key_source = resolve_api_key(credential_stage)
+    api_key, key_source = read_scoped_api_key(provider, base_url)
+    # Preserve old installations whose Bailian key was saved before scoped
+    # provider credentials existed. A custom/OpenAI-compatible endpoint must
+    # not fall through to that legacy bucket.
+    if not api_key and provider in {"bailian", "dashscope"}:
+        api_key, key_source = resolve_api_key(credential_stage)
     return {
         "provider": provider,
         "model": model,
         "base_url": base_url,
-        "url": f"{base_url}/chat/completions" if base_url else "",
+        "url": chat_completion_url(base_url),
         "api_key": api_key,
         "key_source": key_source,
     }
@@ -244,6 +313,106 @@ def validate_transport_url(value: str, label: str = "服务") -> None:
         raise RuntimeError(f"{label}只允许 HTTPS；HTTP 仅可用于本机回环地址。")
 
 
+# ------------------------------------------------------------------
+# Provider-scoped API Key storage (P0-3)
+# Keys belong to Provider/Endpoint (base URL), not to a concrete model.
+# We store under DPAPI secrets using composite ids so that switching
+# models inside the same provider keeps the key.
+# ------------------------------------------------------------------
+
+def _provider_key_id(provider: str, base_url: str) -> str:
+    p = str(provider or "custom").strip().lower().replace(" ", "_")
+    b = normalize_base_url(base_url or "")
+    host = ""
+    try:
+        host = (urlsplit(b).netloc or "").lower()
+    except Exception:
+        host = ""
+    if host:
+        return f"API__{p}__{host}"
+    return f"API__{p}"
+
+
+def read_scoped_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
+    """Return only an exact provider/endpoint or same-host credential."""
+    kid = _provider_key_id(provider, base_url)
+    val, src = read_secret_value(kid)
+    if val:
+        return val, src
+    base = normalize_base_url(base_url or "")
+    try:
+        host = (urlsplit(base).netloc or "").lower()
+    except Exception:
+        host = ""
+    if host:
+        val, src = read_secret_value(f"API__{host}")
+        if val:
+            return val, src
+    return "", "未配置"
+
+
+def read_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
+    """Return (key, source) preferring a provider/endpoint-specific secret.
+
+    Ownership rule (per P0 spec):
+    - Keys belong to (Provider, BaseURL/Endpoint), not to a model.
+    - When a concrete provider+base is requested and a scoped secret exists
+      for that exact scope (or its host), return it and DO NOT fall back to
+      any legacy stage buckets. This guarantees a key saved for one provider
+      is invisible when the UI asks for another provider.
+    - Legacy fallback (QWEN_ASR_API_KEY etc.) is only used for the historical
+      "unspecified / dashscope default" case when no scoped key is present.
+    """
+    # 1/2) Exact provider+endpoint or host-scoped key.
+    val, src = read_scoped_api_key(provider, base_url)
+    if val:
+        return val, src
+
+    # 3) Legacy fallback ONLY for the historical default case.
+    # If the caller asked for a specific non-empty provider (other than the
+    # historical default "dashscope"), we must NOT return a legacy key that
+    # was saved for a different provider. This enforces ownership.
+    p = str(provider or "").strip().lower()
+    # Treat DashScope's preset alias as the historical default path. Other
+    # providers must never receive a legacy global key (for example a DeepSeek
+    # Base URL accidentally using DASHSCOPE_API_KEY).
+    if not p or p in {"dashscope", "bailian"}:
+        for legacy in (
+            "QWEN_ASR_API_KEY",
+            "DASHSCOPE_API_KEY",
+            "2BYTEASR_DASHSCOPE_API_KEY",
+            "POLISH_LLM_API_KEY",
+            "GROUP_LLM_API_KEY",
+        ):
+            val, src = read_secret_value(legacy)
+            if val:
+                return val, src
+
+    # No scoped key for the requested (provider, base), and legacy fallback
+    # was not applicable or not present.
+    return "", "未配置"
+
+
+def save_api_key_for(provider: str, base_url: str, key: str) -> Path:
+    """Persist a non-empty key under a provider/endpoint id. Blank leaves prior value."""
+    payload = _read_secrets()
+    payload["schema"] = 2
+    k = str(key or "").strip()
+    if k:
+        kid = _provider_key_id(provider, base_url)
+        payload[kid] = k
+        # Also store by host so different preset labels for same host share the key
+        b = normalize_base_url(base_url or "")
+        host = ""
+        try:
+            host = (urlsplit(b).netloc or "").lower()
+        except Exception:
+            host = ""
+        if host:
+            payload[f"API__{host}"] = k
+    return _write_encrypted_secrets(payload)
+
+
 def _is_loopback_host(hostname: str | None) -> bool:
     host = str(hostname or "").strip().strip("[]").lower()
     if host == "localhost":
@@ -252,3 +421,87 @@ def _is_loopback_host(hostname: str | None) -> bool:
         return ip_address(host).is_loopback
     except ValueError:
         return False
+
+
+# ------------------------------------------------------------------
+# OpenAI-compatible /v1/models fetch + small process cache (P0-4)
+# ------------------------------------------------------------------
+
+# In-memory cache: key -> (list[str], timestamp)
+_models_cache: dict[tuple[str, str], tuple[list[str], float]] = {}
+
+
+def _cache_key(provider: str, base_url: str) -> tuple[str, str]:
+    p = str(provider or "custom").strip().lower()
+    b = normalize_base_url(base_url or "")
+    return (p, b)
+
+
+def fetch_openai_compatible_models(base_url: str, api_key: str, *, timeout: float = 12.0) -> list[str]:
+    """Fetch model ids from an OpenAI-compatible endpoint.
+
+    Tries GET {base}/v1/models with Authorization: Bearer.
+    Returns a sorted unique list of ids. Raises on hard failure so caller can fallback.
+    """
+    import time as _time
+    import requests as _requests
+
+    base = normalize_base_url(base_url or "")
+    if not base:
+        raise RuntimeError("请先填写 API 地址")
+    url = models_url(base)
+    headers = {}
+    k = str(api_key or "").strip()
+    if k:
+        headers["Authorization"] = f"Bearer {k}"
+    # Some vendors accept without key for public listing; still send if we have one.
+    resp = _requests.get(url, headers=headers, timeout=timeout)
+    resp.raise_for_status()
+    data = resp.json() if resp.content else {}
+    ids: list[str] = []
+    # OpenAI style: {"object":"list","data":[{"id":"..."}, ...]}
+    for item in (data.get("data") or []):
+        mid = None
+        if isinstance(item, dict):
+            mid = item.get("id") or item.get("model") or item.get("name")
+        elif isinstance(item, str):
+            mid = item
+        if mid:
+            ids.append(str(mid).strip())
+    ids = sorted(set(i for i in ids if i))
+    if not ids:
+        # Some vendors return {"models":[{"id":...}]} or a bare list
+        for item in (data.get("models") or data.get("result") or []):
+            mid = None
+            if isinstance(item, dict):
+                mid = item.get("id") or item.get("model") or item.get("name")
+            elif isinstance(item, str):
+                mid = item
+            if mid:
+                ids.append(str(mid).strip())
+        ids = sorted(set(i for i in ids if i))
+    if not ids:
+        raise RuntimeError("服务端未返回可用模型列表")
+    # update cache
+    ck = _cache_key("", base)
+    _models_cache[ck] = (ids, _time.time())
+    return ids
+
+
+def get_cached_models(provider: str, base_url: str, *, max_age: float = 300.0) -> list[str] | None:
+    """Return cached list if fresh, else None."""
+    import time as _time
+    ck = _cache_key(provider, base_url)
+    hit = _models_cache.get(ck)
+    if not hit:
+        return None
+    lst, ts = hit
+    if (_time.time() - ts) <= max_age and lst:
+        return list(lst)
+    return None
+
+
+def set_cached_models(provider: str, base_url: str, models: list[str]) -> None:
+    import time as _time
+    ck = _cache_key(provider, base_url)
+    _models_cache[ck] = (list(models or []), _time.time())

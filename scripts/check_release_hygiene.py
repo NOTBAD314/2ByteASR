@@ -62,7 +62,7 @@ FORBIDDEN_SUFFIXES = {
 }
 TEXT_SUFFIXES = {".py", ".md", ".json", ".txt", ".yml", ".yaml", ".bat", ".ps1", ".source"}
 TEXT_NAMES = {".gitignore", ".gitattributes"}
-GENERATED_BINARY_NAMES = {"2ByteASR.exe", "ShortcutIdentity.exe"}
+GENERATED_BINARY_NAMES = {"2ByteASR.exe", "2ByteASR-Configure.exe", "ShortcutIdentity.exe"}
 FORBIDDEN_SECRET_NAMES = {"secrets.json", "secrets.dat"}
 SECRET_PATTERNS = (
     re.compile(r"\bsk-[A-Za-z0-9_-]{24,}\b"),

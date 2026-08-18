@@ -2,9 +2,14 @@
 
 ## 用户如何更新
 
-1. 关闭正在运行的 2ByteASR。
-2. 从 GitHub Releases 下载更高版本的 `2ByteASR-Setup-<版本>.exe`。
-3. 直接运行安装器，不要先卸载旧版本。
+从 0.1.15 起，主界面右上角提供“检查更新”：
+
+1. 发现新版后下载 `2ByteASR-Update-<版本>.zip` 小型更新包；
+2. 下载完成后校验 Release 提供的 SHA-256；
+3. 2ByteASR 自动退出，更新助手仅覆盖清单内的程序文件，然后重新打开；
+4. 模型、Python 环境、用户设置和声纹都不会重新下载。
+
+若当前旧版尚不支持应用内更新，或中国网络暂时无法连接发布服务：关闭 2ByteASR，从 GitHub Releases 下载更高版本的 `2ByteASR-Setup-<版本>.exe`，直接覆盖安装，不要先卸载旧版本。
 
 安装器使用固定的 `AppId` 和安装目录，因此会原地覆盖程序文件，同时保留：
 
@@ -42,7 +47,7 @@ git push origin main
 git push origin v0.1.1
 ```
 
-推送 `v*` 标签后，GitHub Actions 会重新测试、构建小型安装包和 SHA-256 文件，并创建 Release。用户只需下载新的安装包；模型不会打进 Release。
+推送 `v*` 标签后，GitHub Actions 会重新测试，同时构建安装包、`2ByteASR-Update-<版本>.zip` 增量包及各自的 SHA-256，并创建 Release。模型不会打进 Release。
 
 ## 模型更新规则
 

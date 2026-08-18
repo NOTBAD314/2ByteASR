@@ -12,7 +12,14 @@ SETTINGS_FILENAME = "2byteasr_settings.json"
 DEFAULT_SETTINGS = {
     "schema_version": 1,
     "models": {
+        "primary_asr_backend": "moss",
+        "qwen_asr_backend": "api",
         "qwen_asr_model": "Qwen/Qwen3-ASR-1.7B",
+        "qwen_asr_api_provider": "dashscope",
+        "qwen_asr_api_protocol": "dashscope_multimodal",
+        "qwen_asr_api_model": "qwen3-asr-flash",
+        "qwen_asr_api_url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+        "firered_asr_backend": "local",
         "polish_provider": "bailian",
         "polish_model": "qwen3.7-flash-2026-07-15",
         "polish_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -25,11 +32,19 @@ DEFAULT_SETTINGS = {
         "enable_firered_boundary_refinement": True,
         "show_speaker_labels_in_srt": False,
         "output_review_track": False,
+        "dialogue_coverage_mode": "all_dialogue",
+        "use_ai_grouping": True,
         "unified_glm_processing": True,
     },
     "cache": {
         "force_refresh_polish": False,
         "force_refresh_group": False,
+    },
+    "glossary": {
+        "content_name": "",
+        "selected_glossary": "",
+        "enabled_glossary_ids": [],
+        "enable_domain_terms": False,
     },
     "ui": {
         "language": "zh",
@@ -74,6 +89,9 @@ def _merge_known_settings(defaults, payload):
             elif isinstance(default, str):
                 if isinstance(value, str) and value.strip():
                     result[section][key] = value.strip()
+                elif section == "glossary" and key in {"content_name", "selected_glossary"}:
+                    # 可空字符串字段：允许空（未选择内容/词库是合法状态）。
+                    result[section][key] = str(value or "")
                 else:
                     warnings.append(f"{section}.{key} must be a non-empty string; default was used")
             elif isinstance(default, int):
@@ -81,6 +99,83 @@ def _merge_known_settings(defaults, payload):
                     result[section][key] = value
                 else:
                     warnings.append(f"{section}.{key} must be a positive integer; default was used")
+            elif isinstance(default, list):
+                # 多词库等 list[str] 字段：只接受非空字符串元素，去重保序。
+                if isinstance(value, list):
+                    cleaned = []
+                    seen = set()
+                    for item in value:
+                        if isinstance(item, str) and item.strip() and item not in seen:
+                            cleaned.append(item.strip())
+                            seen.add(item)
+                    result[section][key] = cleaned
+                else:
+                    warnings.append(f"{section}.{key} must be a list; default was used")
+    # 迁移：旧设置没有 glossary 段。enabled_glossary_ids 为空时从
+    # selected_glossary / content_name 派生单元素列表，保持旧用户行为不变。
+    supplied_glossary = payload.get("glossary", {}) if isinstance(payload, dict) else {}
+    if isinstance(supplied_glossary, dict):
+        if not result["glossary"]["enabled_glossary_ids"]:
+            legacy_selection = str(supplied_glossary.get("selected_glossary", "") or "").strip()
+            if not legacy_selection:
+                legacy_selection = str(supplied_glossary.get("content_name", "") or "").strip()
+            if legacy_selection:
+                result["glossary"]["enabled_glossary_ids"] = [legacy_selection]
+        if "enable_domain_terms" not in supplied_glossary:
+            result["glossary"]["enable_domain_terms"] = bool(
+                result["glossary"]["enabled_glossary_ids"]
+            )
+    allowed_backends = {
+        "primary_asr_backend": {
+            "moss",
+            "firered",
+            "qwen_local",
+            "firered_llm",
+            "whisper_turbo",
+            "sensevoice",
+            "paraformer",
+            "funasr_nano",
+            "api",
+            "none",
+        },
+        "qwen_asr_backend": {
+            "api", "local", "firered_llm", "whisper_turbo", "sensevoice", "funasr_nano", "off"
+        },
+        "firered_asr_backend": {"local", "qwen_aligner", "whisper_turbo", "paraformer", "off"},
+    }
+    for key, allowed in allowed_backends.items():
+        value = result["models"][key]
+        if value not in allowed:
+            result["models"][key] = defaults["models"][key]
+            warnings.append(
+                f"models.{key} must be one of {sorted(allowed)}; default was used"
+            )
+    allowed_api_protocols = {"dashscope_multimodal", "openai_transcription"}
+    if result["models"]["qwen_asr_api_protocol"] not in allowed_api_protocols:
+        result["models"]["qwen_asr_api_protocol"] = defaults["models"]["qwen_asr_api_protocol"]
+        warnings.append(
+            "models.qwen_asr_api_protocol must be dashscope_multimodal or openai_transcription; default was used"
+        )
+    allowed_dialogue_modes = {"all_dialogue", "host_priority", "host_only"}
+    if result["switches"]["dialogue_coverage_mode"] not in allowed_dialogue_modes:
+        result["switches"]["dialogue_coverage_mode"] = defaults["switches"][
+            "dialogue_coverage_mode"
+        ]
+        warnings.append(
+            "switches.dialogue_coverage_mode must be all_dialogue, host_priority or host_only; default was used"
+        )
+
+    # 旧设置只有布尔开关。首次升级时保留用户原来的开/关意图。
+    supplied_models = payload.get("models", {}) if isinstance(payload, dict) else {}
+    supplied_switches = payload.get("switches", {}) if isinstance(payload, dict) else {}
+    if "qwen_asr_backend" not in supplied_models and supplied_switches.get(
+        "enable_qwen_asr_reference"
+    ) is False:
+        result["models"]["qwen_asr_backend"] = "off"
+    if "firered_asr_backend" not in supplied_models and supplied_switches.get(
+        "enable_firered_boundary_refinement"
+    ) is False:
+        result["models"]["firered_asr_backend"] = "off"
     return result, warnings
 
 

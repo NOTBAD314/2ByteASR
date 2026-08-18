@@ -6,12 +6,12 @@ set "ROOT=%~dp0"
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%ROOT%scripts\install_shortcut.ps1"
 if errorlevel 1 (
   echo.
-  echo [失败] 任务栏启动入口没有安装完成。
+  echo [FAILED] The desktop or taskbar launcher was not installed.
   pause
   exit /b 1
 )
 
 echo.
-echo [完成] 现在可以从桌面快捷方式启动，并将它固定到任务栏。
+echo [OK] The desktop shortcut is ready and can be pinned to the taskbar.
 pause
 exit /b 0

@@ -1,4 +1,4 @@
-﻿"""Run MOSS-Transcribe-Diarize in its isolated Transformers 5 environment."""
+"""Run MOSS-Transcribe-Diarize in its isolated Transformers 5 environment."""
 
 from __future__ import annotations
 
@@ -122,6 +122,40 @@ def main():
     module_cache = Path(args.output).resolve().parent / ".hf_modules_cache"
     module_cache.mkdir(parents=True, exist_ok=True)
     os.environ.setdefault("HF_MODULES_CACHE", str(module_cache))
+
+    # P0: Print exact interpreter + torch + CUDA reality at the very start of the worker
+    # so logs always show which python and whether it is CPU-only or real CUDA.
+    try:
+        import sys as _sys
+        import torch as _torch
+        import subprocess as _subprocess
+        print("[MOSS ENV]", flush=True)
+        print("Python:", _sys.executable, flush=True)
+        print("Torch:", _torch.__version__, flush=True)
+        print("Torch __file__:", getattr(_torch, "__file__", None), flush=True)
+        cu = getattr(getattr(_torch, "version", None), "cuda", None)
+        print("Torch CUDA runtime:", cu, flush=True)
+        avail = False
+        try:
+            avail = bool(_torch.cuda.is_available())
+        except Exception:
+            avail = False
+        print("CUDA available:", avail, flush=True)
+        try:
+            if avail and _torch.cuda.device_count() > 0:
+                print("GPU:", _torch.cuda.get_device_name(0), flush=True)
+            else:
+                print("GPU: (none visible)", flush=True)
+        except Exception as _ge:
+            print("GPU: error", _ge, flush=True)
+        try:
+            _ns = _subprocess.check_output(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"], timeout=8, stderr=_subprocess.STDOUT)
+            print("nvidia-smi:", _ns.decode("utf-8", errors="replace").strip()[:300], flush=True)
+        except Exception as _ne:
+            print("nvidia-smi inside worker:", _ne, flush=True)
+    except Exception as _pe:
+        print("[MOSS ENV] probe failed:", _pe, flush=True)
+
     import torch
     from transformers import AutoModelForCausalLM, AutoProcessor
 

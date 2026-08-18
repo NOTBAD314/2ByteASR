@@ -1,0 +1,86 @@
+{
+  "packaging": {
+    "current_build": "C# launcher + pythonw + installed directory (onedir)",
+    "onedir_comparison": "same artifact as current_build",
+    "onefile": false
+  },
+  "runs_per_target": 3,
+  "targets": {
+    "source": {
+      "samples": [
+        {
+          "process_to_first_paint_ms": 1706.7,
+          "process_to_interactive_ms": 1739.131,
+          "background_ready_ms": 1699.698,
+          "milestones": {
+            "PROCESS_START": 0.0,
+            "PYTHON_ENTRY": 0.0,
+            "IMPORTS_DONE": 305.238,
+            "BOOTLOADER_DONE": 305.759,
+            "QAPPLICATION_CREATED": 333.881,
+            "SETTINGS_LOADED": 353.033,
+            "MAIN_WINDOW_CREATED": 1447.532,
+            "FIRST_SHOW": 1659.688,
+            "BACKGROUND_READY": 1699.698,
+            "FIRST_PAINT": 1706.7,
+            "INTERACTIVE": 1739.131
+          }
+        },
+        {
+          "process_to_first_paint_ms": 1649.594,
+          "process_to_interactive_ms": 1684.603,
+          "background_ready_ms": 1643.593,
+          "milestones": {
+            "PROCESS_START": 0.0,
+            "PYTHON_ENTRY": 0.0,
+            "IMPORTS_DONE": 297.371,
+            "BOOTLOADER_DONE": 298.372,
+            "QAPPLICATION_CREATED": 319.376,
+            "SETTINGS_LOADED": 337.38,
+            "MAIN_WINDOW_CREATED": 1392.534,
+            "FIRST_SHOW": 1604.584,
+            "BACKGROUND_READY": 1643.593,
+            "FIRST_PAINT": 1649.594,
+            "INTERACTIVE": 1684.603
+          }
+        },
+        {
+          "process_to_first_paint_ms": 1652.239,
+          "process_to_interactive_ms": 1682.698,
+          "background_ready_ms": 1646.238,
+          "milestones": {
+            "PROCESS_START": 0.0,
+            "PYTHON_ENTRY": 0.0,
+            "IMPORTS_DONE": 299.626,
+            "BOOTLOADER_DONE": 300.626,
+            "QAPPLICATION_CREATED": 320.631,
+            "SETTINGS_LOADED": 337.731,
+            "MAIN_WINDOW_CREATED": 1411.02,
+            "FIRST_SHOW": 1608.262,
+            "BACKGROUND_READY": 1646.238,
+            "FIRST_PAINT": 1652.239,
+            "INTERACTIVE": 1682.698
+          }
+        }
+      ],
+      "process_to_first_paint_ms": {
+        "mean": 1669.511,
+        "median": 1652.239,
+        "min": 1649.594,
+        "max": 1706.7
+      },
+      "process_to_interactive_ms": {
+        "mean": 1702.144,
+        "median": 1684.603,
+        "min": 1682.698,
+        "max": 1739.131
+      },
+      "background_ready_ms": {
+        "mean": 1663.176,
+        "median": 1646.238,
+        "min": 1643.593,
+        "max": 1699.698
+      }
+    }
+  }
+}

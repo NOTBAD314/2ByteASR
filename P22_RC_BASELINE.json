@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "captured_at": "2026-08-18T13:00:00+08:00",
+  "branch": "feature/subtitle-studio",
+  "pre_baseline_head": "c712431",
+  "baseline_tag": "p22-rc1-baseline",
+  "acceptance_report": "P22_ACCEPTANCE_REPORT.md",
+  "acceptance_evidence": "tmp/p22-acceptance/acceptance-report.json",
+  "acceptance": {
+    "glossary_learning": true,
+    "project_profile_restart": true,
+    "empty_states": true,
+    "teach_on_use_reset": true,
+    "speaker_manager_merge_undo_save": true
+  },
+  "performance": {
+    "cold_start_ms": 1131.324,
+    "page_switch_p95_ms": 31.989,
+    "studio_open_p95_ms": 13.292,
+    "cue_select_p95_ms": 4.095,
+    "timeline_playback_p95_ms": 1.345,
+    "all_guards_passed": true
+  },
+  "focused_regression": {
+    "passed": 108,
+    "failed": 1,
+    "known_failure": "test_page_language_walk_runs_once_per_page_and_language fixture lacks app_header",
+    "production_impact": false
+  }
+}

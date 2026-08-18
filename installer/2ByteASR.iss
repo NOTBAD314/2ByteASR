@@ -1,10 +1,10 @@
 ﻿#ifndef MyAppVersion
   #define MyAppVersion "0.1.0-dev"
 #endif
-
 #define MyAppName "2ByteASR"
 #define MyAppPublisher "2ByteASR contributors"
 #define MyAppExeName "2ByteASR.exe"
+#define MyAppUserModelId "2ByteASR.Desktop.2026"
 
 [Setup]
 AppId={{D2CA55A8-6992-4C39-BAF1-2D790E9B5E26}
@@ -12,6 +12,7 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 DefaultDirName={localappdata}\Programs\{#MyAppName}
+UsePreviousAppDir=yes
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
@@ -24,10 +25,9 @@ RestartApplications=yes
 OutputDir=..\dist
 OutputBaseFilename=2ByteASR-Setup-{#MyAppVersion}
 SetupIconFile=..\assets\2byteasr.ico
-; 程序文件本身只有约 6 MB，但首次配置还需下载模型（默认约 7 GB，含可选 Qwen 约 11.7 GB）并创建
-; Python 环境（约 4 GB），安装器按 15 GB 提示磁盘空间要求。
-; （该参数按字节解析：15 GB = 16106127360）
-ExtraDiskSpaceRequired=16106127360
+; Setup 只创建轻量工作台环境；模型及其专属依赖由模型工坊按需安装。
+; 这里预留约 3 GB 给安装包文件、单个基础 Python 环境和临时空间。
+ExtraDiskSpaceRequired=3221225472
 UninstallDisplayIcon={app}\{#MyAppExeName}
 LicenseFile=..\LICENSE
 Compression=lzma2/ultra64
@@ -47,6 +47,7 @@ Source: "..\2ByteASR.exe"; DestDir: "{app}"; Flags: ignoreversion signonce
 #else
 Source: "..\2ByteASR.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
+Source: "..\2ByteASR-Configure.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\*.py"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\*.bat"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\*.json"; DestDir: "{app}"; Excludes: "secrets.json,2byteasr_settings.json,game_profiles.json"; Flags: ignoreversion
@@ -58,26 +59,32 @@ Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CONFIGURATION.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\TERMINOLOGY.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\SECRETS_SETUP.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\UPDATING.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\twobyteasr\*.py"; DestDir: "{app}\twobyteasr"; Flags: ignoreversion
 Source: "..\lexicons\*.json"; DestDir: "{app}\lexicons"; Flags: ignoreversion
-Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion
+Source: "..\assets\*"; DestDir: "{app}\assets"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "..\scripts\*.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "..\scripts\download_file_fast.py"; DestDir: "{app}\scripts"; Flags: ignoreversion
 ; 内置工具链（tools/）：git/ffmpeg/python 安装器/uv —— 首次配置零工具下载
 Source: "..\tools\*"; DestDir: "{app}\tools"; Flags: ignoreversion recursesubdirs createallsubdirs
+; 可选离线依赖（本地发布构建会提供；CI 轻量构建没有时自动退回联网安装）
+Source: "..\wheels\*"; DestDir: "{app}\wheels"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 ; 固定版本源码（third_party/）：随包分发，首次配置不再从 GitHub 拉取
-Source: "..\third_party\*"; DestDir: "{app}\third_party"; Flags: ignoreversion recursesubdirs createallsubdirs
+; build_installer.ps1 会先移除 .git/tests/__pycache__/egg-info 等开发残留。
+Source: "..\tmp\installer-third-party\*"; DestDir: "{app}\third_party"; Flags: ignoreversion recursesubdirs createallsubdirs skipifsourcedoesntexist
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\2byteasr.ico"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\2byteasr.ico"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\2byteasr.ico"; AppUserModelID: "{#MyAppUserModelId}"
+Name: "{group}\配置或修复 {#MyAppName}"; Filename: "{app}\2ByteASR-Configure.exe"; WorkingDir: "{app}"; IconFilename: "{app}\assets\2byteasr.ico"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\assets\2byteasr.ico"; AppUserModelID: "{#MyAppUserModelId}"; Tasks: desktopicon
 
 [Run]
-; 环境变量 2BYTEASR_NO_PAUSE=1：安装器触发的配置成功后不等待按键（失败仍会暂停显示错误）
-Filename: "{cmd}"; Parameters: "/c ""set 2BYTEASR_NO_PAUSE=1&& ""{app}\setup_2byteasr.bat"""; Description: "配置/更新环境并校验模型（已有模型不会重复下载）"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
+; 图形配置器实时显示日志并提供原地重试。没有 nowait：用户关闭配置器前，
+; Setup 完成页会继续保留在后方；全程不再启动 CMD 窗口。
+Filename: "{app}\2ByteASR-Configure.exe"; Description: "配置 2ByteASR 运行环境（失败可直接重试）"; WorkingDir: "{app}"; Flags: postinstall skipifsilent
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\.venv-main"

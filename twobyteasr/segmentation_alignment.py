@@ -1,5 +1,9 @@
 ﻿"""Character/timeline alignment helpers for subtitle segmentation."""
 
+import math
+import re
+from difflib import SequenceMatcher
+
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.text_similarity import phonetic_text
 from twobyteasr.segmentation import (

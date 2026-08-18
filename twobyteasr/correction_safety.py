@@ -1,5 +1,9 @@
 ﻿"""Local ASR-consensus checks and correction edit safety decisions."""
 
+import re
+from collections import Counter
+from difflib import SequenceMatcher
+
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.term_constants import (
     ASR_CONSENSUS_PROTECTED_PHRASES,
@@ -21,6 +25,7 @@ __all__ = [
     "hinted_domain_term_change_is_supported",
     "nearby_glossary_candidates",
     "normalize_asr_supports",
+    "count_independent_asr_supports",
     "correction_is_safe",
     "decompose_broad_edit",
     "find_unique_patch_span",
@@ -439,6 +444,54 @@ def nearby_glossary_candidates(text, glossary):
     return candidates
 
 
+def count_independent_asr_supports(target, sources, threshold=None):
+    """统计支持 target 的独立 ASR 证据家族数（P1-2 单一计数入口）。
+
+    ``sources`` 为 ``(family, text)`` 二元组列表；同一 family 最多贡献
+    1 票，不同 family 即使文本完全相同也各计 1 票（FireRed-AED 与
+    复核 ASR 都转出"洛克王国" = 2 票）。
+
+    family 语义（由调用方标注，派生证据不要传入）：
+    - ``firered``：FireRed-AED（独立）
+    - ``review``：Qwen3-ASR / Whisper / FunASR 等互斥复核后端（独立）
+    - 其它：非 MOSS 主稿路径的 primary 参考等现状来源
+
+    ``threshold=None`` 时用精确包含（``target in text``）判定；
+    否则用文字/读音相似度判定，每家族取最高相似度
+    （与 ``asr_candidate_support_count`` 的阈值语义一致）。
+    """
+    target_content = content_only(target)
+    if not target_content:
+        return 0
+    grouped = {}
+    for family, text in sources or []:
+        candidate = content_only(text)
+        if not candidate:
+            continue
+        grouped.setdefault(str(family or ""), []).append(candidate)
+    votes = 0
+    for texts in grouped.values():
+        if threshold is None:
+            if any(target_content in value for value in texts):
+                votes += 1
+            continue
+        best = 0.0
+        for value in texts:
+            text_score = SequenceMatcher(
+                None, target_content, value, autojunk=False
+            ).ratio()
+            sound_score = SequenceMatcher(
+                None,
+                phonetic_text(target_content),
+                phonetic_text(value),
+                autojunk=False,
+            ).ratio()
+            best = max(best, max(text_score, sound_score))
+        if best >= threshold:
+            votes += 1
+    return votes
+
+
 def normalize_asr_supports(alternates):
     if isinstance(alternates, str):
         alternates = [alternates]
@@ -652,6 +705,7 @@ def apply_correction_edits(
     original,
     alternates,
     edits,
+    *,
     allow_broad_consensus=False,
     consensus_alternates=(),
     gacha_quantity_hints=(),
@@ -660,8 +714,16 @@ def apply_correction_edits(
     protected_domain_terms=(),
     approved_global_mappings=(),
     verified_terms=(),
+    independent_sources,
 ):
-    """只执行 Qwen 明确指出的唯一局部替换；每个补丁单独过安全门。"""
+    """只执行 Qwen 明确指出的唯一局部替换；每个补丁单独过安全门。
+
+    ``alternates`` 保留全部证据文本（含派生副本），供相似度佐证判断使用。
+    ``independent_sources`` 为**必填** keyword-only 参数：带家族标注的
+    ``(family, text)`` 列表，只含可投票的独立 ASR 证据（P1-2）。
+    漏传会直接 TypeError——安全门函数不允许静默回退到旧的
+    "文本份数计票"语义（同源副本会凑满多票）。
+    """
     if not isinstance(edits, list):
         return clean_subtitle_text(original), []
 
@@ -669,6 +731,14 @@ def apply_correction_edits(
     applied = []
     pending = list(edits[:6])
     processed = 0
+    grouped = {}
+    for family, evidence in independent_sources:
+        candidate = content_only(evidence)
+        if candidate:
+            grouped.setdefault(str(family or ""), []).append(candidate)
+    vote_sources = independent_sources
+    # 每家族取第一份非空文本，供相似度型计数（hinted / 数字 / 数量）使用。
+    independent_alternates = [texts[0] for texts in grouped.values()]
     while pending and processed < 12:
         edit = pending.pop(0)
         processed += 1
@@ -699,10 +769,8 @@ def apply_correction_edits(
             target_content in term or term in target_content
             for term in verified_contents
         )
-        exact_target_support = sum(
-            target_content in content_only(value)
-            for value in (alternates or [])
-            if content_only(value)
+        exact_target_support = count_independent_asr_supports(
+            target_content, vote_sources
         )
         approved_pair = (source_content, target_content) in {
             (content_only(item.get("from", "")), content_only(item.get("to", "")))
@@ -781,7 +849,7 @@ def apply_correction_edits(
             source,
             target,
             gacha_quantity_hints,
-            alternates,
+            independent_alternates,
         )
         domain_hint_supported = hinted_domain_term_change_is_supported(
             source,
@@ -795,9 +863,8 @@ def apply_correction_edits(
             and phrase not in content_only(candidate_preview)
         ]
         if lost_protected_phrases:
-            exact_target_support = sum(
-                bool(target_content) and target_content in content_only(value)
-                for value in (alternates or [])
+            exact_target_support = count_independent_asr_supports(
+                target_content, vote_sources
             )
             if exact_target_support < 2:
                 print(
@@ -829,12 +896,12 @@ def apply_correction_edits(
         unsupported_numerals = introduces_unverified_numeral(
             source,
             target,
-            alternates,
+            independent_alternates,
         )
         if unsupported_numerals and contextual_quantity_change_is_supported(
             text,
             candidate_preview,
-            alternates,
+            independent_alternates,
         ):
             unsupported_numerals = set()
         if unsupported_numerals and quantity_hint_supported:
@@ -856,7 +923,7 @@ def apply_correction_edits(
         if lost_quantities and not contextual_quantity_change_is_supported(
             text,
             candidate_preview,
-            alternates,
+            independent_alternates,
         ):
             values = ",".join(
                 f"{number}{unit}" for number, unit in sorted(lost_quantities)

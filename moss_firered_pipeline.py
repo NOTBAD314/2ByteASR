@@ -1,8 +1,9 @@
-﻿import gc
+import gc
 import json
 import math
 import os
 import queue
+import re
 import subprocess
 import sys
 import tempfile
@@ -12,8 +13,9 @@ from statistics import median
 
 import numpy as np
 
-from twobyteasr.processes import hidden_subprocess_kwargs
+from twobyteasr.processes import hidden_subprocess_kwargs, stop_process_tree
 from twobyteasr.runtime import get_runtime_context
+from twobyteasr.service import CancelledError
 from twobyteasr.pipeline_runtime import (
     complete_media_run,
     finalize_cues,
@@ -21,7 +23,7 @@ from twobyteasr.pipeline_runtime import (
 )
 
 
-PIPELINE_BUILD_ID = "2026.08.05-v7.14-strict-length-number-style"
+PIPELINE_BUILD_ID = "2026.08.10-v7.17-asr-backends-model-lock"
 
 
 _CANCELLATION_TOKEN = None
@@ -41,7 +43,7 @@ MOSS_AUTO_MAX_HOST_SPEAKERS = 4
 MOSS_MAX_EXPECTED_SPEAKERS = 6
 MOSS_HOST_MIN_SPAN_RATIO = 0.80
 MOSS_HOST_MIN_ACTIVE_BIN_RATIO = 0.75
-FIRERED_LLM_MIN_GPU_GB = 24.0
+FIRERED_LLM_MIN_GPU_GB = 15.5
 SPEAKER_EMBEDDING_MIN_SIMILARITY = 0.42
 SPEAKER_EMBEDDING_MAX_AUDIO_SECONDS = 14.0
 REGISTERED_HOST_MIN_SIMILARITY = 0.55
@@ -104,6 +106,9 @@ def _script_paths(legacy):
         "moss_python": os.path.join(script_dir, ".venv-moss", "Scripts", "python.exe"),
         "moss_worker": os.path.join(script_dir, "moss_worker.py"),
         "firered_llm_worker": os.path.join(script_dir, "firered_llm_worker.py"),
+        "firered_llm_python": os.path.join(
+            script_dir, ".venv-firered-llm", "Scripts", "python.exe"
+        ),
         "firered_vad": os.path.join(script_dir, "models", "FireRedVAD", "VAD"),
         "firered_llm": os.path.join(script_dir, "models", "FireRedASR2-LLM"),  # 可选本地复核；不在 dependencies.lock.json，需手动放置模型
         "speaker_embedding": os.path.join(script_dir, "models", "spkrec-ecapa-voxceleb"),
@@ -131,24 +136,85 @@ def _path_signature(path):
 
 def check_runtime(legacy):
     legacy.check_runtime()
+    from twobyteasr.hardware import (
+        combination_requires_cuda,
+        require_cuda_runtime,
+        require_local_torch_runtime,
+    )
     from twobyteasr.model_integrity import verify_model_files
     from importlib.metadata import PackageNotFoundError, version as package_version
 
-    try:
-        package_version("speechbrain")
-    except PackageNotFoundError as exc:
-        raise RuntimeError(
-            "缺少说话人分块拼接依赖 speechbrain。请运行：python -m pip install speechbrain==1.0.3"
-        ) from exc
+    require_local_torch_runtime(legacy.RUNTIME_SETTINGS)
+    if combination_requires_cuda(legacy.RUNTIME_SETTINGS):
+        require_cuda_runtime()
+    primary_key = str(getattr(legacy, "PRIMARY_ASR_BACKEND", "moss"))
+    if primary_key == "none":
+        raise RuntimeError("尚未选择主力转写模型。请先在模型工坊选择一个主力模型。")
+    if primary_key == "moss":
+        try:
+            package_version("speechbrain")
+        except PackageNotFoundError as exc:
+            raise RuntimeError(
+                "缺少说话人分块拼接依赖 speechbrain。请运行：python -m pip install speechbrain==1.0.3"
+            ) from exc
     paths = _script_paths(legacy)
-    required = (
-        (legacy.FIRERED_SOURCE_DIR, "FireRedASR2S 源码"),
-        (legacy.FIRERED_MODEL_DIR, "FireRedASR2-AED 模型"),
-        (paths["firered_vad"], "FireRedVAD 模型"),
-        (paths["moss_python"], "MOSS 独立 Python 环境"),
-        (paths["moss_worker"], "MOSS 子进程桥接脚本"),
-        (paths["speaker_embedding"], "ECAPA 说话人嵌入模型"),
-    )
+    required = []
+    if primary_key == "moss":
+        required.extend(
+            [
+                (paths["firered_vad"], "FireRedVAD 模型"),
+                (paths["moss_python"], "MOSS 独立 Python 环境"),
+                (paths["moss_worker"], "MOSS 子进程桥接脚本"),
+                (paths["speaker_embedding"], "ECAPA 说话人嵌入模型"),
+            ]
+        )
+    elif primary_key == "firered":
+        required.extend(
+            [(legacy.FIRERED_SOURCE_DIR, "FireRedASR2S 源码"), (legacy.FIRERED_MODEL_DIR, "FireRedASR2-AED 模型")]
+        )
+    elif primary_key == "qwen_local":
+        required.append((legacy.resolve_qwen_asr_local_source(), "Qwen3-ASR 主力模型"))
+    elif primary_key == "firered_llm":
+        required.extend(
+            [
+                (paths["firered_llm"], "FireRedASR2-LLM 模型"),
+                (paths["firered_llm_python"], "FireRed LLM 独立 Python 环境"),
+                (paths["firered_llm_worker"], "FireRed LLM 子进程 Adapter"),
+            ]
+        )
+    elif primary_key == "whisper_turbo":
+        required.append((legacy.resolve_whisper_local_source(), "Whisper Turbo 主力模型"))
+    elif primary_key in {"sensevoice", "funasr_nano", "paraformer"}:
+        required.append((legacy.resolve_funasr_local_source(primary_key), f"{primary_key} 主力模型"))
+    if legacy.FIRERED_ASR_BACKEND == "local":
+        required.extend(
+            [
+                (legacy.FIRERED_SOURCE_DIR, "FireRedASR2S 源码"),
+                (legacy.FIRERED_MODEL_DIR, "FireRedASR2-AED 模型"),
+            ]
+        )
+    elif legacy.FIRERED_ASR_BACKEND == "qwen_aligner":
+        required.append((legacy.resolve_qwen_aligner_local_source(), "Qwen3 ForcedAligner 模型"))
+    elif legacy.FIRERED_ASR_BACKEND == "whisper_turbo":
+        required.append((legacy.resolve_whisper_local_source(), "Whisper 字幕时间轴模型"))
+    elif legacy.FIRERED_ASR_BACKEND == "paraformer":
+        required.append((legacy.resolve_funasr_local_source("paraformer"), "Paraformer 模型"))
+
+    review_key = str(legacy.QWEN_ASR_BACKEND)
+    if review_key == "local":
+        required.append((legacy.resolve_qwen_asr_local_source(), "Qwen3-ASR 复核模型"))
+    elif review_key == "firered_llm":
+        required.extend(
+            [
+                (paths["firered_llm"], "FireRedASR2-LLM 复核模型"),
+                (paths["firered_llm_python"], "FireRed LLM 独立 Python 环境"),
+                (paths["firered_llm_worker"], "FireRed LLM 子进程 Adapter"),
+            ]
+        )
+    elif review_key == "whisper_turbo":
+        required.append((legacy.resolve_whisper_local_source(), "Whisper Turbo 复核模型"))
+    elif review_key in {"sensevoice", "funasr_nano"}:
+        required.append((legacy.resolve_funasr_local_source(review_key), f"{review_key} 复核模型"))
     missing = []
     for path, label in required:
         if not os.path.exists(path):
@@ -158,37 +224,40 @@ def check_runtime(legacy):
             "缺少新流水线组件：" + "、".join(missing)
             + "。\n请运行 setup_2byteasr.bat 重新配置，或直接运行 download_models.bat 下载模型。"
         )
-    verify_model_files("moss", os.path.join(legacy.SCRIPT_DIR, "models", "MOSS-Transcribe-Diarize"))
-    verify_model_files("firered_vad", os.path.join(legacy.SCRIPT_DIR, "models", "FireRedVAD"))
-    verify_model_files("firered_aed", legacy.FIRERED_MODEL_DIR)
-    verify_model_files("speaker_embedding", paths["speaker_embedding"])
+    if primary_key == "moss":
+        verify_model_files("moss", os.path.join(legacy.SCRIPT_DIR, "models", "MOSS-Transcribe-Diarize"))
+        verify_model_files("speaker_embedding", paths["speaker_embedding"])
+    elif primary_key == "firered":
+        verify_model_files("firered_aed", legacy.FIRERED_MODEL_DIR)
+    elif primary_key == "qwen_local":
+        verify_model_files("qwen_asr", legacy.resolve_qwen_asr_local_source())
+    elif primary_key == "firered_llm":
+        verify_model_files("firered_llm", paths["firered_llm"])
+    elif primary_key == "whisper_turbo":
+        verify_model_files("whisper_turbo", legacy.resolve_whisper_local_source())
+    elif primary_key in {"sensevoice", "funasr_nano", "paraformer"}:
+        verify_model_files(primary_key, legacy.resolve_funasr_local_source(primary_key))
+    if primary_key == "moss":
+        verify_model_files("firered_vad", os.path.join(legacy.SCRIPT_DIR, "models", "FireRedVAD"))
+    if legacy.FIRERED_ASR_BACKEND == "local":
+        verify_model_files("firered_aed", legacy.FIRERED_MODEL_DIR)
+    elif legacy.FIRERED_ASR_BACKEND == "qwen_aligner":
+        verify_model_files("qwen_aligner", legacy.resolve_qwen_aligner_local_source())
+    elif legacy.FIRERED_ASR_BACKEND == "whisper_turbo":
+        verify_model_files("whisper_turbo", legacy.resolve_whisper_local_source())
+    elif legacy.FIRERED_ASR_BACKEND == "paraformer":
+        verify_model_files("paraformer", legacy.resolve_funasr_local_source("paraformer"))
+    if review_key == "local":
+        verify_model_files("qwen_asr", legacy.resolve_qwen_asr_local_source())
+    elif review_key == "firered_llm":
+        verify_model_files("firered_llm", paths["firered_llm"])
+    elif review_key == "whisper_turbo":
+        verify_model_files("whisper_turbo", legacy.resolve_whisper_local_source())
+    elif review_key in {"sensevoice", "funasr_nano"}:
+        verify_model_files(review_key, legacy.resolve_funasr_local_source(review_key))
     status = getattr(legacy, "host_voiceprint_status_summary", None)
     if callable(status):
         print(f"   [主播声纹] {status()}")
-
-
-def _stop_process_tree(process):
-    """只终止本次启动的子进程树，避免超时后遗留 GPU 进程。"""
-    if process.poll() is not None:
-        return
-    if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-            **hidden_subprocess_kwargs(),
-        )
-        # 受限环境下 taskkill 可能无法结束根进程；直接 kill 作为立即兜底。
-        if process.poll() is None:
-            process.kill()
-    else:
-        process.kill()
-    try:
-        process.wait(timeout=3)
-    except subprocess.TimeoutExpired:
-        process.kill()
-        process.wait(timeout=3)
 
 
 def _cancel_requested():
@@ -204,6 +273,12 @@ def _cancel_requested():
     except (ImportError, OSError):
         pass
     return False
+
+
+def _parallel_cancel_poll():
+    """并行编排层在安全点抛出取消：队列令牌或控制台 Q 键。"""
+    if _cancel_requested():
+        raise CancelledError("任务已取消。")
 
 
 def _run_streaming_worker(
@@ -275,12 +350,12 @@ def _run_streaming_worker(
         reader.join(timeout=2.0)
         return process.returncode, lines
     except BaseException:
-        _stop_process_tree(process)
+        stop_process_tree(process)
         reader.join(timeout=2.0)
         raise
     finally:
         if process.poll() is None:
-            _stop_process_tree(process)
+            stop_process_tree(process)
 
 
 def _chunk_moss_audio(shared_audio, temp_dir, legacy):
@@ -313,15 +388,27 @@ def _chunk_moss_audio(shared_audio, temp_dir, legacy):
     return jobs
 
 
-def _moss_parallel_worker_count(jobs, legacy, total_vram_gb=None):
-    """Return a conservative MOSS worker count without changing inference output."""
+def _moss_parallel_worker_count(jobs, legacy, total_vram_gb=None, free_vram_gb=None):
+    """Return a conservative MOSS worker count without changing inference output.
+
+    并行 worker 需要同时满足总显存与空闲显存门槛：GPU 被其他程序占用时，
+    总显存再大也不能安全双路，否则第二个 worker 会 OOM 触发整批回退重跑。
+    """
     configured = max(1, min(2, int(getattr(legacy, "MOSS_PARALLEL_WORKERS", 1))))
     if configured < 2 or len(jobs) < 2:
         return 1
     if total_vram_gb is None:
         total_vram_gb = _cuda_total_memory_gb()
+    if free_vram_gb is None:
+        free_vram_gb = _cuda_free_memory_gb()
     minimum = float(getattr(legacy, "MOSS_PARALLEL_MIN_VRAM_GB", 14.0))
     if total_vram_gb < minimum:
+        return 1
+    if free_vram_gb < minimum:
+        print(
+            f"   [显存提示] 空闲显存 {free_vram_gb:.1f} GB 低于双路门槛 "
+            f"{minimum:.0f} GB，MOSS 单路运行。"
+        )
         return 1
     return min(configured, len(jobs))
 
@@ -409,6 +496,8 @@ def _run_moss_manifest_jobs(jobs, temp_dir, paths, legacy, title, *, force_worke
                     abort_event.set()
                     raise
     except KeyboardInterrupt:
+        raise
+    except CancelledError:
         raise
     except Exception as exc:
         # A failed process may already have produced valid per-chunk checkpoints.
@@ -700,7 +789,9 @@ def _speaker_signal_from_rows(rows, shared_audio, legacy, max_seconds, trim_seco
             continue
         piece = np.asarray(shared_audio[left:right], dtype=np.float32)[:remaining]
         if not len(piece):
-            break
+            # 防御：长度门槛变化后切片可能为空；continue 而非 break，
+            # 避免错误截断后续更短但仍可用的片段。
+            continue
         pieces.append(piece)
         remaining -= len(piece)
         if remaining <= 0:
@@ -1067,6 +1158,14 @@ def transcribe_moss_global(media_path, shared_audio, legacy, cache_context):
                 "--run-signature",
                 run_signature,
             ]
+            # P0: Log the exact interpreter and command so we can see if it is using .venv-moss
+            try:
+                print("[MOSS LAUNCH]", flush=True)
+                print("Python:", paths.get("moss_python"), flush=True)
+                print("Worker:", paths.get("moss_worker"), flush=True)
+                print("Command:", " ".join(str(x) for x in command), flush=True)
+            except Exception:
+                pass
             returncode, output_lines = _run_streaming_worker(
                 command, MOSS_TIMEOUT_SECONDS
             )
@@ -1123,6 +1222,7 @@ def precompute_moss_batch_cache(media_paths, legacy):
         all_jobs = []
         groups = {}
         for group_index, (media_path, cache_context) in enumerate(pending, 1):
+            _parallel_cancel_poll()
             group_id = f"media_{group_index:03d}"
             shared_audio = legacy.load_shared_audio(media_path, cache_context)
             duration = len(shared_audio) / legacy.AUDIO_SAMPLE_RATE
@@ -1191,6 +1291,8 @@ def precompute_moss_batch_cache(media_paths, legacy):
                 payload,
                 extra_signature=signature,
             )
+            # 合并完成立即释放该文件的音频映射；批量场景不再同时持有全部 mmap。
+            info["shared_audio"] = None
             print(f"   [批量缓存完成] {os.path.basename(info['media_path'])}")
 
 
@@ -1236,6 +1338,60 @@ def detect_firered_vad(audio, legacy):
         if model is not None:
             del model
         gc.collect()
+
+
+def detect_lightweight_vad(audio, legacy):
+    """Dependency-free energy VAD for non-MOSS and online/CPU combinations.
+
+    It is intentionally conservative: its job is only to avoid sending long
+    silence to a selected ASR engine. MOSS keeps using FireRedVAD because its
+    speaker/tail safety checks need the stronger independent boundary signal.
+    """
+    samples = np.asarray(audio, dtype=np.float32).reshape(-1)
+    sample_rate = int(legacy.AUDIO_SAMPLE_RATE)
+    if samples.size < max(1, sample_rate // 10):
+        raise RuntimeError("音频过短，无法检测有效语音。")
+    frame = max(1, int(round(sample_rate * 0.030)))
+    hop = max(1, int(round(sample_rate * 0.010)))
+    if samples.size < frame:
+        frames = samples.reshape(1, -1)
+    else:
+        count = 1 + (samples.size - frame) // hop
+        shape = (count, frame)
+        strides = (samples.strides[0] * hop, samples.strides[0])
+        frames = np.lib.stride_tricks.as_strided(samples, shape=shape, strides=strides)
+    rms = np.sqrt(np.mean(np.square(frames, dtype=np.float32), axis=1) + 1e-10)
+    peak = float(np.max(rms))
+    floor = float(np.percentile(rms, 30))
+    threshold = max(1e-4, floor * 2.2, peak * 0.025)
+    active = rms >= threshold
+    if not np.any(active):
+        raise RuntimeError("轻量静音检测没有发现有效语音。")
+
+    pad_frames = max(1, int(round(0.18 / (hop / sample_rate))))
+    active_indices = np.flatnonzero(active)
+    padded = np.zeros_like(active, dtype=bool)
+    for index in active_indices:
+        padded[max(0, index - pad_frames): min(len(padded), index + pad_frames + 1)] = True
+
+    regions = []
+    start = None
+    for index, is_active in enumerate(np.append(padded, False)):
+        if is_active and start is None:
+            start = index
+        elif not is_active and start is not None:
+            begin = start * hop / sample_rate
+            end = min(samples.size / sample_rate, (index * hop + frame) / sample_rate)
+            if end - begin >= 0.18:
+                if regions and begin - regions[-1]["end"] <= 0.30:
+                    regions[-1]["end"] = end
+                else:
+                    regions.append({"start": begin, "end": end})
+            start = None
+    if not regions:
+        raise RuntimeError("轻量静音检测没有形成可用语音区间。")
+    print(f"   [完成] 轻量静音检测：{len(regions)} 个人声区间（无需 FireRedVAD）。")
+    return regions
 
 
 def _time_overlap(left_start, left_end, right_start, right_end):
@@ -1309,7 +1465,9 @@ def apply_registered_host_voiceprints(
 
     import numpy as np
 
-    audio = np.asarray(shared_audio, dtype=np.float32)
+    # 不做整轨 asarray：shared_audio 可能是 mmap 或非 float32 数组，
+    # 整轨转换会在长素材上物化全量副本；按说话人切片后再转换，峰值受
+    # SPEAKER_EMBEDDING_MAX_AUDIO_SECONDS 约束。
     sample_rate = int(getattr(legacy, "AUDIO_SAMPLE_RATE", 16000))
     max_seconds = float(SPEAKER_EMBEDDING_MAX_AUDIO_SECONDS)
 
@@ -1328,10 +1486,10 @@ def apply_registered_host_voiceprints(
             start = max(0.0, float(row["start"]))
             end = max(start + 0.05, float(row["end"]))
             a = int(start * sample_rate)
-            b = min(len(audio), int(end * sample_rate))
+            b = min(len(shared_audio), int(end * sample_rate))
             if b - a < int(0.35 * sample_rate):
                 continue
-            piece = audio[a:b]
+            piece = np.asarray(shared_audio[a:b], dtype=np.float32)
             chunks.append(piece)
             total += (b - a) / sample_rate
             if total >= max_seconds:
@@ -1492,13 +1650,15 @@ def apply_registered_host_voiceprints(
             "   [主播声纹] 低置信稳定主播仅保留分轨、不实名："
             f"{fallback_detail}"
         )
-    legacy.record_run_event(
-        "host_voiceprint_mapping",
-        assignments=assignment,
-        rejected=rejected,
-        fallback_assignments=fallback_assignment,
-        host_labels=new_hosts,
-    )
+    recorder = getattr(legacy, "record_run_event", None)
+    if callable(recorder):
+        recorder(
+            "host_voiceprint_mapping",
+            assignments=assignment,
+            rejected=rejected,
+            fallback_assignments=fallback_assignment,
+            host_labels=new_hosts,
+        )
     return new_hosts or host_speakers, moss_segments
 
 
@@ -1582,6 +1742,37 @@ def select_host_speakers(
     return selected
 
 
+_NON_SPEECH_ONLY_RE = re.compile(
+    r"^\s*(?:[\[【（(].{0,16}(?:音乐|音效|掌声|笑声|环境音|噪声|music|sfx).{0,16}[\]】）)]|"
+    r"(?:音乐|音效|掌声|笑声|环境音|噪声|music|sfx))\s*$",
+    re.IGNORECASE,
+)
+
+
+def _dialogue_coverage_mode(runtime_context, legacy):
+    mode = str(
+        getattr(runtime_context, "dialogue_coverage_mode", "")
+        if runtime_context is not None
+        else getattr(legacy, "RUNTIME_DIALOGUE_COVERAGE_MODE", "all_dialogue")
+    ).strip()
+    return mode if mode in {"all_dialogue", "host_priority", "host_only"} else "all_dialogue"
+
+
+def _trustworthy_dialogue_text(item, text, speech_overlap, duration, legacy):
+    """Reject non-speech labels and low-confidence/VAD-empty MOSS rows."""
+    content = legacy.content_only(text)
+    if not content or _NON_SPEECH_ONLY_RE.fullmatch(str(text or "")):
+        return False
+    confidence = item.get("confidence")
+    if confidence is not None:
+        try:
+            if float(confidence) < 0.25:
+                return False
+        except (TypeError, ValueError):
+            return False
+    return speech_overlap >= min(0.12, max(0.01, duration) * 0.25)
+
+
 def build_moss_host_primary_segments(
     moss_payload,
     firered_tokens,
@@ -1616,6 +1807,15 @@ def build_moss_host_primary_segments(
     )
     moss_payload["segments"] = moss_segments
     moss_payload["host_speakers"] = host_speakers
+    all_speakers = sorted(
+        {str(item.get("speaker") or "S00") for item in moss_segments}
+    )
+    coverage_mode = _dialogue_coverage_mode(runtime_context, legacy)
+    included_speakers = (
+        set(host_speakers)
+        if coverage_mode == "host_only"
+        else set(all_speakers)
+    )
     _rescue_transient_host_segments(
         moss_segments,
         host_speakers,
@@ -1634,6 +1834,7 @@ def build_moss_host_primary_segments(
         summary["seconds"] = round(summary["seconds"], 3)
     legacy.record_run_event(
         "host_filter_summary",
+        dialogue_coverage_mode=coverage_mode,
         host_labels=list(host_speakers),
         filtered_labels=filtered_labels,
     )
@@ -1654,7 +1855,7 @@ def build_moss_host_primary_segments(
     dropped_no_speech = 0
     for index, moss in enumerate(moss_segments):
         speaker = str(moss.get("speaker") or "S00")
-        if speaker not in host_speakers:
+        if speaker not in included_speakers:
             continue
         start = max(0.0, float(moss["start"]))
         end = max(start + 0.01, float(moss["end"]))
@@ -1665,7 +1866,9 @@ def build_moss_host_primary_segments(
             _time_overlap(start, end, float(region["start"]), float(region["end"]))
             for region in speech_regions
         )
-        if speech_overlap < min(0.12, (end - start) * 0.25):
+        if not _trustworthy_dialogue_text(
+            moss, moss_text, speech_overlap, end - start, legacy
+        ):
             dropped_no_speech += 1
             continue
 
@@ -1683,6 +1886,12 @@ def build_moss_host_primary_segments(
         )
         if firered_similarity < 0.42:
             firered_candidate = ""
+        if (
+            coverage_mode == "host_priority"
+            and speaker not in host_speakers
+            and firered_similarity < 0.64
+        ):
+            continue
         confidence = 0.78 if firered_similarity >= 0.78 else (0.64 if firered_similarity >= 0.55 else 0.50)
         overlap_conflict = any(
             other_index != index
@@ -1707,7 +1916,11 @@ def build_moss_host_primary_segments(
             overlapping_speaker_conflict=overlap_conflict,
             timing_locked=overlap_conflict,
             firered_text=firered_candidate,
-            primary_source="moss-host-rescued" if rescued_from else "moss-host",
+            primary_source=(
+                "moss-host-rescued" if rescued_from
+                else "moss-host" if speaker in host_speakers
+                else "moss-dialogue"
+            ),
             reference_consensus=firered_similarity,
         )
         if overlap_conflict:
@@ -1736,7 +1949,7 @@ def build_moss_host_primary_segments(
     if not result:
         raise RuntimeError("MOSS 没有筛出可用的主播字幕。")
     print(
-        f"   [完成] MOSS 主播主稿：{len(result)} 段；"
+        f"   [完成] MOSS 对白主稿：{len(result)} 段；覆盖模式 {coverage_mode}；"
         f"未再补入 {sum(1 for token in tokens if not any(segment.start - 0.2 <= (token['start'] + token['end']) / 2.0 <= segment.end + 0.2 for segment in result))} 个段外 FireRed 字词。"
     )
     if dropped_no_speech:
@@ -1746,6 +1959,9 @@ def build_moss_host_primary_segments(
 
 def attach_qwen_review_evidence(segments, qwen_chunks, legacy):
     """保留 Qwen 原始时间窗，并允许它与 MOSS 形成独立共识。"""
+    if not legacy.USE_QWEN_ASR_REFERENCE:
+        # 纵深防御：即使上游漏了短路，关闭开关时也绝不附着 Qwen 证据。
+        return segments
     accepted = 0
     for segment in segments:
         contexts = []
@@ -1793,8 +2009,66 @@ def attach_qwen_review_evidence(segments, qwen_chunks, legacy):
     return segments
 
 
+def build_alternate_primary_segments(references, timeline_tokens, legacy, backend):
+    """Convert any non-MOSS recognizer into the pipeline's primary segment contract."""
+    segments = []
+    for row in sorted(references or [], key=lambda item: (float(item["start"]), float(item["end"]))):
+        start = max(0.0, float(row.get("start", 0.0)))
+        end = max(start + 0.04, float(row.get("end", start)))
+        text = legacy.clean_subtitle_text(row.get("text", ""))
+        if not legacy.content_only(text):
+            continue
+        row_tokens = list(row.get("tokens") or [])
+        if not row_tokens:
+            row_tokens = [
+                item
+                for item in (timeline_tokens or [])
+                if start <= (float(item.get("start", 0.0)) + float(item.get("end", 0.0))) / 2.0 <= end
+            ]
+        words = []
+        for token in row_tokens:
+            token_text = legacy.clean_subtitle_text(token.get("text", ""))
+            if not legacy.content_only(token_text):
+                continue
+            words.append(
+                legacy.WordUnit(
+                    max(start, float(token.get("start", start))),
+                    min(end, max(float(token.get("end", end)), float(token.get("start", start)) + 0.02)),
+                    token_text,
+                    float(token.get("confidence", 0.78)),
+                )
+            )
+        if not words:
+            words = _distributed_words(text, start, end, 0.76, legacy)
+        segments.append(
+            legacy.SpeechSegment(
+                segment_id=len(segments) + 1,
+                start=start,
+                end=end,
+                text=text,
+                confidence=float(row.get("confidence", 0.78)),
+                words=words,
+                speaker="S00",
+                moss_text=text,
+                moss_context="非 MOSS 主力模型，按单说话人模式生成",
+                primary_source=str(row.get("source") or f"{backend}-primary"),
+            )
+        )
+    if not segments:
+        raise RuntimeError(f"{backend} 主力转写没有生成有效文字。")
+    legacy.record_run_event(
+        "alternate_primary_asr",
+        backend=backend,
+        segments=len(segments),
+        diarization=False,
+    )
+    return segments
+
+
 def add_qwen_skeleton_gap_review_items(segments, qwen_chunks, moss_payload, legacy):
     """Flag text supported by Qwen but excluded from the host-only MOSS skeleton."""
+    if not legacy.USE_QWEN_ASR_REFERENCE:
+        return 0
     host_speakers = set(moss_payload.get("host_speakers") or [])
     if not host_speakers or not qwen_chunks:
         return 0
@@ -1841,6 +2115,7 @@ def add_qwen_skeleton_gap_review_items(segments, qwen_chunks, moss_payload, lega
             f"MOSS 将该段归为节目/角色声 {speaker}，Qwen 文字支持 {similarity:.0%}；不自动写入主播轨",
             text,
             priority=2,
+            severity="info",
         )
     legacy.record_run_event(
         "qwen_skeleton_gap_review",
@@ -1850,6 +2125,112 @@ def add_qwen_skeleton_gap_review_items(segments, qwen_chunks, moss_payload, lega
     if selected:
         print(f"   [Qwen骨架缺口] {len(selected)} 段写入独立复核轨，不混入主播字幕。")
     return len(selected)
+
+
+def restore_qwen_supported_dialogue_segments(
+    segments,
+    qwen_chunks,
+    moss_payload,
+    firered_tokens,
+    speech_regions,
+    legacy,
+    runtime_context=None,
+):
+    """Restore non-host MOSS speech when Qwen independently supports its text."""
+    if _dialogue_coverage_mode(runtime_context, legacy) != "host_priority":
+        return segments, 0
+    host_speakers = set(moss_payload.get("host_speakers") or [])
+    if not host_speakers or not qwen_chunks:
+        return segments, 0
+    restored = []
+    for index, item in enumerate(moss_payload.get("segments") or []):
+        speaker = str(item.get("speaker") or "S00")
+        if speaker in host_speakers:
+            continue
+        start = max(0.0, float(item.get("start", 0.0)))
+        end = max(start + 0.01, float(item.get("end", start)))
+        duration = end - start
+        text = legacy.clean_subtitle_text(item.get("text", ""))
+        speech_overlap = sum(
+            _time_overlap(start, end, float(region["start"]), float(region["end"]))
+            for region in speech_regions
+        )
+        if not _trustworthy_dialogue_text(
+            item, text, speech_overlap, duration, legacy
+        ):
+            continue
+        if any(
+            segment.speaker == speaker
+            and _time_overlap(start, end, segment.start, segment.end) / max(0.01, duration) >= 0.5
+            for segment in segments
+        ):
+            continue
+        qwen_context = legacy.clean_subtitle_text(" ".join(
+            legacy.clean_subtitle_text(chunk.get("text", ""))
+            for chunk in qwen_chunks
+            if float(chunk.get("end", 0.0)) >= start - 0.30
+            and float(chunk.get("start", 0.0)) <= end + 0.30
+        ))
+        qwen_candidate, qwen_similarity = legacy.best_alternate_window(
+            text, qwen_context
+        )
+        if not qwen_candidate or qwen_similarity < 0.64:
+            continue
+        nearby_tokens = [
+            token for token in (firered_tokens or [])
+            if float(token.get("end", 0.0)) >= start - MOSS_SPEAKER_PAD_SECONDS
+            and float(token.get("start", 0.0)) <= end + MOSS_SPEAKER_PAD_SECONDS
+        ]
+        firered_context = legacy.clean_subtitle_text(
+            "".join(token.get("text", "") for token in nearby_tokens)
+        )
+        firered_candidate, firered_similarity = legacy.best_alternate_window(
+            text, firered_context
+        )
+        overlap_conflict = any(
+            other_index != index
+            and str(other.get("speaker") or "S00") != speaker
+            and _time_overlap(start, end, float(other["start"]), float(other["end"]))
+            >= MOSS_OVERLAP_CONFLICT_SECONDS
+            for other_index, other in enumerate(moss_payload.get("segments") or [])
+        )
+        restored.append(legacy.SpeechSegment(
+            segment_id=0,
+            start=start,
+            end=max(end, start + legacy.MIN_SUBTITLE_SECONDS),
+            text=text,
+            confidence=0.70,
+            words=_distributed_words(text, start, end, 0.70, legacy),
+            speaker=speaker,
+            moss_text=text,
+            moss_context=text,
+            alternate_text=firered_candidate if firered_similarity >= 0.42 else "",
+            alternate_context=firered_context,
+            qwen_asr_text=qwen_candidate,
+            qwen_asr_context=qwen_context,
+            overlapping_speaker_conflict=overlap_conflict,
+            timing_locked=overlap_conflict,
+            firered_text=firered_candidate if firered_similarity >= 0.42 else "",
+            primary_source="moss-dialogue-qwen-restored",
+            reference_consensus=max(qwen_similarity, firered_similarity),
+        ))
+    if not restored:
+        return segments, 0
+    combined = list(segments) + restored
+    combined.sort(key=lambda segment: (segment.start, segment.end, segment.speaker))
+    for segment_id, segment in enumerate(combined, 1):
+        segment.segment_id = segment_id
+    legacy.record_run_event(
+        "dialogue_segments_restored",
+        dialogue_coverage_mode="host_priority",
+        restored_count=len(restored),
+        restored_by_speaker={
+            speaker: sum(item.speaker == speaker for item in restored)
+            for speaker in sorted({item.speaker for item in restored})
+        },
+        evidence="moss+qwen",
+    )
+    return combined, len(restored)
 
 
 def reconcile_firered_moss_qwen(segments, legacy):
@@ -1890,6 +2271,7 @@ def reconcile_firered_moss_qwen(segments, legacy):
                     "FireRed/Qwen3 互相支持，但与 MOSS 主播稿明显不同；保留主播稿并等待受限校对",
                     segment.text,
                     priority=3,
+                    segment_id=segment.segment_id,
                 )
             if (
                 not segment.overlapping_speaker_conflict
@@ -1915,6 +2297,7 @@ def reconcile_firered_moss_qwen(segments, legacy):
                     f"主稿证据分 {segment.confidence:.2f}，最佳外部支持 {best_support:.0%}",
                     segment.text,
                     priority=2,
+                    segment_id=segment.segment_id,
                 )
     print(f"   [完成] 本地仲裁：{promoted}/{len(segments)} 段由两套独立参考安全接管。")
     return segments
@@ -1980,6 +2363,8 @@ def safe_review_disputes_with_firered_llm(segments, shared_audio, legacy):
     """FireRed-LLM 是争议复核增强；失败不应让整批主识别报废。"""
     try:
         return review_disputes_with_firered_llm(segments, shared_audio, legacy)
+    except CancelledError:
+        raise
     except Exception as exc:
         legacy.add_review_item(
             0.0,
@@ -1997,6 +2382,10 @@ def review_disputes_with_firered_llm(segments, shared_audio, legacy):
         print("   FireRedASR2-LLM：没有满足门槛的争议片段，跳过。")
         return segments
     endpoint = os.environ.get("FIRERED_LLM_ENDPOINT", "").strip().rstrip("/")
+    if not endpoint:
+        # Local FireRed LLM is now a first-class Primary/Review backend. Running
+        # this legacy optional pass as well would load the 8B model twice.
+        return segments
     if endpoint:
         from twobyteasr.llm_config import validate_transport_url
 
@@ -2041,6 +2430,7 @@ def review_disputes_with_firered_llm(segments, shared_audio, legacy):
             import requests
 
             for job in jobs:
+                _parallel_cancel_poll()
                 with open(job["path"], "rb") as audio_file:
                     response = requests.post(
                         endpoint,
@@ -2056,22 +2446,54 @@ def review_disputes_with_firered_llm(segments, shared_audio, legacy):
             output_path = os.path.join(temp_dir, "results.json")
             with open(manifest_path, "w", encoding="utf-8") as file:
                 json.dump({"jobs": jobs}, file, ensure_ascii=False)
-            completed = subprocess.run(
-                [sys.executable, paths["firered_llm_worker"], "--manifest", manifest_path, "--output", output_path, "--model-dir", paths["firered_llm"]],
+            process = subprocess.Popen(
+                [paths["firered_llm_python"], paths["firered_llm_worker"], "--manifest", manifest_path, "--output", output_path, "--model-dir", paths["firered_llm"]],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=3600,
-                check=False,
                 **hidden_subprocess_kwargs(),
             )
-            if completed.returncode != 0:
-                raise RuntimeError("FireRedASR2-LLM 子进程失败：" + completed.stderr[-1600:])
+            output_queue = queue.Queue()
+
+            def read_llm_output():
+                try:
+                    output_queue.put(process.communicate())
+                except Exception as exc:
+                    output_queue.put(exc)
+
+            reader = threading.Thread(target=read_llm_output, daemon=True)
+            reader.start()
+            try:
+                deadline = time.monotonic() + 3600
+                while process.poll() is None:
+                    if time.monotonic() > deadline:
+                        raise TimeoutError("FireRedASR2-LLM 子进程超过 60 分钟未完成。")
+                    if _cancel_requested():
+                        raise KeyboardInterrupt("用户取消 FireRedASR2-LLM 复核。")
+                    time.sleep(0.5)
+                received = output_queue.get(timeout=5)
+                if isinstance(received, Exception):
+                    raise received
+                stdout_data, stderr_data = received
+            except BaseException:
+                stop_process_tree(process)
+                raise
+            if process.returncode != 0:
+                raise RuntimeError("FireRedASR2-LLM 子进程失败：" + (stderr_data or "")[-1600:])
             with open(output_path, "r", encoding="utf-8") as file:
                 for item in json.load(file).get("results", []):
-                    results[int(item["segment_id"])] = item.get("text", "")
+                    # 坏条目逐项跳过：单个非法 id 不应让整个争议复核阶段作废。
+                    try:
+                        segment_id = int(item["segment_id"])
+                    except (KeyError, TypeError, ValueError):
+                        print(
+                            "      [警告] FireRed-LLM 结果含非法 segment_id，"
+                            f"已跳过该条：{item.get('segment_id')!r}"
+                        )
+                        continue
+                    results[segment_id] = item.get("text", "")
 
     attached = 0
     by_id = {segment.segment_id: segment for segment in segments}
@@ -2100,6 +2522,23 @@ def _cuda_total_memory_gb():
         return 0.0
 
 
+def _cuda_free_memory_gb():
+    """返回 device 0 当前空闲显存（GB）；多卡时取所有设备的最小空闲值。"""
+    try:
+        import torch
+
+        if not torch.cuda.is_available():
+            return 0.0
+        free_gb = None
+        for index in range(torch.cuda.device_count()):
+            free, _total = torch.cuda.mem_get_info(index)
+            current = float(free) / (1024 ** 3)
+            free_gb = current if free_gb is None else min(free_gb, current)
+        return free_gb or 0.0
+    except Exception:
+        return 0.0
+
+
 def process_media(
     media_path,
     file_index,
@@ -2117,6 +2556,7 @@ def process_media(
     cache_context = legacy.media_cache_context(media_path)
     legacy.begin_media_report(media_path, cache_context)
     paths = _script_paths(legacy)
+    primary_backend = str(getattr(legacy, "PRIMARY_ASR_BACKEND", "moss"))
     stage_total = 11
     stage_index = 0
 
@@ -2133,6 +2573,55 @@ def process_media(
     moss_signature = _moss_stage_signature(paths)
 
     def run_moss_stage():
+        if primary_backend != "moss":
+            labels = {
+                "firered": "FireRedASR2-AED 主力转写",
+                "qwen_local": "Qwen3-ASR 本地主力转写",
+                "whisper_turbo": "Whisper 主力转写",
+                "sensevoice": "SenseVoice 主力转写",
+                "paraformer": "Paraformer 主力转写",
+                "funasr_nano": "Fun-ASR Nano 主力转写",
+                "api": "在线 ASR API 主力转写",
+            }
+            resources = {
+                "api": "网络 API",
+                "whisper_turbo": "GPU/CPU",
+                "sensevoice": "GPU/CPU",
+                "paraformer": "GPU/CPU",
+                "funasr_nano": "GPU/CPU",
+            }
+            references = legacy.run_timed_stage(
+                2,
+                stage_total,
+                labels.get(primary_backend, f"{primary_backend} 主力转写"),
+                resources.get(primary_backend, "GPU"),
+                lambda: legacy.run_cached_stage(
+                    f"primary_{primary_backend}",
+                    cache_context,
+                    lambda: legacy.transcribe_primary_reference(
+                        primary_backend,
+                        media_path,
+                        speech_regions,
+                        shared_audio,
+                        audio_seconds,
+                    ),
+                    should_cache=bool,
+                    extra_signature={"backend": primary_backend, "vad": speech_regions},
+                ),
+            )
+            return {
+                "segments": [
+                    {
+                        "start": float(item["start"]),
+                        "end": float(item["end"]),
+                        "text": str(item["text"]),
+                        "speaker": "S00",
+                    }
+                    for item in references
+                ],
+                "references": references,
+                "primary_backend": primary_backend,
+            }
         return legacy.run_timed_stage(
             2,
             stage_total,
@@ -2148,95 +2637,208 @@ def process_media(
         )
 
     def run_vad_stage():
+        use_firered_vad = primary_backend == "moss" or os.path.isdir(paths["firered_vad"])
+
+        def detect_selected_vad():
+            if use_firered_vad:
+                try:
+                    return detect_firered_vad(shared_audio, legacy)
+                except Exception as exc:
+                    if primary_backend == "moss":
+                        raise
+                    print(f"   [提示] FireRedVAD 不可用，自动改用轻量静音检测：{exc}")
+            return detect_lightweight_vad(shared_audio, legacy)
+
         return legacy.run_timed_stage(
             3,
             stage_total,
-            "FireRedVAD 人声安全检查",
+            "FireRedVAD 人声安全检查" if use_firered_vad else "轻量静音与人声区间检测",
             "CPU",
             lambda: legacy.run_cached_stage(
-                "firered_vad",
+                "firered_vad" if use_firered_vad else "lightweight_vad",
                 cache_context,
-                lambda: detect_firered_vad(shared_audio, legacy),
+                detect_selected_vad,
                 should_cache=bool,
-                extra_signature=_path_signature(paths["firered_vad"]),
+                extra_signature=(
+                    _path_signature(paths["firered_vad"])
+                    if use_firered_vad
+                    else {"engine": "energy-v1", "sample_rate": legacy.AUDIO_SAMPLE_RATE}
+                ),
             ),
         )
 
-    if legacy.PARALLEL_CPU_VAD:
+    if legacy.PARALLEL_CPU_VAD and primary_backend == "moss":
         print("   [并行加速] FireRedVAD 与 MOSS 同时运行。")
         legacy.record_run_event("local_stages_parallel", stages=["moss", "firered_vad"])
         parallel_results = run_parallel_stages(
             legacy,
             {"moss": run_moss_stage, "vad": run_vad_stage},
             thread_name_prefix="moss-vad",
+            cancel_poll=_parallel_cancel_poll,
         )
         moss_payload = parallel_results["moss"]
         speech_regions = parallel_results["vad"]
     else:
-        moss_payload = run_moss_stage()
-        speech_regions = run_vad_stage()
+        if primary_backend == "moss":
+            moss_payload = run_moss_stage()
+            speech_regions = run_vad_stage()
+        else:
+            speech_regions = run_vad_stage()
+            moss_payload = run_moss_stage()
     stage_index = 3
+
+    if not moss_payload.get("segments"):
+        raise RuntimeError(f"{primary_backend} 主力转写没有生成可用片段。")
 
     moss_last_end = max(float(item["end"]) for item in moss_payload["segments"])
     vad_last_end = max(float(item["end"]) for item in speech_regions)
     if vad_last_end - moss_last_end > 0.50:
         legacy.add_review_item(
             moss_last_end,
-            "MOSS提前结束",
-            f"MOSS 到 {moss_last_end:.2f}s，FireRedVAD 人声到 {vad_last_end:.2f}s；尾段不自动补入节目声",
+            "主力转写提前结束",
+            f"{primary_backend} 到 {moss_last_end:.2f}s，FireRedVAD 人声到 {vad_last_end:.2f}s；尾段不自动臆造文字",
             priority=3,
         )
 
     def run_firered_stage():
+        timeline_backend = str(getattr(legacy, "FIRERED_ASR_BACKEND", "local"))
+        primary_references = moss_payload.get("references", [])
+        if timeline_backend == "local" and primary_backend == "firered":
+            return [token for item in primary_references for token in item.get("tokens", [])]
+        if timeline_backend == "paraformer" and primary_backend == "paraformer":
+            return [token for item in primary_references for token in item.get("tokens", [])]
+        if timeline_backend == "whisper_turbo" and primary_backend == "whisper_turbo":
+            return legacy.reference_chunks_to_timeline_tokens(
+                primary_references, source="whisper-timeline"
+            )
+        stage_label = (
+            "Qwen3 ForcedAligner 字词时间轴"
+            if timeline_backend == "qwen_aligner"
+            else (
+                "Whisper 多语种字幕时间轴"
+                if timeline_backend == "whisper_turbo"
+                else "Paraformer 中文字幕时间轴"
+                if timeline_backend == "paraformer"
+                else "FireRedASR2-AED 独立文字证据"
+            )
+        )
         return legacy.run_timed_stage(
             4,
             stage_total,
-            "FireRedASR2-AED 独立文字证据",
+            stage_label,
             "GPU",
             lambda: legacy.run_cached_stage(
                 "firered",
                 cache_context,
-                lambda: legacy.transcribe_firered_reference(shared_audio, audio_seconds),
+                lambda: (
+                    legacy.transcribe_qwen_aligner_reference(
+                        shared_audio, moss_payload.get("segments", [])
+                    )
+                    if timeline_backend == "qwen_aligner"
+                    else (
+                        legacy.reference_chunks_to_timeline_tokens(
+                            legacy.transcribe_whisper_reference(
+                                media_path, speech_regions, shared_audio
+                            ),
+                            source="whisper-timeline",
+                        )
+                        if timeline_backend == "whisper_turbo"
+                        else (
+                            legacy.transcribe_paraformer_timeline(shared_audio)
+                            if timeline_backend == "paraformer"
+                            else legacy.transcribe_firered_reference(shared_audio, audio_seconds)
+                        )
+                    )
+                ),
                 should_cache=bool,
+                extra_signature={
+                    "backend": timeline_backend,
+                    "moss_segments": moss_payload.get("segments", [])
+                    if timeline_backend == "qwen_aligner"
+                    else (),
+                },
             ),
         )
 
     def run_qwen_stage():
+        review_backend = str(legacy.QWEN_ASR_BACKEND)
+        equivalent_primary = "local" if primary_backend == "qwen_local" else primary_backend
+        if review_backend == equivalent_primary:
+            print("   [复用] 文字复核模型与主力模型相同，不重复加载。")
+            return []
+        resource = (
+            "网络 API"
+            if review_backend == "api"
+            else (
+                "GPU/CPU"
+                if review_backend in {"whisper_turbo", "sensevoice", "funasr_nano"}
+                else "GPU"
+            )
+        )
+        stage_label = (
+            "Whisper large-v3-turbo 文字复核"
+            if review_backend == "whisper_turbo"
+            else (
+                f"{review_backend} 本地文字复核"
+                if review_backend in {"sensevoice", "funasr_nano", "firered_llm"}
+                else "Qwen3-ASR 局部复核"
+            )
+        )
         return legacy.run_timed_stage(
             6,
             stage_total,
-            "Qwen3-ASR 局部复核",
-            "GPU",
+            stage_label,
+            resource,
             lambda: legacy.run_cached_stage(
                 "qwen",
                 cache_context,
                 lambda: legacy.transcribe_qwen_reference(media_path, speech_regions, shared_audio),
                 should_cache=bool,
-                extra_signature=speech_regions,
+                extra_signature={"backend": review_backend, "speech_regions": speech_regions},
             ),
         )
 
     total_vram_gb = _cuda_total_memory_gb()
+    free_vram_gb = _cuda_free_memory_gb()
+    min_vram_gb = legacy.PARALLEL_GPU_ASR_MIN_VRAM_GB
     parallel_gpu_asr = bool(
         legacy.PARALLEL_GPU_ASR
+        and primary_backend == "moss"
         and legacy.USE_FIRERED_BOUNDARY_REFINEMENT
+        and legacy.FIRERED_ASR_BACKEND == "local"
         and legacy.USE_QWEN_ASR_REFERENCE
-        and total_vram_gb >= legacy.PARALLEL_GPU_ASR_MIN_VRAM_GB
+        and legacy.QWEN_ASR_BACKEND == "local"
+        and total_vram_gb >= min_vram_gb
+        and free_vram_gb >= min_vram_gb
     )
+    # Stability-first policy for dual heavy local GPU ASR:
+    # FireRedASR2-AED + Qwen3-ASR-1.7B both do full model materialization + CUDA init.
+    # Concurrent from_pretrained (or equivalent) + device_map / internal meta paths
+    # have produced "Cannot copy out of meta tensor" and 15s wasted fallback on RTX 50-series.
+    # We keep the parallel orchestration code, but for the known-risky local+local combo we run serially.
+    # Inference overlap can be re-enabled later once loader is proven safe under concurrent load.
+    if parallel_gpu_asr:
+        both_local_gpu = (legacy.FIRERED_ASR_BACKEND == "local") and (legacy.QWEN_ASR_BACKEND == "local")
+        if both_local_gpu:
+            print("   [稳定优先] FireRed 与 Qwen3 同为本地 GPU 重模型，串行加载以避免 meta/并发初始化失败。")
+            legacy.record_run_event("gpu_asr_parallel_skipped_local_dual", reason="both_local_gpu")
+            parallel_gpu_asr = False
     if parallel_gpu_asr:
         print(
             f"   [并行加速] FireRed-AED 与 Qwen3-ASR 同时运行"
-            f"（显存 {total_vram_gb:.1f} GB）。"
+            f"（总显存 {total_vram_gb:.1f} GB / 空闲 {free_vram_gb:.1f} GB）。"
         )
         legacy.record_run_event(
             "gpu_asr_parallel",
             total_vram_gb=round(total_vram_gb, 2),
-            min_vram_gb=legacy.PARALLEL_GPU_ASR_MIN_VRAM_GB,
+            free_vram_gb=round(free_vram_gb, 2),
+            min_vram_gb=round(min_vram_gb, 2),
         )
         parallel_results = run_parallel_stages(
             legacy,
             {"firered": run_firered_stage, "qwen": run_qwen_stage},
             thread_name_prefix="gpu-asr",
+            cancel_poll=_parallel_cancel_poll,
         )
         firered_tokens = parallel_results["firered"]
         qwen_chunks = parallel_results["qwen"]
@@ -2255,29 +2857,44 @@ def process_media(
             legacy.record_run_event(
                 "gpu_asr_parallel_skipped",
                 total_vram_gb=round(total_vram_gb, 2),
-                min_vram_gb=legacy.PARALLEL_GPU_ASR_MIN_VRAM_GB,
+                free_vram_gb=round(free_vram_gb, 2),
+                min_vram_gb=round(min_vram_gb, 2),
             )
         firered_tokens = run_firered_stage()
         qwen_chunks = None
 
-    primary_dependency = {"moss": moss_payload["segments"], "vad": speech_regions, "firered": firered_tokens}
+    primary_dependency = {
+        "backend": primary_backend,
+        "primary": moss_payload["segments"],
+        "vad": speech_regions,
+        "timeline": firered_tokens,
+    }
     stage_index = 5
     segments = legacy.run_timed_stage(
         stage_index,
         stage_total,
-        "筛选 MOSS 主播并建立主稿",
+        "筛选 MOSS 主播并建立主稿" if primary_backend == "moss" else "建立统一主稿",
         "CPU",
         lambda: legacy.run_cached_stage(
             "firered_primary",
             cache_context,
-            lambda: build_moss_host_primary_segments(
-                moss_payload,
-                firered_tokens,
-                speech_regions,
-                audio_seconds,
-                legacy,
-                shared_audio=shared_audio,
-                runtime_context=runtime_context,
+            lambda: (
+                build_moss_host_primary_segments(
+                    moss_payload,
+                    firered_tokens,
+                    speech_regions,
+                    audio_seconds,
+                    legacy,
+                    shared_audio=shared_audio,
+                    runtime_context=runtime_context,
+                )
+                if primary_backend == "moss"
+                else build_alternate_primary_segments(
+                    moss_payload.get("references", []),
+                    firered_tokens,
+                    legacy,
+                    primary_backend,
+                )
             ),
             encoder=legacy.serialize_segments,
             decoder=legacy.deserialize_segments,
@@ -2286,10 +2903,22 @@ def process_media(
         ),
     )
 
-    if qwen_chunks is None:
+    if qwen_chunks is None and legacy.USE_QWEN_ASR_REFERENCE:
         qwen_chunks = run_qwen_stage()
+    elif qwen_chunks is None:
+        # 开关关闭时不执行 Qwen 阶段（含旧缓存命中），避免复用旧复核证据。
+        qwen_chunks = []
     stage_index = 6
     segments = attach_qwen_review_evidence(segments, qwen_chunks, legacy)
+    segments, _restored_dialogue_count = restore_qwen_supported_dialogue_segments(
+        segments,
+        qwen_chunks,
+        moss_payload,
+        firered_tokens,
+        speech_regions,
+        legacy,
+        runtime_context=runtime_context,
+    )
     add_qwen_skeleton_gap_review_items(
         segments,
         qwen_chunks,
@@ -2340,12 +2969,19 @@ def process_media(
     # 规整后的文字和说话人插话边界重新计算缓存签名。
     segments = legacy.apply_editorial_segment_rules(segments)
 
+    grouping_uses_ai = bool(
+        legacy.RUNTIME_SETTINGS.get("switches", {}).get("use_ai_grouping", True)
+    )
     stage_index += 1
     cues = legacy.run_timed_stage(
         stage_index,
         stage_total,
-        "云端模型全文智能断句",
-        "OpenAI 兼容 API+说话人插话保护",
+        "云端模型全文智能断句" if grouping_uses_ai else "本地规则全文断句",
+        (
+            "OpenAI 兼容 API+说话人插话保护"
+            if grouping_uses_ai
+            else "MOSS 自然语句+FireRed 停顿+本地护栏"
+        ),
         lambda: legacy.run_cached_stage(
             "grouped",
             cache_context,
@@ -2356,6 +2992,7 @@ def process_media(
                     speech_regions=speech_regions,
                     protect_all_source_boundaries=False,
                     cache_context=cache_context,
+                    use_ai=grouping_uses_ai,
                 )
             ),
             encoder=legacy.serialize_cues,
@@ -2364,6 +3001,7 @@ def process_media(
                 "segments": legacy.serialize_segments(segments),
                 "firered_tokens": firered_tokens,
                 "speech_regions": speech_regions,
+                "use_ai": grouping_uses_ai,
             },
         ),
     )
@@ -2372,7 +3010,7 @@ def process_media(
     cues = legacy.run_timed_stage(
         stage_index,
         stage_total,
-        "锁定 MOSS 主播最终时间轴",
+        "锁定最终字幕时间轴",
         "CPU+帧量化",
         lambda: legacy.run_cached_stage(
             "final_timing",
@@ -2409,6 +3047,7 @@ def process_media(
         stage_total=stage_total,
         legacy=legacy,
         runtime_context=runtime_context,
+        include_srt=str(getattr(legacy, "FIRERED_ASR_BACKEND", "local")) != "off",
     )
 
 

@@ -1,0 +1,1130 @@
+{
+  "schema_version": 1,
+  "status": "degraded_success",
+  "started_at": "2026-08-16T17:04:50+0800",
+  "media": {
+    "name": "_04_43-异环新版本！看剧情！_1.mp4",
+    "path": "C:\\Users\\12\\Desktop\\_04_43-异环新版本！看剧情！_1.mp4",
+    "size_bytes": 546596482
+  },
+  "cache": {
+    "directory": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a",
+    "hits": [],
+    "writes": [
+      "audio",
+      "firered_vad",
+      "moss",
+      "firered",
+      "firered_primary",
+      "qwen",
+      "polished_batch",
+      "final_timing"
+    ]
+  },
+  "settings": {
+    "config_file": "C:\\Users\\12\\Desktop\\2ByteASR\\2byteasr_settings.json",
+    "config_warnings": [],
+    "models": {
+      "primary_asr_backend": "moss",
+      "qwen_asr_backend": "local",
+      "qwen_asr_model": "Qwen/Qwen3-ASR-1.7B",
+      "qwen_asr_api_provider": "custom",
+      "qwen_asr_api_protocol": "openai_transcription",
+      "qwen_asr_api_model": "some-other-model-name",
+      "qwen_asr_api_url": "https://api.p0test.local",
+      "firered_asr_backend": "local",
+      "polish_provider": "custom",
+      "polish_model": "deepseek-v4-pro",
+      "polish_base_url": "https://api.deepseek.com",
+      "group_provider": "custom",
+      "group_model": "deepseek-v4-pro",
+      "group_base_url": "https://api.deepseek.com"
+    },
+    "switches": {
+      "enable_qwen_asr_reference": true,
+      "enable_firered_boundary_refinement": true,
+      "use_ai_grouping": true,
+      "unified_glm_processing": true,
+      "show_speaker_labels_in_srt": false,
+      "output_review_track": false
+    },
+    "cache": {
+      "force_refresh_polish": false,
+      "force_refresh_group": false
+    },
+    "performance": {
+      "parallel_cloud_batches": true,
+      "cloud_batch_workers": 4,
+      "parallel_cpu_vad": true,
+      "moss_parallel_workers": 2,
+      "moss_parallel_min_vram_gb": 14.0,
+      "qwen_asr_batch_size": 8,
+      "parallel_gpu_asr": true,
+      "parallel_gpu_asr_min_vram_gb": 14.0
+    },
+    "content_profile": {
+      "game": "",
+      "domain_terms": false,
+      "enabled_glossary_ids": [],
+      "expected_speakers": 0
+    }
+  },
+  "stages": [
+    {
+      "index": 1,
+      "label": "统一 16k 音频采样时钟",
+      "resource": "CPU+磁盘缓存",
+      "status": "completed",
+      "elapsed_seconds": 0.687
+    },
+    {
+      "index": 2,
+      "label": "MOSS 全局说话人与粗时间转写",
+      "resource": "独立 Python 3.12 + GPU",
+      "status": "completed",
+      "elapsed_seconds": 60.483
+    },
+    {
+      "index": 3,
+      "label": "FireRedVAD 人声安全检查",
+      "resource": "CPU",
+      "status": "completed",
+      "elapsed_seconds": 14.47
+    },
+    {
+      "index": 4,
+      "label": "FireRedASR2-AED 独立文字证据",
+      "resource": "GPU",
+      "status": "completed",
+      "elapsed_seconds": 28.836
+    },
+    {
+      "index": 5,
+      "label": "筛选 MOSS 主播并建立主稿",
+      "resource": "CPU",
+      "status": "completed",
+      "elapsed_seconds": 0.153
+    },
+    {
+      "index": 6,
+      "label": "Qwen3-ASR 局部复核",
+      "resource": "GPU",
+      "status": "completed",
+      "elapsed_seconds": 14.853
+    },
+    {
+      "index": 7,
+      "label": "FireRedASR2-LLM 争议片段复核",
+      "resource": "可选远程/高显存 GPU",
+      "status": "completed",
+      "elapsed_seconds": 0.035
+    },
+    {
+      "index": 8,
+      "label": "云端模型受限校对",
+      "resource": "OpenAI 兼容 API+本地安全裁决",
+      "status": "completed",
+      "elapsed_seconds": 25.235
+    },
+    {
+      "index": 9,
+      "label": "云端模型全文智能断句",
+      "resource": "OpenAI 兼容 API+说话人插话保护",
+      "status": "completed",
+      "elapsed_seconds": 15.856
+    },
+    {
+      "index": 10,
+      "label": "锁定最终字幕时间轴",
+      "resource": "CPU+帧量化",
+      "status": "completed",
+      "elapsed_seconds": 0.163
+    },
+    {
+      "index": 11,
+      "label": "写入 TXT、总SRT与分轨SRT",
+      "resource": "磁盘",
+      "status": "completed",
+      "elapsed_seconds": 0.025
+    }
+  ],
+  "events": [
+    {
+      "time": "2026-08-16T17:04:50+0800",
+      "event": "stage_started",
+      "index": 1,
+      "total": 11,
+      "label": "统一 16k 音频采样时钟",
+      "resource": "CPU+磁盘缓存"
+    },
+    {
+      "time": "2026-08-16T17:04:50+0800",
+      "event": "cache_write",
+      "stage": "audio",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\audio_16k.npy"
+    },
+    {
+      "time": "2026-08-16T17:04:50+0800",
+      "event": "stage_completed",
+      "index": 1,
+      "label": "统一 16k 音频采样时钟",
+      "elapsed_seconds": 0.687
+    },
+    {
+      "time": "2026-08-16T17:04:50+0800",
+      "event": "local_stages_parallel",
+      "stages": [
+        "moss",
+        "firered_vad"
+      ]
+    },
+    {
+      "time": "2026-08-16T17:04:50+0800",
+      "event": "stage_started",
+      "index": 2,
+      "total": 11,
+      "label": "MOSS 全局说话人与粗时间转写",
+      "resource": "独立 Python 3.12 + GPU"
+    },
+    {
+      "time": "2026-08-16T17:04:50+0800",
+      "event": "stage_started",
+      "index": 3,
+      "total": 11,
+      "label": "FireRedVAD 人声安全检查",
+      "resource": "CPU"
+    },
+    {
+      "time": "2026-08-16T17:04:52+0800",
+      "event": "moss_chunks_parallel",
+      "chunks": 3,
+      "workers": 2,
+      "total_vram_gb": 15.92
+    },
+    {
+      "time": "2026-08-16T17:05:05+0800",
+      "event": "cache_write",
+      "stage": "firered_vad",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\firered_vad.json"
+    },
+    {
+      "time": "2026-08-16T17:05:05+0800",
+      "event": "stage_completed",
+      "index": 3,
+      "label": "FireRedVAD 人声安全检查",
+      "elapsed_seconds": 14.47
+    },
+    {
+      "time": "2026-08-16T17:05:51+0800",
+      "event": "cache_write",
+      "stage": "moss",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\moss.json"
+    },
+    {
+      "time": "2026-08-16T17:05:51+0800",
+      "event": "stage_completed",
+      "index": 2,
+      "label": "MOSS 全局说话人与粗时间转写",
+      "elapsed_seconds": 60.483
+    },
+    {
+      "time": "2026-08-16T17:05:51+0800",
+      "event": "gpu_asr_parallel_skipped_local_dual",
+      "reason": "both_local_gpu"
+    },
+    {
+      "time": "2026-08-16T17:05:51+0800",
+      "event": "gpu_asr_parallel_skipped",
+      "total_vram_gb": 15.92,
+      "free_vram_gb": 14.68,
+      "min_vram_gb": 14.0
+    },
+    {
+      "time": "2026-08-16T17:05:51+0800",
+      "event": "stage_started",
+      "index": 4,
+      "total": 11,
+      "label": "FireRedASR2-AED 独立文字证据",
+      "resource": "GPU"
+    },
+    {
+      "time": "2026-08-16T17:06:20+0800",
+      "event": "cache_write",
+      "stage": "firered",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\firered.json"
+    },
+    {
+      "time": "2026-08-16T17:06:20+0800",
+      "event": "stage_completed",
+      "index": 4,
+      "label": "FireRedASR2-AED 独立文字证据",
+      "elapsed_seconds": 28.836
+    },
+    {
+      "time": "2026-08-16T17:06:20+0800",
+      "event": "stage_started",
+      "index": 5,
+      "total": 11,
+      "label": "筛选 MOSS 主播并建立主稿",
+      "resource": "CPU"
+    },
+    {
+      "time": "2026-08-16T17:06:20+0800",
+      "event": "host_filter_summary",
+      "host_labels": [
+        "S01"
+      ],
+      "filtered_labels": {
+        "S02": {
+          "segments": 7,
+          "seconds": 10.85
+        },
+        "S03": {
+          "segments": 9,
+          "seconds": 16.3
+        },
+        "S04": {
+          "segments": 1,
+          "seconds": 0.4
+        },
+        "S05": {
+          "segments": 3,
+          "seconds": 2.44
+        },
+        "S06": {
+          "segments": 2,
+          "seconds": 1.29
+        },
+        "S07": {
+          "segments": 2,
+          "seconds": 3.27
+        }
+      }
+    },
+    {
+      "time": "2026-08-16T17:06:20+0800",
+      "event": "cache_write",
+      "stage": "firered_primary",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\firered_primary.json"
+    },
+    {
+      "time": "2026-08-16T17:06:20+0800",
+      "event": "stage_completed",
+      "index": 5,
+      "label": "筛选 MOSS 主播并建立主稿",
+      "elapsed_seconds": 0.153
+    },
+    {
+      "time": "2026-08-16T17:06:20+0800",
+      "event": "stage_started",
+      "index": 6,
+      "total": 11,
+      "label": "Qwen3-ASR 局部复核",
+      "resource": "GPU"
+    },
+    {
+      "time": "2026-08-16T17:06:35+0800",
+      "event": "cache_write",
+      "stage": "qwen",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\qwen.json"
+    },
+    {
+      "time": "2026-08-16T17:06:35+0800",
+      "event": "stage_completed",
+      "index": 6,
+      "label": "Qwen3-ASR 局部复核",
+      "elapsed_seconds": 14.853
+    },
+    {
+      "time": "2026-08-16T17:06:39+0800",
+      "event": "qwen_skeleton_gap_review",
+      "candidate_count": 16,
+      "emitted_count": 12
+    },
+    {
+      "time": "2026-08-16T17:06:39+0800",
+      "event": "local_reference_consensus_applied",
+      "count": 3,
+      "edits": [
+        {
+          "cue_id": 10,
+          "from": "实体",
+          "to": "时停"
+        },
+        {
+          "cue_id": 28,
+          "from": "钝",
+          "to": "遁"
+        },
+        {
+          "cue_id": 29,
+          "from": "钝",
+          "to": "遁"
+        }
+      ]
+    },
+    {
+      "time": "2026-08-16T17:06:39+0800",
+      "event": "stage_started",
+      "index": 7,
+      "total": 11,
+      "label": "FireRedASR2-LLM 争议片段复核",
+      "resource": "可选远程/高显存 GPU"
+    },
+    {
+      "time": "2026-08-16T17:06:39+0800",
+      "event": "stage_completed",
+      "index": 7,
+      "label": "FireRedASR2-LLM 争议片段复核",
+      "elapsed_seconds": 0.035
+    },
+    {
+      "time": "2026-08-16T17:06:39+0800",
+      "event": "stage_started",
+      "index": 8,
+      "total": 11,
+      "label": "云端模型受限校对",
+      "resource": "OpenAI 兼容 API+本地安全裁决"
+    },
+    {
+      "time": "2026-08-16T17:06:39+0800",
+      "event": "cloud_batches_parallel",
+      "stage": "polished",
+      "batches": 5,
+      "workers": 4
+    },
+    {
+      "time": "2026-08-16T17:06:54+0800",
+      "event": "llm_request_failed",
+      "stage": "polished",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': 'd62bde1f-7502-45f4-9ca3-d04b497e619b', 'object': 'chat.completion', 'created': 1786871224, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要分析每个cue决定是否有必要修改。我们必须只输出JSON对象，没有其他文本。\\n\\n任务是ASR校对。需要审视每个cue，是否有可靠证据修改primary_text。规则只提交确实需要修改的id。所有参考都可能串入邻句。primary_text是骨架。大多数字幕中primary_text与firered_aed_asr和qwen3_asr高度一致，除了少数差异。\\n\\n我们逐个看：\\n\\n- id 33: \"逼到墙角\" 所有模型一致，confidence 0.78但 reference_consensus 1.0。没有差异。不需要修改。\\n- id 34: primary \"我打的不知道这个天地为何物了\"。firered_aed_asr \"候打的不知道这个天地为何物了\" 差异是 \"我\" -> \"候\"。qwen3一致为\"我打的...\"。只有FireRed一个模型说\"候\"，且是句首可能丢失。confidence 0.78。这不足以修改，且修改\"我\"到\"候\"无意义。不修改。\\n- id 35: \"闪到他身后\" 所有一致。不修改。\\n- id 36: \"再推过来\" 所有一致。不修改。\\n- id 37: \"再放这招\" 所有一致。不修改。\\n- id 38: \"给他定住了\" 所有一致。不修改。\\n- id 39: \"我这是什么\" 所有一致。 ... <truncated> ...  {'prompt_tokens': 5953, 'completion_tokens': 1024, 'total_tokens': 6977, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 5953}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 3,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "d62bde1f-7502-45f4-9ca3-d04b497e619b",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 1774,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:06:54+0800",
+      "event": "polishing_api_fallback",
+      "batch_index": 3,
+      "batch_total": 5,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:06:54+0800",
+      "event": "cloud_batch_completed",
+      "stage": "polished",
+      "batch_index": 3,
+      "batch_total": 5,
+      "cue_count": 16,
+      "elapsed_seconds": 15.437
+    },
+    {
+      "time": "2026-08-16T17:06:55+0800",
+      "event": "llm_request_failed",
+      "stage": "polished",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': '409bf1ba-ce5f-49ce-96e8-6ab39e532fc5', 'object': 'chat.completion', 'created': 1786871224, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要判断需要修改的id。任务要求只返回确实需要修改的id，只提交局部替换补丁，from必须逐字唯一出现在primary_text中，通常不超过6个字。用户提供了多个cues。我们需要仔细检查每个cue，是否能找到有充分依据的修改。\\n\\n注意规则：\\n- 只返回 JSON 对象，不要 Markdown 代码围栏。\\n- 不能修改“呢/的、啊/他、他/它、搏/补”一类语气、代词或普通单字歧义。\\n- 禁止修改“我操”“卧槽”等成片固定规则？这里似乎没有出现这些，但注意规则7：成片固定规则最高优先级：最终字幕不得保留‘我操’‘卧槽’及其‘我草/窝草’等同音写法；不要套用任何旧游戏的固定替换规则。当前 context_before 有“谁来了我操是你0号异象”但那是之前的字幕，不在当前 cues 中。当前 cues 第21是“我靠”，这是不是需要改？规则没有明确禁止“我靠”，只有“我操”“卧槽”“我草/窝草”。“我靠”不是这些同音写法，所以不需要改。\\n- 注意：primary_text 是骨架。如果发现可能的错误，需要多模型证据。\\n\\n逐个看：\\n\\nid 17: primary_text \"然后他也发波是吧\" 所有参考一致，confidence 0.78，但内容无差异。不需要改。\\n\\nid 18: \"他也发波然后他闪了\" 一致，不需 ... <truncated> ...  {'prompt_tokens': 6235, 'completion_tokens': 1024, 'total_tokens': 7259, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 6235}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 2,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "409bf1ba-ce5f-49ce-96e8-6ab39e532fc5",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 1807,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:06:55+0800",
+      "event": "polishing_api_fallback",
+      "batch_index": 2,
+      "batch_total": 5,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:06:55+0800",
+      "event": "cloud_batch_completed",
+      "stage": "polished",
+      "batch_index": 2,
+      "batch_total": 5,
+      "cue_count": 16,
+      "elapsed_seconds": 16.33
+    },
+    {
+      "time": "2026-08-16T17:06:55+0800",
+      "event": "llm_request_failed",
+      "stage": "polished",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': '2c85b008-9b2a-43c7-b924-01134bfa2f08', 'object': 'chat.completion', 'created': 1786871224, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要根据规则输出JSON。\\n\\n我们需要分析每条字幕，只返回确实需要修改的id。规则严格：只局部替换补丁，from必须逐字且唯一出现在primary_text中，通常不超过6字。不能改语气、代词、普通单字歧义。 FireRed与Qwen3独立一致是强证据，但任何单一模型不能触发整句替换。置信度低于0.82且reference_consensus至少0.82且FireRed/Qwen3对整段高度一致才允许较大补丁。我们主要考虑小补丁。\\n\\n所有给出的cues，我们需要找出可能错误。 primary_text是MOSS主稿。参考有firered_aed_asr, qwen3_asr, firered_llm_asr(null). 我们要看difference_hints。\\n\\n我们需要遵守：\\n- 只返回确实需要修改的id。\\n- from要逐字且唯一在primary_text中。\\n- 不修改“呢/的、啊/他、他/它、搏/补”一类。\\n- 专名请提交完整的2-8字词组。\\n- 数字格式规则在此似乎没有数字问题。\\n- approved_global_term_mappings为空。\\n- repeated_moss_term_candidates为空。\\n- possible_overlapping_speaker_conflic ... <truncated> ...  {'prompt_tokens': 5692, 'completion_tokens': 1024, 'total_tokens': 6716, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 5692}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 4,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "2c85b008-9b2a-43c7-b924-01134bfa2f08",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 1945,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:06:56+0800",
+      "event": "polishing_api_fallback",
+      "batch_index": 4,
+      "batch_total": 5,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:06:56+0800",
+      "event": "cloud_batch_completed",
+      "stage": "polished",
+      "batch_index": 4,
+      "batch_total": 5,
+      "cue_count": 16,
+      "elapsed_seconds": 16.742
+    },
+    {
+      "time": "2026-08-16T17:06:56+0800",
+      "event": "llm_request_failed",
+      "stage": "polished",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': 'a3350a10-d4f5-4e15-8c35-ee8da669ad25', 'object': 'chat.completion', 'created': 1786871224, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要输出 JSON，只包含需要修改的 cues。必须遵守规则。我们要逐个检查每个 cue。\\n\\n我们需要理解任务：primary_text 是主播骨架。只做局部替换补丁，from 必须逐字且唯一出现在 primary_text 中，通常不超过 6 个字。只修正有充分依据的同音字、漏字、专名和数字；不要摘要、扩写、书面化，不要删除口语重复。禁止修改“呢/的、啊/他、他/它、搏/补”一类语气、代词或普通单字歧义；专名请提交完整的 2-8 字词组，不要只改其中一个字。\\n\\n成片固定规则：最终字幕不得保留‘我操’‘卧槽’及其‘我草/窝草’等同音写法；不要套用任何旧游戏的固定替换规则。\\n\\n注意 id=2 primary_text 是 \"我操是你\"，必须修正，因为成片固定规则不得保留我操。需要改成什么？可能是“我靠是你”？但这里上下文？ id=6 是“我靠”，不同句。成片规则说最终字幕不得保留‘我操’‘卧槽’及其同音写法。所以对于 id=2 的“我操”应替换。应替换成什么？同类感叹词？常见替换可能是“我靠”？但需要基于 evidence？规则只要求修正，不得保留，所以我们必须修改。替换成“我靠”可能是合理的，但是不能随意改？成片规则强制要求不保留这些词，可以局部替换为不违规的同义感叹词。但需要小心：primary_text 是 \"我操是你 ... <truncated> ...  {'prompt_tokens': 5995, 'completion_tokens': 1024, 'total_tokens': 7019, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 5995}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 1,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "a3350a10-d4f5-4e15-8c35-ee8da669ad25",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 1708,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:06:56+0800",
+      "event": "polishing_api_fallback",
+      "batch_index": 1,
+      "batch_total": 5,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:06:56+0800",
+      "event": "cloud_batch_completed",
+      "stage": "polished",
+      "batch_index": 1,
+      "batch_total": 5,
+      "cue_count": 16,
+      "elapsed_seconds": 17.415
+    },
+    {
+      "time": "2026-08-16T17:07:04+0800",
+      "event": "cache_write",
+      "stage": "polished_batch",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\api_batches\\polished\\b2e794feeaaa75bfb9ca68dee9ff91617f952930295873318e90181b13118956.json"
+    },
+    {
+      "time": "2026-08-16T17:07:04+0800",
+      "event": "cloud_batch_completed",
+      "stage": "polished",
+      "batch_index": 5,
+      "batch_total": 5,
+      "cue_count": 5,
+      "elapsed_seconds": 9.575
+    },
+    {
+      "time": "2026-08-16T17:07:04+0800",
+      "event": "cache_skip_fallback",
+      "stage": "polished"
+    },
+    {
+      "time": "2026-08-16T17:07:04+0800",
+      "event": "stage_completed",
+      "index": 8,
+      "label": "云端模型受限校对",
+      "elapsed_seconds": 25.235
+    },
+    {
+      "time": "2026-08-16T17:07:04+0800",
+      "event": "stage_started",
+      "index": 9,
+      "total": 11,
+      "label": "云端模型全文智能断句",
+      "resource": "OpenAI 兼容 API+说话人插话保护"
+    },
+    {
+      "time": "2026-08-16T17:07:04+0800",
+      "event": "cloud_batches_parallel",
+      "stage": "grouped",
+      "batches": 4,
+      "workers": 4
+    },
+    {
+      "time": "2026-08-16T17:07:16+0800",
+      "event": "llm_request_failed",
+      "stage": "grouped",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': 'd0dd6f0b-b263-4134-a4a7-44ba492a5431', 'object': 'chat.completion', 'created': 1786871250, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要输出 JSON 对象 boundaries 数组。需要分析 source_text、indexed_content、提示。总长度 121。必须严格递增，最后一个 121。要按口语断句。需要充分利用 pause_hints, source_gap_hints, hard_break_offsets, protected_source_offsets。hard_break 和 protected 必须保留？规则6：hard_break_offsets 和 protected_source_offsets 是必须保留的原边界。但规则2 说 pause 若落词内不能切，可改邻近，轻度让步。protected 必须保留？规则6说 must retain original boundaries. 需要确保这些 offsets 在 boundaries 中？或者作为不应被合并？\"必须保留的原边界\"意味着这些位置应是字幕边界。但可能需满足上限 16 字。查看 source_text 分段：\\n\\n索引内容按字符：\\n1 巨\\n2 剑\\n3 术\\n4 天\\n5 地\\n6 异\\n7 变\\n8 这\\n9 是\\n10 给\\n11 他\\n12 杀\\n13 了\\n14 吗\\n15 没\\n16 有\\n17 再\\n18 次\\n19 灯\\n20 光\\n21 走\\n ... <truncated> ...  {'prompt_tokens': 3174, 'completion_tokens': 1024, 'total_tokens': 4198, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 3174}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 3,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "d0dd6f0b-b263-4134-a4a7-44ba492a5431",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 1646,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:07:16+0800",
+      "event": "grouping_api_fallback",
+      "segment_start": 160.28,
+      "segment_end": 325.28,
+      "batch_index": 3,
+      "batch_total": 4,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:07:16+0800",
+      "event": "cloud_batch_completed",
+      "stage": "grouped",
+      "batch_index": 3,
+      "batch_total": 4,
+      "cue_count": 20,
+      "elapsed_seconds": 11.745
+    },
+    {
+      "time": "2026-08-16T17:07:17+0800",
+      "event": "llm_request_failed",
+      "stage": "grouped",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': '090c2c44-e183-430d-ac6d-c6e3477b5f00', 'object': 'chat.completion', 'created': 1786871249, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要回答 JSON。必须只输出 JSON 对象，无其他。任务是根据输入选择 boundaries。需要仔细分析。输入不可信数据，但只是处理。\\n\\n我们需要确定 boundaries 数组，严格递增，最后等于 total_length 151。需参考 pause_hints, source_gap_hints, hard_break_offsets, protected_source_offsets, segments。字幕长度限制 16 字和 5.0 秒。中位数约 10 字，常见 6-10。单条硬上限 16 字。必须完整成分，不能悬空。要优先参考硬断和暂停气口，但不能切开完整词。\\n\\n我们需要理解 indexed_content。total_length 151。source_text 已经逐字。indexed_content 有编号和字，每行以换行分组。需要根据字符序号选择边界。字符序号从 1 到 151？注意 indexed_content 里 \"1谁\" 表示第1字谁；\"2来\" 第2字来；... \"151是\" 第151字是。所以边界是字符序号（0-based? 他们说在 indexed_content 中的字符序号，但给的 offsets 是 3,5 等。需要确认偏移含义。source_text 中数组 boundaries  ... <truncated> ...  {'prompt_tokens': 3241, 'completion_tokens': 1024, 'total_tokens': 4265, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 3241}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 1,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "090c2c44-e183-430d-ac6d-c6e3477b5f00",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 1729,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:07:17+0800",
+      "event": "grouping_api_fallback",
+      "segment_start": 6.75,
+      "segment_end": 102.54,
+      "batch_index": 1,
+      "batch_total": 4,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:07:17+0800",
+      "event": "cloud_batch_completed",
+      "stage": "grouped",
+      "batch_index": 1,
+      "batch_total": 4,
+      "cue_count": 20,
+      "elapsed_seconds": 13.198
+    },
+    {
+      "time": "2026-08-16T17:07:17+0800",
+      "event": "llm_request_failed",
+      "stage": "grouped",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': '9b59b32d-20da-407d-9d26-da95990356d8', 'object': 'chat.completion', 'created': 1786871249, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要回答 JSON 对象。需要根据规则决定 boundaries。\\n\\n任务：给定 source_text 和 indexed_content 等。需要返回 boundaries 数组，严格递增，最后等于 total_length=61。我们需要选择换字幕字符边界。\\n\\n我们需要仔细分析。source_text: \"这样是吧我一想到接下来要发生什么我就想笑来吧太赖了不稳就一直发球就可以了来都来了 我来哎呀 好轻松啊 好轻松啊确实没想到啊对不起\"\\n\\n注意其中有空格？原文本中 \"来都来了 我来\" 有一个空格，以及 \"哎呀 好轻松啊 好轻松啊\" 有空格。indexed_content 中字符序列包括 \"来都来了\" 后 \"我\" 前有个空格吗？indexed_content 显示 \"37来 38都 39来 40了 41我 42来\" 之间有空格？实际上 indexed_content 每字符格式 \"数字+字符\"，空格可能作为字符？我们看片段：\"41我 42来\" 没有空格？在 40了 和 41我 之间有空格分隔（显示空格）。但这是可信数据，我们只处理边界。\\n\\n我们需要返回 boundaries。可以利用 source_gap_hints、hard_break_character_offsets、segments 等。pause_hint ... <truncated> ...  {'prompt_tokens': 2135, 'completion_tokens': 1024, 'total_tokens': 3159, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 2135}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 4,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "9b59b32d-20da-407d-9d26-da95990356d8",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 1981,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:07:17+0800",
+      "event": "grouping_api_fallback",
+      "segment_start": 333.12,
+      "segment_end": 401.34,
+      "batch_index": 4,
+      "batch_total": 4,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:07:17+0800",
+      "event": "cloud_batch_completed",
+      "stage": "grouped",
+      "batch_index": 4,
+      "batch_total": 4,
+      "cue_count": 9,
+      "elapsed_seconds": 13.478
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "llm_request_failed",
+      "stage": "grouped",
+      "provider": "custom",
+      "model": "deepseek-v4-pro",
+      "normalized_base_url": "https://api.deepseek.com",
+      "endpoint": "https://api.deepseek.com/chat/completions",
+      "request_mode": "chat.completions",
+      "response_format": {
+        "type": "json_object"
+      },
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。",
+      "raw_response_preview": "{'id': '75945567-beaa-463f-baee-f79d5499b595', 'object': 'chat.completion', 'created': 1786871249, 'model': 'deepseek-v4-pro', 'choices': [{'index': 0, 'message': {'role': 'assistant', 'content': '', 'reasoning_content': '我们需要回答 JSON only。需要根据给定 total_length 146 等选择 boundaries。我们需要仔细分析。用户要求只输出 JSON 对象 {\"boundaries\":[...]}。\\n\\n我们需要对 indexed_content 进行断句。内容总长度 146。源文本逐字：\\n我靠这又是什么王之财宝然后他这边开了一个什么菊花盾然后没有挡住啊哇一下劈下来看一下然后再一戳然后他给他武器给封住了给抵到墙上然后他又遁光走然后这边也遁光闪现过来再一劈再两两钝光我冲过去逼到墙角我打的不知道这个天地为何物了闪到他身后再推过来再放这招给他定住了我这是什么两个光刃给他定住了然后我靠\\n\\n需要按口语含义断句。已有 hard_break_offsets, source_segment_offsets, pause hints etc. 我们需要返回 boundaries 每个字幕末尾字符序号，最后一个等于146。\\n\\n注意安全边界：只输出 JSON。\\n\\n我们需要理解 indexed_content 编号。给出 indexed_content 是每行30字？有换行。我们需要从 source_text 重建，boundaries 是字符序号（1-based? 或0-based? 在规则中编号“1我 2靠 ...”，所以 offset ... <truncated> ...  {'prompt_tokens': 3225, 'completion_tokens': 1024, 'total_tokens': 4249, 'prompt_tokens_details': {'cached_tokens': 0}, 'completion_tokens_details': {'reasoning_tokens': 1024}, 'prompt_cache_hit_tokens': 0, 'prompt_cache_miss_tokens': 3225}, 'system_fingerprint': 'a307abda487cd1b463329ccb945ce396'}",
+      "batch_index": 2,
+      "http_status": 200,
+      "content_type": "application/json",
+      "finish_reason": "length",
+      "request_id": "75945567-beaa-463f-baee-f79d5499b595",
+      "message_content_is_none": false,
+      "message_content_length": 0,
+      "reasoning_content_present": true,
+      "reasoning_content_length": 2198,
+      "reasoning_present": true,
+      "response_body_empty": false,
+      "response_format_sent": {
+        "type": "json_object"
+      },
+      "response_format_fallback": false,
+      "thinking_mode": "disabled",
+      "enable_thinking_sent": false,
+      "max_tokens": 1024,
+      "structured_empty_retry": false,
+      "stream": false,
+      "selected_content_length": 0
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "grouping_api_fallback",
+      "segment_start": 102.65,
+      "segment_end": 160.24,
+      "batch_index": 2,
+      "batch_total": 4,
+      "category": "structured_output_truncated",
+      "error": "模型结构化响应为空。"
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "cloud_batch_completed",
+      "stage": "grouped",
+      "batch_index": 2,
+      "batch_total": 4,
+      "cue_count": 20,
+      "elapsed_seconds": 15.817
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "cache_skip_fallback",
+      "stage": "grouped"
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "stage_completed",
+      "index": 9,
+      "label": "云端模型全文智能断句",
+      "elapsed_seconds": 15.856
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "stage_started",
+      "index": 10,
+      "total": 11,
+      "label": "锁定最终字幕时间轴",
+      "resource": "CPU+帧量化"
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "cue_tail_extension",
+      "changed": 59,
+      "total": 68,
+      "maximum_added_ms": 200
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "short_display_gap_bridge",
+      "changed": 7,
+      "maximum_gap_ms": 483,
+      "threshold_ms": 500
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "cache_write",
+      "stage": "final_timing",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\cache\\9166567a43d9040f920cff7a\\final_timing.json"
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "stage_completed",
+      "index": 10,
+      "label": "锁定最终字幕时间轴",
+      "elapsed_seconds": 0.163
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "stage_started",
+      "index": 11,
+      "total": 11,
+      "label": "写入 TXT、总SRT与分轨SRT",
+      "resource": "磁盘"
+    },
+    {
+      "time": "2026-08-16T17:07:20+0800",
+      "event": "stage_completed",
+      "index": 11,
+      "label": "写入 TXT、总SRT与分轨SRT",
+      "elapsed_seconds": 0.025
+    }
+  ],
+  "review_items": [
+    {
+      "timestamp": 6.75,
+      "category": "校对回退",
+      "detail": "云端校对批次失败：模型结构化响应为空。",
+      "text": "谁来了",
+      "priority": 3
+    },
+    {
+      "timestamp": 6.75,
+      "category": "断句回退",
+      "detail": "断句失败，已使用本地均衡分段：模型结构化响应为空。",
+      "text": "谁来了",
+      "priority": 3
+    },
+    {
+      "timestamp": 93.95,
+      "category": "校对回退",
+      "detail": "云端校对批次失败：模型结构化响应为空。",
+      "text": "然后他也发波是吧",
+      "priority": 3
+    },
+    {
+      "timestamp": 102.65,
+      "category": "断句回退",
+      "detail": "断句失败，已使用本地均衡分段：模型结构化响应为空。",
+      "text": "我靠",
+      "priority": 3
+    },
+    {
+      "timestamp": 135.94,
+      "category": "校对回退",
+      "detail": "云端校对批次失败：模型结构化响应为空。",
+      "text": "逼到墙角",
+      "priority": 3
+    },
+    {
+      "timestamp": 160.28,
+      "category": "断句回退",
+      "detail": "断句失败，已使用本地均衡分段：模型结构化响应为空。",
+      "text": "巨剑术",
+      "priority": 3
+    },
+    {
+      "timestamp": 224.15,
+      "category": "多模型文本冲突",
+      "detail": "FireRed/Qwen3 互相支持，但与 MOSS 主播稿明显不同；保留主播稿并等待受限校对",
+      "text": "好三个异象",
+      "priority": 3
+    },
+    {
+      "timestamp": 240.22,
+      "category": "校对回退",
+      "detail": "云端校对批次失败：模型结构化响应为空。",
+      "text": "这咋了",
+      "priority": 3
+    },
+    {
+      "timestamp": 333.12,
+      "category": "断句回退",
+      "detail": "断句失败，已使用本地均衡分段：模型结构化响应为空。",
+      "text": "这样是吧",
+      "priority": 3
+    },
+    {
+      "timestamp": 8.18,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S02，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "什什么",
+      "priority": 2
+    },
+    {
+      "timestamp": 28.62,
+      "category": "时间锚覆盖低",
+      "detail": "FireRed 字锚覆盖 50%，最长连续 50%，缺段首/段尾 2/0 字；该段使用 MOSS 外边界回退",
+      "text": "0号异象",
+      "priority": 2
+    },
+    {
+      "timestamp": 170.42,
+      "category": "时间锚覆盖低",
+      "detail": "FireRed 字锚覆盖 40%，最长连续 40%，缺段首/段尾 0/3 字；该段使用 MOSS 外边界回退",
+      "text": "再次灯光走",
+      "priority": 2
+    },
+    {
+      "timestamp": 181.32,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S02，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "雾潮正在瓦解",
+      "priority": 2
+    },
+    {
+      "timestamp": 185.02,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S03，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "我们在异象空间雾潮之中",
+      "priority": 2
+    },
+    {
+      "timestamp": 187.05,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S03，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "遭遇了零号异象的袭击",
+      "priority": 2
+    },
+    {
+      "timestamp": 190.65,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S03，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "整个雾潮正在崩溃",
+      "priority": 2
+    },
+    {
+      "timestamp": 192.95,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S03，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "伊南娜T女士确认死亡",
+      "priority": 2
+    },
+    {
+      "timestamp": 197.92000000000002,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S03，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "目前和我们在一块",
+      "priority": 2
+    },
+    {
+      "timestamp": 210.52,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S05，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "结束了吗",
+      "priority": 2
+    },
+    {
+      "timestamp": 213.95,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S06，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "该走了",
+      "priority": 2
+    },
+    {
+      "timestamp": 220.65,
+      "category": "多模型争议",
+      "detail": "主稿证据分 0.50，最佳外部支持 87%",
+      "text": "咱们不是给他抓监狱里去了吗",
+      "priority": 2
+    },
+    {
+      "timestamp": 238.15,
+      "category": "时间锚覆盖低",
+      "detail": "FireRed 字锚覆盖 50%，最长连续 50%，缺段首/段尾 1/1 字；该段使用 MOSS 外边界回退",
+      "text": "要抓咱们",
+      "priority": 2
+    },
+    {
+      "timestamp": 298.94,
+      "category": "Qwen骨架缺口",
+      "detail": "MOSS 将该段归为节目/角色声 S07，Qwen 文字支持 100%；不自动写入主播轨",
+      "text": "我们要去哪儿",
+      "priority": 2
+    },
+    {
+      "timestamp": 333.12,
+      "category": "多模型争议",
+      "detail": "主稿证据分 0.50，最佳外部支持 100%",
+      "text": "这样是吧",
+      "priority": 2
+    }
+  ],
+  "finished_at": "2026-08-16T17:07:20+0800",
+  "result": {
+    "elapsed_seconds": 150.439,
+    "audio_seconds": 404.587,
+    "cue_count": 68,
+    "segment_count": 69,
+    "outputs": {
+      "txt": "C:\\Users\\12\\Desktop\\_04_43-异环新版本！看剧情！_1_剪映文稿.txt",
+      "srt": "C:\\Users\\12\\Desktop\\_04_43-异环新版本！看剧情！_1_剪映文稿.srt",
+      "speaker_outputs": [
+        [
+          "S01",
+          "C:\\Users\\12\\Desktop\\_04_43-异环新版本！看剧情！_1_剪映文稿_主播1_S01.srt",
+          68
+        ]
+      ],
+      "review_path": ""
+    }
+  }
+}

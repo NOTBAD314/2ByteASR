@@ -4,6 +4,7 @@ import json
 import os
 import time
 import threading
+from collections import Counter
 from pathlib import Path
 
 
@@ -11,6 +12,78 @@ _active_report = None
 _REPORT_LOCK = threading.RLock()
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REPORT_ROOT = PROJECT_ROOT / "reports"
+
+_SEVERITY_BY_CATEGORY = {
+    "校对回退": "warning",
+    "断句回退": "warning",
+    "主力转写提前结束": "warning",
+    "时间轴模型失败": "warning",
+    "Whisper失败": "warning",
+    "漏句回退": "warning",
+    "Qwen骨架缺口": "info",
+    "时间锚覆盖低": "info",
+}
+
+
+def _review_severity(item):
+    value = str(item.get("severity") or "").lower()
+    if value in {"error", "warning", "review", "info", "debug"}:
+        return value
+    category = str(item.get("category") or "")
+    return _SEVERITY_BY_CATEGORY.get(
+        category,
+        "review" if int(item.get("priority", 2) or 2) >= 2 else "info",
+    )
+
+
+def _build_review_summary(items):
+    summaries = []
+    aggregate = {
+        "校对回退": ("AI 校对部分降级", "个批次使用本地结果"),
+        "断句回退": ("AI 智能断句降级", "个批次使用本地断句"),
+    }
+    consumed = set()
+    for category, (title, suffix) in aggregate.items():
+        matching = [
+            item for item in items
+            if item.get("severity") == "warning"
+            and item.get("category") == category
+        ]
+        if not matching:
+            continue
+        count = len({
+            int(item.get("batch_index") or index + 1)
+            for index, item in enumerate(matching)
+        })
+        total = max(
+            (int(item.get("batch_total") or 0) for item in matching),
+            default=0,
+        ) or count
+        summaries.append({
+            "severity": "warning",
+            "category": category,
+            "count": count,
+            "total": total,
+            "message": f"{title}：{count} / {total} {suffix}。",
+        })
+        consumed.add(category)
+    remaining = Counter(
+        str(item.get("category") or "未分类")
+        for item in items
+        if item.get("severity") in {"error", "warning"}
+        and item.get("category") not in consumed
+    )
+    summaries.extend(
+        {
+            "severity": "warning",
+            "category": category,
+            "count": count,
+            "total": count,
+            "message": f"{category}：{count} 项。",
+        }
+        for category, count in remaining.items()
+    )
+    return summaries
 
 
 def _now():
@@ -128,7 +201,7 @@ def _write_report(report):
                 f"- {source} -> {info.get('label')} {info.get('name')} "
                 f"（相似度 {info.get('score')}，余量 {info.get('margin')}）"
             )
-    if report["status"] == "success":
+    if report["status"] in {"success", "degraded_success"}:
         correction_count = sum(
             len(event.get("edits", []))
             for event in report["events"]
@@ -171,10 +244,20 @@ def _write_report(report):
             term_status = "未执行或没有可检索正文"
         lines.extend([
             "",
+            *(["降级说明：AI 校对或断句部分回退到本地，请查看待复核项和 JSON 事件。", ""]
+              if report["status"] == "degraded_success" else []),
+            *(
+                [item.get("message", "") for item in report.get("review_summary", [])]
+                + ([""] if report.get("review_summary") else [])
+            ),
             f"字幕条数：{result.get('cue_count', 0)}",
             f"已采纳云端校对：{correction_count} 处（具体内容见 JSON 报告）",
             f"联网术语：{term_status}",
-            f"待复核项：{len(report.get('review_items', []))}",
+            f"待复核项：{sum(report.get('review_severity_counts', {}).get(key, 0) for key in ('error', 'warning', 'review'))}",
+            "诊断分级：" + "，".join(
+                f"{key} {report.get('review_severity_counts', {}).get(key, 0)}"
+                for key in ("error", "warning", "review", "info", "debug")
+            ),
             f"TXT：{result.get('outputs', {}).get('txt', '')}",
             f"SRT：{result.get('outputs', {}).get('srt', '')}",
         ])
@@ -192,7 +275,18 @@ def finish_media_report(status, **result):
     _active_report["status"] = status
     _active_report["finished_at"] = _now()
     _active_report["result"] = result
-    _active_report["review_items"] = list(review_items or [])
+    normalized_items = []
+    severity_counts = {
+        "error": 0, "warning": 0, "review": 0, "info": 0, "debug": 0
+    }
+    for source in review_items or []:
+        item = dict(source)
+        item["severity"] = _review_severity(item)
+        severity_counts[item["severity"]] += 1
+        normalized_items.append(item)
+    _active_report["review_items"] = normalized_items
+    _active_report["review_severity_counts"] = severity_counts
+    _active_report["review_summary"] = _build_review_summary(normalized_items)
     report = _active_report
     report["stages"].sort(key=lambda stage: (int(stage.get("index") or 0), stage.get("label", "")))
     _active_report = None

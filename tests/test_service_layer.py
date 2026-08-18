@@ -172,6 +172,24 @@ def test_queue_isolates_media_failure_and_emits_ordered_events(tmp_path):
     assert events[kinds.index("media_completed")].media_path.endswith("good.wav")
 
 
+def test_empty_runtime_exception_still_returns_actionable_failure(tmp_path):
+    class EmptyRuntimeFailurePipeline(FakePipeline):
+        @staticmethod
+        def check_runtime(legacy):
+            raise RuntimeError()
+
+    result = run_media_queue(
+        [_media(tmp_path, "missing-cuda.wav")],
+        RunOptions(),
+        _legacy=FakeLegacy(tmp_path),
+        _pipeline=EmptyRuntimeFailurePipeline(),
+    )
+
+    assert result.exit_code == 1
+    assert "运行环境检查失败" in result.failures[0].error
+    assert "RuntimeError" in result.failures[0].error
+
+
 def test_skip_overwrite_policy_does_not_call_processor(tmp_path):
     legacy = FakeLegacy(tmp_path)
     pipeline = FakePipeline()

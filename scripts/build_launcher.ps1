@@ -4,9 +4,11 @@ param()
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $SourcePath = Join-Path $ProjectRoot "launcher\2ByteASRLauncher.cs"
+$ConfigureSourcePath = Join-Path $ProjectRoot "launcher\2ByteASRConfigure.cs"
 $ShortcutSourcePath = Join-Path $ProjectRoot "launcher\ShortcutIdentity.cs"
 $IconPath = Join-Path $ProjectRoot "assets\2byteasr.ico"
 $OutputPath = Join-Path $ProjectRoot "2ByteASR.exe"
+$ConfigureOutputPath = Join-Path $ProjectRoot "2ByteASR-Configure.exe"
 $ShortcutToolPath = Join-Path $PSScriptRoot "ShortcutIdentity.exe"
 $CompilerCandidates = @(
     (Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"),
@@ -23,6 +25,9 @@ if (-not (Test-Path -LiteralPath $SourcePath)) {
 if (-not (Test-Path -LiteralPath $ShortcutSourcePath)) {
     throw "Shortcut identity source is missing: $ShortcutSourcePath"
 }
+if (-not (Test-Path -LiteralPath $ConfigureSourcePath)) {
+    throw "Configurator source is missing: $ConfigureSourcePath"
+}
 if (-not (Test-Path -LiteralPath $IconPath)) {
     throw "Application icon is missing: $IconPath"
 }
@@ -33,9 +38,17 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $OutputPath)) {
     throw "Failed to build 2ByteASR.exe."
 }
 
+& $Compiler /nologo /target:winexe /optimize+ "/win32icon:$IconPath" `
+    /codepage:65001 /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
+    "/out:$ConfigureOutputPath" $ConfigureSourcePath
+if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $ConfigureOutputPath)) {
+    throw "Failed to build 2ByteASR-Configure.exe."
+}
+
 & $Compiler /nologo /target:exe /optimize+ /codepage:65001 "/out:$ShortcutToolPath" $ShortcutSourcePath
 if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $ShortcutToolPath)) {
     throw "Failed to build the shortcut identity helper."
 }
 
 Write-Host "[OK] Built taskbar launcher with the custom icon: $OutputPath" -ForegroundColor Green
+Write-Host "[OK] Built graphical setup and retry window: $ConfigureOutputPath" -ForegroundColor Green

@@ -1,15 +1,17 @@
-# Primary (Python 3.10) runtime for auto_asr.py.
-# Torch is installed by setup_environment.ps1 with uv (wheels/ offline set or
-# the Tsinghua PyPI mirror); GPU machines get the CUDA build automatically.
-qwen-asr==0.0.6
+# Small workbench runtime.  ASR engines are deliberately not installed here:
+# clicking Download in the model workshop installs that model's Python runtime
+# together with its weights.  This keeps first setup usable without MOSS,
+# FireRed, Qwen, FunASR or an NVIDIA GPU.
+numpy==2.2.6
 pypinyin==0.55.0
 requests==2.33.0
 jieba==0.42.1
-speechbrain==1.0.3
-kaldiio==2.18.1
-kaldi-native-fbank==1.22.3
 PySide6==6.9.2
 QtAwesome==1.4.0
+
+# huggingface_hub / transformers versions are controlled exclusively by
+# dependencies.lock.json (environments.main / environments.moss).  Never pin
+# an incompatible hub here; the deployment contract must satisfy >=1.5.0,<2.0.
 
 # Test/runtime tooling used by run_tests.bat and CI.
 pytest==9.1.1

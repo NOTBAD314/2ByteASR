@@ -1,7 +1,16 @@
 ﻿"""output stage implementation extracted from subtitle_core."""
 
+import json
+import os
+import re
+import shutil
+import uuid
+from difflib import SequenceMatcher
+from statistics import median
+
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
+from twobyteasr import reporting as task_reporting
 from twobyteasr.runtime import get_runtime_context
 
 __all__ = [
@@ -29,8 +38,13 @@ def format_review_time(seconds):
 
 
 def print_review_summary():
+    all_items = []
+    for source in get_runtime_context().review_items:
+        item = dict(source)
+        item["severity"] = review_item_severity(item)
+        all_items.append(item)
     deduplicated = {}
-    for item in get_runtime_context().review_items:
+    for item in all_items:
         key = (
             item.get("category", ""),
             round(float(item.get("timestamp", 0.0)) * 2),
@@ -41,25 +55,62 @@ def print_review_summary():
             previous.get("priority", 0)
         ):
             deduplicated[key] = item
-    items = sorted(
+    display_items = sorted(
         deduplicated.values(),
         key=lambda item: (-int(item.get("priority", 0)), float(item["timestamp"])),
     )
-    print("\n[建议复核时间点]")
-    if not items:
+    warnings = [
+        item for item in display_items
+        if item.get("severity") in {"error", "warning"}
+    ]
+    reviews = [item for item in display_items if item.get("severity") == "review"]
+    diagnostics = len(all_items) - len(warnings) - len(reviews)
+    print("\n[结果提示]")
+    if not warnings and not reviews:
         print("   未发现明显异常，可直接导入剪映抽查。")
-        return []
-    shown = items[:REVIEW_MAX_ITEMS]
+        if diagnostics:
+            print(f"   {diagnostics} 条内部诊断已写入 JSON 报告。")
+        return all_items
+
+    aggregated_categories = {
+        "校对回退": ("AI 校对部分降级", "个批次使用本地结果"),
+        "断句回退": ("AI 智能断句降级", "个批次使用本地断句"),
+    }
+    aggregated = set()
+    for category, (title, suffix) in aggregated_categories.items():
+        matching = [item for item in warnings if item.get("category") == category]
+        if not matching:
+            continue
+        total = max(
+            (int(item.get("batch_total") or 0) for item in matching),
+            default=0,
+        )
+        count = len({
+            int(item.get("batch_index") or index + 1)
+            for index, item in enumerate(matching)
+        })
+        denominator = total or count
+        print(f"   [警告] {title}：{count} / {denominator} {suffix}。")
+        aggregated.add(category)
+
+    remaining_warnings = [
+        item for item in warnings if item.get("category") not in aggregated
+    ]
+    shown = (remaining_warnings + reviews)[:REVIEW_MAX_ITEMS]
     for item in shown:
         text = item.get("text", "")
         suffix = f"｜{text}" if text else ""
+        label = "警告" if item.get("severity") in {"error", "warning"} else "复核"
         print(
             f"   {format_review_time(item['timestamp'])} "
-            f"[{item['category']}] {item['detail']}{suffix}"
+            f"[{label} · {item['category']}] {item['detail']}{suffix}"
         )
-    if len(items) > len(shown):
-        print(f"   ……另有 {len(items) - len(shown)} 条低优先级提示未展开。")
-    return shown
+    visible_count = len(remaining_warnings) + len(reviews)
+    if visible_count > len(shown):
+        print(f"   ……另有 {visible_count - len(shown)} 条低优先级提示未展开。")
+    if diagnostics:
+        print(f"   {diagnostics} 条 info/debug 诊断仅保留在 JSON 报告。")
+    return all_items
 
 
 def add_safe_punctuation(cues):
@@ -281,21 +332,71 @@ def build_review_track_cues(review_items=None):
 
 
 def _safe_existing_track_paths(srt_path):
-    """只枚举同一素材、同一目录下由本程序命名的分轨文件。"""
+    """只枚举严格符合本程序分轨命名格式的文件（不涉及删除决定）。
+
+    命名格式：``{base}_主播{index}_{speaker}{ext}``——index 必须为数字，
+    speaker 为 ``_safe_filename_part`` 输出的 1-48 个合法 Windows 文件
+    名字符（含中文/空格/Unicode）。旧版本命名不含 sanitize，但含非法
+    字符的旧文件在 Windows 上无法创建，因此实际存在的程序旧产物均
+    满足该格式；不符合格式的文件一律视为用户文件。
+    """
     directory = os.path.dirname(os.path.abspath(srt_path))
     base, extension = os.path.splitext(os.path.basename(srt_path))
-    prefix = base + "_主播"
+    pattern = re.compile(
+        r"^" + re.escape(base) + r"_主播\d+_[^\\/:*?\"<>|\x00-\x1f]{1,48}"
+        + re.escape(extension) + r"$"
+    )
     result = []
     try:
         names = os.listdir(directory)
     except OSError:
         return []
     for name in names:
-        if name.startswith(prefix) and name.endswith(extension):
+        if pattern.match(name):
             path = os.path.abspath(os.path.join(directory, name))
             if os.path.dirname(path) == directory:
                 result.append(path)
     return result
+
+
+def _previously_generated_track_paths(srt_path):
+    """返回最近一次成功任务报告记录的分轨路径（ownership 证明）。
+
+    文件名只能证明"像程序产物"，不能证明"是程序产物"。自动清理只允许
+    删除最近一次成功任务报告明确记录为本程序生成的文件；报告缺失、
+    损坏或状态不是 success 时返回空集——宁可留下程序旧分轨，不可误删
+    用户文件。
+    """
+    base = os.path.splitext(os.path.basename(srt_path))[0]
+    media_stem = base[: -len("_剪映文稿")] if base.endswith("_剪映文稿") else base
+    report_path = os.path.join(
+        str(task_reporting.REPORT_ROOT), f"{media_stem}_字幕任务报告.json"
+    )
+    try:
+        with open(report_path, "r", encoding="utf-8") as file:
+            payload = json.load(file)
+    except (OSError, ValueError, TypeError):
+        return set()
+    if payload.get("status") != "success":
+        return set()
+    outputs = payload.get("result", {}).get("outputs", {})
+    if not isinstance(outputs, dict):
+        return set()
+    proven = set()
+    for item in outputs.get("speaker_outputs", []) or []:
+        if isinstance(item, (list, tuple)) and len(item) >= 2 and isinstance(item[1], str):
+            path = item[1].strip()
+            if path:
+                proven.add(os.path.normcase(os.path.abspath(path)))
+    return proven
+
+
+def _safe_filename_part(value):
+    """Return a Windows-safe, non-traversing speaker label for output files."""
+    value = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", str(value or ""))
+    value = re.sub(r"\.{2,}", "_", value)
+    value = value.strip(" .")[:48]
+    return value or "S00"
 
 
 def write_all_outputs_transactional(
@@ -303,6 +404,7 @@ def write_all_outputs_transactional(
     txt_path,
     srt_path,
     include_review_track=False,
+    include_srt=True,
 ):
     """先完整生成所有文件，再统一替换；失败时恢复本批写入前版本。"""
     speaker_order = []
@@ -313,15 +415,15 @@ def write_all_outputs_transactional(
     base, extension = os.path.splitext(srt_path)
     speaker_outputs = []
     single_lane_cues = build_single_lane_cues(cues)
-    payloads = {
-        os.path.abspath(txt_path): (render_txt(cues), "utf-8"),
-        os.path.abspath(srt_path): (render_srt(single_lane_cues), "utf-8-sig"),
-    }
-    for index, speaker in enumerate(speaker_order, 1):
+    payloads = {os.path.abspath(txt_path): (render_txt(cues), "utf-8")}
+    if include_srt:
+        payloads[os.path.abspath(srt_path)] = (render_srt(single_lane_cues), "utf-8-sig")
+    for index, speaker in enumerate(speaker_order, 1) if include_srt else ():
         speaker_cues = [cue for cue in cues if (cue.speaker or "S00") == speaker]
         if not speaker_cues:
             continue
-        path = os.path.abspath(f"{base}_主播{index}_{speaker}{extension}")
+        safe_speaker = _safe_filename_part(speaker)
+        path = os.path.abspath(f"{base}_主播{index}_{safe_speaker}{extension}")
         payloads[path] = (render_srt(speaker_cues), "utf-8-sig")
         speaker_outputs.append((speaker, path, len(speaker_cues)))
 
@@ -329,7 +431,7 @@ def write_all_outputs_transactional(
     review_root = os.path.join(SCRIPT_DIR, "review_tracks")
     review_name = os.path.basename(base) + "_疑似吞字幕复核" + extension
     review_path = os.path.abspath(os.path.join(review_root, review_name))
-    review_cues = build_review_track_cues() if include_review_track else []
+    review_cues = build_review_track_cues() if include_srt and include_review_track else []
     if review_cues:
         payloads[review_path] = (render_srt(review_cues), "utf-8-sig")
 
@@ -358,8 +460,16 @@ def write_all_outputs_transactional(
         expected_tracks = {
             path for _, path, _ in speaker_outputs
         }
-        for stale in _safe_existing_track_paths(srt_path):
-            if stale not in expected_tracks:
+        # 只清理"最近一次成功报告证明为本程序生成"的旧分轨；
+        # 无法证明 ownership 的匹配文件（含用户文件）一律保留。
+        proven_old_tracks = (
+            _previously_generated_track_paths(srt_path) if include_srt else set()
+        )
+        for stale in _safe_existing_track_paths(srt_path) if include_srt else ():
+            if (
+                stale not in expected_tracks
+                and os.path.normcase(os.path.abspath(stale)) in proven_old_tracks
+            ):
                 try:
                     os.remove(stale)
                     print(f"   [清理旧分轨] {stale}")
@@ -393,9 +503,12 @@ def write_all_outputs_transactional(
                 except OSError:
                     pass
 
-    print("   [说话人分轨SRT]")
-    for speaker, path, count in speaker_outputs:
-        print(f"      {speaker}：{count} 条 -> {path}")
+    if include_srt:
+        print("   [说话人分轨SRT]")
+        for speaker, path, count in speaker_outputs:
+            print(f"      {speaker}：{count} 条 -> {path}")
+    else:
+        print("   [仅 TXT] 未选择字幕时间轴，不生成 SRT 或说话人分轨。")
     if review_cues:
         print(f"   [疑似吞字幕复核轨] {len(review_cues)} 条 -> {review_path}")
     return {
@@ -408,7 +521,3 @@ import subtitle_core as _core
 for _name in __all__:
     setattr(_core, _name, globals()[_name])
 del _core, _name
-
-
-
-

@@ -1,4 +1,4 @@
-﻿"""Compatibility facade and shared runtime configuration for 2ByteASR.
+"""Compatibility facade and shared runtime configuration for 2ByteASR.
 
 Stage implementations live in ``twobyteasr`` modules.  This file keeps the historical
 public API used by the launcher, tests, and pipeline while configuration remains in
@@ -19,7 +19,6 @@ import tempfile
 import threading
 import time
 import traceback
-import tkinter as tk
 import urllib.parse
 import uuid
 import warnings
@@ -29,7 +28,6 @@ from contextlib import contextmanager
 from dataclasses import asdict
 from difflib import SequenceMatcher
 from statistics import median
-from tkinter import filedialog, messagebox, ttk
 
 
 from twobyteasr import reporting as task_reporting
@@ -50,12 +48,17 @@ warnings.filterwarnings(
     "ignore",
     message=r"urllib3 .*doesn.*match a supported version!",
 )
+warnings.filterwarnings(
+    "ignore",
+    message=r"pkg_resources is deprecated as an API.*",
+    category=UserWarning,
+)
 
 
 # ==========================================
 # 配置区
 # ==========================================
-PIPELINE_BUILD_ID = "2026.08.05-v7.14-strict-length-number-style"
+PIPELINE_BUILD_ID = "2026.08.10-v7.17-asr-backends-model-lock"
 STARTUP_SELF_TEST_ID = "startup-self-test-v6.9"
 RUNTIME_SETTINGS, RUNTIME_SETTINGS_PATH, RUNTIME_SETTINGS_WARNINGS = load_runtime_settings()
 
@@ -64,7 +67,12 @@ RUNTIME_SETTINGS, RUNTIME_SETTINGS_PATH, RUNTIME_SETTINGS_WARNINGS = load_runtim
 
 
 
+PRIMARY_ASR_BACKEND = RUNTIME_SETTINGS["models"].get("primary_asr_backend", "moss")
+QWEN_ASR_BACKEND = RUNTIME_SETTINGS["models"]["qwen_asr_backend"]
 QWEN_ASR_MODEL = RUNTIME_SETTINGS["models"]["qwen_asr_model"]
+QWEN_ASR_API_MODEL = RUNTIME_SETTINGS["models"]["qwen_asr_api_model"]
+QWEN_ASR_API_URL = RUNTIME_SETTINGS["models"]["qwen_asr_api_url"]
+FIRERED_ASR_BACKEND = RUNTIME_SETTINGS["models"]["firered_asr_backend"]
 
 
 LLM_MODEL = RUNTIME_SETTINGS["models"]["polish_model"]
@@ -170,6 +178,9 @@ _DEFAULT_RUNTIME_CONTEXT.force_refresh_polish_cache = bool(
 _DEFAULT_RUNTIME_CONTEXT.force_refresh_group_cache = bool(
     RUNTIME_SETTINGS["cache"]["force_refresh_group"]
 )
+_DEFAULT_RUNTIME_CONTEXT.dialogue_coverage_mode = str(
+    RUNTIME_SETTINGS["switches"].get("dialogue_coverage_mode", "all_dialogue")
+)
 
 RUNTIME_GAME_NAME = _DEFAULT_RUNTIME_CONTEXT.game_name
 
@@ -216,10 +227,15 @@ def _supplement_tool_path():
         if not base or not os.path.isdir(base):
             continue
         if os.path.basename(base) == "Packages":
-            # winget portable 包实际解压在 WinGet\Packages\<包名>\...，递归定位 ffmpeg.exe
+            # winget portable 包实际解压在 WinGet\Packages\<包名>\...，递归定位 ffmpeg.exe。
+            # 限制扫描深度：未安装 ffmpeg 的机器上不应遍历整棵 WinGet 目录树。
             for root, dirs, files in os.walk(base):
                 if "ffmpeg.exe" in files:
                     extra.append(root)
+                    dirs[:] = []
+                    continue
+                depth = root[len(base):].count(os.sep)
+                if depth >= 3:
                     dirs[:] = []
     if extra:
         os.environ["PATH"] = os.pathsep.join(
@@ -258,6 +274,7 @@ PARALLEL_GPU_ASR_MIN_VRAM_GB = float(
 
 
 RUNTIME_EXPECTED_SPEAKERS = _DEFAULT_RUNTIME_CONTEXT.expected_speakers
+RUNTIME_DIALOGUE_COVERAGE_MODE = _DEFAULT_RUNTIME_CONTEXT.dialogue_coverage_mode
 
 
 RUNTIME_CANCELLATION_TOKEN = _DEFAULT_RUNTIME_CONTEXT.cancellation_token
@@ -273,7 +290,10 @@ BUILTIN_GAME_PROFILES = ("洛克王国：世界", "绝区零")
 TIMELINE_FPS = 60.0
 
 
-USE_FIRERED_BOUNDARY_REFINEMENT = RUNTIME_SETTINGS["switches"]["enable_firered_boundary_refinement"]
+USE_FIRERED_BOUNDARY_REFINEMENT = (
+    RUNTIME_SETTINGS["switches"]["enable_firered_boundary_refinement"]
+    and FIRERED_ASR_BACKEND != "off"
+)
 
 
 FIRERED_CHUNK_SECONDS = 38.0
@@ -297,7 +317,10 @@ FIRERED_EFFECTIVE_TOKEN_OUTSIDE_TOLERANCE_SECONDS = 0.08
 
 
 # Qwen3-ASR 只提供复核文字证据；主时间骨架由 FireRed-AED/FireRedVAD 负责。
-USE_QWEN_ASR_REFERENCE = RUNTIME_SETTINGS["switches"]["enable_qwen_asr_reference"]
+USE_QWEN_ASR_REFERENCE = (
+    RUNTIME_SETTINGS["switches"]["enable_qwen_asr_reference"]
+    and QWEN_ASR_BACKEND != "off"
+)
 
 
 QWEN_ASR_CHUNK_SECONDS = 25.0
@@ -351,17 +374,21 @@ def polish_llm_settings():
 
 
 def describe_secret_source(value_name="DASHSCOPE_API_KEY"):
-    """Return a safe debug string for which source provided the API key."""
+    """Return a safe debug string describing which source provided the API key.
+
+    只返回来源描述，绝不返回密钥本身；需要明文请直接读环境变量或
+    ``read_secret_value``（调用方负责掩码）。
+    """
     for name in ("DASHSCOPE_API_KEY", "2BYTEASR_DASHSCOPE_API_KEY", "GROUP_LLM_API_KEY"):
         raw = str(os.environ.get(name, "") or "").strip()
         if raw:
-            return f"env:{name}", raw
+            return f"env:{name}"
     names = ("DASHSCOPE_API_KEY", "2BYTEASR_DASHSCOPE_API_KEY", "GROUP_LLM_API_KEY")
     raw, source = read_secret_value(*names)
     if raw:
         name = source.rsplit("/", 1)[-1].strip()
-        return f"dpapi:{name}", raw
-    return "missing", ""
+        return f"dpapi:{name}"
+    return "missing"
 
 
 def mask_api_key(key):
@@ -385,6 +412,7 @@ def configure_runtime_llms(
     group_key="",
     share_key=False,
     unified_glm_processing=None,
+    use_ai_grouping=None,
 ):
     """Apply UI-selected model settings and persist only explicitly entered keys."""
     global RUNTIME_SETTINGS, RUNTIME_SETTINGS_WARNINGS, LLM_MODEL, POLISH_LLM_BASE_URL_DEFAULT
@@ -406,6 +434,8 @@ def configure_runtime_llms(
         updated["switches"]["unified_glm_processing"] = bool(
             unified_glm_processing
         )
+    if use_ai_grouping is not None:
+        updated["switches"]["use_ai_grouping"] = bool(use_ai_grouping)
     RUNTIME_SETTINGS, _, warnings = save_runtime_settings(updated, SCRIPT_DIR)
     RUNTIME_SETTINGS_WARNINGS = list(warnings)
     if polish_key or group_key:
@@ -422,92 +452,68 @@ def configure_runtime_llms(
     return warnings
 
 
-
-def post_chat_completion(
-    messages,
+def configure_runtime_asr(
+    models,
     *,
-    model,
-    api_key,
-    url,
-    max_tokens,
-    temperature=0.0,
-    timeout=None,
-    enable_thinking=False,
-    response_format=None,
+    qwen_asr_key="",
 ):
-    import requests
+    """Persist ASR backend choices and an optional DPAPI-protected Qwen key."""
+    global RUNTIME_SETTINGS, RUNTIME_SETTINGS_WARNINGS
+    global PRIMARY_ASR_BACKEND, QWEN_ASR_BACKEND, QWEN_ASR_MODEL, QWEN_ASR_API_MODEL, QWEN_ASR_API_URL
+    global FIRERED_ASR_BACKEND, USE_QWEN_ASR_REFERENCE, USE_FIRERED_BOUNDARY_REFINEMENT
 
-    if not api_key:
-        raise RuntimeError(
-            "断句模型缺少 API Key。请配置 DASHSCOPE_API_KEY（百炼，与校对共用）；"
-            "也可在程序的 AI 模型与密钥页面中保存"
-        )
-    body = {
-        "model": model,
-        "messages": messages,
-        "temperature": temperature,
-        "max_tokens": max_tokens,
-    }
-    # 部分模型默认可能开思考模式：content 为空、reasoning_content 占满 max_tokens。
-    # 断句只要稳定 JSON，必须显式关闭思考。
-    if str(model).lower().startswith("glm"):
-        body["enable_thinking"] = bool(enable_thinking)
-    elif enable_thinking is not None:
-        body["enable_thinking"] = bool(enable_thinking)
-    if response_format is not None:
-        body["response_format"] = response_format
-    response = requests.post(
-        url,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json=body,
-        timeout=timeout if timeout is not None else (10, API_TIMEOUT_SECONDS),
+    updated = json.loads(json.dumps(RUNTIME_SETTINGS, ensure_ascii=False))
+    for key in (
+        "primary_asr_backend",
+        "qwen_asr_backend",
+        "qwen_asr_model",
+        "qwen_asr_api_provider",
+        "qwen_asr_api_protocol",
+        "qwen_asr_api_model",
+        "qwen_asr_api_url",
+        "firered_asr_backend",
+    ):
+        value = str(models.get(key, "") or "").strip()
+        if value:
+            updated["models"][key] = value
+    updated["switches"]["enable_qwen_asr_reference"] = (
+        updated["models"]["qwen_asr_backend"] != "off"
     )
-    response.raise_for_status()
-    payload = response.json()
-    try:
-        message = payload["choices"][0]["message"]
-    except Exception as exc:
-        raise RuntimeError(f"聊天补全返回无法解析：{payload!r}") from exc
-    content = extract_chat_message_text(message)
-    if not str(content or "").strip():
-        raise RuntimeError(
-            "模型没有返回可用正文（content 为空）。"
-            f" message_keys={list(message.keys()) if isinstance(message, dict) else type(message)}"
-        )
-    return content
+    updated["switches"]["enable_firered_boundary_refinement"] = (
+        updated["models"]["firered_asr_backend"] != "off"
+    )
+    RUNTIME_SETTINGS, _, warnings = save_runtime_settings(updated, SCRIPT_DIR)
+    RUNTIME_SETTINGS_WARNINGS = list(warnings)
+    # Legacy bucket write for qwen_asr_key is intentionally skipped.
+    # Modern ASR saves use provider+base scoped DPAPI keys via save_api_key_for.
+    # This enforces "key belongs to Provider/Endpoint, not a global ASR key".
+    # Old installs that only have the legacy name are still read via fallback in read_api_key.
+    # if qwen_asr_key:
+    #     save_api_keys(qwen_asr_key=qwen_asr_key)
 
-
-def extract_chat_message_text(message):
-    """兼容普通 content 与部分模型思考模式的 reasoning_content。"""
-    if message is None:
-        return ""
-    if isinstance(message, str):
-        return message
-    if not isinstance(message, dict):
-        return str(message)
-    for key in ("content", "reasoning_content", "reasoning"):
-        value = message.get(key)
-        if isinstance(value, str) and value.strip():
-            return value
-        if isinstance(value, list):
-            parts = []
-            for item in value:
-                if isinstance(item, str):
-                    parts.append(item)
-                elif isinstance(item, dict):
-                    text = item.get("text") or item.get("content") or ""
-                    if text:
-                        parts.append(str(text))
-            joined = "".join(parts).strip()
-            if joined:
-                return joined
-    return ""
+    PRIMARY_ASR_BACKEND = RUNTIME_SETTINGS["models"].get("primary_asr_backend", "moss")
+    QWEN_ASR_BACKEND = RUNTIME_SETTINGS["models"]["qwen_asr_backend"]
+    QWEN_ASR_MODEL = RUNTIME_SETTINGS["models"]["qwen_asr_model"]
+    QWEN_ASR_API_MODEL = RUNTIME_SETTINGS["models"]["qwen_asr_api_model"]
+    QWEN_ASR_API_URL = RUNTIME_SETTINGS["models"]["qwen_asr_api_url"]
+    FIRERED_ASR_BACKEND = RUNTIME_SETTINGS["models"]["firered_asr_backend"]
+    USE_QWEN_ASR_REFERENCE = QWEN_ASR_BACKEND != "off"
+    USE_FIRERED_BOUNDARY_REFINEMENT = FIRERED_ASR_BACKEND != "off"
+    return warnings
 
 
 
+from twobyteasr.llm_adapter import (
+    LLMRequestError,
+    classify_structured_output_failure,
+    extract_chat_message_text,
+    get_last_llm_response_diagnostics,
+    llm_provider_capabilities,
+    llm_response_preview,
+    post_chat_completion,
+    record_structured_output_failure,
+    run_llm_json_self_test,
+)
 def boundaries_to_segmented_text(source_text, boundary_offsets):
     text = clean_subtitle_text(source_text)
     total = display_length(text)
@@ -633,14 +639,28 @@ def canonicalize_runtime_game_name(game_name):
     return cleaned
 
 
+_GAME_PROFILES_CACHE = {"mtime_ns": 0, "profiles": {}}
+
+
 def load_game_profiles():
+    """读取并缓存 35KB 的游戏配置；文件变化时自动失效（进程内缓存）。"""
+    try:
+        stat = os.stat(GAME_PROFILES_PATH)
+        mtime_ns = stat.st_mtime_ns
+    except OSError:
+        return {}
+    if _GAME_PROFILES_CACHE["mtime_ns"] == mtime_ns:
+        return _GAME_PROFILES_CACHE["profiles"]
     try:
         with open(GAME_PROFILES_PATH, "r", encoding="utf-8-sig") as file:
             payload = json.load(file)
         profiles = payload.get("profiles", {})
-        return profiles if isinstance(profiles, dict) else {}
+        profiles = profiles if isinstance(profiles, dict) else {}
     except (OSError, ValueError, TypeError):
-        return {}
+        profiles = {}
+    _GAME_PROFILES_CACHE["mtime_ns"] = mtime_ns
+    _GAME_PROFILES_CACHE["profiles"] = profiles
+    return profiles
 
 
 def active_game_profile():
@@ -705,11 +725,11 @@ def active_blocked_mapping_pairs():
     return result
 
 
-def active_profile_lexicon_paths():
+def _profile_lexicon_paths_for(profile):
     """只加载配置明确列出的脚本目录内词库，拒绝越界路径。"""
     paths = []
     script_root = os.path.abspath(SCRIPT_DIR)
-    for relative in active_game_profile().get("lexicons", []):
+    for relative in profile.get("lexicons", []):
         if not isinstance(relative, str) or not relative.strip():
             continue
         candidate = os.path.abspath(os.path.join(SCRIPT_DIR, relative))
@@ -723,8 +743,58 @@ def active_profile_lexicon_paths():
     return list(dict.fromkeys(paths))
 
 
+def active_profile_lexicon_paths():
+    """当前内容 profile 的词库路径（浏览/单库语义）。"""
+    return _profile_lexicon_paths_for(active_game_profile())
+
+
+def _iter_enabled_profiles():
+    """按本批启用词库顺序产出 (profile) ；找不到匹配的 id 跳过。"""
+    profiles = load_game_profiles()
+    for identity in runtime_enabled_glossary_ids():
+        for name, profile in profiles.items():
+            if runtime_game_identity(str(profile.get("identity", name))) == identity:
+                yield profile
+                break
+
+
+def enabled_profile_lexicon_paths():
+    """本批启用词库的全部词库路径（pipeline 多词库语义）。"""
+    paths = []
+    for profile in _iter_enabled_profiles():
+        paths.extend(_profile_lexicon_paths_for(profile))
+    return list(dict.fromkeys(paths))
+
+
+def load_enabled_game_lexicon_names():
+    """读取本批启用词库的全部本地图鉴（弱候选，不直接触发替换）。"""
+    names = []
+    loaded = []
+    for path in enabled_profile_lexicon_paths():
+        try:
+            with open(path, "r", encoding="utf-8-sig") as file:
+                payload = json.load(file)
+            entries = payload.get("entries", [])
+            current = [
+                clean_subtitle_text(item.get("name", ""))
+                for item in entries
+                if isinstance(item, dict) and clean_subtitle_text(item.get("name", ""))
+            ]
+            names.extend(current)
+            loaded.append(
+                (
+                    payload.get("category", os.path.basename(path)),
+                    len(entries),
+                    len(set(current)),
+                )
+            )
+        except (OSError, ValueError, TypeError):
+            continue
+    return list(dict.fromkeys(names)), loaded
+
+
 def load_active_game_lexicon_names():
-    """读取完整本地图鉴；它只产生弱候选，不直接触发文字替换。"""
+    """读取当前内容 profile 的完整本地图鉴（浏览/单库语义）。"""
     expected_identity = runtime_game_identity(RUNTIME_GAME_NAME)
     names = []
     loaded = []
@@ -760,6 +830,13 @@ def active_game_lexicon_signature():
     }
 
 
+def enabled_game_lexicon_signature():
+    return {
+        os.path.relpath(path, SCRIPT_DIR).replace("\\", "/"): file_digest(path)
+        for path in enabled_profile_lexicon_paths()
+    }
+
+
 def load_learned_term_payload():
     try:
         with open(LEARNED_TERMS_PATH, "r", encoding="utf-8-sig") as file:
@@ -769,19 +846,320 @@ def load_learned_term_payload():
         return {"schema": 1, "games": {}}
 
 
+TERM_PROVENANCE_BUILTIN = "builtin"
+TERM_PROVENANCE_OFFICIAL = "official"
+TERM_PROVENANCE_USER_CONFIRMED = "user_confirmed"
+TERM_PROVENANCE_LEARNED = "learned"
+TERM_PROVENANCE_CANDIDATE = "candidate"
+_TERM_PROVENANCES = {
+    TERM_PROVENANCE_BUILTIN,
+    TERM_PROVENANCE_OFFICIAL,
+    TERM_PROVENANCE_USER_CONFIRMED,
+    TERM_PROVENANCE_LEARNED,
+    TERM_PROVENANCE_CANDIDATE,
+}
+
+
+def learned_mapping_provenance(mapping):
+    explicit = str(mapping.get("provenance") or "").strip().lower()
+    if explicit in _TERM_PROVENANCES:
+        return explicit
+    verification = str(mapping.get("verification") or "").strip().lower()
+    sources = {str(item).strip().lower() for item in mapping.get("sources", [])}
+    origin = str(mapping.get("origin") or "").strip().lower()
+    if (
+        verification == "user_manual"
+        or "user_manual" in sources
+        or origin in {"手动", "批量导入", "用户确认", "ai 学习"}
+    ):
+        return TERM_PROVENANCE_USER_CONFIRMED
+    if bool(mapping.get("confirmed")) and verification.startswith("user_"):
+        return TERM_PROVENANCE_USER_CONFIRMED
+    return TERM_PROVENANCE_LEARNED if bool(mapping.get("confirmed")) else TERM_PROVENANCE_CANDIDATE
+
+
+def _normalized_learned_mapping(mapping):
+    result = dict(mapping)
+    result["provenance"] = learned_mapping_provenance(result)
+    return result
+
+
+def _profile_term_is_user_confirmed(item):
+    source = str(item.get("source") or "").strip().lower()
+    return "user_verified" in source or "user_manual" in source or "manual_srt" in source
+
+
+def builtin_reference_terms_for_game(game_name):
+    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    result = []
+    for name, profile in load_game_profiles().items():
+        if runtime_game_identity(str(profile.get("identity", name))) != identity:
+            continue
+        for item in profile.get("terms", []):
+            if not isinstance(item, dict) or _profile_term_is_user_confirmed(item):
+                continue
+            canonical = clean_subtitle_text(item.get("canonical", ""))
+            if canonical:
+                result.append(canonical)
+        break
+    return list(dict.fromkeys(result))
+
+
+def hidden_runtime_game_profile_ids():
+    payload = load_learned_term_payload()
+    return {
+        str(item)
+        for item in payload.get("hidden_profile_ids", [])
+        if str(item).strip()
+    }
+
+
+def is_runtime_game_profile_hidden(game_name):
+    return runtime_game_identity(canonicalize_runtime_game_name(game_name)) in hidden_runtime_game_profile_ids()
+
+
+def hide_runtime_game_profile(game_name):
+    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    if not identity:
+        return False
+    payload = load_learned_term_payload()
+    hidden = [str(item) for item in payload.get("hidden_profile_ids", []) if str(item).strip()]
+    if identity not in hidden:
+        hidden.append(identity)
+    payload["hidden_profile_ids"] = hidden
+    try:
+        os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
+        atomic_write_json(LEARNED_TERMS_PATH, payload)
+    except OSError:
+        return False
+    return True
+
+
+def migrate_user_verified_profile_terms():
+    """Migrate only profile rows whose source explicitly proves user ownership."""
+    payload = load_learned_term_payload()
+    payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
+    games = payload.setdefault("games", {})
+    added = 0
+    changed = False
+    for game_name, profile in load_game_profiles().items():
+        identity = runtime_game_identity(str(profile.get("identity", game_name)))
+        user_terms = [
+            item for item in profile.get("terms", [])
+            if isinstance(item, dict) and _profile_term_is_user_confirmed(item)
+        ]
+        if not identity or not user_terms:
+            continue
+        entry = games.setdefault(identity, {"game": game_name, "mappings": []})
+        entry.setdefault("game", game_name)
+        existing = {
+            (content_only(item.get("from", "")), content_only(item.get("to", "")))
+            for item in entry.get("mappings", []) if isinstance(item, dict)
+        }
+        for term in user_terms:
+            target = content_only(term.get("canonical", ""))
+            if not target:
+                continue
+            source_label = clean_subtitle_text(term.get("source", "user_verified"))
+            for source in (target, *term.get("aliases", [])):
+                source = content_only(source)
+                key = (source, target)
+                if not source or key in existing:
+                    continue
+                entry.setdefault("mappings", []).append({
+                    "from": source,
+                    "to": target,
+                    "reason": "从旧版用户核验 profile 迁移",
+                    "sources": [source_label],
+                    "verification": "user_profile_migration",
+                    "confirmed": True,
+                    "provenance": TERM_PROVENANCE_USER_CONFIRMED,
+                    "category": clean_subtitle_text(term.get("category", "其他")) or "其他",
+                    "origin": "用户整理",
+                    "updated": time.strftime("%Y-%m-%d"),
+                })
+                existing.add(key)
+                added += 1
+                changed = True
+    if changed:
+        for entry in games.values():
+            if isinstance(entry, dict):
+                entry["mappings"] = sorted(
+                    entry.get("mappings", []),
+                    key=lambda item: (str(item.get("to", "")), str(item.get("from", ""))),
+                )
+        try:
+            os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
+            atomic_write_json(LEARNED_TERMS_PATH, payload)
+        except OSError as exc:
+            print(f"   [警告] 旧版用户术语迁移未能保存：{exc}")
+            return 0
+    return added
+
+
+def runtime_enabled_glossary_ids():
+    """本批启用的词库 identity 列表（多词库）。
+
+    空时回退到当前内容（旧单库行为）。从 active RuntimeContext 读取，
+    不在 stage 模块（polishing 等）里直接写 RUNTIME_GAME_NAME。
+    """
+    from twobyteasr.runtime import get_runtime_context
+
+    context = get_runtime_context()
+    if not bool(getattr(context, "enable_domain_terms", False)):
+        return []
+    ids = [
+        str(item)
+        for item in getattr(context, "enabled_glossary_ids", ()) or ()
+        if str(item).strip()
+    ]
+    if not ids:
+        name = str(getattr(context, "game_name", "") or "") or RUNTIME_GAME_NAME
+        if name:
+            ids = [runtime_game_identity(name)]
+    return list(dict.fromkeys(ids))
+
+
 def learned_mappings_for_game(game_name=None):
-    game_name = canonicalize_runtime_game_name(game_name or RUNTIME_GAME_NAME)
-    identity = runtime_game_identity(game_name)
-    entry = load_learned_term_payload().get("games", {}).get(identity, {})
-    mappings = entry.get("mappings", []) if isinstance(entry, dict) else []
+    """已确认/学习映射。game_name 显式传参时只看该库（浏览语义）；
+    不传时按本批启用的词库集合合并（pipeline 语义）。"""
+    if game_name:
+        game_name = canonicalize_runtime_game_name(game_name)
+        ids = [runtime_game_identity(game_name)]
+    else:
+        ids = runtime_enabled_glossary_ids()
+    payload = load_learned_term_payload().get("games", {})
+    merged = []
+    seen = set()
+    for identity in ids:
+        entry = payload.get(identity, {})
+        mappings = entry.get("mappings", []) if isinstance(entry, dict) else []
+        for item in mappings:
+            if not (isinstance(item, dict) and item.get("from") and item.get("to")):
+                continue
+            key = (str(item["from"]), str(item["to"]))
+            if key in seen:
+                continue
+            seen.add(key)
+            merged.append(_normalized_learned_mapping(item))
+    return merged
+
+
+def user_confirmed_mappings_for_game(game_name=None):
     return [
-        item
-        for item in mappings
-        if isinstance(item, dict) and item.get("from") and item.get("to")
+        item for item in learned_mappings_for_game(game_name)
+        if learned_mapping_provenance(item) == TERM_PROVENANCE_USER_CONFIRMED
+        and bool(item.get("confirmed", True))
     ]
 
 
-def add_learned_mapping(game_name, source, target):
+def learned_content_type(game_name=None):
+    game_name = canonicalize_runtime_game_name(game_name or RUNTIME_GAME_NAME)
+    entry = load_learned_term_payload().get("games", {}).get(
+        runtime_game_identity(game_name), {}
+    )
+    return str(entry.get("content_type", "game")) if isinstance(entry, dict) else "game"
+
+
+def ensure_learned_content(game_name, content_type="game"):
+    """Create/update a content entry even before it has any learned mappings."""
+    game_name = canonicalize_runtime_game_name(game_name)
+    identity = runtime_game_identity(game_name)
+    if not game_name or not identity:
+        return False
+    allowed = {"game", "event", "series", "creator", "other"}
+    content_type = str(content_type) if str(content_type) in allowed else "other"
+    payload = load_learned_term_payload()
+    payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
+    payload["hidden_profile_ids"] = [
+        str(item)
+        for item in payload.get("hidden_profile_ids", [])
+        if str(item).strip() and str(item) != identity
+    ]
+    entry = payload.setdefault("games", {}).setdefault(
+        identity, {"game": game_name, "mappings": []}
+    )
+    entry["game"] = game_name
+    entry["content_type"] = content_type
+    try:
+        os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
+        atomic_write_json(LEARNED_TERMS_PATH, payload)
+    except OSError:
+        return False
+    return True
+
+
+def learned_canonical_terms(game_name=None):
+    """Return saved canonical spellings as safe, evidence-gated glossary hints."""
+    result = []
+    seen = set()
+    for item in learned_mappings_for_game(game_name):
+        target = content_only(item.get("to", ""))
+        if 2 <= len(target) <= 18 and target not in seen:
+            result.append(target)
+            seen.add(target)
+    return result
+
+
+def enabled_glossary_adjudication_evidence():
+    """Structured, read-only evidence for cloud disagreement adjudication."""
+    enabled_ids = runtime_enabled_glossary_ids()
+    enabled_set = set(enabled_ids)
+    games = []
+    canonical_terms = []
+    aliases = []
+    corrections = []
+    for name, profile in load_game_profiles().items():
+        identity = runtime_game_identity(str(profile.get("identity", name)))
+        if identity not in enabled_set:
+            continue
+        games.append(str(name))
+        for item in profile.get("terms", []):
+            if not isinstance(item, dict):
+                continue
+            canonical = clean_subtitle_text(item.get("canonical", ""))
+            if not canonical:
+                continue
+            canonical_terms.append(canonical)
+            for alias in item.get("aliases", []):
+                alias = clean_subtitle_text(alias)
+                if alias and alias != canonical:
+                    aliases.append({"alias": alias, "canonical": canonical})
+    payload_games = load_learned_term_payload().get("games", {})
+    for identity in enabled_ids:
+        entry = payload_games.get(identity, {}) if isinstance(payload_games, dict) else {}
+        if not isinstance(entry, dict):
+            continue
+        game_name = clean_subtitle_text(entry.get("game", ""))
+        if game_name:
+            games.append(game_name)
+        for item in entry.get("mappings", []):
+            if not isinstance(item, dict):
+                continue
+            source = content_only(item.get("from", ""))
+            target = content_only(item.get("to", ""))
+            if not source or not target:
+                continue
+            canonical_terms.append(target)
+            if source != target:
+                corrections.append({
+                    "wrong": source,
+                    "correct": target,
+                    "category": clean_subtitle_text(item.get("category", "")),
+                    "origin": clean_subtitle_text(item.get("origin", "")),
+                })
+    return {
+        "enabled_glossary_ids": enabled_ids,
+        "game_or_content_names": list(dict.fromkeys(games)),
+        "canonical_terms": list(dict.fromkeys(canonical_terms)),
+        "aliases": list({(item["alias"], item["canonical"]): item for item in aliases}.values()),
+        "wrong_to_correct_mappings": list({
+            (item["wrong"], item["correct"]): item for item in corrections
+        }.values()),
+    }
+
+
+def add_learned_mapping(game_name, source, target, *, category="其他", origin="手动"):
     """手动新增一条已学习映射；from==to 表示确认专名正确写法。返回是否新增。"""
     game_name = canonicalize_runtime_game_name(game_name)
     identity = runtime_game_identity(game_name)
@@ -790,7 +1168,12 @@ def add_learned_mapping(game_name, source, target):
     if not source or not target:
         return False
     payload = load_learned_term_payload()
-    payload["schema"] = 1
+    payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
+    payload["hidden_profile_ids"] = [
+        str(item)
+        for item in payload.get("hidden_profile_ids", [])
+        if str(item).strip() and str(item) != identity
+    ]
     entry = payload.setdefault("games", {}).setdefault(
         identity, {"game": game_name, "mappings": []}
     )
@@ -806,6 +1189,9 @@ def add_learned_mapping(game_name, source, target):
             "sources": ["user_manual"],
             "verification": "user_manual",
             "confirmed": True,
+            "provenance": TERM_PROVENANCE_USER_CONFIRMED,
+            "category": clean_subtitle_text(category) or "其他",
+            "origin": clean_subtitle_text(origin) or "手动",
             "updated": time.strftime("%Y-%m-%d"),
         }
     )
@@ -821,7 +1207,7 @@ def persist_learned_mappings(game_name, mappings):
     if not game_name or not mappings:
         return
     payload = load_learned_term_payload()
-    payload["schema"] = 1
+    payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
     games = payload.setdefault("games", {})
     identity = runtime_game_identity(game_name)
     entry = games.setdefault(identity, {"game": game_name, "mappings": []})
@@ -846,6 +1232,24 @@ def persist_learned_mappings(game_name, mappings):
             "sources": list(mapping.get("sources", ()))[:5],
             "verification": mapping.get("verification", "web_source"),
             "confirmed": bool(mapping.get("confirmed", False)),
+            "provenance": (
+                str(mapping.get("provenance"))
+                if str(mapping.get("provenance", "")).lower() in _TERM_PROVENANCES
+                else (
+                    TERM_PROVENANCE_USER_CONFIRMED
+                    if learned_mapping_provenance(mapping) == TERM_PROVENANCE_USER_CONFIRMED
+                    else TERM_PROVENANCE_CANDIDATE
+                )
+            ),
+            "category": clean_subtitle_text(mapping.get("category", "其他")) or "其他",
+            "origin": clean_subtitle_text(
+                mapping.get("origin")
+                or (
+                    "AI 学习"
+                    if str(mapping.get("verification", "")).startswith("ai_")
+                    else ("官方" if mapping.get("verification") == "web_official" else "用户确认")
+                )
+            ),
             "updated": time.strftime("%Y-%m-%d"),
         }
     entry["mappings"] = sorted(existing.values(), key=lambda item: (item["to"], item["from"]))
@@ -884,6 +1288,24 @@ def delete_learned_mappings(game_name, mapping_keys):
         os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
         atomic_write_json(LEARNED_TERMS_PATH, payload)
     return removed
+
+
+def delete_learned_game(game_name):
+    """Remove one user-created content entry and all of its learned mappings."""
+    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    if not identity:
+        return False
+    payload = load_learned_term_payload()
+    games = payload.get("games", {})
+    if not isinstance(games, dict) or identity not in games:
+        return False
+    del games[identity]
+    try:
+        os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
+        atomic_write_json(LEARNED_TERMS_PATH, payload)
+    except OSError:
+        return False
+    return True
 
 
 def prepared_learned_mappings(segments, game_name=None):
@@ -956,7 +1378,9 @@ def runtime_content_profile_signature():
     return {
         "game": clean_subtitle_text(RUNTIME_GAME_NAME),
         "domain_terms": bool(RUNTIME_ENABLE_DOMAIN_TERMS),
+        "enabled_glossary_ids": sorted(runtime_enabled_glossary_ids()),
         "expected_speakers": int(RUNTIME_EXPECTED_SPEAKERS),
+        "dialogue_coverage_mode": str(RUNTIME_DIALOGUE_COVERAGE_MODE),
     }
 
 
@@ -968,7 +1392,18 @@ def runtime_settings_snapshot():
         "config_file": RUNTIME_SETTINGS_PATH,
         "config_warnings": list(RUNTIME_SETTINGS_WARNINGS),
         "models": {
+            "primary_asr_backend": PRIMARY_ASR_BACKEND,
+            "qwen_asr_backend": QWEN_ASR_BACKEND,
             "qwen_asr_model": QWEN_ASR_MODEL,
+            "qwen_asr_api_provider": RUNTIME_SETTINGS["models"].get(
+                "qwen_asr_api_provider", "dashscope"
+            ),
+            "qwen_asr_api_protocol": RUNTIME_SETTINGS["models"].get(
+                "qwen_asr_api_protocol", "dashscope_multimodal"
+            ),
+            "qwen_asr_api_model": QWEN_ASR_API_MODEL,
+            "qwen_asr_api_url": QWEN_ASR_API_URL,
+            "firered_asr_backend": FIRERED_ASR_BACKEND,
             "polish_provider": polish_settings["provider"],
             "polish_model": polish_settings["model"],
             "polish_base_url": polish_settings["base_url"],
@@ -979,8 +1414,13 @@ def runtime_settings_snapshot():
         "switches": {
             "enable_qwen_asr_reference": bool(USE_QWEN_ASR_REFERENCE),
             "enable_firered_boundary_refinement": bool(USE_FIRERED_BOUNDARY_REFINEMENT),
+            "use_ai_grouping": bool(RUNTIME_SETTINGS["switches"].get("use_ai_grouping", True)),
+            "unified_glm_processing": bool(
+                RUNTIME_SETTINGS["switches"].get("unified_glm_processing", True)
+            ),
             "show_speaker_labels_in_srt": bool(SHOW_SPEAKER_LABELS_IN_SRT),
             "output_review_track": bool(RUNTIME_OUTPUT_REVIEW_TRACK),
+            "dialogue_coverage_mode": str(RUNTIME_DIALOGUE_COVERAGE_MODE),
         },
         "cache": {
             "force_refresh_polish": bool(RUNTIME_FORCE_REFRESH_POLISH_CACHE),
@@ -1152,6 +1592,10 @@ CACHE_STAGE_VERSIONS = {
     "grouped": 55,
     "moss": 4,
     "firered_vad": 1,
+    "lightweight_vad": 1,
+    # Every non-MOSS primary backend shares this cache schema.  The concrete
+    # backend and its speech regions are already included in extra_signature.
+    "primary_backend": 1,
     "firered_primary": 7,
     "firered_llm": 2,
     "final_timing": 10,
@@ -1160,8 +1604,8 @@ CACHE_STAGE_VERSIONS = {
 
 # API 阶段只依赖各自逻辑版本，不再散列整个 6800 行模块。以后修改时间轴、
 # 输出或日志不会无故让全文校对和全文断句缓存失效。
-POLISH_LOGIC_VERSION = "polish-v29-local-reference-consensus-and-title-profiles"
-GROUP_LOGIC_VERSION = "group-v56-natural-local-fallback-20-char-phrases"
+POLISH_LOGIC_VERSION = "polish-v30-provider-scoped-structured-output"
+GROUP_LOGIC_VERSION = "group-v57-provider-scoped-structured-output"
 TIMING_LOGIC_VERSION = "timing-v9-natural-phrase-limits"
 
 
@@ -1196,13 +1640,14 @@ API_BATCH_MAX_CUES = 20
 POLISH_BATCH_MAX_CUES = 16
 
 
-API_RETRIES = 3
+# One initial request plus one targeted retry for malformed/empty structured output.
+API_RETRIES = 2
 
 
 # 全文断句只提供边界建议，失败时已有逐字守恒的本地分段兜底。云端模型在
 # temperature=0 下重复提交同一批次通常仍会撞上相同安全护栏，过去最多
 # 白等 90 秒；一次未通过即本地回退，不影响已完成的校对正文。
-GROUPING_API_RETRIES = 1
+GROUPING_API_RETRIES = 2
 
 
 # 正常云端断句批次约 20～30 秒；超过 45 秒后继续等待的收益很低，
@@ -1261,15 +1706,93 @@ def reset_review_items():
         local_items.clear()
 
 
-def add_review_item(timestamp, category, detail, text="", priority=1):
+def resolve_review_items(*, categories, segment_ids):
+    """Remove pre-polish review notes only for segments successfully adjudicated."""
+    category_set = {str(item) for item in categories}
+    id_set = {int(item) for item in segment_ids}
+    if not category_set or not id_set:
+        return 0
+    runtime_items = get_runtime_context().review_items
+    before = len(runtime_items)
+    runtime_items[:] = [
+        item
+        for item in runtime_items
+        if not (
+            str(item.get("category") or "") in category_set
+            and int(item.get("segment_id") or -1) in id_set
+        )
+    ]
+    return before - len(runtime_items)
+
+
+_REVIEW_SEVERITIES = {"error", "warning", "review", "info", "debug"}
+_REVIEW_CATEGORY_SEVERITY = {
+    "校对回退": "warning",
+    "断句回退": "warning",
+    "主力转写提前结束": "warning",
+    "时间轴模型失败": "warning",
+    "Whisper失败": "warning",
+    "漏句回退": "warning",
+    "多模型文本冲突": "review",
+    "多模型争议": "review",
+    "低置信度": "review",
+    "ASR分歧": "review",
+    "说话人重叠": "review",
+    "疑似重复": "review",
+    "显示过短": "review",
+    "阅读较快": "review",
+    "边界待看": "review",
+    "孤立实义单字": "review",
+    "Qwen骨架缺口": "info",
+    "时间锚覆盖低": "info",
+    "句首VAD校准": "debug",
+    "MOSS重叠副本去重": "debug",
+    "临时说话人找回": "info",
+    "FireRed-LLM跳过": "info",
+    "成片省略语气词": "info",
+    "单字护栏回滚": "info",
+}
+
+
+def review_item_severity(item_or_category, priority=1):
+    if isinstance(item_or_category, dict):
+        explicit = str(item_or_category.get("severity") or "").lower()
+        if explicit in _REVIEW_SEVERITIES:
+            return explicit
+        category = str(item_or_category.get("category") or "")
+        priority = int(item_or_category.get("priority", priority) or priority)
+    else:
+        category = str(item_or_category or "")
+    if category in _REVIEW_CATEGORY_SEVERITY:
+        return _REVIEW_CATEGORY_SEVERITY[category]
+    return "review" if int(priority) >= 2 else "info"
+
+
+def add_review_item(
+    timestamp,
+    category,
+    detail,
+    text="",
+    priority=1,
+    severity=None,
+    **diagnostics,
+):
+    resolved_severity = str(severity or "").lower()
+    if resolved_severity not in _REVIEW_SEVERITIES:
+        resolved_severity = review_item_severity(category, priority)
+    item = {
+        "timestamp": max(0.0, float(timestamp)),
+        "category": str(category),
+        "detail": str(detail),
+        "text": clean_subtitle_text(text) if text else "",
+        "priority": int(priority),
+        "severity": resolved_severity,
+    }
+    for key, value in diagnostics.items():
+        if key not in item:
+            item[str(key)] = value
     _active_review_items().append(
-        {
-            "timestamp": max(0.0, float(timestamp)),
-            "category": str(category),
-            "detail": str(detail),
-            "text": clean_subtitle_text(text) if text else "",
-            "priority": int(priority),
-        }
+        item
     )
 
 
@@ -1334,25 +1857,6 @@ def pause_exit(code=0):
     raise SystemExit(code)
 
 
-def choose_media_files():
-    root = tk.Tk()
-    root.attributes("-topmost", True)
-    root.withdraw()
-    paths = filedialog.askopenfilenames(
-        title="请选择一个或多个原视频/音频文件",
-        filetypes=[
-            (
-                "视频/音频",
-                "*.mp4 *.mov *.mkv *.webm *.mp3 *.wav *.m4a *.flac *.aac",
-            )
-        ],
-    )
-    root.destroy()
-    if not paths:
-        pause_exit(0)
-    return list(paths)
-
-
 def load_runtime_game_history():
     try:
         with open(PROFILE_HISTORY_PATH, "r", encoding="utf-8") as file:
@@ -1391,196 +1895,21 @@ def save_runtime_game_history(game_name):
         print(f"   [警告] 内容历史未保存，不影响本批识别：{exc}")
 
 
-def choose_runtime_content_profile(media_paths):
-    """每批任务只问一次内容背景；默认通用模式，不沿用上次游戏。"""
-    global RUNTIME_GAME_NAME, RUNTIME_ENABLE_DOMAIN_TERMS, RUNTIME_DISCOVERED_TERMS
-    global RUNTIME_OUTPUT_REVIEW_TRACK, RUNTIME_FORCE_REFRESH_API_CACHE
-    global RUNTIME_FORCE_REFRESH_POLISH_CACHE, RUNTIME_FORCE_REFRESH_GROUP_CACHE
-    global RUNTIME_EXPECTED_SPEAKERS
-
-    result = {"confirmed": False}
-    root = tk.Tk()
-    root.title("本批字幕内容设置")
-    root.attributes("-topmost", True)
-    root.resizable(False, False)
-
-    frame = ttk.Frame(root, padding=18)
-    frame.grid(row=0, column=0, sticky="nsew")
-    ttk.Label(
-        frame,
-        text="游戏 / 内容名称（可直接输入，也可选择；留空就是通用模式）",
-    ).grid(row=0, column=0, columnspan=2, sticky="w")
-
-    history = load_runtime_game_history()
-    choices = []
-    seen_choices = set()
-    for value in (*history, *BUILTIN_GAME_PROFILES):
-        canonical = canonicalize_runtime_game_name(value)
-        identity = runtime_game_identity(canonical)
-        if canonical and identity not in seen_choices:
-            choices.append(canonical)
-            seen_choices.add(identity)
-    game_var = tk.StringVar(value="")
-    game_box = ttk.Combobox(
-        frame,
-        textvariable=game_var,
-        values=choices,
-        width=48,
-        state="normal",
-    )
-    game_box.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(7, 12))
-
-    terms_var = tk.BooleanVar(value=False)
-    ttk.Checkbutton(
-        frame,
-        text="游戏术语增强（本地图鉴候选 + 联网复核，PVP时勾选）",
-        variable=terms_var,
-    ).grid(row=2, column=0, columnspan=2, sticky="w")
-
-    review_track_var = tk.BooleanVar(value=RUNTIME_SETTINGS["switches"]["output_review_track"])
-    ttk.Checkbutton(
-        frame,
-        text="输出疑似吞字幕复核轨（默认关闭，不影响主播分轨）",
-        variable=review_track_var,
-    ).grid(row=3, column=0, columnspan=2, sticky="w", pady=(5, 0))
-
-    refresh_polish_cache_var = tk.BooleanVar(value=RUNTIME_SETTINGS["cache"]["force_refresh_polish"])
-    ttk.Checkbutton(
-        frame,
-        text="强制刷新 DashScope 校对缓存",
-        variable=refresh_polish_cache_var,
-    ).grid(row=4, column=0, columnspan=2, sticky="w", pady=(5, 0))
-
-    refresh_group_cache_var = tk.BooleanVar(value=RUNTIME_SETTINGS["cache"]["force_refresh_group"])
-    ttk.Checkbutton(
-        frame,
-        text="强制刷新 DashScope 断句缓存",
-        variable=refresh_group_cache_var,
-    ).grid(row=5, column=0, columnspan=2, sticky="w", pady=(5, 0))
-
-    ttk.Label(frame, text="预计主播人数：").grid(row=6, column=0, sticky="w", pady=(7, 0))
-    expected_speakers_var = tk.StringVar(value="自动")
-    ttk.Combobox(
-        frame,
-        textvariable=expected_speakers_var,
-        values=("自动", "1", "2", "3", "4", "5", "6"),
-        width=8,
-        state="readonly",
-    ).grid(row=6, column=1, sticky="w", pady=(7, 0))
-
-    def manage_learned_terms():
-        game_name = canonicalize_runtime_game_name(game_var.get())
-        if not game_name:
-            messagebox.showinfo("已学习术语", "请先输入或选择游戏名称。", parent=root)
-            return
-        mappings = learned_mappings_for_game(game_name)
-        dialog = tk.Toplevel(root)
-        dialog.title(f"已学习术语｜{game_name}")
-        dialog.attributes("-topmost", True)
-        dialog.transient(root)
-        dialog.grab_set()
-        container = ttk.Frame(dialog, padding=12)
-        container.grid(row=0, column=0, sticky="nsew")
-        listbox = tk.Listbox(container, width=66, height=14, selectmode=tk.EXTENDED)
-        listbox.grid(row=0, column=0, columnspan=2, sticky="nsew")
-        for item in mappings:
-            marker = "已确认" if item.get("confirmed") else "联网核验"
-            listbox.insert(tk.END, f"{item.get('from')} → {item.get('to')}  [{marker}]")
-
-        def remove_selected():
-            selected = list(listbox.curselection())
-            if not selected:
-                return
-            keys = [(mappings[index]["from"], mappings[index]["to"]) for index in selected]
-            removed = delete_learned_mappings(game_name, keys)
-            if removed:
-                for index in reversed(selected):
-                    listbox.delete(index)
-                    mappings.pop(index)
-
-        ttk.Button(container, text="删除所选", command=remove_selected).grid(
-            row=1, column=0, sticky="e", padx=(0, 8), pady=(10, 0)
-        )
-        ttk.Button(container, text="关闭", command=dialog.destroy).grid(
-            row=1, column=1, sticky="w", pady=(10, 0)
-        )
-
-    ttk.Button(frame, text="管理已学习术语…", command=manage_learned_terms).grid(
-        row=7, column=0, columnspan=2, sticky="w", pady=(7, 0)
-    )
-
-    def auto_enable_terms(*_):
-        # 用户只要主动选择或输入了内容名称，就默认打开术语增强；仍可在
-        # 输入完成后手动取消勾选。留空始终保持通用模式。
-        if clean_subtitle_text(game_var.get()):
-            terms_var.set(True)
-
-    game_var.trace_add("write", auto_enable_terms)
-    ttk.Label(
-        frame,
-        text=(
-            "留空：不会读取上一个游戏的背景和词表。\n"
-            "选择或输入名称：默认勾选术语增强，可手动关闭。\n"
-            "勾选后才会联网找官方词汇，并通过近音/多处出现的安全门。"
-        ),
-        foreground="#555555",
-        justify="left",
-    ).grid(row=8, column=0, columnspan=2, sticky="w", pady=(8, 14))
-
-    preview = "、".join(os.path.basename(path) for path in media_paths[:3])
-    if len(media_paths) > 3:
-        preview += f" 等 {len(media_paths)} 个文件"
-    ttk.Label(frame, text=f"本批素材：{preview}", wraplength=500).grid(
-        row=9, column=0, columnspan=2, sticky="w", pady=(0, 14)
-    )
-
-    def confirm():
-        global RUNTIME_GAME_NAME, RUNTIME_ENABLE_DOMAIN_TERMS, RUNTIME_DISCOVERED_TERMS
-        global RUNTIME_OUTPUT_REVIEW_TRACK, RUNTIME_FORCE_REFRESH_API_CACHE
-        global RUNTIME_FORCE_REFRESH_POLISH_CACHE, RUNTIME_FORCE_REFRESH_GROUP_CACHE
-        global RUNTIME_EXPECTED_SPEAKERS
-        game_name = canonicalize_runtime_game_name(game_var.get())
-        enable_terms = bool(game_name and terms_var.get())
-        RUNTIME_GAME_NAME = game_name
-        RUNTIME_ENABLE_DOMAIN_TERMS = enable_terms
-        RUNTIME_DISCOVERED_TERMS = set()
-        RUNTIME_OUTPUT_REVIEW_TRACK = bool(review_track_var.get())
-        RUNTIME_FORCE_REFRESH_POLISH_CACHE = bool(refresh_polish_cache_var.get())
-        RUNTIME_FORCE_REFRESH_GROUP_CACHE = bool(refresh_group_cache_var.get())
-        RUNTIME_FORCE_REFRESH_API_CACHE = False
-        selected_speaker_count = expected_speakers_var.get()
-        RUNTIME_EXPECTED_SPEAKERS = (
-            int(selected_speaker_count) if selected_speaker_count.isdigit() else 0
-        )
-        if game_name:
-            save_runtime_game_history(game_name)
-        result["confirmed"] = True
-        root.destroy()
-
-    def cancel():
-        root.destroy()
-
-    ttk.Button(frame, text="开始识别", command=confirm).grid(
-        row=10, column=0, sticky="e", padx=(0, 8)
-    )
-    ttk.Button(frame, text="取消", command=cancel).grid(
-        row=10, column=1, sticky="w"
-    )
-    root.protocol("WM_DELETE_WINDOW", cancel)
-    root.update_idletasks()
-    x = max(0, (root.winfo_screenwidth() - root.winfo_reqwidth()) // 2)
-    y = max(0, (root.winfo_screenheight() - root.winfo_reqheight()) // 3)
-    root.geometry(f"+{x}+{y}")
-    game_box.focus_set()
-    root.mainloop()
-
-    if result["confirmed"]:
-        if RUNTIME_GAME_NAME:
-            mode = "联网术语增强" if RUNTIME_ENABLE_DOMAIN_TERMS else "仅弱背景"
-            print(f"[内容设置] 《{RUNTIME_GAME_NAME}》｜{mode}")
-        else:
-            print("[内容设置] 通用模式｜不读取旧游戏背景、不启用游戏词表")
-    return result["confirmed"]
+def delete_runtime_game_history(game_name):
+    """Remove one content name from the user-maintained recent-content list."""
+    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    if not identity:
+        return False
+    before = load_runtime_game_history()
+    recent = [value for value in before if runtime_game_identity(value) != identity]
+    if len(recent) == len(before):
+        return False
+    try:
+        os.makedirs(os.path.dirname(PROFILE_HISTORY_PATH), exist_ok=True)
+        atomic_write_json(PROFILE_HISTORY_PATH, {"recent_games": recent[:12]})
+    except OSError:
+        return False
+    return True
 
 
 def detect_timeline_fps(media_path):
@@ -1628,37 +1957,6 @@ def output_paths_for_media(media_path):
         os.path.join(file_dir, f"{base_name}_剪映文稿.txt"),
         os.path.join(file_dir, f"{base_name}_剪映文稿.srt"),
     )
-
-
-def filter_overwrite_media(media_paths):
-    existing_media = []
-    for media_path in media_paths:
-        if any(os.path.exists(path) for path in output_paths_for_media(media_path)):
-            existing_media.append(media_path)
-    if not existing_media:
-        return list(media_paths)
-
-    root = tk.Tk()
-    root.attributes("-topmost", True)
-    root.withdraw()
-    preview = [os.path.basename(path) for path in existing_media[:12]]
-    if len(existing_media) > len(preview):
-        preview.append(f"……另有 {len(existing_media) - len(preview)} 个")
-    answer = messagebox.askyesnocancel(
-        "覆盖已有字幕",
-        f"{len(existing_media)} 个素材已经存在字幕结果：\n\n"
-        + "\n".join(preview)
-        + "\n\n选择“是”覆盖；选择“否”跳过这些素材；选择“取消”停止运行。",
-        parent=root,
-        default=messagebox.CANCEL,
-    )
-    root.destroy()
-    if answer is None:
-        return []
-    if answer:
-        return list(media_paths)
-    existing_set = set(existing_media)
-    return [path for path in media_paths if path not in existing_set]
 
 
 def format_elapsed(seconds):
@@ -1712,30 +2010,23 @@ def run_timed_stage(index, total, label, resource, runner):
     return value
 
 
-def show_completion_message(successes, failures, elapsed):
-    lines = [
-        f"处理完成：成功 {len(successes)} 个，失败 {len(failures)} 个。",
-        f"总耗时：{format_elapsed(elapsed)}。",
-    ]
-    if failures:
-        lines.append("\n失败详情：")
-        for path, error in failures[:6]:
-            compact_error = " ".join(str(error).split())[:260]
-            lines.append(f"- {os.path.basename(path)}\n  {compact_error}")
-    root = tk.Tk()
-    root.attributes("-topmost", True)
-    root.withdraw()
-    if failures:
-        messagebox.showwarning("字幕队列完成", "\n".join(lines), parent=root)
-    else:
-        messagebox.showinfo("字幕队列完成", "\n".join(lines), parent=root)
-    root.destroy()
-
-
 def check_runtime():
     from importlib.metadata import PackageNotFoundError, version as package_version
     missing = []
-    for package_name in ("qwen-asr", "pypinyin", "requests", "jieba", "PySide6", "QtAwesome"):
+    packages = ["pypinyin", "requests", "jieba", "PySide6", "QtAwesome"]
+    if QWEN_ASR_BACKEND == "local" or PRIMARY_ASR_BACKEND == "qwen_local":
+        packages.append("qwen-asr")
+    if QWEN_ASR_BACKEND == "whisper_turbo" or PRIMARY_ASR_BACKEND == "whisper_turbo":
+        packages.append("transformers")
+    if (
+        QWEN_ASR_BACKEND in {"sensevoice", "funasr_nano"}
+        or FIRERED_ASR_BACKEND == "paraformer"
+        or PRIMARY_ASR_BACKEND in {"sensevoice", "funasr_nano", "paraformer"}
+    ):
+        packages.append("funasr")
+    if FIRERED_ASR_BACKEND == "qwen_aligner" and "qwen-asr" not in packages:
+        packages.append("qwen-asr")
+    for package_name in packages:
         try:
             package_version(package_name)
         except PackageNotFoundError:
@@ -1745,8 +2036,7 @@ def check_runtime():
             "缺少运行依赖："
             + ", ".join(missing)
             + "\n请执行：\n"
-            'python -m pip install "qwen-asr==0.0.6" '
-            '"pypinyin==0.55.0" "requests==2.33.0"'
+            'python -m pip install -r requirements-main.txt'
         )
     for executable in ("ffmpeg", "ffprobe"):
         resolved = shutil.which(executable)
@@ -1771,11 +2061,6 @@ def check_runtime():
                 "  winget install Gyan.FFmpeg\n"
                 "或从 https://www.gyan.dev/ffmpeg/builds/ 下载完整版解压到 C:\\ffmpeg\\bin"
             )
-
-
-def build_hf_endpoints():
-    """Retained for compatibility; authenticated traffic may only use the official host."""
-    return ["https://huggingface.co"]
 
 
 # 兼容门面：subtitle_core 与 twobyteasr 互为循环导入，本处导入必须位于配置区之后，
@@ -1829,12 +2114,24 @@ def load_glossary():
         print("   未找到 glossary.txt，本次不使用专名参考。")
         return []
 
-    with open(GLOSSARY_PATH, "r", encoding="utf-8-sig") as file:
-        terms = [
-            line.strip()
-            for line in file
-            if line.strip() and not line.lstrip().startswith("#")
-        ]
+    # glossary.txt 是用户可编辑文件，Windows 记事本可能以 GBK/GB18030 保存；
+    # 严格 UTF-8 解码失败会中断整个校对阶段，这里按常见编码逐级回退。
+    raw = open(GLOSSARY_PATH, "rb").read()
+    text = None
+    for encoding in ("utf-8-sig", "utf-8", "gb18030", "gbk"):
+        try:
+            text = raw.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        print("   [警告] glossary.txt 无法按 UTF-8/GBK 解码，使用替换字符继续。")
+        text = raw.decode("utf-8", errors="replace")
+    terms = [
+        line.strip()
+        for line in text.splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
 
     if len(terms) > 200:
         print("   [警告] glossary.txt 超过 200 行，本次只读取前 200 行。")

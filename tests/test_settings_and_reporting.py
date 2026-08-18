@@ -12,6 +12,12 @@ def test_default_cloud_models_use_qwen37_flash_for_both_stages():
     assert DEFAULT_SETTINGS["models"]["group_model"] == expected
 
 
+def test_default_qwen_asr_uses_api_while_firered_keeps_local_timing():
+    assert DEFAULT_SETTINGS["models"]["qwen_asr_backend"] == "api"
+    assert DEFAULT_SETTINGS["models"]["qwen_asr_api_model"] == "qwen3-asr-flash"
+    assert DEFAULT_SETTINGS["models"]["firered_asr_backend"] == "local"
+
+
 def test_runtime_settings_load_known_values_and_reject_invalid_switches(tmp_path):
     (tmp_path / "2byteasr_settings.json").write_text(
         json.dumps(
@@ -32,6 +38,24 @@ def test_runtime_settings_load_known_values_and_reject_invalid_switches(tmp_path
     assert settings["performance"]["cloud_batch_workers"] == 5
     assert settings["performance"]["qwen_asr_batch_size"] == 8
     assert any("enable_qwen_asr_reference" in warning for warning in warnings)
+
+
+def test_legacy_disabled_asr_switches_migrate_to_off(tmp_path):
+    (tmp_path / "2byteasr_settings.json").write_text(
+        json.dumps(
+            {
+                "schema_version": 1,
+                "switches": {
+                    "enable_qwen_asr_reference": False,
+                    "enable_firered_boundary_refinement": False,
+                },
+            }
+        ),
+        encoding="utf-8",
+    )
+    settings, _, _ = load_runtime_settings(tmp_path)
+    assert settings["models"]["qwen_asr_backend"] == "off"
+    assert settings["models"]["firered_asr_backend"] == "off"
 
 
 def test_model_endpoints_are_saved_without_api_keys(tmp_path):
@@ -67,11 +91,19 @@ def test_stage_keys_are_local_only_and_environment_wins(tmp_path, monkeypatch):
     monkeypatch.delenv("POLISH_LLM_API_KEY", raising=False)
     monkeypatch.delenv("GROUP_LLM_API_KEY", raising=False)
     monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
-    secret_path = save_api_keys(polish_key="polish-local", group_key="group-local")
+    secret_path = save_api_keys(
+        polish_key="polish-local",
+        group_key="group-local",
+        qwen_asr_key="qwen-asr-local",
+    )
     assert secret_path.name == "secrets.dat"
     assert b"polish-local" not in secret_path.read_bytes()
     assert resolve_api_key("polish") == ("polish-local", "Windows DPAPI / POLISH_LLM_API_KEY")
     assert resolve_api_key("group") == ("group-local", "Windows DPAPI / GROUP_LLM_API_KEY")
+    assert resolve_api_key("qwen_asr") == (
+        "qwen-asr-local",
+        "Windows DPAPI / QWEN_ASR_API_KEY",
+    )
     monkeypatch.setenv("POLISH_LLM_API_KEY", "polish-env")
     assert resolve_api_key("polish") == ("polish-env", "环境变量 POLISH_LLM_API_KEY")
 
@@ -200,6 +232,68 @@ def test_media_task_report_records_stages_cache_and_no_secret(tmp_path, monkeypa
     assert "联网术语：已检索 12 条候选，采纳 2 组，实际应用 3 处" in text_report
     assert "S03 -> S02 主播B" in text_report
     assert "DASHSCOPE_API_KEY" not in text_report
+
+
+def test_degraded_media_report_is_persisted_and_explained(tmp_path, monkeypatch):
+    monkeypatch.setattr(reporting, "REPORT_ROOT", tmp_path)
+    media_path = tmp_path / "degraded.mp3"
+    media_path.write_bytes(b"audio")
+    settings = {
+        "models": {
+            "qwen_asr_model": "qwen",
+            "polish_model": "deepseek-chat",
+            "group_model": "deepseek-chat",
+        },
+        "switches": {},
+        "cache": {},
+        "performance": {},
+    }
+    review_items = [
+        {"category": "校对回退", "reason": "schema invalid"},
+        {"category": "断句回退", "reason": "empty content"},
+    ]
+
+    reporting.begin_media_report(media_path, {"cache_dir": str(tmp_path / "cache")}, settings)
+    reporting.finish_media_report(
+        "degraded_success",
+        elapsed_seconds=1.0,
+        audio_seconds=2.0,
+        cue_count=2,
+        review_items=review_items,
+        outputs={"txt": "out.txt", "srt": "out.srt"},
+    )
+
+    json_report = json.loads(
+        (tmp_path / "degraded_字幕任务报告.json").read_text(encoding="utf-8")
+    )
+    text_report = (tmp_path / "degraded_字幕任务报告.txt").read_text(encoding="utf-8")
+    assert json_report["status"] == "degraded_success"
+    assert [item["category"] for item in json_report["review_items"]] == [
+        "校对回退", "断句回退"
+    ]
+    assert all(
+        item["severity"] == "warning" for item in json_report["review_items"]
+    )
+    assert json_report["review_severity_counts"]["warning"] == 2
+    assert [item["category"] for item in json_report["review_summary"]] == [
+        "校对回退", "断句回退"
+    ]
+    assert "状态：degraded_success" in text_report
+    assert "降级说明：AI 校对或断句部分回退到本地" in text_report
+    assert "AI 校对部分降级：1 / 1 个批次使用本地结果" in text_report
+    assert "AI 智能断句降级：1 / 1 个批次使用本地断句" in text_report
+    assert "待复核项：2" in text_report
+
+
+def test_degraded_success_is_still_a_successful_queue_result():
+    from twobyteasr.service import MediaResult, QueueResult
+
+    degraded = MediaResult("degraded.mp4", "degraded_success")
+    result = QueueResult((degraded,), 1.0)
+
+    assert result.successes == (degraded,)
+    assert result.failures == ()
+    assert result.exit_code == 0
 
 
 def test_event_redaction_preserves_structured_edits(monkeypatch):

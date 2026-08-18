@@ -1,6 +1,7 @@
 ﻿"""segmentation stage implementation extracted from subtitle_core."""
 
 import re
+import warnings
 
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
@@ -452,7 +453,13 @@ def chinese_word_spans(source_text):
     if not source:
         return []
     try:
-        import jieba
+        with warnings.catch_warnings():
+            warnings.filterwarnings(
+                "ignore",
+                message=r"pkg_resources is deprecated as an API.*",
+                category=UserWarning,
+            )
+            import jieba
 
         words = [word for word in jieba.lcut(source) if word]
     except Exception:
@@ -1727,7 +1734,33 @@ def locally_repair_resegmented_cue(
                 best_next[start_index] = end_index
 
     if best_next[0] is None:
-        raise ValueError("Qwen 单条过长，本地也找不到合法切点。")
+        # Quality guards must not discard a completed file. Conservatively hard
+        # split sparse/fully-protected timelines and preserve every character.
+        ranges = []
+        start_index = 0
+        while start_index < count:
+            forced_after = min((b for b in forced_boundaries if b > start_index), default=count)
+            limit = min(count, forced_after, start_index + COMPLETE_PHRASE_SOFT_MAX_CHARS)
+            end_index = start_index
+            while end_index < limit:
+                candidate = end_index + 1
+                duration = units[candidate - 1].end - units[start_index].start
+                if candidate > start_index + 1 and duration > MAX_SUBTITLE_SECONDS + 0.05:
+                    break
+                end_index = candidate
+                if duration > MAX_SUBTITLE_SECONDS + 0.05:
+                    break
+            end_index = max(end_index, min(count, start_index + 1))
+            ranges.append((start_index, end_index))
+            start_index = end_index
+        cues = []
+        for part, (start_index, end_index) in zip(split_text_at_content_ranges(text, ranges), ranges):
+            start = units[start_index].start
+            acoustic_end = max(units[end_index - 1].end, start + MIN_SUBTITLE_SECONDS)
+            cues.append(SubtitleCue(0, start, min(acoustic_end, start + MAX_SUBTITLE_SECONDS), part))
+        print(f"   [硬切兜底] 常规词边界无法满足字幕上限，已保全文字并拆为 {len(cues)} 条。")
+        record_run_event("local_hard_split_recovery", cue_count=len(cues), character_count=count)
+        return cues
 
     ranges = []
     index = 0
@@ -1792,6 +1825,7 @@ def group_subtitles(
     speech_regions=(),
     protect_all_source_boundaries=False,
     cache_context=None,
+    use_ai=True,
 ):
     """兼容旧入口，并把调用方覆盖的断句依赖同步到新实现模块。"""
     import twobyteasr.grouping as grouping_module
@@ -1805,6 +1839,7 @@ def group_subtitles(
         speech_regions=speech_regions,
         protect_all_source_boundaries=protect_all_source_boundaries,
         cache_context=cache_context,
+        use_ai=use_ai,
     )
 
 
