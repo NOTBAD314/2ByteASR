@@ -1,0 +1,74 @@
+# Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
+
+> 深入 Studio、播放、特效渲染、时间轴时读本文。总览见根目录 `ARCHITECTURE.md`。
+> 事实源：当前代码 docstring + 被测试锁定的行为（P7→P9B、P23→P25.3 系列轮次收敛后的状态）。
+
+## 组成
+
+Subtitle Studio 是独立编辑工作台：视频预览（mpv）、当前 cue 编辑器、波形时间轴、cue 列表、
+样式面板、AI 改写流、术语/说话人管理、复查（Review）与压制导出（ExportWorkspace）。
+
+| 家族 | 代表模块 | 职责 |
+|---|---|---|
+| 工程模型 | `studio_project.py` | `SubtitleProject` / `StudioCue` / `StudioMedia` / `SubtitleStyle`、`save_project` 原子写、revision 微调 |
+| 主页面 | `studio_ui.py` | Studio 页装配 + **save/autosave 必须留在这里**；约 2.5k 行，其余拆出 |
+| Widget 层 | `studio_workspace` `studio_timeline` `studio_cue_table` `studio_style_panel` `studio_media_pool_ui` 等 | 各自独立的 UI 区块 |
+| Flow/Mixin 层 | `studio_video_flow` `studio_playback_flow` `studio_edit_*` `studio_media_flow` `studio_ai_flow` `studio_ass_flow` `studio_advanced_flow` | 行为逻辑 mixin，按流拆分 |
+| 播放 | `studio_mpv.py` `playback_clock.py` | mpv Win32 HWND 嵌入 + JSON IPC；单一呈现时钟权威 |
+| 视觉 | `advanced_live_renderer` `advanced_renderer` `renderer_service` `visual_runtime` `live_layer_cache` | 双渲染器（见下） |
+| 样式/动效 | `style_recipe` `style_resolution` `effect_dsl` `motion_library` `art_direction` `style_library` | VisualStyleRecipe（参数化）→ 双渲染器一致呈现 |
+| 导出 | `studio_subtitle_export` `export_presets` `ass_compiler` `ass_compile_actor` `studio_render_queue` `video_compositor` | SRT/ASS 导出与压制；**压制成片走 ExportWorkspace，不是 RenderDialog** |
+| 服务 | `media_service` `provider_service` `renderer_service` | 常驻进程内 broker（HTTP/CLI AI 适配、Remotion 客户端，JSON-lines 协议） |
+
+## 播放：单一真相源规则（P25 收敛）
+
+- **`playback_clock.py` 是唯一的呈现时钟权威**：所有播放位置消费者（时间轴、overlay、波形、cue 高亮）
+  从它派生，不得各自读 mpv 状态。
+- **transport 同源**：播放/暂停/seek 状态从 active service 派生；UI 不得维护第二份播放状态。
+  历史 bug "idle 假 Playing" 的根因即进程死亡 → timer 静默停 → UI 状态与真实源脱钩；修复模式是
+  source-dead 检测 + revive 路径（源死了要恢复，不是只停 UI）。
+- `studio_mpv.py` 封装 Win32 HWND 嵌入与 JSON IPC（`_send` 在 mpv 未运行时抛错，调用方必须处理）。
+- 原子 playhead 恢复：loadfile + start 参数，不用 seek-after-load 竞态路径。
+
+## 视觉：双渲染器管线（P9B 收敛）
+
+原则：**近似 > 缺失**。用户进 cue 的瞬间必须有字幕，高保真后台准备。
+
+```text
+AI/样式应用 → VisualStyleRecipe + MotionRecipe（参数化，单一事实源）
+   ├─ LIVE：advanced_live_renderer（Qt raster 近似，同步立即发布）
+   │    └─ live_layer_cache：按层内容 bbox 裁剪栅格缓存，命中时只重铺全画布，不重跑字形/描边管线
+   └─ Fidelity：advanced_renderer（Remotion 安全边界）→ renderer_service（常驻客户端）
+        └─ 完成后接管前景（暂停/静止时），恢复播放的第一个动 tick 必须重建 LIVE 层管线
+```
+
+不变量（均有确定性测试锁定，改动前先读对应测试）：
+
+1. production cue 的 LIVE 近似**无条件立即发布**；capability gap 只降级文案（"近似预览·高保真后台准备中"），不得留空窗。
+2. mid-cue 透明帧不移除 mpv overlay；只有 AFTER_CUE 相位移除。overlay 前景所有权（owner）重建必须单帧完成，
+   不允许经 `none` 状态产生可感知空窗。
+3. ASS 渲染与 Advanced 前景互斥：advanced cue 从 ASS 轨剔除（`ASS_ADVANCED_SUPPRESS`），避免双份字幕。
+4. Fidelity takeover 不得永久冻结动画；`set_visual` 始终编译 scene，层管线可幂等重启。
+5. 视觉原语与方向词汇（`motion_library`：14 方向、char_reveal/tracking 等）在两个渲染器中**同步实现**，
+   新原语必须双端落地 + 语义测试（`test_p24_visual_primitives.py`、`test_p9b_motion_semantics.py`）。
+6. Overlay 几何：Qt 侧集合 ≠ mpv 渲染集合；改样式不允许层回调把全画布位图重锚到 bbox 偏移出屏
+   （`test_p24b_overlay_geometry.py`；像素差分 probe 见 `scripts/overlay_diff_probe.py`）。
+
+## 编辑/导出边界
+
+- **`EditSequence` 是时间线唯一事实源**：Timeline 绘制/播放/导出/保存共用；运行态经 `EditSequenceRuntime`，
+  仅在保存/autosave 边界序列化；`edl://` 协议可播，磁盘 `.edl` 文件 mpv 0.41 不识别（只走协议）。
+  编辑导出 = 单次 FFmpeg `trim/setpts/concat`。
+- 说话人/样式/工程结构变更共享统一 Undo 栈，并原子刷新时间轴、列表与已存工程。
+- AI 改写（`studio_ai`）产出 style_recipe / 文本建议；修辞 token 门控；AI 来源编辑不进入术语学习候选。
+  AI Provider 只允许输出语义方向 + 结构化 graph（`visualGraph` 为唯一视觉事实源，禁 JSX/JS/ASS/可执行码）。
+- 压制导出（成片）链路 = `ExportWorkspace`（`studio_render_queue` + Remotion/ffmpeg），与预览渲染共用 recipe 事实源。
+- **子进程纪律**：一切子进程必须经 `twobyteasr/processes.py`（`run_hidden_subprocess`/`popen_hidden_subprocess`，
+  `CREATE_NO_WINDOW` + `.cmd/.bat` 经 `COMSPEC /d /s /c` 包装）；Studio 模块禁止直接 `subprocess.run/Popen`。
+
+## 测试归属约定（拆分后）
+
+- 测试里 patch 目标必须指向**拥有该属性的模块**（拆分后 studio_ui 不再持有全部符号）。
+- PySide6 测试一律 `QT_QPA_PLATFORM=offscreen`；headed/像素验收走 `scripts/verify_*_headed*.py`
+  （`verify_p25_3e_windows.py` 等带真实窗口 + 像素探针）。
+- `tests/test_studio_ui.py` 存在顺序执行崩溃（GDI 句柄问题，见 `docs/KNOWN_ISSUES.md`），单文件运行通过。

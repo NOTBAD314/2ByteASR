@@ -1,45 +1,42 @@
-﻿# 2ByteASR 代码结构
+# 2ByteASR 架构总览
+
+> 本文是**地图**：一眼看清系统分层与模块家族，然后按需深入。
+> 深度文档：`docs/architecture/recognition.md`（转写管线）· `docs/architecture/studio.md`（Studio/播放/视觉）·
+> `docs/architecture/packaging.md`（安装/冻结/模型下载）。
+> 当前项目状态见 `docs/PROJECT_STATE.md`；Agent 工作规则见 `AGENTS.md`。
+
+## 产品一句话
+
+拖进视频 → 本地三路 ASR 仲裁（MOSS 骨架 + FireRed 字级证据 + Qwen 复核）→ 断句/时间轴 →
+剪映文稿 / SRT / 主播分轨；Subtitle Studio 提供逐 cue 编辑、特效预览与压制导出。
 
 ## 运行入口
 
 ```text
-2ByteASR.bat
-  → quick_start.py
-  → twobyteasr.ui.MainWindow
-  → twobyteasr.service.run_media_queue
-  → moss_firered_pipeline.process_media
+2ByteASR.bat / 2ByteASR.exe
+  → quick_start.py（环境探测与启动跟踪）
+  → twobyteasr.ui.MainWindow（PySide6 主界面）
+  → twobyteasr.service.run_media_queue（UI ↔ 字幕核心唯一队列接口）
+  → moss_firered_pipeline.process_media（11 阶段媒体流程）
 ```
 
-`service.py` 是 UI 与字幕核心之间的唯一队列接口。未来更换界面时应继续调用服务层，不要从 UI 直接调用模型或字幕规则。
+## 分层与模块家族
 
-## 模块职责
+| 层 | 模块家族（代表） | 边界要点 |
+|---|---|---|
+| 入口/壳 | `quick_start.py`、`__main__.py`、`ui.py`、`main_ui_*`、`single_instance`、`updater` | UI 只消费 `PipelineEvent`；设置/进度/结果展示 |
+| 队列服务 | `service.py`、`runtime.py`、`pipeline_runtime.py` | headless 编排；`RuntimeContext` 为每队列唯一事实源 |
+| 转写核心 | `moss_firered_pipeline.py`、`asr.py`、`asr_schema.py`、`correction*`、`segmentation*`、`grouping`、`cue_cleanup`、`text_rules`、`timing`、`output`、`cache`、`reporting` | 模型只出证据不写成品；缓存签名含影响输出的参数 |
+| 术语/词库 | `domain_terms`、`glossary_*`、`term_constants` | 只从稳定人工编辑学习；多词库合并 |
+| AI 适配 | `llm_adapter`、`llm_config`、`ai_providers`、`provider_service` | 常驻 broker；密钥 DPAPI 加密 |
+| Studio 编辑 | `studio_ui` + `studio_*`（~45 模块：workspace/timeline/cue/edit/style/media/ai/export…）、`studio_project` | save/autosave 留在 `studio_ui`；统一 Undo 栈 |
+| Studio 播放 | `studio_mpv`、`playback_clock`、`media_service`、`audio_*`、`waveform_cache` | `playback_clock` 单一时钟权威；transport 同源派生 |
+| 视觉渲染 | `advanced_live_renderer`、`advanced_renderer`、`renderer_service`、`visual_runtime`、`live_layer_cache`、`style_recipe`、`effect_dsl`、`motion_library` | LIVE 近似立即发布 + Remotion Fidelity 后台；双端同步实现原语 |
+| UI 系统 | `ui_theme`、`theme_manager`、`qss_retheme`、`design/`（tokens/components）、`ui_widgets`、`ui_motion`、`typography`、`themed_icons` | 主题 token 化；运行时重主题走 `qss_retheme` |
+| 环境/打包 | `environment*`、`hardware`、`model_*`、`repository_download`、`build_identity`、`packaging/`、`scripts/*_install*.ps1` | 详见 packaging.md |
+| 兼容门面 | `subtitle_core.py` | 只读常量与旧 API；新算法禁止入内 |
 
-| 模块 | 只负责 |
-|---|---|
-| `twobyteasr/ui.py` | 设置、拖放、进度和结果展示 |
-| `twobyteasr/service.py` | 队列、取消、失败隔离、覆盖策略和结构化事件 |
-| `twobyteasr/runtime.py` | 每批任务唯一的 `RuntimeContext`、作用域与旧变量兼容镜像 |
-| `moss_firered_pipeline.py` | MOSS/FireRed/声纹组合及 11 阶段媒体流程 |
-| `twobyteasr/pipeline_runtime.py` | 通用并行调度、最终阶段调用顺序、事务输出与报告收尾 |
-| `twobyteasr/asr.py` | FireRed-AED 与 Qwen3-ASR 本地文字证据 |
-| `twobyteasr/correction.py` | 校对兼容门面、批次与 JSON/相似度基础工具 |
-| `twobyteasr/domain_terms.py` | 游戏术语发现、来源校验与安全映射 |
-| `twobyteasr/correction_safety.py` | 多 ASR 共识、数字保护与校对编辑裁决 |
-| `twobyteasr/polishing.py` | 云端校对请求、缓存及校对流程编排 |
-| `twobyteasr/segmentation.py` | 本地语义边界规则及断句兼容门面 |
-| `twobyteasr/segmentation_alignment.py` | FireRed/VAD 字符锚点、停顿与时间轴对齐 |
-| `twobyteasr/grouping.py` | 云端模型断句请求、回退和分组编排 |
-| `twobyteasr/cue_cleanup.py` | 孤字、两字条、悬挂词和重复短句清理 |
-| `twobyteasr/text_rules.py` | 繁简/数字规范、重复检测与编辑安全规则 |
-| `twobyteasr/text_similarity.py` | 无循环依赖的拼音文本与编辑距离工具 |
-| `twobyteasr/term_constants.py` | 校对安全与术语发现共享的只读阈值 |
-| `twobyteasr/timing.py` | 时间轴量化、VAD 起音、尾帧和显示间隙 |
-| `twobyteasr/output.py` | 最终校验、SRT/TXT/分轨与复核轨 |
-| `twobyteasr/cache.py` | 媒体身份、阶段缓存、事件观察器和日志 |
-| `twobyteasr/reporting.py` | 每个素材的 TXT/JSON 任务报告 |
-| `subtitle_core.py` | 兼容门面、共享配置和旧公开 API；不再放新的大段算法 |
-
-## 性能依赖图
+## 性能依赖图（转写）
 
 ```text
 统一 16k 音频
@@ -48,30 +45,21 @@
   └─ FireRed-AED（GPU） ───────────────┘
           └─ Qwen3-ASR（与 FireRed 并行，VAD 短块 batch=8）
 
-主播主稿 → 云端模型受限校对 → 云端模型全文断句 → 本地时间轴保护 → 事务输出
+主播主稿 → 云端受限校对 → 云端全文断句 → 本地时间轴保护 → 事务输出
 ```
 
-MOSS 与 FireRed/Qwen 不全部重叠运行。实测四个 GPU 工作负载同时运行虽未超过 14GB，但因计算资源争用，墙钟时间比当前两组顺序执行更长。
+## 修改边界（最常被引用的五条）
 
-同一队列包含多个素材时，服务层会开启本地 ASR 模型会话：Qwen3-ASR 在第一个实际需要它的素材中加载，后续素材复用，队列完成、失败或取消后统一释放。单素材不保留会话。
+1. UI 不直接调模型/字幕规则，只走 `service.run_media_queue`。
+2. 会改变模型输出的参数必须进缓存签名。
+3. Studio 播放状态一律从 `playback_clock` / active service 派生，禁止第二份状态。
+4. 视觉效果改动的验收 = 双渲染器语义测试 + 真实窗口像素验证（见 `docs/VERIFICATION.md`）。
+5. 一切子进程经 `twobyteasr/processes.py` 隐藏启动；打包形态的验收必须重建 EXE 后在 frozen 进程内审计
+  （Build Truth，见 `docs/VERIFICATION.md`）。
 
-## 修改边界
+## 历史布局说明
 
-- UI 只消费 `PipelineEvent`，不得解析控制台文字判断状态。
-- 模型阶段只返回证据，不直接写最终字幕文件。
-- 云端模型不得改动说话人、时间戳或原文字序；本地保护失败时回退到 ASR 原文。
-- 新的性能开关放入 `twobyteasr_settings.json`，并写入任务报告快照。
-- 会改变模型输出的参数必须进入对应缓存签名。
-- 新增并行必须有串行回退，并验证真实墙钟时间，而不只看单阶段速度。
-
-## 运行状态
-
-`service.run_media_queue` 会为每个队列创建独立的 `RuntimeContext`，并显式传给媒体流水线。游戏名、术语开关、缓存刷新、预计主播数、取消令牌、事件日志和复核项都以该对象为准；并行阶段共享同一个对象，不再依赖 `import *` 时复制出的可变全局值。队列成功、失败或取消后都会恢复此前上下文。
-
-`subtitle_core.py` 中同名的 `RUNTIME_*` 属性目前仍会同步更新，用于旧入口和第三方调用兼容；新的阶段代码不得再从兼容门面复制这些可变值。
-
-## 当前仍需逐步偿还的技术债
-
-`subtitle_core.py` 仍是兼容门面，阶段模块暂时通过它共享只读常量和旧公开函数。本轮已引入显式 `RuntimeContext` 并迁移高频可变状态；后续可把模型常量和纯文本工具改为按模块显式导入，最终移除剩余的 `import *`。
-
-`twobyteasr/ui.py` 的 `MainWindow` 仍较长。后续可按设置页、进度页、结果页拆成三个 QWidget，但应保持 `service.run_media_queue` 接口不变。
+- `moss_firered_pipeline.py`（根目录，~17 万字符）与根目录 worker 脚本
+  （`moss_worker.py`、`qwen_asr_worker.py`、`firered_aed_worker.py`、`speaker_embed_worker.py` 等）
+  是多进程 worker 布局的历史既成事实，重排需要专门一轮，日常不要顺手搬动。
+- 阶段审计模块（`p*_runtime_audit.py`、`p9a_r*_packaged_audit.py`）历史上为打包验收内嵌，待收敛（KNOWN_ISSUES）。

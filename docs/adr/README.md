@@ -1,0 +1,13 @@
+# ADR 索引（Architecture Decision Records）
+
+只记录 **durable** 的架构决策（边界、所有权、协议、长期约定）。实现细节级别的决定写在当时的
+exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
+
+| # | 标题 | 状态 | 一句话 |
+|---|---|---|---|
+| [0001](0001-service-layer-single-interface.md) | 服务层单一接口 | Accepted | UI 与字幕核心之间只经 `service.run_media_queue` 通信 |
+| [0002](0002-playback-single-truth-source.md) | Studio 播放单一真相源 | Accepted | `playback_clock` 是唯一呈现时钟权威，transport 同源派生 |
+| [0003](0003-dual-renderer-live-fidelity.md) | 双渲染器视觉管线 | Accepted | LIVE Qt 近似无条件立即发布，Remotion Fidelity 后台接管；近似 > 缺失 |
+| [0004](0004-offscreen-qt-test-strategy.md) | Qt offscreen 测试与分层验收策略 | Accepted | 合成测试 offscreen 锁语义；UI/视觉结论必须 headed 像素验证 |
+
+新增 ADR：复制编号模式 `NNNN-slug.md`，含 状态/背景/决策/后果/证据。

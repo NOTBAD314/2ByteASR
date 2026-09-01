@@ -141,7 +141,7 @@ run_tests.bat                                    :: 离线单元测试（无需 
 python scripts\check_release_hygiene.py          :: 发布前检查
 ```
 
-详细文档：[架构](ARCHITECTURE.md) · [配置](CONFIGURATION.md) · [术语候选与在线词库](TERMINOLOGY.md) · [更新维护](UPDATING.md) · [安全](SECURITY.md)
+详细文档：[架构](ARCHITECTURE.md) · [配置](CONFIGURATION.md) · [术语候选与在线词库](docs/specs/terminology-learning.md) · [更新维护](UPDATING.md) · [安全](SECURITY.md)
 
 ## 📄 许可证
 

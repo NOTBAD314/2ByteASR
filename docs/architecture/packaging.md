@@ -1,0 +1,49 @@
+# 打包 / 安装 / 运行环境架构
+
+> 深入安装器、冻结运行时、模型下载、环境修复时读本文。
+
+## 分发形态（三选一，行为一致）
+
+| 形态 | 体积量级 | 模型 | 启动路径 |
+|---|---|---|---|
+| Setup | ~1 GB | 否（配置窗口按需下载） | 安装到用户目录，快捷方式 |
+| Lite | ~1.2 GB | 否 | 解压后 `setup_2byteasr.bat`，依赖可离线装，模型走国内镜像 |
+| Portable | ~10 GB | 是 | 解压即用 |
+
+## 关键脚本与模块
+
+- `scripts/bootstrap_install.ps1` — 首装/修复主流程；`environment-lock.ps1` 锁定 Python 依赖版本；
+  `repair_environment*.ps1` 配置或修复两套 GPU 环境（主流程 + MOSS）。
+- `scripts/build_launcher.ps1` / `launcher/2ByteASRLauncher.cs` — C# 启动器（安装期引导、断点续装）。
+- `scripts/build_desktop_exe.ps1` + `packaging/` — PyInstaller 冻结；产物 `dist/2ByteASR/`（扁平布局，
+  含 PySide6、内置 Python 3.10 运行时、`renderer/` Remotion 资产、`2byteasr_build.json` 构建指纹）。
+- `twobyteasr/build_identity.py` — 构建 ID；与根四文件横幅互验（详见 recognition.md 的 schema 契约节）。
+- `twobyteasr/model_storage.py` / `repository_download.py` / `download_sources.py` — 模型存储与下载源
+  （ModelScope / HF 国内镜像 / HF 官方并行测速选线，分片断点续传，SHA-256 校验，失败自动换源）。
+- `twobyteasr/environment*.py`（probe/repair）+ `hardware.py` — 运行时环境探测与自修复
+  （torch/cu 版本与 NVIDIA 驱动匹配检测等）。
+- `twobyteasr/updater.py` — 应用内小型增量更新（代码/UI；不携带大体积 torch wheels）。
+- API 密钥：Windows DPAPI 加密存储，绝不明文落盘、绝不入库（`.gitignore` 已封堵 secrets/密钥模式）。
+
+## 运行时目录契约（`runtime_paths.json`，用户级）
+
+```text
+install_root   = dist/2ByteASR（冻结应用，开发机即此路径）
+user_data_root = %LOCALAPPDATA%\2ByteASR（settings、Projects、SubtitleStudio、logs、cache、tmp）
+model_root     = 开发机仓库内 models/（persisted；发布版在用户目录）
+```
+
+`reports/`（仓库根）与 `%LOCALAPPDATA%\2ByteASR\Projects` 是**用户任务数据**，治理/清理任务一律不碰。
+
+## 打包验收模式（P9A 起固化）
+
+- 打包后的问题必须在**打包 EXE 内**验证（frozen 识别有五层阻断链：DLL 冲突、ffprobe 探测、依赖门等，
+  开发环境复现不了）。方式：EXE 进程内审计模块（`twobyteasr/p9a_r*_packaged_audit.py` 等）+
+  EXE argv 自动开跑（带参启动直接执行指定流程，无 GUI 阻塞）。
+- 历史教训：frozen 环境里 Qwen finally-torch 吞结果、路径断裂（editable 安装路径）等只存在于打包形态。
+
+## 已知技术债
+
+- `p64/p73b/p74*/p8*/p9a_*` 共 15 个阶段审计模块驻留 `twobyteasr/` 包内（当年为打包验收内嵌），
+  应逐步收敛到单一审计框架或移入 scripts。见 `docs/KNOWN_ISSUES.md`。
+- `dist-r7/`、`dist-r7b/` 是历史构建快照（已 gitignore，物理保留供对照）。

@@ -1,0 +1,65 @@
+# 验证方法与测试约定
+
+> 宣称"修复/完成"前先读本文。分层验收的 rationale 见 `docs/adr/0004-offscreen-qt-test-strategy.md`。
+
+## 三层验收模型
+
+| 层 | 回答 | 工具 | 结论效力 |
+|---|---|---|---|
+| 语义层 | 逻辑/状态机对不对 | pytest + `QT_QPA_PLATFORM=offscreen` | 必要非充分；**不构成 UI 正确性结论** |
+| 像素层 | 用户会看到什么 | `scripts/verify_*_headed*.py`（真实窗口 + 像素探针） | UI 位置/样式/动效结论的唯一来源 |
+| 打包层 | 用户 EXE 里对不对 | 重建 EXE + frozen 进程内审计（Build Truth） | 对用户有效的唯一证据 |
+
+## 跑测试
+
+```bash
+# 每个文件单独进程跑（重要：单进程连跑大量 Qt 测试会 GDI 耗尽崩溃，pytest 127 闪退 / 0xC0000409）
+for f in tests/test_*.py; do python -m pytest "$f" -q || echo "FAIL $f"; done
+```
+
+- pytest 配置：`pytest.ini`（`testpaths = tests`），约 180 个测试文件。
+- PySide6 测试文件开头统一 `os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")`（新测试照抄）。
+- 禁止在测试中枚举系统字体（GDI abort 源）；需隔离 QSettings / `LOCALAPPDATA` / secrets
+  （曾发生读取真实 `secrets.dat` 的环境泄漏）。
+- monkeypatch 目标必须是**拥有该属性的模块**，不是兼容门面（`ui.py` / `studio_ui.py` 拆分后符号已分散）。
+- 已知顺序崩溃：`test_studio_ui.py`（见 KNOWN_ISSUES KI-6），单文件运行通过。
+
+## 重建开发环境（当前本机无 dev venv，2026-09-01 实测）
+
+```powershell
+# uv 0.11+；主环境（PySide6 + 业务依赖）
+uv venv .venv-main --python 3.10
+uv pip install -r requirements-main.txt pytest
+# python 解释器依赖锁定见 dependencies.lock.json 的 environments 段
+# （main: py3.10 + tf4.57.6 + hub0.36.2；moss: py3.12 + tf5.14.1 + hub1.24.0；torch 2.11.0 cu126/cu128）
+```
+
+MOSS 第二环境按 `scripts/bootstrap_install.ps1`（或 repair 脚本）建；环境探测/修复逻辑在
+`twobyteasr/environment*.py`，preflight 分 fast/deep 两档。
+
+## Headed 像素验证模式（样板：`scripts/verify_p25_3e_windows.py`）
+
+- `QT_QPA_PLATFORM=windows` + 固定 `QT_SCALE_FACTOR`（避免 DPI 漂移）
+- `LOCALAPPDATA` 重定向到 `tmp/<主题>/local-<pid>`（不碰真实用户数据）
+- 像素断言用差分 probe（`scripts/overlay_diff_probe.py`：mpv overlay 实际渲染位图 vs 期望区）
+- 产物（截图/JSONL）写 `tmp/`，不进仓库根
+- `QWidget.grab()` 拍不到 mpv 原生子面 —— 需 PrintWindow + Qt-overlay 合成；无边框窗口对 UIA
+  不可定位 —— 所以是 headed harness 而非"模拟点击"
+
+## Build Truth（打包验收，P9A-R1 固化的硬规则）
+
+1. `scripts/build_desktop_exe.ps1 -Clean` 重建 `dist\2ByteASR\2ByteASR.exe`。
+2. 在 **frozen 进程内**跑审计（EXE argv 自动开跑 + `twobyteasr/p9a_r*_packaged_audit.py` 模式）。
+3. 每次冷启动写 `%LOCALAPPDATA%\2ByteASR\logs\build_identity.json`；设置→关于 可核对 Build ID。
+4. frozen 形态的 settings/模型根在 `%LOCALAPPDATA%\2ByteASR`（`runtime_paths.json` 发现式指向既有模型树）。
+
+历史教训（勿重蹈）：源码层 PASS 对用户 EXE 无效（GROK_P9A 轮整轮结论被推翻）；
+frozen 里出过 DLL 冲突、numpy `.pyd` 缺失、`finally: import torch` 吞结果、editable 路径断裂。
+
+## 证据分级与措辞纪律
+
+- 自动化验收默认 `real_user_click=false`；`USER VERIFIED` 是独立门，真人观察优先于自动化结果。
+- 报告/plan 里写验收结论时必须注明验证层（offscreen / headed / frozen / 真人）。
+- 性能结论用 T0–T6 稳态口径（command-to-quiet），同步回调返回时间 ≠ 用户感知时间
+  （P7.1A 的 10ms 与 P7.1B 的 417ms 之差）。
+- 性能开关改动：验证真实墙钟（多素材），不只看单阶段速度；新并行必须有串行回退对照。
