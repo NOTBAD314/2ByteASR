@@ -25,10 +25,10 @@ def test_instance_lock_is_exclusive(tmp_path, monkeypatch):
         second = _acquire_instance_lock()
         assert second is None, "second instance must not acquire the lock"
     finally:
-        first.unlock()
+        first.release()
     third = _acquire_instance_lock()
     assert third is not None, "lock is released after unlock"
-    third.unlock()
+    third.release()
 
 
 def test_first_run_guide_dialog_constructs_and_detects_hardware():

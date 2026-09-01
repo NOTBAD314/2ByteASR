@@ -1,7 +1,8 @@
 ﻿import subtitle_core
 
 
-def test_secret_loader_prefers_env(monkeypatch):
+def test_secret_loader_prefers_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-test-env")
     monkeypatch.delenv("2BYTEASR_DASHSCOPE_API_KEY", raising=False)
     value = subtitle_core._load_secret_value("DASHSCOPE_API_KEY", "2BYTEASR_DASHSCOPE_API_KEY")
@@ -23,7 +24,8 @@ def test_host_registry_loader_handles_missing(monkeypatch, tmp_path):
     assert payload["hosts"] == []
 
 
-def test_describe_secret_source_reports_source_without_leaking_key(monkeypatch):
+def test_describe_secret_source_reports_source_without_leaking_key(monkeypatch, tmp_path):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.setenv("DASHSCOPE_API_KEY", "sk-ws-ABCDEFGHxxxxYYYY")
     source = subtitle_core.describe_secret_source()
     assert source.startswith("env:")

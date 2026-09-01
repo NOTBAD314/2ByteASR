@@ -47,13 +47,35 @@ if str(ROOT) not in sys.path:
 # Ensure a real window appears on Windows desktop.
 os.environ.pop("QT_QPA_PLATFORM", None)
 
-from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, QCoreApplication
+from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, QCoreApplication, QProcess
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QComboBox
 
 from twobyteasr.ui import MainWindow, FramelessPopupCombo
 from twobyteasr.model_workshop import ModelDownloadDialog, WorkshopModel, MODELS
 from twobyteasr.llm_config import read_api_key, save_api_key_for, secrets_path
+
+
+import pytest
+
+
+@pytest.fixture
+def win(monkeypatch, tmp_path):
+    """Real production MainWindow on the live desktop (this file's contract)."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    app = QApplication.instance() or QApplication([])
+    window = MainWindow(
+        [],
+        __import__("subtitle_core"),
+        __import__("moss_firered_pipeline"),
+        {"id": "p0", "checks": 0},
+    )
+    window.show()
+    QTest.qWait(80)
+    QCoreApplication.processEvents()
+    yield window
+    window.close()
+
 
 def _find_widgets(root, predicate):
     out = []
@@ -226,7 +248,7 @@ def test_download_non_modal_and_reshow_in_real_gui(win: MainWindow):
     # Replace the start to use a fast visible emitter so the test finishes quickly,
     # while still exercising the exact dialog, QProcess wiring, progress parsing, hide/show.
     def fast_start_real():
-        if dlg.process.state() != dlg.process.ProcessState.NotRunning:
+        if dlg.process.state() != QProcess.ProcessState.NotRunning:
             return
         dlg._paused = False
         dlg.progress.setRange(0, 0)
@@ -250,14 +272,14 @@ def test_download_non_modal_and_reshow_in_real_gui(win: MainWindow):
 
     QTest.qWait(80)
     QCoreApplication.processEvents()
-    assert dlg.process.state() != dlg.process.ProcessState.NotRunning, "Download QProcess must be running"
+    assert dlg.process.state() != QProcess.ProcessState.NotRunning, "Download QProcess must be running"
 
     # Close window (后台继续) — must hide, not kill. Main UI must stay responsive.
     dlg._hide_without_stopping()
     QTest.qWait(20)
     QCoreApplication.processEvents()
     assert not dlg.isVisible(), "Dialog must be hidden after '关闭窗口（后台继续）'"
-    assert dlg.process.state() != dlg.process.ProcessState.NotRunning, "Process must survive hide"
+    assert dlg.process.state() != QProcess.ProcessState.NotRunning, "Process must survive hide"
 
     # While the task runs in background, the main UI must keep processing events.
     for _ in range(3):
@@ -284,7 +306,7 @@ def test_download_non_modal_and_reshow_in_real_gui(win: MainWindow):
             break
         # If it already finished in this short window that's also acceptable for non-modal proof,
         # but we prefer to see it while running.
-        if dlg.process.state() == dlg.process.ProcessState.NotRunning:
+        if dlg.process.state() == QProcess.ProcessState.NotRunning:
             break
 
     # Strong requirement: we were able to close, keep main responsive, reopen, and the dialog
@@ -297,13 +319,13 @@ def test_download_non_modal_and_reshow_in_real_gui(win: MainWindow):
     assert ok, f"Live dialog did not show progress or coherent state after re-open. status={status_final[:80]}"
 
     # Close again while it may still be running → must not stop the task.
-    if dlg.process.state() != dlg.process.ProcessState.NotRunning:
+    if dlg.process.state() != QProcess.ProcessState.NotRunning:
         dlg.close()
         QTest.qWait(15)
-        assert dlg.process.state() != dlg.process.ProcessState.NotRunning, "Close while running must not kill the task"
+        assert dlg.process.state() != QProcess.ProcessState.NotRunning, "Close while running must not kill the task"
 
     # Cleanup
-    if dlg.process.state() != dlg.process.ProcessState.NotRunning:
+    if dlg.process.state() != QProcess.ProcessState.NotRunning:
         dlg.process.kill()
         dlg.process.waitForFinished(3000)
 

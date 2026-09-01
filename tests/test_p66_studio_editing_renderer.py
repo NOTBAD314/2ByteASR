@@ -316,7 +316,9 @@ def test_t_enters_subtitle_editor(monkeypatch, tmp_path):
 
 
 def test_review_shortcut_shift_r(monkeypatch, tmp_path):
-    test_shift_r_toggles_review_mode(monkeypatch, tmp_path)
+    # Shift+R coverage lives in the contextual shortcuts test since the
+    # P25.2.12 review split folded the standalone toggle test away.
+    test_review_letter_shortcuts_are_contextual(monkeypatch, tmp_path)
 
 
 def test_multiselect_delete(monkeypatch, tmp_path):

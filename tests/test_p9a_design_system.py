@@ -163,6 +163,6 @@ def test_p9a_r5_build_id_and_polar_shadow_labels():
 
     payload = launch_identity_payload()
     assert payload["round_id"] == BUILD_ROUND_ID
-    assert "P9A-R6" in build_id_text()
+    assert BUILD_ROUND_ID in build_id_text()
     assert "sys_executable" in payload
     assert "sys_frozen" in payload

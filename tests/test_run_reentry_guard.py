@@ -108,6 +108,8 @@ def window(monkeypatch):
     win.game_box = _FakeCombo()
     win.terms = _FakeButton()
     win.review_track = _FakeButton()
+    win.jianying_txt = _FakeButton()
+    win.speaker_tracks = _FakeButton()
     win.refresh_polish = _FakeButton()
     win.refresh_group = _FakeButton()
     win.expected_speakers = _FakeCombo(data="0")

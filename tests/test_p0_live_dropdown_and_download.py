@@ -28,7 +28,7 @@ if str(ROOT) not in sys.path:
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QPoint, QTimer, Qt
+from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, QProcess
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
@@ -192,7 +192,7 @@ def test_download_non_blocking_and_reshow():
     original_start = dlg.start
 
     def fast_start():
-        if dlg.process.state() != dlg.process.ProcessState.NotRunning:
+        if dlg.process.state() != QProcess.ProcessState.NotRunning:
             return
         dlg._paused = False
         dlg.progress.setRange(0, 0)
@@ -218,13 +218,13 @@ def test_download_non_blocking_and_reshow():
 
     # Give it a moment to start
     QTest.qWait(200)
-    assert dlg.process.state() != dlg.process.ProcessState.NotRunning, "QProcess should be running"
+    assert dlg.process.state() != QProcess.ProcessState.NotRunning, "QProcess should be running"
 
     # Close the window (should hide, not kill)
     dlg._hide_without_stopping()
     QTest.qWait(30)
     assert not dlg.isVisible(), "Dialog should be hidden"
-    assert dlg.process.state() != dlg.process.ProcessState.NotRunning, "Process must keep running after hide"
+    assert dlg.process.state() != QProcess.ProcessState.NotRunning, "Process must keep running after hide"
 
     # Re-show the same dialog instance (as production download_combination does)
     dlg.showNormal()
@@ -244,10 +244,10 @@ def test_download_non_blocking_and_reshow():
     # Now simulate user closing while still running → must not terminate
     dlg.close()  # goes through closeEvent which hides for running process
     QTest.qWait(20)
-    assert dlg.process.state() != dlg.process.ProcessState.NotRunning, "Close while running must not stop the task"
+    assert dlg.process.state() != QProcess.ProcessState.NotRunning, "Close while running must not stop the task"
 
     # Cleanup: stop the dummy process
-    if dlg.process.state() != dlg.process.ProcessState.NotRunning:
+    if dlg.process.state() != QProcess.ProcessState.NotRunning:
         dlg.process.kill()
         dlg.process.waitForFinished(2000)
 

@@ -27,7 +27,7 @@ def test_production_adapter_uses_only_the_isolated_interpreter():
     from twobyteasr import asr
 
     source = inspect.getsource(asr._run_firered_llm_worker)
-    assert '".venv-firered-llm", "Scripts", "python.exe"' in source
+    assert 'resolve_runtime_python("firered_llm")' in source
     assert "sys.executable" not in source
     assert ".venv-main" not in source
 

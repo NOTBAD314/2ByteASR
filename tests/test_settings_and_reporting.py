@@ -86,7 +86,7 @@ def test_model_endpoints_are_saved_without_api_keys(tmp_path):
     assert reloaded["models"]["group_model"] == "custom-group"
 
 
-def test_stage_keys_are_local_only_and_environment_wins(tmp_path, monkeypatch):
+def test_stage_keys_are_dpapi_store_first_environment_fallback(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     monkeypatch.delenv("POLISH_LLM_API_KEY", raising=False)
     monkeypatch.delenv("GROUP_LLM_API_KEY", raising=False)
@@ -105,7 +105,8 @@ def test_stage_keys_are_local_only_and_environment_wins(tmp_path, monkeypatch):
         "Windows DPAPI / QWEN_ASR_API_KEY",
     )
     monkeypatch.setenv("POLISH_LLM_API_KEY", "polish-env")
-    assert resolve_api_key("polish") == ("polish-env", "环境变量 POLISH_LLM_API_KEY")
+    # P9A-R2 起解析顺序为 DPAPI 存储优先、环境变量兜底。
+    assert resolve_api_key("polish") == ("polish-local", "Windows DPAPI / POLISH_LLM_API_KEY")
 
 
 def test_plaintext_secret_file_is_migrated_to_dpapi(tmp_path, monkeypatch):
