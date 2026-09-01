@@ -9,11 +9,6 @@ using System.Windows.Forms;
 internal static class TwoByteAsrLauncher
 {
     private const string AppUserModelId = "2ByteASR.Desktop.2026";
-
-    // Written by bootstrap_install.ps1 only after a fully successful setup.
-    // A venv alone is not enough: a setup interrupted mid-download leaves
-    // .venv-main\Scripts\pythonw.exe behind, which would otherwise make the
-    // launcher start the app and fail silently with no window at all.
     private const string SetupMarkerName = "2byteasr.setup-complete";
 
     [DllImport("shell32.dll", SetLastError = true)]
@@ -34,10 +29,55 @@ internal static class TwoByteAsrLauncher
 
         string executable = Assembly.GetExecutingAssembly().Location;
         string root = Path.GetDirectoryName(executable) ?? Environment.CurrentDirectory;
+        string packagedApp = Path.Combine(root, "dist", "2ByteASR", "2ByteASR.exe");
         string pythonw = Path.Combine(root, ".venv-main", "Scripts", "pythonw.exe");
         string entrypoint = Path.Combine(root, "quick_start.py");
         string configurator = Path.Combine(root, "2ByteASR-Configure.exe");
         string setupFallback = Path.Combine(root, "setup_2byteasr.bat");
+        if (File.Exists(packagedApp))
+        {
+            // Official user entry: the frozen PyInstaller build. Task Manager
+            // shows 2ByteASR.exe, never a host python.exe. This bootstrapper
+            // exits immediately after handing off to the packaged process.
+            // Presence of quick_start.py in a source checkout must not steal
+            // the desktop/start-menu entry back to python.exe.
+            try
+            {
+                StringBuilder packagedArguments = new StringBuilder();
+                foreach (string argument in args)
+                {
+                    packagedArguments.Append(' ');
+                    packagedArguments.Append(Quote(argument));
+                }
+                ProcessStartInfo packagedInfo = new ProcessStartInfo();
+                packagedInfo.FileName = packagedApp;
+                packagedInfo.Arguments = packagedArguments.ToString().TrimStart();
+                packagedInfo.WorkingDirectory = Path.GetDirectoryName(packagedApp);
+                packagedInfo.UseShellExecute = false;
+                packagedInfo.CreateNoWindow = true;
+                packagedInfo.EnvironmentVariables["TWOBYTEASR_PROCESS_START_MS"] =
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
+                packagedInfo.EnvironmentVariables["TWOBYTEASR_STARTUP_RUN_ID"] =
+                    Guid.NewGuid().ToString("N");
+                packagedInfo.EnvironmentVariables["TWOBYTEASR_LAUNCH_MODE"] = "packaged";
+                Process child = LaunchProcess(packagedInfo);
+                if (child == null)
+                {
+                    throw new InvalidOperationException("无法启动 2ByteASR 主程序。");
+                }
+                child.Dispose();
+                return 0;
+            }
+            catch (Exception exc)
+            {
+                MessageBox.Show(
+                    "工作台没有成功启动：\n" + exc.Message,
+                    "2ByteASR 启动失败",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Error);
+                return 3;
+            }
+        }
         if (!IsReady(root, pythonw, entrypoint))
         {
             string message;
@@ -124,6 +164,9 @@ internal static class TwoByteAsrLauncher
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds().ToString();
         startInfo.EnvironmentVariables["TWOBYTEASR_STARTUP_RUN_ID"] =
             Guid.NewGuid().ToString("N");
+        // Developer / source mode: the packaged build is absent, so this tree
+        // falls back to the venv interpreter explicitly labelled as dev.
+        startInfo.EnvironmentVariables["TWOBYTEASR_LAUNCH_MODE"] = "source-dev";
 
         try
         {

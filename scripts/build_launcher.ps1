@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param()
 
 $ErrorActionPreference = "Stop"
@@ -6,7 +6,7 @@ $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $SourcePath = Join-Path $ProjectRoot "launcher\2ByteASRLauncher.cs"
 $ConfigureSourcePath = Join-Path $ProjectRoot "launcher\2ByteASRConfigure.cs"
 $ShortcutSourcePath = Join-Path $ProjectRoot "launcher\ShortcutIdentity.cs"
-$IconPath = Join-Path $ProjectRoot "assets\2byteasr.ico"
+$IconPath = Join-Path $ProjectRoot "assets\app_icon.ico"  # face-cropped Taskbar/EXE icon (80-90% face)
 $OutputPath = Join-Path $ProjectRoot "2ByteASR.exe"
 $ConfigureOutputPath = Join-Path $ProjectRoot "2ByteASR-Configure.exe"
 $ShortcutToolPath = Join-Path $PSScriptRoot "ShortcutIdentity.exe"

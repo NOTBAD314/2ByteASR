@@ -113,6 +113,11 @@ def main() -> int:
 
     for path in files:
         relative = path.relative_to(ROOT).as_posix()
+        # docs/reports/archive/ holds committed historical engineering evidence
+        # (log excerpts quoted verbatim); local machine paths there are by
+        # design and only the private-path rule is waived for it. Secrets,
+        # forbidden suffixes and other rules still apply.
+        is_evidence_archive = relative.startswith("docs/reports/archive/")
         if path.name.lower() in FORBIDDEN_SECRET_NAMES:
             errors.append(f"不应发布的密钥文件：{relative}")
         if relative.startswith(FORBIDDEN_PREFIXES):
@@ -139,7 +144,7 @@ def main() -> int:
                 errors.append(f"疑似真实密钥：{relative}")
                 break
         for pattern in PRIVATE_PATH_PATTERNS:
-            if pattern.search(text):
+            if not is_evidence_archive and pattern.search(text):
                 errors.append(f"疑似本机用户绝对路径：{relative}")
                 break
 

@@ -2,8 +2,14 @@
 chcp 65001 >nul
 setlocal
 set "ROOT=%~dp0"
-set "PYW=%ROOT%.venv-main\Scripts\pythonw.exe"
+set "PACKAGED=%ROOT%dist\2ByteASR\2ByteASR.exe"
 set "LAUNCHER=%ROOT%2ByteASR.exe"
+set "PYW=%ROOT%.venv-main\Scripts\pythonw.exe"
+
+if exist "%PACKAGED%" (
+  start "2ByteASR" "%PACKAGED%" %*
+  exit /b 0
+)
 
 if exist "%LAUNCHER%" (
   start "2ByteASR" "%LAUNCHER%" %*
@@ -17,5 +23,6 @@ if not exist "%PYW%" (
   exit /b 1
 )
 
-start "2ByteASR" "%PYW%" "%ROOT%quick_start.py" %*
+echo [DEV] Developer / source mode: launching quick_start.py via pythonw.
+start "2ByteASR-dev" "%PYW%" "%ROOT%quick_start.py" %*
 exit /b 0

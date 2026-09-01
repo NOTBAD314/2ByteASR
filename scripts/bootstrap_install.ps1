@@ -1,4 +1,4 @@
-﻿[CmdletBinding()]
+[CmdletBinding()]
 param(
     [switch]$InstallPrerequisites,
     [switch]$DownloadModels,
@@ -122,6 +122,34 @@ if ($alreadyConfigured -and -not $Repair -and -not $env:2BYTEASR_FORCE_SETUP) {
 if ($alreadyConfigured -and -not $Repair) {
     $readyText = if ($DownloadModels) { "运行环境与所选模型均已就绪" } else { "运行环境已就绪；模型可在模型工坊按需选择" }
     Write-Host "[完成] 2ByteASR 已配置完成（$readyText），无需重装。" -ForegroundColor Green
+
+# Hard post-check: if NVIDIA GPU is present, main environment MUST have a working CUDA torch.
+# CPU-only torch on NVIDIA = installation error for 2ByteASR GPU ASR.
+$gpuPresent = (Get-Command nvidia-smi -ErrorAction SilentlyContinue) -and -not $env:2BYTEASR_CPU_ONLY
+if ($gpuPresent) {
+    $MainPython = Join-Path $ProjectRoot ".venv-main\Scripts\python.exe"
+    if (Test-Path -LiteralPath $MainPython) {
+        & $MainPython -c "
+import sys, torch
+cuda_ok = torch.cuda.is_available() and (torch.version.cuda is not None)
+if not cuda_ok:
+    print('CUDA PyTorch 安装异常：检测到 NVIDIA GPU，但当前 torch 不是 CUDA 构建。')
+    print('torch.__version__=', torch.__version__)
+    print('torch.version.cuda=', getattr(torch.version, 'cuda', None))
+    print('torch.cuda.is_available()=', torch.cuda.is_available())
+    sys.exit(2)
+print('CUDA torch OK for main runtime.')
+" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host ""
+            Write-Host "CUDA PyTorch 安装异常" -ForegroundColor Red
+            Write-Host "检测到 NVIDIA GPU，但主运行环境安装的是 CPU 版 PyTorch。" -ForegroundColor Red
+            Write-Host "这不是有效 fallback。对于 2ByteASR GPU ASR 这是安装失败状态。" -ForegroundColor Red
+            Write-Host "请运行【配置或修复 2ByteASR】或手动修复 .venv-main 中的 torch/torchaudio。" -ForegroundColor Yellow
+            exit 3
+        }
+    }
+}
     Write-Host "       强制重装（会重建环境）：设置 2BYTEASR_FORCE_SETUP=1 后重跑" -ForegroundColor DarkGray
     exit 0
 }

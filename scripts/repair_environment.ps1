@@ -14,22 +14,39 @@ $env:PYTHONUTF8 = "1"
 
 . (Join-Path $PSScriptRoot "environment-lock.ps1")
 
+function Test-RepairShouldProceed {
+    param(
+        [switch]$Repair,
+        [switch]$SetupMarkerPresent
+    )
+    return [bool]($Repair -or -not $SetupMarkerPresent)
+}
+
+function Get-RepairTorchSpec {
+    param(
+        [Parameter(Mandatory = $true)][ValidateSet("main", "moss", "firered_llm")][string]$Role,
+        [string]$ProjectRoot = ""
+    )
+    return (Get-EnvironmentDependency -Role $Role -Name "torch" -ProjectRoot $ProjectRoot)
+}
+
 function Get-RepairLivePath {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet("main", "moss")][string]$Role,
+        [Parameter(Mandatory = $true)][ValidateSet("main", "moss", "firered_llm")][string]$Role,
         [string]$ProjectRoot = ""
     )
     if (-not $ProjectRoot) { $ProjectRoot = (Split-Path -Parent $PSScriptRoot) }
-    return (Join-Path $ProjectRoot ".venv-$Role")
+    $directory = if ($Role -eq "firered_llm") { ".venv-firered-llm" } else { ".venv-$Role" }
+    return (Join-Path $ProjectRoot $directory)
 }
 
 function Get-RepairStagingPath {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet("main", "moss")][string]$Role,
+        [Parameter(Mandatory = $true)][ValidateSet("main", "moss", "firered_llm")][string]$Role,
         [string]$ProjectRoot = ""
     )
     if (-not $ProjectRoot) { $ProjectRoot = (Split-Path -Parent $PSScriptRoot) }
-    return (Join-Path $ProjectRoot ".venv-$Role.new")
+    return ((Get-RepairLivePath -Role $Role -ProjectRoot $ProjectRoot) + ".new")
 }
 
 function Resolve-RepairCreatorPython {
@@ -64,7 +81,7 @@ function Resolve-RepairCreatorPython {
 
 function Install-RepairRoleStaging {
     param(
-        [Parameter(Mandatory = $true)][ValidateSet("main", "moss")][string]$Role,
+        [Parameter(Mandatory = $true)][ValidateSet("main", "moss", "firered_llm")][string]$Role,
         [Parameter(Mandatory = $true)][string]$ProjectRoot,
         [string]$StagingPath = ""
     )
@@ -137,7 +154,11 @@ function Install-RepairRoleStaging {
     # P0: MOSS contract must use CUDA-enabled torch on machines with NVIDIA GPU.
     # main may use CPU-compatible. If CUDA wheel install fails for moss, we must fail the repair (preserve original).
     $gpuPresent = (Get-Command nvidia-smi -ErrorAction SilentlyContinue) -and -not $env:2BYTEASR_CPU_ONLY
-    if ($Role -eq "moss" -and $gpuPresent) {
+    $gpuOnlyRole = $Role -in @("moss", "firered_llm")
+    if ($gpuOnlyRole -and -not $gpuPresent) {
+        throw "$Role requires an NVIDIA CUDA runtime. Original environment preserved."
+    }
+    if ($gpuOnlyRole -and $gpuPresent) {
         # Choose tag: cu128 for Blackwell/RTX 50 (cc >= 12) if declared, else cuda_wheel.
         $tag = $null
         try {
@@ -157,7 +178,7 @@ function Install-RepairRoleStaging {
             if ($tw) { $torchOfflineArgs = @("--no-index", "--find-links", $wheelsDir) }
             else { $torchOfflineArgs = @("--find-links", $wheelsDir) }
         }
-        Write-Host "[Repair] MOSS will target CUDA torch $torchVersion+$tag (wheels hint: $($torchOfflineArgs -join ' '))" -ForegroundColor Cyan
+        Write-Host "[Repair] $Role will target CUDA torch $torchVersion+$tag (wheels hint: $($torchOfflineArgs -join ' '))" -ForegroundColor Cyan
     } else {
         $torchSpecs = @("torch==$torchVersion", "torchaudio==$audioVersion")
     }
@@ -183,7 +204,7 @@ function Install-RepairRoleStaging {
             if ((Invoke-UvInstall ($pipBase + $contractPackageSpecs + $pypiArgs)) -ne 0) { throw "Failed to install contract packages for $Role." }
         }
         if ((Invoke-UvInstall ($pipBase + $torchSpecs + $torchOfflineArgs)) -ne 0) {
-            throw "Failed to install torch family for $Role (must be $torchVersion with CUDA tag when GPU present for moss). Original environment preserved."
+            throw "Failed to install torch family for $Role (must be $torchVersion with CUDA for GPU-only runtimes). Original environment preserved."
         }
         if ($Role -eq "main") {
             $req = Join-Path $ProjectRoot "requirements-main.txt"

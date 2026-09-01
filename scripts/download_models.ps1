@@ -19,7 +19,13 @@ $env:PYTHONIOENCODING = "utf-8"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $LockPath = Join-Path $ProjectRoot "dependencies.lock.json"
-$ManifestPath = Join-Path $ProjectRoot "models\.twobyteasr-models.json"
+if ($env:2BYTEASR_MODEL_ROOT) {
+    $ModelsRoot = $env:2BYTEASR_MODEL_ROOT
+    New-Item -ItemType Directory -Path $ModelsRoot -Force | Out-Null
+} else {
+    $ModelsRoot = Join-Path $ProjectRoot "models"
+}
+$ManifestPath = Join-Path $ModelsRoot ".twobyteasr-models.json"
 
 # ModelScope（魔搭）镜像（可选）：设置 2BYTEASR_MODELSCOPE_ORG=你的组织名后，
 # 直链兜底会优先从魔搭拉取（国内带宽通常优于 hf-mirror→AWS 链）。
@@ -54,7 +60,12 @@ if (-not $env:HF_HUB_DISABLE_XET) { $env:HF_HUB_DISABLE_XET = "1" }
 
 function Resolve-ProjectPath {
     param([string]$RelativePath)
-    return Join-Path $ProjectRoot ($RelativePath -replace '/', '\')
+    $normalized = $RelativePath -replace '/', '\'
+    if ($normalized -like 'models\*') {
+        $leaf = Split-Path -Leaf $normalized
+        return Join-Path $ModelsRoot $leaf
+    }
+    return Join-Path $ProjectRoot $normalized
 }
 
 function Test-ModelFiles {

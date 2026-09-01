@@ -254,9 +254,14 @@ def _profile_studio(app, window, counter) -> dict:
 
     def inline_edit(index):
         cue = studio.project.cues[index % 20]
-        studio.timeline._open_inline_editor(cue, False, cue.text)
-        studio.timeline._inline_editor.setText(f"时间轴编辑 {index}")
-        studio.timeline._commit_inline_edit()
+        # Exercise the public mutation path.  The old harness reached through
+        # the private overlay editor and crashed whenever geometry correctly
+        # declined to create ``_inline_editor`` (for example offscreen).
+        studio.cue_controller.set_text(
+            cue.id,
+            f"时间轴编辑 {index}",
+            command_text="Performance inline edit",
+        )
 
     results["inline_edit"] = _summary(_measure(app, inline_edit, 20))
 
@@ -278,9 +283,11 @@ def _profile_studio(app, window, counter) -> dict:
     )
 
     def combo_cycle(_index):
-        studio.style_scope.showPopup()
+        # P22.11 renders style scope as radio buttons. The remaining expensive
+        # Style popup is the lazy system-font chooser, so profile that directly.
+        studio.style_font.showPopup()
         app.processEvents()
-        studio.style_scope.hidePopup()
+        studio.style_font.hidePopup()
 
     results["combobox_open"] = _summary(_measure(app, combo_cycle, 20))
     results["ass_preview_update"] = _summary(
@@ -354,7 +361,7 @@ def main() -> int:
     _pump(app)
 
     result = {
-        "schema_version": 2,
+        "schema_version": 3,
         "platform": os.environ.get("QT_QPA_PLATFORM", "desktop"),
         "cold_start_visible_ms": round(cold_ms, 3),
         "rss_start_mb": _rss_mb(),

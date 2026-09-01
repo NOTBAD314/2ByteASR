@@ -25,8 +25,8 @@ import subtitle_core as legacy  # the legacy facade
 from twobyteasr.service import RunOptions, run_media_queue, CancellationToken  # public API
 from twobyteasr.ui import persist_asr_configuration  # drives legacy backends (MOSS→FireRed→Qwen) without touching pipeline
 
-MEDIA = r"C:\Users\12\Desktop\[NOTBAD]星铁4.5前瞻2.mp4"
-OUT_DIR = Path(r"C:\Users\12\Desktop")
+MEDIA = Path.home() / "Desktop" / r"[NOTBAD]星铁4.5前瞻2.mp4"
+OUT_DIR = Path.home() / "Desktop"
 
 def _ensure_frozen_baseline(legacy) -> None:
     """Set the exact backends from the authoritative success record.

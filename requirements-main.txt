@@ -15,3 +15,6 @@ QtAwesome==1.4.0
 
 # Test/runtime tooling used by run_tests.bat and CI.
 pytest==9.1.1
+psutil==7.2.2
+pycaw==20251023
+comtypes==1.4.16

@@ -1,27 +1,63 @@
 {
   "schema_version": 1,
   "models": {
+    "primary_asr_backend": "moss",
+    "qwen_asr_backend": "local",
     "qwen_asr_model": "Qwen/Qwen3-ASR-1.7B",
-    "polish_provider": "custom",
-    "polish_model": "qwen3.7-flash",
-    "polish_base_url": "https://api.openai.com/v1",
-    "group_provider": "custom",
-    "group_model": "qwen3.7-flash",
-    "group_base_url": "https://api.openai.com/v1"
+    "qwen_asr_api_provider": "custom",
+    "qwen_asr_api_protocol": "openai_transcription",
+    "qwen_asr_api_model": "some-other-model-name",
+    "qwen_asr_api_url": "https://api.p0test.local",
+    "firered_asr_backend": "local",
+    "polish_transport": "openai_compatible",
+    "polish_protocol": "auto",
+    "polish_provider": "gemini",
+    "polish_model": "gemini-3.7-flash-high",
+    "polish_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "polish_capabilities": [
+      "text",
+      "vision",
+      "structured_output"
+    ],
+    "group_transport": "openai_compatible",
+    "group_protocol": "auto",
+    "group_provider": "gemini",
+    "group_model": "gemini-3.7-flash-high",
+    "group_base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    "group_capabilities": [
+      "text",
+      "vision",
+      "structured_output"
+    ],
+    "ai_design_timeout_seconds": 150,
+    "ai_design_cli_timeout_seconds": 300,
+    "ai_service": "",
+    "provider_profiles": {}
   },
   "switches": {
     "enable_qwen_asr_reference": true,
     "enable_firered_boundary_refinement": true,
     "show_speaker_labels_in_srt": false,
     "output_review_track": false,
+    "output_jianying_txt": false,
+    "output_speaker_tracks": false,
+    "dialogue_coverage_mode": "host_priority",
+    "use_ai_grouping": true,
     "unified_glm_processing": true
   },
   "cache": {
     "force_refresh_polish": false,
     "force_refresh_group": false
   },
+  "glossary": {
+    "content_name": "",
+    "selected_glossary": "",
+    "enabled_glossary_ids": [],
+    "enable_domain_terms": false
+  },
   "ui": {
-    "language": "zh"
+    "language": "zh",
+    "reduce_motion": false
   },
   "performance": {
     "parallel_cloud_batches": true,
