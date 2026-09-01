@@ -1,4 +1,5 @@
-﻿"""Headless queue orchestration shared by the current Tk and future Qt UI."""
+﻿"""Headless queue orchestration: the single queue interface between the
+PySide6 UI and the subtitle core (see docs/adr/0001)."""
 
 from __future__ import annotations
 
