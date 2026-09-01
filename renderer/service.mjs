@@ -1,0 +1,398 @@
+import readline from 'node:readline';
+import process from 'node:process';
+import path from 'node:path';
+import fs from 'node:fs/promises';
+import {bundle} from '@remotion/bundler';
+import {
+  makeCancelSignal,
+  openBrowser,
+  renderStill,
+  selectComposition,
+} from '@remotion/renderer';
+
+const PROTOCOL_VERSION = 1;
+const RENDERER_JOB_KINDS = new Set(['production', 'diagnostic', 'thumbnail', 'card_preview']);
+const rendererRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(.:\/)/, '$1'));
+const entryPoint = path.join(rendererRoot, 'src', 'index.ts');
+const configuredChrome = process.env.TWOBYTEASR_RENDERER_CHROME ||
+  'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+
+let serveUrl = null;
+let browser = null;
+let rendererGeneration = 0;
+let queueSequence = 0;
+let active = null;
+let pumping = false;
+let idleTimer = null;
+const queue = [];
+const telemetry = [];
+const compositionCache = new Map();
+
+const now = () => Date.now();
+const elapsed = (started) => Math.round((performance.now() - started) * 1000) / 1000;
+const idleTimeoutMs = Math.max(30_000, Number(process.env.TWOBYTEASR_RENDERER_IDLE_MS || 300_000));
+
+const record = (event, fields = {}) => {
+  const item = {event, ts: now(), ...fields};
+  telemetry.push(item);
+  if (telemetry.length > 400) telemetry.splice(0, telemetry.length - 400);
+  return item;
+};
+
+const send = (payload) => {
+  process.stdout.write(`${JSON.stringify({version: PROTOCOL_VERSION, ...payload})}\n`);
+};
+
+const closeBrowser = async (reason) => {
+  const current = browser;
+  browser = null;
+  if (!current) return;
+  try {
+    await current.close({silent: true});
+  } catch {
+    // A crashed browser is already closed from the service's perspective.
+  }
+  record('browser_stop', {reason});
+};
+
+const clearIdleTimer = () => {
+  if (idleTimer) clearTimeout(idleTimer);
+  idleTimer = null;
+};
+
+const armIdleShutdown = () => {
+  clearIdleTimer();
+  idleTimer = setTimeout(async () => {
+    if (active || queue.length) return armIdleShutdown();
+    record('idle_shutdown', {idle_ms: idleTimeoutMs});
+    await closeBrowser('idle_timeout');
+    process.exit(0);
+  }, idleTimeoutMs);
+  idleTimer.unref();
+};
+
+const ensureWarm = async () => {
+  const events = [];
+  if (!serveUrl) {
+    const started = performance.now();
+    events.push(record('service_cold_start'));
+    serveUrl = await bundle({
+      entryPoint,
+      enableCaching: true,
+      onProgress: () => undefined,
+    });
+    events.push(record('bundle_ready', {duration_ms: elapsed(started)}));
+  }
+  if (!browser) {
+    const started = performance.now();
+    let browserExecutable = null;
+    try {
+      await fs.access(configuredChrome);
+      browserExecutable = configuredChrome;
+    } catch {
+      browserExecutable = null;
+    }
+    browser = await openBrowser('chrome', {
+      browserExecutable,
+      chromiumOptions: {headless: true},
+      logLevel: 'error',
+    });
+    rendererGeneration += 1;
+    events.push(record('browser_start', {
+      duration_ms: elapsed(started),
+      renderer_generation: rendererGeneration,
+    }));
+    events.push(record('font_ready', {renderer_generation: rendererGeneration}));
+  }
+  return events;
+};
+
+const expired = (request) =>
+  Number.isFinite(request.deadline_epoch_ms) && now() >= request.deadline_epoch_ms;
+const isCancelledError = (error) =>
+  /cancelled|canceled/i.test(String(error?.message || error));
+
+const renderJob = async (request, job, cancelSignal, index) => {
+  if (expired(request)) throw new Error('renderer deadline exceeded');
+  const output = path.resolve(String(job.output));
+  const partial = `${output}.partial-${request.request_id}-${index}.png`;
+  await fs.mkdir(path.dirname(output), {recursive: true});
+  const inputProps = job.input_props || {};
+  const compositionId = String(job.composition_id || 'SubtitleOverlay');
+  const compositionKey = JSON.stringify([
+    compositionId,
+    inputProps.width,
+    inputProps.height,
+    inputProps.fps,
+    inputProps.durationInFrames,
+  ]);
+  let composition = compositionCache.get(compositionKey);
+  if (!composition) {
+    composition = await selectComposition({
+      serveUrl,
+      id: compositionId,
+      inputProps,
+      puppeteerInstance: browser,
+      logLevel: 'error',
+    });
+    compositionCache.set(compositionKey, composition);
+    record('composition_ready', {composition_key: compositionKey});
+  }
+  // Remotion renders the component from composition.props, not directly from
+  // inputProps. Our calculateMetadata only derives structural video metadata,
+  // so reuse that metadata while keeping every job's visual props distinct.
+  const renderComposition = {...composition, props: inputProps};
+  try {
+    await renderStill({
+      serveUrl,
+      composition: renderComposition,
+      inputProps,
+      frame: Math.max(0, Number(job.frame || 0)),
+      output: partial,
+      imageFormat: 'png',
+      overwrite: true,
+      puppeteerInstance: browser,
+      cancelSignal,
+      logLevel: 'error',
+    });
+    await fs.rename(partial, output);
+  } finally {
+    await fs.rm(partial, {force: true}).catch(() => undefined);
+  }
+  return {
+    output,
+    frame: Math.max(0, Number(job.frame || 0)),
+    job_id: String(job.job_id || ''),
+    job_kind: String(job.job_kind || 'production'),
+    cue_id: String(job.cue_id || ''),
+    project_id: String(job.project_id || ''),
+    appearance_generation: Math.max(0, Number(job.appearance_generation || 0)),
+    snapshot_hash: String(job.snapshot_hash || ''),
+    graph_hash: String(job.graph_hash || ''),
+    requested_at: Number(job.requested_at || 0),
+  };
+};
+
+const execute = async (entry) => {
+  const {request} = entry;
+  const requestStarted = performance.now();
+  const events = [record('queue_wait', {
+    request_id: request.request_id,
+    queue_ms: Math.max(0, now() - entry.queuedAt),
+  })];
+  const cancellation = makeCancelSignal();
+  active = {...entry, cancel: cancellation.cancel, superseded: false};
+  let restarted = false;
+  try {
+    events.push(...await ensureWarm());
+    const results = [];
+    const renderStarted = performance.now();
+    events.push(record('render_start', {
+      request_id: request.request_id,
+      render_type: request.render_type,
+      batch_size: request.jobs.length,
+    }));
+    for (let index = 0; index < request.jobs.length; index += 1) {
+      if (active?.superseded) throw new Error('renderer request superseded');
+      try {
+        results.push(await renderJob(request, request.jobs[index], cancellation.cancelSignal, index));
+      } catch (error) {
+        if (active?.superseded || isCancelledError(error)) throw error;
+        if (restarted) throw error;
+        restarted = true;
+        events.push(record('restart', {request_id: request.request_id, reason: 'browser_render_failure'}));
+        await closeBrowser('render_failure');
+        events.push(...await ensureWarm());
+        results.push(await renderJob(request, request.jobs[index], cancellation.cancelSignal, index));
+      }
+    }
+    events.push(record('render_complete', {
+      request_id: request.request_id,
+      render_ms: elapsed(renderStarted),
+      memory: process.memoryUsage().rss,
+    }));
+    events.push(record('publish', {request_id: request.request_id, count: results.length}));
+    send({
+      type: 'result',
+      request_id: request.request_id,
+      generation: request.generation,
+      status: 'OK',
+      renderer_generation: rendererGeneration,
+      queue_ms: Math.max(0, now() - entry.queuedAt),
+      render_ms: elapsed(renderStarted),
+      total_ms: elapsed(requestStarted),
+      results,
+      telemetry: events,
+    });
+  } catch (error) {
+    const stale = Boolean(active?.superseded);
+    events.push(record(stale ? 'stale_drop' : 'render_error', {
+      request_id: request.request_id,
+      error: String(error?.message || error),
+    }));
+    send({
+      type: 'result',
+      request_id: request.request_id,
+      generation: request.generation,
+      status: stale ? 'STALE' : (isCancelledError(error) ? 'CANCELLED' : 'ERROR'),
+      renderer_generation: rendererGeneration,
+      total_ms: elapsed(requestStarted),
+      error: String(error?.message || error),
+      telemetry: events,
+    });
+  } finally {
+    active = null;
+  }
+};
+
+const pump = async () => {
+  if (pumping) return;
+  pumping = true;
+  try {
+    while (queue.length) {
+      queue.sort((a, b) => b.request.priority - a.request.priority || a.sequence - b.sequence);
+      const entry = queue.shift();
+      if (expired(entry.request)) {
+        send({type: 'result', request_id: entry.request.request_id, status: 'ERROR', error: 'renderer deadline exceeded'});
+        continue;
+      }
+      await execute(entry);
+    }
+  } finally {
+    pumping = false;
+    armIdleShutdown();
+  }
+};
+
+const validateRenderRequest = (request) => {
+  if (request.version !== PROTOCOL_VERSION) throw new Error('unsupported renderer protocol version');
+  if (!request.request_id || !Array.isArray(request.jobs) || !request.jobs.length) {
+    throw new Error('invalid renderer request');
+  }
+  request.priority = Number(request.priority || 0);
+  request.generation = Number(request.generation || 0);
+  request.batch_group = String(request.batch_group || request.snapshot_identity || request.request_id);
+  for (const job of request.jobs) {
+    if (
+      !job.job_id ||
+      !RENDERER_JOB_KINDS.has(String(job.job_kind || '')) ||
+      !Number.isFinite(Number(job.requested_at))
+    ) {
+      throw new Error('renderer job identity is incomplete');
+    }
+  }
+  return request;
+};
+
+const productionScopes = (request) => new Set(
+  request.jobs
+    .filter((job) => String(job.job_kind || '') === 'production')
+    .map((job) => [
+      String(job.project_id || ''),
+      String(job.cue_id || ''),
+      String(job.appearance_generation || 0),
+    ].join(':'))
+    .filter((scope) => !scope.startsWith('::')),
+);
+
+const sharesProductionScope = (left, right) => {
+  const leftScopes = productionScopes(left);
+  if (!leftScopes.size) return false;
+  return [...productionScopes(right)].some((scope) => leftScopes.has(scope));
+};
+
+const enqueue = (raw) => {
+  clearIdleTimer();
+  const request = validateRenderRequest(raw);
+  for (let index = queue.length - 1; index >= 0; index -= 1) {
+    if (
+      queue[index].request.batch_group === request.batch_group ||
+      sharesProductionScope(queue[index].request, request)
+    ) {
+      const stale = queue.splice(index, 1)[0];
+      record('stale_drop', {request_id: stale.request.request_id, replaced_by: request.request_id});
+      send({type: 'result', request_id: stale.request.request_id, status: 'STALE', error: 'superseded before render'});
+    }
+  }
+  if (
+    active?.request.batch_group === request.batch_group ||
+    (active && sharesProductionScope(active.request, request))
+  ) {
+    active.superseded = true;
+    active.cancel();
+    record('cancel', {request_id: active.request.request_id, replaced_by: request.request_id});
+  }
+  queue.push({request, sequence: ++queueSequence, queuedAt: now()});
+  void pump();
+};
+
+const handleMessage = async (message) => {
+  if (message.type === 'render') {
+    enqueue(message);
+    return;
+  }
+  if (message.type === 'cancel') {
+    const requestId = String(message.request_id || '');
+    const index = queue.findIndex((item) => item.request.request_id === requestId);
+    if (index >= 0) {
+      queue.splice(index, 1);
+      record('cancel', {request_id: requestId, phase: 'queued'});
+      send({type: 'result', request_id: requestId, status: 'CANCELLED'});
+    } else if (active?.request.request_id === requestId) {
+      active.cancel();
+      record('cancel', {request_id: requestId, phase: 'active'});
+    }
+    return;
+  }
+  if (message.type === 'warm') {
+    clearIdleTimer();
+    const started = performance.now();
+    const events = await ensureWarm();
+    send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), telemetry: events});
+    armIdleShutdown();
+    return;
+  }
+  if (message.type === 'telemetry') {
+    send({type: 'result', request_id: message.request_id, status: 'OK', telemetry: [...telemetry]});
+    return;
+  }
+  if (message.type === 'inject_failure') {
+    if (message.failure === 'node_crash') process.exit(86);
+    if (message.failure === 'browser_crash') await closeBrowser('failure_injection');
+    if (message.failure === 'malformed_response') process.stdout.write('{malformed\n');
+    send({type: 'result', request_id: message.request_id, status: 'OK'});
+    return;
+  }
+  if (message.type === 'shutdown') {
+    await closeBrowser('shutdown');
+    process.exit(0);
+  }
+  throw new Error('unknown renderer message type');
+};
+
+const input = readline.createInterface({input: process.stdin, crlfDelay: Infinity});
+input.on('line', (line) => {
+  let message;
+  try {
+    message = JSON.parse(line);
+  } catch (error) {
+    send({type: 'protocol_error', error: String(error?.message || error)});
+    return;
+  }
+  Promise.resolve(handleMessage(message)).catch((error) => {
+    send({type: 'result', request_id: message.request_id, status: 'ERROR', error: String(error?.message || error)});
+  });
+});
+
+input.on('close', async () => {
+  await closeBrowser('stdin_closed');
+  process.exit(0);
+});
+
+process.on('SIGTERM', async () => {
+  await closeBrowser('sigterm');
+  process.exit(0);
+});
+
+send({type: 'service_ready', renderer_generation: rendererGeneration, pid: process.pid});
+armIdleShutdown();
