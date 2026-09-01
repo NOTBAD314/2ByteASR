@@ -9,6 +9,8 @@ import re
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from twobyteasr.processes import popen_hidden_subprocess
 from typing import Callable
 
 import requests
@@ -263,8 +265,10 @@ def launch_update_helper(package: Path, checksum: str, *, wait_pid: int) -> None
     flags = 0
     if os.name == "nt":
         flags = 0x08000000 | 0x00000008 | 0x00000200
-    subprocess.Popen(  # noqa: S603 - executable and helper are fixed local files
+    popen_hidden_subprocess(
         command,
+        purpose="detached application update helper",
+        process_factory=subprocess.Popen,
         cwd=str(APP_ROOT),
         creationflags=flags,
         close_fds=True,

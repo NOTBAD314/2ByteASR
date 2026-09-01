@@ -1,7 +1,9 @@
 ﻿"""asr stage implementation extracted from subtitle_core."""
 
 import base64
+import atexit
 import ast
+import hashlib
 import io
 import json
 import os
@@ -12,13 +14,24 @@ import tempfile
 import threading
 import time
 import wave
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.runtime import get_runtime_context
 from twobyteasr.service import CancelledError
-from twobyteasr.processes import hidden_subprocess_kwargs, stop_process_tree
+from twobyteasr.processes import (
+    popen_hidden_subprocess,
+    sanitized_child_environment,
+    stop_process_tree,
+)
+from twobyteasr.asr_schema import (
+    ASR_RESULT_SCHEMA_VERSION,
+    canonical_result_from_segments,
+    normalize_firered_worker_result,
+    schema_shape,
+)
 
 __all__ = [
     'load_qwen_asr_model',
@@ -44,12 +57,22 @@ __all__ = [
     'transcribe_primary_reference',
     'begin_local_asr_session',
     'end_local_asr_session',
+    'local_asr_session_state',
+    'probe_firered_environment',
+    'probe_qwen_environment',
 ]
 
 
 _SESSION_LOCK = threading.RLock()
 _SESSION_ENABLED = False
+_SESSION_PERSISTENT = False
 _SESSION_QWEN_MODEL = None
+_SESSION_FUNASR_MODELS = {}
+_SESSION_STATS = {
+    "cold_loads": {},
+    "warm_reuses": {},
+    "last_cold_load_seconds": {},
+}
 # 保护 torch.cuda.is_bf16_supported 的临时替换（FireRed 需要强制 FP16），
 # 防止与 Qwen 的 dtype 决策并发读取时出现 patch/恢复次序颠倒的残留状态。
 _TORCH_PATCH_LOCK = threading.RLock()
@@ -75,6 +98,149 @@ def _cuda_runtime_ready():
     return detect_cuda_runtime().ready
 
 
+def _model_runtime_probe(*, model_id, runtime, model_path, source_path="", import_name=""):
+    """Probe the interpreter that will execute a local model.
+
+    This is deliberately a child-process check: importing Torch in the GUI can
+    pin DLLs and, more importantly, would prove only the GUI environment rather
+    than the interpreter selected for the model.
+    """
+    runtime = str(runtime or "")
+    model_path = str(model_path or "")
+    source_path = str(source_path or "")
+    if runtime:
+        runtime = os.path.abspath(runtime)
+    if model_path:
+        model_path = os.path.abspath(model_path)
+    if source_path:
+        source_path = os.path.abspath(source_path)
+    details = {
+        "model_id": str(model_id),
+        "python_executable": runtime,
+        "model_path": model_path,
+        "entrypoint": source_path,
+        "cuda_available": False,
+        "gpu_name": "",
+        "torch_version": "",
+        "torch_cuda_version": "",
+        "stdout": "",
+        "stderr": "",
+        "ready": False,
+        "error": "",
+    }
+    parent_sys_path = [str(item) for item in sys.path]
+    parent_sys_path_hash = hashlib.sha256(
+        json.dumps(parent_sys_path, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    parent_cwd = os.getcwd()
+    details.update({
+        "parent_sys_path_hash_before": parent_sys_path_hash,
+        "parent_cwd_before": parent_cwd,
+    })
+    if not runtime or not os.path.isfile(runtime):
+        details["error"] = "python_executable_missing"
+        return details
+    if not model_path or not os.path.isdir(model_path):
+        details["error"] = "model_path_missing"
+        return details
+    script = r'''
+import json, sys
+result = {"imports": [], "cuda_available": False, "gpu_name": "", "torch_version": "", "torch_cuda_version": "", "error": ""}
+try:
+    import torch
+    result["imports"].append("torch")
+    result["torch_version"] = str(getattr(torch, "__version__", ""))
+    result["torch_cuda_version"] = str(getattr(torch.version, "cuda", "") or "")
+    result["cuda_available"] = bool(torch.cuda.is_available())
+    if result["cuda_available"]:
+        result["gpu_name"] = str(torch.cuda.get_device_name(0))
+except Exception as exc:
+    result["error"] = f"torch:{type(exc).__name__}: {exc}"
+try:
+    __IMPORT_NAME__
+    result["imports"].append("__IMPORT_LABEL__")
+except Exception as exc:
+    result["error"] = (result["error"] + "; " if result["error"] else "") + f"import:{type(exc).__name__}: {exc}"
+print("__2BYTEASR_MODEL_PROBE__" + json.dumps(result, ensure_ascii=False))
+'''.replace("import json, sys\n", "import json, sys\n" + (f"sys.path.insert(0, {source_path!r})\n" if source_path else "")).replace("__IMPORT_NAME__", f"import {import_name}" if import_name else "pass").replace("__IMPORT_LABEL__", import_name or "none")
+    env = sanitized_child_environment()
+    env["PYTHONUTF8"] = "1"
+    env["PYTHONIOENCODING"] = "utf-8"
+    probe_cwd = (
+        Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False)
+        else Path(__file__).resolve().parents[1]
+    )
+    try:
+        completed = subprocess.run(
+            [runtime, "-I", "-c", script],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=45,
+            cwd=str(probe_cwd),
+            env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        details["probe_cwd"] = str(probe_cwd)
+        details["parent_sys_path_hash_after"] = hashlib.sha256(
+            json.dumps(
+                [str(item) for item in sys.path],
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+        details["parent_cwd_after"] = os.getcwd()
+        details["stdout"] = (completed.stdout or "")[-4000:]
+        details["stderr"] = (completed.stderr or "")[-4000:]
+        for line in reversed((completed.stdout or "").splitlines()):
+            if line.startswith("__2BYTEASR_MODEL_PROBE__"):
+                payload = json.loads(line.split("__2BYTEASR_MODEL_PROBE__", 1)[1])
+                details.update({
+                    "cuda_available": bool(payload.get("cuda_available")),
+                    "gpu_name": str(payload.get("gpu_name") or ""),
+                    "torch_version": str(payload.get("torch_version") or ""),
+                    "torch_cuda_version": str(payload.get("torch_cuda_version") or ""),
+                })
+                details["error"] = str(payload.get("error") or "")
+                break
+        else:
+            details["error"] = details["stderr"] or "model_probe_no_result"
+        details["ready"] = bool(completed.returncode == 0 and not details["error"] and details["cuda_available"])
+    except Exception as exc:
+        details["error"] = f"{type(exc).__name__}: {exc}"
+    return details
+
+
+def probe_firered_environment(runtime="", model_path="", source_path=""):
+    """Return executable FireRed-AED runtime evidence for audited events."""
+    if not runtime:
+        from twobyteasr.runtime_registry import resolve_runtime_python
+        runtime = resolve_runtime_python("main") or sys.executable
+    if not model_path:
+        from twobyteasr.runtime_paths import resolve_model_dir
+        model_path = str(resolve_model_dir("FireRedASR2-AED"))
+    source_path = source_path or FIRERED_SOURCE_DIR
+    return _model_runtime_probe(
+        model_id="firered", runtime=runtime, model_path=model_path,
+        source_path=source_path, import_name="fireredasr2s.fireredasr2",
+    )
+
+
+def probe_qwen_environment(runtime="", model_path=""):
+    """Return executable Qwen3-ASR runtime evidence for audited events."""
+    if not runtime:
+        from twobyteasr.runtime_registry import resolve_runtime_python
+        runtime = resolve_runtime_python("main") or sys.executable
+    if not model_path:
+        model_path = resolve_qwen_asr_local_source()
+    return _model_runtime_probe(
+        model_id="qwen3-asr", runtime=runtime, model_path=model_path,
+        import_name="qwen_asr",
+    )
+
+
 def _cuda_bf16_supported():
     """读取 torch 的 bf16 支持标志，与 FireRed 的临时替换互斥。"""
     import torch
@@ -90,30 +256,78 @@ def _raise_if_queue_cancelled():
         raise CancelledError("任务已取消。")
 
 
-def begin_local_asr_session():
-    """Keep reusable local models alive until the current media queue finishes."""
-    global _SESSION_ENABLED
+def begin_local_asr_session(*, persistent=False):
+    """Keep reusable local models alive for a queue or the Studio process.
+
+    ``persistent`` is reserved for Studio recognition.  It prevents a second
+    analysis/final pass from paying the model materialisation cost again; the
+    process-exit hook remains the authoritative release boundary.
+    """
+    global _SESSION_ENABLED, _SESSION_PERSISTENT
     with _SESSION_LOCK:
         _SESSION_ENABLED = True
+        _SESSION_PERSISTENT = bool(_SESSION_PERSISTENT or persistent)
 
 
-def end_local_asr_session():
-    """Release queue-owned models on success, failure, or cancellation."""
-    global _SESSION_ENABLED, _SESSION_QWEN_MODEL
+def end_local_asr_session(*, force=False):
+    """Release queue-owned models, unless Studio owns a persistent session."""
+    global _SESSION_ENABLED, _SESSION_PERSISTENT, _SESSION_QWEN_MODEL
     with _SESSION_LOCK:
+        if _SESSION_PERSISTENT and not force:
+            return
         model = _SESSION_QWEN_MODEL
+        funasr_models = list(_SESSION_FUNASR_MODELS.values())
         _SESSION_QWEN_MODEL = None
+        _SESSION_FUNASR_MODELS.clear()
         _SESSION_ENABLED = False
-    if model is None:
+        _SESSION_PERSISTENT = False
+    if model is None and not funasr_models:
         return
-    del model
+    if model is not None:
+        del model
+    funasr_models.clear()
     import gc
-    import torch
 
     gc.collect()
-    if torch.cuda.is_available():
-        torch.cuda.empty_cache()
-    print("   [模型会话] 已释放队列复用的 Qwen3-ASR 模型。")
+    try:
+        import torch
+
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:
+        pass
+    print("   [模型会话] 已释放 Studio/队列复用的本地 ASR 模型。")
+
+
+def local_asr_session_state():
+    """Return JSON-friendly evidence for cold-load and warm-reuse acceptance."""
+    with _SESSION_LOCK:
+        return {
+            "enabled": bool(_SESSION_ENABLED),
+            "persistent": bool(_SESSION_PERSISTENT),
+            "models": [
+                *(["qwen3-asr"] if _SESSION_QWEN_MODEL is not None else []),
+                *sorted(_SESSION_FUNASR_MODELS),
+            ],
+            "cold_loads": dict(_SESSION_STATS["cold_loads"]),
+            "warm_reuses": dict(_SESSION_STATS["warm_reuses"]),
+            "last_cold_load_seconds": dict(_SESSION_STATS["last_cold_load_seconds"]),
+        }
+
+
+def _record_session_model_load(model_key, elapsed_seconds):
+    with _SESSION_LOCK:
+        bucket = _SESSION_STATS["cold_loads"]
+        bucket[model_key] = int(bucket.get(model_key, 0)) + 1
+        _SESSION_STATS["last_cold_load_seconds"][model_key] = round(
+            float(elapsed_seconds), 3
+        )
+
+
+def _record_session_model_reuse(model_key):
+    with _SESSION_LOCK:
+        bucket = _SESSION_STATS["warm_reuses"]
+        bucket[model_key] = int(bucket.get(model_key, 0)) + 1
 
 
 def _reuse_or_remember_qwen_model(model):
@@ -127,6 +341,7 @@ def _reuse_or_remember_qwen_model(model):
 def _session_qwen_model():
     with _SESSION_LOCK:
         if _SESSION_ENABLED and _SESSION_QWEN_MODEL is not None:
+            _record_session_model_reuse("qwen3-asr")
             print("   [模型复用] 沿用本批已加载的 Qwen3-ASR。")
             return _SESSION_QWEN_MODEL
     return None
@@ -136,6 +351,28 @@ def _qwen_model_is_session_owned(model):
     with _SESSION_LOCK:
         return _SESSION_ENABLED and model is _SESSION_QWEN_MODEL
 
+
+def _session_funasr_model(model_key):
+    with _SESSION_LOCK:
+        cached = _SESSION_FUNASR_MODELS.get(str(model_key)) if _SESSION_ENABLED else None
+        if cached is not None:
+            _record_session_model_reuse(str(model_key))
+            print(f"   [模型复用] 沿用 Studio 已加载的 {model_key}。")
+        return cached
+
+
+def _reuse_or_remember_funasr_model(model_key, model_and_device):
+    with _SESSION_LOCK:
+        if _SESSION_ENABLED:
+            _SESSION_FUNASR_MODELS[str(model_key)] = model_and_device
+    return model_and_device
+
+
+def _funasr_model_is_session_owned(model_key, model):
+    with _SESSION_LOCK:
+        cached = _SESSION_FUNASR_MODELS.get(str(model_key))
+        return bool(_SESSION_ENABLED and cached is not None and cached[0] is model)
+
 def load_qwen_asr_model():
     """只加载依赖锁指定且通过完整性校验的本地 Qwen3-ASR。"""
     import torch
@@ -143,8 +380,7 @@ def load_qwen_asr_model():
     from twobyteasr.model_integrity import verify_model_files
 
     if not _cuda_runtime_ready():
-        print("   [警告] Qwen3-ASR 1.7B 需要 CUDA，本次跳过第三套文字参考。")
-        return None
+        raise RuntimeError("Qwen3-ASR requires a usable CUDA runtime")
     reused = _session_qwen_model()
     if reused is not None:
         return reused
@@ -162,13 +398,16 @@ def load_qwen_asr_model():
         print(f"   Qwen3-ASR 本地模型：{local_source}")
         try:
             verify_model_files("qwen_asr", local_source)
-            return _reuse_or_remember_qwen_model(
-                Qwen3ASRModel.from_pretrained(
-                    local_source,
-                    local_files_only=True,
-                    **model_kwargs,
-                )
+            load_started = time.perf_counter()
+            model = Qwen3ASRModel.from_pretrained(
+                local_source,
+                local_files_only=True,
+                **model_kwargs,
             )
+            _record_session_model_load(
+                "qwen3-asr", time.perf_counter() - load_started
+            )
+            return _reuse_or_remember_qwen_model(model)
         except Exception as exc:
             errors.append(f"本地目录: {exc}")
             print("   Qwen3-ASR 本地目录不可用或完整性校验失败。")
@@ -177,11 +416,9 @@ def load_qwen_asr_model():
         errors.append("本地模型: 未找到完整的固定版本")
         print("   Qwen3-ASR 本地模型不完整；请重新运行 download_models.bat。")
 
-    print(
-        "   [警告] Qwen3-ASR 1.7B 加载失败，本次仍可沿用 FireRed/MOSS：\n"
-        + "\n".join(errors)
+    raise RuntimeError(
+        "Qwen3-ASR model load failed: " + ("; ".join(errors) or "unknown error")
     )
-    return None
 
 
 def resolve_qwen_asr_local_source():
@@ -190,6 +427,9 @@ def resolve_qwen_asr_local_source():
     candidates = []
     if env_dir:
         candidates.append(os.path.expanduser(env_dir))
+    from twobyteasr.runtime_paths import iter_model_dir_candidates
+
+    candidates.extend(str(path) for path in iter_model_dir_candidates("Qwen3-ASR-1.7B"))
     candidates.extend(
         [
             os.path.join(SCRIPT_DIR, "models", "Qwen3-ASR-1.7B"),
@@ -211,6 +451,9 @@ def resolve_qwen_aligner_local_source():
     """Return the pinned local Qwen forced-aligner directory only."""
     env_dir = os.environ.get("2BYTEASR_QWEN3_ALIGNER_DIR", "").strip()
     candidates = [os.path.expanduser(env_dir)] if env_dir else []
+    from twobyteasr.runtime_paths import iter_model_dir_candidates
+
+    candidates.extend(str(path) for path in iter_model_dir_candidates("Qwen3-ForcedAligner-0.6B"))
     candidates.extend(
         [
             os.path.join(SCRIPT_DIR, "models", "Qwen3-ForcedAligner-0.6B"),
@@ -327,6 +570,9 @@ def resolve_whisper_local_source():
     """Return the pinned local Whisper large-v3-turbo directory."""
     env_dir = os.environ.get("2BYTEASR_WHISPER_DIR", "").strip()
     candidates = [os.path.expanduser(env_dir)] if env_dir else []
+    from twobyteasr.runtime_paths import iter_model_dir_candidates
+
+    candidates.extend(str(path) for path in iter_model_dir_candidates("Whisper-large-v3-turbo"))
     candidates.extend(
         [
             os.path.join(SCRIPT_DIR, "models", "Whisper-large-v3-turbo"),
@@ -478,7 +724,10 @@ def resolve_funasr_local_source(model_key):
         return ""
     env_name = f"2BYTEASR_{str(model_key).upper()}_DIR"
     env_dir = os.environ.get(env_name, "").strip()
+    from twobyteasr.runtime_paths import iter_model_dir_candidates
+
     candidates = [os.path.expanduser(env_dir)] if env_dir else []
+    candidates.extend(str(path) for path in iter_model_dir_candidates(directory))
     candidates.append(os.path.join(SCRIPT_DIR, "models", directory))
     for candidate in candidates:
         if os.path.isfile(os.path.join(candidate, "configuration.json")):
@@ -566,6 +815,9 @@ def _funasr_generate(model, wav_path, model_key):
 
 
 def _load_funasr_model(model_key):
+    cached = _session_funasr_model(model_key)
+    if cached is not None:
+        return cached
     import torch
     from funasr import AutoModel
     from twobyteasr.model_integrity import verify_model_files
@@ -575,7 +827,13 @@ def _load_funasr_model(model_key):
         raise RuntimeError(f"{model_key} 未完整安装，请先在模型工坊下载。")
     verify_model_files(model_key, source)
     device = "cuda:0" if _cuda_runtime_ready() else "cpu"
-    return AutoModel(model=source, device=device, disable_update=True), device
+    load_started = time.perf_counter()
+    model_and_device = (
+        AutoModel(model=source, device=device, disable_update=True),
+        device,
+    )
+    _record_session_model_load(model_key, time.perf_counter() - load_started)
+    return _reuse_or_remember_funasr_model(model_key, model_and_device)
 
 
 def transcribe_funasr_reference(model_key, audio_path, speech_regions, shared_audio=None):
@@ -619,7 +877,7 @@ def transcribe_funasr_reference(model_key, audio_path, speech_regions, shared_au
             raise RuntimeError(f"{model_key} 没有生成有效文字。")
         return references
     finally:
-        if model is not None:
+        if model is not None and not _funasr_model_is_session_owned(model_key, model):
             del model
         for path in temporary_paths:
             try:
@@ -686,7 +944,7 @@ def transcribe_paraformer_timeline(audio_source, *, force=False):
         add_review_item(0.0, "时间轴模型失败", str(exc)[:160], priority=2)
         return []
     finally:
-        if model is not None:
+        if model is not None and not _funasr_model_is_session_owned("paraformer", model):
             del model
         if wav_path:
             try:
@@ -696,6 +954,9 @@ def transcribe_paraformer_timeline(audio_source, *, force=False):
         if owns_audio and audio is not None:
             del audio
         gc.collect()
+
+
+atexit.register(end_local_asr_session, force=True)
 
 
 def build_qwen_asr_context(media_path):
@@ -950,11 +1211,13 @@ def _run_firered_llm_worker(chunks):
     import subtitle_core
 
     root = os.path.abspath(subtitle_core.SCRIPT_DIR)
-    python_executable = os.path.join(
-        root, ".venv-firered-llm", "Scripts", "python.exe"
-    )
+    from twobyteasr.runtime_registry import resolve_runtime_python
+
+    python_executable = resolve_runtime_python("firered_llm")
     worker = os.path.join(root, "firered_llm_worker.py")
-    model_dir = os.path.join(root, "models", "FireRedASR2-LLM")
+    from twobyteasr.runtime_paths import resolve_model_dir
+
+    model_dir = str(resolve_model_dir("FireRedASR2-LLM"))
     for path, label in (
         (python_executable, "FireRed LLM 独立 Python"),
         (worker, "FireRed LLM worker"),
@@ -977,7 +1240,7 @@ def _run_firered_llm_worker(chunks):
         environment = os.environ.copy()
         environment["PYTHONUTF8"] = "1"
         environment["PYTHONIOENCODING"] = "utf-8"
-        process = subprocess.Popen(
+        process = popen_hidden_subprocess(
             [
                 python_executable,
                 worker,
@@ -988,13 +1251,14 @@ def _run_firered_llm_worker(chunks):
                 "--model-dir",
                 model_dir,
             ],
+            purpose="FireRed LLM worker",
+            process_factory=subprocess.Popen,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             encoding="utf-8",
             errors="replace",
             env=environment,
-            **hidden_subprocess_kwargs(),
         )
         output_lines = []
 
@@ -1048,6 +1312,23 @@ def transcribe_firered_llm_reference(audio_path, speech_regions, shared_audio=No
     references = _run_firered_llm_worker(chunks)
     print(f"   [完成] FireRedASR2-LLM：{len(references)}/{len(chunks)} 个短块。")
     return references
+
+
+def _recognized_confidence(result, default=0.0):
+    """Read a recognizer-provided confidence without substituting consensus."""
+    candidates = []
+    if isinstance(result, dict):
+        candidates.extend(result.get(key) for key in ("confidence", "probability", "score"))
+    else:
+        candidates.extend(getattr(result, key, None) for key in ("confidence", "probability", "score"))
+    for value in candidates:
+        try:
+            numeric = float(value)
+        except (TypeError, ValueError):
+            continue
+        if 0.0 <= numeric <= 1.0:
+            return numeric
+    return float(default)
 
 
 def transcribe_qwen_reference(
@@ -1118,20 +1399,22 @@ def transcribe_qwen_reference(
         if backend != "local":
             return []
 
+        if getattr(sys, "frozen", False):
+            model_path = resolve_qwen_asr_local_source()
+            if not model_path:
+                raise RuntimeError("Qwen3-ASR local model directory is missing")
+            return _transcribe_qwen_worker(audio, chunks, model_path)
+
         import gc
         import torch
 
         print(f"   加载 Qwen3-ASR 1.7B，按 VAD 短块生成第三份文字参考...")
 
+        model_load_started = time.perf_counter()
         model = load_qwen_asr_model()
+        model_load_ms = (time.perf_counter() - model_load_started) * 1000.0
         if model is None:
-            add_review_item(
-                0.0,
-                "Qwen3跳过",
-                "Qwen3 复核未运行，本次仍使用 FireRed/MOSS",
-                priority=1,
-            )
-            return []
+            raise RuntimeError("Qwen3-ASR model loader returned no model")
 
         context = build_qwen_asr_context(audio_path)
         started = time.perf_counter()
@@ -1152,11 +1435,13 @@ def transcribe_qwen_reference(
             for chunk, result in zip(batch, results):
                 text = clean_subtitle_text(result.text)
                 if content_only(text):
+                    confidence = _recognized_confidence(result)
                     references.append(
                         {
                             "start": chunk["start"],
                             "end": chunk["end"],
                             "text": text,
+                            "confidence": confidence,
                         }
                     )
             print(
@@ -1165,6 +1450,23 @@ def transcribe_qwen_reference(
                 flush=True,
             )
         elapsed = time.perf_counter() - started
+        from twobyteasr.cache import record_run_event
+        record_run_event(
+            "QWEN_RUNTIME",
+            QWEN_PYTHON_EXECUTABLE=sys.executable,
+            QWEN_WORKER_ENTRYPOINT="qwen_asr.Qwen3ASRModel.transcribe",
+            QWEN_MODEL_PATH=str(resolve_qwen_asr_local_source()),
+            QWEN_DEVICE="cuda:0",
+            QWEN_CUDA_AVAILABLE=True,
+            QWEN_GPU_NAME="",
+            QWEN_INPUT_CHUNK_COUNT=len(chunks),
+            QWEN_PROCESS_PID=os.getpid(),
+            QWEN_MODEL_LOAD_MS=round(float(locals().get("model_load_ms", 0.0)), 3),
+            QWEN_INFERENCE_MS=round(elapsed * 1000.0, 3),
+            QWEN_RAW_RESULT_COUNT=len(references),
+            QWEN_PARSED_RESULT_COUNT=len(references),
+            QWEN_STDERR="",
+        )
         print(
             f"   [完成] Qwen3-ASR：{len(references)}/{len(chunks)} 个短块，"
             f"纯转写 {elapsed:.1f} 秒。"
@@ -1173,13 +1475,15 @@ def transcribe_qwen_reference(
     except CancelledError:
         raise
     except Exception as exc:
-        print(f"   [警告] Qwen3-ASR 复核失败，自动沿用 FireRed/MOSS：{exc}")
+        print(f"   [警告] Qwen3-ASR 复核失败：{exc}")
         add_review_item(
             0.0,
             "Qwen3失败",
             str(exc)[:160],
             priority=2,
         )
+        if backend == "local":
+            raise RuntimeError(f"Qwen3-ASR inference failed: {type(exc).__name__}: {exc}") from exc
         return []
     finally:
         session_owned = model is not None and _qwen_model_is_session_owned(model)
@@ -1190,7 +1494,10 @@ def transcribe_qwen_reference(
         import gc
 
         gc.collect()
-        if backend == "local":
+        if backend == "local" and not getattr(sys, "frozen", False):
+            # frozen GUI has no in-process torch; the worker subprocess owns
+            # its GPU memory and releases it on exit. Importing torch here
+            # would raise in the finally block and discard the worker result.
             import torch
 
             if torch.cuda.is_available():
@@ -1210,6 +1517,196 @@ def write_pcm16_wav(path, audio):
         wav_file.writeframes(pcm.tobytes())
 
 
+def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, model_path, entrypoint):
+    """Run a model worker and return parsed JSON plus process telemetry."""
+    from twobyteasr.processes import popen_hidden_subprocess, stop_process_tree
+
+    started_wall = time.time()
+    started_perf = time.perf_counter()
+    environment = os.environ.copy()
+    environment.update({"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+    process = popen_hidden_subprocess(
+        command, purpose=f"{model_id} ASR worker", process_factory=subprocess.Popen,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        encoding="utf-8", errors="replace", env=environment,
+    )
+    try:
+        stdout, stderr = process.communicate(timeout=max(60.0, float(os.environ.get("TWOBYTEASR_ASR_WORKER_TIMEOUT", "3600"))))
+    except subprocess.TimeoutExpired as exc:
+        stop_process_tree(process)
+        stdout, stderr = process.communicate()
+        raise RuntimeError(f"{model_id} worker timeout: {(stderr or exc.stderr or '')[-2000:]}") from None
+    elapsed_ms = (time.perf_counter() - started_perf) * 1000.0
+    if process.returncode != 0:
+        raise RuntimeError(f"{model_id} worker failed (exit {process.returncode}): {(stderr or stdout or '')[-3000:]}")
+    try:
+        payload = json.loads(Path(output_path).read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"{model_id} worker produced no valid output: {exc}") from exc
+    from twobyteasr.cache import record_run_event
+    count = len(payload.get("results", [])) if isinstance(payload, dict) else 0
+    alignment_samples = _parse_firered_alignment_telemetry(stdout) if model_id == "FIRERED" else []
+    forced_align_error = bool(
+        model_id == "FIRERED"
+        and "forced_align" in (stderr or "")
+        and "RuntimeError" in (stderr or "")
+    )
+    if model_id == "FIRERED":
+        record_run_event(
+            "FIRERED_RAW_SCHEMA",
+            producer="firered_aed_worker",
+            consumer="firered_adapter",
+            shape=schema_shape(payload),
+            raw_result_count=count,
+        )
+    record_run_event(
+        f"{model_id.upper()}_PROCESS",
+        **({
+            "FIRERED_PYTHON_EXECUTABLE": command[0],
+            "FIRERED_ENTRYPOINT": entrypoint,
+            "FIRERED_MODEL_PATH": model_path,
+            "FIRERED_DEVICE": "cuda:0",
+            "FIRERED_CUDA_AVAILABLE": True,
+            "FIRERED_GPU_NAME": "",
+            "FIRERED_AUDIO_INPUT": audio_input,
+            "FIRERED_AUDIO_DURATION": 0.0,
+            "FIRERED_PROCESS_PID": process.pid,
+            "FIRERED_PROCESS_START": started_wall,
+            "FIRERED_STDOUT": (stdout or "")[-4000:],
+            "FIRERED_STDERR": (stderr or "")[-4000:],
+            "FIRERED_RAW_RESULT_COUNT": count,
+            "FIRERED_PARSED_SEGMENT_COUNT": count,
+            "FIRERED_ALIGNMENT_DTYPE_SAMPLES": alignment_samples,
+            "FIRERED_FORCED_ALIGN_ERROR": forced_align_error,
+        } if model_id == "FIRERED" else {
+            "QWEN_PYTHON_EXECUTABLE": command[0],
+            "QWEN_WORKER_ENTRYPOINT": entrypoint,
+            "QWEN_MODEL_PATH": model_path,
+            "QWEN_DEVICE": "cuda:0",
+            "QWEN_CUDA_AVAILABLE": True,
+            "QWEN_GPU_NAME": "",
+            "QWEN_INPUT_CHUNK_COUNT": count,
+            "QWEN_PROCESS_PID": process.pid,
+            "QWEN_MODEL_LOAD_MS": float(payload.get("load_ms", 0.0) or 0.0),
+            "QWEN_INFERENCE_MS": float(payload.get("inference_ms", elapsed_ms) or elapsed_ms),
+            "QWEN_RAW_RESULT_COUNT": count,
+            "QWEN_PARSED_RESULT_COUNT": count,
+            "QWEN_STDERR": (stderr or "")[-4000:],
+        }),
+    )
+    if forced_align_error:
+        record_run_event(
+            "FIRERED_FORCED_ALIGN_FAILURE",
+            producer="fireredasr_aed",
+            consumer="firered_adapter",
+            alignment_samples=alignment_samples,
+            stderr_tail=(stderr or "")[-4000:],
+        )
+        raise RuntimeError(
+            "FireRed forced alignment failed; refusing text-only output: "
+            + (stderr or "")[-1000:]
+        )
+    return payload
+
+
+def _parse_firered_alignment_telemetry(stdout):
+    """Extract bounded dtype evidence emitted at FireRed's alignment boundary."""
+    markers = ("[2BYTEASR_FIRERED_ALIGN_DTYPE] ", "[2BYTEASR_FIRERED_AED] ")
+    samples = []
+    for line in (stdout or "").splitlines():
+        marker = next((item for item in markers if line.startswith(item)), None)
+        if marker is None:
+            continue
+        try:
+            value = json.loads(line[len(marker):])
+        except (TypeError, ValueError):
+            continue
+        if isinstance(value, dict) and (value.get("event") == "align_dtype" or "log_probs_dtype" in value):
+            samples.append(value)
+    return samples[-8:]
+
+
+def _transcribe_firered_worker(audio, audio_seconds, firered_dir):
+    from twobyteasr.runtime_registry import resolve_runtime_python
+
+    runtime = resolve_runtime_python("main") or sys.executable
+    worker = os.path.join(os.path.abspath(SCRIPT_DIR), "firered_aed_worker.py")
+    if not os.path.isfile(runtime) or not os.path.isfile(worker):
+        raise RuntimeError(f"FireRed worker runtime missing: python={runtime}, worker={worker}")
+    with tempfile.TemporaryDirectory(prefix="firered_aed_worker_") as temp_dir:
+        jobs = []
+        offset = 0.0
+        chunk_index = 0
+        while offset < audio_seconds - 0.01:
+            chunk_index += 1
+            end = min(audio_seconds, offset + FIRERED_CHUNK_SECONDS)
+            path = os.path.join(temp_dir, f"chunk_{chunk_index:04d}.wav")
+            write_pcm16_wav(path, audio[int(round(offset * AUDIO_SAMPLE_RATE)):int(round(end * AUDIO_SAMPLE_RATE))])
+            jobs.append({"segment_id": chunk_index, "path": path, "offset": offset, "duration": end - offset})
+            if end >= audio_seconds - 0.01:
+                break
+            offset += FIRERED_CHUNK_STEP_SECONDS
+        manifest = os.path.join(temp_dir, "manifest.json")
+        output = os.path.join(temp_dir, "results.json")
+        with open(manifest, "w", encoding="utf-8") as stream:
+            json.dump({"jobs": jobs}, stream, ensure_ascii=False)
+        payload = _run_isolated_asr_worker(
+            [runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", firered_dir],
+            output, model_id="FIRERED", audio_input="shared_audio", model_path=firered_dir,
+            entrypoint="firered_aed_worker.py",
+        )
+        normalized = normalize_firered_worker_result(
+            payload,
+            jobs,
+            producer="firered_aed_worker",
+            consumer="firered_adapter",
+        )
+        from twobyteasr.cache import record_run_event
+        record_run_event(
+            "FIRERED_NORMALIZED_SCHEMA",
+            producer="firered_adapter",
+            consumer="firered_timeline",
+            shape=schema_shape(normalized),
+            normalized_segment_count=len(normalized["segments"]),
+        )
+        if not normalized["segments"]:
+            raise RuntimeError("FireRed worker returned no parsed tokens")
+        return normalized
+
+
+def _transcribe_qwen_worker(audio, chunks, model_path):
+    from twobyteasr.runtime_registry import resolve_runtime_python
+
+    runtime = resolve_runtime_python("main") or sys.executable
+    worker = os.path.join(os.path.abspath(SCRIPT_DIR), "qwen_asr_worker.py")
+    if not os.path.isfile(runtime) or not os.path.isfile(worker):
+        raise RuntimeError(f"Qwen worker runtime missing: python={runtime}, worker={worker}")
+    with tempfile.TemporaryDirectory(prefix="qwen_asr_worker_") as temp_dir:
+        jobs = []
+        for index, chunk in enumerate(chunks, 1):
+            path = os.path.join(temp_dir, f"chunk_{index:04d}.wav")
+            write_pcm16_wav(path, chunk["audio"][0])
+            jobs.append({"segment_id": index, "path": path, "start": chunk["start"], "end": chunk["end"]})
+        manifest = os.path.join(temp_dir, "manifest.json")
+        output = os.path.join(temp_dir, "results.json")
+        with open(manifest, "w", encoding="utf-8") as stream:
+            json.dump({"jobs": jobs}, stream, ensure_ascii=False)
+        payload = _run_isolated_asr_worker(
+            [runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", model_path],
+            output, model_id="QWEN3-ASR", audio_input="shared_audio", model_path=model_path,
+            entrypoint="qwen_asr_worker.py",
+        )
+        values = payload.get("results", []) if isinstance(payload, dict) else []
+        references = []
+        for chunk, value in zip(chunks, values):
+            text = clean_subtitle_text(value.get("text", ""))
+            if content_only(text):
+                references.append({"start": chunk["start"], "end": chunk["end"], "text": text, "confidence": float(value.get("confidence", 0.0) or 0.0)})
+        if not references:
+            raise RuntimeError("Qwen worker returned no parsed text")
+        return references
+
+
 def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, force=False):
     """FireRed 提供第二份文字证据和可信边界，不直接覆盖主转写。"""
     use_firered = bool(
@@ -1220,16 +1717,26 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
     backend = str(_legacy_runtime_value("FIRERED_ASR_BACKEND", FIRERED_ASR_BACKEND))
     if (not use_firered or backend != "local") and not force:
         return []
-    if not os.path.isdir(FIRERED_SOURCE_DIR) or not os.path.isdir(FIRERED_MODEL_DIR):
-        print("   FireRed 边界模型未安装，本次仅做 60 fps 对齐。")
-        return []
+    from twobyteasr.runtime_paths import resolve_model_dir
+
+    firered_dir = str(resolve_model_dir("FireRedASR2-AED"))
+    if not os.path.isdir(FIRERED_SOURCE_DIR) or not os.path.isdir(firered_dir):
+        raise RuntimeError(
+            f"FireRed-AED runtime missing: source={FIRERED_SOURCE_DIR!r}, model={firered_dir!r}"
+        )
+    if getattr(sys, "frozen", False):
+        audio = audio_source if not isinstance(audio_source, (str, bytes, os.PathLike)) else decode_audio_to_array(audio_source)
+        try:
+            return _transcribe_firered_worker(audio, min(float(audio_seconds), len(audio) / AUDIO_SAMPLE_RATE), firered_dir)
+        finally:
+            if isinstance(audio_source, (str, bytes, os.PathLike)):
+                del audio
     print("   加载 FireRedASR2-AED，辅助校准字级首尾边界...")
     import gc
     import torch
 
     if not _cuda_runtime_ready():
-        print("   [警告] FireRed 边界校准需要 CUDA，本次跳过。")
-        return []
+        raise RuntimeError("FireRed-AED requires a usable CUDA runtime")
 
     if FIRERED_SOURCE_DIR not in sys.path:
         sys.path.insert(0, FIRERED_SOURCE_DIR)
@@ -1241,11 +1748,12 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
         torch.cuda.is_bf16_supported = lambda: False
     model = None
     audio = None
+    runtime_started_wall = time.time()
     owns_audio = isinstance(audio_source, (str, bytes, os.PathLike))
     try:
         from twobyteasr.model_integrity import verify_model_files
 
-        verify_model_files("firered_aed", FIRERED_MODEL_DIR)
+        verify_model_files("firered_aed", firered_dir)
         from fireredasr2s.fireredasr2 import FireRedAsr2, FireRedAsr2Config
 
         audio = (
@@ -1267,7 +1775,7 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
             eos_penalty=1.0,
             return_timestamp=True,
         )
-        model = FireRedAsr2.from_pretrained("aed", FIRERED_MODEL_DIR, config)
+        model = FireRedAsr2.from_pretrained("aed", firered_dir, config)
         tokens = []
         with tempfile.TemporaryDirectory(prefix="asr_firered_") as temp_dir:
             offset = 0.0
@@ -1304,13 +1812,73 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
                     break
                 offset += FIRERED_CHUNK_STEP_SECONDS
 
+        from twobyteasr.cache import record_run_event
+        record_run_event(
+            "FIRERED_RAW_SCHEMA",
+            producer="fireredasr2s.FireRedAsr2.transcribe",
+            consumer="firered_adapter",
+            shape=schema_shape(tokens),
+            raw_result_count=len(tokens),
+        )
+        normalized_result = canonical_result_from_segments(
+            tokens,
+            producer="fireredasr2s.FireRedAsr2.transcribe",
+            consumer="firered_adapter",
+            backend="firered",
+            provenance={"normalization": "in_process_timestamp_tokens_to_asr_result"},
+        )
+        record_run_event(
+            "FIRERED_NORMALIZED_SCHEMA",
+            producer="firered_adapter",
+            consumer="firered_timeline",
+            shape=schema_shape(normalized_result),
+            normalized_segment_count=len(tokens),
+        )
+        record_run_event(
+            "FIRERED_RUNTIME",
+            FIRERED_PYTHON_EXECUTABLE=sys.executable,
+            FIRERED_ENTRYPOINT="fireredasr2s.fireredasr2.FireRedAsr2.transcribe",
+            FIRERED_MODEL_PATH=firered_dir,
+            FIRERED_DEVICE="cuda:0",
+            FIRERED_CUDA_AVAILABLE=True,
+            FIRERED_GPU_NAME="",
+            FIRERED_AUDIO_INPUT=str(audio_source) if owns_audio else "shared_audio",
+            FIRERED_AUDIO_DURATION=round(float(audio_seconds), 3),
+            FIRERED_PROCESS_PID=os.getpid(),
+            FIRERED_PROCESS_START=runtime_started_wall,
+            FIRERED_STDOUT="",
+            FIRERED_STDERR="",
+            FIRERED_RAW_RESULT_COUNT=len(tokens),
+            FIRERED_PARSED_SEGMENT_COUNT=len(tokens),
+        )
         print(f"   [完成] FireRed：{len(tokens)} 个候选字词边界。")
-        return tokens
+        return normalized_result
     except CancelledError:
         raise
     except Exception as exc:
         print(f"   [警告] FireRed-AED 识别失败：{exc}")
-        return []
+        try:
+            from twobyteasr.cache import record_run_event
+            record_run_event(
+                "FIRERED_RUNTIME",
+                FIRERED_PYTHON_EXECUTABLE=sys.executable,
+                FIRERED_ENTRYPOINT="fireredasr2s.fireredasr2.FireRedAsr2.transcribe",
+                FIRERED_MODEL_PATH=firered_dir,
+                FIRERED_DEVICE="cuda:0",
+                FIRERED_CUDA_AVAILABLE=False,
+                FIRERED_GPU_NAME="",
+                FIRERED_AUDIO_INPUT=str(audio_source) if owns_audio else "shared_audio",
+                FIRERED_AUDIO_DURATION=round(float(audio_seconds), 3),
+                FIRERED_PROCESS_PID=os.getpid(),
+                FIRERED_PROCESS_START=runtime_started_wall,
+                FIRERED_STDOUT="",
+                FIRERED_STDERR=f"{type(exc).__name__}: {exc}",
+                FIRERED_RAW_RESULT_COUNT=0,
+                FIRERED_PARSED_SEGMENT_COUNT=0,
+            )
+        except Exception:
+            pass
+        raise RuntimeError(f"FireRed-AED inference failed: {type(exc).__name__}: {exc}") from exc
     finally:
         with _TORCH_PATCH_LOCK:
             torch.cuda.is_bf16_supported = original_bf16_check

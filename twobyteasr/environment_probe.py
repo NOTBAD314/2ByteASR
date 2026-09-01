@@ -49,6 +49,54 @@ def _import_attr_ok(module_name, attr_path):
         return False
 
 
+def _strict_cuda_probe(result, runtime_label):
+    """Validate the CUDA behavior required by local GPU-only runtimes."""
+    try:
+        import torch
+
+        cuda_rt = getattr(torch.version, "cuda", None)
+        available = bool(torch.cuda.is_available())
+        try:
+            device_count = int(torch.cuda.device_count())
+        except Exception:
+            device_count = 0
+        result["cuda"]["available"] = available
+        result["cuda"]["device_count"] = device_count
+        if cuda_rt:
+            result["cuda"]["profile"] = (
+                "cu128" if "12.8" in str(cuda_rt)
+                else "cu126" if "12.6" in str(cuda_rt)
+                else str(cuda_rt)
+            )
+        if not cuda_rt:
+            result["errors"].append(
+                f"{runtime_label}: torch.version.cuda is None (CPU-only torch installed)"
+            )
+        if not available:
+            result["errors"].append(
+                f"{runtime_label}: torch.cuda.is_available() == False"
+            )
+        if device_count < 1:
+            result["errors"].append(f"{runtime_label}: no CUDA devices visible")
+        if cuda_rt and available:
+            try:
+                tensor = torch.zeros(1, device="cuda")
+                if not getattr(tensor, "is_cuda", False):
+                    result["errors"].append(
+                        f"{runtime_label}: CUDA tensor allocation did not land on cuda"
+                    )
+                else:
+                    result["cuda"]["tensor_test_passed"] = True
+            except Exception as exc:
+                result["errors"].append(
+                    f"{runtime_label}: CUDA tensor test failed: {exc}"
+                )
+    except Exception as exc:
+        result["errors"].append(
+            f"{runtime_label} gpu validation import/test failed: {exc}"
+        )
+
+
 def run(role, expected, *, project_root=None, firered_source_dir=None):
     """Run the probe for one environment role.
 
@@ -57,8 +105,15 @@ def run(role, expected, *, project_root=None, firered_source_dir=None):
     """
     result = {
         "role": role,
+        "model_id": "firered_llm" if role == "firered_llm" else role,
+        "runtime_id": role,
         "python_version": sys.version.split()[0],
         "interpreter": sys.executable,
+        "probe_module": {
+            "main": "torch,transformers",
+            "moss": "moss_transcribe_diarize",
+            "firered_llm": "fireredasr2s.fireredasr2.FireRedAsr2",
+        }.get(role, role),
         "packages": {},
         "imports": {},
         "cuda": {"available": None, "base_version_ok": None, "profile": "unknown"},
@@ -113,7 +168,7 @@ def run(role, expected, *, project_root=None, firered_source_dir=None):
         if not result["imports"]["transformers"]:
             result["errors"].append("transformers: import failed")
         result["imports"]["huggingface_hub"] = _import_ok("huggingface_hub")
-    else:  # moss
+    elif role == "moss":
         result["imports"]["transformers"] = _import_ok("transformers")
         result["imports"]["auto_model"] = _import_attr_ok(
             "transformers", "AutoModelForCausalLM"
@@ -128,41 +183,21 @@ def run(role, expected, *, project_root=None, firered_source_dir=None):
         if not result["imports"]["moss_transcribe"]:
             result["errors"].append("moss_transcribe_diarize: import failed")
 
-        # P0 strict for MOSS: must be real CUDA torch with working device.
-        # import torch may have succeeded above (in the generic torch block),
-        # but we must re-validate here because MOSS contract requires GPU.
-        try:
-            import torch
-            cuda_rt = getattr(torch.version, "cuda", None)
-            avail = bool(torch.cuda.is_available())
-            dev_count = 0
-            try:
-                dev_count = int(torch.cuda.device_count())
-            except Exception:
-                pass
-            result["cuda"]["available"] = avail
-            result["cuda"]["device_count"] = dev_count
-            if cuda_rt:
-                result["cuda"]["profile"] = ("cu128" if "12.8" in str(cuda_rt) else
-                                             ("cu126" if "12.6" in str(cuda_rt) else str(cuda_rt)))
-            if not cuda_rt:
-                result["errors"].append("moss: torch.version.cuda is None (CPU-only torch installed)")
-            if not avail:
-                result["errors"].append("moss: torch.cuda.is_available() == False")
-            if dev_count < 1:
-                result["errors"].append("moss: no CUDA devices visible")
-            # Real tensor test on CUDA (this is what MOSS worker will do).
-            if cuda_rt and avail:
-                try:
-                    x = torch.zeros(1, device="cuda")
-                    if not getattr(x, "is_cuda", False):
-                        result["errors"].append("moss: CUDA tensor allocation did not land on cuda")
-                    else:
-                        result["cuda"]["tensor_test_passed"] = True
-                except Exception as te:
-                    result["errors"].append(f"moss: CUDA tensor test failed: {te}")
-        except Exception as te:
-            result["errors"].append(f"moss gpu validation import/test failed: {te}")
+        _strict_cuda_probe(result, "moss")
+    elif role == "firered_llm":
+        if firered_source_dir and firered_source_dir not in sys.path:
+            sys.path.insert(0, firered_source_dir)
+        result["imports"]["transformers"] = _import_ok("transformers")
+        result["imports"]["firered_llm_adapter"] = _import_attr_ok(
+            "fireredasr2s.fireredasr2", "FireRedAsr2"
+        )
+        if not result["imports"]["firered_llm_adapter"]:
+            result["errors"].append(
+                "fireredasr2s.fireredasr2.FireRedAsr2: import failed"
+            )
+        _strict_cuda_probe(result, "firered_llm")
+    else:
+        result["errors"].append(f"unknown runtime role: {role}")
 
     result["ok"] = not result["errors"]
     return result

@@ -6,7 +6,7 @@ import moss_firered_pipeline
 import subtitle_core
 
 
-PIPELINE_BUILD_ID = "2026.08.10-v7.17-asr-backends-model-lock"
+PIPELINE_BUILD_ID = "2026.08.10-v7.18-asr-result-schema-v2"
 
 
 def main():

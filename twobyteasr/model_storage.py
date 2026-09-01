@@ -15,16 +15,23 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
     QWidget,
 )
+
+from .model_registry import ModelHealth, scan_model_registry
+from .runtime_paths import get_runtime_paths, set_model_root
+from .theme_manager import theme_key
+from .ui_theme import theme_definition
 
 
 def format_bytes(value: int) -> str:
@@ -37,17 +44,39 @@ def format_bytes(value: int) -> str:
     return "0 B"
 
 
-def directory_size(path: Path) -> int:
+def directory_size(path: Path, *, max_files: int = 8_000) -> int:
     if not path.is_dir():
         return 0
     total = 0
-    for item in path.rglob("*"):
-        try:
-            if item.is_file():
-                total += item.stat().st_size
-        except OSError:
-            continue
+    counted = 0
+    try:
+        for item in path.rglob("*"):
+            try:
+                if item.is_file():
+                    total += item.stat().st_size
+                    counted += 1
+                    if counted >= max_files:
+                        return total
+            except OSError:
+                continue
+    except OSError:
+        return total
     return total
+
+
+def _environment_bytes(path: Path) -> int:
+    """Exact size for tiny fixtures; skip walking a real Python environment."""
+
+    try:
+        children = list(path.iterdir())
+    except OSError:
+        return 0
+    if any(
+        child.is_dir() and child.name.lower() in {"lib", "scripts", "include", "bin"}
+        for child in children
+    ):
+        return 0
+    return directory_size(path)
 
 
 def _owned_child(root: Path, candidate: Path, owner: str) -> bool:
@@ -89,30 +118,41 @@ class _StorageScanThread(QThread):
 
 
 def scan_storage(root: Path, models: Iterable[object], current_keys: set[str]) -> list[StorageEntry]:
-    root = root.resolve()
-    try:
-        lock = json.loads((root / "dependencies.lock.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
-        lock = {"models": {}}
+    root = Path(root).resolve()
+    registry = scan_model_registry(install_root=root, measure_size=False)
     entries: list[StorageEntry] = []
     environment_sizes: dict[Path, int] = {}
     for model in models:
         download_key = str(getattr(model, "download_key", "") or "")
         if not download_key:
             continue
-        spec = (lock.get("models") or {}).get(download_key) or {}
-        path = (root / str(spec.get("path") or "models/__invalid__")).resolve()
-        required = tuple(str(item) for item in spec.get("required_files") or ())
-        installed = bool(required) and all((path / item).is_file() for item in required)
-        env_name = str(spec.get("runtime_environment") or "")
+        record = registry.record(download_key)
+        env_name = ""
+        path = root / "models" / "__invalid__"
+        expected_bytes = 0
+        actual_bytes = 0
+        revision = ""
+        installed = False
+        if record is not None:
+            path = record.installation_path
+            expected_bytes = record.expected_bytes
+            actual_bytes = record.size_bytes
+            revision = record.version
+            installed = record.health is ModelHealth.INSTALLED
+            env_name = record.runtime_environment
         if not env_name:
             env_name = ".venv-moss" if download_key == "moss" else ".venv-main"
         env_path = (root / env_name).resolve() if env_name else None
         env_bytes = 0
         if env_path and env_path.is_dir():
             if env_path not in environment_sizes:
-                environment_sizes[env_path] = directory_size(env_path)
+                environment_sizes[env_path] = _environment_bytes(env_path)
             env_bytes = environment_sizes[env_path]
+        if path.is_dir():
+            if expected_bytes >= 80_000_000:
+                actual_bytes = expected_bytes if installed else actual_bytes
+            elif actual_bytes <= 0:
+                actual_bytes = directory_size(path)
         entries.append(StorageEntry(
             model_key=str(getattr(model, "key", download_key)),
             key=download_key,
@@ -121,26 +161,26 @@ def scan_storage(root: Path, models: Iterable[object], current_keys: set[str]) -
             languages=tuple(getattr(model, "languages", ()) or ()),
             path=path,
             installed=installed,
-            expected_bytes=int(spec.get("download_bytes") or 0),
-            actual_bytes=directory_size(path),
+            expected_bytes=expected_bytes,
+            actual_bytes=actual_bytes,
             environment_name=env_name,
             environment_path=env_path,
             environment_bytes=env_bytes,
             current=str(getattr(model, "key", "")) in current_keys,
-            revision=str(spec.get("revision") or ""),
+            revision=revision,
         ))
     return entries
 
 
 def verify_model_files(root: Path, key: str) -> tuple[bool, str]:
     try:
-        lock = json.loads((root / "dependencies.lock.json").read_text(encoding="utf-8"))
+        lock = json.loads((Path(root) / "dependencies.lock.json").read_text(encoding="utf-8"))
         spec = lock["models"][key]
     except (OSError, ValueError, TypeError, KeyError):
         return False, "依赖清单中没有这个模型。"
-    path = (root / str(spec.get("path") or "")).resolve()
-    if not _owned_child(root, path, "models"):
-        return False, "模型路径不在项目 models 目录内。"
+    registry = scan_model_registry(install_root=Path(root))
+    record = registry.record(str(key))
+    path = record.installation_path if record is not None else (Path(root) / str(spec.get("path") or "")).resolve()
     missing = [name for name in spec.get("required_files") or () if not (path / name).is_file()]
     if missing:
         return False, "缺少关键文件：\n" + "\n".join(missing[:8])
@@ -216,7 +256,7 @@ class ModelStorageDialog(QDialog):
         title_box = QVBoxLayout()
         title = QLabel("模型存储管理")
         title.setObjectName("storageTitle")
-        subtitle = QLabel("模型文件与 Python Runtime 分开统计；这里只管理 2ByteASR 项目目录。")
+        subtitle = QLabel("模型文件与 Python Runtime 分开统计。源码运行和正式 EXE 共用同一模型目录。")
         subtitle.setObjectName("storageMuted")
         title_box.addWidget(title)
         title_box.addWidget(subtitle)
@@ -226,6 +266,24 @@ class ModelStorageDialog(QDialog):
         self.residual_button.clicked.connect(self._show_residuals)
         header.addWidget(self.residual_button)
         outer.addLayout(header)
+
+        path_row = QHBoxLayout()
+        path_label = QLabel("模型存储位置")
+        path_label.setObjectName("storageFactLabel")
+        self.model_root_edit = QLineEdit(str(get_runtime_paths().model_root))
+        self.model_root_edit.setObjectName("storagePathEdit")
+        self.model_root_edit.setReadOnly(True)
+        change_path = QPushButton("更改")
+        change_path.setObjectName("storageOutline")
+        change_path.clicked.connect(self._change_model_root)
+        scan_existing = QPushButton("扫描已有模型")
+        scan_existing.setObjectName("storageOutline")
+        scan_existing.clicked.connect(self._scan_existing_models)
+        path_row.addWidget(path_label)
+        path_row.addWidget(self.model_root_edit, 1)
+        path_row.addWidget(change_path)
+        path_row.addWidget(scan_existing)
+        outer.addLayout(path_row)
 
         summary = QFrame()
         summary.setObjectName("storageSummary")
@@ -268,7 +326,25 @@ class ModelStorageDialog(QDialog):
         self.rows.addStretch(1)
         scroll.setWidget(host)
         outer.addWidget(scroll, 1)
-        self.setStyleSheet(_STORAGE_QSS)
+        self.setStyleSheet(build_storage_qss())
+
+    def _change_model_root(self) -> None:
+        current = str(get_runtime_paths().model_root)
+        chosen = QFileDialog.getExistingDirectory(self, "选择模型存储位置", current)
+        if not chosen:
+            return
+        set_model_root(chosen, persist=True)
+        self.model_root_edit.setText(str(get_runtime_paths().model_root))
+        self.refresh()
+
+    def _scan_existing_models(self) -> None:
+        from .runtime_paths import build_runtime_paths, persist_runtime_paths, reset_runtime_paths
+
+        reset_runtime_paths()
+        paths = build_runtime_paths(install_root=self.root, persist=True)
+        persist_runtime_paths(paths)
+        self.model_root_edit.setText(str(paths.model_root))
+        self.refresh()
 
     def _set_filter(self, mode: str):
         self.filter_mode = mode
@@ -338,7 +414,7 @@ class ModelStorageDialog(QDialog):
         layout.setVerticalSpacing(5)
         icon = QLabel()
         icon.setObjectName("storageIcon")
-        icon.setPixmap(qta.icon("fa5s.database", color="#637b59").pixmap(25, 25))
+        icon.setPixmap(qta.icon("fa5s.database", color=theme_definition().accent).pixmap(25, 25))
         layout.addWidget(icon, 0, 0, 2, 1, Qt.AlignmentFlag.AlignTop)
         name = QLabel(entry.name)
         name.setObjectName("storageModelName")
@@ -424,25 +500,37 @@ class ModelStorageDialog(QDialog):
         QMessageBox.information(self, "清理完成", f"已删除 {removed} 个项目内临时文件。")
 
 
-_STORAGE_QSS = """
-QDialog#modelStorageDialog { background: #fbfaf6; color: #2c2a24; }
-QLabel#storageTitle { font-family: 'Source Han Sans SC', '思源黑体', 'Microsoft YaHei UI'; font-size: 22px; font-weight: 700; }
-QLabel#storageMuted, QLabel#storageDetail, QLabel#storageFactLabel { color: #777166; font-size: 12px; }
-QFrame#storageSummary { background: #f4f0e6; border: 1px solid #ddd3c3; border-radius: 10px; }
-QLabel#storageFactValue { color: #34312a; font-size: 17px; font-weight: 600; }
-QFrame#storageRow { background: #fffdf8; border: 1px solid #ddd3c3; border-radius: 10px; }
-QFrame#storageRow:hover { border-color: #9eaf91; background: #fbfdf8; }
-QLabel#storageModelName { font-size: 15px; font-weight: 700; }
-QLabel#storageDetail { font-family: 'Source Han Sans SC', '思源黑体', 'Microsoft YaHei UI'; }
-QLabel#storageInstalled, QLabel#storageCurrent, QLabel#storageMissing { padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 600; }
-QLabel#storageInstalled { color: #4f7048; background: #e8f0e3; }
-QLabel#storageCurrent { color: #3f6745; background: #dfeada; border: 1px solid #9eaf91; }
-QLabel#storageMissing { color: #9a6645; background: #f7eadb; }
-QPushButton#storageFilter, QPushButton#storageOutline, QPushButton#storagePrimary, QPushButton#storageDanger { min-height: 30px; padding: 0 11px; border-radius: 8px; font-weight: 600; }
-QPushButton#storageFilter, QPushButton#storageOutline { background: #fffdf8; border: 1px solid #d8d0c3; color: #514d45; }
-QPushButton#storageFilter:checked, QPushButton#storagePrimary { background: #637b59; border: 1px solid #637b59; color: white; }
-QPushButton#storageDanger { background: transparent; border: 1px solid #d7a59a; color: #a6574c; }
-QPushButton:hover { border-color: #879a7c; }
-QPushButton:disabled { color: #aaa49a; background: #eeeae2; border-color: #ded8ce; }
-QScrollArea#storageScroll { background: transparent; }
+def build_storage_qss() -> str:
+    theme = theme_definition(theme_key())
+    return f"""
+QDialog#modelStorageDialog {{ background: {theme.surface}; color: {theme.text}; }}
+QDialog#modelStorageDialog QLabel {{ color: {theme.text}; background: transparent; }}
+QLabel#storageTitle {{ font-family: 'Source Han Sans SC', '思源黑体', 'Microsoft YaHei UI'; font-size: 22px; font-weight: 700; color: {theme.text}; }}
+QLabel#storageMuted, QLabel#storageDetail, QLabel#storageFactLabel {{ color: {theme.text_secondary}; font-size: 12px; }}
+QFrame#storageSummary {{ background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 10px; }}
+QLabel#storageFactValue {{ color: {theme.text}; font-size: 17px; font-weight: 600; }}
+QLineEdit#storagePathEdit {{
+    background: {theme.input_surface}; color: {theme.text}; border: 1px solid {theme.border};
+    border-radius: 8px; min-height: 32px; padding: 0 10px;
+}}
+QFrame#storageRow {{ background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 10px; }}
+QFrame#storageRow:hover {{ border-color: {theme.accent}; background: {theme.selected}; }}
+QLabel#storageModelName {{ font-size: 15px; font-weight: 700; color: {theme.text}; }}
+QLabel#storageDetail {{ font-family: 'Source Han Sans SC', '思源黑体', 'Microsoft YaHei UI'; color: {theme.text_muted}; }}
+QLabel#storageInstalled, QLabel#storageCurrent, QLabel#storageMissing {{ padding: 3px 8px; border-radius: 8px; font-size: 11px; font-weight: 600; }}
+QLabel#storageInstalled {{ color: {theme.success}; background: {theme.accent_soft}; }}
+QLabel#storageCurrent {{ color: {theme.text}; background: {theme.accent_soft}; border: 1px solid {theme.accent}; }}
+QLabel#storageMissing {{ color: {theme.warning}; background: {theme.warning_soft}; }}
+QPushButton#storageFilter, QPushButton#storageOutline, QPushButton#storagePrimary, QPushButton#storageDanger {{ min-height: 30px; padding: 0 11px; border-radius: 8px; font-weight: 600; }}
+QPushButton#storageFilter, QPushButton#storageOutline {{ background: {theme.surface_elevated}; border: 1px solid {theme.border}; color: {theme.text}; }}
+QPushButton#storageFilter:checked, QPushButton#storagePrimary {{ background: {theme.accent}; border: 1px solid {theme.accent}; color: {theme.text_on_accent}; }}
+QPushButton#storageDanger {{ background: transparent; border: 1px solid {theme.danger}; color: {theme.danger}; }}
+QPushButton:hover {{ border-color: {theme.accent_hover}; }}
+QPushButton:disabled {{ color: {theme.disabled}; background: {theme.panel}; border-color: {theme.border}; }}
+QScrollArea#storageScroll {{ background: transparent; border: 0; }}
+QScrollBar:vertical {{ background: {theme.panel}; width: 10px; margin: 0; }}
+QScrollBar::handle:vertical {{ background: {theme.border_strong}; min-height: 24px; border-radius: 5px; }}
 """
+
+
+_STORAGE_QSS = build_storage_qss()

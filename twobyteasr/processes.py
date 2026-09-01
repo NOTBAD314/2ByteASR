@@ -3,7 +3,116 @@
 from __future__ import annotations
 
 import os
+import ctypes
+import json
 import subprocess
+import sys
+import threading
+import time
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+
+_instrumentation_lock = threading.Lock()
+_action_context = threading.local()
+_child_start_count = 0
+
+
+def child_process_start_count() -> int:
+    """Monotonic count of children launched through the canonical wrappers."""
+    with _instrumentation_lock:
+        return int(_child_start_count)
+
+
+def _note_child_start() -> int:
+    global _child_start_count
+    with _instrumentation_lock:
+        _child_start_count += 1
+        return int(_child_start_count)
+
+
+@contextmanager
+def process_action_scope(action_id: str):
+    """Attach a stable user-action id to child-process diagnostics."""
+    previous = getattr(_action_context, "action_id", "")
+    _action_context.action_id = str(action_id or "")
+    try:
+        yield
+    finally:
+        _action_context.action_id = previous
+
+
+def _descendant_snapshot(pid: int | None) -> list[dict[str, object]]:
+    if not pid:
+        return []
+    try:
+        import psutil
+
+        return [
+            {
+                "pid": int(child.pid),
+                "name": str(child.name()),
+                "command": list(child.cmdline()),
+            }
+            for child in psutil.Process(int(pid)).children(recursive=True)
+        ]
+    except Exception:
+        return []
+
+
+def canonical_subprocess_command(
+    command: Iterable[object],
+    *,
+    environ: dict[str, str] | None = None,
+) -> list[object]:
+    """Return the one Windows-safe command shape used by every launcher.
+
+    ``CreateProcess`` cannot execute batch files directly.  Letting Python or
+    Windows infer a shell for ``.cmd``/``.bat`` leaves the console creation
+    policy ambiguous and was the source of descendant ``cmd.exe`` flashes in
+    the packaged GUI.  Resolve the command interpreter explicitly so the same
+    hidden creation flags apply to the shell and everything it starts.
+    """
+    command_list = list(command)
+    if os.name != "nt" or not command_list:
+        return command_list
+    executable = str(command_list[0] or "")
+    if Path(executable).suffix.casefold() not in {".cmd", ".bat"}:
+        return command_list
+    env = environ if environ is not None else os.environ
+    comspec = str(env.get("COMSPEC") or "").strip()
+    if not comspec:
+        system_root = str(env.get("SystemRoot") or r"C:\Windows")
+        comspec = str(Path(system_root) / "System32" / "cmd.exe")
+    return [comspec, "/d", "/s", "/c", *command_list]
+
+
+def main_python_executable(project_root: str | os.PathLike[str] | None = None) -> str:
+    """Return a real Python interpreter, never the frozen GUI executable.
+
+    Resolution goes through the RuntimeEnvironmentRegistry so a packaged exe
+    reuses the registered/legacy main venv instead of expecting one inside
+    the install directory. The historical exe-dir candidate remains the last
+    fallback for installs that really do ship their own venv.
+    """
+    if not getattr(sys, "frozen", False):
+        return sys.executable
+    try:
+        from twobyteasr.runtime_registry import resolve_runtime_python
+
+        resolved = resolve_runtime_python("main")
+        if resolved:
+            return resolved
+    except Exception:
+        pass
+    override = str(os.environ.get("TWOBYTEASR_MAIN_PYTHON") or "").strip()
+    if override and Path(override).is_file():
+        return str(Path(override).resolve())
+    root = Path(project_root) if project_root else Path(sys.executable).resolve().parent
+    candidate = root / ".venv-main" / "Scripts" / "python.exe"
+    return str(candidate.resolve()) if candidate.is_file() else ""
 
 
 def hidden_subprocess_kwargs() -> dict:
@@ -17,6 +126,380 @@ def hidden_subprocess_kwargs() -> dict:
         "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0),
         "startupinfo": startupinfo,
     }
+
+
+def sanitized_child_environment(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Child env without frozen-Python leftovers (P8C-R3.1).
+
+    A PyInstaller parent carries its own bundle directory at the FRONT of
+    PATH (bootloader behavior) plus potentially PYTHONHOME/PYTHONPATH/
+    _MEIPASS2. Any EXTERNAL python spawned from it (role venv probes,
+    MOSS/FireRed workers) then loads the bundle's python3.dll/python310.dll
+    and dies with "Module use of python310.dll conflicts". Non-Python
+    children ignore these variables, so cleaning every hidden child is safe.
+    """
+    child = dict(os.environ if env is None else env)
+    for key in ("PYTHONHOME", "PYTHONPATH", "_MEIPASS2"):
+        child.pop(key, None)
+    if getattr(sys, "frozen", False):
+        bundle = os.path.normcase(
+            os.path.dirname(os.path.abspath(sys.executable))
+        )
+        parts = [
+            part
+            for part in child.get("PATH", "").split(os.pathsep)
+            if part and os.path.normcase(os.path.abspath(part)) != bundle
+        ]
+        child["PATH"] = os.pathsep.join(parts)
+    return child
+
+
+def run_speaker_embed_worker(
+    *,
+    worker_path: str,
+    main_python: str,
+    manifest: dict,
+) -> dict:
+    """Run speaker_embed_worker.py in the main runtime venv (P8C-R3.1).
+
+    Frozen GUIs have no torch; ECAPA speaker embeddings are computed by this
+    subprocess against the cached unified audio and returned as
+    {\"chunk|speaker\": [floats]}. Fixed argv, no shell.
+    """
+    import json
+    import tempfile
+
+    work_dir = Path(tempfile.mkdtemp(prefix="ecapa_embed_")).resolve()
+    manifest_path = (work_dir / "manifest.json").resolve()
+    output_path = (work_dir / "embeddings.json").resolve()
+    manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+    command = [
+        str(Path(main_python).resolve()),
+        "-I",
+        str(Path(worker_path).resolve()),
+        "--manifest",
+        str(manifest_path),
+        "--output",
+        str(output_path),
+    ]
+    completed = run_hidden_subprocess(
+        command,
+        purpose="ECAPA speaker embeddings",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=900,
+        cwd=str(Path(main_python).resolve().parent),
+        env=sanitized_child_environment(),
+        shell=False,
+    )
+    tail = ((completed.stderr or "") + (completed.stdout or ""))[-600:]
+    if completed.returncode != 0 or not output_path.is_file():
+        raise RuntimeError(f"ECAPA 声纹子进程失败：{tail}")
+    return json.loads(output_path.read_text(encoding="utf-8"))
+
+
+def _hidden_launch(options: dict[str, Any]) -> bool:
+    if os.name != "nt":
+        return True
+    return bool(options.get("creationflags")) and bool(
+        getattr(options.get("startupinfo"), "dwFlags", 0)
+    )
+
+
+def _window_snapshot(pid: int | None) -> list[dict[str, object]]:
+    """Best-effort top-level HWND snapshot for diagnostics only."""
+    if os.name != "nt" or not pid:
+        return []
+    windows: list[dict[str, object]] = []
+    try:
+        callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+        def visit(hwnd, _lparam):
+            owner = ctypes.c_ulong()
+            ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            if owner.value != int(pid):
+                return True
+            length = int(ctypes.windll.user32.GetWindowTextLengthW(hwnd))
+            buffer = ctypes.create_unicode_buffer(max(1, length + 1))
+            ctypes.windll.user32.GetWindowTextW(hwnd, buffer, len(buffer))
+            windows.append({
+                "hwnd": int(hwnd),
+                "title": buffer.value,
+                "visible": bool(ctypes.windll.user32.IsWindowVisible(hwnd)),
+            })
+            return True
+
+        ctypes.windll.user32.EnumWindows(callback_type(visit), 0)
+    except (AttributeError, OSError, ValueError):
+        return []
+    return windows
+
+
+def _record_child_process(
+    command: Iterable[object],
+    purpose: str,
+    *,
+    started: float,
+    hidden: bool,
+    returncode: int | None,
+    child_pid: int | None = None,
+    phase: str = "exit",
+    creationflags: int = 0,
+    original_command: Iterable[object] | None = None,
+    redact_process_details: bool = False,
+) -> None:
+    target = str(os.environ.get("TWOBYTEASR_CHILD_PROCESS_LOG") or "").strip()
+    if not target:
+        return
+    command_list = list(command)
+    original_list = list(original_command) if original_command is not None else command_list
+    binary = str(command_list[0]) if command_list else ""
+    descendants = _descendant_snapshot(child_pid)
+    if redact_process_details:
+        descendants = [
+            {**item, "command": ["<redacted>"]}
+            for item in descendants
+        ]
+    payload = {
+        "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "phase": str(phase),
+        "parent_pid": os.getpid(),
+        "root_pid": os.getpid(),
+        "child_pid": int(child_pid) if child_pid else None,
+        "action_id": str(getattr(_action_context, "action_id", "") or purpose),
+        "binary": Path(binary).name or binary,
+        "executable": binary,
+        "command": [str(item) for item in command_list],
+        "original_command": [str(item) for item in original_list],
+        "purpose": str(purpose),
+        "hidden": bool(hidden),
+        "creationflags": int(creationflags or 0),
+        "duration_ms": round(max(0.0, time.perf_counter() - started) * 1000, 1),
+        "returncode": returncode,
+        "windows": _window_snapshot(child_pid),
+        "descendants": descendants,
+    }
+    try:
+        path = Path(target).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with _instrumentation_lock:
+            with path.open("a", encoding="utf-8", newline="\n") as stream:
+                stream.write(json.dumps(payload, ensure_ascii=False) + "\n")
+    except OSError:
+        # Verification logging must never break a user workflow.
+        return
+
+
+def run_hidden_subprocess(
+    command: Iterable[object],
+    *,
+    purpose: str,
+    runner: Callable[..., Any] | None = None,
+    **kwargs,
+):
+    """Run a console child without a Windows window and optionally log it."""
+    original_command = list(command)
+    command_list = canonical_subprocess_command(
+        original_command,
+        environ=kwargs.get("env"),
+    )
+    if kwargs.get("env") is None:
+        kwargs["env"] = sanitized_child_environment()
+    options = hidden_subprocess_kwargs()
+    for key, value in options.items():
+        kwargs.setdefault(key, value)
+    if "input" not in kwargs:
+        kwargs.setdefault("stdin", subprocess.DEVNULL)
+    if not kwargs.get("capture_output"):
+        kwargs.setdefault("stdout", subprocess.DEVNULL)
+        kwargs.setdefault("stderr", subprocess.DEVNULL)
+    started = time.perf_counter()
+    completed = None
+    child_pid = None
+    try:
+        if runner is not None:
+            completed = runner(command_list, **kwargs)
+        else:
+            input_value = kwargs.pop("input", None)
+            capture_output = bool(kwargs.pop("capture_output", False))
+            timeout = kwargs.pop("timeout", None)
+            check = bool(kwargs.pop("check", False))
+            if capture_output:
+                kwargs["stdout"] = subprocess.PIPE
+                kwargs["stderr"] = subprocess.PIPE
+            if input_value is not None:
+                kwargs["stdin"] = subprocess.PIPE
+            process = subprocess.Popen(command_list, **kwargs)
+            child_pid = process.pid
+            _note_child_start()
+            _record_child_process(
+                command_list,
+                purpose,
+                started=started,
+                hidden=_hidden_launch(kwargs),
+                returncode=None,
+                child_pid=child_pid,
+                phase="start",
+                creationflags=int(kwargs.get("creationflags") or 0),
+                original_command=original_command,
+            )
+            try:
+                stdout, stderr = process.communicate(input_value, timeout=timeout)
+            except subprocess.TimeoutExpired as exc:
+                stop_process_tree(process)
+                stdout, stderr = process.communicate()
+                exc.stdout = stdout
+                exc.stderr = stderr
+                raise
+            completed = subprocess.CompletedProcess(command_list, process.returncode, stdout, stderr)
+            if check:
+                completed.check_returncode()
+        return completed
+    finally:
+        _record_child_process(
+            command_list,
+            purpose,
+            started=started,
+            hidden=_hidden_launch(kwargs),
+            returncode=getattr(completed, "returncode", None),
+            child_pid=child_pid,
+            phase="exit",
+            creationflags=int(kwargs.get("creationflags") or 0),
+            original_command=original_command,
+        )
+
+
+class _InstrumentedPopen:
+    """Transparent Popen proxy that records duration at completion."""
+
+    def __init__(
+        self,
+        process,
+        command: list[object],
+        purpose: str,
+        started: float,
+        hidden: bool,
+        *,
+        creationflags: int = 0,
+        original_command: list[object] | None = None,
+        redact_process_details: bool = False,
+    ):
+        self._process = process
+        self._command = command
+        self._original_command = original_command or command
+        self._purpose = purpose
+        self._started = started
+        self._hidden = hidden
+        self._creationflags = int(creationflags or 0)
+        self._redact_process_details = bool(redact_process_details)
+        self._recorded = False
+
+    def _record(self) -> None:
+        if self._recorded:
+            return
+        code = self._process.poll()
+        if code is None:
+            return
+        self._recorded = True
+        _record_child_process(
+            self._command,
+            self._purpose,
+            started=self._started,
+            hidden=self._hidden,
+            returncode=code,
+            child_pid=getattr(self._process, "pid", None),
+            phase="exit",
+            creationflags=self._creationflags,
+            original_command=self._original_command,
+            redact_process_details=self._redact_process_details,
+        )
+
+    def poll(self):
+        code = self._process.poll()
+        if code is not None:
+            self._record()
+        return code
+
+    def wait(self, *args, **kwargs):
+        try:
+            return self._process.wait(*args, **kwargs)
+        finally:
+            self._record()
+
+    def communicate(self, *args, **kwargs):
+        try:
+            return self._process.communicate(*args, **kwargs)
+        finally:
+            self._record()
+
+    def __enter__(self):
+        self._process.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        try:
+            return self._process.__exit__(exc_type, exc, traceback)
+        finally:
+            self._record()
+
+    def __getattr__(self, name: str):
+        return getattr(self._process, name)
+
+
+def popen_hidden_subprocess(
+    command: Iterable[object],
+    *,
+    purpose: str,
+    process_factory: Callable[..., Any] | None = None,
+    log_command: Iterable[object] | None = None,
+    **kwargs,
+):
+    """Start a hidden child and instrument it when ``wait``/``poll`` completes."""
+    original_command = list(command)
+    recorded_command = list(log_command) if log_command is not None else list(original_command)
+    command_list = canonical_subprocess_command(
+        original_command,
+        environ=kwargs.get("env"),
+    )
+    recorded_command_list = canonical_subprocess_command(
+        recorded_command,
+        environ=kwargs.get("env"),
+    )
+    if kwargs.get("env") is None:
+        kwargs["env"] = sanitized_child_environment()
+    options = hidden_subprocess_kwargs()
+    for key, value in options.items():
+        kwargs.setdefault(key, value)
+    kwargs.setdefault("stdin", subprocess.DEVNULL)
+    kwargs.setdefault("stdout", subprocess.DEVNULL)
+    kwargs.setdefault("stderr", subprocess.DEVNULL)
+    started = time.perf_counter()
+    process = (process_factory or subprocess.Popen)(command_list, **kwargs)
+    _note_child_start()
+    _record_child_process(
+        recorded_command_list,
+        purpose,
+        started=started,
+        hidden=_hidden_launch(kwargs),
+        returncode=None,
+        child_pid=getattr(process, "pid", None),
+        phase="start",
+        creationflags=int(kwargs.get("creationflags") or 0),
+        original_command=recorded_command,
+        redact_process_details=log_command is not None,
+    )
+    return _InstrumentedPopen(
+        process,
+        recorded_command_list,
+        purpose,
+        started,
+        _hidden_launch(kwargs),
+        creationflags=int(kwargs.get("creationflags") or 0),
+        original_command=recorded_command,
+        redact_process_details=log_command is not None,
+    )
 
 
 def stop_process_tree(process) -> None:
@@ -48,4 +531,13 @@ def stop_process_tree(process) -> None:
         process.wait(timeout=3)
 
 
-__all__ = ["hidden_subprocess_kwargs", "stop_process_tree"]
+__all__ = [
+    "canonical_subprocess_command",
+    "child_process_start_count",
+    "hidden_subprocess_kwargs",
+    "main_python_executable",
+    "popen_hidden_subprocess",
+    "process_action_scope",
+    "run_hidden_subprocess",
+    "stop_process_tree",
+]

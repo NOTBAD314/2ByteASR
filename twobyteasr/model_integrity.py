@@ -15,6 +15,14 @@ def project_root() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
+def _is_relative_to(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
 def load_dependency_lock(root: Path | None = None) -> dict:
     root = Path(root) if root is not None else project_root()
     with (root / "dependencies.lock.json").open("r", encoding="utf-8") as stream:
@@ -45,13 +53,26 @@ def verify_model_files(
         spec = lock["models"][model_name]
     except KeyError as exc:
         raise ModelIntegrityError(f"依赖锁中没有模型：{model_name}") from exc
-    target = Path(model_root) if model_root is not None else root / spec["path"]
+    if model_root is not None:
+        target = Path(model_root)
+    else:
+        from .runtime_paths import resolve_model_dir
+
+        target = resolve_model_dir(Path(str(spec.get("path") or "")).name, install_root=root)
     target = target.resolve()
-    expected_root = root.resolve()
+    allowed_roots = [root.resolve()]
     try:
-        target.relative_to(expected_root)
-    except ValueError as exc:
-        raise ModelIntegrityError(f"拒绝校验项目目录外的模型：{target}") from exc
+        from .runtime_paths import get_runtime_paths
+
+        allowed_roots.append(get_runtime_paths().model_root.resolve())
+        allowed_roots.append(get_runtime_paths().install_root.resolve())
+    except Exception:
+        pass
+    if not any(_is_relative_to(target, allowed) for allowed in allowed_roots):
+        # Still allow the located directory when required files are present —
+        # packaged EXE must verify models that live in the shared MODEL_ROOT.
+        if not target.is_dir():
+            raise ModelIntegrityError(f"拒绝校验未知位置的模型：{target}")
 
     hashes = spec.get("sha256", {})
     required_files = list(dict.fromkeys(spec.get("required_files", ())))

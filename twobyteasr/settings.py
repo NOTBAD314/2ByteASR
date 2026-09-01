@@ -3,6 +3,7 @@
 import copy
 import json
 import os
+import sys
 import tempfile
 from pathlib import Path
 
@@ -20,18 +21,30 @@ DEFAULT_SETTINGS = {
         "qwen_asr_api_model": "qwen3-asr-flash",
         "qwen_asr_api_url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
         "firered_asr_backend": "local",
+        "polish_transport": "openai_compatible",
+        "polish_protocol": "auto",
         "polish_provider": "bailian",
         "polish_model": "qwen3.7-flash-2026-07-15",
         "polish_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "polish_capabilities": ["text", "structured_output"],
+        "group_transport": "openai_compatible",
+        "group_protocol": "auto",
         "group_provider": "bailian",
         "group_model": "qwen3.7-flash-2026-07-15",
         "group_base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "group_capabilities": ["text", "structured_output"],
+        "ai_design_timeout_seconds": 150,
+        "ai_design_cli_timeout_seconds": 300,
+        "ai_service": "",
+        "provider_profiles": {},
     },
     "switches": {
         "enable_qwen_asr_reference": True,
         "enable_firered_boundary_refinement": True,
         "show_speaker_labels_in_srt": False,
         "output_review_track": False,
+        "output_jianying_txt": False,
+        "output_speaker_tracks": False,
         "dialogue_coverage_mode": "all_dialogue",
         "use_ai_grouping": True,
         "unified_glm_processing": True,
@@ -48,6 +61,7 @@ DEFAULT_SETTINGS = {
     },
     "ui": {
         "language": "zh",
+        "reduce_motion": False,
     },
     "performance": {
         "parallel_cloud_batches": True,
@@ -62,9 +76,55 @@ DEFAULT_SETTINGS = {
 }
 
 
+def _legacy_settings_candidates():
+    """Old settings locations, checked only to migrate into the stable root."""
+    candidates = []
+    try:
+        candidates.append(Path(__file__).resolve().parents[1] / SETTINGS_FILENAME)
+    except OSError:
+        pass
+    if getattr(sys, "frozen", False):
+        candidates.append(Path(sys.executable).resolve().parent / SETTINGS_FILENAME)
+    return candidates
+
+
+def stable_settings_root():
+    """Mutable config root: repo root in source mode, user-data root when frozen.
+
+    A packaged install directory is rewritten by every build/update, so the
+    user's provider configuration must not live there. The frozen root follows
+    runtime_paths.user_data_root() (honors 2BYTEASR_USER_DATA_ROOT) so tests,
+    audits and the runtime registry share one data root.
+    """
+    if not getattr(sys, "frozen", False):
+        return Path(__file__).resolve().parents[1]
+    try:
+        from twobyteasr.runtime_paths import user_data_root
+
+        return Path(user_data_root())
+    except Exception:
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        return Path(base) / "2ByteASR"
+
+
 def project_settings_path(project_root=None):
-    root = Path(project_root) if project_root else Path(__file__).resolve().parents[1]
+    root = Path(project_root) if project_root else stable_settings_root()
     return root / SETTINGS_FILENAME
+
+
+def _migrate_settings_into_stable_root(path):
+    """One-time copy of a legacy settings file into the stable root."""
+    try:
+        if path.is_file():
+            return
+        stable_root = stable_settings_root()
+        stable_root.mkdir(parents=True, exist_ok=True)
+        for candidate in _legacy_settings_candidates():
+            if candidate.is_file() and candidate.parent != stable_root:
+                path.write_bytes(candidate.read_bytes())
+                return
+    except OSError:
+        pass
 
 
 def _merge_known_settings(defaults, payload):
@@ -92,8 +152,22 @@ def _merge_known_settings(defaults, payload):
                 elif section == "glossary" and key in {"content_name", "selected_glossary"}:
                     # 可空字符串字段：允许空（未选择内容/词库是合法状态）。
                     result[section][key] = str(value or "")
+                elif key == "ai_service":
+                    # 活动 Provider 服务 id：空表示尚未显式选择（按旧字段推导）。
+                    result[section][key] = str(value or "").strip()
                 else:
                     warnings.append(f"{section}.{key} must be a non-empty string; default was used")
+            elif isinstance(default, dict):
+                # Provider profile 等结构化字段：只接受字符串键的对象，值保持原样。
+                if isinstance(value, dict):
+                    result[section][key] = {
+                        str(item_key): item_value
+                        for item_key, item_value in value.items()
+                    }
+                elif value == default:
+                    pass
+                else:
+                    warnings.append(f"{section}.{key} must be a JSON object; default was used")
             elif isinstance(default, int):
                 if isinstance(value, int) and not isinstance(value, bool) and value > 0:
                     result[section][key] = value
@@ -150,6 +224,16 @@ def _merge_known_settings(defaults, payload):
             warnings.append(
                 f"models.{key} must be one of {sorted(allowed)}; default was used"
             )
+    allowed_transports = {"openai_compatible", "antigravity_cli", "grok_cli"}
+    for key in ("polish_transport", "group_transport"):
+        if result["models"][key] not in allowed_transports:
+            result["models"][key] = defaults["models"][key]
+            warnings.append(f"models.{key} has an unsupported AI transport; default was used")
+    allowed_llm_protocols = {"auto", "responses", "chat_completions", "openai_compatible_chat"}
+    for key in ("polish_protocol", "group_protocol"):
+        if result["models"][key] not in allowed_llm_protocols:
+            result["models"][key] = defaults["models"][key]
+            warnings.append(f"models.{key} has an unsupported API protocol; default was used")
     allowed_api_protocols = {"dashscope_multimodal", "openai_transcription"}
     if result["models"]["qwen_asr_api_protocol"] not in allowed_api_protocols:
         result["models"]["qwen_asr_api_protocol"] = defaults["models"]["qwen_asr_api_protocol"]
@@ -182,6 +266,8 @@ def _merge_known_settings(defaults, payload):
 def load_runtime_settings(project_root=None):
     """Return validated settings, source path and non-fatal validation warnings."""
     path = project_settings_path(project_root)
+    if not project_root:
+        _migrate_settings_into_stable_root(path)
     if not path.is_file():
         return copy.deepcopy(DEFAULT_SETTINGS), str(path), ["settings file was not found; defaults were used"]
     try:

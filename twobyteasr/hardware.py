@@ -3,10 +3,19 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import os
 import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from pathlib import Path
+
+from twobyteasr.processes import (
+    main_python_executable,
+    run_hidden_subprocess,
+    sanitized_child_environment,
+)
 
 
 @dataclass(frozen=True)
@@ -32,27 +41,22 @@ class TorchAudioRuntimeStatus:
     torchaudio_version: str = ""
 
 
-def _hidden_subprocess_kwargs() -> dict:
-    if sys.platform == "win32":
-        return {"creationflags": 0x08000000}  # CREATE_NO_WINDOW
-    return {}
-
-
 def _visible_nvidia_gpu() -> tuple[str, int]:
     if not shutil.which("nvidia-smi"):
         return "", 0
     try:
-        result = subprocess.run(
+        result = run_hidden_subprocess(
             [
                 "nvidia-smi",
                 "--query-gpu=name,memory.total",
                 "--format=csv,noheader,nounits",
             ],
+            purpose="nvidia-smi GPU inventory",
+            runner=subprocess.run,
             capture_output=True,
             text=True,
             timeout=8,
             check=False,
-            **_hidden_subprocess_kwargs(),
         )
         first = result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
         if not first:
@@ -67,17 +71,18 @@ def _nvidia_driver_version() -> str:
     if not shutil.which("nvidia-smi"):
         return ""
     try:
-        result = subprocess.run(
+        result = run_hidden_subprocess(
             [
                 "nvidia-smi",
                 "--query-gpu=driver_version",
                 "--format=csv,noheader",
             ],
+            purpose="nvidia-smi driver version",
+            runner=subprocess.run,
             capture_output=True,
             text=True,
             timeout=8,
             check=False,
-            **_hidden_subprocess_kwargs(),
         )
         return result.stdout.strip().splitlines()[0].strip() if result.stdout.strip() else ""
     except (OSError, subprocess.SubprocessError, ValueError):
@@ -94,6 +99,19 @@ def _version_major(version: str) -> int:
 _TORCH_PROBE_MARKER = "__2BYTEASR_TORCH_PROBE__"
 
 
+def _sys_path_hash(entries=None) -> str:
+    values = [str(item) for item in (sys.path if entries is None else entries)]
+    payload = json.dumps(values, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _probe_cwd() -> str:
+    """Return a stable project/install cwd, never the external venv tree."""
+    if getattr(sys, "frozen", False):
+        return str(Path(sys.executable).resolve().parent)
+    return str(Path(__file__).resolve().parents[1])
+
+
 def _probe_torch_runtime() -> dict:
     """Probe Torch in a disposable process so the GUI never locks Torch DLLs.
 
@@ -103,7 +121,10 @@ def _probe_torch_runtime() -> dict:
     5``. The child exits immediately after the probe and releases every DLL.
     """
     script = r'''
+import importlib.util
 import json
+import os
+import sys
 import warnings
 
 marker = "__2BYTEASR_TORCH_PROBE__"
@@ -115,11 +136,37 @@ result = {
     "cuda_version": "",
     "gpu_name": "",
     "memory_mb": 0,
+    "total_memory_mb": 0,
+    "free_memory_mb": 0,
+    "device_count": 0,
     "error": "",
     "torchaudio_imported": False,
     "torchaudio_version": "",
     "torchaudio_error": "",
+    "runtime_context": {
+        "process_exe": sys.executable,
+        "sys_prefix": sys.prefix,
+        "sys_base_prefix": sys.base_prefix,
+        "sys_path": list(sys.path),
+        "cwd": os.getcwd(),
+        "pythonpath": os.environ.get("PYTHONPATH", ""),
+        "pythonhome": os.environ.get("PYTHONHOME", ""),
+        "frozen": bool(getattr(sys, "frozen", False)),
+        "meipass": str(getattr(sys, "_MEIPASS", "") or ""),
+    },
 }
+try:
+    result["runtime_context"]["numpy_spec_origin"] = str(
+        getattr(importlib.util.find_spec("numpy"), "origin", "") or ""
+    )
+except Exception as exc:
+    result["runtime_context"]["numpy_spec_error"] = f"{type(exc).__name__}: {exc}"
+try:
+    result["runtime_context"]["torch_spec_origin"] = str(
+        getattr(importlib.util.find_spec("torch"), "origin", "") or ""
+    )
+except Exception as exc:
+    result["runtime_context"]["torch_spec_error"] = f"{type(exc).__name__}: {exc}"
 try:
     import torch
     result["imported"] = True
@@ -128,10 +175,18 @@ try:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", UserWarning)
         result["available"] = bool(torch.cuda.is_available())
+        result["device_count"] = int(torch.cuda.device_count()) if result["available"] else 0
         if result["available"]:
             props = torch.cuda.get_device_properties(0)
             result["gpu_name"] = str(props.name)
             result["memory_mb"] = int(props.total_memory / 1024 / 1024)
+            result["total_memory_mb"] = result["memory_mb"]
+            try:
+                free, total = torch.cuda.mem_get_info(0)
+                result["free_memory_mb"] = int(free / 1024 / 1024)
+                result["total_memory_mb"] = int(total / 1024 / 1024)
+            except Exception as exc:
+                result["memory_info_error"] = str(exc)
             probe = torch.ones(1, device="cuda")
             result["usable"] = float(probe.sum().item()) == 1.0
 except Exception as exc:
@@ -144,27 +199,105 @@ except Exception as exc:
     result["torchaudio_error"] = str(exc)
 print(marker + json.dumps(result, ensure_ascii=False))
 '''
+    parent_path = list(sys.path)
+    parent_cwd = os.getcwd()
+    interpreter = main_python_executable()
+    if not interpreter:
+        return {
+            "imported": False,
+            "error": "Main runtime Python was not found (registry, legacy venvs or %LOCALAPPDATA%\\2ByteASR\\runtimes)",
+            "parent_sys_path_hash_before": _sys_path_hash(parent_path),
+            "parent_sys_path_hash_after": _sys_path_hash(),
+            "parent_cwd_before": parent_cwd,
+            "parent_cwd_after": os.getcwd(),
+        }
     try:
-        completed = subprocess.run(
-            [sys.executable, "-c", script],
+        completed = run_hidden_subprocess(
+            [interpreter, "-I", "-c", script],
+            purpose="PyTorch runtime probe",
+            runner=subprocess.run,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=35,
             check=False,
-            **_hidden_subprocess_kwargs(),
+            cwd=_probe_cwd(),
+            env=sanitized_child_environment(),
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return {"imported": False, "error": str(exc)}
     for line in reversed(completed.stdout.splitlines()):
         if line.startswith(_TORCH_PROBE_MARKER):
             try:
-                return json.loads(line[len(_TORCH_PROBE_MARKER):])
+                result = json.loads(line[len(_TORCH_PROBE_MARKER):])
+                result["probe_interpreter"] = interpreter
+                result["probe_cwd"] = _probe_cwd()
+                result["parent_sys_path_hash_before"] = _sys_path_hash(parent_path)
+                result["parent_sys_path_hash_after"] = _sys_path_hash()
+                result["parent_cwd_before"] = parent_cwd
+                result["parent_cwd_after"] = os.getcwd()
+                return result
             except json.JSONDecodeError:
                 break
     detail = completed.stderr.strip() or completed.stdout.strip()
-    return {"imported": False, "error": detail or "Torch probe returned no result"}
+    return {
+        "imported": False,
+        "error": detail or "Torch probe returned no result",
+        "probe_interpreter": interpreter,
+        "probe_cwd": _probe_cwd(),
+        "parent_sys_path_hash_before": _sys_path_hash(parent_path),
+        "parent_sys_path_hash_after": _sys_path_hash(),
+        "parent_cwd_before": parent_cwd,
+        "parent_cwd_after": os.getcwd(),
+    }
+
+
+def collect_gpu_telemetry() -> dict[str, object]:
+    """Return honest GPU evidence without importing Torch in the GUI process.
+
+    ``UNKNOWN`` is intentionally distinct from an unavailable GPU.  A failed
+    probe must never be converted to ``0 GB`` and then interpreted as a valid
+    low-memory machine by the scheduler.
+    """
+    probe = _probe_torch_runtime()
+    nvidia_name, nvidia_total_mb = _visible_nvidia_gpu()
+    driver = _nvidia_driver_version()
+    torch_version = str(probe.get("torch_version", "") or "")
+    cuda_version = str(probe.get("cuda_version", "") or "")
+    device_count = int(probe.get("device_count") or 0)
+    total_mb = int(probe.get("total_memory_mb") or probe.get("memory_mb") or 0)
+    free_mb = int(probe.get("free_memory_mb") or 0)
+    gpu_name = str(probe.get("gpu_name") or nvidia_name or "")
+    error = str(probe.get("error") or "")
+    status = "READY" if bool(probe.get("usable")) else (
+        "UNAVAILABLE" if probe.get("imported") and (gpu_name or nvidia_name) else "UNKNOWN"
+    )
+    if not probe.get("imported") and not nvidia_name:
+        status = "UNKNOWN"
+    return {
+        "status": status,
+        "torch_version": torch_version,
+        "torch_cuda_version": cuda_version,
+        "cuda_available": bool(probe.get("available")),
+        "cuda_usable": bool(probe.get("usable")),
+        "device_count": device_count,
+        "gpu_name": gpu_name,
+        "total_vram_gb": round((total_mb or nvidia_total_mb) / (1024.0), 3),
+        "free_vram_gb": round(free_mb / (1024.0), 3) if free_mb else None,
+        "total_memory_mb": total_mb or nvidia_total_mb,
+        "free_memory_mb": free_mb,
+        "driver_version": driver,
+        "probe_error": error,
+        "nvml_error": "" if nvidia_name else ("nvidia-smi unavailable or returned no GPU" if shutil.which("nvidia-smi") else "nvidia-smi not found"),
+        "probe_interpreter": str(probe.get("probe_interpreter") or ""),
+        "probe_cwd": str(probe.get("probe_cwd") or ""),
+        "probe_runtime_context": probe.get("runtime_context") or {},
+        "parent_sys_path_hash_before": str(probe.get("parent_sys_path_hash_before") or ""),
+        "parent_sys_path_hash_after": str(probe.get("parent_sys_path_hash_after") or ""),
+        "parent_cwd_before": str(probe.get("parent_cwd_before") or ""),
+        "parent_cwd_after": str(probe.get("parent_cwd_after") or ""),
+    }
 
 
 def _wheel_build_tag(version: str) -> str:

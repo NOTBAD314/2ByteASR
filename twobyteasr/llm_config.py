@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import ctypes
 import json
 import os
@@ -13,6 +14,22 @@ from urllib.parse import urlsplit
 
 
 PROVIDER_PRESETS = {
+    "deepseek": {
+        "label": "DeepSeek API",
+        "base_url": "https://api.deepseek.com/v1",
+    },
+    "openai": {
+        "label": "OpenAI API",
+        "base_url": "https://api.openai.com/v1",
+    },
+    "gemini": {
+        "label": "Gemini API",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+    },
+    "xai": {
+        "label": "xAI API",
+        "base_url": "https://api.x.ai/v1",
+    },
     "bailian": {
         "label": "阿里云百炼",
         "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
@@ -24,6 +41,68 @@ PROVIDER_PRESETS = {
     "custom": {
         "label": "自定义服务",
         "base_url": "",
+    },
+}
+
+
+# Shared by the Settings endpoint editor and the compact Studio AI Design
+# selector.  Endpoint credentials remain provider-scoped in the existing
+# secret store; this catalog contains non-secret connection defaults only.
+AI_SERVICE_SPECS = {
+    "deepseek": {
+        "label": "DeepSeek API", "transport": "openai_compatible",
+        "provider": "deepseek", "base_url": "https://api.deepseek.com/v1",
+        # Registry fallback only. Live Studio selectors merge the provider's
+        # own /models listing (discover_models) on top of this list. The
+        # vision model id carries the server-side `-exp` suffix; dropping it
+        # makes every vision request fail with model-not-exist.
+        "model": "deepseek-v4-flash",
+        "models": ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-v4-flash-vision-exp"),
+        "capabilities": ("text", "vision", "structured_output"),
+    },
+    "openai": {
+        "label": "OpenAI API", "transport": "openai_compatible",
+        "provider": "openai", "base_url": "https://api.openai.com/v1",
+        "model": "gpt-4.1-mini", "models": ("gpt-4.1-mini",),
+        "capabilities": ("text", "vision", "structured_output"),
+    },
+    "gemini": {
+        "label": "Gemini API", "transport": "openai_compatible",
+        "provider": "gemini",
+        "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+        "model": "gemini-3.7-flash-high",
+        "models": ("gemini-3.7-flash-high", "gemini-2.5-flash"),
+        "capabilities": ("text", "vision", "structured_output"),
+    },
+    "antigravity": {
+        "label": "Google Antigravity", "transport": "antigravity_cli",
+        "provider": "google_antigravity", "base_url": "", "model": "",
+        "models": ("gemini-3.7-flash-high",),
+        "capabilities": ("text", "vision", "structured_output"),
+    },
+    "grok_account": {
+        "label": "Grok Account", "transport": "grok_cli",
+        "provider": "grok_oauth", "base_url": "", "model": "",
+        "models": (), "capabilities": ("text", "structured_output"),
+    },
+    "xai": {
+        "label": "xAI API", "transport": "openai_compatible",
+        "provider": "xai", "base_url": "https://api.x.ai/v1",
+        "model": "grok-4-latest", "models": ("grok-4-latest",),
+        "capabilities": ("text", "structured_output"),
+    },
+    "custom": {
+        "label": "自定义 OpenAI-Compatible", "transport": "openai_compatible",
+        "provider": "custom", "base_url": "", "model": "", "models": (),
+        "capabilities": ("text", "structured_output"),
+    },
+    "bailian": {
+        "label": "阿里云百炼（保留）", "transport": "openai_compatible",
+        "provider": "bailian",
+        "base_url": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+        "model": "qwen3.7-flash-2026-07-15",
+        "models": ("qwen3.7-flash-2026-07-15", "qwen3-max"),
+        "capabilities": ("text", "vision", "structured_output"),
     },
 }
 
@@ -162,15 +241,18 @@ def _read_secrets() -> dict:
 
 
 def read_secret_value(*names: str) -> tuple[str, str]:
-    for name in names:
-        value = str(os.environ.get(name, "") or "").strip()
-        if value:
-            return value, f"环境变量 {name}"
+    # The per-user encrypted store is authoritative.  Environment variables
+    # are an explicit deployment fallback, never an override for a credential
+    # the user saved in 2ByteASR.
     payload = _read_secrets()
     for name in names:
         value = str(payload.get(name, "") or "").strip()
         if value:
             return value, f"Windows DPAPI / {name}"
+    for name in names:
+        value = str(os.environ.get(name, "") or "").strip()
+        if value:
+            return value, f"环境变量 {name}"
     return "", "未配置"
 
 
@@ -254,12 +336,288 @@ def chat_completion_url(base_url: str) -> str:
     return f"{base}/chat/completions" if base else ""
 
 
+def responses_url(base_url: str) -> str:
+    """Build the official OpenAI Responses endpoint from a Base URL."""
+    base = normalize_base_url(base_url)
+    return f"{base}/responses" if base else ""
+
+
 def models_url(base_url: str) -> str:
-    """Build the OpenAI-compatible model-list URL without duplicating /v1."""
+    """Build the OpenAI-compatible model-list URL without duplicating /v1.
+
+    Known version mounts (``/v1``, and Gemini's OpenAI-compat ``.../v1beta/openai``)
+    already are the API root: append ``/models`` directly. Anything else gets
+    the conventional ``/v1/models``.
+    """
     base = normalize_base_url(base_url)
     if not base:
         return ""
-    return f"{base}/models" if urlsplit(base).path.rstrip("/").lower().endswith("/v1") else f"{base}/v1/models"
+    path = urlsplit(base).path.rstrip("/").lower()
+    complete_mount = path.endswith("/v1") or path.endswith("/openai")
+    return f"{base}/models" if complete_mount else f"{base}/v1/models"
+
+
+# ------------------------------------------------------------------
+# Provider profiles (P8C-R3)
+# Each provider owns its own endpoint state. The flat polish_*/group_*
+# fields stay as the *resolved active* endpoint consumed by the request
+# path, but provider identity can only change through
+# activate_ai_service() / update_active_profile() below. Editing these
+# helpers is the only sanctioned way to avoid cross-provider state leaks.
+# ------------------------------------------------------------------
+
+ACTIVE_SERVICE_KEY = "ai_service"
+PROFILES_KEY = "provider_profiles"
+PROFILE_FIELDS = ("base_url", "model", "protocol")
+
+
+_KNOWN_MODEL_PREFIXES = {
+    "deepseek": ("deepseek-",),
+    "antigravity": ("gemini-",),
+    "gemini": ("gemini-",),
+}
+
+
+def _model_is_cross_provider(service_id: str, model: str) -> bool:
+    """Reject a known model family from a different provider profile."""
+    value = str(model or "").strip().casefold()
+    if not value:
+        return False
+    own_prefixes = _KNOWN_MODEL_PREFIXES.get(service_id, ())
+    if any(value.startswith(prefix) for prefix in own_prefixes):
+        return False
+    for other_id, prefixes in _KNOWN_MODEL_PREFIXES.items():
+        if other_id == service_id:
+            continue
+        if any(value.startswith(prefix) for prefix in prefixes):
+            return True
+    return False
+
+
+def service_model_catalog(settings: dict, service_id: str) -> tuple[str, ...]:
+    """Return one canonical, provider-scoped model list for every UI.
+
+    Profile values are included only when they belong to the selected model
+    family.  This heals legacy mixed state such as DeepSeek + Gemini without
+    mutating settings merely by opening a panel.
+    """
+    service_id = str(service_id or "custom").strip()
+    spec = AI_SERVICE_SPECS.get(service_id, AI_SERVICE_SPECS["custom"])
+    profiles = get_provider_profiles(settings)
+    profile = normalize_provider_profile(profiles.get(service_id, {}))
+    values: list[str] = []
+    configured = profile.get("model", "")
+    if configured and not _model_is_cross_provider(service_id, configured):
+        values.append(configured)
+    values.extend(str(item).strip() for item in spec.get("models", ()) if str(item).strip())
+    default = str(spec.get("model") or "").strip()
+    if default and not _model_is_cross_provider(service_id, default):
+        values.append(default)
+    return tuple(dict.fromkeys(values))
+
+
+def service_for_provider(provider: str, transport: str = "") -> str:
+    """Best-effort AI_SERVICE_SPECS id for a stored provider value."""
+    wanted_provider = str(provider or "").strip()
+    wanted_transport = str(transport or "").strip()
+    fallback = ""
+    for service_id, spec in AI_SERVICE_SPECS.items():
+        if str(spec.get("provider")) != wanted_provider:
+            continue
+        if not wanted_transport or str(spec.get("transport")) == wanted_transport:
+            return service_id
+        if not fallback:
+            fallback = service_id
+    return fallback
+
+
+def get_active_service(settings: dict) -> str:
+    """Active AI service id, migrating the legacy flat provider field."""
+    models = settings.get("models", {}) if isinstance(settings, dict) else {}
+    stored = str(models.get(ACTIVE_SERVICE_KEY, "") or "").strip()
+    if stored in AI_SERVICE_SPECS:
+        return stored
+    migrated = service_for_provider(
+        str(models.get("polish_provider", "") or ""),
+        str(models.get("polish_transport", "") or ""),
+    )
+    return migrated or "custom"
+
+
+def get_provider_profiles(settings: dict) -> dict:
+    models = settings.get("models", {}) if isinstance(settings, dict) else {}
+    raw = models.get(PROFILES_KEY)
+    return dict(raw) if isinstance(raw, dict) else {}
+
+
+def normalize_provider_profile(profile: dict) -> dict:
+    profile = profile if isinstance(profile, dict) else {}
+    normalized: dict[str, str] = {}
+    for field in PROFILE_FIELDS:
+        normalized[field] = str(profile.get(field, "") or "").strip()
+    return normalized
+
+
+def resolved_service_values(settings: dict, service_id: str) -> dict:
+    """Profile-over-spec endpoint values for one service (no global writes)."""
+    spec = AI_SERVICE_SPECS.get(service_id, AI_SERVICE_SPECS["custom"])
+    profile = normalize_provider_profile(get_provider_profiles(settings).get(service_id, {}))
+    catalog = service_model_catalog(settings, service_id)
+    configured_model = profile.get("model", "")
+    model = configured_model if configured_model and not _model_is_cross_provider(service_id, configured_model) else ""
+    model = model or (catalog[0] if catalog else "")
+    return {
+        "service": service_id,
+        "transport": str(spec["transport"]),
+        "provider": str(spec["provider"]),
+        "base_url": normalize_base_url(profile.get("base_url") or spec.get("base_url") or ""),
+        "model": model,
+        "models": list(catalog),
+        "protocol": (profile.get("protocol") or "auto").strip(),
+        "capabilities": list(spec.get("capabilities", ())),
+    }
+
+
+def active_service_values(settings: dict, *, stage: str = "polish") -> dict:
+    """Resolved endpoint values for the active service (profile wins)."""
+    service_id = get_active_service(settings)
+    values = resolved_service_values(settings, service_id)
+    models = settings.get("models", {}) if isinstance(settings, dict) else {}
+    # A service without a saved profile still honors the flat endpoint the
+    # user last saved for it (custom endpoints have no spec base_url).
+    if not get_provider_profiles(settings).get(service_id):
+        prefix = stage if stage in {"polish", "group"} else "polish"
+        flat_base = normalize_base_url(str(models.get(f"{prefix}_base_url", "") or ""))
+        flat_model = str(models.get(f"{prefix}_model", "") or "").strip()
+        leaked = _flat_base_is_cross_provider_leak(service_id, flat_base)
+        if flat_base and not leaked and (
+            service_id == "custom"
+            or flat_base != normalize_base_url(str(AI_SERVICE_SPECS.get(service_id, {}).get("base_url") or ""))
+        ):
+            values["base_url"] = flat_base
+        if flat_model and not leaked and not _model_is_cross_provider(service_id, flat_model):
+            values["model"] = flat_model
+        values["models"] = list(service_model_catalog(settings, service_id))
+    return values
+
+
+def _flat_base_is_cross_provider_leak(service_id: str, flat_base: str) -> bool:
+    """True when the stored base_url belongs to a DIFFERENT known provider.
+
+    Mixed legacy state (for example provider=deepseek with a Google base URL)
+    must not be inherited by the profile resolution: heal to the service's own
+    spec endpoint instead.
+    """
+    base = normalize_base_url(flat_base or "")
+    if not base or service_id == "custom":
+        return False
+    try:
+        host = (urlsplit(base).netloc or "").lower()
+    except Exception:
+        return False
+    if not host:
+        return False
+    own = normalize_base_url(str(AI_SERVICE_SPECS.get(service_id, {}).get("base_url") or ""))
+    if base == own:
+        return False
+    for other_id, spec in AI_SERVICE_SPECS.items():
+        if other_id == service_id:
+            continue
+        other = normalize_base_url(str(spec.get("base_url") or ""))
+        if other and (urlsplit(other).netloc or "").lower() == host:
+            return True
+    return False
+
+
+def supports_model_discovery(service_id: str) -> bool:
+    spec = AI_SERVICE_SPECS.get(service_id or "custom", {})
+    return str(spec.get("transport") or "") in {
+        "openai_compatible",
+        "antigravity_cli",
+        "grok_cli",
+    }
+
+
+def _stage_write_prefixes(stage: str, *, unified: bool) -> tuple[str, ...]:
+    prefixes = [stage if stage in {"polish", "group"} else "polish"]
+    if unified and "group" not in prefixes:
+        prefixes.append("group")
+    return tuple(prefixes)
+
+
+def activate_ai_service(
+    settings: dict,
+    service_id: str,
+    *,
+    stage: str = "polish",
+    unified: bool | None = None,
+) -> dict:
+    """Atomically load one provider profile into the resolved flat fields.
+
+    This is the only function that may change provider identity fields
+    (provider/base_url/model/transport/protocol/capabilities). It writes
+    every field in one transaction so a switch can never leave a mixed
+    provider/base/model state behind.
+    """
+    if service_id not in AI_SERVICE_SPECS:
+        service_id = "custom"
+    if unified is None:
+        unified = bool(
+            settings.get("switches", {}).get("unified_glm_processing", False)
+        ) if isinstance(settings, dict) else False
+    values = resolved_service_values(settings, service_id)
+    models = settings.setdefault("models", {})
+    for prefix in _stage_write_prefixes(stage, unified=unified):
+        for key, value in values.items():
+            if key == "service":
+                continue
+            models[f"{prefix}_{key}"] = copy.deepcopy(value) if isinstance(value, list) else value
+    models[ACTIVE_SERVICE_KEY] = service_id
+    return values
+
+
+def update_active_profile(
+    settings: dict,
+    *,
+    stage: str = "polish",
+    base_url: str | None = None,
+    model: str | None = None,
+    protocol: str | None = None,
+    unified: bool | None = None,
+) -> dict:
+    """Persist explicit edits into the active provider profile and flat fields."""
+    if unified is None:
+        unified = bool(
+            settings.get("switches", {}).get("unified_glm_processing", False)
+        ) if isinstance(settings, dict) else False
+    service_id = get_active_service(settings)
+    spec = AI_SERVICE_SPECS.get(service_id, AI_SERVICE_SPECS["custom"])
+    models = settings.setdefault("models", {})
+    profiles = models.setdefault(PROFILES_KEY, {})
+    if not isinstance(profiles, dict):
+        profiles = {}
+        models[PROFILES_KEY] = profiles
+    profile = normalize_provider_profile(profiles.get(service_id, {}))
+    if base_url is not None:
+        profile["base_url"] = normalize_base_url(base_url)
+    if model is not None:
+        profile["model"] = str(model or "").strip()
+    if protocol is not None:
+        profile["protocol"] = str(protocol or "").strip()
+    # Empty profile fields fall back to the catalog spec so the profile never
+    # shadows a spec default with an empty string.
+    for field in PROFILE_FIELDS:
+        if not profile[field]:
+            profile[field] = str(spec.get(field if field != "base_url" else "base_url") or "")
+    profiles[service_id] = profile
+    values = resolved_service_values(settings, service_id)
+    for prefix in _stage_write_prefixes(stage, unified=unified):
+        for key, value in values.items():
+            if key == "service":
+                continue
+            models[f"{prefix}_{key}"] = copy.deepcopy(value) if isinstance(value, list) else value
+    models[ACTIVE_SERVICE_KEY] = service_id
+    return values
 
 
 def endpoint_from_settings(settings: dict, stage: str) -> dict:
@@ -276,17 +634,41 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     provider = str(models.get(f"{prefix}_provider", "bailian") or "bailian")
     base_url = normalize_base_url(models.get(f"{prefix}_base_url", ""))
     model = str(models.get(f"{prefix}_model", "") or "").strip()
-    api_key, key_source = read_scoped_api_key(provider, base_url)
+    protocol = str(models.get(f"{prefix}_protocol", "auto") or "auto").strip()
+    if protocol == "auto":
+        protocol = "responses" if provider == "openai" else "openai_compatible_chat"
+    ephemeral_key = str(models.get(f"{prefix}_api_key") or "").strip()
     # Preserve old installations whose Bailian key was saved before scoped
     # provider credentials existed. A custom/OpenAI-compatible endpoint must
     # not fall through to that legacy bucket.
+    # The active provider profile is the shared runtime source of truth. Older
+    # settings may have a valid provider/base URL but a stale model in the flat
+    # fields; resolve it here so Home, Studio and Review invoke identically.
+    active_id = get_active_service(settings)
+    if active_id in AI_SERVICE_SPECS:
+        active_values = active_service_values(settings, stage=stage)
+        if stage == "polish" or unified_model:
+            provider = str(active_values.get("provider") or provider)
+            base_url = normalize_base_url(str(active_values.get("base_url") or base_url))
+            model = str(active_values.get("model") or model).strip()
+            protocol = str(active_values.get("protocol") or protocol).strip()
+            if protocol == "auto":
+                protocol = "responses" if provider == "openai" else "openai_compatible_chat"
+    # Credential precedence is deliberately resolved only after the active
+    # provider/profile has been selected: provider-scoped DPAPI, matching ENV,
+    # then the unsaved editor value.  This keeps Home and Studio on the same
+    # provider identity and prevents a stale field from shadowing a saved key.
+    api_key, key_source = read_scoped_api_key(provider, base_url)
     if not api_key and provider in {"bailian", "dashscope"}:
         api_key, key_source = resolve_api_key(credential_stage)
+    if not api_key and ephemeral_key:
+        api_key, key_source = ephemeral_key, "当前输入"
     return {
         "provider": provider,
         "model": model,
         "base_url": base_url,
-        "url": chat_completion_url(base_url),
+        "protocol": protocol,
+        "url": responses_url(base_url) if protocol == "responses" else chat_completion_url(base_url),
         "api_key": api_key,
         "key_source": key_source,
     }
@@ -333,8 +715,45 @@ def _provider_key_id(provider: str, base_url: str) -> str:
     return f"API__{p}"
 
 
+_STANDARD_PROVIDER_KEY_ENV = {
+    "deepseek": "DEEPSEEK_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "xai": "XAI_API_KEY",
+    "groq": "GROQ_API_KEY",
+}
+
+
+def _canonical_provider_host(provider: str) -> str:
+    """Host of the provider's catalog base_url ('' when unknown/custom)."""
+    spec = AI_SERVICE_SPECS.get(str(provider or "").strip())
+    if not spec:
+        spec = next(
+            (
+                item
+                for item in AI_SERVICE_SPECS.values()
+                if str(item.get("provider") or "") == str(provider or "").strip()
+            ),
+            None,
+        )
+    base = str((spec or {}).get("base_url") or "")
+    if not base:
+        return ""
+    try:
+        return (urlsplit(normalize_base_url(base)).netloc or "").lower()
+    except Exception:
+        return ""
+
+
 def read_scoped_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
-    """Return only an exact provider/endpoint or same-host credential."""
+    """Return only an exact provider/endpoint or same-host credential.
+
+    A key saved under the provider's canonical catalog host also satisfies a
+    request for the same provider on a different base URL (for example after
+    an older save recorded the key while the UI showed a mixed endpoint).
+    It never crosses providers.
+    """
+    provider = str(provider or "").strip()
     kid = _provider_key_id(provider, base_url)
     val, src = read_secret_value(kid)
     if val:
@@ -346,6 +765,19 @@ def read_scoped_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
         host = ""
     if host:
         val, src = read_secret_value(f"API__{host}")
+        if val:
+            return val, src
+    canonical_host = _canonical_provider_host(provider)
+    if canonical_host and canonical_host != host:
+        val, src = read_secret_value(f"API__{provider}__{canonical_host}")
+        if val:
+            return val, src
+        val, src = read_secret_value(f"API__{canonical_host}")
+        if val:
+            return val, src
+    standard_name = _STANDARD_PROVIDER_KEY_ENV.get(provider.casefold())
+    if standard_name:
+        val, src = read_secret_value(standard_name)
         if val:
             return val, src
     return "", "未配置"
@@ -410,6 +842,37 @@ def save_api_key_for(provider: str, base_url: str, key: str) -> Path:
             host = ""
         if host:
             payload[f"API__{host}"] = k
+        # Keep a canonical-host alias so a key saved under a mistyped/mixed
+        # endpoint is still found for this provider's real base URL later.
+        canonical_host = _canonical_provider_host(provider)
+        if canonical_host:
+            payload[f"API__{provider}__{canonical_host}"] = k
+            payload[f"API__{canonical_host}"] = k
+    return _write_encrypted_secrets(payload)
+
+
+def delete_api_key_for(provider: str, base_url: str) -> Path:
+    """Explicit CLEAR (P8C-R3.1): remove every scoped alias of this key.
+
+    Only called from the user's explicit "清除密钥" action — an empty input
+    field never deletes. Standard environment variables are intentionally
+    untouched; they keep providing the secret at runtime.
+    """
+    payload = _read_secrets()
+    payload["schema"] = 2
+    kid = _provider_key_id(provider, base_url)
+    payload.pop(kid, None)
+    b = normalize_base_url(base_url or "")
+    try:
+        host = (urlsplit(b).netloc or "").lower()
+    except Exception:
+        host = ""
+    if host:
+        payload.pop(f"API__{host}", None)
+    canonical_host = _canonical_provider_host(provider)
+    if canonical_host:
+        payload.pop(f"API__{provider}__{canonical_host}", None)
+        payload.pop(f"API__{canonical_host}", None)
     return _write_encrypted_secrets(payload)
 
 

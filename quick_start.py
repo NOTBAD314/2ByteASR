@@ -1,12 +1,19 @@
-"""Fast 2ByteASR launcher: open the workbench first, then drop media into it.
+"""Developer / source-mode 2ByteASR launcher.
 
-Real cold-start entry point. All acceptance must use this path (or 2ByteASR.bat
-or the packaged exe). Never bypass via direct MainWindow construction.
+This is not the official user-facing desktop entry. The release process is
+``dist\\2ByteASR\\2ByteASR.exe`` (or the tiny ``2ByteASR.exe`` bootstrapper that
+hands off to that packaged build). Keep this file for source hot-reload and
+headed automation.
+
+Never bypass the real GUI via direct MainWindow construction in acceptance.
 """
 
 from __future__ import annotations
 
 import os
+import hashlib
+import importlib.util
+import json
 import sys
 import traceback
 
@@ -16,12 +23,52 @@ from twobyteasr.startup_trace import mark as _startup_mark
 _startup_mark("PYTHON_ENTRY")
 
 
-PIPELINE_BUILD_ID = "2026.08.10-v7.17-asr-backends-model-lock"
+PIPELINE_BUILD_ID = "2026.08.10-v7.18-asr-result-schema-v2"
+
+
+def application_root() -> str:
+    """Return the deployed app root in both source and frozen launches."""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def _startup_runtime_snapshot() -> dict[str, object]:
+    """Capture import-resolution state before application dependencies load."""
+    path_entries = [str(item) for item in sys.path]
+    encoded_path = json.dumps(path_entries, ensure_ascii=False, separators=(",", ":"))
+    try:
+        numpy_spec = importlib.util.find_spec("numpy")
+        numpy_origin = str(getattr(numpy_spec, "origin", "") or "")
+        numpy_locations = [str(item) for item in (getattr(numpy_spec, "submodule_search_locations", None) or ())]
+    except Exception as exc:
+        numpy_origin = ""
+        numpy_locations = []
+        numpy_error = f"{type(exc).__name__}: {exc}"
+    else:
+        numpy_error = ""
+    return {
+        "PROCESS_EXE": str(sys.executable),
+        "SYS_PREFIX": str(sys.prefix),
+        "SYS_BASE_PREFIX": str(sys.base_prefix),
+        "SYS_PATH": path_entries,
+        "SYS_PATH_HASH": hashlib.sha256(encoded_path.encode("utf-8")).hexdigest(),
+        "CWD": os.getcwd(),
+        "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
+        "PYTHONHOME": os.environ.get("PYTHONHOME", ""),
+        "PATH": os.environ.get("PATH", ""),
+        "FROZEN": bool(getattr(sys, "frozen", False)),
+        "MEIPASS": str(getattr(sys, "_MEIPASS", "") or ""),
+        "NUMPY_SPEC_ORIGIN": numpy_origin,
+        "NUMPY_SPEC_LOCATIONS": numpy_locations,
+        "NUMPY_SPEC_ERROR": numpy_error,
+        "MAIN_RUNTIME_OVERRIDE": os.environ.get("TWOBYTEASR_MAIN_PYTHON", ""),
+    }
 
 
 def _log_path():
     try:
-        root = os.path.dirname(os.path.abspath(__file__))
+        root = application_root()
         return os.path.join(root, "2byteasr-startup.log")
     except Exception:
         return os.path.join(os.getcwd(), "2byteasr-startup.log")
@@ -84,7 +131,7 @@ def _write_setup_marker() -> None:
     try:
         import datetime
         import pathlib
-        root = os.path.normpath(os.path.dirname(os.path.abspath(__file__)))
+        root = os.path.normpath(application_root())
         required = (".venv-main/Scripts/python.exe",)
         if not all(os.path.isfile(os.path.join(root, *item.split("/"))) for item in required):
             return
@@ -98,24 +145,63 @@ def _write_setup_marker() -> None:
 
 
 def main() -> int:
+    import multiprocessing
+
+    multiprocessing.freeze_support()
+    os.environ["TWOBYTEASR_PROCESS_ROLE"] = "main-gui"
     # Ensure we have a record even for very early interpreter crashes.
+    packaged = bool(getattr(sys, "frozen", False))
+    if packaged:
+        os.environ.setdefault("TWOBYTEASR_LAUNCH_MODE", "packaged")
+    else:
+        os.environ.setdefault("TWOBYTEASR_LAUNCH_MODE", "source-dev")
     _append_startup_log(
-        f"=== 2ByteASR cold start pid={os.getpid()} argv={sys.argv} ==="
+        f"=== 2ByteASR {'packaged' if packaged else 'developer/source-mode'} cold start "
+        f"pid={os.getpid()} argv={sys.argv} ==="
     )
+    try:
+        _append_startup_log(
+            "STARTUP_RUNTIME_CONTEXT="
+            + json.dumps(_startup_runtime_snapshot(), ensure_ascii=False, separators=(",", ":"))
+        )
+    except Exception as exc:
+        _append_startup_log(f"STARTUP_RUNTIME_CONTEXT_ERROR={type(exc).__name__}: {exc}")
     try:
         # IMPORTANT: These imports can fail if a role environment is broken.
         # We intentionally keep them here so the real launch path exercises the
         # same contract/repair surface as a packaged user run.  Failures are
         # logged + shown and do not mutate live environments.
+        from twobyteasr.build_identity import (
+            load_build_identity,
+            runtime_fingerprint_lines,
+            startup_identity_lines,
+            write_launch_identity,
+        )
+        from twobyteasr.runtime_paths import bootstrap_runtime_paths
+
+        runtime_paths = bootstrap_runtime_paths(install_root=application_root(), persist=True)
+        build_identity = load_build_identity()
+        identity_path = write_launch_identity(build_identity)
+        _append_startup_log(f"BUILD_IDENTITY_PATH={identity_path}")
+        for line in startup_identity_lines(
+            build_identity,
+            model_root=runtime_paths.model_root,
+            project_root=runtime_paths.project_root,
+        ):
+            _append_startup_log(line)
         import moss_firered_pipeline  # type: ignore
         import subtitle_core  # type: ignore
+        subtitle_core.FIRERED_MODEL_DIR = subtitle_core._resolve_firered_model_dir()
         from twobyteasr.ui import run_desktop_app  # type: ignore
+
+        for line in runtime_fingerprint_lines(build_identity):
+            _append_startup_log(line)
 
         _startup_mark("IMPORTS_DONE")
 
         moss_firered_pipeline.verify_pipeline_contract(
             subtitle_core,
-            os.path.realpath(__file__),
+            os.path.realpath(sys.executable if getattr(sys, "frozen", False) else __file__),
             PIPELINE_BUILD_ID,
         )
         _startup_mark("BOOTLOADER_DONE")

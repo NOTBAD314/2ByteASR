@@ -34,6 +34,8 @@ from twobyteasr.ui_theme import (
     MUTED,
 )
 from twobyteasr.i18n import current_language, translate
+from twobyteasr.theme_manager import theme_key
+from twobyteasr.ui_theme import theme_definition
 
 # role → (图标字符, 卡底色, 边框色)
 _ROLE_STYLES = {
@@ -42,6 +44,11 @@ _ROLE_STYLES = {
     "review": ("核", GREEN_SOFT, GREEN),
 }
 _ROLE_LABELS = {"primary": "主力转写", "timeline": "字幕时间轴", "review": "文字复核"}
+_ROLE_DESCRIPTIONS = {
+    "primary": "中文多人转写与说话人区分",
+    "timeline": "断句、时间轴与字幕节奏校准",
+    "review": "错词复核、专名与上下文纠正",
+}
 
 
 class RecognitionRoleCard(QFrame):
@@ -68,7 +75,7 @@ class RecognitionRoleCard(QFrame):
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumHeight(228)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setAccessibleName(f"{_ROLE_LABELS.get(role, role)} 模型卡")
         self._responsive_profile = ""
         self._responsive_apply_count = 0
@@ -98,7 +105,7 @@ class RecognitionRoleCard(QFrame):
         self.icon_label.setObjectName("recognitionRoleIcon")
         self.icon_label.setFixedSize(44, 44)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.icon_label.setPixmap(qta.icon(icon_name, color="#ffffff").pixmap(20, 20))
+        self.icon_label.setPixmap(qta.icon(icon_name, color=theme_definition(theme_key()).text_on_accent).pixmap(20, 20))
         top.addWidget(self.icon_label)
         top.addStretch(1)
         layout.addLayout(top)
@@ -123,6 +130,10 @@ class RecognitionRoleCard(QFrame):
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed
         )
         layout.addWidget(self.model_label)
+        self.description_label = QLabel(_ROLE_DESCRIPTIONS.get(role, ""))
+        self.description_label.setObjectName("recognitionModelDescription")
+        self.description_label.setWordWrap(True)
+        layout.addWidget(self.description_label)
         self._body_stretch_index = layout.count()
         layout.addStretch(3)
 
@@ -174,6 +185,7 @@ class RecognitionRoleCard(QFrame):
             self.icon_label,
             self.role_label,
             self.model_label,
+            self.description_label,
             self.kind_badge,
             self.status_badge,
             self.change_hint,
@@ -191,6 +203,15 @@ class RecognitionRoleCard(QFrame):
         self.setAccessibleName(
             f"{role_text} " + ("model card" if language == "en" else "模型卡")
         )
+
+    def refresh_theme_palette(self) -> None:
+        import qtawesome as qta
+
+        size = max(20, round(self.icon_label.width() * 0.46))
+        self.icon_label.setPixmap(
+            qta.icon(self._icon_name, color=theme_definition(theme_key()).text_on_accent).pixmap(size, size)
+        )
+        self._sync_model_slot_height()
 
     # ------------------------------------------------------------ 事件
 
@@ -247,9 +268,9 @@ class RecognitionRoleCard(QFrame):
 
         config = {
             "compact": {"margins": (16, 14, 16, 12), "spacing": 7, "icon": 44, "glyph": 20, "gap": 0, "minimum": 228},
-            "normal": {"margins": (18, 18, 18, 14), "spacing": 9, "icon": 56, "glyph": 26, "gap": 5, "minimum": 272},
-            "large": {"margins": (20, 22, 20, 17), "spacing": 11, "icon": 68, "glyph": 32, "gap": 10, "minimum": 330},
-            "extra_large": {"margins": (22, 26, 22, 18), "spacing": 12, "icon": 76, "glyph": 36, "gap": 12, "minimum": 400},
+            "normal": {"margins": (18, 18, 18, 14), "spacing": 9, "icon": 56, "glyph": 26, "gap": 4, "minimum": 288},
+            "large": {"margins": (20, 20, 20, 16), "spacing": 10, "icon": 68, "glyph": 32, "gap": 7, "minimum": 342},
+            "extra_large": {"margins": (22, 22, 22, 17), "spacing": 11, "icon": 68, "glyph": 32, "gap": 8, "minimum": 376},
         }[profile]
         self._responsive_profile = profile
         self._responsive_apply_count += 1
@@ -265,9 +286,10 @@ class RecognitionRoleCard(QFrame):
         )
         self._apply_identity_balance(profile != "compact")
         self.icon_label.setFixedSize(config["icon"], config["icon"])
+        self.description_label.setVisible(profile != "compact")
         import qtawesome as qta
         self.icon_label.setPixmap(
-            qta.icon(self._icon_name, color="#ffffff").pixmap(
+            qta.icon(self._icon_name, color=theme_definition(theme_key()).text_on_accent).pixmap(
                 config["glyph"], config["glyph"]
             )
         )
@@ -277,16 +299,21 @@ class RecognitionRoleCard(QFrame):
         # Qt does not always invalidate child rules that depend on a dynamic
         # property of the parent. Refresh only the two responsive labels when
         # the bounded profile changes, never on every resize pixel.
-        for label in (self.role_label, self.model_label):
+        for label in (self.role_label, self.model_label, self.description_label):
             label.style().unpolish(label)
             label.style().polish(label)
         # Every card owns the same top-aligned two-line model slot. A one-line
         # name never recenters itself and cannot move the rows below it.
-        metrics = QFontMetrics(self.model_label.font())
-        self.model_label.setFixedHeight(metrics.lineSpacing() * 2)
+        self._sync_model_slot_height()
         layout.invalidate()
         self.update()
         return True
+
+    def _sync_model_slot_height(self) -> None:
+        """Keep the two-line identity slot valid after application QSS changes."""
+        self.model_label.ensurePolished()
+        metrics = QFontMetrics(self.model_label.font())
+        self.model_label.setFixedHeight(metrics.lineSpacing() * 2)
 
     def _apply_identity_balance(self, centered: bool):
         centered = bool(centered)
@@ -326,7 +353,7 @@ class RecognitionPlanWidget(QWidget):
             card = RecognitionRoleCard(role)
             card.clicked.connect(self.role_requested.emit)
             card.recovery_requested.connect(self.recovery_requested.emit)
-            layout.addWidget(card, 1)
+            layout.addWidget(card, 12 if role == "primary" else 10)
             self.cards[role] = card
         self._responsive_profile = ""
 

@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 DEFAULT_THRESHOLD = 3
 MAX_TERM_LENGTH = 12
+LEARNABLE_ORIGINS = {"user_manual", "user_edit", "search_replace"}
 
 
 def _utc_now() -> str:
@@ -92,6 +93,11 @@ def extract_term_replacements(before: str, after: str) -> list[tuple[str, str]]:
                 # Include a small equal context window so 来->莱 becomes 那维来特->那维莱特.
                 left_context = min(2, left_start, right_start)
                 right_context = min(1, len(before) - left_end, len(after) - right_end)
+                trailing = before[left_end:left_end + right_context]
+                # Do not absorb a common sentence particle into a three-character name:
+                # 星见鸦很强 -> 星见雅很强 should learn 星见鸦 -> 星见雅.
+                if trailing in set("很的是了啊吧吗呢在和也都就真又把被给去来"):
+                    right_context = 0
                 source = before[left_start - left_context:left_end + right_context]
                 target = after[right_start - left_context:right_end + right_context]
             if _looks_like_term(source, target):
@@ -115,9 +121,20 @@ class GlossaryLearningStore:
         if not isinstance(payload, dict):
             return _empty_payload()
         candidates = payload.get("candidates", [])
+        normalized = []
+        for item in candidates:
+            if not isinstance(item, dict):
+                continue
+            entry = dict(item)
+            status = str(entry.get("status") or "collecting")
+            entry.setdefault("accepted", status == "accepted")
+            entry.setdefault("ignored", status == "ignored")
+            entry.setdefault("confidence", 0.0)
+            entry.setdefault("sources", [entry.get("origin", "user_manual")])
+            normalized.append(entry)
         return {
             "schema_version": SCHEMA_VERSION,
-            "candidates": [dict(item) for item in candidates if isinstance(item, dict)],
+            "candidates": normalized,
         }
 
     def _save(self, payload: dict[str, Any]) -> None:
@@ -138,8 +155,10 @@ class GlossaryLearningStore:
         speaker: str = "",
         context: str = "",
         origin: str = "user_manual",
+        source: str = "studio",
     ) -> list[dict[str, Any]]:
-        if origin != "user_manual":
+        origin = str(getattr(origin, "value", origin) or "")
+        if origin not in LEARNABLE_ORIGINS:
             return []
         pairs = extract_term_replacements(before, after)
         if not pairs:
@@ -149,6 +168,23 @@ class GlossaryLearningStore:
         now = _utc_now()
         changed: list[dict[str, Any]] = []
         for source, target in pairs:
+            # Reuse an already-observed shorter term when a later context only
+            # appends identical sentence text (星见鸦登 -> 星见雅登).
+            compact_existing = next(
+                (
+                    item
+                    for item in candidates
+                    if source.startswith(str(item.get("original_term", "")))
+                    and target.startswith(str(item.get("corrected_term", "")))
+                    and source[len(str(item.get("original_term", ""))):]
+                    == target[len(str(item.get("corrected_term", ""))):]
+                    and len(str(item.get("original_term", ""))) >= 2
+                ),
+                None,
+            )
+            if compact_existing is not None:
+                source = str(compact_existing["original_term"])
+                target = str(compact_existing["corrected_term"])
             identity = self._identity(source, target)
             entry = next((item for item in candidates if item.get("id") == identity), None)
             if entry is None:
@@ -162,12 +198,23 @@ class GlossaryLearningStore:
                     "contexts": [],
                     "first_seen": now,
                     "last_seen": now,
-                    "origin": "user_manual",
+                    "origin": origin,
+                    "sources": [],
+                    "confidence": 0.0,
+                    "ignored": False,
+                    "accepted": False,
                     "status": "collecting",
                 }
                 candidates.append(entry)
             entry["occurrence_count"] = int(entry.get("occurrence_count", 0)) + 1
             entry["last_seen"] = now
+            sources = [str(item) for item in entry.get("sources", []) if str(item).strip()]
+            source = str(source or origin).strip()
+            if source and source not in sources:
+                sources.append(source)
+            entry["sources"] = sources[-8:]
+            count = int(entry["occurrence_count"])
+            entry["confidence"] = round(min(0.99, 0.52 + 0.11 * count), 2)
             for key, value, limit in (
                 ("projects", project, 12),
                 ("speakers", speaker, 12),
@@ -198,6 +245,8 @@ class GlossaryLearningStore:
             if entry.get("id") in wanted and entry.get("status") != "ignored":
                 entry["status"] = "ignored"
                 entry["ignored_at"] = _utc_now()
+                entry["ignored"] = True
+                entry["accepted"] = False
                 count += 1
         if count:
             self._save(payload)
@@ -235,6 +284,8 @@ class GlossaryLearningStore:
             entry["accepted_at"] = _utc_now()
             entry["accepted_glossary"] = glossary_name
             entry["mapping_added"] = bool(added)
+            entry["accepted"] = True
+            entry["ignored"] = False
             count += 1
         if count:
             self._save(payload)

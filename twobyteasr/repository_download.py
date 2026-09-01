@@ -19,6 +19,8 @@ from pathlib import Path
 from typing import Iterable
 from urllib.parse import quote
 
+from twobyteasr.processes import main_python_executable, run_hidden_subprocess
+
 
 SOURCE_ORDER = ("MODELSCOPE", "HF_MIRROR", "HF_OFFICIAL")
 SOURCE_LABELS = {
@@ -141,8 +143,13 @@ def _download_direct(manifest: SourceManifest, staging: Path, relative: str) -> 
     target = staging / relative
     target.parent.mkdir(parents=True, exist_ok=True)
     downloader = Path(__file__).resolve().parents[1] / "scripts" / "download_file_fast.py"
+    interpreter = main_python_executable(downloader.parent.parent)
+    if not interpreter:
+        raise SourceAttemptError(
+            "主运行环境尚未配置；请先运行“配置或修复 2ByteASR”"
+        )
     command = [
-        sys.executable,
+        interpreter,
         str(downloader),
         "--url",
         _artifact_url(manifest, relative),
@@ -154,7 +161,12 @@ def _download_direct(manifest: SourceManifest, staging: Path, relative: str) -> 
     expected = manifest.sha256.get(relative)
     if expected:
         command.extend(("--sha256", expected))
-    completed = subprocess.run(command, cwd=str(downloader.parent.parent))
+    completed = run_hidden_subprocess(
+        command,
+        purpose="model repository artifact download",
+        runner=subprocess.run,
+        cwd=str(downloader.parent.parent),
+    )
     if completed.returncode != 0:
         raise SourceAttemptError(
             f"{SOURCE_LABELS[manifest.mode]} 当前不可达或仓库缺少文件：{relative}"

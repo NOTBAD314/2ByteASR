@@ -12,12 +12,13 @@ import os
 import re
 import shutil
 import subprocess
+import threading
 from datetime import datetime
 from dataclasses import dataclass
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QPoint, QProcess, QProcessEnvironment, QRectF, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QObject, QPoint, QProcess, QProcessEnvironment, QRectF, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPalette, QTextCursor
 from PySide6.QtWidgets import QFrame  # for dim backdrop on technical dialog
 from PySide6.QtWidgets import (
@@ -51,6 +52,7 @@ from twobyteasr.download_sources import (
 from twobyteasr.i18n import apply_ui_language, current_language, translate
 from twobyteasr.llm_config import resolve_api_key
 from twobyteasr.model_storage import ModelStorageDialog
+from twobyteasr.processes import popen_hidden_subprocess, run_hidden_subprocess
 from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation
 from twobyteasr.ui_theme import WORKSHOP_TOKENS
 from twobyteasr.ui_widgets import CategoryChip, PillLabel, StatusBadge
@@ -69,6 +71,126 @@ def _play_download_result_sound(ok: bool) -> None:
         from PySide6.QtWidgets import QApplication
 
         QApplication.beep()
+
+
+class _HiddenProcessBridge(QObject):
+    """Small QProcess-compatible bridge for hidden Windows console children."""
+
+    readyReadStandardOutput = Signal()
+    finished = Signal(int, object)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._cwd = ""
+        self._environment = QProcessEnvironment.systemEnvironment()
+        self._process = None
+        self._state = QProcess.ProcessState.NotRunning
+        self._output = bytearray()
+        self._output_lock = threading.Lock()
+        self._started = threading.Event()
+
+    def setProcessChannelMode(self, _mode) -> None:
+        return
+
+    def setWorkingDirectory(self, path: str) -> None:
+        self._cwd = str(path or "")
+
+    def setProcessEnvironment(self, environment: QProcessEnvironment) -> None:
+        self._environment = environment
+
+    def processEnvironment(self) -> QProcessEnvironment:
+        return self._environment
+
+    def state(self):
+        return self._state
+
+    def processId(self) -> int:
+        return int(getattr(self._process, "pid", 0) or 0)
+
+    def start(self, program: str, arguments) -> None:
+        if self._state != QProcess.ProcessState.NotRunning:
+            return
+        self._state = QProcess.ProcessState.Starting
+        self._started.clear()
+        environment = {
+            key: self._environment.value(key)
+            for key in self._environment.keys()
+        }
+        try:
+            self._process = popen_hidden_subprocess(
+                [str(program), *(str(value) for value in arguments)],
+                purpose="model workshop download",
+                cwd=self._cwd or None,
+                env=environment,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                bufsize=0,
+            )
+        except OSError:
+            self._process = None
+            self._state = QProcess.ProcessState.NotRunning
+            self._started.set()
+            return
+        self._state = QProcess.ProcessState.Running
+        self._started.set()
+        threading.Thread(
+            target=self._drain_output,
+            name="model-download-output",
+            daemon=True,
+        ).start()
+
+    def waitForStarted(self, timeout_ms: int) -> bool:
+        self._started.wait(max(0, timeout_ms) / 1000.0)
+        return self._state == QProcess.ProcessState.Running
+
+    def readAllStandardOutput(self):
+        with self._output_lock:
+            value = bytes(self._output)
+            self._output.clear()
+        return value
+
+    def terminate(self) -> None:
+        if self._process is not None and self._process.poll() is None:
+            self._process.terminate()
+
+    def kill(self) -> None:
+        if self._process is not None and self._process.poll() is None:
+            self._process.kill()
+
+    def waitForFinished(self, timeout_ms: int) -> bool:
+        process = self._process
+        if process is None:
+            return True
+        try:
+            process.wait(timeout=max(0, timeout_ms) / 1000.0)
+        except subprocess.TimeoutExpired:
+            return False
+        return True
+
+    def _drain_output(self) -> None:
+        process = self._process
+        if process is None:
+            return
+        stream = process.stdout
+        try:
+            while True:
+                chunk = stream.read(4096) if stream is not None else b""
+                if not chunk:
+                    break
+                with self._output_lock:
+                    self._output.extend(chunk)
+                self.readyReadStandardOutput.emit()
+            exit_code = int(process.wait())
+        except Exception:
+            exit_code = int(process.poll() or 1)
+        self._state = QProcess.ProcessState.NotRunning
+        status = (
+            QProcess.ExitStatus.NormalExit
+            if exit_code >= 0
+            else QProcess.ExitStatus.CrashExit
+        )
+        self.finished.emit(exit_code, status)
 
 # Prefer external traceable metadata; fall back to embedded profiles for resilience.
 try:
@@ -1173,17 +1295,17 @@ def _load_lock(root: Path) -> dict:
 
 def installed_model_keys(root: Path) -> set[str]:
     """Return models whose complete required-file set exists locally.
-    P0: instrumented to locate dominant sync before first paint.
+
+    Source and packaged launches share RuntimePaths.MODEL_ROOT, so a model
+    already downloaded beside the git checkout is still INSTALLED when the
+    user opens ``2ByteASR.exe``.
     """
     import time as _t
+    from .model_registry import scan_model_registry
+
     _t0 = _t.perf_counter()
-    installed: set[str] = set()
-    lock = _load_lock(root)
-    for key, spec in (lock or {}).get("models", {}).items():
-        model_root = root / str(spec.get("path", ""))
-        required = tuple(str(item) for item in spec.get("required_files", ()))
-        if required and all((model_root / item).is_file() for item in required):
-            installed.add(str(key))
+    registry = scan_model_registry(install_root=Path(root))
+    installed = registry.installed_keys()
     _dt = (_t.perf_counter() - _t0) * 1000
     try:
         if GUI_PROFILE_ENABLED and _dt > 5:
@@ -1270,14 +1392,16 @@ def cleanup_orphan_download_temps(root: Path, active_download_keys: set[str] | N
 
 
 def model_install_path(root: Path, download_key: str) -> Path | None:
-    spec = _load_lock(root).get("models", {}).get(str(download_key))
-    if not isinstance(spec, dict):
-        return None
-    candidate = (root / str(spec.get("path", ""))).resolve()
-    models_root = (root / "models").resolve()
-    if candidate == models_root or models_root not in candidate.parents:
-        return None
-    return candidate
+    from .model_registry import scan_model_registry
+
+    record = scan_model_registry(install_root=Path(root)).record(str(download_key))
+    if record is None:
+        spec = _load_lock(root).get("models", {}).get(str(download_key))
+        if not isinstance(spec, dict):
+            return None
+        candidate = (root / str(spec.get("path", ""))).resolve()
+        return candidate if candidate.is_dir() else None
+    return record.installation_path if record.installation_path.is_dir() else None
 
 
 def move_model_to_trash(root: Path, download_key: str) -> Path:
@@ -1854,6 +1978,151 @@ for _source, _token in (
     WORKSHOP_QSS = WORKSHOP_QSS.replace(_source, WORKSHOP_TOKENS[_token])
 
 
+def _workshop_theme_override(theme) -> str:
+    """Pin Workshop-owned surfaces and text to the semantic theme contract."""
+    return f"""
+QWidget#modelWorkshopRoot {{ background: {theme.app_background}; color: {theme.text}; }}
+QFrame#workshopSidebar {{
+    background: {theme.surface_muted}; color: {theme.text};
+    border-color: {theme.border};
+}}
+QFrame#workshopContent,
+QScrollArea#workshopScroll,
+QScrollArea#workshopScroll QWidget#qt_scrollarea_viewport,
+QWidget#workshopScrollHost {{
+    background: {theme.surface}; color: {theme.text}; border-color: {theme.border};
+}}
+QFrame#workshopDetail {{
+    background: {theme.surface_elevated}; color: {theme.text};
+    border-color: {theme.border};
+}}
+QFrame#workshopDownloadActivity {{
+    background: {theme.accent_soft}; border-color: {theme.border};
+}}
+QLabel#workshopDownloadActivityText,
+QLabel#workshopGood,
+QLabel#workshopRecommendationReason,
+QLabel#technicalLink {{ color: {theme.success}; }}
+QProgressBar#workshopDownloadActivityProgress,
+QProgressBar#workshopCapability {{ background: {theme.surface_muted}; }}
+QProgressBar#workshopDownloadActivityProgress::chunk,
+QProgressBar#workshopCapability::chunk {{ background: {theme.success}; }}
+QLabel#workshopPageTitle,
+QLabel#workshopDetailTitle,
+QLabel#workshopModelTitle,
+QLabel#workshopSection,
+QLabel#workshopComboHeading,
+QLabel#workshopComboModel,
+QLabel#technicalDetailsTitle,
+QLabel#technicalDetailsHeading,
+QLabel#technicalFactValue,
+QLabel#techInfoValue,
+QLabel#technicalBenchmarkCell {{ color: {theme.text}; }}
+QLabel#workshopMuted,
+QLabel#workshopRatingLabel,
+QLabel#workshopRatingWord,
+QLabel#workshopComboRole,
+QLabel#technicalDetailsSummary,
+QLabel#technicalDetailsBody {{ color: {theme.text_secondary}; }}
+QLabel#workshopTiny,
+QLabel#workshopMetricEvidence,
+QLabel#workshopReferenceIndex,
+QLabel#workshopComboStatus,
+QLabel#workshopMonogram,
+QLabel#technicalFactLabel,
+QLabel#techInfoLabel,
+QLabel#technicalBenchmarkHeaderText {{ color: {theme.text_muted}; }}
+QFrame#workshopComboCard,
+QFrame#workshopModelCard,
+QFrame#workshopHealthCard,
+QWidget#workshopSortPopover,
+QFrame#modelDownloadCard,
+QFrame#modelDownloadTitleBar,
+QDialog#technicalDetails,
+QFrame#technicalDetailsPanel {{
+    background: {theme.surface_elevated}; color: {theme.text};
+    border-color: {theme.border};
+}}
+QFrame#workshopModelCard[selected="true"] {{
+    background: {theme.selected}; border-color: {theme.accent};
+}}
+QFrame#workshopModelCard:hover {{
+    background: {theme.control_hover}; border-color: {theme.border_strong};
+}}
+QFrame#workshopModelCard[selected="true"]:hover {{
+    background: {theme.selected}; border-color: {theme.accent_hover};
+}}
+QPushButton#workshopNav {{ color: {theme.text_secondary}; }}
+QPushButton#workshopNav:hover {{ background: {theme.control_hover}; color: {theme.text}; }}
+QPushButton#workshopNav:checked {{ background: {theme.control_checked}; color: {theme.accent}; }}
+QPushButton#workshopTab,
+QPushButton#workshopAction,
+QPushButton#workshopSecondary {{
+    background: {theme.control_background}; color: {theme.text}; border-color: {theme.border};
+}}
+QPushButton#workshopTab:hover,
+QPushButton#workshopAction:hover,
+QPushButton#workshopSecondary:hover {{
+    background: {theme.control_hover}; border-color: {theme.accent};
+}}
+QPushButton#workshopTab:checked,
+QPushButton#workshopPrimary {{
+    background: {theme.accent}; color: {theme.text_on_accent}; border-color: {theme.accent};
+}}
+QPushButton#workshopPrimary:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}
+QPushButton#workshopAction:disabled {{ background: {theme.surface_muted}; color: {theme.disabled}; }}
+QLineEdit#workshopSearch,
+QComboBox#workshopSourceCombo,
+QComboBox#workshopSourceCombo QAbstractItemView,
+QPlainTextEdit#workshopDownloadLog {{
+    background: {theme.surface_input}; color: {theme.text}; border-color: {theme.border};
+    selection-background-color: {theme.selected}; selection-color: {theme.text};
+}}
+QLineEdit#workshopSearch:focus,
+QComboBox#workshopSourceCombo:hover {{ border-color: {theme.accent}; }}
+QFrame#workshopRule {{ background: {theme.border}; }}
+QLabel#workshopBadge,
+QLabel#workshopRecommendationBadge,
+QLabel#recTag,
+QLabel#workshopStateBadge[tone="ready"],
+QFrame#technicalEvaluation {{
+    background: {theme.accent_soft}; color: {theme.success}; border-color: {theme.border};
+}}
+QLabel#workshopRatingAccuracy {{
+    background: {theme.accent_soft}; color: {theme.success}; border-color: {theme.border};
+}}
+QLabel#workshopRatingSpeed,
+QLabel#workshopStateBadge[tone="missing"] {{
+    background: {theme.warning_soft}; color: {theme.warning}; border-color: {theme.border};
+}}
+QLabel#workshopKindBadge,
+QLabel#workshopSizeBadge,
+QLabel#workshopStateBadge,
+QLabel#langPill,
+QLabel#technicalCapability {{
+    background: {theme.surface_muted}; color: {theme.text_secondary}; border-color: {theme.border};
+}}
+QLabel#workshopInstallSizeCard,
+QFrame#techInfoCard,
+QWidget#technicalBenchmarkHeader {{
+    background: {theme.surface_muted}; color: {theme.text}; border-color: {theme.border};
+}}
+QFrame#technicalBenchmark {{ border-color: {theme.border}; }}
+QLabel#modelDownloadChromeTitle {{ color: {theme.text}; }}
+QPushButton#modelDownloadChromeClose:hover {{ background: {theme.danger_soft}; }}
+"""
+
+
+def build_workshop_qss(theme=None) -> str:
+    """Build Workshop QSS from the active application theme."""
+    from .qss_retheme import retheme_qss
+    from .theme_manager import theme_key
+    from .ui_theme import theme_definition
+
+    active = theme or theme_definition(theme_key())
+    return retheme_qss(WORKSHOP_QSS, active) + _workshop_theme_override(active)
+
+
 class ModelCard(QFrame):
     selected = Signal(str)
     action_requested = Signal(str)
@@ -2135,6 +2404,9 @@ class _DownloadTitleBar(QFrame):
 class ModelDownloadDialog(QDialog):
     completed = Signal(bool, str)
 
+    def refresh_theme_palette(self) -> None:
+        self.setStyleSheet(build_workshop_qss())
+
     def __init__(
         self,
         root: Path,
@@ -2155,7 +2427,7 @@ class ModelDownloadDialog(QDialog):
         self._paused = False
         self._finished_ok = False
         self._result_sound_played = False
-        self.process = QProcess(self)
+        self.process = _HiddenProcessBridge(self) if os.name == "nt" else QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.process.readyReadStandardOutput.connect(self._read_output)
         self.process.finished.connect(self._finished_v2)
@@ -2173,7 +2445,7 @@ class ModelDownloadDialog(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.resize(760, 520)
         self.setMinimumSize(640, 420)
-        self.setStyleSheet(WORKSHOP_QSS)
+        self.setStyleSheet(build_workshop_qss())
 
         shell = QVBoxLayout(self)
         shell.setContentsMargins(0, 0, 0, 0)
@@ -2297,6 +2569,12 @@ class ModelDownloadDialog(QDialog):
         environment = QProcessEnvironment.systemEnvironment()
         environment.insert("PYTHONUTF8", "1")
         environment.insert("PYTHONIOENCODING", "utf-8")
+        try:
+            from twobyteasr.runtime_paths import MODEL_ROOT_ENV, get_runtime_paths
+
+            environment.insert(MODEL_ROOT_ENV, str(get_runtime_paths().model_root))
+        except Exception:
+            pass
         self.process.setProcessEnvironment(environment)
         self.process.start(program, arguments)
         if not self.process.waitForStarted(5000):
@@ -2648,12 +2926,13 @@ class ModelDownloadDialog(QDialog):
             self._paused = True
             process_id = int(self.process.processId())
             if os.name == "nt" and process_id:
-                subprocess.run(
+                run_hidden_subprocess(
                     ["taskkill", "/PID", str(process_id), "/T", "/F"],
+                    purpose="pause model download process tree",
+                    runner=subprocess.run,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                     check=False,
-                    creationflags=0x08000000,
                 )
                 return
             self.process.terminate()
@@ -2706,12 +2985,15 @@ class ModelTechnicalDialog(QWidget):
         "api": "在线识别：作为可配置的云端转写或复核来源。",
     }
 
+    def refresh_theme_palette(self) -> None:
+        self.setStyleSheet(build_workshop_qss())
+
     def __init__(self, model: WorkshopModel, parent=None, *, role: str | None = None):
         super().__init__(parent)
         self.model = model
         self.reference_role = str(role or model.role)
         self.setObjectName("technicalDetails")
-        self.setStyleSheet(WORKSHOP_QSS)
+        self.setStyleSheet(build_workshop_qss())
         self.setMinimumSize(590, 500)
         # Detect hosting by MainWindow ModalHost body to avoid assuming QDialog API.
         self._hosted = False
@@ -3297,7 +3579,7 @@ class ModelWorkshopPage(QWidget):
             self._sort_mode = "recommended"
         self._filter_chips = set(stored.value("filter_chips", []) or [])
         self.setObjectName("modelWorkshopRoot")
-        self.setStyleSheet(WORKSHOP_QSS)
+        self.setStyleSheet(build_workshop_qss())
         self._build()
         self._download_activity_timer = QTimer(self)
         self._download_activity_timer.setInterval(500)
@@ -3305,32 +3587,47 @@ class ModelWorkshopPage(QWidget):
         self._download_activity_timer.start()
         self.refresh()
 
-        # P1-9: safe background orphan temp cleanup.
-        # Run once at start (tolerant), then every 60s. Never deletes active/resumable.
-        try:
-            cleanup_orphan_download_temps(self.root, set())
-        except Exception:
-            pass
+        # P1-9: safe orphan temp cleanup. The scan can traverse a large runtime
+        # evidence tree, so both startup and periodic work stay off the GUI thread.
+        self._temp_cleanup_lock = threading.Lock()
+        self._temp_cleanup_running = False
         self._temp_cleanup_timer = QTimer(self)
         self._temp_cleanup_timer.setInterval(60_000)
         self._temp_cleanup_timer.timeout.connect(self._periodic_temp_cleanup)
         self._temp_cleanup_timer.start()
+        QTimer.singleShot(0, self._periodic_temp_cleanup)
+
+    def refresh_theme_palette(self) -> None:
+        self.setStyleSheet(build_workshop_qss())
 
     def _periodic_temp_cleanup(self):
         """P1-9: periodic safe orphan cleanup. Never touches active/resumable."""
-        try:
-            active: set[str] = set()
-            for d in list(self._download_dialogs):
-                try:
-                    if d.process.state() != QProcess.ProcessState.NotRunning:
-                        for k in (d.download_keys or ()):
-                            if k:
-                                active.add(str(k))
-                except Exception:
-                    pass
-            cleanup_orphan_download_temps(self.root, active)
-        except Exception:
-            pass
+        active: set[str] = set()
+        for dialog in list(self._download_dialogs):
+            try:
+                if dialog.process.state() != QProcess.ProcessState.NotRunning:
+                    active.update(str(key) for key in (dialog.download_keys or ()) if key)
+            except Exception:
+                pass
+        with self._temp_cleanup_lock:
+            if self._temp_cleanup_running:
+                return
+            self._temp_cleanup_running = True
+
+        def work() -> None:
+            try:
+                cleanup_orphan_download_temps(self.root, active)
+            except Exception:
+                pass
+            finally:
+                with self._temp_cleanup_lock:
+                    self._temp_cleanup_running = False
+
+        threading.Thread(
+            target=work,
+            daemon=True,
+            name="model-workshop-temp-cleanup",
+        ).start()
 
     def _build(self):
         outer = QHBoxLayout(self)
@@ -4628,12 +4925,15 @@ class ModelPickerPanel(QWidget):
         self.controller = controller
         self.role = role if role in self.ROLE_LABELS else "primary"
         self.cards: dict[str, ModelCard] = {}
-        self.setStyleSheet(WORKSHOP_QSS)
+        self.setStyleSheet(build_workshop_qss())
         self._build()
         self.controller.models_refreshed.connect(self.refresh)
         # Populate from the controller's cached install state before first paint.
         # This is widget-only work; the controller owns all disk scans.
         self.refresh()
+
+    def refresh_theme_palette(self) -> None:
+        self.setStyleSheet(build_workshop_qss())
 
     def _build(self):
         layout = QVBoxLayout(self)

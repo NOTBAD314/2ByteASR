@@ -39,7 +39,7 @@ from twobyteasr.llm_config import (
     validate_endpoint,
 )
 from twobyteasr.models import SpeechSegment, SubtitleCue, WordUnit
-from twobyteasr.processes import hidden_subprocess_kwargs
+from twobyteasr.processes import run_hidden_subprocess
 from twobyteasr.runtime import get_runtime_context
 from twobyteasr.settings import load_runtime_settings, save_runtime_settings
 
@@ -58,7 +58,7 @@ warnings.filterwarnings(
 # ==========================================
 # 配置区
 # ==========================================
-PIPELINE_BUILD_ID = "2026.08.10-v7.17-asr-backends-model-lock"
+PIPELINE_BUILD_ID = "2026.08.10-v7.18-asr-result-schema-v2"
 STARTUP_SELF_TEST_ID = "startup-self-test-v6.9"
 RUNTIME_SETTINGS, RUNTIME_SETTINGS_PATH, RUNTIME_SETTINGS_WARNINGS = load_runtime_settings()
 
@@ -89,7 +89,9 @@ AUDIO_SAMPLE_RATE = 16000
 SHOW_SPEAKER_LABELS_IN_SRT = RUNTIME_SETTINGS["switches"]["show_speaker_labels_in_srt"]
 
 
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SCRIPT_DIR = os.path.dirname(
+    os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)
+)
 
 
 def _load_secret_value(*names):
@@ -163,7 +165,16 @@ RUN_LOG_ROOT = os.path.join(
 FIRERED_SOURCE_DIR = os.path.join(SCRIPT_DIR, "third_party", "FireRedASR2S")
 
 
-FIRERED_MODEL_DIR = os.path.join(SCRIPT_DIR, "models", "FireRedASR2-AED")
+def _resolve_firered_model_dir() -> str:
+    try:
+        from twobyteasr.runtime_paths import resolve_model_dir
+
+        return str(resolve_model_dir("FireRedASR2-AED"))
+    except Exception:
+        return os.path.join(SCRIPT_DIR, "models", "FireRedASR2-AED")
+
+
+FIRERED_MODEL_DIR = _resolve_firered_model_dir()
 
 
 # 每次启动都默认通用模式，防止上一个游戏的词表污染下一期素材。
@@ -420,23 +431,35 @@ def configure_runtime_llms(
 
     updated = json.loads(json.dumps(RUNTIME_SETTINGS, ensure_ascii=False))
     for key in (
+        "polish_transport",
+        "polish_protocol",
         "polish_provider",
         "polish_model",
         "polish_base_url",
+        "group_transport",
+        "group_protocol",
         "group_provider",
         "group_model",
         "group_base_url",
+        "ai_service",
     ):
         value = str(models.get(key, "") or "").strip()
         if value:
             updated["models"][key] = value
+    profiles = models.get("provider_profiles")
+    if isinstance(profiles, dict) and profiles:
+        updated["models"]["provider_profiles"] = json.loads(
+            json.dumps(profiles, ensure_ascii=False)
+        )
     if unified_glm_processing is not None:
         updated["switches"]["unified_glm_processing"] = bool(
             unified_glm_processing
         )
     if use_ai_grouping is not None:
         updated["switches"]["use_ai_grouping"] = bool(use_ai_grouping)
-    RUNTIME_SETTINGS, _, warnings = save_runtime_settings(updated, SCRIPT_DIR)
+    # 显式 project_root 只用于源码树；打包模式下让 settings 层自己解析稳定
+    # 配置根（%LOCALAPPDATA%\2ByteASR），避免每次构建重置用户 Provider 配置。
+    RUNTIME_SETTINGS, _, warnings = save_runtime_settings(updated)
     RUNTIME_SETTINGS_WARNINGS = list(warnings)
     if polish_key or group_key:
         save_api_keys(
@@ -482,7 +505,7 @@ def configure_runtime_asr(
     updated["switches"]["enable_firered_boundary_refinement"] = (
         updated["models"]["firered_asr_backend"] != "off"
     )
-    RUNTIME_SETTINGS, _, warnings = save_runtime_settings(updated, SCRIPT_DIR)
+    RUNTIME_SETTINGS, _, warnings = save_runtime_settings(updated)
     RUNTIME_SETTINGS_WARNINGS = list(warnings)
     # Legacy bucket write for qwen_asr_key is intentionally skipped.
     # Modern ASR saves use provider+base scoped DPAPI keys via save_api_key_for.
@@ -1578,7 +1601,7 @@ CACHE_ROOT = os.path.join(
 )
 
 
-CACHE_SCHEMA_VERSION = 1
+CACHE_SCHEMA_VERSION = 3
 
 
 CACHE_MAX_AGE_DAYS = 14
@@ -1586,19 +1609,19 @@ CACHE_MAX_AGE_DAYS = 14
 
 CACHE_STAGE_VERSIONS = {
     "audio": 1,
-    "qwen": 3,
-    "firered": 3,
+    "qwen": 4,
+    "firered": 6,
     "polished": 28,
     "grouped": 55,
-    "moss": 4,
+    "moss": 6,
     "firered_vad": 1,
     "lightweight_vad": 1,
     # Every non-MOSS primary backend shares this cache schema.  The concrete
     # backend and its speech regions are already included in extra_signature.
     "primary_backend": 1,
-    "firered_primary": 7,
+    "firered_primary": 10,
     "firered_llm": 2,
-    "final_timing": 10,
+    "final_timing": 11,
 }
 
 
@@ -1826,6 +1849,18 @@ def deserialize_segments(items):
                 ),
                 timing_locked=bool(item.get("timing_locked", False)),
                 firered_text=str(item.get("firered_text", "")),
+                moss_start=float(item.get("moss_start", item.get("start", 0.0)) or 0.0),
+                moss_end=float(item.get("moss_end", item.get("end", 0.0)) or 0.0),
+                firered_start=float(item.get("firered_start", 0.0) or 0.0),
+                firered_end=float(item.get("firered_end", 0.0) or 0.0),
+                firered_alignment_confidence=float(item.get("firered_alignment_confidence", 0.0) or 0.0),
+                qwen_text=str(item.get("qwen_text", item.get("qwen_asr_text", "")) or ""),
+                qwen_confidence=float(item.get("qwen_confidence", 0.0) or 0.0),
+                final_text=str(item.get("final_text", item.get("text", "")) or ""),
+                final_start=float(item.get("final_start", item.get("start", 0.0)) or 0.0),
+                final_end=float(item.get("final_end", item.get("end", 0.0)) or 0.0),
+                final_text_owner=str(item.get("final_text_owner", "MOSS") or "MOSS"),
+                final_timing_owner=str(item.get("final_timing_owner", "MOSS") or "MOSS"),
                 primary_source=str(item.get("primary_source", "moss-host")),
                 reference_consensus=float(item.get("reference_consensus", 0.0)),
             )
@@ -1930,13 +1965,14 @@ def detect_timeline_fps(media_path):
         media_path,
     ]
     try:
-        result = subprocess.run(
+        result = run_hidden_subprocess(
             command,
+            purpose="ffprobe timeline fps",
+            runner=subprocess.run,
             check=True,
             capture_output=True,
             text=True,
             timeout=20,
-            **hidden_subprocess_kwargs(),
         )
         value = result.stdout.strip().splitlines()[0]
         numerator, denominator = value.split("/", 1)
@@ -2026,7 +2062,24 @@ def check_runtime():
         packages.append("funasr")
     if FIRERED_ASR_BACKEND == "qwen_aligner" and "qwen-asr" not in packages:
         packages.append("qwen-asr")
+    # 打包（frozen）运行里 PyInstaller 不带 dist-info，importlib.metadata 必然
+    # PackageNotFoundError——按真实可导入性校验；且 qwen-asr/transformers/funasr
+    # 等运行时包执行于外部 venv（bundle 刻意排除），不在进程内检查范围。
+    frozen = bool(getattr(sys, "frozen", False))
+    frozen_external_runtimes = {"qwen-asr", "transformers", "funasr"}
+    module_aliases = {
+        "PySide6": "PySide6",
+        "QtAwesome": "qtawesome",
+    }
     for package_name in packages:
+        if frozen:
+            if package_name in frozen_external_runtimes:
+                continue
+            try:
+                __import__(module_aliases.get(package_name, package_name))
+            except ImportError:
+                missing.append(package_name)
+            continue
         try:
             package_version(package_name)
         except PackageNotFoundError:
@@ -2045,11 +2098,12 @@ def check_runtime():
         # 可执行性验证：部分环境（winget 安装中断/缺运行库）下 exe 会
         # 0xc0000005 崩溃，运行中才暴露。提前探测并给出明确提示。
         try:
-            completed = subprocess.run(
+            completed = run_hidden_subprocess(
                 [resolved, "-version"],
+                purpose=f"{executable} runtime check",
+                runner=subprocess.run,
                 capture_output=True,
                 timeout=20,
-                creationflags=0x08000000,  # CREATE_NO_WINDOW
             )
         except (OSError, subprocess.SubprocessError):
             completed = None

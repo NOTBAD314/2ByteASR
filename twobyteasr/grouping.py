@@ -4,6 +4,8 @@ import json
 import threading
 import time
 
+from twobyteasr.ai_providers import provider_for_stage
+
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.segmentation import (
     firered_pause_character_gaps,
@@ -356,7 +358,7 @@ def call_grouping_api(
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
     ]
     group_settings = group_llm_settings()
-    validate_endpoint(group_settings, "全文断句模型")
+    provider = provider_for_stage(RUNTIME_SETTINGS, "group", sender=post_chat_completion)
     print(
         f"   [断句] 使用 {group_settings['model']}（禁止改字，仅插入|）"
     )
@@ -366,13 +368,8 @@ def call_grouping_api(
     for attempt in range(1, GROUPING_API_RETRIES + 1):
         content = ""
         try:
-            content = post_chat_completion(
+            content = provider.complete(
                 working_messages,
-                model=group_settings["model"],
-                api_key=group_settings["api_key"],
-                url=group_settings["url"],
-                base_url=group_settings.get("base_url", ""),
-                provider=group_settings.get("provider", "custom"),
                 stage="grouped",
                 batch_index=batch_index,
                 max_tokens=GROUPING_OUTPUT_TOKENS,
@@ -386,6 +383,11 @@ def call_grouping_api(
                     '最后一个整数必须等于 user 数据中的 total_length。'
                 ),
                 structured_retry_max_tokens=GROUPING_RETRY_OUTPUT_TOKENS,
+                json_schema={
+                    "type": "object",
+                    "properties": {"boundaries": {"type": "array", "items": {"type": "integer"}}},
+                    "required": ["boundaries"],
+                },
             )
             returned = parse_qwen_object(content)
             boundary_offsets = returned.get("boundaries")

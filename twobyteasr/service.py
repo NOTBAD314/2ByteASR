@@ -48,11 +48,15 @@ class RunOptions:
     enable_domain_terms: bool = False
     enabled_glossary_ids: tuple[str, ...] = ()
     output_review_track: bool = False
+    output_jianying_txt: bool = False
+    output_speaker_tracks: bool = False
     force_refresh_polish: bool = False
     force_refresh_group: bool = False
     expected_speakers: int = 0
     dialogue_coverage_mode: str = "all_dialogue"
     overwrite_policy: str = "overwrite"
+    studio_project_path: str = ""
+    recognition_purpose: str = "final"
 
     def __post_init__(self) -> None:
         if not 0 <= self.expected_speakers <= 6:
@@ -65,6 +69,8 @@ class RunOptions:
             )
         if self.overwrite_policy not in {"overwrite", "skip", "error"}:
             raise ValueError("overwrite_policy 只能是 overwrite、skip 或 error")
+        if self.recognition_purpose not in {"final", "analysis"}:
+            raise ValueError("recognition_purpose 只能是 final 或 analysis")
 
     @classmethod
     def from_legacy(cls, legacy: Any, *, overwrite_policy: str = "overwrite") -> "RunOptions":
@@ -75,6 +81,8 @@ class RunOptions:
                 getattr(legacy, "RUNTIME_ENABLED_GLOSSARY_IDS", ()) or ()
             ),
             output_review_track=bool(getattr(legacy, "RUNTIME_OUTPUT_REVIEW_TRACK", False)),
+            output_jianying_txt=bool(getattr(legacy, "RUNTIME_OUTPUT_JIANYING_TXT", False)),
+            output_speaker_tracks=bool(getattr(legacy, "RUNTIME_OUTPUT_SPEAKER_TRACKS", False)),
             force_refresh_polish=bool(getattr(legacy, "RUNTIME_FORCE_REFRESH_POLISH_CACHE", False)),
             force_refresh_group=bool(getattr(legacy, "RUNTIME_FORCE_REFRESH_GROUP_CACHE", False)),
             expected_speakers=int(getattr(legacy, "RUNTIME_EXPECTED_SPEAKERS", 0) or 0),
@@ -83,6 +91,8 @@ class RunOptions:
                 or "all_dialogue"
             ),
             overwrite_policy=overwrite_policy,
+            studio_project_path=str(getattr(legacy, "RUNTIME_STUDIO_PROJECT_PATH", "") or ""),
+            recognition_purpose=str(getattr(legacy, "RUNTIME_RECOGNITION_PURPOSE", "final") or "final"),
         )
 
     def create_runtime_context(
@@ -108,12 +118,16 @@ class RunOptions:
             enable_domain_terms=bool(self.enable_domain_terms and enabled_ids),
             enabled_glossary_ids=enabled_ids,
             output_review_track=bool(self.output_review_track),
+            output_jianying_txt=bool(self.output_jianying_txt),
+            output_speaker_tracks=bool(self.output_speaker_tracks),
             force_refresh_api_cache=False,
             force_refresh_polish_cache=bool(self.force_refresh_polish),
             force_refresh_group_cache=bool(self.force_refresh_group),
             expected_speakers=int(self.expected_speakers),
             dialogue_coverage_mode=self.dialogue_coverage_mode,
             cancellation_token=cancellation_token,
+            studio_project_path=str(self.studio_project_path or ""),
+            recognition_purpose=self.recognition_purpose,
         )
 
     def apply(
@@ -131,11 +145,15 @@ class RunOptions:
         context.enabled_glossary_ids = list(configured.enabled_glossary_ids)
         context.discovered_terms.clear()
         context.output_review_track = configured.output_review_track
+        context.output_jianying_txt = configured.output_jianying_txt
+        context.output_speaker_tracks = configured.output_speaker_tracks
         context.force_refresh_api_cache = configured.force_refresh_api_cache
         context.force_refresh_polish_cache = configured.force_refresh_polish_cache
         context.force_refresh_group_cache = configured.force_refresh_group_cache
         context.expected_speakers = configured.expected_speakers
         context.dialogue_coverage_mode = configured.dialogue_coverage_mode
+        context.studio_project_path = configured.studio_project_path
+        context.recognition_purpose = configured.recognition_purpose
         context.event_log_path = ""
         context.review_items.clear()
         sync_legacy_runtime(legacy, context)
@@ -311,6 +329,7 @@ def run_media_queue(
     queue_started = time.perf_counter()
     log_path = ""
     local_asr_session_started = False
+    persistent_model_session = bool(str(run_options.studio_project_path or ""))
     try:
         pipeline.set_cancellation_token(token)
         with legacy.run_event_observer(forward_event):
@@ -356,15 +375,21 @@ def run_media_queue(
                 except Exception as exc:
                     print(f"   [警告] MOSS 批量预计算未完成，改为逐文件继续：{exc}")
                     legacy.record_run_event("moss_batch_fallback", error=str(exc))
-                if len(normalized_paths) > 1:
+                if len(normalized_paths) > 1 or persistent_model_session:
                     begin_model_session = getattr(legacy, "begin_local_asr_session", None)
                     if callable(begin_model_session):
-                        begin_model_session()
+                        try:
+                            begin_model_session(persistent=persistent_model_session)
+                        except TypeError:
+                            # Compatibility facades and external embedders may
+                            # still expose the former no-argument hook.
+                            begin_model_session()
                         local_asr_session_started = True
                         legacy.record_run_event(
                             "local_asr_session_started",
                             media_count=len(normalized_paths),
                             models=["qwen3-asr"],
+                            persistent=persistent_model_session,
                         )
             except CancelledError as exc:
                 for path in normalized_paths:
@@ -435,7 +460,12 @@ def run_media_queue(
                                 media_status = reported_status
                         except (OSError, ValueError, TypeError):
                             pass
-                    from twobyteasr.studio_project import project_archive_path
+                    from twobyteasr.studio_project import canonical_project_path
+                    project_candidate = (
+                        Path(run_options.studio_project_path)
+                        if run_options.studio_project_path and len(normalized_paths) == 1
+                        else canonical_project_path(media_path)
+                    )
 
                     result = MediaResult(
                         media_path=media_path,
@@ -446,7 +476,7 @@ def run_media_queue(
                         review_path=review_path,
                         report_json_path=report_json if os.path.isfile(report_json) else "",
                         report_text_path=report_text if os.path.isfile(report_text) else "",
-                        project_path=str(project_archive_path(srt_path or txt_path, media_path)),
+                        project_path=str(project_candidate) if project_candidate.is_file() else "",
                         elapsed_seconds=float(elapsed),
                     )
                     results.append(result)
@@ -508,9 +538,15 @@ def run_media_queue(
                 skipped_count=sum(item.status == "skipped" for item in results),
                 elapsed_seconds=round(total_elapsed, 3),
             )
+            session_state = getattr(legacy, "local_asr_session_state", None)
+            if callable(session_state):
+                legacy.record_run_event(
+                    "local_asr_session_state",
+                    **session_state(),
+                )
             return QueueResult(tuple(results), total_elapsed, log_path)
     finally:
-        if local_asr_session_started:
+        if local_asr_session_started and not persistent_model_session:
             end_model_session = getattr(legacy, "end_local_asr_session", None)
             if callable(end_model_session):
                 end_model_session()

@@ -8,6 +8,8 @@ import time
 import html
 import json
 import threading
+import traceback
+from dataclasses import dataclass
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -17,7 +19,6 @@ from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
     QObject,
-    QPointF,
     QParallelAnimationGroup,
     QPoint,
     QPropertyAnimation,
@@ -31,7 +32,6 @@ from PySide6.QtCore import (
     QThread,
     QTimer,
     QUrl,
-    QVariantAnimation,
     Signal,
     QAbstractTableModel,
     QModelIndex,
@@ -55,10 +55,10 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
     QButtonGroup,
+    QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
-    QFileDialog,
     QFormLayout,
     QFrame,
     QGraphicsDropShadowEffect,
@@ -85,6 +85,7 @@ from PySide6.QtWidgets import (
     QTableWidgetItem,
     QTableView,
     QStyledItemDelegate,
+    QToolButton,
     QVBoxLayout,
     QWidget,
     QTextEdit,
@@ -110,6 +111,7 @@ from twobyteasr.ui_theme import (
     MUTED_LIGHT,
     PURPLE,
     SURFACE,
+    theme_definition,
 )
 from twobyteasr.i18n import apply_ui_language, current_language, save_language, translate
 from twobyteasr.hardware import detect_cuda_runtime
@@ -122,6 +124,7 @@ from twobyteasr.model_workshop import (
     _model_roles,
     installed_model_keys,
 )
+from twobyteasr.model_registry import ModelHealth, ModelRegistry, scan_model_registry
 from twobyteasr.recognition_history import RecognitionHistoryPage
 from twobyteasr.glossary_learning import GlossaryLearningStore
 from twobyteasr.project_profiles import ProjectProfile, ProjectProfileStore
@@ -135,21 +138,38 @@ from twobyteasr.studio_ui import SubtitleStudioPage
 from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation
 from twobyteasr.settings import save_runtime_settings
 from twobyteasr.llm_config import (
+    AI_SERVICE_SPECS,
     PROVIDER_PRESETS,
+    activate_ai_service,
+    active_service_values,
     chat_completion_url,
+    delete_api_key_for,
     endpoint_from_settings,
+    get_active_service,
     fetch_openai_compatible_models,
     get_cached_models,
     normalize_base_url,
+    resolved_service_values,
+    service_model_catalog,
+    responses_url,
     qwen_asr_endpoint_from_settings,
     read_api_key,
     resolve_api_key,
     save_api_key_for,
     save_api_keys,
     set_cached_models,
+    supports_model_discovery,
+    update_active_profile,
     validate_endpoint,
     validate_qwen_asr_endpoint,
 )
+from twobyteasr.ai_providers import AITransport
+from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+
+
+def provider_for_stage(settings, stage):
+    """Compatibility seam; all real clients come from the shared registry."""
+    return GLOBAL_PROVIDER_REGISTRY.client(stage=stage, settings=settings)
 from subtitle_core import run_llm_json_self_test
 from twobyteasr.service import CancellationToken, RunOptions, run_media_queue
 from twobyteasr.updater import (
@@ -162,19 +182,31 @@ from twobyteasr.updater import (
 from twobyteasr.startup_trace import mark as _startup_mark
 
 
-APP_ROOT = Path(__file__).resolve().parents[1]
-APP_ICON_SOURCE_PATH = APP_ROOT / "assets" / "2byteasr-icon-transparent.png"
-APP_ICON_FALLBACK_PATH = APP_ROOT / "assets" / "2byteasr-icon.jpg"
-APP_ICON_PATH = APP_ROOT / "assets" / "2byteasr.ico"
-LAST_MEDIA_DIRECTORY_KEY = "paths/last_media_directory"
-SUPPORTED_MEDIA_SUFFIXES = frozenset(
-    {
-        ".mp4", ".mov", ".mkv", ".webm", ".flv", ".avi",
-        ".mp3", ".wav", ".m4a", ".flac", ".aac",
-    }
+from twobyteasr.main_ui_helpers import (
+    APP_ROOT, APP_ICON_SOURCE_PATH, APP_ICON_FALLBACK_PATH, APP_ICON_PATH,
+    LAST_MEDIA_DIRECTORY_KEY, SUPPORTED_MEDIA_SUFFIXES, GUI_PROFILE_ENABLED,
+    _media_dialog_initial_directory, _remember_media_directory,
+    _select_media_paths, _merge_media_paths,
 )
-GUI_PROFILE_ENABLED = os.environ.get("TWOBYTEASR_GUI_PROFILE") == "1"
+from twobyteasr.main_ui_theme import APP_QSS
+from twobyteasr.theme_manager import apply_application_theme, apply_theme, theme_key
+from twobyteasr.themed_icons import install_themed_icon, themed_icon
+from twobyteasr.main_ui_dialogs import DialogSurface, SpringDialog
+from twobyteasr.main_ui_branding import HeaderMascot, _app_icon, _brand_pixmap
+from twobyteasr.main_ui_glossary import (
+    TermLibraryDialog,
+    TermGameListRow,
+    _CategoryPillDelegate,
+    _TermMappingsModel,
+    term_library_game_names,
+)
+from twobyteasr.main_ui_popup import EditableHistoryCombo, FramelessPopupCombo, _ComboPopup
+from twobyteasr.main_ui_smart_glossary import SmartGlossaryDialog, SmartGlossaryWorker
+from twobyteasr.ui_widgets import AnimatedButton, SwitchControl
+from twobyteasr.glossary_binding import GlossaryBindingResolver
+
 QWEN_API_KEY_HELP_URL = "https://help.aliyun.com/zh/model-studio/get-api-key"
+
 ASR_API_PRESETS = {
     "dashscope": {
         "label": "阿里云百炼 Qwen ASR",
@@ -296,6 +328,68 @@ def missing_selected_local_models(values: dict, root=APP_ROOT) -> tuple[str, ...
     return tuple(missing)
 
 
+@dataclass(frozen=True)
+class StartupModelPreflight:
+    """Registry-backed startup decision for the saved recognition plan."""
+
+    installed_count: int
+    required_keys: tuple[str, ...]
+    missing_keys: tuple[str, ...]
+    corrupt_keys: tuple[str, ...]
+
+    @property
+    def should_prompt(self) -> bool:
+        return bool(self.missing_keys or self.corrupt_keys)
+
+
+def required_recognition_model_keys(values: dict) -> tuple[str, ...]:
+    models = values.get("models", values) if isinstance(values, dict) else {}
+    requirements = {
+        "primary_asr_backend": {
+            value: required for _label, value, required in PRIMARY_MODEL_CHOICES
+        },
+        "qwen_asr_backend": {
+            value: required for _label, value, required in REVIEW_MODEL_CHOICES
+        },
+        "firered_asr_backend": {
+            value: required for _label, value, required in TIMELINE_MODEL_CHOICES
+        },
+    }
+    defaults = {
+        "primary_asr_backend": "none",
+        "qwen_asr_backend": "off",
+        "firered_asr_backend": "off",
+    }
+    required: set[str] = set()
+    for key, choices in requirements.items():
+        required.update(choices.get(str(models.get(key, defaults[key])), set()))
+    return tuple(sorted(required))
+
+
+def startup_model_preflight(
+    values: dict,
+    *,
+    registry: ModelRegistry | None = None,
+) -> StartupModelPreflight:
+    registry = registry or scan_model_registry()
+    required = required_recognition_model_keys(values)
+    missing: list[str] = []
+    corrupt: list[str] = []
+    for key in required:
+        record = registry.record(key)
+        health = record.health if record is not None else ModelHealth.MISSING
+        if health in {ModelHealth.MISSING, ModelHealth.PARTIAL}:
+            missing.append(key)
+        elif health in {ModelHealth.CORRUPT, ModelHealth.INCOMPATIBLE}:
+            corrupt.append(key)
+    return StartupModelPreflight(
+        installed_count=registry.installed_count(),
+        required_keys=required,
+        missing_keys=tuple(missing),
+        corrupt_keys=tuple(corrupt),
+    )
+
+
 def _show_error(title: str, message: str) -> None:
     """Display a startup error even when the app was launched by pythonw."""
     try:
@@ -309,137 +403,11 @@ def _show_error(title: str, message: str) -> None:
             pass
 
 
-def _icon(name: str, color: str = INK) -> QIcon:
+def _icon(name: str, color: str | None = None) -> QIcon:
+    # No explicit color means "follow the active theme's primary icon color".
+    if color is None:
+        return themed_icon(name, "primary")
     return qta.icon(name, color=color)
-
-
-def _app_icon() -> QIcon:
-    # Qt/Windows 对多尺寸 ICO 的窗口图标解析在部分显卡驱动上会退回空白
-    # 文档图标；透明 PNG 用于窗口最稳定，EXE/快捷方式仍继续使用 ICO。
-    if APP_ICON_SOURCE_PATH.is_file():
-        return QIcon(str(APP_ICON_SOURCE_PATH))
-    if APP_ICON_PATH.is_file():
-        return QIcon(str(APP_ICON_PATH))
-    if APP_ICON_FALLBACK_PATH.is_file():
-        return QIcon(str(APP_ICON_FALLBACK_PATH))
-    return _icon("fa5s.closed-captioning", GREEN)
-
-
-_BRAND_PIXMAP_CACHE: dict[tuple[str, int, float, tuple | None], QPixmap] = {}
-
-
-def _brand_pixmap(
-    path: Path,
-    logical_size: int,
-    *,
-    focus_crop: tuple[float, float, float, float] | None = None,
-) -> QPixmap:
-    """Render a crisp logical-size mascot on high-DPI Windows displays."""
-    screen = QApplication.primaryScreen()
-    ratio = max(1.0, float(screen.devicePixelRatio()) if screen else 1.0)
-    cache_key = (str(path), int(logical_size), round(ratio, 3), focus_crop)
-    cached = _BRAND_PIXMAP_CACHE.get(cache_key)
-    if cached is not None:
-        return QPixmap(cached)
-    physical_size = max(logical_size, round(logical_size * ratio))
-    source = QPixmap(str(path))
-    if focus_crop and not source.isNull():
-        left, top, right, bottom = focus_crop
-        x = round(source.width() * left)
-        y = round(source.height() * top)
-        width = max(1, round(source.width() * (right - left)))
-        height = max(1, round(source.height() * (bottom - top)))
-        source = source.copy(x, y, width, height)
-    pixmap = source.scaled(
-        QSize(physical_size, physical_size),
-        Qt.AspectRatioMode.KeepAspectRatio,
-        Qt.TransformationMode.SmoothTransformation,
-    )
-    pixmap.setDevicePixelRatio(ratio)
-    _BRAND_PIXMAP_CACHE[cache_key] = QPixmap(pixmap)
-    return QPixmap(pixmap)
-
-
-class HeaderMascot(QLabel):
-    """Fixed logical-size header artwork, refreshed only when DPR changes."""
-
-    LOGICAL_WIDTH = 72
-    LOGICAL_HEIGHT = 58
-    ARTWORK_SIZE = 70
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedSize(self.LOGICAL_WIDTH, self.LOGICAL_HEIGHT)
-        self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
-        self.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
-        self.setStyleSheet("border: 0; background: transparent;")
-        self.setToolTip("2ByteASR")
-        self._rendered_dpr = -1.0
-        self._refresh_pixmap()
-
-    def _refresh_pixmap(self) -> None:
-        screen = self.screen() or QApplication.primaryScreen()
-        ratio = max(1.0, float(screen.devicePixelRatio()) if screen else 1.0)
-        if abs(ratio - self._rendered_dpr) < 0.001:
-            return
-        self._rendered_dpr = ratio
-        artwork_size = self.ARTWORK_SIZE
-        if APP_ICON_SOURCE_PATH.is_file():
-            pixmap = _brand_pixmap(
-                APP_ICON_SOURCE_PATH,
-                artwork_size,
-                focus_crop=(0.12, 0.22, 0.88, 0.98),
-            )
-        elif APP_ICON_FALLBACK_PATH.is_file():
-            pixmap = _brand_pixmap(APP_ICON_FALLBACK_PATH, artwork_size)
-        else:
-            pixmap = _app_icon().pixmap(QSize(artwork_size, artwork_size))
-        self.setPixmap(pixmap)
-
-    def event(self, event):
-        dpr_change = getattr(QEvent.Type, "DevicePixelRatioChange", None)
-        screen_change = getattr(QEvent.Type, "ScreenChangeInternal", None)
-        watched = {value for value in (dpr_change, screen_change) if value is not None}
-        if event.type() in watched:
-            self._rendered_dpr = -1.0
-            self._refresh_pixmap()
-        return super().event(event)
-
-
-def term_library_game_names(legacy, current_game: str = "") -> list[str]:
-    """Build the independent term-library game index in useful display order."""
-    canonical = legacy.canonicalize_runtime_game_name
-    identity = legacy.runtime_game_identity
-    candidates = [canonical(current_game)]
-    candidates.extend(getattr(legacy, "BUILTIN_GAME_PROFILES", ()))
-    profiles = getattr(legacy, "load_game_profiles", lambda: {})()
-    if isinstance(profiles, dict):
-        candidates.extend(profiles.keys())
-    candidates.extend(legacy.load_runtime_game_history())
-    learned_payload = getattr(
-        legacy, "load_learned_term_payload", lambda: {"games": {}}
-    )()
-    learned_games = (
-        learned_payload.get("games", {}) if isinstance(learned_payload, dict) else {}
-    )
-    if isinstance(learned_games, dict):
-        for entry in learned_games.values():
-            if isinstance(entry, dict):
-                candidates.append(entry.get("game", ""))
-
-    result = []
-    seen = set()
-    for value in candidates:
-        game_name = canonical(str(value or ""))
-        game_key = identity(game_name)
-        hidden = getattr(
-            legacy, "is_runtime_game_profile_hidden", lambda _name: False
-        )(game_name)
-        if game_name and game_key and game_key not in seen and not hidden:
-            result.append(game_name)
-            seen.add(game_key)
-    return result
-
 
 def parse_ai_game_terms(content: str, limit: int = 36) -> list[dict]:
     """Parse and constrain one search-enabled model response for the term library."""
@@ -557,18 +525,13 @@ def _app_font() -> QFont:
 
 
 def _acquire_instance_lock():
-    """Single-instance guard: another running workbench shows an error."""
-    from PySide6.QtCore import QLockFile
-    base = Path(os.environ.get("LOCALAPPDATA") or str(Path.home())) / "2ByteASR"
-    try:
-        base.mkdir(parents=True, exist_ok=True)
-    except OSError:
+    """Return the pingable GUI ownership endpoint, or ``None`` if it is live."""
+    from twobyteasr.single_instance import SingleInstanceGuard
+
+    guard = SingleInstanceGuard(SingleInstanceGuard.application_name())
+    if not guard.acquire():
         return None
-    lock = QLockFile(str(base / "app.lock"))
-    lock.setStaleLockTime(30000)
-    if not lock.tryLock(100):
-        return None
-    return lock
+    return guard
 
 
 def _completion_notification_spec(result):
@@ -625,848 +588,7 @@ def _configure_windows_app_identity() -> None:
         pass
 
 
-APP_QSS = f"""
-QWidget {{
-    color: {INK};
-    font-family: {UI_FONT_STACK};
-    font-size: 13px;
-}}
-QMainWindow, QWidget#appRoot {{ background: {IVORY}; }}
-QWidget#appRoot {{ border: 1px solid {LINE}; border-radius: 12px; }}
-QWidget#appContent {{ background: {IVORY}; border: 0; }}
-QFrame#appHeader {{
-    background: {SURFACE};
-    border: 0;
-    border-bottom: 1px solid {LINE};
-}}
-QFrame#windowTitleBar {{
-    background: {SURFACE};
-    border: 0;
-    border-bottom: 1px solid #eee7dc;
-}}
-QLabel#windowChromeTitle {{ color: {MUTED}; font-size: 11px; font-weight: 500; }}
-QPushButton#windowControl, QPushButton#windowControlClose {{
-    background: transparent;
-    color: #494943;
-    border: 0;
-    border-radius: 6px;
-    padding: 0;
-    min-width: 32px;
-    min-height: 24px;
-    max-width: 32px;
-    max-height: 24px;
-}}
-QPushButton#windowControl:hover {{ background: #eee9df; }}
-QPushButton#windowControlClose:hover {{ background: #e9e5dc; color: {INK}; }}
-QPushButton#windowControl:pressed {{ background: #e3ddd1; }}
-QPushButton#windowControlClose:pressed {{ background: #ddd7cc; color: {INK}; }}
-QLabel#chromeBrandMark {{ color: {GREEN}; font-size: 11px; font-weight: 700; }}
-QLabel#headerSubtitle {{ color: {INK}; font-size: 14px; font-weight: 600; }}
-QLabel#headerSubtitle, QLabel#contentHeroTitle, QLabel#sectionTitle,
-QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle {{
-    font-family: {TITLE_FONT_STACK};
-}}
-QFrame#headerRule {{ background: {LINE}; border: 0; }}
-QLabel#headerStatus {{
-    color: {GREEN};
-    background: {GREEN_SOFT};
-    border: 0;
-    border-radius: 10px;
-    padding: 4px 9px;
-    font-size: 12px;
-    font-weight: 600;
-}}
-QLabel#pageSubtitle {{ color: #5f5d56; font-size: 13px; font-weight: 500; }}
-QLabel#contentHeroTitle {{ color: {INK}; font-size: 24px; font-weight: 700; }}
-QFrame#contentRule {{ background: {LINE}; border: 0; }}
-QFrame#modalBackdrop {{
-    /* Alpha is painted directly by _ModalBackdrop; never animate a graphics effect. */
-    background: transparent;
-    border: 0;
-}}
-QFrame#modalFooter {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 14px;
-}}
-QFrame#actionBar {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 16px;
-}}
-QDialog {{
-    background-color: {IVORY};
-    color: {INK};
-    border: 1px solid {LINE};
-    border-radius: 20px;
-}}
-QDialog QWidget {{ background-color: transparent; color: {INK}; }}
-QDialog QLabel, QMessageBox QLabel {{
-    background-color: transparent;
-    color: {INK};
-}}
-QMessageBox {{
-    background-color: {IVORY};
-    color: {INK};
-    border: 1px solid {LINE};
-    border-radius: 12px;
-}}
-QFrame#workflow, QFrame#accordion, QFrame#mediaRow {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 16px;
-}}
-/* 识别方案三角色卡（批准图 #1） */
-QFrame#recognitionRoleCard {{
-    background: {GREEN_SUBTLE};
-    border: 1px solid #bfd2bd;
-    border-radius: 14px;
-    min-height: 228px;
-}}
-QFrame#recognitionRoleCard:hover {{ border-color: {GREEN}; background: #eef5ea; }}
-QFrame#recognitionRoleCard:focus {{ border: 1px solid {GREEN}; }}
-/* 时间轴卡：暖黄底（批准图 #1 三卡 绿/暖黄/绿） */
-QFrame#recognitionRoleCard[role="timeline"] {{
-    background: #f4ecd9;
-    border-color: #d8c9a3;
-}}
-QFrame#recognitionRoleCard[role="timeline"]:hover {{ background: #faf3e2; border-color: {AMBER}; }}
-QLabel#recognitionRoleIcon {{
-    background: {GREEN};
-    color: #ffffff;
-    border-radius: 22px;
-    min-width: 44px;
-    min-height: 44px;
-    max-width: 44px;
-    max-height: 44px;
-    padding: 0px;
-}}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleIcon {{
-    border-radius: 22px;
-    min-width: 44px; min-height: 44px;
-    max-width: 44px; max-height: 44px;
-}}
-QFrame#recognitionRoleCard[density="normal"] QLabel#recognitionRoleIcon {{
-    border-radius: 28px;
-    min-width: 56px; min-height: 56px;
-    max-width: 56px; max-height: 56px;
-}}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleIcon {{
-    border-radius: 34px;
-    min-width: 68px; min-height: 68px;
-    max-width: 68px; max-height: 68px;
-}}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleIcon {{
-    border-radius: 38px;
-    min-width: 76px; min-height: 76px;
-    max-width: 76px; max-height: 76px;
-}}
-QFrame#recognitionRoleCard[role="timeline"] QLabel#recognitionRoleIcon {{
-    background: #e4c36a;
-    color: #ffffff;
-}}
-QFrame#recognitionRoleCard[role="review"] QLabel#recognitionRoleIcon {{
-    background: {GREEN};
-    color: #ffffff;
-}}
-QLabel#recognitionRoleLabel {{ color: {INK}; font-size: 17px; font-weight: 600; }}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleLabel {{ font-size: 14px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleLabel {{ font-size: 20px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{ font-size: 22px; }}
-QLabel#recognitionModelName {{
-    color: {INK};
-    font-size: 34px;
-    font-weight: 700;
-    border: 0;
-    background: transparent;
-}}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 28px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 40px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelName {{ font-size: 44px; }}
-QLabel#recognitionKindBadge {{
-    background: #efe8da;
-    color: #5b564c;
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 11px;
-    font-weight: 600;
-}}
-QLabel#recognitionStatusGood {{
-    background: {GREEN_SOFT};
-    color: {GREEN};
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 11px;
-    font-weight: 700;
-}}
-QLabel#recognitionStatusWarn {{
-    background: {AMBER};
-    color: #ffffff;
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 11px;
-    font-weight: 700;
-}}
-QLabel#recognitionStatusMuted {{
-    background: #e4e0d6;
-    color: {MUTED};
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 11px;
-    font-weight: 700;
-}}
-QPushButton#recognitionRecovery {{
-    background: {GREEN_SOFT};
-    color: {GREEN};
-    border: 1px solid #c4d3ba;
-    border-radius: 8px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 600;
-}}
-QPushButton#recognitionRecovery:hover {{ background: #dcead2; }}
-QLabel#recognitionChangeHint {{ color: {MUTED}; font-size: 11px; }}
-QPushButton#glossaryChip {{
-    background: {GREEN_SOFT};
-    color: {GREEN};
-    border: 1px solid #c4d3ba;
-    border-radius: 12px;
-    padding: 4px 10px;
-    font-size: 11px;
-    font-weight: 600;
-}}
-QPushButton#glossaryChip:hover {{ background: #f3e3dd; color: {CORAL}; border-color: #d8b3a9; }}
-/* 三设置 tile（批准图 #1/#2） */
-QFrame#settingTile {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 16px;
-    text-align: left;
-    min-height: 88px;
-}}
-QFrame#settingTile:hover {{ border-color: {AMBER}; background: #fffaf2; }}
-QFrame#settingTile:checked, QFrame#settingTile[checked="true"] {{ border: 1.5px solid {GREEN}; background: {GREEN_SUBTLE}; }}
-QLabel#settingTileIcon {{
-    background: {GREEN_SOFT};
-    border-radius: 12px;
-}}
-QLabel#settingTileTitle {{ color: {INK}; font-size: 15px; font-weight: 600; }}
-QLabel#settingTileSummary {{ color: {MUTED}; font-size: 12px; }}
-QLabel#settingTileChevron {{ color: #9a948a; font-size: 18px; }}
-QListWidget#glossaryPickerList::item {{
-    padding: 6px 8px;
-    border-radius: 6px;
-}}
-QListWidget#glossaryPickerList::item:selected {{ background: {GREEN_SOFT}; color: {GREEN}; }}
-QFrame#batchStrip {{
-    background: #eef6ea;
-    border: 1px solid #d5e0cb;
-    border-radius: 10px;
-}}
-/* 智能建词三 source 卡（批准图 #7） */
-QFrame#smartSourceCard {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 14px;
-}}
-QFrame#smartSourceCard:hover {{ border-color: {AMBER}; background: #fffaf2; }}
-QFrame#smartSourceCard[selected="true"] {{
-    border: 1.5px solid {GREEN};
-    background: {GREEN_SUBTLE};
-}}
-QLabel#smartSourceTitle {{ color: {INK}; font-size: 14px; font-weight: 600; }}
-QLabel#smartSourceBadge {{
-    background: {GREEN};
-    color: white;
-    border-radius: 8px;
-    padding: 1px 7px;
-    font-size: 10px;
-    font-weight: 600;
-}}
-QLabel#smartStep {{
-    color: {MUTED};
-    font-size: 12px;
-    padding: 2px 0;
-}}
-QLabel#smartStep[active="true"] {{
-    color: {GREEN};
-    font-weight: 700;
-}}
-QLabel#smartDialogTitle {{ color: {INK}; font-size: 24px; font-weight: 700; }}
-QLabel#smartBreadcrumb {{ color: {MUTED}; font-size: 11px; }}
-QFrame#smartStepper {{
-    background: {PARCHMENT};
-    border: 1px solid {LINE};
-    border-radius: 12px;
-}}
-QFrame#smartStepDot {{
-    background: transparent;
-    border: 1.5px solid #bdb8ae;
-    border-radius: 9px;
-}}
-QFrame#smartStepDot[active="true"] {{
-    background: {GREEN};
-    border: 1.5px solid {GREEN};
-}}
-QFrame#smartStepLine {{
-    background: #d5e0cb;
-    border: 0;
-}}
-QFrame#smartAiCard {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 14px;
-}}
-QLabel#smartAiPill {{
-    background: {GREEN_SOFT};
-    color: {GREEN};
-    border-radius: 8px;
-    padding: 2px 8px;
-    font-size: 11px;
-    font-weight: 600;
-}}
-QFrame#smartAiWarn {{
-    background: #fff6e8;
-    border: 1px solid #e8d2a8;
-    border-radius: 8px;
-}}
-QFrame#registryStrip {{
-    background: #f2f6ee;
-    border: 1px solid #d5e0cb;
-    border-radius: 10px;
-}}
-/* 绿主题 checkbox（禁止 Windows 蓝色系统复选框） */
-QListWidget#smartCandidateList::indicator,
-QListWidget#glossaryPickerList::indicator,
-QListWidget#termGameList::indicator {{
-    width: 18px; height: 18px;
-    border-radius: 4px;
-    border: 1px solid #bdb8ae;
-    background: #fffefa;
-}}
-QListWidget#smartCandidateList::indicator:hover,
-QListWidget#glossaryPickerList::indicator:hover,
-QListWidget#termGameList::indicator:hover {{ border-color: {GREEN}; }}
-QListWidget#smartCandidateList::indicator:checked,
-QListWidget#glossaryPickerList::indicator:checked,
-QListWidget#termGameList::indicator:checked {{
-    background: {GREEN};
-    border-color: {GREEN};
-    image: url(assets/ui-check.png);
-}}
-QFrame#settingsSurface {{
-    background: transparent;
-    border: 0;
-}}
-QFrame#homeContentProfile, QFrame#homeBatchGlossary {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 12px;
-}}
-QFrame#homeBatchGlossary {{
-    background: #f8f7ef;
-    border-color: #d9d8c9;
-}}
-QLabel#homeCardTitle {{
-    color: {INK};
-    font-size: 15px;
-    font-weight: 600;
-}}
-QLabel#homeGlossaryStatus {{
-    color: #3d4639;
-    font-size: 13px;
-    font-weight: 600;
-}}
-QFrame#termLibrarySidebar {{
-    background: #f6f2ea;
-    border: 1px solid #ddd5c7;
-    border-radius: 12px;
-}}
-QFrame#termLibraryContent {{
-    background: #fffefa;
-    border: 1px solid #d9d0c1;
-    border-radius: 12px;
-}}
-QFrame#termLibraryContentHeader {{
-    background: #fffefa;
-    border: 0;
-    border-bottom: 1px solid #ece4d8;
-    border-top-left-radius: 12px;
-    border-top-right-radius: 12px;
-}}
-QWidget#termLibraryBody {{
-    background: #fffefa;
-    border: 0;
-}}
-QFrame#termQuickAdd {{
-    background: #faf7f0;
-    border: 1px solid #e5dccd;
-    border-radius: 10px;
-}}
-QFrame#termLibraryFooter {{
-    background: #faf7f0;
-    border: 0;
-    border-top: 1px solid #e8dfd2;
-    border-bottom-left-radius: 12px;
-    border-bottom-right-radius: 12px;
-}}
-QFrame#termReferencePanel {{
-    background: #faf8f3;
-    border: 1px solid #e6ddcf;
-    border-radius: 10px;
-}}
-QLabel#termReferencePolicy {{
-    color: #6c6961;
-    font-size: 11px;
-    font-weight: 400;
-}}
-QLabel#termLibraryTitle {{
-    color: #28261f;
-    font-size: 21px;
-    font-weight: 700;
-}}
-QLabel#termGameTitle {{
-    color: #28261f;
-    font-size: 15px;
-    font-weight: 700;
-}}
-QLabel#termLibraryBadge {{
-    background: #e4ebdd;
-    color: {GREEN};
-    border: 1px solid #d4e0ce;
-    border-radius: 9px;
-    padding: 3px 9px;
-    font-size: 11px;
-    font-weight: 700;
-}}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionKindBadge,
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionStatusGood,
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionStatusWarn,
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionStatusMuted {{ font-size: 12px; }}
-QLabel#termLibrarySectionTitle {{
-    color: {INK};
-    font-size: 13px;
-    font-weight: 600;
-}}
-QLabel#termLearnedTitle {{
-    color: #3f3b34;
-    font-size: 12px;
-    font-weight: 600;
-}}
-QLabel#termEmptyTitle {{
-    color: {INK};
-    font-size: 14px;
-    font-weight: 600;
-}}
-QLabel#termEmptyHint {{
-    color: {MUTED};
-    font-size: 12px;
-    font-weight: 400;
-}}
-QLabel#categoryChip {{
-    background: {GREEN_SOFT};
-    color: {GREEN};
-    border: 1px solid #d4e1cf;
-    border-radius: 9px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-weight: 600;
-}}
-QLabel#statusBadgeGood {{
-    background: {GREEN_SOFT}; color: {GREEN}; border-radius: 9px;
-    padding: 3px 8px; font-size: 11px; font-weight: 600;
-}}
-QLabel#statusBadgeWarn {{
-    background: #f7edd9; color: #8f6228; border-radius: 9px;
-    padding: 3px 8px; font-size: 11px; font-weight: 600;
-}}
-QLabel#statusBadgeMuted {{
-    background: #efebe3; color: {MUTED}; border-radius: 9px;
-    padding: 3px 8px; font-size: 11px; font-weight: 600;
-}}
-QListWidget#termGameList {{
-    background: transparent;
-    border: 0;
-    border-radius: 10px;
-    padding: 0;
-    outline: 0;
-}}
-QListWidget#termGameList::item {{
-    color: #4d4a43;
-    border: 0;
-    border-radius: 10px;
-    padding: 0;
-    margin: 3px 0;
-}}
-QListWidget#termGameList::item:hover {{ background: #eeeae2; }}
-QListWidget#termGameList::item:selected {{
-    background: transparent;
-    color: {GREEN};
-    font-weight: 700;
-}}
-QFrame#termGameRow {{
-    background: #fffefa;
-    border: 1px solid #e2d9ca;
-    border-radius: 9px;
-}}
-QFrame#termGameRow:hover {{ background: #fbf8f1; border-color: #cfc2af; }}
-QFrame#termGameRow[selected="true"] {{
-    background: #e6efe2;
-    border: 1px solid #9fb994;
-}}
-QLabel#termGameRowName {{ color: {INK}; font-size: 13px; font-weight: 600; }}
-QLabel#termGameRowCount {{ color: {MUTED}; font-size: 11px; font-weight: 500; }}
-QLabel#termGameRowType {{
-    background: #eee8dc;
-    color: #746d61;
-    border-radius: 7px;
-    padding: 1px 6px;
-    font-size: 10px;
-    font-weight: 500;
-}}
-QLabel#termGameRowIcon {{ background: transparent; border: 0; }}
-QFrame#termGameRow[selected="true"] QLabel#termGameRowName {{ color: {GREEN}; }}
-QLabel#termSidebarSync {{ color: {MUTED}; font-size: 10px; font-weight: 500; }}
-QLabel#termQuickAddTitle {{ color: {INK}; font-size: 12px; font-weight: 600; }}
-QTableView#termMappingTable {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 10px;
-    gridline-color: #eee7dc;
-    outline: 0;
-    selection-background-color: {GREEN_SUBTLE};
-    selection-color: {INK};
-}}
-QTableView#termMappingTable QTableCornerButton::section,
-QTableView#termMappingTable QHeaderView::section {{
-    background: {PARCHMENT};
-    color: #5f5a51;
-    border: 0;
-    border-bottom: 1px solid {LINE};
-    padding: 8px 10px;
-    font-weight: 600;
-    font-family: "Source Han Sans SC", "思源黑体", "Microsoft YaHei UI", sans-serif;
-}}
-QTableView#termMappingTable QHeaderView::section:hover {{
-    background: #f0e9dc;
-}}
-QTableView#termMappingTable::item {{
-    background: {SURFACE};
-    color: {INK};
-    padding: 7px 10px;
-    border-bottom: 1px solid #eee7dc;
-}}
-QTableView#termMappingTable::item:hover {{ background: #f3f7ef; }}
-QTableView#termMappingTable::item:selected {{ background: {GREEN_SUBTLE}; color: {INK}; }}
-/* Empty area inside the viewport should not be a stark white block */
-QTableView#termMappingTable QScrollArea,
-QTableView#termMappingTable QWidget#qt_scrollarea_viewport {{
-    background: {SURFACE};
-}}
-/* Scrollbars follow DS warm neutrals */
-QTableView#termMappingTable QScrollBar:vertical {{
-    background: #f0e9dc; width: 10px; margin: 0; border-radius: 5px;
-}}
-QTableView#termMappingTable QScrollBar::handle:vertical {{
-    background: #c2b6a6; min-height: 28px; border-radius: 5px;
-}}
-QTableView#termMappingTable QScrollBar::add-line:vertical,
-QTableView#termMappingTable QScrollBar::sub-line:vertical {{ height: 0; }}
-QPushButton#termRowAction {{
-    background: transparent; color: {MUTED}; border: 0; border-radius: 7px;
-    padding: 4px 7px; min-height: 22px; font-weight: 600;
-}}
-QPushButton#termRowAction:hover {{ background: {GREEN_SOFT}; color: {GREEN}; }}
-QListWidget#smartCandidateList::item {{
-    background: #fffefa;
-    border: 1px solid #ece5d8;
-    border-radius: 8px;
-    padding: 7px 10px;
-    margin: 2px 0;
-}}
-QListWidget#smartCandidateList::item:hover {{ border-color: #d4b783; background: #fffaf2; }}
-QFrame#mediaRow[dropActive="true"] {{
-    background: #eef6ea;
-    border: 2px dashed {GREEN};
-}}
-QFrame#mediaRow[empty="true"] {{
-    background: #fffaf1;
-    border: 2px dashed #c7ad84;
-}}
-QFrame#dropOverlay {{
-    background: rgba(248, 245, 238, 238);
-    border: 3px dashed {GREEN};
-    border-radius: 24px;
-}}
-QLabel#dropOverlayTitle {{
-    color: {INK}; font-size: 22px; font-weight: 700;
-}}
-QLabel#dropOverlayHint {{
-    color: {MUTED}; font-size: 13px;
-}}
-QLabel#dropHint {{ color: {MUTED}; font-size: 12px; }}
-QFrame#endpointCard {{
-    background: rgba(255, 253, 248, 0.82);
-    border: 1px solid {LINE};
-    border-radius: 10px;
-}}
-QFrame#progressHero {{
-    background: #f0e7d8;
-    border: 1px solid #d6c5aa;
-    border-radius: 14px;
-}}
-QFrame#phaseCard, QFrame#currentStageCard, QFrame#eventFeedCard, QFrame#consoleCard,
-QFrame#resultSummaryCard, QFrame#resultFilesCard, QFrame#resultLogCard {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 12px;
-}}
-QLabel#progressPercent {{
-    background: {CHARCOAL}; color: white; border-radius: 15px;
-    font-size: 16px; font-weight: 700; padding: 6px 12px;
-}}
-QLabel#stageEyebrow {{ color: {AMBER}; font-size: 12px; font-weight: 600; }}
-QLabel#stageLarge {{ font-size: 18px; font-weight: 600; }}
-QLabel#consoleBadge {{
-    background: #e9dfcf; color: #5b4a36; border-radius: 9px;
-    padding: 4px 9px; font-size: 11px; font-weight: 700;
-}}
-QListWidget#eventFeed {{
-    background: #fffaf1; border: 0; border-radius: 11px; padding: 5px;
-    outline: 0;
-}}
-QListWidget#eventFeed::item {{
-    border: 0; margin: 3px 1px; padding: 0;
-}}
-QTextEdit#consoleLog {{
-    background: #30332f; color: #edf0e9; border: 0; border-radius: 9px;
-    padding: 9px; font-family: "Cascadia Mono", "Microsoft YaHei UI"; font-size: 12px;
-    selection-background-color: #6d8d67;
-}}
-QTextEdit#resultFiles {{
-    background: #fffaf1; border: 0; border-radius: 9px; padding: 9px;
-}}
-QTextEdit#resultConsole {{
-    background: #30332f; color: #edf0e9; border: 0; border-radius: 9px;
-    padding: 9px; font-family: "Cascadia Mono", "Microsoft YaHei UI"; font-size: 12px;
-}}
-QLineEdit, QPlainTextEdit, QListWidget {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 10px;
-    padding: 8px 11px;
-    min-height: 22px;
-    selection-background-color: {GREEN};
-}}
-QLineEdit:focus, QPlainTextEdit:focus, QListWidget:focus {{
-    border: 1px solid {GREEN};
-}}
-QComboBox {{
-    color: {INK};
-    background-color: {SURFACE};
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 10px;
-    padding: 5px 30px 5px 11px;
-    min-height: 22px;
-    outline: none;
-    selection-background-color: #e5eee2;
-    selection-color: {INK};
-}}
-/* 非可编辑组合框走 CC_ComboBox：锁死不透明白底，否则上下露出 Fusion
-   默认面板（Win11 上表现为大块黑带） */
-QComboBox:!editable,
-QComboBox:!editable:on,
-QComboBox:!editable:hover,
-QComboBox:!editable:focus {{
-    color: {INK};
-    background-color: #ffffff;
-    background: #ffffff;
-}}
-QComboBox:hover {{
-    border: 1px solid #9a948a;
-    background-color: #ffffff;
-}}
-QComboBox:focus,
-QComboBox:on {{
-    border: 1px solid {GREEN};
-    background-color: #ffffff;
-}}
-QComboBox:disabled {{
-    color: #99958d;
-    background-color: #ece7de;
-    border: 1px solid #d2cbc0;
-}}
-/* 关键：origin 用 border（与主框同高），杜绝上下黑带 */
-QComboBox::drop-down {{
-    subcontrol-origin: border;
-    subcontrol-position: center right;
-    width: 24px;
-    border: none;
-    background: transparent;
-    border-top-right-radius: 8px;
-    border-bottom-right-radius: 8px;
-}}
-QComboBox::drop-down:hover,
-QComboBox::drop-down:on {{
-    background: transparent;
-    border: none;
-}}
-QComboBox::down-arrow {{
-    width: 12px;
-    height: 12px;
-    image: url(assets/ui-chevron-down.png);
-}}
-QComboBox::down-arrow:on {{
-    image: url(assets/ui-chevron-down.png);
-}}
-QComboBox QAbstractItemView {{
-    color: {INK};
-    background-color: #ffffff;
-    background: #ffffff;
-    border: 1px solid {LINE};
-    border-radius: 8px;
-    outline: none;
-    padding: 4px;
-    selection-background-color: #e5eee2;
-    selection-color: {INK};
-}}
-QComboBox QAbstractItemView::item {{
-    min-height: 28px;
-    padding: 4px 8px;
-    border: none;
-    background-color: #ffffff;
-    color: {INK};
-}}
-QComboBox QAbstractItemView::item:hover {{
-    background-color: #f0fdf4;
-    color: {INK};
-}}
-QFrame#comboPopupWindow {{
-    background: transparent;
-    border: 0;
-}}
-QListWidget#comboPopupList {{
-    color: {INK};
-    background: #ffffff;
-    border: 1px solid {LINE};
-    border-radius: 9px;
-    outline: 0;
-    padding: 4px;
-}}
-QListWidget#comboPopupList::item {{
-    min-height: 30px;
-    padding: 4px 9px;
-    margin: 0;
-    border: 0;
-    border-radius: 4px;
-    color: {INK};
-    background: #ffffff;
-}}
-QListWidget#comboPopupList::item:hover {{
-    background: #f0f6ed;
-}}
-QListWidget#comboPopupList::item:selected {{
-    color: {INK};
-    background: #e3ecdf;
-    border: 1px solid #9eaa98;
-}}
-QPushButton {{
-    background: {SURFACE};
-    border: 1px solid {LINE};
-    border-radius: 10px;
-    padding: 8px 16px;
-    min-height: 20px;
-    font-weight: 600;
-}}
-QWidget#termMappingEmpty {{
-    background: #fbf8f1;
-    border: 1px dashed #ddd3c3;
-    border-radius: 12px;
-}}
-QPushButton:hover {{ background: #faf6ee; border-color: #c8b79f; }}
-QPushButton:pressed {{ background: #f0e9de; border-color: #b8a990; }}
-QPushButton#primary {{
-    background: {GREEN};
-    color: white; border: 1px solid {GREEN}; border-radius: 11px;
-    font-size: 15px; font-weight: 700; padding: 11px 28px;
-}}
-QPushButton#primary:hover {{
-    background: {GREEN_HOVER};
-    border-color: {GREEN_HOVER};
-}}
-QPushButton#primary:pressed {{ background: {GREEN_PRESSED}; border-color: {GREEN_PRESSED}; }}
-QPushButton#outline {{
-    background: transparent;
-    border: 1px solid {GREEN};
-    color: {GREEN};
-    border-radius: 8px;
-    padding: 8px 16px;
-    font-weight: 600;
-}}
-QPushButton#outline:hover {{ background: #eef6ea; border-color: #3a6d3e; }}
-QPushButton#presetCard {{
-    background: #fffdf8;
-    color: {INK};
-    border: 2px solid #d8cdbc;
-    border-radius: 14px;
-    padding: 15px 13px;
-    min-height: 68px;
-    font-size: 13px;
-    font-weight: 600;
-}}
-QPushButton#presetCard:hover {{
-    background: #fbf8f0;
-    border-color: #9db092;
-}}
-QPushButton#presetCard:checked {{
-    background: #e4ebdd;
-    color: #355f3a;
-    border: 2px solid {GREEN};
-}}
-QPushButton#linkButton {{
-    border: 0; background: transparent; color: {GREEN};
-    font-weight: 600; padding: 6px 10px; border-radius: 6px;
-}}
-QPushButton#linkButton:hover {{ background: #eef6ea; color: #3a6d3e; }}
-QPushButton:disabled {{ color: #99958d; background: #ece7de; border-color: #d2cbc0; }}
-QPushButton#danger {{ color: #8a6524; }}
-QPushButton#flat {{ border: 0; background: transparent; padding: 5px; }}
-QPushButton#accordionButton {{
-    border: 0; background: transparent; text-align: left; padding: 8px 12px;
-    font-size: 14px; font-weight: 600;
-}}
-QPushButton#accordionButton:hover {{ background: rgba(196, 171, 131, 0.12); }}
-QWidget#accordionHeader {{ border-radius: 10px; }}
-QWidget#accordionHeader:hover {{ background: rgba(196, 171, 131, 0.14); }}
-QLabel#accordionSummary {{ color: #8a857a; font-size: 11px; }}
-QLabel#brand {{ font-size: 22px; font-weight: 700; padding: 4px 7px; border-radius: 8px; }}
-QLabel#brand:hover {{ background: #eee7d9; color: #365f3a; }}
-QLabel#title {{ font-size: 16px; font-weight: 600; }}
-QLabel#sectionTitle {{
-    color: {INK};
-    font-size: 24px; font-weight: 800; /* Heavy/Bold for page titles per design tokens */
-    padding: 0;
-}}
-QLabel#muted {{ color: {MUTED}; font-size: 12px; font-weight: 500; }}
-QLabel#statusGood {{ color: {GREEN}; font-weight: 600; }}
-QLabel#statusWarn {{ color: {AMBER}; font-weight: 600; }}
-QLabel#statusBad {{ color: {CORAL}; font-weight: 700; }}
-QProgressBar {{
-    background: #e4dccf; border: 0; border-radius: 7px; height: 14px; text-align: center;
-}}
-QProgressBar::chunk {{ background: {GREEN}; border-radius: 7px; }}
-QScrollArea, QWidget#qt_scrollarea_viewport, QWidget#settingsPage {{
-    border: 0; background: {IVORY};
-}}
-QScrollBar:vertical {{
-    background: #eee7dc; width: 10px; margin: 0; border-radius: 5px;
-}}
-QScrollBar::handle:vertical {{
-    background: #b9ad9d; min-height: 36px; border-radius: 5px;
-}}
-QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; }}
-"""
+
 
 
 class BrandLabel(QLabel):
@@ -1480,423 +602,6 @@ class BrandLabel(QLabel):
     def leaveEvent(self, event):
         self.hover_left.emit()
         super().leaveEvent(event)
-
-
-class SwitchControl(QAbstractButton):
-    """Accessible animated switch that keeps QAbstractButton's checked API."""
-
-    def __init__(self, text: str, parent=None):
-        super().__init__(parent)
-        self.setText(text)
-        self.setCheckable(True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setMinimumHeight(34)
-        self._hovered = False
-        self._progress = 0.0
-        self._animation = QVariantAnimation(self)
-        self._animation.setDuration(150)
-        self._animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-        self._animation.valueChanged.connect(self._set_progress)
-        self.toggled.connect(self._animate_to_state)
-        self.setAccessibleName(text)
-
-    def sizeHint(self):
-        width = 62 + self.fontMetrics().horizontalAdvance(self.text())
-        return QSize(max(155, width), 36)
-
-    def _set_progress(self, value):
-        self._progress = float(value)
-        self.update()
-
-    def _animate_to_state(self, checked: bool):
-        target = 1.0 if checked else 0.0
-        if not self.isVisible():
-            self._set_progress(target)
-            return
-        self._animation.stop()
-        self._animation.setStartValue(self._progress)
-        self._animation.setEndValue(target)
-        self._animation.start()
-
-    def enterEvent(self, event):
-        self._hovered = True
-        self.update()
-        super().enterEvent(event)
-
-    def leaveEvent(self, event):
-        self._hovered = False
-        self.update()
-        super().leaveEvent(event)
-
-    def paintEvent(self, _event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self._hovered:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor("#fff9ef"))
-            painter.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 8, 8)
-
-        track = QRectF(2, (self.height() - 24) / 2, 44, 24)
-        if self.isChecked():
-            fill, edge, thumb = QColor("#dcebdc"), QColor(GREEN), QColor(GREEN)
-        else:
-            fill, edge, thumb = QColor("#eee9df"), QColor("#aaa69d"), QColor("#7f7c75")
-        if not self.isEnabled():
-            fill, edge, thumb = QColor("#efede8"), QColor("#d2cec6"), QColor("#bcb8b0")
-        elif self._hovered:
-            edge = QColor(AMBER)
-        painter.setPen(QPen(edge, 1.4))
-        painter.setBrush(fill)
-        painter.drawRoundedRect(track, 12, 12)
-
-        knob_x = 5 + self._progress * 20
-        knob = QRectF(knob_x, track.y() + 3, 18, 18)
-        painter.setPen(QPen(QColor("#ffffff"), 1))
-        painter.setBrush(thumb)
-        painter.drawEllipse(knob)
-
-        font = painter.font()
-        font.setWeight(QFont.Weight.DemiBold)
-        painter.setFont(font)
-        painter.setPen(QColor(INK if self.isEnabled() else "#99958d"))
-        painter.drawText(QRectF(58, 0, self.width() - 58, self.height()), Qt.AlignmentFlag.AlignVCenter, self.text())
-        if self.hasFocus():
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            focus_pen = QPen(QColor(AMBER), 1)
-            focus_pen.setStyle(Qt.PenStyle.DashLine)
-            painter.setPen(focus_pen)
-            painter.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), 8, 8)
-
-
-def _merge_media_paths(existing, incoming):
-    """Append incoming media paths, de-duplicated by normalized absolute path."""
-    merged = []
-    seen = set()
-    for item in (*existing, *incoming):
-        key = os.path.normcase(os.path.abspath(item))
-        if key not in seen:
-            seen.add(key)
-            merged.append(item)
-    return merged
-
-
-# Global registry: ensure at most one project popup is open at any time.
-_active_combo_popup: "_ComboPopup | None" = None
-
-
-class _ComboPopup(QFrame):
-    """Project-owned popup; never creates Qt's black private combo container.
-
-    Rules (per user spec):
-    - Click same trigger → toggle (close if open)
-    - Click outside popup → close
-    - Click another trigger → close current first (no re-animate of old), then open new
-    - Never replay the open animation for the same popup while it is already showing
-    - Only one popup of this kind open globally
-    """
-
-    def __init__(self, combo):
-        super().__init__(
-            combo,
-            Qt.WindowType.Popup
-            | Qt.WindowType.FramelessWindowHint
-            | Qt.WindowType.NoDropShadowWindowHint,
-        )
-        self.combo = combo
-        self.setObjectName("comboPopupWindow")
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
-        self.setAutoFillBackground(True)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        self.listing = QListWidget(self)
-        self.listing.setObjectName("comboPopupList")
-        self.listing.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self.listing.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
-        self.listing.verticalScrollBar().setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
-        layout.addWidget(self.listing)
-        self.listing.itemClicked.connect(self._choose_item)
-        self.listing.itemActivated.connect(self._choose_item)
-        self._animation = None
-        self._outside_filter_installed = False
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self.hide()
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-    def closeEvent(self, event):
-        global _active_combo_popup
-        if _active_combo_popup is self:
-            _active_combo_popup = None
-        super().closeEvent(event)
-
-    def eventFilter(self, obj, event):
-        # Close when user clicks anywhere outside the popup.
-        # IMPORTANT: Do NOT swallow the click. If user clicked another combo trigger,
-        # we must let the event propagate so that trigger can open its own popup.
-        if event.type() == QEvent.Type.MouseButtonPress and self.isVisible():
-            try:
-                gp = event.globalPosition().toPoint()
-            except Exception:
-                gp = event.globalPos()
-            popup_rect = self.geometry()
-            if not popup_rect.contains(self.mapFromGlobal(gp)):
-                # If the press is on our owning combo's rect, set a one-shot suppression
-                # so that the same press does not cause an immediate re-open.
-                try:
-                    cgeo = self.combo.geometry()
-                    combo_global = QRect(self.combo.mapToGlobal(cgeo.topLeft()), cgeo.size())
-                except Exception:
-                    combo_global = QRect()
-                if combo_global.contains(gp):
-                    try:
-                        self.combo._suppress_show_until_click_release = True
-                    except Exception:
-                        pass
-                # Hide without consuming the event → other widgets (e.g., another combo) can react.
-                self.hide()
-                # return False to let Qt deliver the press to the target widget.
-                return False
-        return super().eventFilter(obj, event)
-
-    def _apply_mask(self):
-        self.clearMask()
-
-    def _choose_item(self, item):
-        index = int(item.data(Qt.ItemDataRole.UserRole))
-        self.combo.setCurrentIndex(index)
-        self.combo.activated.emit(index)
-        self.combo.textActivated.emit(self.combo.itemText(index))
-        self.hide()
-
-    def rebuild(self):
-        self.listing.clear()
-        model = self.combo.model()
-        for index in range(self.combo.count()):
-            item = QListWidgetItem(
-                self.combo.itemIcon(index),
-                self.combo.itemText(index),
-            )
-            item.setData(Qt.ItemDataRole.UserRole, index)
-            model_index = model.index(index, self.combo.modelColumn())
-            if not model.flags(model_index) & Qt.ItemFlag.ItemIsEnabled:
-                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEnabled)
-            item.setSizeHint(QSize(0, 40))
-            self.listing.addItem(item)
-        self.listing.setVerticalScrollBarPolicy(
-            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
-            if self.combo.count() <= self.combo.maxVisibleItems()
-            else Qt.ScrollBarPolicy.ScrollBarAsNeeded
-        )
-        if self.combo.currentIndex() >= 0:
-            self.listing.setCurrentRow(self.combo.currentIndex())
-
-    def _target_geometry(self):
-        screen = self.combo.screen().availableGeometry()
-        metrics = self.combo.fontMetrics()
-        content_width = max(
-            (metrics.horizontalAdvance(self.combo.itemText(i)) for i in range(self.combo.count())),
-            default=0,
-        )
-        width = min(max(self.combo.width(), content_width + 64), screen.width() - 20)
-        visible = min(max(1, self.combo.maxVisibleItems()), max(1, self.combo.count()))
-        height = min(visible * 40 + 10, screen.height() - 20)
-        below = self.combo.mapToGlobal(self.combo.rect().bottomLeft()) + QPointF(0, 5).toPoint()
-        x = min(max(screen.left() + 5, below.x()), screen.right() - width - 5)
-        y = below.y()
-        if y + height > screen.bottom() - 5:
-            above = self.combo.mapToGlobal(self.combo.rect().topLeft()).y() - height - 5
-            y = max(screen.top() + 5, above)
-        return QRect(x, y, width, height)
-
-    def _stop_animation(self):
-        if self._animation is not None:
-            try:
-                self._animation.stop()
-            except Exception:
-                pass
-            self._animation = None
-
-    def _immediate_hide(self):
-        """Hide without playing any close animation; used when another trigger takes over."""
-        self._stop_animation()
-        self.hide()
-
-    def hide(self):
-        # Ensure animation is stopped and global registry is cleared on any hide path.
-        self._stop_animation()
-        global _active_combo_popup
-        if _active_combo_popup is self:
-            _active_combo_popup = None
-        app = QApplication.instance()
-        if app is not None and self._outside_filter_installed:
-            app.removeEventFilter(self)
-            self._outside_filter_installed = False
-        super().hide()
-
-    def show_animated(self):
-        global _active_combo_popup
-        # If a different popup is currently active, close it immediately (no re-animate of the old one).
-        if _active_combo_popup is not None and _active_combo_popup is not self:
-            try:
-                if _active_combo_popup.isVisible():
-                    _active_combo_popup._immediate_hide()
-            except Exception:
-                pass
-            _active_combo_popup = None
-
-        # Guard: if THIS popup is already visible, do not replay the open animation.
-        if self.isVisible():
-            # Ensure it is on top and focused, but do not restart geometry/opacity animation.
-            try:
-                self.raise_()
-                self.listing.setFocus(Qt.FocusReason.PopupFocusReason)
-            except Exception:
-                pass
-            _active_combo_popup = self
-            return
-
-        self.rebuild()
-        if not self.listing.count():
-            return
-        app = QApplication.instance()
-        if app is not None and not self._outside_filter_installed:
-            app.installEventFilter(self)
-            self._outside_filter_installed = True
-        final_rect = self._target_geometry()
-        self.setGeometry(final_rect)
-        self.setWindowOpacity(1.0)
-        self.show()
-        self.setVisible(True)
-        self.raise_()
-        self.listing.setFocus(Qt.FocusReason.PopupFocusReason)
-        _active_combo_popup = self
-
-
-class FramelessPopupCombo(QComboBox):
-    """Combo box backed by the project-owned rounded popup.
-
-    Toggle/close semantics:
-    - Click trigger while closed → open (animated once)
-    - Click trigger while open → close (no re-animate)
-    - Click outside → close (handled by popup's eventFilter)
-    - Click another trigger → previous is closed immediately without animation replay
-    """
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._popup = _ComboPopup(self)
-        self._suppress_show_until_click_release = False
-
-    def showPopup(self):
-        # If a suppression flag was set by the popup's outside-click filter
-        # (user clicked on THIS combo's rect while it was open), eat this show.
-        if getattr(self, "_suppress_show_until_click_release", False):
-            self._suppress_show_until_click_release = False
-            return
-        if self._popup.isVisible():
-            self._popup.hide()
-            return
-        self._popup.show_animated()
-
-    def hidePopup(self):
-        self._popup.hide()
-
-    def mouseReleaseEvent(self, event):
-        # Clear any one-shot suppression on release so next independent click works.
-        if getattr(self, "_suppress_show_until_click_release", False):
-            self._suppress_show_until_click_release = False
-        super().mouseReleaseEvent(event)
-
-    def wheelEvent(self, event):
-        # 页面滚动时，鼠标悬停在下拉框上不应误改语言、人数、覆盖策略或模型。
-        # 选项只允许通过点击弹层修改；忽略后父级滚动区域仍可接管滚轮。
-        event.ignore()
-
-
-class EditableHistoryCombo(FramelessPopupCombo):
-    """Editable combo with an explicit, reliable history dropdown affordance."""
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setEditable(True)
-        self.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        self.setMaxVisibleItems(9)
-        self.setMinimumHeight(42)
-        self.lineEdit().setClearButtonEnabled(True)
-        self._history_action = self.lineEdit().addAction(
-            _icon("fa5s.chevron-down", "#5f625c"),
-            QLineEdit.ActionPosition.TrailingPosition,
-        )
-        self._history_action.setToolTip("展开历史记录与内置游戏")
-        self._history_action.triggered.connect(self.showPopup)
-        self.setStyleSheet("QComboBox::drop-down { width: 0px; border: 0; }")
-
-    def setPlaceholderText(self, text: str):
-        self.lineEdit().setPlaceholderText(text)
-
-
-class AnimatedButton(QPushButton):
-    """Native button with restrained hover feedback for the flat warm theme."""
-
-    def __init__(self, text: str = "", parent=None):
-        super().__init__(text, parent)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._motion_shadow = QGraphicsDropShadowEffect(self)
-        self._motion_shadow.setBlurRadius(0)
-        self._motion_shadow.setOffset(0, 0)
-        self._motion_shadow.setColor(QColor(54, 50, 42, 0))
-        self.setGraphicsEffect(self._motion_shadow)
-        self._blur_motion = QPropertyAnimation(self._motion_shadow, b"blurRadius", self)
-        self._offset_motion = QPropertyAnimation(self._motion_shadow, b"offset", self)
-        self._color_motion = QPropertyAnimation(self._motion_shadow, b"color", self)
-        for animation in (self._blur_motion, self._offset_motion, self._color_motion):
-            animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-
-    def _animate_elevation(self, blur: float, offset_y: float, alpha: int, duration: int):
-        # Reference surfaces are almost shadowless.  Motion remains perceptible
-        # without turning every control into a floating SaaS button.
-        blur = min(blur, 8)
-        offset_y = min(offset_y, 1)
-        alpha = min(alpha, 30)
-        if self.objectName() in {"flat", "accordionButton"}:
-            blur = min(blur, 4)
-            alpha = min(alpha, 18)
-        targets = (
-            (self._blur_motion, self._motion_shadow.blurRadius(), blur),
-            (self._offset_motion, self._motion_shadow.offset(), QPointF(0, offset_y)),
-            (self._color_motion, self._motion_shadow.color(), QColor(54, 50, 42, alpha)),
-        )
-        for animation, start, end in targets:
-            animation.stop()
-            animation.setDuration(duration)
-            animation.setStartValue(start)
-            animation.setEndValue(end)
-            animation.start()
-
-    def enterEvent(self, event):
-        if self.isEnabled():
-            self._animate_elevation(8, 1, 28, 160)
-        super().enterEvent(event)
-
-    def leaveEvent(self, event):
-        self._animate_elevation(0, 0, 0, 160)
-        super().leaveEvent(event)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
-            self._animate_elevation(3, 0, 20, 75)
-        super().mousePressEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        super().mouseReleaseEvent(event)
-        if self.isEnabled() and self.underMouse():
-            self._animate_elevation(8, 1, 28, 140)
-        else:
-            self._animate_elevation(0, 0, 0, 130)
 
 
 class WindowTitleBar(QFrame):
@@ -1942,7 +647,7 @@ class WindowTitleBar(QFrame):
     def _control_button(self, icon_name: str, tooltip: str, callback, *, close: bool = False):
         button = QPushButton()
         button.setObjectName("windowControlClose" if close else "windowControl")
-        button.setIcon(_icon(icon_name, INK))
+        install_themed_icon(button, icon_name, "window_control")
         button.setIconSize(QSize(12, 12))
         button.setToolTip(tooltip)
         button.setAccessibleName(tooltip)
@@ -1963,8 +668,10 @@ class WindowTitleBar(QFrame):
 
     def sync_window_state(self):
         maximized = self._window.isMaximized()
-        self.maximize_button.setIcon(
-            _icon("fa5s.compress-alt" if maximized else "fa5s.square", INK)
+        install_themed_icon(
+            self.maximize_button,
+            "fa5s.compress-alt" if maximized else "fa5s.square",
+            "window_control",
         )
         self.maximize_button.setToolTip("还原窗口" if maximized else "最大化")
         self.maximize_button.setAccessibleName(self.maximize_button.toolTip())
@@ -2026,96 +733,24 @@ class _NativeResizeHandle(QWidget):
         super().mousePressEvent(event)
 
 
-class SpringDialog(QDialog):
-    """Solid warm dialog base.
-
-    - Native background must be warm (IVORY/PARCHMENT) from creation through first paint.
-    - No geometry/entrance animation (caused twitch).
-    - Early palette + stylesheet + explicit fill in paintEvent.
-    - Keep cache/reuse and deferred content population for perf.
-    """
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._modal_backdrop = None
-        self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
-        # Solid warm from birth: palette + autofill + explicit paint. OpaquePaintEvent tells Qt we cover every pixel.
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
-        self.setAutoFillBackground(True)
-        palette = self.palette()
-        palette.setColor(QPalette.ColorRole.Window, QColor(IVORY))
-        palette.setColor(QPalette.ColorRole.WindowText, QColor(INK))
-        self.setPalette(palette)
-        try:
-            self.setStyleSheet(APP_QSS)
-        except Exception:
-            pass
-
-    def paintEvent(self, event):
-        # Guarantee the entire client area (including any native surround) is warm from the first frame.
-        p = QPainter(self)
-        p.fillRect(self.rect(), QColor(IVORY))
-        super().paintEvent(event)
-
-    def showEvent(self, event):
-        apply_ui_language(self, current_language())
-        parent = self.parentWidget()
-        if parent is not None and self._modal_backdrop is None:
-            host = parent.window()
-            backdrop = QFrame(host)
-            backdrop.setObjectName("modalBackdrop")
-            backdrop.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-            backdrop.setAutoFillBackground(False)
-            backdrop.setStyleSheet("background: rgba(47, 44, 38, 105); border: 0;")
-            backdrop.setGeometry(host.rect())
-            def _close_on_backdrop(_e):
-                try:
-                    self.reject()
-                except Exception:
-                    self.close()
-            backdrop.mousePressEvent = _close_on_backdrop
-            backdrop.show()
-            backdrop.raise_()
-            self._modal_backdrop = backdrop
-        super().showEvent(event)
-        # Force solid warm fill on the very first frame. No black client allowed.
-        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
-        self.update()
-
-    def hideEvent(self, event):
-        if self._modal_backdrop is not None:
-            try:
-                self._modal_backdrop.hide()
-                self._modal_backdrop.deleteLater()
-            except Exception:
-                pass
-            self._modal_backdrop = None
-        super().hideEvent(event)
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self.reject()
-            event.accept()
-            return
-        super().keyPressEvent(event)
-
-
 class CompletionDialog(SpringDialog):
     """Theme-stable completion card that does not inherit native dark dialogs."""
 
     _VISUALS = {
-        QMessageBox.Icon.Information: (GREEN, "#edf5e9", "fa5s.check", "处理完成"),
-        QMessageBox.Icon.Warning: (AMBER, "#fff5df", "fa5s.exclamation", "任务提醒"),
-        QMessageBox.Icon.Critical: (CORAL, "#fff0eb", "fa5s.exclamation", "需要处理"),
+        QMessageBox.Icon.Information: ("success", "fa5s.check", "处理完成"),
+        QMessageBox.Icon.Warning: ("warning", "fa5s.exclamation", "任务提醒"),
+        QMessageBox.Icon.Critical: ("danger", "fa5s.exclamation", "需要处理"),
     }
 
     def __init__(self, title: str, message: str, icon, details: str = "", parent=None):
         super().__init__(parent)
-        self.accent, self.tint, icon_name, badge_text = self._VISUALS.get(
+        role, icon_name, badge_text = self._VISUALS.get(
             icon,
             self._VISUALS[QMessageBox.Icon.Information],
         )
+        theme = theme_definition(theme_key())
+        self.accent = getattr(theme, role)
+        self.tint = getattr(theme, f"{role}_soft", theme.accent_soft)
         self.setObjectName("completionDialog")
         self.setWindowTitle(f"2ByteASR｜{title}")
         self.setWindowIcon(_app_icon())
@@ -2125,39 +760,34 @@ class CompletionDialog(SpringDialog):
             | Qt.WindowType.FramelessWindowHint
             | Qt.WindowType.WindowStaysOnTopHint
         )
-        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)
+        self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.setMinimumWidth(480)
         self.setMaximumWidth(580)
         self.setSizeGripEnabled(False)
 
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(22, 22, 22, 22)
+        outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(0)
 
-        self.card = QFrame()
-        self.card.setObjectName("completionCard")
-        self.card.setStyleSheet(
-            f"QFrame#completionCard {{ background: {SURFACE}; border: 1px solid {LINE}; "
-            "border-radius: 22px; }}"
+        self.card = DialogSurface(
+            self,
+            title="2ByteASR",
+            close_callback=self.reject,
         )
+        self.card.setObjectName("completionCard")
         outer.addWidget(self.card)
 
-        card_layout = QVBoxLayout(self.card)
-        card_layout.setContentsMargins(24, 20, 24, 22)
-        card_layout.setSpacing(17)
-
-        header = QHBoxLayout()
-        header.setSpacing(9)
         brand_icon = QLabel()
         brand_icon.setFixedSize(30, 30)
-        brand_icon.setPixmap(_app_icon().pixmap(QSize(30, 30)))
+        # Use full original sprite for the small UI header logo (do not use the Taskbar face-crop here).
+        # The face-cropped icon is only for window/taskbar (setWindowIcon + AppUserModelID).
+        if APP_ICON_SOURCE_PATH.is_file():
+            brand_icon.setPixmap(QIcon(str(APP_ICON_SOURCE_PATH)).pixmap(QSize(30, 30)))
+        else:
+            brand_icon.setPixmap(_app_icon().pixmap(QSize(30, 30)))
         brand_icon.setStyleSheet("border: 0; background: transparent;")
-        header.addWidget(brand_icon)
-
-        brand = QLabel("2ByteASR")
-        brand.setStyleSheet(f"color: {INK}; font-size: 15px; font-weight: 800; border: 0;")
-        header.addWidget(brand)
-        header.addSpacing(4)
+        self.card.header_layout.insertWidget(0, brand_icon)
 
         self.status_badge = QLabel(badge_text)
         self.status_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -2165,23 +795,11 @@ class CompletionDialog(SpringDialog):
             f"color: {self.accent}; background: {self.tint}; border: 1px solid {self.accent}; "
             "border-radius: 11px; padding: 3px 10px; font-size: 11px; font-weight: 800;"
         )
-        header.addWidget(self.status_badge)
-        header.addStretch(1)
-
-        close_button = AnimatedButton("×")
-        close_button.setObjectName("flat")
-        close_button.setAccessibleName("关闭提示")
-        close_button.setToolTip("关闭")
-        close_button.setFixedSize(32, 32)
-        close_button.setStyleSheet(
-            f"QPushButton {{ color: {MUTED}; background: transparent; border: 0; "
-            "border-radius: 16px; font-size: 22px; font-weight: 500; padding: 0; }}"
-            f"QPushButton:hover {{ color: {INK}; background: {PARCHMENT}; }}"
-            "QPushButton:pressed { background: #e8dfd0; }"
+        self.card.header_layout.insertWidget(
+            self.card.header_layout.count() - 1,
+            self.status_badge,
         )
-        close_button.clicked.connect(self.reject)
-        header.addWidget(close_button)
-        card_layout.addLayout(header)
+        card_layout = self.card.body_layout
 
         body = QHBoxLayout()
         body.setContentsMargins(2, 0, 2, 0)
@@ -2200,14 +818,14 @@ class CompletionDialog(SpringDialog):
         self.title_label = QLabel(title)
         self.title_label.setWordWrap(True)
         self.title_label.setStyleSheet(
-            f"color: {INK}; font-size: 22px; font-weight: 900; border: 0; background: transparent;"
+            f"color: {theme.text}; font-size: 22px; font-weight: 900; border: 0; background: transparent;"
         )
         copy.addWidget(self.title_label)
         self.message_label = QLabel(message)
         self.message_label.setWordWrap(True)
         self.message_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.message_label.setStyleSheet(
-            f"color: {MUTED}; font-size: 14px; border: 0; background: transparent;"
+            f"color: {theme.text_muted}; font-size: 14px; border: 0; background: transparent;"
         )
         copy.addWidget(self.message_label)
         body.addLayout(copy, 1)
@@ -2218,38 +836,28 @@ class CompletionDialog(SpringDialog):
         self.details_label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         self.details_label.setVisible(bool(details))
         self.details_label.setStyleSheet(
-            f"color: {INK}; background: {self.tint}; border: 1px solid {LINE}; border-radius: 12px; "
+            f"color: {theme.text}; background: {self.tint}; border: 1px solid {theme.border}; border-radius: 12px; "
             "padding: 10px 12px; font-size: 12px;"
         )
         card_layout.addWidget(self.details_label)
 
-        footer = QHBoxLayout()
+        footer = self.card.footer_layout
         footer.setSpacing(12)
         hint = QLabel("任务结果已同步到工作台")
-        hint.setStyleSheet(f"color: {MUTED}; font-size: 11px; border: 0; background: transparent;")
+        hint.setStyleSheet(f"color: {theme.text_muted}; font-size: 11px; border: 0; background: transparent;")
         footer.addWidget(hint)
         footer.addStretch(1)
         self.confirm_button = AnimatedButton("知道了")
         self.confirm_button.setDefault(True)
         self.confirm_button.setMinimumSize(112, 42)
         self.confirm_button.setStyleSheet(
-            f"QPushButton {{ color: white; background: {self.accent}; border: 1px solid {self.accent}; "
+            f"QPushButton {{ color: {theme.text_on_accent}; background: {theme.accent}; border: 1px solid {theme.accent}; "
             "border-radius: 12px; padding: 8px 22px; font-size: 14px; font-weight: 800; }}"
-            "QPushButton:hover { background: #3f7042; border-color: #3f7042; }"
-            "QPushButton:pressed { background: #355f38; border-color: #355f38; padding-top: 10px; }"
+            f"QPushButton:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}"
+            f"QPushButton:pressed {{ background: {theme.accent_pressed}; border-color: {theme.accent_pressed}; padding-top: 10px; }}"
         )
-        if self.accent != GREEN:
-            hover = "#ad7629" if self.accent == AMBER else "#bb5d48"
-            pressed = "#92601f" if self.accent == AMBER else "#9f4d3c"
-            self.confirm_button.setStyleSheet(
-                f"QPushButton {{ color: white; background: {self.accent}; border: 1px solid {self.accent}; "
-                "border-radius: 12px; padding: 8px 22px; font-size: 14px; font-weight: 800; }}"
-                f"QPushButton:hover {{ background: {hover}; border-color: {hover}; }}"
-                f"QPushButton:pressed {{ background: {pressed}; border-color: {pressed}; padding-top: 10px; }}"
-            )
         self.confirm_button.clicked.connect(self.accept)
         footer.addWidget(self.confirm_button)
-        card_layout.addLayout(footer)
 
         self._fade_in = QPropertyAnimation(self, b"windowOpacity", self)
         self._fade_in.setDuration(190)
@@ -2321,6 +929,13 @@ class SignalTextStream:
                     pass
 
 
+def _active_theme_definition():
+    """Theme tokens for locally-styled runtime widgets (never warm literals)."""
+    from twobyteasr.theme_manager import theme_key
+
+    return theme_definition(theme_key())
+
+
 class ProgressPhaseCard(QFrame):
     """Compact cartoon-like phase card with explicit pending/active/done states."""
 
@@ -2357,40 +972,50 @@ class ProgressPhaseCard(QFrame):
         self._pulse.timeout.connect(self._toggle_active_pulse)
         self.set_state("pending")
 
-    def _paint_active(self, background: QColor):
-        if self._state != "active":
-            return
-        color = background.name()
+    def _state_palette(self, state: str):
+        theme = _active_theme_definition()
+        return {
+            "pending": (theme.surface, theme.border_strong, theme.text_muted, "等待"),
+            "active": (theme.warning_soft, theme.accent, theme.accent, "进行中"),
+            "done": (theme.accent_soft, theme.success, theme.success, "已完成"),
+            "failed": (theme.danger_soft, theme.danger, theme.danger, "需处理"),
+        }.get(state, (theme.surface, theme.border_strong, theme.text_muted, "等待"))
+
+    def _repaint_state(self) -> None:
+        background, border, icon_color, _label = self._state_palette(self._state)
+        border_width = 2 if self._state == "active" else 1
         self.setStyleSheet(
-            f"QFrame#phaseCard {{ background: {color}; border: 2px solid {self.accent}; "
+            f"QFrame#phaseCard {{ background: {background}; border: {border_width}px solid {border}; "
             "border-radius: 17px; }}"
         )
+        theme = _active_theme_definition()
+        self.icon_label.setPixmap(_icon(self.icon_name, icon_color).pixmap(QSize(25, 25)))
+        self.icon_label.setStyleSheet(
+            f"background: {theme.surface_elevated}; border: 2px solid {icon_color}; border-radius: 21px;"
+        )
+        self.state_label.setStyleSheet(f"color: {icon_color}; font-size: 11px; font-weight: 800;")
+
+    def refresh_theme_palette(self) -> None:
+        self._repaint_state()
 
     def _toggle_active_pulse(self):
+        if self._state != "active":
+            return
         self._pulse_light = not self._pulse_light
-        self._paint_active(QColor("#fff9ef" if self._pulse_light else "#ffe7b9"))
+        theme = _active_theme_definition()
+        background, border, _icon_color, _label = self._state_palette("active")
+        self.setStyleSheet(
+            f"QFrame#phaseCard {{ background: {background if self._pulse_light else theme.accent_soft}; "
+            f"border: 2px solid {border}; border-radius: 17px; }}"
+        )
 
     def set_state(self, state: str):
         if state == self._state:
             return
         self._state = state
-        palettes = {
-            "pending": ("#fffdf8", "#d8cdbc", "#8b8a84", "等待"),
-            "active": ("#fff5df", self.accent, self.accent, "进行中"),
-            "done": ("#edf5e9", "#8eb08b", GREEN, "已完成"),
-            "failed": ("#fff0eb", CORAL, CORAL, "需处理"),
-        }
-        background, border, icon_color, label = palettes.get(state, palettes["pending"])
-        self.setStyleSheet(
-            f"QFrame#phaseCard {{ background: {background}; border: 1px solid {border}; "
-            "border-radius: 17px; }}"
-        )
-        self.icon_label.setPixmap(_icon(self.icon_name, icon_color).pixmap(QSize(25, 25)))
-        self.icon_label.setStyleSheet(
-            f"background: #fffdf8; border: 2px solid {icon_color}; border-radius: 21px;"
-        )
+        _background, _border, _icon_color, label = self._state_palette(state)
+        self._repaint_state()
         self.state_label.setText(label)
-        self.state_label.setStyleSheet(f"color: {icon_color}; font-size: 11px; font-weight: 800;")
         if state == "active":
             self._pulse_light = False
             self._pulse.start()
@@ -2405,14 +1030,21 @@ class RunningIndicator(QLabel):
         super().__init__("运行中", parent)
         self._step = 0
         self._running = False
-        self.setStyleSheet(
-            f"background:#fff2d7; color:{AMBER}; border:1px solid #e7c27f; "
-            "border-radius:11px; padding:4px 10px; font-size:11px; font-weight:800;"
-        )
+        self._apply_theme()
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._timer.setInterval(320)
         self._timer.timeout.connect(self._tick)
+
+    def _apply_theme(self) -> None:
+        theme = _active_theme_definition()
+        self.setStyleSheet(
+            f"background:{theme.warning_soft}; color:{theme.warning}; border:1px solid {theme.warning}; "
+            "border-radius:11px; padding:4px 10px; font-size:11px; font-weight:800;"
+        )
+
+    def refresh_theme_palette(self) -> None:
+        self._apply_theme()
 
     def _tick(self):
         self._step = (self._step + 1) % 4
@@ -2451,12 +1083,11 @@ class TaskEventCard(QFrame):
     def __init__(self, badge: str, message: str, color: str, parent=None):
         super().__init__(parent)
         self.setMinimumHeight(48)
-        self.setStyleSheet(
-            f"QFrame {{ background:#fffdf8; border:1px solid #e4dac9; border-radius:13px; }}"
-            f"QLabel#eventIcon {{ background:{color}; border:0; border-radius:10px; }}"
-            f"QLabel#eventBadge {{ color:{color}; border:0; font-size:11px; font-weight:800; }}"
-            f"QLabel#eventMessage {{ color:{INK}; border:0; font-size:12px; }}"
-        )
+        self._badge = str(badge)
+        self._message = str(message)
+        self._accent = str(color)
+        theme = _active_theme_definition()
+        self._apply_theme(theme)
         row = QHBoxLayout(self)
         row.setContentsMargins(8, 7, 10, 7)
         row.setSpacing(9)
@@ -2477,18 +1108,28 @@ class TaskEventCard(QFrame):
         text.addWidget(message_label)
         row.addLayout(text, 1)
 
+    def _apply_theme(self, theme) -> None:
+        accent = self._accent if QColor(self._accent).isValid() else theme.accent
+        self.setStyleSheet(
+            f"QFrame {{ background:{theme.surface_elevated}; border:1px solid {theme.border}; border-radius:13px; }}"
+            f"QLabel#eventIcon {{ background:{accent}; border:0; border-radius:10px; }}"
+            f"QLabel#eventBadge {{ color:{accent}; border:0; font-size:11px; font-weight:800; }}"
+            f"QLabel#eventMessage {{ color:{theme.text}; border:0; font-size:12px; }}"
+        )
+
+    def refresh_theme_palette(self) -> None:
+        self._apply_theme(_active_theme_definition())
+
 
 class FlowStage(QWidget):
     def __init__(self, icon_name: str, title: str, subtitle: str, color: str):
         super().__init__()
         self.color = color
+        self._state = ""
         self.icon_label = QLabel()
         self.icon_label.setFixedSize(50, 50)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.icon_label.setPixmap(_icon(icon_name, color).pixmap(QSize(31, 31)))
-        self.icon_label.setStyleSheet(
-            f"border: 2px solid {color}; border-radius: 25px; background: #fffdf8;"
-        )
         self.title_label = QLabel(title)
         self.title_label.setObjectName("title")
         self.subtitle_label = QLabel(subtitle)
@@ -2502,14 +1143,26 @@ class FlowStage(QWidget):
         layout.setSpacing(12)
         layout.addWidget(self.icon_label)
         layout.addLayout(text)
+        self.set_state("pending")
+
+    def _stage_fill(self, state: str) -> str:
+        theme = _active_theme_definition()
+        if state == "done":
+            return theme.accent_soft
+        if state == "active":
+            return theme.warning_soft
+        return theme.surface_elevated
 
     def set_state(self, state: str):
+        self._state = state
         opacity = "1.0" if state in {"active", "done"} else "0.68"
-        fill = "#edf5ed" if state == "done" else ("#fff8e9" if state == "active" else "#fffdf8")
         self.setStyleSheet(f"opacity: {opacity};")
         self.icon_label.setStyleSheet(
-            f"border: 2px solid {self.color}; border-radius: 25px; background: {fill};"
+            f"border: 2px solid {self.color}; border-radius: 25px; background: {self._stage_fill(state)};"
         )
+
+    def refresh_theme_palette(self) -> None:
+        self.set_state(self._state or "pending")
 
 
 class WorkflowStrip(QFrame):
@@ -2716,66 +1369,340 @@ class EndpointEditor(QFrame):
         self.accent = accent
         models = settings["models"]
         prefix = "polish" if stage == "polish" else "group"
+        # Provider profile 是唯一事实源：base/model/protocol 按 active profile
+        # 解析（旧扁平字段仅在非跨服务泄漏时参与回退），打开即自愈混合状态。
+        self._settings_ref = settings
+        GLOBAL_PROVIDER_REGISTRY.bind(settings)
+        active = active_service_values(settings, stage=stage)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 12, 14, 13)
         self.title_label = QLabel(title)
+        self.title_label.setObjectName("endpointTitle")
         self.title_label.setStyleSheet(f"color: {accent}; font-size: 15px; font-weight: 700;")
         layout.addWidget(self.title_label)
-        form = QFormLayout()
-        form.setHorizontalSpacing(12)
-        form.setVerticalSpacing(8)
+
+        def section_label(text: str) -> QLabel:
+            label = QLabel(text)
+            label.setObjectName("endpointSectionLabel")
+            return label
+        self.service = FramelessPopupCombo()
+        for service_id, spec in AI_SERVICE_SPECS.items():
+            self.service.addItem(spec["label"], service_id)
+
+        # Compatibility controls remain available to the existing persistence
+        # and summary code, but the user selects a concrete service above.
+        self.transport = FramelessPopupCombo()
+        self.transport.addItem("API", AITransport.OPENAI_COMPATIBLE.value)
+        self.transport.addItem("Google Antigravity", AITransport.ANTIGRAVITY_CLI.value)
+        self.transport.addItem("Grok Account", AITransport.GROK_CLI.value)
+        self.transport.hide()
+        current_transport = active["transport"]
+        self.transport.setCurrentIndex(max(0, self.transport.findData(current_transport)))
         self.provider = FramelessPopupCombo()
         for key, spec in PROVIDER_PRESETS.items():
             self.provider.addItem(spec["label"], key)
-        current_provider = models.get(f"{prefix}_provider", "bailian")
+        current_provider = active["provider"]
         self.provider.setCurrentIndex(max(0, self.provider.findData(current_provider)))
+        self.provider.hide()
         self.model = FramelessPopupCombo()
         self.model.setEditable(True)
-        defaults = [
-            "qwen3.7-flash-2026-07-15",
-            "qwen3-max",
-            "glm-5.2",
-        ]
+        defaults = list(service_model_catalog(settings, active.get("service", "custom")))
+        if not defaults:
+            defaults = ["qwen3.7-flash-2026-07-15", "qwen3-max", "glm-5.2"]
         self.model.addItems(defaults)
-        self.model.setCurrentText(models.get(f"{prefix}_model", ""))
-        self.base_url = QLineEdit(models.get(f"{prefix}_base_url", ""))
+        self.model.setCurrentText(active["model"] or (defaults[0] if defaults else ""))
+        self.base_url = QLineEdit(active["base_url"])
+        self.base_url.setObjectName("endpointInput")
+        self.custom_name = QLineEdit("自定义服务")
+        self.custom_name.setObjectName("endpointInput")
+        self.protocol = FramelessPopupCombo()
+        for label, value in (
+            ("Auto", "auto"),
+            ("Responses API", "responses"),
+            ("Chat Completions", "chat_completions"),
+            ("OpenAI-compatible Chat", "openai_compatible_chat"),
+        ):
+            self.protocol.addItem(label, value)
+        protocol_value = active["protocol"] or "auto"
+        self.protocol.setCurrentIndex(max(0, self.protocol.findData(protocol_value)))
         self.endpoint_hint = QLabel()
         self.endpoint_hint.setObjectName("fieldHint")
         self.endpoint_hint.setWordWrap(True)
         self.key = QLineEdit()
         self.key.setEchoMode(QLineEdit.EchoMode.Password)
+        self.reveal_key = QToolButton()
+        self.reveal_key.setIcon(_icon("fa5s.eye"))
+        self.reveal_key.setFixedSize(36, 36)
+        self.reveal_key.setCheckable(True)
+        self.reveal_key.setToolTip("显示或隐藏 API Key")
+        self.reveal_key.setAccessibleName("显示或隐藏 API Key")
+        self.reveal_key.toggled.connect(
+            lambda visible: (
+                self.key.setEchoMode(
+                    QLineEdit.EchoMode.Normal if visible else QLineEdit.EchoMode.Password
+                ),
+                self.reveal_key.setIcon(
+                    _icon("fa5s.eye-slash" if visible else "fa5s.eye")
+                ),
+            )
+        )
         # Provider-scoped key: read by (provider, base_url) so switching models keeps the key.
         prov = current_provider
-        burl = normalize_base_url(models.get(f"{prefix}_base_url", ""))
+        burl = active["base_url"]
         existing, source = read_api_key(prov, burl)
         # Legacy fallback is valid only for the historical Bailian preset.
         if not existing and prov in {"bailian", "dashscope"}:
             existing, source = resolve_api_key(stage)
+        # P8C-R3.1 三态密钥：UNCHANGED（未输入，保持已存密钥）/ REPLACE（输入新值）/
+        # CLEAR（仅点击“清除密钥”按钮）。空输入框永远不等于“删除已有密钥”，
+        # placeholder 只是 UI metadata，绝不参与 secret 保存。
+        self._key_state = "unchanged"
+        self.key.textChanged.connect(self._on_key_text_changed)
         self.key.setPlaceholderText(f"已配置：{source}" if existing else "请输入 API Key")
+        self.clear_key_button = QToolButton()
+        self.clear_key_button.setIcon(_icon("fa5s.eraser"))
+        self.clear_key_button.setFixedSize(36, 36)
+        self.clear_key_button.setToolTip("清除已保存的 API Key（保存时生效；环境变量不受影响）")
+        self.clear_key_button.setAccessibleName("清除已保存的 API Key")
+        self.clear_key_button.clicked.connect(self._request_key_clear)
+        self.clear_key_button.setVisible(bool(existing))
         self.test_button = AnimatedButton("测试连接")
+        self.test_button.setObjectName("endpointPrimary")
         self.status = QLabel("已配置" if existing else "未配置密钥")
         self.status.setObjectName("statusGood" if existing else "statusWarn")
         key_row = QHBoxLayout()
+        key_row.setContentsMargins(0, 0, 0, 0)
         key_row.addWidget(self.key, 1)
-        key_row.addWidget(self.test_button)
-        status_row = QHBoxLayout()
-        status_row.addWidget(self.status)
-        status_row.addStretch(1)
-        form.addRow("服务商预设", self.provider)
-        form.addRow("模型名称", self.model)
-        form.addRow("Base URL", self.base_url)
+        key_row.addWidget(self.reveal_key)
+        key_row.addWidget(self.clear_key_button)
+        self.api_page = QWidget()
+        self.api_page.setObjectName("endpointApiPage")
+        form = QFormLayout(self.api_page)
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
+        self.custom_name_label = QLabel("Provider 名称")
+        form.addRow(self.custom_name_label, self.custom_name)
+        self.provider_label = QLabel("服务商预设")
+        self.base_url_label = QLabel("Base URL")
+        form.addRow(self.base_url_label, self.base_url)
         form.addRow("", self.endpoint_hint)
-        form.addRow("API 密钥", key_row)
-        form.addRow("", status_row)
-        layout.addLayout(form)
+        self.protocol_label = QLabel("协议 / Protocol")
+        form.addRow(self.protocol_label, self.protocol)
+        self.key_label = QLabel("API 密钥")
+        self.key_row_host = QWidget()
+        self.key_row_host.setLayout(key_row)
+        form.addRow(self.key_label, self.key_row_host)
+
+        advanced = QHBoxLayout()
+        advanced.setContentsMargins(0, 0, 0, 0)
+        self.json_mode = QCheckBox("JSON Mode")
+        self.structured_output = QCheckBox("Structured Output")
+        self.stream_output = QCheckBox("stream")
+        self.json_mode.setChecked(True)
+        self.structured_output.setChecked(True)
+        self.stream_output.setEnabled(False)
+        self.stream_output.setToolTip("当前字幕处理后端使用非流式结构化响应")
+        advanced.addWidget(self.json_mode)
+        advanced.addWidget(self.structured_output)
+        advanced.addWidget(self.stream_output)
+        advanced.addStretch(1)
+        self.capabilities_host = QWidget()
+        self.capabilities_host.setLayout(advanced)
+
+        self.cli_page = QWidget()
+        self.cli_page.setObjectName("endpointCliPage")
+        cli_layout = QVBoxLayout(self.cli_page)
+        cli_layout.setContentsMargins(0, 0, 0, 0)
+        cli_layout.setSpacing(7)
+        self.cli_status = QLabel("CLI：未检测")
+        self.cli_status.setObjectName("endpointCliStatus")
+        self.account_status = QLabel("CLI Session：未知")
+        self.account_status.setObjectName("endpointAccountStatus")
+        cli_layout.addWidget(self.cli_status)
+        cli_layout.addWidget(self.account_status)
+        cli_actions = QHBoxLayout()
+        self.detect_cli_button = QPushButton("重新检测")
+        self.login_button = QPushButton("登录")
+        self.install_button = QPushButton("安装帮助")
+        for button in (self.detect_cli_button, self.login_button, self.install_button):
+            button.setObjectName("endpointSecondary")
+            button.setCursor(Qt.CursorShape.PointingHandCursor)
+            cli_actions.addWidget(button)
+        cli_layout.addLayout(cli_actions)
+
+        service_form = QFormLayout()
+        service_form.setHorizontalSpacing(12)
+        service_form.setVerticalSpacing(8)
+        service_form.addRow("AI 服务", self.service)
+        layout.addWidget(section_label("Provider"))
+        layout.addLayout(service_form)
+        layout.addWidget(section_label("Account / Auth"))
+        status_row = QHBoxLayout()
+        status_row.addWidget(self.status, 1)
+        status_row.addWidget(self.test_button)
+        layout.addLayout(status_row)
+        layout.addWidget(section_label("Connection"))
+        self.settings_stack = QStackedWidget()
+        self.settings_stack.setObjectName("endpointSettingsStack")
+        self.settings_stack.addWidget(self.api_page)
+        self.settings_stack.addWidget(self.cli_page)
+        layout.addWidget(self.settings_stack)
+        layout.addWidget(section_label("Model"))
+        model_form = QFormLayout()
+        self.model_label = QLabel("模型")
+        model_row = QHBoxLayout()
+        model_row.setContentsMargins(0, 0, 0, 0)
+        model_row.addWidget(self.model, 1)
+        self.discover_models_button = QPushButton("刷新模型")
+        self.discover_models_button.setObjectName("endpointSecondary")
+        self.discover_models_button.setToolTip("后台获取模型列表；不支持时仍可手动输入")
+        model_row.addWidget(self.discover_models_button)
+        model_form.addRow(self.model_label, model_row)
+        layout.addLayout(model_form)
+        layout.addWidget(section_label("Capabilities"))
+        layout.addWidget(self.capabilities_host)
+
+        restored_service = active["service"] if active["service"] in AI_SERVICE_SPECS else self._service_for_settings(current_transport, str(current_provider), self.base_url.text())
+        self.service.setCurrentIndex(max(0, self.service.findData(restored_service)))
         self.provider.currentIndexChanged.connect(self._provider_or_url_changed)
+        self.service.currentIndexChanged.connect(self._service_changed)
         self.base_url.textChanged.connect(self._provider_or_url_changed)
         self.base_url.textChanged.connect(self._refresh_endpoint_hint)
+        self.protocol.currentIndexChanged.connect(self._refresh_endpoint_hint)
         self.test_button.clicked.connect(self.test_connection)
+        self.detect_cli_button.clicked.connect(self.detect_cli)
+        self.login_button.clicked.connect(self.start_login)
+        self.install_button.clicked.connect(self.show_install_instructions)
+        self.discover_models_button.clicked.connect(
+            lambda: self.cancel_model_discovery() if self._model_discovery_running() else self.discover_models(refresh=True)
+        )
         self._tester = None
+        self._login_worker = None
+        self._model_discovery_worker = None
+        self._model_discovery_timer = QTimer(self)
+        self._model_discovery_timer.setSingleShot(True)
+        self._model_discovery_timer.setInterval(650)
+        self._model_discovery_timer.timeout.connect(self.discover_models)
+        self._connection_started_at = 0.0
         # remember last resolved provider+url to avoid wiping typed key on focus changes
         self._last_key_scope = (str(prov), str(burl))
+        self._service_changed(initial=True)
+        for signal in (
+            self.base_url.textChanged,
+            self.key.textChanged,
+            self.protocol.currentIndexChanged,
+            self.service.currentIndexChanged,
+        ):
+            signal.connect(self._queue_model_discovery)
+        self.refresh_theme_palette()
+
+    @staticmethod
+    def _service_for_settings(transport: str, provider: str, base_url: str) -> str:
+        if transport == AITransport.ANTIGRAVITY_CLI.value:
+            return "antigravity"
+        if transport == AITransport.GROK_CLI.value:
+            return "grok_account"
+        if provider in AI_SERVICE_SPECS and provider not in {"antigravity", "grok_account"}:
+            return provider
+        host = str(base_url or "").casefold()
+        if "api.openai.com" in host:
+            return "openai"
+        if "api.deepseek.com" in host:
+            return "deepseek"
+        if "generativelanguage.googleapis.com" in host:
+            return "gemini"
+        if "api.x.ai" in host:
+            return "xai"
+        return "custom"
+
+    def _service_changed(self, _index: int = -1, *, initial: bool = False) -> None:
+        service_id = str(self.service.currentData() or "custom")
+        spec = AI_SERVICE_SPECS[service_id]
+        self._active_service_id = service_id
+        transport = str(spec["transport"])
+        self.transport.blockSignals(True)
+        self.transport.setCurrentIndex(max(0, self.transport.findData(transport)))
+        self.transport.blockSignals(False)
+        provider = str(spec["provider"])
+        provider_index = self.provider.findData(provider)
+        if provider_index >= 0:
+            self.provider.blockSignals(True)
+            self.provider.setCurrentIndex(provider_index)
+            self.provider.blockSignals(False)
+        is_api = transport == AITransport.OPENAI_COMPATIBLE.value
+        self.settings_stack.setCurrentWidget(self.api_page if is_api else self.cli_page)
+        self.settings_stack.setMaximumHeight(16777215 if is_api else 132)
+        self.custom_name.setVisible(service_id == "custom")
+        self.custom_name_label.setVisible(service_id == "custom")
+        if not initial:
+            # 原子切换：Base URL / 模型 / 协议必须一次性按新 Provider 的
+            # profile 加载。期间屏蔽这些控件自身的信号，避免旧字段的部分
+            # 更新（例如把 Google Base URL 残留进 DeepSeek profile）。
+            values = resolved_service_values(self._settings_ref, service_id)
+            self.base_url.blockSignals(True)
+            self.base_url.setText(values["base_url"])
+            self.base_url.blockSignals(False)
+            self.model.blockSignals(True)
+            self.model.setCurrentText(values["model"])
+            self.model.blockSignals(False)
+            protocol_index = self.protocol.findData(values["protocol"] or "auto")
+            if protocol_index >= 0:
+                self.protocol.blockSignals(True)
+                self.protocol.setCurrentIndex(protocol_index)
+                self.protocol.blockSignals(False)
+            self._last_key_scope = (provider, values["base_url"])
+            self.refresh_secret_status()
+            self._queue_model_discovery()
+        self.model.setPlaceholderText("默认模型" if not is_api else "模型名称")
+        self.login_button.setText("打开 Google 登录" if service_id == "antigravity" else "管理 Grok 登录")
+        self.install_button.setVisible(not is_api)
+        self.cli_status.setText("CLI：未检测")
+        self.account_status.setText(
+            "Antigravity CLI Session：未知"
+            if service_id == "antigravity"
+            else "Grok CLI Session：未知"
+        )
+        if is_api:
+            self.refresh_secret_status()
+        else:
+            self.status.setObjectName("statusWarn")
+            self.status.setText("请先检测 CLI 与登录状态")
         self._refresh_endpoint_hint()
+
+    def _transport_changed(self) -> None:
+        self._service_changed()
+
+    def refresh_theme_palette(self) -> None:
+        theme = _active_theme_definition()
+        accent = theme.primary_role if self.stage == "polish" else theme.secondary_role
+        self.setStyleSheet(f"""
+            QFrame#endpointCard {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 8px; }}
+            QFrame#endpointCard QLabel {{ color: {theme.text}; background: transparent; }}
+            QFrame#endpointCard QLabel#endpointTitle {{ color: {accent}; font-size: 15px; font-weight: 700; }}
+            QFrame#endpointCard QLabel#endpointSectionLabel {{
+                color: {theme.text_muted}; font-size: 11px; font-weight: 700;
+                padding-top: 4px; border: 0;
+            }}
+            QFrame#endpointCard QLineEdit, QFrame#endpointCard QComboBox {{
+                color: {theme.text}; background: {theme.surface_input}; border: 1px solid {theme.border};
+                border-radius: 6px; padding: 6px 8px; selection-background-color: {theme.selected};
+            }}
+            QFrame#endpointCard QLineEdit:focus, QFrame#endpointCard QComboBox:focus {{ border-color: {theme.accent}; }}
+            QFrame#endpointCard QPushButton#endpointSecondary {{
+                color: {theme.text}; background: {theme.control_background}; border: 1px solid {theme.border};
+                border-radius: 6px; padding: 6px 10px;
+            }}
+            QFrame#endpointCard QPushButton#endpointSecondary:hover {{ background: {theme.control_hover}; border-color: {theme.accent}; }}
+            QFrame#endpointCard QPushButton#endpointPrimary {{
+                color: {theme.text_on_accent}; background: {theme.accent}; border: 1px solid {theme.accent};
+                border-radius: 6px; padding: 6px 12px; font-weight: 650;
+            }}
+            QFrame#endpointCard QWidget#endpointApiPage, QFrame#endpointCard QWidget#endpointCliPage,
+            QFrame#endpointCard QStackedWidget#endpointSettingsStack {{ background: transparent; border: 0; }}
+        """)
+        self.title_label.setObjectName("endpointTitle")
+        self.title_label.style().unpolish(self.title_label)
+        self.title_label.style().polish(self.title_label)
 
     def _current_provider_base(self):
         prov = str(self.provider.currentData() or "custom")
@@ -2784,16 +1711,37 @@ class EndpointEditor(QFrame):
 
     def _refresh_endpoint_hint(self):
         base = normalize_base_url(self.base_url.text())
-        self.endpoint_hint.setText(
-            f"实际请求：{chat_completion_url(base)}" if base else "填写服务商的 Base URL，程序会自动补全 Chat Completions 路径。"
-        )
+        protocol = str(self.protocol.currentData() or "auto")
+        suffix = "/responses" if protocol == "responses" else "/chat/completions"
+        self.endpoint_hint.setText(f"实际请求：{base}{suffix}" if base else "填写 Base URL，程序会按所选协议补全请求路径。")
+
+    def _on_key_text_changed(self, text: str) -> None:
+        # Manual editing (including select-all + delete) never clears the
+        # stored secret: typing anything = REPLACE, emptying by hand returns
+        # to UNCHANGED. Only the explicit "清除密钥" button requests CLEAR.
+        if self._key_state == "clear":
+            return
+        self._key_state = "replace" if text.strip() else "unchanged"
+
+    def _request_key_clear(self) -> None:
+        self._key_state = "clear"
+        self.key.clear()
+        self.key.setPlaceholderText("将在保存时清除已保存的密钥（环境变量不受影响）")
+        self.status.setObjectName("statusWarn")
+        self.status.setText("已请求清除：点击“保存 AI 配置”生效")
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+        self.clear_key_button.setVisible(False)
 
     def refresh_secret_status(self):
         prov, burl = self._current_provider_base()
+        if getattr(self, "_key_state", "unchanged") == "clear":
+            return  # keep the "清除已请求" status until save/reload
         existing, source = read_api_key(prov, burl)
         if not existing and prov in {"bailian", "dashscope"}:
             existing, source = resolve_api_key(self.stage)
         self.key.setPlaceholderText(f"已配置：{source}" if existing else "请输入 API Key")
+        self.clear_key_button.setVisible(bool(existing))
         self.status.setObjectName("statusGood" if existing else "statusWarn")
         self.status.setText("密钥已保存" if existing else "尚未配置密钥")
         self.status.style().unpolish(self.status)
@@ -2821,25 +1769,249 @@ class EndpointEditor(QFrame):
                 self.status.style().polish(self.status)
 
     def values(self) -> dict:
+        service_id = str(self.service.currentData() or "custom")
+        spec = AI_SERVICE_SPECS[service_id]
         return {
-            "provider": str(self.provider.currentData()),
+            "service": service_id,
+            "transport": str(spec["transport"]),
+            "provider": str(spec["provider"]),
+            "provider_name": self.custom_name.text().strip() if service_id == "custom" else str(spec["label"]),
             "model": self.model.currentText().strip(),
             "base_url": normalize_base_url(self.base_url.text()),
             "key": self.key.text().strip(),
+            "key_state": getattr(self, "_key_state", "unchanged"),
+            "protocol": str(self.protocol.currentData() or "auto"),
+            "json_mode": self.json_mode.isChecked(),
+            "structured_output": self.structured_output.isChecked(),
+            "stream": False,
         }
+
+    def _cli_settings(self) -> dict:
+        """Test exactly what Generate will resolve after these edits are saved.
+
+        A bare ``{transport, model}`` dict tested a different resolution path
+        than the saved-settings one AI Design uses, so Test could pass on
+        Antigravity while Generate left for another transport. Overlay the
+        editor selection onto a copy of the live settings and activate the
+        selected service in that copy — identical post-save resolution.
+        """
+        values = self.values()
+        base = GLOBAL_PROVIDER_REGISTRY.settings()
+        overlay = json.loads(json.dumps(base)) if isinstance(base, dict) else {}
+        overlay.setdefault("models", {})
+        service_id = str(values.get("service") or "custom")
+        if service_id in AI_SERVICE_SPECS:
+            activate_ai_service(overlay, service_id, stage=self.stage)
+        overlay["models"][f"{self.stage}_transport"] = values["transport"]
+        overlay["models"][f"{self.stage}_model"] = values["model"]
+        return overlay
+
+    def _provider_settings(self) -> dict:
+        values = self.values()
+        return {"models": {
+            f"{self.stage}_transport": values["transport"],
+            f"{self.stage}_provider": values["provider"],
+            f"{self.stage}_protocol": values["protocol"],
+            f"{self.stage}_model": values["model"],
+            f"{self.stage}_base_url": values["base_url"],
+            # Ephemeral only: persist_ai_configuration never serializes this key.
+            f"{self.stage}_api_key": values["key"],
+        }}
+
+    def _queue_model_discovery(self, *_args) -> None:
+        if not hasattr(self, "_model_discovery_timer"):
+            return
+        values = self.values()
+        if values["transport"] == AITransport.OPENAI_COMPATIBLE.value:
+            if not values["base_url"]:
+                return
+            stored_key = read_api_key(values["provider"], values["base_url"])[0]
+            if not values["key"] and not stored_key:
+                return
+        self._model_discovery_timer.start()
+
+    def _model_discovery_running(self) -> bool:
+        return bool(
+            self._model_discovery_worker is not None
+            and self._model_discovery_worker.isRunning()
+        )
+
+    def discover_models(self, *, refresh: bool = False) -> None:
+        if self._model_discovery_running():
+            return
+        values = self.values()
+        if not supports_model_discovery(values.get("service", "custom")):
+            self.status.setObjectName("statusWarn")
+            self.status.setText("该服务不支持自动获取模型列表；可直接输入模型 ID")
+            return
+        if values["transport"] == AITransport.OPENAI_COMPATIBLE.value:
+            stored_key = read_api_key(values["provider"], values["base_url"])[0]
+            if not values["base_url"] or (not values["key"] and not stored_key):
+                self.status.setObjectName("statusWarn")
+                self.status.setText("填写 Base URL 与 API Key 后可获取模型；也可手动输入模型 ID")
+                return
+        self.discover_models_button.setText("取消")
+        self.status.setObjectName("statusWarn")
+        self.status.setText("正在后台获取模型列表…")
+        worker = ProviderModelDiscoveryWorker(
+            self._provider_settings(),
+            self.stage,
+            refresh=refresh,
+            parent=self,
+        )
+        self._model_discovery_worker = worker
+        worker.succeeded.connect(self._model_discovery_succeeded)
+        worker.failed.connect(self._model_discovery_failed)
+        worker.finished.connect(lambda: self.discover_models_button.setText("刷新模型"))
+        worker.start()
+
+    def cancel_model_discovery(self) -> None:
+        if not self._model_discovery_running():
+            return
+        self._model_discovery_worker.requestInterruption()
+        self.discover_models_button.setEnabled(False)
+        self.status.setText("正在取消模型发现…")
+
+    def _model_discovery_succeeded(self, models: list) -> None:
+        current = self.model.currentText().strip()
+        self.model.blockSignals(True)
+        self.model.clear()
+        self.model.addItems([str(item) for item in models])
+        if current:
+            self.model.setCurrentText(current)
+        elif models:
+            self.model.setCurrentIndex(0)
+        self.model.blockSignals(False)
+        self.discover_models_button.setEnabled(True)
+        self.status.setObjectName("statusGood")
+        self.status.setText(f"已发现 {len(models)} 个模型 · 可搜索选择或手动输入")
+        self.model.showPopup()
+
+    def _model_discovery_failed(self, message: str) -> None:
+        self.discover_models_button.setEnabled(True)
+        self.status.setObjectName("statusWarn")
+        self.status.setText(str(message))
+
+    def detect_cli(self) -> None:
+        service_id = str(self.service.currentData() or "")
+        self.detect_cli_button.setEnabled(False)
+        self.cli_status.setText("CLI：检测中…")
+        self.account_status.setText(
+            "Antigravity CLI Session：检测真实请求中…"
+            if service_id == "antigravity"
+            else "Grok CLI Session：检测中…"
+        )
+        self._tester = ProviderConnectionTester(
+            self._cli_settings(), self.stage, prompt_test=False, force_refresh=True
+        )
+        self._tester.finished_status.connect(self._detect_finished)
+        self._tester.start()
+
+    def _detect_finished(self, ok: bool, message: str) -> None:
+        self.detect_cli_button.setEnabled(True)
+        detected_models = tuple(getattr(self._tester, "models", ()) or ())
+        if detected_models:
+            current_model = self.model.currentText().strip()
+            self.model.blockSignals(True)
+            self.model.clear()
+            self.model.addItems(list(detected_models))
+            if current_model in detected_models:
+                self.model.setCurrentText(current_model)
+            else:
+                self.model.setCurrentIndex(0)
+            self.model.blockSignals(False)
+        installed = "未安装" not in message and "未检测到" not in message
+        self.install_button.setVisible(not installed)
+        self.cli_status.setText("CLI：已安装" if installed else "CLI：未检测到")
+        service_id = str(self.service.currentData() or "")
+        prefix = "Antigravity CLI Session" if service_id == "antigravity" else "Grok CLI Session"
+        self.account_status.setText(
+            f"{prefix}：READY"
+            if ok
+            else (f"{prefix}：未知" if not installed else f"{prefix}：未登录或不可调用")
+        )
+        self.status.setObjectName("statusGood" if ok else "statusWarn")
+        self.status.setText(message)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+
+    def start_login(self) -> None:
+        self.login_button.setEnabled(False)
+        self.account_status.setText("Antigravity CLI Session：正在启动官方登录流程…")
+        self._login_worker = ProviderLoginWorker(self._cli_settings(), self.stage)
+        self._login_worker.finished_status.connect(self._login_finished)
+        self._login_worker.start()
+
+    def _login_finished(self, ok: bool, message: str) -> None:
+        self.login_button.setEnabled(True)
+        waiting_for_detection = "已打开 Antigravity CLI" in str(message)
+        self.account_status.setText(
+            "Antigravity CLI Session：READY" if ok
+            else (
+                "Antigravity CLI Session：完成登录后请重新检测"
+                if waiting_for_detection
+                else "Antigravity CLI Session：未登录或不可调用"
+            )
+        )
+        self.status.setObjectName("statusGood" if ok else "statusWarn")
+        self.status.setText(message)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
+        if ok:
+            self.discover_models(refresh=True)
+
+    def show_install_instructions(self) -> None:
+        service_id = str(self.service.currentData() or "")
+        name = "Antigravity CLI（agy）" if service_id == "antigravity" else "Grok CLI"
+        QMessageBox.information(
+            self,
+            f"安装 {name}",
+            f"当前未由 2ByteASR 自动安装 {name}。请从该服务的官方发布渠道安装，完成后回到这里点击“检测 CLI”。\n\n"
+            "2ByteASR 不读取或保存 OAuth token。",
+        )
 
     def test_connection(self):
         values = self.values()
+        if values["transport"] != AITransport.OPENAI_COMPATIBLE.value:
+            if self._tester is not None and self._tester.isRunning():
+                self._tester.requestInterruption()
+                self.test_button.setEnabled(False)
+                self.status.setText("正在取消测试…")
+                return
+            self._connection_started_at = time.monotonic()
+            self.test_button.setEnabled(True)
+            self.test_button.setText("取消测试")
+            self.status.setText("正在执行最小连接测试…")
+            self._tester = ProviderConnectionTester(self._cli_settings(), self.stage, prompt_test=True)
+            self._tester.finished_status.connect(self._connection_finished)
+            self._tester.start()
+            tester = self._tester
+            QTimer.singleShot(5000, lambda: self._show_slow_connection_hint(tester))
+            return
         prov = str(self.provider.currentData() or "custom")
         burl = values.get("base_url", "")
-        # Prefer provider-scoped key so switching models does not drop the credential.
-        prov_key, _ = read_api_key(prov, burl) if 'read_api_key' in dir() else ("", "")
-        legacy_key = resolve_api_key(self.stage)[0] if prov in {"bailian", "dashscope"} else ""
-        key = values["key"] or prov_key or legacy_key
+        # P8C-R3.1: resolve the scoped secret for the current (provider, base).
+        # A dead `'read_api_key' in dir()` check (dir() is the LOCAL namespace,
+        # so this was always False) made every Test Connection with an empty
+        # input field fail with "当前模型缺少 API 密钥" even while the DPAPI
+        # store / environment held a working key. Respect the three widget
+        # states: REPLACE uses the typed value, CLEAR tests the post-clear
+        # reality (store key ignored, environment still applies), UNCHANGED
+        # resolves the stored secret.
+        key_state = values.get("key_state", "unchanged")
+        if values["key"]:
+            key = values["key"]
+        elif key_state == "clear":
+            key = ""
+        else:
+            prov_key, _ = read_api_key(prov, burl)
+            key = prov_key
+        if not key and prov in {"bailian", "dashscope"}:
+            key = resolve_api_key(self.stage)[0]
         endpoint = {
             **values,
             "api_key": key,
-            "url": chat_completion_url(values["base_url"]),
+            "url": responses_url(values["base_url"]) if values.get("protocol") == "responses" else chat_completion_url(values["base_url"]),
         }
         try:
             validate_endpoint(endpoint, "当前模型")
@@ -2855,12 +2027,66 @@ class EndpointEditor(QFrame):
         self._tester.finished_status.connect(self._connection_finished)
         self._tester.start()
 
+    def _show_slow_connection_hint(self, tester) -> None:
+        if tester is self._tester and tester is not None and tester.isRunning():
+            elapsed = max(5, int(time.monotonic() - self._connection_started_at))
+            self.status.setText(f"模型响应较慢，仍在等待… {elapsed} 秒 · 可取消")
+
     def _connection_finished(self, ok: bool, message: str):
         self.test_button.setEnabled(True)
+        self.test_button.setText("测试连接")
+        if ok:
+            try:
+                base = GLOBAL_PROVIDER_REGISTRY.settings()
+                saved_service = get_active_service(base) if isinstance(base, dict) else "custom"
+                if saved_service != str(self.values().get("service") or "custom"):
+                    message = f"{message} · 尚未保存：点击保存后 AI 设计才会使用此 Provider"
+            except (OSError, RuntimeError, TypeError, ValueError):
+                pass
         self.status.setObjectName("statusGood" if ok else "statusWarn")
         self.status.setText(message)
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
+
+
+def _secret_save_trace(stage: str, editor, values: dict, *, extra: dict | None = None) -> None:
+    """A1 Secret Save Trace (P8C-R3.1): field states around save, never the key."""
+    if os.environ.get("TWOBYTEASR_SECRET_TRACE", "") != "1":
+        return
+    try:
+        from twobyteasr.runtime_paths import user_data_root
+        from urllib.parse import urlsplit as _urlsplit
+
+        provider = str(values.get("provider") or "")
+        base_url = str(values.get("base_url") or "")
+        stored, source = read_api_key(provider, base_url)
+        settings_ref = getattr(editor, "_settings_ref", None)
+        settings_view = settings_ref if isinstance(settings_ref, dict) else {"models": {}, "switches": {}}
+        endpoint = endpoint_from_settings(settings_view, editor.stage)
+        row = {
+            "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "trace_stage": stage,
+            "editor_stage": editor.stage,
+            "provider_id": provider,
+            "base_url": base_url,
+            "model": values.get("model", ""),
+            "secret_ref": ((provider.lower().replace(" ", "_") + "__" + (_urlsplit(base_url).netloc or "")) if base_url else provider),
+            "secret_source": source,
+            "resolver_has_secret": bool(stored),
+            "runtime_auth_present": bool(endpoint.get("api_key")),
+            "api_key_widget_text_length": len(values.get("key") or ""),
+            "api_key_widget_display_state": "placeholder-configured" if "已配置" in editor.key.placeholderText() else "placeholder-empty",
+            "api_key_widget_state": values.get("key_state", "unchanged"),
+            "clear_requested": values.get("key_state") == "clear",
+        }
+        if extra:
+            row.update(extra)
+        logs = Path(user_data_root()) / "logs"
+        logs.mkdir(parents=True, exist_ok=True)
+        with open(logs / "secret_save_trace.jsonl", "a", encoding="utf-8") as stream:
+            stream.write(json.dumps(row, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
 
 
 def persist_ai_configuration(
@@ -2905,26 +2131,54 @@ def persist_ai_configuration(
     if use_ai_grouping:
         endpoints.append(("全文断句模型", group, effective_group_key))
     for label, values, api_key in endpoints:
-        if not api_key:
-            missing_keys.append(label)
-        validate_endpoint(
-            {
-                **values,
-                "api_key": api_key or ("save-without-key" if not require_ready else ""),
-            },
-            label,
-        )
+        if values.get("transport", AITransport.OPENAI_COMPATIBLE.value) == AITransport.OPENAI_COMPATIBLE.value:
+            if not api_key:
+                missing_keys.append(label)
+            validate_endpoint(
+                {
+                    **values,
+                    "api_key": api_key or ("save-without-key" if not require_ready else ""),
+                },
+                label,
+            )
     models = {
+        "polish_transport": polish.get("transport", AITransport.OPENAI_COMPATIBLE.value),
+        "polish_protocol": polish.get("protocol", "auto"),
         "polish_provider": polish["provider"],
         "polish_model": polish["model"],
         "polish_base_url": polish["base_url"],
+        "group_transport": group.get("transport", AITransport.OPENAI_COMPATIBLE.value),
+        "group_protocol": group.get("protocol", "auto"),
         "group_provider": group["provider"],
         "group_model": group["model"],
         "group_base_url": group["base_url"],
     }
-    if polish_key:
+    # Active service + per-provider profile: the profile store is the single
+    # source of truth for provider endpoint state; the flat fields above are
+    # the resolved active view consumed by the request path. In unified mode
+    # polish already holds the (authoritative) group editor values.
+    active_service = str(polish.get("service") or "")
+    if active_service in AI_SERVICE_SPECS:
+        profile_view = {
+            "models": dict(getattr(legacy, "RUNTIME_SETTINGS", {}).get("models", {})),
+            "switches": {"unified_glm_processing": bool(unified)},
+        }
+        activate_ai_service(
+            profile_view, active_service, stage="polish", unified=bool(unified)
+        )
+        update_active_profile(
+            profile_view,
+            stage="polish",
+            base_url=models["polish_base_url"],
+            model=models["polish_model"],
+            protocol=models["polish_protocol"],
+            unified=bool(unified),
+        )
+        models["ai_service"] = active_service
+        models["provider_profiles"] = profile_view["models"].get("provider_profiles", {})
+    if polish_key and models["polish_transport"] == AITransport.OPENAI_COMPATIBLE.value:
         save_api_key_for(polish["provider"], polish["base_url"], polish_key)
-    if group_key:
+    if group_key and models["group_transport"] == AITransport.OPENAI_COMPATIBLE.value:
         save_api_key_for(group["provider"], group["base_url"], group_key)
     elif share_key and polish_key and use_ai_grouping:
         save_api_key_for(group["provider"], group["base_url"], polish_key)
@@ -2936,6 +2190,9 @@ def persist_ai_configuration(
         unified_glm_processing=unified,
         use_ai_grouping=use_ai_grouping,
     )
+    live_runtime = getattr(legacy, "RUNTIME_SETTINGS", None)
+    if isinstance(live_runtime, dict):
+        GLOBAL_PROVIDER_REGISTRY.bind(live_runtime)
     return {"models": models, "missing_keys": tuple(missing_keys)}
 
 
@@ -3006,6 +2263,131 @@ class ConnectionTester(QThread):
         except Exception as exc:
             compact = " ".join(str(exc).split())[:90]
             self.finished_status.emit(False, f"连接失败：{compact}")
+
+
+class ProviderConnectionTester(QThread):
+    finished_status = Signal(bool, str)
+
+    def __init__(
+        self,
+        settings: dict,
+        stage: str,
+        *,
+        prompt_test: bool = False,
+        force_refresh: bool = False,
+    ):
+        super().__init__()
+        self.settings = settings
+        self.stage = stage
+        self.prompt_test = bool(prompt_test)
+        self.force_refresh = bool(force_refresh)
+        self.models: tuple[str, ...] = ()
+        self.timings: dict[str, float | bool] = {}
+
+    def run(self):
+        started = time.monotonic()
+        try:
+            provider = provider_for_stage(self.settings, self.stage)
+            validate_started = time.monotonic()
+            status = provider.validate(
+                timeout=20.0,
+                cancel_check=self.isInterruptionRequested,
+                use_cache=not self.force_refresh,
+            )
+            self.timings = dict(getattr(provider, "last_timings", {}) or {})
+            self.timings["validation_seconds"] = time.monotonic() - validate_started
+            self.models = tuple(status.models)
+            if self.isInterruptionRequested():
+                self.finished_status.emit(False, "连接测试已取消")
+                return
+            if self.prompt_test and status.available and status.authenticated:
+                response_started = time.monotonic()
+                reply = provider.complete(
+                    [{"role": "user", "content": "Return exactly: 2ByteASR_OK"}],
+                    max_tokens=32,
+                    temperature=0.0,
+                    timeout=45.0,
+                    cancel_check=self.isInterruptionRequested,
+                    stage="connection_test",
+                ).strip()
+                self.timings["response_seconds"] = time.monotonic() - response_started
+                if reply != "2ByteASR_OK":
+                    self.finished_status.emit(False, f"连接返回不符合预期：{reply[:80]}")
+                    return
+                status = type(status)(True, True, "连接正常 · 返回 2ByteASR_OK", status.models)
+            self.timings["total_seconds"] = time.monotonic() - started
+            cache_note = "缓存状态" if self.timings.get("cache_hit") else "实时检测"
+            timing = f"{cache_note} {float(self.timings['validation_seconds']):.2f}s"
+            if "response_seconds" in self.timings:
+                timing += f" · 模型响应 {float(self.timings['response_seconds']):.2f}s"
+            timing += f" · 总计 {float(self.timings['total_seconds']):.2f}s"
+            self.finished_status.emit(
+                bool(status.available and status.authenticated),
+                f"{status.message} · {timing}",
+            )
+        except Exception as exc:
+            compact = " ".join(str(exc).split())[:120]
+            if self.isInterruptionRequested() or "取消" in compact:
+                self.finished_status.emit(False, "连接测试已取消")
+            else:
+                elapsed = time.monotonic() - started
+                self.finished_status.emit(False, f"{compact} · {elapsed:.2f}s")
+
+
+class ProviderLoginWorker(QThread):
+    finished_status = Signal(bool, str)
+
+    def __init__(self, settings: dict, stage: str):
+        super().__init__()
+        self.settings = settings
+        self.stage = stage
+
+    def run(self):
+        try:
+            provider = provider_for_stage(self.settings, self.stage)
+            login = getattr(provider, "login", None)
+            if not callable(login):
+                self.finished_status.emit(False, "当前服务不支持 OAuth CLI 登录")
+                return
+            status = login(timeout=300.0)
+            self.finished_status.emit(bool(status.available and status.authenticated), status.message)
+        except Exception as exc:
+            compact = " ".join(str(exc).split())[:160]
+            self.finished_status.emit(False, compact)
+
+
+class ProviderModelDiscoveryWorker(QThread):
+    succeeded = Signal(list)
+    failed = Signal(str)
+
+    def __init__(self, settings: dict, stage: str, *, refresh: bool = False, parent=None):
+        super().__init__(parent)
+        self.settings = settings
+        self.stage = stage
+        self.refresh = bool(refresh)
+
+    def run(self):
+        try:
+            provider = provider_for_stage(self.settings, self.stage)
+            models = provider.discover_models(
+                timeout=20.0,
+                cancel_check=self.isInterruptionRequested,
+                refresh=self.refresh,
+            )
+            if self.isInterruptionRequested():
+                self.failed.emit("模型发现已取消；可继续手动输入模型 ID")
+                return
+            if not models:
+                self.failed.emit("该 Provider 未返回模型列表，可手动输入模型 ID")
+                return
+            self.succeeded.emit(list(models))
+        except Exception as exc:
+            compact = " ".join(str(exc).split())[:220]
+            if self.isInterruptionRequested() or "取消" in compact:
+                compact = "模型发现已取消；可继续手动输入模型 ID"
+            elif "手动输入" not in compact:
+                compact += "；可继续手动输入模型 ID"
+            self.failed.emit(compact)
 
 
 class AsrModelsFetchWorker(QThread):
@@ -3484,6 +2866,19 @@ class GuidedSetupDialog(SpringDialog):
         save_language(code)
 
 
+def api_help_popover_qss(theme) -> str:
+    """Theme-token stylesheet for the ASR API help popover."""
+
+    return (
+        f"QFrame#apiHelpPopover {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 10px; }}"
+        f"QLabel {{ color: {theme.text}; }}"
+        f"QPushButton#helpLink {{ background: transparent; border: 0; color: {theme.accent}; padding: 2px 4px; }}"
+        f"QPushButton#helpLink:hover {{ text-decoration: underline; }}"
+        f"QPushButton#helpCloseX {{ background: transparent; border: 0; color: {theme.text_muted}; font-size: 16px; padding: 2px 6px; }}"
+        f"QPushButton#helpCloseX:hover {{ color: {theme.text}; background: {theme.surface_muted}; border-radius: 8px; }}"
+    )
+
+
 class DropOverlay(QFrame):
     """Full-window drag target that dims the workbench without stealing drops."""
 
@@ -3493,21 +2888,29 @@ class DropOverlay(QFrame):
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 32, 32, 32)
+        layout.setContentsMargins(64, 64, 64, 64)
         layout.addStretch(1)
-        icon = QLabel()
-        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setPixmap(_icon("fa5s.file-upload", GREEN).pixmap(QSize(82, 82)))
-        layout.addWidget(icon)
-        layout.addSpacing(12)
+        self.target = QFrame(self)
+        self.target.setObjectName("dropTarget")
+        self.target.setMinimumSize(420, 220)
+        self.target.setMaximumSize(680, 320)
+        target_layout = QVBoxLayout(self.target)
+        target_layout.setContentsMargins(36, 30, 36, 30)
+        target_layout.addStretch(1)
+        self.icon = QLabel()
+        self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        target_layout.addWidget(self.icon)
+        target_layout.addSpacing(12)
         self.title = QLabel("把文件放入这里")
         self.title.setObjectName("dropOverlayTitle")
         self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.title)
+        target_layout.addWidget(self.title)
         self.hint = QLabel("松开鼠标即可添加视频或音频 · 支持多选")
         self.hint.setObjectName("dropOverlayHint")
         self.hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.hint)
+        target_layout.addWidget(self.hint)
+        target_layout.addStretch(1)
+        layout.addWidget(self.target, 0, Qt.AlignmentFlag.AlignCenter)
         layout.addStretch(1)
 
         self.opacity = QGraphicsOpacityEffect(self)
@@ -3518,7 +2921,17 @@ class DropOverlay(QFrame):
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.finished.connect(self._finish_animation)
         self._requested_visible = False
+        self.refresh_theme_palette()
         self.hide()
+
+    def refresh_theme_palette(self):
+        theme = theme_definition(theme_key())
+        self.icon.setPixmap(_icon("fa5s.file-upload", theme.accent).pixmap(QSize(82, 82)))
+        # A light theme scrim dims the page without covering it; the drop card
+        # itself carries the themed surface and accent border from APP_QSS.
+        self.setStyleSheet(
+            f"QFrame#dropOverlay {{ background: {theme.overlay_scrim}; border: 0; }}"
+        )
 
     def set_file_count(self, count: int):
         self.hint.setText(
@@ -3571,7 +2984,7 @@ class _ModalBackdrop(QFrame):
     def paintEvent(self, event):
         if self._alpha <= 0.0:
             return
-        color = QColor(35, 32, 28)
+        color = QColor(_active_theme_definition().app_background)
         color.setAlphaF(self._alpha)
         painter = QPainter(self)
         painter.fillRect(event.rect(), color)
@@ -3617,50 +3030,17 @@ class ModalHost(QFrame):
         self.backdrop = _ModalBackdrop(self)
         self._backdrop_target_alpha = 0.27
 
-        # Card: warm, opaque, final-size from first show. No opacity on card.
-        self.card = QFrame(self)
-        self.card.setObjectName("modalCard")
-        self.card.setStyleSheet(
-            f"QFrame#modalCard {{ background: {IVORY}; border: 1px solid {LINE}; border-radius: 14px; }}"
-        )
-        self.card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.card.setAutoFillBackground(True)
-
-        card_lay = QVBoxLayout(self.card)
-        card_lay.setContentsMargins(0, 0, 0, 0)
-        card_lay.setSpacing(0)
-
-        # Minimal host header with title + X (consistent close).
-        self.header = QFrame(self.card)
-        self.header.setObjectName("modalCardHeader")
-        self.header.setStyleSheet("background: transparent; border: 0; border-bottom: 1px solid #e6e0d4;")
-        hl = QHBoxLayout(self.header)
-        hl.setContentsMargins(14, 8, 8, 8)
-        hl.setSpacing(8)
-        self.title_label = QLabel("")
-        self.title_label.setObjectName("modalCardTitle")
-        self.title_label.setStyleSheet("font-weight:700; font-size:14px; color:#292a27;")
-        hl.addWidget(self.title_label, 1)
-        self.xbtn = QPushButton("×")
-        self.xbtn.setObjectName("flat")
-        self.xbtn.setFixedSize(28, 28)
-        self.xbtn.clicked.connect(self._request_close)
-        hl.addWidget(self.xbtn, 0, Qt.AlignmentFlag.AlignTop)
-        card_lay.addWidget(self.header, 0)
-
-        # Body area where caller content lives.
-        # Force warm ivory/cream everywhere inside the card + any nested scroll/viewport to kill black gaps.
-        self.body = QWidget(self.card)
+        # One shared opaque surface owns the modal chrome. Keeping Header,
+        # Body, and Footer in one primitive prevents transparent edge drift.
+        self.surface = DialogSurface(self, close_callback=self._request_close)
+        self.card = self.surface
+        self.header = self.surface.header
+        self.title_label = self.surface.header_title
+        self.xbtn = self.surface.close_button
+        self.body = self.surface.body
         self.body.setObjectName("modalCardBody")
-        # Scope the body chrome to the body itself. An unqualified local sheet
-        # cascades into hosted content and erases its card borders/backgrounds.
-        self.body.setStyleSheet(
-            f"QWidget#modalCardBody {{ background: {IVORY}; border: 0; }}"
-        )
-        self.body_lay = QVBoxLayout(self.body)
-        self.body_lay.setContentsMargins(14, 10, 14, 14)
-        self.body_lay.setSpacing(8)
-        card_lay.addWidget(self.body, 1)
+        self.body_lay = self.surface.body_layout
+        self.surface.footer.hide()
 
         # Outside click closes.
         self.backdrop.mousePressEvent = self._backdrop_pressed
@@ -3669,6 +3049,11 @@ class ModalHost(QFrame):
 
         # Esc on card.
         self.card.installEventFilter(self)
+        self.refresh_theme_palette()
+
+    def refresh_theme_palette(self) -> None:
+        self.surface.refresh_theme_palette()
+        self.backdrop.update()
 
     def eventFilter(self, obj, ev):
         if obj is self.card and ev.type() == QEvent.Type.KeyPress:
@@ -3823,6 +3208,7 @@ class ModalHost(QFrame):
         # Card, content, and backdrop disappear together. No large-area effect
         # or coalesced alpha animation is kept alive after the close action.
         _now = time.perf_counter() if GUI_PROFILE_ENABLED else 0.0
+        dirty_rect = self.geometry()
         try:
             self.card.hide()
         except Exception:
@@ -3848,6 +3234,14 @@ class ModalHost(QFrame):
         self.backdrop.set_alpha(0.0)
         self.backdrop.hide()
         self.hide()
+        parent = self.parentWidget()
+        if parent is not None:
+            # Embedded D3D video surfaces do not always invalidate the Qt
+            # backing store after an in-window modal disappears. Force the
+            # vacated card/backdrop area to repaint so no stale dialog pixels
+            # remain over the Studio preview.
+            parent.update(dirty_rect)
+            parent.repaint(dirty_rect)
         self._retain_current_content = False
         self._close_click_ts = None
 
@@ -3886,6 +3280,8 @@ class MainWindow(QWidget):
         # _release_run_state 统一释放。不能用 worker.isRunning() 代替——
         # worker 创建前（CUDA 探测等准备阶段）isRunning 为 False。
         self._run_in_progress = False
+        self._glossary_binding = None
+        self._media_input_cards: dict[str, QWidget] = {}
         self._completion_dialog = None
         self.setAcceptDrops(True)
         self.setObjectName("appRoot")
@@ -3896,8 +3292,8 @@ class MainWindow(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setWindowTitle("2ByteASR｜智能游戏字幕工作台")
         self.setWindowIcon(_app_icon())
+        self.setMinimumSize(900, 500)
         self.resize(1320, 880)
-        self.setMinimumSize(1180, 740)
         self.setMouseTracking(True)
         # Logical-pixel resize hit areas. Native Windows hit testing scales
         # these values before comparing them with physical screen coordinates.
@@ -3970,6 +3366,11 @@ class MainWindow(QWidget):
         self.pages.addWidget(self.history_page)
         self.studio_page = SubtitleStudioPage(self)
         self.studio_page.return_requested.connect(self._return_to_settings)
+        self.studio_page.close_ready_signal.connect(self._finish_studio_close)
+        self.studio_page.recognition_requested.connect(
+            self._handle_studio_recognition_request
+        )
+        self._studio_recognition_context = None
         self.pages.addWidget(self.studio_page)
         content.addWidget(self.pages, 1)
         # P1: 底部“取消 / 开始生成字幕”固定在主页面底部，不随中间内容滚动。
@@ -4004,6 +3405,9 @@ class MainWindow(QWidget):
         self._refresh_ai_summary()
         self._create_resize_handles()
         self._apply_ui_language()
+        self._encoder_capability_cancel = threading.Event()
+        self._encoder_capability_worker = None
+        self._startup_background_ready_thread = None
         # P0: background preload of model install status + term index after first paint.
         # Never on click path; cheap FS/metadata only. No spinners.
         QTimer.singleShot(0, self._background_preload)
@@ -4101,24 +3505,28 @@ class MainWindow(QWidget):
     def _header(self):
         header = QFrame()
         header.setObjectName("appHeader")
-        header.setFixedHeight(84)
+        header.setFixedHeight(104)
+        header.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.app_header = header
-        outer = QVBoxLayout(header)
-        outer.setContentsMargins(0, 0, 0, 0)
-        outer.setSpacing(0)
+        outer = QHBoxLayout(header)
+        outer.setContentsMargins(14, 6, 8, 6)
+        outer.setSpacing(8)
+        mascot = HeaderMascot(full_artwork=True, logical_size=86)
+        self.header_mascot = mascot
+        mascot.setAccessibleName("2ByteASR 品牌标志")
+        outer.addWidget(mascot, 0, Qt.AlignmentFlag.AlignVCenter)
+        chrome = QWidget()
+        chrome_column = QVBoxLayout(chrome)
+        chrome_column.setContentsMargins(0, 0, 0, 0)
+        chrome_column.setSpacing(0)
         self.window_title_bar = WindowTitleBar(self)
-        outer.addWidget(self.window_title_bar)
+        chrome_column.addWidget(self.window_title_bar)
         header_content = QWidget()
         header_content.setFixedHeight(58)
         self.header_content = header_content
         row = QHBoxLayout(header_content)
-        # The mascot owns the visual crop at the header divider. Keeping the
-        # bottom margin at zero lets different header heights end at that same
-        # boundary instead of clipping the artwork several pixels too early.
-        row.setContentsMargins(18, 0, 16, 0)
+        row.setContentsMargins(2, 0, 8, 0)
         row.setSpacing(10)
-        mascot = HeaderMascot()
-        self.header_mascot = mascot
         self.brand = BrandLabel(
             '<span style="font-size:26px; font-weight:800;">2</span>'
             '<span style="font-size:23px; font-weight:800;">ByteASR</span>'
@@ -4133,7 +3541,7 @@ class MainWindow(QWidget):
         self.header_status = QLabel("")
         self.header_status.setObjectName("headerStatus")
         self.header_status.setAccessibleName("当前任务状态")
-        row.addWidget(mascot)
+        self.header_status.hide()
         row.addWidget(self.brand)
         separator = QFrame()
         separator.setFrameShape(QFrame.Shape.VLine)
@@ -4142,29 +3550,35 @@ class MainWindow(QWidget):
         row.addSpacing(5)
         row.addWidget(subtitle)
         row.addSpacing(12)
-        row.addWidget(self.header_status)
         row.addStretch(1)
         self.update_button = AnimatedButton("检查更新")
-        self.update_button.setIcon(_icon("fa5s.sync-alt", GREEN))
+        self.update_button.setObjectName("softAction")
+        install_themed_icon(self.update_button, "fa5s.sync-alt", "accent")
         self.update_button.setToolTip(f"当前版本 {current_version()} · 检查 GitHub Release")
         self.update_button.clicked.connect(self._check_updates)
         row.addWidget(self.update_button)
-        self.subtitle_studio_button = AnimatedButton("字幕校对")
-        self.subtitle_studio_button.setObjectName("outline")
-        self.subtitle_studio_button.setIcon(_icon("fa5s.closed-captioning", GREEN))
+        self.subtitle_studio_button = AnimatedButton("字幕工作台")
+        self.subtitle_studio_button.setObjectName("softAction")
+        install_themed_icon(self.subtitle_studio_button, "fa5s.closed-captioning", "accent")
         self.subtitle_studio_button.clicked.connect(self._open_subtitle_studio)
         row.addWidget(self.subtitle_studio_button)
         self.model_workshop_button = AnimatedButton("模型工坊")
-        self.model_workshop_button.setObjectName("outline")
-        self.model_workshop_button.setIcon(_icon("fa5s.cubes", GREEN))
+        self.model_workshop_button.setObjectName("softAction")
+        install_themed_icon(self.model_workshop_button, "fa5s.cubes", "accent")
         self.model_workshop_button.clicked.connect(self._open_model_workshop)
         row.addWidget(self.model_workshop_button)
         self.return_recognition_button = AnimatedButton("返回字幕识别")
         self.return_recognition_button.setObjectName("outline")
-        self.return_recognition_button.setIcon(_icon("fa5s.arrow-left", GREEN))
+        install_themed_icon(self.return_recognition_button, "fa5s.arrow-left", "accent")
         self.return_recognition_button.clicked.connect(self._return_to_settings)
         self.return_recognition_button.hide()
         row.addWidget(self.return_recognition_button)
+        self.app_settings_button = AnimatedButton("设置")
+        self.app_settings_button.setObjectName("softAction")
+        install_themed_icon(self.app_settings_button, "fa5s.cog", "accent")
+        self.app_settings_button.setToolTip("应用设置（界面主题、工程库、自动保存）")
+        self.app_settings_button.clicked.connect(self._open_application_settings)
+        row.addWidget(self.app_settings_button)
         self.language_combo = FramelessPopupCombo()
         self.language_combo.setMinimumWidth(100)
         self.language_combo.setMaximumWidth(160)  # soft for CN labels
@@ -4176,8 +3590,14 @@ class MainWindow(QWidget):
         )
         self.language_combo.currentIndexChanged.connect(self._change_language)
         row.addWidget(self.language_combo)
-        outer.addWidget(header_content)
+        chrome_column.addWidget(header_content, 1)
+        outer.addWidget(chrome, 1)
         return header
+
+    def _anchor_header_mascot(self):
+        # Retained for older audit hooks. The brand mark is now owned by the
+        # header layout and never absolutely positioned over the wordmark.
+        return
 
     def changeEvent(self, event):
         if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "window_title_bar"):
@@ -4240,6 +3660,23 @@ class MainWindow(QWidget):
             current.setProperty("_2b_language_applied", language)
         self._update_bottom_bar_visibility(index)
 
+    def _switch_page(self, target) -> None:
+        """Commit a stacked-page transition under one paint boundary."""
+        widget = self.pages.widget(target) if isinstance(target, int) else target
+        if widget is None or self.pages.currentWidget() is widget:
+            return
+        self.setUpdatesEnabled(False)
+        try:
+            widget.ensurePolished()
+            self.pages.setCurrentWidget(widget)
+            self.pages.layout().activate()
+            if hasattr(self, "content_layout"):
+                self.content_layout.activate()
+        finally:
+            self.setUpdatesEnabled(True)
+            self.pages.update()
+            self.update()
+
     def _update_bottom_bar_visibility(self, index: int = None):
         # Bottom CTA is only relevant on the main settings page (index 0).
         # Keep it fixed at the content_host level so it never scrolls away.
@@ -4258,10 +3695,10 @@ class MainWindow(QWidget):
             screen = self.screen()
             avail = screen.availableGeometry() if screen else QApplication.primaryScreen().availableGeometry()
             # Reasonable defaults for supported resolutions
-            min_w, min_h = 1180, 740
+            min_w, min_h = 900, 500
             def_w, def_h = 1320, 880
-            w = max(min_w, min(def_w, avail.width() - 80))
-            h = max(min_h, min(def_h, avail.height() - 80))
+            w = max(min_w, min(def_w, avail.width() - 16))
+            h = max(min_h, min(def_h, avail.height() - 16))
             # Try to restore previous if sane
             settings = QSettings("2ByteASR", "2ByteASR")
             geo_b = settings.value("mainWindow/geometry")
@@ -4278,7 +3715,7 @@ class MainWindow(QWidget):
                     elif isinstance(geo_b, (list, tuple)) and len(geo_b) >= 4:
                         g = QRect(int(geo_b[0]), int(geo_b[1]), int(geo_b[2]), int(geo_b[3]))
                     # Validate
-                    if g.width() >= min_w and g.height() >= min_h:
+                    if g.width() >= min_w and g.height() >= min_h and g.width() <= avail.width() and g.height() <= avail.height():
                         # keep within current screen roughly
                         gx = max(avail.left() + 10, min(g.left(), avail.right() - g.width() - 10))
                         gy = max(avail.top() + 10, min(g.top(), avail.bottom() - g.height() - 10))
@@ -4318,9 +3755,20 @@ class MainWindow(QWidget):
     def _open_model_workshop(self):
         self.workshop_page.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
         self.workshop_page.restore_active_navigation()
-        self.pages.setCurrentWidget(self.workshop_page)
+        self._switch_page(self.workshop_page)
 
-    def _open_subtitle_studio(self, project_path=None):
+    def open_studio_project(self, project_path=None, *, mode="edit", source="canonical"):
+        """Canonical Studio navigation entry for every project-opening source."""
+        if hasattr(self, "studio_page"):
+            self.studio_page._studio_trace(
+                "ENTRY",
+                source=str(source),
+                mode=str(mode),
+                project_path=str(project_path or ""),
+            )
+        self._open_subtitle_studio(project_path, mode=mode)
+
+    def _open_subtitle_studio(self, project_path=None, *, mode="edit"):
         transition_started = time.perf_counter()
         # Resolve the Studio shell before changing the stack so the first
         # Studio paint already owns the final geometry.
@@ -4328,17 +3776,28 @@ class MainWindow(QWidget):
         if hasattr(self, "bottom_bar"):
             self.bottom_bar.hide()
         self.layout().activate()
-        self.pages.setCurrentWidget(self.studio_page)
+        self._switch_page(self.studio_page)
         self.pages.layout().activate()
         self.last_studio_transition_profile = {
             "request_to_layout_settled_ms": round((time.perf_counter() - transition_started) * 1000, 3)
         }
-        candidate = str(
-            project_path
-            or getattr(self, "_last_studio_project", "")
-            or self.studio_page.most_recent_project()
-            or ""
-        )
+        # Opening the Studio entry always lands in the Project Hub. Explicit
+        # project paths from completed runs remain a deliberate deep link.
+        candidate = str(project_path or "")
+        if candidate and not Path(candidate).is_file():
+            self.studio_page._studio_trace(
+                "OPEN_FAILED",
+                stage="VALIDATE",
+                source="canonical",
+                project_path=candidate,
+                message="Project file not found",
+            )
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Critical)
+            box.setWindowTitle("无法打开工程")
+            box.setText(f"Project file not found:\n{candidate}")
+            box.exec()
+            return
         if candidate and Path(candidate).is_file():
             self.studio_page.open_project(candidate)
             project = self.studio_page.project
@@ -4346,15 +3805,99 @@ class MainWindow(QWidget):
             profile = self.profile_store.get(profile_id)
             if profile is not None:
                 self._apply_project_profile(profile, mark_used=False)
-        elif not project_path:
-            self.studio_page.open_project_dialog()
+            if mode == "review":
+                QTimer.singleShot(0, lambda: self.studio_page._activate_filter("priority"))
+            elif mode == "render":
+                QTimer.singleShot(0, self.studio_page._open_render_dialog)
+        else:
+            self.studio_page.show_project_hub()
 
     def _return_to_settings(self):
         self._refresh_available_asr_choices()
-        self.pages.setCurrentWidget(self.settings_scroll)
+        self._switch_page(self.settings_scroll)
+
+    def _handle_studio_recognition_request(
+        self, action: str, media_path: str, project_path: str
+    ) -> None:
+        media = Path(str(media_path or ""))
+        project = Path(str(project_path or ""))
+        if not media.is_file() or not project.is_file():
+            QMessageBox.warning(
+                self,
+                "无法开始识别",
+                "当前工程或媒体文件已经移动，请在 Studio 中重新关联后再试。",
+            )
+            return
+        if str(action) == "configure":
+            modal = getattr(self, "_modal_host", None)
+            if modal is not None:
+                modal.hide_content()
+            self._switch_page(self.settings_scroll)
+            return
+        try:
+            self.studio_page.save()
+        except Exception as exc:
+            QMessageBox.critical(self, "工程保存失败", str(exc))
+            return
+        request_options = self.studio_page.recognition_request_options()
+        plan_key = str(request_options.get("recognition_plan") or "home")
+        if plan_key in {"quality", "speed", "low_memory", "transcribe_only"}:
+            index = self.recognition_mode_combo.findData(plan_key)
+            if index >= 0:
+                self.recognition_mode_combo.setCurrentIndex(index)
+                self._apply_recognition_plan_from_ui()
+        models = request_options.get("models") if isinstance(request_options.get("models"), dict) else {}
+        for control, key in (
+            (self.primary_asr_backend, "primary"),
+            (self.firered_asr_backend, "timeline"),
+            (self.qwen_asr_backend, "review"),
+        ):
+            value = str(models.get(key) or "")
+            if value:
+                self._set_backend_combo(control, value)
+        self._studio_recognition_context = {
+            "media_path": str(media.resolve()),
+            "project_path": str(project.resolve()),
+            "project_id": str(self.studio_page.project.project_id),
+            "recognition_purpose": "analysis" if str(action) == "start_analysis" else "final",
+            "enabled_glossary_ids": list(request_options.get("enabled_glossary_ids") or []),
+            "replace_policy": str(request_options.get("replace_policy") or "replace_cues"),
+            "recognition_plan": plan_key,
+            "models": dict(models),
+        }
+        self.media_paths = [str(media.resolve())]
+        self._refresh_media_summary()
+        if str(action) in {"start", "start_final", "start_analysis"}:
+            QTimer.singleShot(0, self._start_run)
+
+    def _finish_studio_recognition(self, project_path: str) -> None:
+        target = Path(str(project_path or ""))
+        if not target.is_file():
+            return
+        dialog = getattr(self, "_completion_dialog", None)
+        if dialog is not None:
+            dialog.close()
+        modal = getattr(self, "_modal_host", None)
+        if modal is not None:
+            modal.hide_content()
+        self._studio_recognition_context = None
+        self._refresh_media_summary()
+        self.open_studio_project(target, mode="edit", source="studio_recognition")
+
+    def _open_application_settings(self):
+        """One shared settings entry for every workspace (Recognition/Library/Studio)."""
+        from .application_settings import open_application_settings
+
+        studio_page = getattr(self, "studio_page", None)
+        open_application_settings(
+            self,
+            on_saved=getattr(studio_page, "_after_application_settings_saved", None),
+            reset_layout=getattr(studio_page, "_reset_studio_layout_preferences", None),
+            refresh_library=getattr(studio_page, "_refresh_visible_library", None),
+        )
 
     def _open_recognition_history(self):
-        self.pages.setCurrentWidget(self.history_page)
+        self._switch_page(self.history_page)
 
     def _refresh_available_asr_choices(self):
         """Refresh selectors after a model workshop install or uninstall."""
@@ -4676,17 +4219,59 @@ class MainWindow(QWidget):
         media_text = QVBoxLayout()
         media_text.setSpacing(1)
         self.media_name = QLabel("")
-        self.media_name.setStyleSheet("font-weight: 700; color: #5d3e20;")
+        self.media_name.setObjectName("mediaName")
         self.media_drop_hint = QLabel("可把视频 / 音频拖到窗口，或按回车选择")
         self.media_drop_hint.setObjectName("dropHint")
         media_text.addWidget(self.media_name)
         media_text.addWidget(self.media_drop_hint)
+        self.media_origin_label = QLabel("来自优兔泊工程")
+        self.media_origin_label.setObjectName("studioOrigin")
+        self.media_origin_label.hide()
+        media_text.addWidget(self.media_origin_label)
         media_row.addLayout(media_text, 1)
         self.choose_media_button = AnimatedButton("选择素材")
+        self.choose_media_button.setObjectName("softAction")
         self.choose_media_button.setIcon(_icon("fa5s.folder-open"))
         self.choose_media_button.clicked.connect(self._choose_media)
         media_row.addWidget(self.choose_media_button)
         layout.addWidget(self.media_frame)
+        # A visible input list keeps multi-file ingestion reversible. The drop
+        # card remains the primary action; rows expose type/status and removal.
+        self.media_input_list = QFrame()
+        self.media_input_list.setObjectName("mediaInputList")
+        self.media_input_list_layout = QVBoxLayout(self.media_input_list)
+        self.media_input_list_layout.setContentsMargins(8, 4, 8, 4)
+        self.media_input_list_layout.setSpacing(4)
+        self.media_input_list.hide()
+        layout.addWidget(self.media_input_list)
+        layout.addSpacing(12)
+        studio_entry = QFrame()
+        studio_entry.setObjectName("studioEntryCard")
+        entry_layout = QHBoxLayout(studio_entry)
+        entry_layout.setContentsMargins(16, 12, 16, 12)
+        entry_text = QVBoxLayout()
+        entry_title = QLabel("字幕工作台")
+        entry_title.setObjectName("studioEntryTitle")
+        entry_text.addWidget(entry_title)
+        entry_hint = QLabel("继续校对、调整时间轴、字幕样式与导出")
+        entry_hint.setObjectName("studioEntryHint")
+        entry_text.addWidget(entry_hint)
+        self.studio_entry_recent = QLabel("最近：暂无工程")
+        self.studio_entry_recent.setObjectName("studioEntryHint")
+        entry_text.addWidget(self.studio_entry_recent)
+        entry_layout.addLayout(entry_text, 1)
+        entry_open = AnimatedButton("打开工作台")
+        entry_open.setObjectName("studioEntryPrimary")
+        entry_open.setIcon(_icon("fa5s.closed-captioning"))
+        entry_open.clicked.connect(lambda: self.open_studio_project())
+        entry_layout.addWidget(entry_open)
+        self.studio_entry_card = studio_entry
+        # The persistent footer is the single secondary Studio entry. Keep
+        # this legacy widget available for compatibility but remove it from
+        # the homepage layout so it cannot compete with the header action.
+        studio_entry.setParent(page)
+        studio_entry.hide()
+        self._refresh_studio_entry_card()
         surface = QFrame()
         surface.setObjectName("settingsSurface")
         # P0 Resize: allow vertical growth on tall windows; keep a sensible minimum for density.
@@ -4705,7 +4290,7 @@ class MainWindow(QWidget):
         profile_layout = QVBoxLayout(content_profile)
         profile_layout.setContentsMargins(16, 14, 16, 16)
         profile_layout.setSpacing(8)
-        current_eyebrow = QLabel("当前内容")
+        current_eyebrow = QLabel("内容与术语")
         current_eyebrow.setObjectName("muted")
         profile_layout.addWidget(current_eyebrow)
         self.current_content_title = QLabel("通用内容")
@@ -4731,6 +4316,7 @@ class MainWindow(QWidget):
         self.terms = SwitchControl("游戏术语增强")
         self.terms.setToolTip("本地图鉴候选 + 联网复核；PVP 内容建议开启")
         self.game_box.currentTextChanged.connect(self._auto_enable_terms)
+        self.terms.toggled.connect(lambda _checked: self._resolve_glossary_binding())
         self.game_box.currentTextChanged.connect(self._refresh_asr_summary)
         self.game_box.currentTextChanged.connect(
             lambda value: self.current_content_title.setText(value.strip() or "通用内容")
@@ -4756,11 +4342,12 @@ class MainWindow(QWidget):
             )
         )
         terms_row.addWidget(terms_help)
-        manage = AnimatedButton("术语库")
+        manage = AnimatedButton("管理术语库")
         manage.setIcon(_icon("fa5s.book-open"))
         manage.clicked.connect(self._manage_terms)
         manage.setMaximumWidth(130)  # soft; CN label must not truncate
         terms_row.addWidget(manage)
+        self.add_glossary_button = manage
         profile_layout.addLayout(terms_row)
         # 手动添加术语：入口收敛到术语库；首页不再常驻添加框（批准图 #1/#2）。
         self.term_input = QLineEdit()
@@ -4774,20 +4361,18 @@ class MainWindow(QWidget):
         term_hint.setWordWrap(True)
         profile_layout.addWidget(term_hint)
         self.term_hint = term_hint
-        profile_layout.addStretch(1)
-        left.addWidget(content_profile, 3)
-
-        # 本批字幕词库：单独呈现状态、用途和管理入口。
+        # The batch glossary is a compact subsection of the same content
+        # profile; it is not a second competing homepage card.
         batch_glossary = QFrame()
         batch_glossary.setObjectName("homeBatchGlossary")
         self.batch_glossary_card = batch_glossary
         batch_layout = QVBoxLayout(batch_glossary)
-        batch_layout.setContentsMargins(16, 14, 16, 14)
-        batch_layout.setSpacing(7)
+        batch_layout.setContentsMargins(0, 10, 0, 0)
+        batch_layout.setSpacing(5)
         enabled_label = QLabel("本批字幕词库")
         enabled_label.setObjectName("homeCardTitle")
         batch_layout.addWidget(enabled_label)
-        self.batch_glossary_status = QLabel("当前未启用词库")
+        self.batch_glossary_status = QLabel("术语增强 OFF")
         self.batch_glossary_status.setObjectName("homeGlossaryStatus")
         self.batch_glossary_status.setWordWrap(True)
         batch_layout.addWidget(self.batch_glossary_status)
@@ -4798,11 +4383,9 @@ class MainWindow(QWidget):
         self.glossary_chips_layout = QHBoxLayout()
         self.glossary_chips_layout.setSpacing(6)
         batch_layout.addLayout(self.glossary_chips_layout)
-        self.add_glossary_button = AnimatedButton("+ 添加词库")
-        self.add_glossary_button.setObjectName("outline")
-        self.add_glossary_button.clicked.connect(self._pick_glossaries)
-        batch_layout.addWidget(self.add_glossary_button)
-        left.addWidget(batch_glossary, 2)
+        profile_layout.addWidget(batch_glossary)
+        profile_layout.addStretch(1)
+        left.addWidget(content_profile, 1)
 
         right = QVBoxLayout()
         right.setSpacing(8)
@@ -4814,7 +4397,7 @@ class MainWindow(QWidget):
         recognition_header.addWidget(recognition_heading)
         recognition_header.addStretch(1)
         self.home_task_settings_button = AnimatedButton("高级设置")
-        self.home_task_settings_button.setObjectName("outline")
+        self.home_task_settings_button.setObjectName("softAction")
         self.home_task_settings_button.setIcon(_icon("fa5s.cog"))
         self.home_task_settings_button.setToolTip("设置对白覆盖、说话人数、复核轨与缓存策略")
         self.home_task_settings_button.clicked.connect(
@@ -4824,7 +4407,7 @@ class MainWindow(QWidget):
         right.addLayout(recognition_header)
         recognition_note = QLabel("三个角色协作，可点击任一模型卡进行更换")
         recognition_note.setObjectName("pageSubtitle")
-        right.addWidget(recognition_note)
+        recognition_note.hide()
         profile_row = QHBoxLayout()
         profile_row.setSpacing(7)
         profile_label = QLabel("当前方案")
@@ -4836,17 +4419,16 @@ class MainWindow(QWidget):
         self.project_profile_combo.currentIndexChanged.connect(self._project_profile_selected)
         profile_row.addWidget(self.project_profile_combo, 1)
         self.project_profile_manage = AnimatedButton("")
-        self.project_profile_manage.setObjectName("outline")
+        self.project_profile_manage.setObjectName("softAction")
         self.project_profile_manage.setIcon(_icon("fa5s.ellipsis-h"))
         self.project_profile_manage.setToolTip("管理 Project / Game Profile")
         self.project_profile_manage.setFixedSize(34, 32)
         self.project_profile_manage.clicked.connect(self._show_project_profile_menu)
         profile_row.addWidget(self.project_profile_manage)
-        right.addLayout(profile_row)
         self.profile_recommendation = QLabel("")
         self.profile_recommendation.setObjectName("muted")
         self.profile_recommendation.setWordWrap(True)
-        right.addWidget(self.profile_recommendation)
+        self.profile_recommendation.hide()
         self._refresh_project_profile_combo()
         plan_row = QHBoxLayout()
         plan_row.setSpacing(7)
@@ -4863,7 +4445,8 @@ class MainWindow(QWidget):
         self.recognition_plan_hint = QLabel("")
         self.recognition_plan_hint.setObjectName("muted")
         self.recognition_plan_hint.setWordWrap(True)
-        plan_row.addWidget(self.recognition_plan_hint, 2)
+        self.recognition_plan_hint.hide()
+        plan_row.addLayout(profile_row, 1)
         right.addLayout(plan_row)
         # 识别方案：三张角色模型卡（批准图核心区）
         from twobyteasr.ui_recognition import RecognitionPlanWidget
@@ -5085,10 +4668,15 @@ class MainWindow(QWidget):
         self.polish_editor.model.currentTextChanged.connect(self._refresh_ai_summary)
         self.group_editor.model.currentTextChanged.connect(self._refresh_ai_summary)
         for editor in (self.polish_editor, self.group_editor):
+            editor.service.currentIndexChanged.connect(self._mark_ai_configuration_dirty)
+            editor.service.currentIndexChanged.connect(self._refresh_ai_summary)
+            editor.transport.currentIndexChanged.connect(self._mark_ai_configuration_dirty)
+            editor.transport.currentIndexChanged.connect(self._refresh_ai_summary)
             editor.provider.currentIndexChanged.connect(self._mark_ai_configuration_dirty)
             editor.provider.currentIndexChanged.connect(self._refresh_ai_summary)
             editor.model.currentTextChanged.connect(self._mark_ai_configuration_dirty)
             editor.base_url.textChanged.connect(self._mark_ai_configuration_dirty)
+            editor.protocol.currentIndexChanged.connect(self._mark_ai_configuration_dirty)
             editor.key.textChanged.connect(self._mark_ai_configuration_dirty)
         self.ai_grouping.toggled.connect(self._mark_ai_configuration_dirty)
         self.unified_glm.toggled.connect(self._mark_ai_configuration_dirty)
@@ -5120,6 +4708,14 @@ class MainWindow(QWidget):
         self.review_track.setChecked(self.legacy.RUNTIME_SETTINGS["switches"]["output_review_track"])
         self.review_track.setToolTip("默认关闭；复核轨保存到项目 review_tracks/")
         self.advanced_disclosure.content_layout.addWidget(self.review_track)
+        self.jianying_txt = SwitchControl("同文件夹输出剪映文稿 txt")
+        self.jianying_txt.setChecked(bool(self.legacy.RUNTIME_SETTINGS["switches"].get("output_jianying_txt", False)))
+        self.jianying_txt.setToolTip("默认关闭；识别完成后素材同目录只保留合并 SRT，文稿 txt 在需要导入剪映时再打开")
+        self.advanced_disclosure.content_layout.addWidget(self.jianying_txt)
+        self.speaker_tracks = SwitchControl("同文件夹输出分主播 SRT")
+        self.speaker_tracks.setChecked(bool(self.legacy.RUNTIME_SETTINGS["switches"].get("output_speaker_tracks", False)))
+        self.speaker_tracks.setToolTip("默认关闭；需要按主播分轨导入其它工具时再打开")
+        self.advanced_disclosure.content_layout.addWidget(self.speaker_tracks)
         speaker_row = QHBoxLayout()
         speaker_label = QLabel("预计说话人数")
         self.expected_speakers = FramelessPopupCombo()
@@ -5208,8 +4804,20 @@ class MainWindow(QWidget):
             self.ai_panel.set_expanded(True, animate=False)
         return page
 
+    def _refresh_studio_entry_card(self) -> None:
+        if not hasattr(self, "studio_entry_recent"):
+            return
+        studio = getattr(self, "studio_page", None)
+        records = studio.recent_project_records() if studio is not None else []
+        if records:
+            self.studio_entry_recent.setText(f"最近：{records[0].get('name', '未命名工程')}")
+        else:
+            self.studio_entry_recent.setText("最近：暂无工程")
+
     def _action_bar(self):
-        # 操作条：左状态（就绪摘要）+ 右 取消 / 开始生成字幕
+        # Idle only exposes actions that can be performed in the current
+        # state. Closing the application remains the window close action;
+        # a task-running stop control is owned by the progress page.
         bar = QFrame()
         bar.setObjectName("actionBar")
         bar_layout = QHBoxLayout(bar)
@@ -5218,19 +4826,25 @@ class MainWindow(QWidget):
         self.action_status.setObjectName("statusGood")
         bar_layout.addWidget(self.action_status)
         bar_layout.addStretch(1)
-        cancel = AnimatedButton("取消")
-        cancel.setObjectName("outline")
-        cancel.clicked.connect(self.close)
+        studio_button = AnimatedButton("字幕工作台")
+        studio_button.setObjectName("studioFooterButton")
+        studio_button.setIcon(_icon("fa5s.closed-captioning"))
+        studio_button.setToolTip("进入已有字幕工程与后期工作台")
+        studio_button.clicked.connect(lambda: self.open_studio_project())
+        self.studio_footer_button = studio_button
+        studio_button.setMinimumHeight(52)
         self.start_button = AnimatedButton("开始生成字幕")
         self.start_button.setObjectName("primary")
         self.start_button.setIcon(_icon("fa5s.play-circle", "white"))
         self.start_button.setIconSize(QSize(24, 24))
         self.start_button.setMinimumWidth(220)
+        self.start_button.setMinimumHeight(52)
         self.start_button.setShortcut(QKeySequence("Ctrl+Return"))
         self.start_button.setToolTip("开始生成字幕 (Ctrl+Enter)")
         self.start_button.clicked.connect(self._start_run)
-        bar_layout.addWidget(cancel)
-        bar_layout.addSpacing(20)
+        bar_layout.addWidget(studio_button)
+        bar_layout.addSpacing(10)
+        bar_layout.addSpacing(8)
         bar_layout.addWidget(self.start_button)
         self.action_bar = bar
         return bar
@@ -5312,9 +4926,7 @@ class MainWindow(QWidget):
         current_layout.addWidget(self.progress_resource)
         self.active_tasks_label = QLabel("尚无运行中的子任务")
         self.active_tasks_label.setWordWrap(True)
-        self.active_tasks_label.setStyleSheet(
-            "background: #f6efe3; border-radius: 8px; padding: 7px 9px; color: #5f5d58;"
-        )
+        self._style_active_tasks_label()
         current_layout.addWidget(self.active_tasks_label)
         left_column.addWidget(current_card)
 
@@ -5428,25 +5040,32 @@ class MainWindow(QWidget):
         layout.setSpacing(11)
         summary_card = QFrame()
         summary_card.setObjectName("resultSummaryCard")
-        summary_layout = QVBoxLayout(summary_card)
-        summary_layout.setContentsMargins(18, 14, 18, 14)
+        summary_card.setMaximumWidth(760)
+        summary_layout = QHBoxLayout(summary_card)
+        summary_layout.setContentsMargins(22, 18, 22, 18)
+        summary_layout.setSpacing(16)
         self.result_icon = QLabel()
+        self.result_icon.setFixedSize(56, 56)
         self.result_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         summary_layout.addWidget(self.result_icon)
+        summary_copy = QVBoxLayout()
+        summary_copy.setSpacing(4)
         self.result_title = QLabel("任务完成")
-        self.result_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.result_title.setStyleSheet("font-size: 26px; font-weight: 800;")
-        summary_layout.addWidget(self.result_title)
+        self.result_title.setStyleSheet("font-size: 22px; font-weight: 800;")
+        summary_copy.addWidget(self.result_title)
         self.result_summary = QLabel("")
-        self.result_summary.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.result_summary.setObjectName("muted")
-        summary_layout.addWidget(self.result_summary)
+        summary_copy.addWidget(self.result_summary)
         self.result_review_summary = QLabel("")
-        self.result_review_summary.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.result_review_summary.setWordWrap(True)
         self.result_review_summary.setObjectName("resultReviewSummary")
-        summary_layout.addWidget(self.result_review_summary)
-        layout.addWidget(summary_card)
+        summary_copy.addWidget(self.result_review_summary)
+        summary_layout.addLayout(summary_copy, 1)
+        summary_host = QHBoxLayout()
+        summary_host.addStretch(1)
+        summary_host.addWidget(summary_card, 1)
+        summary_host.addStretch(1)
+        layout.addLayout(summary_host)
 
         detail_row = QHBoxLayout()
         detail_row.setSpacing(11)
@@ -5482,32 +5101,73 @@ class MainWindow(QWidget):
         self.result_console.setWordWrapMode(QTextOption.WrapMode.NoWrap)
         log_layout.addWidget(self.result_console, 1)
         detail_row.addWidget(log_card, 7)
-        layout.addLayout(detail_row, 1)
+        self.result_detail_row = QWidget()
+        self.result_detail_row.setLayout(detail_row)
+        self.result_detail_row.hide()
+
+        details_toggle = QToolButton()
+        details_toggle.setText("运行详情")
+        details_toggle.setCheckable(True)
+        details_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        details_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        details_toggle.toggled.connect(
+            lambda expanded: (
+                self.result_detail_row.setVisible(expanded),
+                details_toggle.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow),
+            )
+        )
+        self.result_details_toggle = details_toggle
+
+        primary_row = QHBoxLayout()
+        primary_row.setSpacing(14)
+        primary_row.addStretch(1)
+        self.burn_subtitle_result_button = AnimatedButton("压制字幕视频")
+        self.burn_subtitle_result_button.setObjectName("primary")
+        self.burn_subtitle_result_button.setIcon(_icon("fa5s.film", "white"))
+        self.burn_subtitle_result_button.setMinimumSize(210, 48)
+        self.burn_subtitle_result_button.setMaximumWidth(280)
+        self.burn_subtitle_result_button.setToolTip("进入工作台确认样式并导出视频")
+        self.burn_subtitle_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
+        self.burn_subtitle_result_button.clicked.connect(self._open_render_from_result)
+        primary_row.addWidget(self.burn_subtitle_result_button)
+        close = AnimatedButton("完成并返回主菜单")
+        close.setObjectName("secondaryCTA")
+        close.setMinimumSize(210, 48)
+        close.setMaximumWidth(280)
+        close.setToolTip("保存工程并返回字幕识别")
+        close.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
+        close.clicked.connect(self._return_to_main_menu)
+        primary_row.addWidget(close)
+        primary_row.addStretch(1)
+        layout.addLayout(primary_row)
 
         row = QHBoxLayout()
+        row.setSpacing(10)
         row.addStretch(1)
-        self.open_studio_result_button = AnimatedButton("打开字幕校对")
-        self.open_studio_result_button.setObjectName("primary")
-        self.open_studio_result_button.setIcon(_icon("fa5s.closed-captioning", "white"))
+        self.open_studio_result_button = AnimatedButton("打开字幕工作台")
+        self.open_studio_result_button.setObjectName("softAction")
+        self.open_studio_result_button.setIcon(_icon("fa5s.closed-captioning"))
         self.open_studio_result_button.clicked.connect(
-            lambda: self._open_subtitle_studio(getattr(self, "_last_studio_project", ""))
+            lambda: self.open_studio_project(getattr(self, "_last_studio_project", ""), mode="edit", source="completion_edit")
         )
         open_reports = AnimatedButton("打开报告目录")
+        open_reports.setObjectName("softAction")
+        open_reports.setMinimumSize(150, 42)
         open_reports.setIcon(_icon("fa5s.folder-open"))
         open_reports.clicked.connect(lambda: os.startfile(str(Path(self.legacy.SCRIPT_DIR) / "reports")))
         open_subtitles = AnimatedButton("打开字幕目录")
+        open_subtitles.setObjectName("softAction")
+        open_subtitles.setMinimumSize(150, 42)
         open_subtitles.setIcon(_icon("fa5s.folder-open"))
         open_subtitles.clicked.connect(self._open_subtitle_dir)
         self.retry_failed_button = AnimatedButton("重试失败项")
+        self.retry_failed_button.setObjectName("softAction")
         self.retry_failed_button.setIcon(_icon("fa5s.redo"))
         self.retry_failed_button.clicked.connect(self._retry_failed_items)
         self.retry_failed_button.hide()
-        close = AnimatedButton("完成并返回主菜单")
-        close.setObjectName("primary")
-        close.clicked.connect(self._return_to_main_menu)
         row.addWidget(self.retry_failed_button)
         self.open_priority_review_button = AnimatedButton("开始优先审核")
-        self.open_priority_review_button.setObjectName("outline")
+        self.open_priority_review_button.setObjectName("softAction")
         self.open_priority_review_button.setIcon(_icon("fa5s.flag"))
         self.open_priority_review_button.clicked.connect(self._open_priority_review_from_result)
         self.open_priority_review_button.hide()
@@ -5515,10 +5175,25 @@ class MainWindow(QWidget):
         row.addWidget(self.open_studio_result_button)
         row.addWidget(open_subtitles)
         row.addWidget(open_reports)
-        row.addWidget(close)
         row.addStretch(1)
         layout.addLayout(row)
+        layout.addWidget(details_toggle, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addWidget(self.result_detail_row, 1)
+        layout.addStretch(1)
+        self._stretch_spacer = layout.insertStretch(0, 1)
         return page
+
+    def _style_active_tasks_label(self) -> None:
+        theme = _active_theme_definition()
+        label = getattr(self, "active_tasks_label", None)
+        if label is not None:
+            label.setStyleSheet(
+                f"background: {theme.panel}; border-radius: 8px; padding: 7px 9px; color: {theme.text_secondary};"
+            )
+
+    def refresh_theme_palette(self) -> None:
+        """Re-apply runtime-page local styles after a theme switch."""
+        self._style_active_tasks_label()
 
     def _return_to_main_menu(self):
         """Leave a completed/failed result on screen until the user is ready,
@@ -5526,16 +5201,22 @@ class MainWindow(QWidget):
         dialog = getattr(self, "_completion_dialog", None)
         if dialog is not None:
             dialog.close()
-        self.pages.setCurrentIndex(0)
+        self._switch_page(0)
         self.workflow.set_active(0)
         self._refresh_media_summary()
+        self._resolve_glossary_binding()
 
     def _open_priority_review_from_result(self) -> None:
         project = getattr(self, "_last_studio_project", "")
         if not project:
             return
-        self._open_subtitle_studio(project)
-        QTimer.singleShot(0, lambda: self.studio_page._activate_filter("priority"))
+        self.open_studio_project(project, mode="review", source="completion_review")
+
+    def _open_render_from_result(self) -> None:
+        project = getattr(self, "_last_studio_project", "")
+        if not project:
+            return
+        self.open_studio_project(project, mode="render", source="completion_render")
 
     def _open_subtitle_dir(self):
         target = getattr(self, "_last_srt_dir", "") or str(Path(self.legacy.SCRIPT_DIR))
@@ -5547,7 +5228,7 @@ class MainWindow(QWidget):
             return
         self.media_paths = _merge_media_paths(
             self.media_paths, [f.media_path for f in failed])
-        self.pages.setCurrentIndex(0)
+        self._switch_page(0)
         self._refresh_media_summary()
         # 已完成阶段会命中阶段缓存，重试只重跑失败部分
         QTimer.singleShot(0, self._start_run)
@@ -5818,6 +5499,22 @@ class MainWindow(QWidget):
         if hasattr(self, "workshop_page"):
             self.workshop_page.apply_density(comfortable)
 
+    def refresh_theme_palette(self) -> None:
+        """Refresh MainWindow-owned inline colors after a global theme switch."""
+        if hasattr(self, "media_name") and hasattr(self, "media_drop_hint"):
+            self._style_media_summary()
+
+    def _style_media_summary(self) -> None:
+        theme = _active_theme_definition()
+        self.media_name.setStyleSheet(f"font-weight: 700; color: {theme.text};")
+        self.media_drop_hint.setStyleSheet(
+            f"color: {theme.text_secondary}; font-size: 12px;"
+        )
+        if hasattr(self, "media_origin_label"):
+            self.media_origin_label.setStyleSheet(
+                f"color:{theme.accent}; font-size:12px; font-weight:700;"
+            )
+
     def _refresh_media_summary(self):
         language = getattr(self, "_ui_language", current_language())
         ready = bool(self.media_paths)
@@ -5847,10 +5544,108 @@ class MainWindow(QWidget):
                 translate("支持多选；也可以点击右侧“选择素材”", language)
             )
             self.header_status.setText("● " + translate("等待素材", language))
+        if hasattr(self, "media_origin_label"):
+            self.media_origin_label.setVisible(
+                bool(getattr(self, "_studio_recognition_context", None))
+            )
+        self._style_media_summary()
         self.start_button.setEnabled(ready and not self._run_in_progress)
         if hasattr(self, "_refresh_asr_summary"):
             self._refresh_asr_summary()
         self._refresh_recognition_recommendation()
+        self._refresh_media_input_list()
+
+    def _refresh_media_input_list(self) -> None:
+        """Render a compact, removable row for every selected source."""
+        host = getattr(self, "media_input_list", None)
+        if host is None:
+            return
+        while self.media_input_list_layout.count():
+            item = self.media_input_list_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._media_input_cards = {}
+        host.setVisible(bool(self.media_paths))
+        if self.media_paths:
+            header = QFrame(host)
+            header_layout = QHBoxLayout(header)
+            header_layout.setContentsMargins(4, 0, 4, 0)
+            header_layout.addWidget(QLabel(f"已选择 {len(self.media_paths)} 个素材"), 1)
+            clear = QToolButton(header)
+            clear.setText("清空全部")
+            clear.setToolTip("移除全部待处理素材")
+            clear.clicked.connect(self._clear_media_paths)
+            header_layout.addWidget(clear)
+            self.media_input_list_layout.addWidget(header)
+        for raw_path in self.media_paths:
+            path = str(raw_path)
+            row = QFrame(host)
+            row.setObjectName("mediaInputRow")
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(8, 5, 8, 5)
+            row_layout.setSpacing(8)
+            name = QLabel(Path(path).name)
+            name.setToolTip(path)
+            name.setObjectName("mediaInputName")
+            suffix = Path(path).suffix.lower().lstrip(".").upper() or "FILE"
+            kind = QLabel(suffix)
+            kind.setObjectName("mediaInputMeta")
+            status = QLabel("待处理")
+            status.setObjectName("mediaInputMeta")
+            row_layout.addWidget(name, 1)
+            row_layout.addWidget(kind)
+            row_layout.addWidget(status)
+            remove = QToolButton(row)
+            remove.setObjectName("mediaInputRemove")
+            remove.setIcon(_icon("fa5s.times"))
+            remove.setToolTip("移除素材")
+            remove.setAutoRaise(True)
+            remove.clicked.connect(lambda _checked=False, value=path: self._remove_media_path(value))
+            row_layout.addWidget(remove)
+            self.media_input_list_layout.addWidget(row)
+            self._media_input_cards[path] = row
+        if self.media_paths:
+            self.media_input_list.setToolTip("已选择 %d 个素材；拖入可追加，选择素材可重新选择" % len(self.media_paths))
+
+    def _remove_media_path(self, path: str) -> bool:
+        if self._run_in_progress or (self.worker is not None and self.worker.isRunning()):
+            answer = QMessageBox.question(
+                self, "素材正在处理中", "该素材正在处理中，停止该素材任务后移除？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+            if answer != QMessageBox.StandardButton.Yes:
+                return False
+            if self.token is not None:
+                self.token.cancel()
+            return False
+        normalized = str(Path(path).resolve()) if path else str(path)
+        kept = []
+        removed = False
+        for item in self.media_paths:
+            try:
+                same = str(Path(item).resolve()) == normalized
+            except (OSError, ValueError):
+                same = str(item) == str(path)
+            if same and not removed:
+                removed = True
+                continue
+            kept.append(item)
+        if removed:
+            self.media_paths = kept
+            self._refresh_media_summary()
+        return removed
+
+    def _clear_media_paths(self) -> bool:
+        if not self.media_paths:
+            return True
+        if self._run_in_progress or (self.worker is not None and self.worker.isRunning()):
+            QMessageBox.information(self, "任务运行中", "请先结束当前识别任务，再清空素材。")
+            return False
+        self.media_paths = []
+        self._refresh_media_summary()
+        return True
 
     def _set_backend_combo(self, combo, value: str) -> bool:
         index = combo.findData(value)
@@ -5867,7 +5662,7 @@ class MainWindow(QWidget):
         )
         self.project_profile_combo.blockSignals(True)
         self.project_profile_combo.clear()
-        self.project_profile_combo.addItem("未选择（当前自定义）", "")
+        self.project_profile_combo.addItem("自定义方案", "")
         for profile in self.profile_store.list():
             self.project_profile_combo.addItem(profile.name, profile.id)
         index = self.project_profile_combo.findData(selected_id)
@@ -6096,6 +5891,9 @@ class MainWindow(QWidget):
                     self.profile_recommendation.clear()
 
     def _choose_media(self):
+        if self._run_in_progress or (self.worker is not None and self.worker.isRunning()):
+            QMessageBox.information(self, "任务运行中", "当前任务正在处理，请结束后再重新选择素材。")
+            return
         paths = _select_media_paths(self)
         if paths:
             self.media_paths = self._supported_paths(paths)
@@ -6149,6 +5947,28 @@ class MainWindow(QWidget):
     def _auto_enable_terms(self, value: str):
         if self.legacy.clean_subtitle_text(value):
             self.terms.setChecked(True)
+        self._resolve_glossary_binding()
+
+    def _resolve_glossary_binding(self) -> dict:
+        name = self.legacy.canonicalize_runtime_game_name(self.game_box.currentText())
+        resolver = GlossaryBindingResolver(self.legacy)
+        result = resolver.resolve(name, self.legacy.runtime_game_identity(name), self.terms.isChecked())
+        self._glossary_binding = result
+        if self.terms.isChecked():
+            settings = self.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
+            settings["enabled_glossary_ids"] = list(result["active_glossaries"])
+            settings["enable_domain_terms"] = bool(result["active_glossaries"])
+            if hasattr(self, "batch_glossary_status"):
+                labels = [item["label"] for item in result["matched_glossaries"]]
+                self.batch_glossary_status.setText(
+                    "术语增强 ON\n已绑定：" + "、".join(labels) if labels else "未找到匹配词库"
+                )
+            self._save_glossary_settings()
+        elif hasattr(self, "batch_glossary_status"):
+            self.batch_glossary_status.setText("术语增强 OFF")
+        if hasattr(self, "_refresh_glossary_chips"):
+            self._refresh_glossary_chips()
+        return result
 
     def _asr_values(self):
         provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
@@ -6180,14 +6000,7 @@ class MainWindow(QWidget):
         pop = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
         pop.setObjectName("apiHelpPopover")
         pop.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
-        pop.setStyleSheet(
-            "QFrame#apiHelpPopover { background: #fffefa; border: 1px solid #d9d0bf; border-radius: 10px; }"
-            "QLabel { color: #28261f; }"
-            "QPushButton#helpLink { background: transparent; border: 0; color: #3f6b2f; padding: 2px 4px; }"
-            "QPushButton#helpLink:hover { text-decoration: underline; }"
-            "QPushButton#helpCloseX { background: transparent; border: 0; color: #6f6655; font-size: 16px; padding: 2px 6px; }"
-            "QPushButton#helpCloseX:hover { color: #3f3c35; background: #f0e9da; border-radius: 8px; }"
-        )
+        pop.setStyleSheet(api_help_popover_qss(theme_definition(theme_key())))
 
         v = QVBoxLayout(pop)
         v.setContentsMargins(12, 10, 12, 10)
@@ -6267,15 +6080,22 @@ class MainWindow(QWidget):
         x = QPushButton("×")
         x.setObjectName("helpCloseX")
         x.setFixedSize(26, 26)
-        x.setStyleSheet("QPushButton { background: transparent; border: 0; color: #6f6655; font-size: 18px; } QPushButton:hover { color: #3f3c35; }")
+        tutorial_theme = theme_definition(theme_key())
+        x.setStyleSheet(
+            f"QPushButton {{ background: transparent; border: 0; color: {tutorial_theme.text_muted}; font-size: 18px; }} "
+            f"QPushButton:hover {{ color: {tutorial_theme.text}; }}"
+        )
         x.clicked.connect(dlg.reject)
-        header.addWidget(x, 0)
+        header.addWidget(x)
         lay.addLayout(header)
 
         body = QTextEdit()
         body.setReadOnly(True)
         body.setObjectName("muted")
-        body.setStyleSheet("QTextEdit { background: #fffefa; border: 1px solid #d9d0bf; border-radius: 8px; padding: 10px; }")
+        body.setStyleSheet(
+            f"QTextEdit {{ background: {tutorial_theme.surface_input}; color: {tutorial_theme.text};"
+            f" border: 1px solid {tutorial_theme.border}; border-radius: 8px; padding: 10px; }}"
+        )
         body.setPlainText(
             "1. 在所选服务商控制台创建并复制 API Key。\n"
             "2. 回到这里选择“API（更快、免下载，需配置 Key）”。\n"
@@ -6609,7 +6429,11 @@ class MainWindow(QWidget):
 
             ffmpeg = APP_ROOT / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
             if ffmpeg.is_file():
-                capability_worker = start_encoder_capability_scan(ffmpeg)
+                capability_worker = start_encoder_capability_scan(
+                    ffmpeg,
+                    cancel_event=self._encoder_capability_cancel,
+                )
+                self._encoder_capability_worker = capability_worker
         except Exception:
             pass
         _dt = (_t.perf_counter() - _t0) * 1000
@@ -6626,11 +6450,13 @@ class MainWindow(QWidget):
                 total = (_t.perf_counter() - _t0) * 1000
                 _startup_mark("BACKGROUND_READY", duration_ms=round(total, 3))
 
-            threading.Thread(
+            ready_thread = threading.Thread(
                 target=finish_background_ready,
                 daemon=True,
                 name="startup-background-ready",
-            ).start()
+            )
+            self._startup_background_ready_thread = ready_thread
+            ready_thread.start()
 
     # ------------------------------------------------------------ 角色卡交互
 
@@ -6803,28 +6629,30 @@ class MainWindow(QWidget):
             )
             self.glossary_chips_layout.addWidget(chip)
         self.glossary_chips_layout.addStretch(1)
+        terms_on = bool(getattr(getattr(self, "terms", None), "isChecked", lambda: False)())
         if hasattr(self, "batch_glossary_status"):
             if enabled:
                 names = [self._glossary_display_name(identity) for identity in enabled[:3]]
                 suffix = "…" if len(enabled) > 3 else ""
                 if current_language() == "en":
                     self.batch_glossary_status.setText(
-                        f"{len(enabled)} enabled · {', '.join(names)}{suffix}"
+                        f"Glossary ON\nBound: {', '.join(names)}{suffix}"
                     )
                 else:
                     self.batch_glossary_status.setText(
-                        f"已启用 {len(enabled)} 个 · {'、'.join(names)}{suffix}"
+                        f"术语增强 ON\n已绑定：{'、'.join(names)}{suffix}"
                     )
-                self.add_glossary_button.setText(
-                    translate("管理本批词库", current_language())
+            elif terms_on:
+                self.batch_glossary_status.setText(
+                    translate("未找到匹配词库", current_language())
                 )
             else:
                 self.batch_glossary_status.setText(
-                    translate("当前未启用词库", current_language())
+                    translate("术语增强 OFF", current_language())
                 )
-                self.add_glossary_button.setText(
-                    translate("+ 添加词库", current_language())
-                )
+            self.add_glossary_button.setText(
+                translate("管理术语库", current_language())
+            )
 
     def _glossary_display_name(self, identity: str) -> str:
         profiles = getattr(self.legacy, "load_game_profiles", lambda: {})()
@@ -6953,6 +6781,15 @@ class MainWindow(QWidget):
         if hasattr(self, "ai_grouping") and not self.ai_grouping.isChecked():
             summary = translate("已关闭 · 使用本地断句规则", language)
         else:
+            group_transport = str(self.group_editor.transport.currentData() or AITransport.OPENAI_COMPATIBLE.value)
+            if group_transport == AITransport.ANTIGRAVITY_CLI.value:
+                summary = translate("Google Antigravity · 登录态由官方 CLI 管理", language)
+                self.ai_panel.set_summary(summary)
+                return
+            if group_transport == AITransport.GROK_CLI.value:
+                summary = translate("Grok Account · OAuth 由官方 CLI 管理", language)
+                self.ai_panel.set_summary(summary)
+                return
             group_provider = str(self.group_editor.provider.currentData() or "custom")
             group_base = normalize_base_url(self.group_editor.base_url.text())
             configured = bool(read_api_key(group_provider, group_base)[0])
@@ -6987,13 +6824,20 @@ class MainWindow(QWidget):
         try:
             p = self.polish_editor.values()
             g = self.group_editor.values()
-            # Persist provider-scoped keys first so that switching models keeps the key.
+            _secret_save_trace("before_save", self.polish_editor, p, extra={"editor": "polish"})
+            _secret_save_trace("before_save", self.group_editor, g, extra={"editor": "group"})
+            # P8C-R3.1 三态语义：REPLACE 覆写、CLEAR 显式删除、UNCHANGED 完全
+            # 不触碰已存密钥。空输入框不再是“删除”。
             try:
                 pk = (p.get("key") or "").strip()
                 gk = (g.get("key") or "").strip()
-                if pk:
+                if p.get("key_state") == "clear":
+                    delete_api_key_for(p.get("provider", "custom"), p.get("base_url", ""))
+                elif pk:
                     save_api_key_for(p.get("provider", "custom"), p.get("base_url", ""), pk)
-                if gk:
+                if g.get("key_state") == "clear":
+                    delete_api_key_for(g.get("provider", "custom"), g.get("base_url", ""))
+                elif gk:
                     save_api_key_for(g.get("provider", "custom"), g.get("base_url", ""), gk)
             except Exception:
                 pass
@@ -7006,6 +6850,8 @@ class MainWindow(QWidget):
                 require_ready=require_ready,
                 use_ai_grouping=self.ai_grouping.isChecked(),
             )
+            _secret_save_trace("after_persist_ai_configuration", self.polish_editor, self.polish_editor.values(), extra={"editor": "polish"})
+            _secret_save_trace("after_persist_ai_configuration", self.group_editor, self.group_editor.values(), extra={"editor": "group"})
         except Exception as exc:
             self.ai_panel.set_expanded(True)
             self.ai_save_status.setObjectName("statusWarn")
@@ -7017,6 +6863,8 @@ class MainWindow(QWidget):
             return False
         self.polish_editor.key.clear()
         self.group_editor.key.clear()
+        self.polish_editor._key_state = "unchanged"
+        self.group_editor._key_state = "unchanged"
         self.polish_editor.refresh_secret_status()
         self.group_editor.refresh_secret_status()
         self._refresh_ai_summary()
@@ -7073,7 +6921,7 @@ class MainWindow(QWidget):
     def _manage_terms(self):
         # Full CRUD is a resident page. The lightweight per-batch selector
         # remains in _pick_glossaries().
-        self.pages.setCurrentWidget(self.term_library_page)
+        self._switch_page(self.term_library_page)
         QTimer.singleShot(0, self.term_library_page.prepare_for_show)
 
     def _ensure_runtime_environment(self):
@@ -7134,13 +6982,24 @@ class MainWindow(QWidget):
             finally:
                 progress.close()
             if result.ok:
-                QMessageBox.information(self, copy.title, result.success_message)
+                # A successful staging swap is not enough to claim recovery.
+                # Re-probe the live interpreter immediately so the user sees
+                # the actual post-repair state and failing module, if any.
                 follow = diagnose_repair(settings, roles=plan.roles)
                 if follow is None:
+                    QMessageBox.information(
+                        self, copy.title, result.success_message
+                    )
                     return True
                 plan = follow
                 copy = user_facing_copy(plan.failures)
-                continue
+                QMessageBox.warning(
+                    self,
+                    copy.title,
+                    "修复后重新检查仍未通过。\n\n"
+                    + (copy.details or "未能确定具体失败模块。"),
+                )
+                return False
             QMessageBox.warning(
                 self,
                 copy.title,
@@ -7298,12 +7157,28 @@ class MainWindow(QWidget):
                     .get("dialogue_coverage_mode", "all_dialogue")
                     or "all_dialogue"
                 )
-            enabled_glossary_ids = tuple(self._enabled_glossary_ids())
+            studio_context = getattr(self, "_studio_recognition_context", None) or {}
+            enabled_glossary_ids = tuple(
+                studio_context["enabled_glossary_ids"]
+                if "enabled_glossary_ids" in studio_context
+                else self._enabled_glossary_ids()
+            )
+            # Persist output extras so the same-folder artifact set stays stable
+            # between runs (merged SRT is always written; txt/per-speaker opt-in).
+            try:
+                switches = self.legacy.RUNTIME_SETTINGS.setdefault("switches", {})
+                switches["output_jianying_txt"] = self.jianying_txt.isChecked()
+                switches["output_speaker_tracks"] = self.speaker_tracks.isChecked()
+                save_runtime_settings(self.legacy.RUNTIME_SETTINGS)
+            except Exception:
+                pass
             options = RunOptions(
                 content_name=game_name,
                 enable_domain_terms=bool(enabled_glossary_ids),
                 enabled_glossary_ids=enabled_glossary_ids,
                 output_review_track=self.review_track.isChecked(),
+                output_jianying_txt=self.jianying_txt.isChecked(),
+                output_speaker_tracks=self.speaker_tracks.isChecked(),
                 force_refresh_polish=self.refresh_polish.isChecked(),
                 force_refresh_group=self.refresh_group.isChecked(),
                 expected_speakers=(
@@ -7313,6 +7188,16 @@ class MainWindow(QWidget):
                 ),
                 dialogue_coverage_mode=coverage_mode,
                 overwrite_policy=str(self.overwrite.currentData()),
+                studio_project_path=str(
+                    (getattr(self, "_studio_recognition_context", None) or {}).get(
+                        "project_path", ""
+                    )
+                ),
+                recognition_purpose=str(
+                    (getattr(self, "_studio_recognition_context", None) or {}).get(
+                        "recognition_purpose", "final"
+                    )
+                ),
             )
             self.token = CancellationToken()
             self.worker = PipelineWorker(
@@ -7344,7 +7229,8 @@ class MainWindow(QWidget):
             self._append_feed("准备", "配置已确认，正在建立任务队列", GREEN)
             self._progress_timer.start()
             self.workflow.set_active(0)
-            self.pages.setCurrentIndex(1)
+            if not getattr(self, "_studio_recognition_context", None):
+                self._switch_page(1)
             self.worker.start()
             launched = True
         finally:
@@ -7380,6 +7266,13 @@ class MainWindow(QWidget):
         if not compact:
             return
         lowered = compact.lower()
+        if getattr(self, "_studio_recognition_context", None):
+            if "cuda" in lowered or "显存" in compact:
+                self.studio_page.set_recognition_runtime_stage("初始化 CUDA", compact)
+            elif "加载" in compact and ("模型" in compact or "asr" in lowered):
+                self.studio_page.set_recognition_runtime_stage("加载权重", compact)
+            elif "转写" in compact or "短块" in compact:
+                self.studio_page.set_recognition_runtime_stage("识别中", compact)
         fatal_markers = (
             "traceback",
             "[文件失败]",
@@ -7488,7 +7381,13 @@ class MainWindow(QWidget):
         self.stage_elapsed.setText(f"{minutes:02d}:{seconds:02d}")
 
     def _handle_event(self, event):
-        if event.kind == "stage_started":
+        if event.kind == "cue_delta":
+            if getattr(self, "_studio_recognition_context", None):
+                self.studio_page.apply_recognition_cue_delta(event.payload)
+            cue_count = len(event.payload.get("cues", ()) or ())
+            label = "最终字幕" if event.payload.get("state") == "final" else "增量字幕"
+            self._append_feed(label, f"已接收 {cue_count} 条可编辑字幕", BLUE)
+        elif event.kind == "stage_started":
             self._stage_total = max(1, event.stage_total)
             self._current_media_index = max(1, event.media_index)
             self._current_media_total = max(1, event.media_total)
@@ -7498,6 +7397,17 @@ class MainWindow(QWidget):
                 "started": time.perf_counter(),
             }
             self._append_feed("开始", f"{event.label} · {event.resource}", self.phase_cards[self._stage_group(event.stage_index)].accent)
+            if getattr(self, "_studio_recognition_context", None):
+                label = str(event.label or "")
+                if "音频" in label or "VAD" in label or "人声" in label:
+                    stage = "分析音频"
+                elif any(token in label for token in ("转写", "ASR", "MOSS", "时间轴", "主稿")):
+                    stage = "识别中"
+                elif "写入" in label:
+                    stage = "写回工程"
+                else:
+                    stage = "准备模型"
+                self.studio_page.set_recognition_runtime_stage(stage, label)
         elif event.kind == "stage_completed":
             self._active_stages.pop(event.stage_index, None)
             self._completed_stages.add(event.stage_index)
@@ -7530,6 +7440,8 @@ class MainWindow(QWidget):
             )
         elif event.kind == "media_completed":
             self._append_feed("素材", f"已完成 {Path(event.media_path).name}", GREEN)
+            if getattr(self, "_studio_recognition_context", None):
+                self.studio_page.finish_recognition_runtime(event.elapsed_seconds)
         self._refresh_progress_cards()
 
     def _cancel_run(self):
@@ -7610,13 +7522,14 @@ class MainWindow(QWidget):
             self.result_review_summary.setText("")
         rows = []
         self._last_studio_project = ""
+        completion_theme = _active_theme_definition()
         for item in result.results:
             status_spec = {
-                "success": ("完成", GREEN, "#edf5e9"),
-                "failed": ("失败", CORAL, "#fff0eb"),
-                "cancelled": ("取消", AMBER, "#fff5df"),
-                "skipped": ("跳过", BLUE, "#eaf4f8"),
-            }.get(item.status, (item.status, MUTED, "#f1eee8"))
+                "success": ("完成", completion_theme.success, completion_theme.accent_soft),
+                "failed": ("失败", completion_theme.danger, completion_theme.danger_soft),
+                "cancelled": ("取消", completion_theme.warning, completion_theme.warning_soft),
+                "skipped": ("跳过", completion_theme.focus, completion_theme.selected),
+            }.get(item.status, (item.status, completion_theme.text_muted, completion_theme.panel))
             status_text, status_color, background = status_spec
             details = []
             if item.srt_path:
@@ -7633,8 +7546,8 @@ class MainWindow(QWidget):
                 f'<div style="background:{background}; border-left:4px solid {status_color}; '
                 f'margin:4px 0 10px 0; padding:9px 11px; border-radius:7px;">'
                 f'<span style="color:{status_color}; font-weight:800;">{html.escape(status_text)}</span>'
-                f'<span style="font-weight:700; color:{INK};">&nbsp;&nbsp;{html.escape(Path(item.media_path).name)}</span>'
-                f'<div style="color:{MUTED}; margin-top:5px; line-height:1.55;">{detail_html}</div>'
+                f'<span style="font-weight:700; color:{completion_theme.text};">&nbsp;&nbsp;{html.escape(Path(item.media_path).name)}</span>'
+                f'<div style="color:{completion_theme.text_muted}; margin-top:5px; line-height:1.55;">{detail_html}</div>'
                 "</div>"
             )
         self.result_files.setHtml("".join(rows))
@@ -7643,7 +7556,11 @@ class MainWindow(QWidget):
         # deliberately minimal MainWindow shell without the full page stack.
         if hasattr(self, "history_page"):
             self.history_page.refresh()
-        self.pages.setCurrentIndex(2)
+        studio_context = getattr(self, "_studio_recognition_context", None)
+        if not studio_context:
+            self._switch_page(2)
+        if hasattr(self, "result_details_toggle"):
+            self.result_details_toggle.setChecked(bool(failure_count or cancel_count))
         self._last_failed_items = [
             item for item in result.results if item.status == "failed"
         ]
@@ -7652,7 +7569,20 @@ class MainWindow(QWidget):
             self.open_studio_result_button.setVisible(bool(self._last_studio_project))
         if hasattr(self, "open_priority_review_button"):
             self.open_priority_review_button.setVisible(bool(self._last_studio_project and review_total))
-        self._show_task_notification(*_completion_notification_spec(result))
+        if not studio_context:
+            self._show_task_notification(*_completion_notification_spec(result))
+        elif failure_count or cancel_count:
+            self.studio_page.fail_recognition_runtime(
+                "任务已取消" if cancel_count and not failure_count else "识别失败，请检查模型与运行日志"
+            )
+        if studio_context and result.successes:
+            target = str(studio_context.get("project_path", ""))
+            if target and any(
+                os.path.normcase(os.path.abspath(item.media_path))
+                == os.path.normcase(os.path.abspath(studio_context.get("media_path", "")))
+                for item in result.successes
+            ):
+                QTimer.singleShot(0, lambda path=target: self._finish_studio_recognition(path))
 
     def _handle_unexpected_error(self, message: str):
         self._release_run_state()
@@ -7660,12 +7590,18 @@ class MainWindow(QWidget):
         self.result_icon.setPixmap(_icon("fa5s.exclamation-circle", CORAL).pixmap(QSize(72, 72)))
         self.result_title.setText("任务未能启动")
         self.result_summary.setText(message)
+        error_theme = _active_theme_definition()
         self.result_files.setHtml(
-            f'<div style="background:#fff0eb; border-left:4px solid {CORAL}; '
+            f'<div style="background:{error_theme.danger_soft}; border-left:4px solid {error_theme.danger}; '
             f'padding:10px; border-radius:7px;"><b>启动失败</b><br>{html.escape(message)}</div>'
         )
         self.result_console.setHtml(self.console_log.toHtml())
-        self.pages.setCurrentIndex(2)
+        if getattr(self, "_studio_recognition_context", None):
+            self.studio_page.fail_recognition_runtime(message)
+            return
+        self._switch_page(2)
+        if hasattr(self, "result_details_toggle"):
+            self.result_details_toggle.setChecked(True)
         apply_ui_language(self, getattr(self, "_ui_language", "zh"))
         self._show_task_notification(
             "字幕任务异常中止",
@@ -7674,8 +7610,65 @@ class MainWindow(QWidget):
             message,
         )
 
+    def _finish_studio_close(self, profile=None) -> None:
+        if profile is not None:
+            self.last_studio_close_profile = dict(profile)
+        capability_worker = getattr(self, "_encoder_capability_worker", None)
+        if capability_worker is not None and capability_worker.is_alive():
+            capability_worker.join(timeout=1.0)
+        if hasattr(self, "last_studio_close_profile"):
+            self.last_studio_close_profile["encoder_capability_idle"] = bool(
+                capability_worker is None or not capability_worker.is_alive()
+            )
+        self._studio_close_cleanup_done = True
+        self._maybe_finalize_close()
+
+    def _worker_close_finished(self) -> None:
+        self._worker_close_cleanup_done = True
+        self._maybe_finalize_close()
+
+    def _force_close_worker(self) -> None:
+        if not getattr(self, "_studio_close_pending", False):
+            return
+        worker = getattr(self, "worker", None)
+        if worker is None or not worker.isRunning():
+            self._worker_close_finished()
+            return
+        if not getattr(self, "_worker_close_terminated", False):
+            self._worker_close_terminated = True
+            worker.requestInterruption()
+            worker.terminate()
+            QTimer.singleShot(100, self._force_close_worker)
+            return
+        deadline = float(getattr(self, "_worker_close_hard_deadline", 0.0) or 0.0)
+        if deadline and time.monotonic() < deadline:
+            QTimer.singleShot(100, self._force_close_worker)
+            return
+        self.last_worker_close_status = "hard_termination_timeout"
+        self._worker_close_cleanup_done = True
+        self._maybe_finalize_close()
+
+    def _maybe_finalize_close(self) -> None:
+        if getattr(self, "_studio_close_finalizing", False):
+            return
+        if not getattr(self, "_studio_close_cleanup_done", False):
+            return
+        worker = getattr(self, "worker", None)
+        if worker is not None and worker.isRunning() and not getattr(
+            self, "_worker_close_cleanup_done", False
+        ):
+            return
+        self._studio_close_finalizing = True
+        QTimer.singleShot(0, self.close)
+
     def closeEvent(self, event):
-        if self.worker and self.worker.isRunning():
+        if getattr(self, "_studio_close_pending", False) and not getattr(
+            self, "_studio_close_finalizing", False
+        ):
+            event.ignore()
+            return
+        worker_running = bool(self.worker and self.worker.isRunning())
+        if worker_running:
             answer = QMessageBox.question(
                 self,
                 "任务仍在运行",
@@ -7687,15 +7680,55 @@ class MainWindow(QWidget):
                 event.ignore()
                 return
             self.token.cancel()
-            event.ignore()
-            self.worker.finished.connect(self.close)
-            return
+            self.worker.requestInterruption()
+            self._worker_close_cleanup_done = False
+            self._worker_close_terminated = False
+            self._worker_close_hard_deadline = time.monotonic() + 7.0
+            self.worker.finished.connect(self._worker_close_finished)
+            QTimer.singleShot(5_000, self._force_close_worker)
+        else:
+            self._worker_close_cleanup_done = True
         studio = getattr(self, "studio_page", None)
-        if studio is not None:
-            try:
+        if studio is not None and not getattr(self, "_studio_close_finalizing", False):
+            guard = getattr(getattr(studio, "project_controller", None), "dirty_guard", None)
+            if guard is not None and not guard.confirm("退出应用"):
+                event.ignore()
+                return
+            encoder_cancel = getattr(self, "_encoder_capability_cancel", None)
+            if encoder_cancel is not None:
+                encoder_cancel.set()
+            begin_close = getattr(studio, "begin_close_page", None)
+            if not callable(begin_close):
                 studio.close_page()
+                if getattr(self, "_gui_profiler", None) is not None:
+                    self._gui_profiler.stop()
+                event.accept()
+                return
+            event.ignore()
+            self._studio_close_pending = True
+            self._studio_close_cleanup_done = False
+            response_started = time.perf_counter()
+            trace_close = getattr(studio, "_studio_trace", None)
+            if callable(trace_close):
+                trace_close("MAIN_CLOSE_STEP", step="before_window_hide")
+            self.hide()
+            if callable(trace_close):
+                trace_close(
+                    "MAIN_CLOSE_STEP",
+                    step="after_window_hide",
+                    elapsed_ms=round(
+                        (time.perf_counter() - response_started) * 1000.0, 3
+                    ),
+                )
+            try:
+                begin_close()
             except Exception as exc:
                 print(f"[studio] final close failed: {exc}")
+                self._finish_studio_close()
+            self.last_close_visible_response_ms = round(
+                (time.perf_counter() - response_started) * 1000.0, 3
+            )
+            return
         if getattr(self, "_persist_geometry", False):
             try:
                 settings = QSettings("2ByteASR", "2ByteASR")
@@ -7716,6 +7749,9 @@ class MainWindow(QWidget):
             except Exception as exc:
                 print(f"[perf] GUI profile write failed: {exc}")
         event.accept()
+        app = QApplication.instance()
+        if app is not None:
+            QTimer.singleShot(0, app.quit)
 
 
 class GlossaryPickerDialog(QWidget):
@@ -7866,2070 +7902,12 @@ class GlossaryPickerDialog(QWidget):
                 result.append(str(item.data(Qt.ItemDataRole.UserRole)))
         return list(dict.fromkeys(result))
 
-
-class TermGameListRow(QFrame):
-    """Two-level glossary nav row: strong name, quiet count."""
-
-    clicked = Signal()
-
-    def __init__(
-        self,
-        name: str,
-        count: int,
-        content_type: str,
-        reference_count: int = 0,
-        parent=None,
-    ):
-        super().__init__(parent)
-        self.setObjectName("termGameRow")
-        self.setProperty("selected", False)
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(9, 7, 9, 7)
-        layout.setSpacing(8)
-        self.icon_label = QLabel()
-        self.icon_label.setObjectName("termGameRowIcon")
-        self.icon_label.setPixmap(_icon("fa5s.book", GREEN).pixmap(QSize(18, 18)))
-        self.icon_label.setFixedSize(24, 24)
-        self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.icon_label, 0, Qt.AlignmentFlag.AlignTop)
-        text = QVBoxLayout()
-        text.setSpacing(2)
-        self.name_label = QLabel(name)
-        self.name_label.setObjectName("termGameRowName")
-        self.name_label.setWordWrap(True)
-        self.name_label.setMaximumHeight(34)
-        self.name_label.setToolTip(name)
-        self.count_label = QLabel()
-        self.count_label.setObjectName("termGameRowCount")
-        meta = QHBoxLayout()
-        meta.setSpacing(5)
-        meta.addWidget(self.count_label)
-        meta.addStretch(1)
-        text.addWidget(self.name_label)
-        text.addLayout(meta)
-        layout.addLayout(text, 1)
-        for child in (self.icon_label, self.name_label, self.count_label):
-            child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.update_content(name, count, content_type, reference_count)
-
-    def update_content(
-        self, name: str, count: int, content_type: str, reference_count: int = 0
-    ):
-        self.name_label.setText(name)
-        self.name_label.setToolTip(name)
-        self.count_label.setText(
-            f"{count} confirmed · {reference_count} references"
-            if current_language() == "en"
-            else f"{count} 已确认 · {reference_count} 参考"
-        )
-
-    def set_selected(self, selected: bool):
-        self.setProperty("selected", bool(selected))
-        self.style().unpolish(self)
-        self.style().polish(self)
-
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton:
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
-
-
-# P0-5: Lightweight model + delegate for 650-row term table.
-# No per-row QWidget creation (no setCellWidget for chips or action buttons).
-# Category is painted; actions handled via clicked -> edit (bulk delete via toolbar).
-class _TermMappingsModel(QAbstractTableModel):
-    HEADERS = ["术语 / 纠错", "分类", "来源", "操作"]
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._rows: list[dict] = []  # term_text, category, origin, raw, source, target
-        self._language = current_language()
-
-    def set_language(self, language: str):
-        language = str(language or "zh")
-        if language == self._language:
-            return False
-        self._language = language
-        self.headerDataChanged.emit(
-            Qt.Orientation.Horizontal, 0, len(self.HEADERS) - 1
-        )
-        if self._rows:
-            self.dataChanged.emit(
-                self.index(0, 0),
-                self.index(len(self._rows) - 1, self.columnCount() - 1),
-                [Qt.ItemDataRole.DisplayRole],
-            )
-        return True
-
-    def set_data(self, items: list[dict]):
-        self.beginResetModel()
-        self._rows = list(items) if items else []
-        self.endResetModel()
-
-    def rowCount(self, parent=QModelIndex()):
-        if parent.isValid():
-            return 0
-        return len(self._rows)
-
-    def columnCount(self, parent=QModelIndex()):
-        return 4
-
-    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
-        if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
-            if 0 <= section < len(self.HEADERS):
-                return translate(self.HEADERS[section], self._language)
-        return None
-
-    def data(self, index: QModelIndex, role=Qt.ItemDataRole.DisplayRole):
-        if not index.isValid() or not (0 <= index.row() < len(self._rows)):
-            return None
-        r = self._rows[index.row()]
-        col = index.column()
-        if role == Qt.ItemDataRole.DisplayRole:
-            if col == 0:
-                return r.get("term_text", "")
-            if col == 1:
-                return translate(r.get("category", "其他"), self._language)
-            if col == 2:
-                return translate(r.get("origin", ""), self._language)
-            if col == 3:
-                return "Edit  Delete" if self._language == "en" else "编辑  删除"
-            return ""
-        if role == Qt.ItemDataRole.UserRole:
-            return r.get("raw", {})
-        if role == Qt.ItemDataRole.UserRole + 1:
-            return (r.get("source"), r.get("target"))
-        return None
-
-    def data_for_row(self, row: int):
-        if 0 <= row < len(self._rows):
-            return self._rows[row]
-        return None
-
-
-class _CategoryPillDelegate(QStyledItemDelegate):
-    """Paint a compact category pill without creating a QWidget per row."""
-
-    def paint(self, painter, option, index):
-        painter.save()
-        text = str(
-            index.data(Qt.ItemDataRole.DisplayRole)
-            or translate("其他", current_language())
-        )
-        bg = QColor("#e6f0df")
-        fg = QColor("#4a7040")
-        br = QColor("#d4e1cf")
-        if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(option.rect, QColor(GREEN_SUBTLE))
-        elif option.state & QStyle.StateFlag.State_MouseOver:
-            painter.fillRect(option.rect, QColor("#f3f7ef"))
-        painter.setFont(option.font)
-        fm = painter.fontMetrics()
-        pill_width = min(option.rect.width() - 12, max(46, fm.horizontalAdvance(text) + 20))
-        pill_height = min(22, max(18, option.rect.height() - 8))
-        r = QRect(
-            option.rect.x() + (option.rect.width() - pill_width) // 2,
-            option.rect.y() + (option.rect.height() - pill_height) // 2,
-            pill_width,
-            pill_height,
-        )
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setBrush(bg)
-        painter.setPen(QPen(br, 1))
-        painter.drawRoundedRect(r, pill_height // 2, pill_height // 2)
-        painter.setPen(fg)
-        tw = fm.horizontalAdvance(text)
-        tx = r.x() + max(0, (r.width() - tw) // 2)
-        ty = r.y() + (r.height() + fm.ascent() - fm.descent()) // 2 - 1
-        painter.drawText(tx, ty, text)
-        painter.restore()
-
-    def sizeHint(self, option, index):
-        text = str(
-            index.data(Qt.ItemDataRole.DisplayRole)
-            or translate("其他", current_language())
-        )
-        return QSize(max(72, option.fontMetrics.horizontalAdvance(text) + 32), 34)
-
-
-class TermLibraryDialog(QWidget):
-    """术语库与学习记录（C 轮重排）。
-
-    Hosted inside MainWindow ModalHost (no new native top-level window).
-    Card chrome (title + X + backdrop + Esc) is provided by the host.
-    Dialog card shows at final size immediately; only backdrop fades.
-    """
-
-    def __init__(
-        self,
-        owner: "MainWindow",
-        container: QWidget | None = None,
-        *,
-        page_mode: bool = False,
-    ):
-        parent = container if container is not None else owner
-        super().__init__(parent)
-        self.setObjectName("termLibraryRoot")
-        self.owner = owner
-        self.legacy = owner.legacy
-        self.page_mode = bool(page_mode)
-        self._search_visible = False
-        self._builtin_expanded = False
-        # No window flags here — we are a content card inside the overlay host.
-        # The host provides consistent title/X/backdrop/Esc behavior.
-
-        def canonical(value):
-            return self.legacy.canonicalize_runtime_game_name(str(value or ""))
-
-        def game_identity(value):
-            return self.legacy.runtime_game_identity(canonical(value))
-
-        self._canonical = canonical
-        self._game_identity = game_identity
-        self.state = {"game": "", "mappings": [], "builtin_names": [], "loaded": []}
-        # P0 perf: in-memory cache so switching between games (e.g. 原神 <-> 异环) is instant after first load.
-        # 650 rows should switch in <200ms when cached. We still pay the first load cost once per game.
-        self._mappings_cache: dict[str, list] = {}
-        self._builtin_cache: dict[str, tuple] = {}
-        self._builtin_entry_cache: dict[str, list[dict[str, str]]] = {}
-        self._learning_store = GlossaryLearningStore()
-        getattr(self.legacy, "migrate_user_verified_profile_terms", lambda: 0)()
-        # P0 perf: build skeleton fast; do NOT load per-game mappings/builtins or select synchronously.
-        # Heavy work (learned_mappings_for_game + builtin_for_game for 650-term sets) is deferred after show().
-        games = term_library_game_names(self.legacy, self.game_box_text())
-        profiles = getattr(self.legacy, "load_game_profiles", lambda: {})()
-        self.profile_game_ids = {
-            game_identity(name)
-            for name in profiles
-            if game_identity(name)
-        }
-        self.protected_game_ids = {
-            game_identity(name)
-            for name, profile in profiles.items()
-            if game_identity(name) and (
-                bool(profile.get("lexicons"))
-                or bool(getattr(
-                    self.legacy,
-                    "builtin_reference_terms_for_game",
-                    lambda _name: [],
-                )(name))
-            )
-        }
-        self._build(games)
-        # Do not setCurrentRow(0) here — that triggers sync heavy refresh_current_game.
-        # After show(), the owner will kick refresh on next tick. If no games, just enable editor focus later.
-        if not self.game_list.count():
-            # Still allow manual focus on editor for empty state; no heavy load yet.
-            QTimer.singleShot(0, lambda: self.term_editor.setFocus() if hasattr(self, "term_editor") else None)
-
-    # ------------------------------------------------------------ helpers
-
-    def game_box_text(self) -> str:
-        return self.owner.game_box.currentText()
-
-    def builtin_for_game(self, game_name):
-        saved = self.legacy.RUNTIME_GAME_NAME
-        self.legacy.RUNTIME_GAME_NAME = game_name
-        try:
-            names, loaded = self.legacy.load_active_game_lexicon_names()
-            profile_terms = getattr(
-                self.legacy,
-                "builtin_reference_terms_for_game",
-                lambda _name: [],
-            )(game_name)
-            names = list(dict.fromkeys([*names, *profile_terms]))
-            if profile_terms:
-                loaded = [
-                    *loaded,
-                    ("profile", len(profile_terms), len(set(profile_terms))),
-                ]
-            return names, loaded
-        finally:
-            self.legacy.RUNTIME_GAME_NAME = saved
-
-    def _reference_entries_for_game(self, game_name):
-        if game_name in self._builtin_entry_cache:
-            return self._builtin_entry_cache[game_name]
-        names = set(self._builtin_cache.get(game_name, ([], []))[0])
-        category_labels = {"skill": "技能", "spirit": "角色"}
-        entries: dict[str, dict[str, str]] = {}
-        saved = self.legacy.RUNTIME_GAME_NAME
-        self.legacy.RUNTIME_GAME_NAME = game_name
-        try:
-            for path in getattr(self.legacy, "active_profile_lexicon_paths", lambda: [])():
-                try:
-                    payload = json.loads(Path(path).read_text(encoding="utf-8-sig"))
-                except (OSError, ValueError, TypeError):
-                    continue
-                raw_category = str(payload.get("category") or "其他")
-                category = category_labels.get(raw_category.casefold(), raw_category)
-                source = str(payload.get("attribution") or Path(path).name)
-                for item in payload.get("entries", []):
-                    if not isinstance(item, dict):
-                        continue
-                    name = str(item.get("name") or "").strip()
-                    if name and name in names:
-                        entries.setdefault(name, {"name": name, "category": category, "source": source})
-        finally:
-            self.legacy.RUNTIME_GAME_NAME = saved
-        for name in names:
-            entries.setdefault(name, {"name": name, "category": "其他", "source": "内置资料"})
-        result = list(entries.values())
-        self._builtin_entry_cache[game_name] = result
-        return result
-
-    @staticmethod
-    def parse_term(value):
-        source = target = value.strip()
-        for separator in ("→", "->", "=>", "\t"):
-            if separator in value:
-                source, target = (part.strip() for part in value.split(separator, 1))
-                break
-        return source, target
-
-    def _type_labels(self):
-        labels = {
-            "game": "游戏", "event": "活动", "series": "系列",
-            "creator": "创作者", "other": "其它内容",
-        }
-        return {key: translate(value, current_language()) for key, value in labels.items()}
-
-    def _focus_new_game(self):
-        self.game_input.setFocus()
-        self.game_input.selectAll()
-
-    def _toggle_game_search(self):
-        visible = self.game_search.isHidden()
-        self.game_search.setVisible(visible)
-        if visible:
-            self.game_search.setFocus()
-            self.game_search.selectAll()
-
-    # ------------------------------------------------------------ build
-
-    def _build(self, games):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(12, 8, 12, 10)
-        layout.setSpacing(8)
-
-        # C1 Header：标题 + 计数 badge + 一句副文案 + [?] + 🔍
-        heading = QHBoxLayout()
-        heading_text = QVBoxLayout()
-        heading_text.setSpacing(2)
-        title_row = QHBoxLayout()
-        title = QLabel("术语库")
-        title.setObjectName("termLibraryTitle")
-        title_row.addWidget(title)
-        self.library_badge = QLabel()
-        self.library_badge.setObjectName("termLibraryBadge")
-        title_row.addWidget(self.library_badge)
-        title_row.addStretch(1)
-        heading_text.addLayout(title_row)
-        intro = QLabel("让角色名、技能和游戏专名更容易识别正确。")
-        intro.setObjectName("muted")
-        heading_text.addWidget(intro)
-        # P0: show skeleton immediately; heavy list population happens after show() via refresh_current_game / timers.
-        heading.addLayout(heading_text, 1)
-        self.help_button = AnimatedButton("?")
-        self.help_button.setObjectName("flat")
-        self.help_button.setFixedSize(30, 30)
-        self.help_button.setToolTip(
-            "已确认/学习映射会参与纠错；内置词库只提供弱候选，不会仅凭名字相似强制改字。"
-        )
-        self.help_button.clicked.connect(
-            lambda: QMessageBox.information(
-                self,
-                "术语库说明",
-                "已确认/学习映射会参与纠错；内置词库只提供弱候选，"
-                "不会仅凭名字相似强制改字。\n\n"
-                "专名 → 专名：拼写候选，只有读音和上下文支持时才修正；\n"
-                "常见错词 → 正确词：保存明确纠错关系。",
-            )
-        )
-        heading.addWidget(self.help_button)
-        self.search_toggle = AnimatedButton("")
-        self.search_toggle.setObjectName("flat")
-        self.search_toggle.setIcon(_icon("fa5s.search"))
-        self.search_toggle.setFixedSize(30, 30)
-        self.search_toggle.setToolTip("搜索术语")
-        self.search_toggle.clicked.connect(self._toggle_search)
-        heading.addWidget(self.search_toggle)
-        layout.addLayout(heading)
-
-        # C2 顶部 toolbar：创建游戏 + 删除当前游戏
-        toolbar = QHBoxLayout()
-        toolbar.setSpacing(8)
-        self.content_type = FramelessPopupCombo()
-        for label, value in (
-            ("游戏", "game"),
-            ("活动 / 嘉年华", "event"),
-            ("系列 / IP", "series"),
-            ("主播 / 创作者", "creator"),
-            ("其它内容", "other"),
-        ):
-            self.content_type.addItem(label, value)
-        self.content_type.setMaximumWidth(180)  # soft cap; allow CN text to breathe
-        toolbar.addWidget(self.content_type)
-        self.game_input = QLineEdit()
-        self.game_input.setPlaceholderText("输入游戏 / 内容名称")
-        self.game_input.returnPressed.connect(self.create_game)
-        toolbar.addWidget(self.game_input, 1)
-        self.add_game_button = AnimatedButton("")
-        self.add_game_button.setObjectName("outline")
-        self.add_game_button.setIcon(_icon("fa5s.plus", GREEN))
-        self.add_game_button.setToolTip("创建该游戏 / 内容的术语库")
-        self.add_game_button.clicked.connect(self.create_game)
-        toolbar.addWidget(self.add_game_button)
-        layout.addLayout(toolbar)
-        # 术语搜索（默认折叠，🔍 展开）
-        self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索术语、错词、正确写法或来源…")
-        self.search.setClearButtonEnabled(True)
-        self.search.hide()
-        self.search.textChanged.connect(self.apply_filter)
-        layout.addWidget(self.search)
-
-        body = QHBoxLayout()
-        body.setSpacing(12)
-
-        # C3 左栏：左列相对固定，右侧自适应增长（P0 responsive）。用 min/max + Preferred 取代硬 setFixed* 以支持窗口自由缩放。
-        # Restore classic two-pane visual with clear separation (sidebar list + main content card area).
-        sidebar = QFrame()
-        sidebar.setObjectName("termLibrarySidebar")
-        sidebar.setMinimumWidth(210)
-        sidebar.setMaximumWidth(260)
-        sidebar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        self.library_sidebar = sidebar
-        sidebar_layout = QVBoxLayout(sidebar)
-        sidebar_layout.setContentsMargins(10, 10, 10, 10)
-        sidebar_layout.setSpacing(6)
-        sidebar_head = QHBoxLayout()
-        sidebar_head.setSpacing(4)
-        games_title = QLabel("我的词库")
-        games_title.setObjectName("termLibrarySectionTitle")
-        sidebar_head.addWidget(games_title, 1)
-        self.sidebar_new_button = AnimatedButton("新建")
-        self.sidebar_new_button.setObjectName("flat")
-        self.sidebar_new_button.setIcon(_icon("fa5s.plus", GREEN))
-        self.sidebar_new_button.setToolTip("新建游戏 / 内容词库")
-        self.sidebar_new_button.clicked.connect(self._focus_new_game)
-        sidebar_head.addWidget(self.sidebar_new_button)
-        self.sidebar_search_button = AnimatedButton("")
-        self.sidebar_search_button.setObjectName("flat")
-        self.sidebar_search_button.setIcon(_icon("fa5s.search", MUTED))
-        self.sidebar_search_button.setFixedSize(28, 28)
-        self.sidebar_search_button.setToolTip("搜索我的词库")
-        self.sidebar_search_button.clicked.connect(self._toggle_game_search)
-        sidebar_head.addWidget(self.sidebar_search_button)
-        sidebar_layout.addLayout(sidebar_head)
-        self.game_search = QLineEdit()
-        self.game_search.setPlaceholderText("搜索游戏…")
-        self.game_search.setClearButtonEnabled(True)
-        self.game_search.hide()
-        self.game_search.textChanged.connect(self._filter_games)
-        sidebar_layout.addWidget(self.game_search)
-        self.game_list = QListWidget()
-        self.game_list.setObjectName("termGameList")
-        self.game_list.setSelectionMode(QListWidget.SelectionMode.SingleSelection)
-        self.game_list.currentItemChanged.connect(self.select_game)
-        sidebar_layout.addWidget(self.game_list, 1)
-        self.sidebar_sync = QLabel("官方词库已同步")
-        self.sidebar_sync.setObjectName("termSidebarSync")
-        self.sidebar_sync.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        sidebar_layout.addWidget(self.sidebar_sync)
-        body.addWidget(sidebar)
-
-        # 右侧内容区：包一个视觉 Card 容器，恢复旧参考的清晰边界和层级。
-        content = QFrame()
-        content.setObjectName("termLibraryContent")
-        self.library_content = content
-        content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(0, 0, 0, 0)
-        content_layout.setSpacing(0)
-
-        content_header = QFrame()
-        content_header.setObjectName("termLibraryContentHeader")
-        content_header_layout = QVBoxLayout(content_header)
-        content_header_layout.setContentsMargins(16, 11, 16, 11)
-        content_header_layout.setSpacing(9)
-
-        selected_row = QHBoxLayout()
-        self.selected_title = QLabel("请选择游戏")
-        self.selected_title.setObjectName("termGameTitle")
-        selected_row.addWidget(self.selected_title, 1)
-        self.selected_stats = QLabel()
-        self.selected_stats.setObjectName("termLibraryBadge")
-        self.selected_stats.setText(translate("尚未选择", current_language()))
-        selected_row.addWidget(self.selected_stats)
-        self.official_stats = QLabel("0 条参考")
-        self.official_stats.setObjectName("statusBadgeMuted")
-        selected_row.addWidget(self.official_stats)
-        self.delete_game_button = AnimatedButton("")
-        self.delete_game_button.setObjectName("flat")
-        self.delete_game_button.setIcon(
-            qta.icon("fa5s.trash-alt", color="#8a5a4c", color_disabled="#8a5a4c")
-        )
-        self.delete_game_button.setToolTip("删除当前游戏及其术语")
-        self.delete_game_button.setEnabled(False)
-        self.delete_game_button.setFixedSize(30, 30)
-        self.delete_game_button.clicked.connect(self.delete_current_game)
-        selected_row.addWidget(self.delete_game_button)
-        content_header_layout.addLayout(selected_row)
-
-        # C4 添加术语：右侧第一个输入
-        quick_add_panel = QFrame()
-        quick_add_panel.setObjectName("termQuickAdd")
-        quick_add = QVBoxLayout(quick_add_panel)
-        quick_add.setContentsMargins(10, 7, 8, 7)
-        quick_add.setSpacing(5)
-        quick_add_title = QLabel("添加术语")
-        quick_add_title.setObjectName("termQuickAddTitle")
-        quick_add.addWidget(quick_add_title)
-        quick_add_row = QHBoxLayout()
-        quick_add_row.setSpacing(7)
-        self.term_editor = QLineEdit()
-        self.term_editor.setPlaceholderText("专名，或 错词 → 正确词")
-        self.term_editor.returnPressed.connect(self.add_single_term)
-        quick_add_row.addWidget(self.term_editor, 1)
-        self.term_category = FramelessPopupCombo()
-        for category in ("角色", "Boss", "物品", "方块", "阵营", "地点", "模型", "人物", "事件", "其他"):
-            self.term_category.addItem(category, category)
-        self.term_category.setMaximumWidth(140)  # soft; CN labels must not truncate
-        quick_add_row.addWidget(self.term_category)
-        self.add_term_button = AnimatedButton("添加术语")
-        self.add_term_button.setIcon(_icon("fa5s.plus"))
-        self.add_term_button.clicked.connect(self.add_single_term)
-        quick_add_row.addWidget(self.add_term_button)
-        quick_add.addLayout(quick_add_row)
-        content_header_layout.addWidget(quick_add_panel)
-        content_layout.addWidget(content_header)
-
-        content_body = QWidget()
-        content_body.setObjectName("termLibraryBody")
-        content_body_layout = QVBoxLayout(content_body)
-        content_body_layout.setContentsMargins(16, 10, 16, 10)
-        content_body_layout.setSpacing(8)
-
-        term_tools = QHBoxLayout()
-        self.term_tools_layout = term_tools
-        term_tools.setSpacing(6)
-        self.smart_build_button = AnimatedButton("智能建词")
-        self.smart_build_button.setObjectName("outline")
-        self.smart_build_button.setIcon(_icon("fa5s.magic", GREEN))
-        self.smart_build_button.clicked.connect(self.open_smart_build)
-        term_tools.addWidget(self.smart_build_button)
-        self.import_terms = AnimatedButton("批量导入")
-        self.import_terms.setIcon(_icon("fa5s.file-import"))
-        self.import_terms.clicked.connect(self.show_import_dialog)
-        term_tools.addWidget(self.import_terms)
-        term_tools.addStretch(1)
-        self.current_search_button = AnimatedButton("搜索当前词库")
-        self.current_search_button.setObjectName("outline")
-        self.current_search_button.setIcon(_icon("fa5s.search", MUTED))
-        self.current_search_button.clicked.connect(self._toggle_search)
-        term_tools.addWidget(self.current_search_button)
-        content_body_layout.addLayout(term_tools)
-
-        self.learning_panel = QFrame()
-        self.learning_panel.setObjectName("termLearningSuggestions")
-        self.learning_panel.setMinimumHeight(92)
-        learning_layout = QVBoxLayout(self.learning_panel)
-        learning_layout.setContentsMargins(10, 9, 10, 9)
-        learning_layout.setSpacing(7)
-        learning_head = QHBoxLayout()
-        self.learning_title = QLabel("自动学习建议")
-        self.learning_title.setObjectName("termLearnedTitle")
-        learning_head.addWidget(self.learning_title, 1)
-        self.learning_count = QLabel()
-        self.learning_count.setObjectName("statusBadgeMuted")
-        learning_head.addWidget(self.learning_count)
-        learning_layout.addLayout(learning_head)
-        self.learning_list = QListWidget()
-        self.learning_list.setObjectName("termLearningList")
-        self.learning_list.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.learning_list.setFixedHeight(40)
-        learning_actions = QHBoxLayout()
-        learning_actions.addWidget(self.learning_list, 1)
-        self.learning_accept_project = AnimatedButton("加入项目词库")
-        self.learning_accept_project.setObjectName("outline")
-        self.learning_accept_project.setToolTip("批量接受所选建议并加入当前项目关联词库")
-        self.learning_accept_project.clicked.connect(lambda: self._accept_learning_suggestions("project"))
-        learning_actions.addWidget(self.learning_accept_project)
-        self.learning_accept_profile = AnimatedButton("加入 Profile 词库")
-        self.learning_accept_profile.setObjectName("outline")
-        self.learning_accept_profile.setToolTip("批量接受所选建议并加入当前 Profile 使用的词库")
-        self.learning_accept_profile.clicked.connect(lambda: self._accept_learning_suggestions("profile"))
-        learning_actions.addWidget(self.learning_accept_profile)
-        self.learning_ignore = AnimatedButton("忽略")
-        self.learning_ignore.setObjectName("flat")
-        self.learning_ignore.clicked.connect(self._ignore_learning_suggestions)
-        learning_actions.addWidget(self.learning_ignore)
-        learning_layout.addLayout(learning_actions)
-        content_body_layout.addWidget(self.learning_panel)
-
-        # 已确认术语 — P0-5: QTableView + model + delegate (no per-row QWidget for 650 rows)
-        self.learned_title = QLabel("已确认术语")
-        self.learned_title.setObjectName("termLearnedTitle")
-        content_body_layout.addWidget(self.learned_title)
-        self.listing = QTableView()
-        self.listing.setObjectName("termMappingTable")
-        self._term_model = _TermMappingsModel(self)
-        self.listing.setModel(self._term_model)
-        self.listing.setItemDelegateForColumn(1, _CategoryPillDelegate(self.listing))
-        self.listing.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.listing.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.listing.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.listing.setShowGrid(False)
-        self.listing.verticalHeader().hide()
-        # Double-click row to edit (no per-cell editors)
-        self.listing.doubleClicked.connect(self._on_table_double_click)
-        # Click on "操作" column (col 3) triggers edit (no per-row QWidgets).
-        self.listing.clicked.connect(self._on_table_clicked)
-        header = self.listing.horizontalHeader()
-        # Term stretches; category fixed wide enough for full "其他/角色/Boss"
-        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
-        header.setMinimumSectionSize(48)
-        header.setFixedHeight(38)
-        self.listing.setColumnWidth(1, 86)   # P0-5: >=72-88px guarantees full "其他/角色/Boss/物品/技能/阵营/地点"
-        self.listing.setColumnWidth(3, 110)
-        # Reasonable row height so it doesn't look collapsed (QTableView has no per-row setRowHeight on model rows easily; use vertical header default + stylesheet hint)
-        self.listing.verticalHeader().setDefaultSectionSize(36)
-        # Selection change still drives toolbar enablement
-        try:
-            self.listing.selectionModel().selectionChanged.connect(self.update_remove_action)
-        except Exception:
-            pass
-        content_body_layout.addWidget(self.listing, 3)
-        # 空态：不画大空白列表，换成居中的引导（含智能建词入口）
-        self.listing_empty = QWidget()
-        self.listing_empty.setObjectName("termMappingEmpty")
-        empty_layout = QVBoxLayout(self.listing_empty)
-        empty_layout.setContentsMargins(12, 24, 12, 24)
-        empty_layout.setSpacing(6)
-        empty_layout.addStretch(1)
-        self.listing_empty_title = QLabel("让识别更懂你的游戏")
-        self.listing_empty_title.setObjectName("termEmptyTitle")
-        self.listing_empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_layout.addWidget(self.listing_empty_title)
-        self.listing_empty_label = QLabel("加入角色名、地点和专有词，可以减少同音词误识别。")
-        self.listing_empty_label.setObjectName("termEmptyHint")
-        self.listing_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.listing_empty_label.setWordWrap(True)
-        empty_layout.addWidget(self.listing_empty_label)
-        empty_actions = QHBoxLayout()
-        empty_actions.addStretch(1)
-        self.listing_empty_build = AnimatedButton("新建词库")
-        self.listing_empty_build.setObjectName("outline")
-        self.listing_empty_build.setIcon(_icon("fa5s.plus", GREEN))
-        self.listing_empty_build.clicked.connect(self._focus_new_game)
-        empty_actions.addWidget(self.listing_empty_build)
-        self.listing_empty_import = AnimatedButton("导入词库")
-        self.listing_empty_import.setObjectName("outline")
-        self.listing_empty_import.setIcon(_icon("fa5s.file-import", GREEN))
-        self.listing_empty_import.clicked.connect(self.show_import_dialog)
-        empty_actions.addWidget(self.listing_empty_import)
-        empty_actions.addStretch(1)
-        empty_layout.addLayout(empty_actions)
-        empty_layout.addStretch(1)
-        self.listing_empty.hide()
-        content_body_layout.addWidget(self.listing_empty, 3)
-
-        # C6 内置参考：默认折叠
-        self.builtin_toggle = AnimatedButton("内置参考")
-        self.builtin_toggle.setObjectName("linkButton")
-        self.builtin_toggle.setIcon(_icon("fa5s.chevron-right"))
-        self.builtin_toggle.setToolTip("内置词库只提供弱候选，点击展开查看")
-        self.builtin_toggle.clicked.connect(self._toggle_builtin)
-        content_body_layout.addWidget(self.builtin_toggle)
-        self.builtin_panel = QFrame()
-        self.builtin_panel.setObjectName("termReferencePanel")
-        self.builtin_panel.setMinimumHeight(220)
-        builtin_panel_layout = QVBoxLayout(self.builtin_panel)
-        builtin_panel_layout.setContentsMargins(10, 9, 10, 9)
-        builtin_panel_layout.setSpacing(7)
-        builtin_tools = QHBoxLayout()
-        builtin_tools.setSpacing(6)
-        self.builtin_search = QLineEdit()
-        self.builtin_search.setPlaceholderText("搜索参考条目…")
-        self.builtin_search.setClearButtonEnabled(True)
-        self.builtin_search.textChanged.connect(self.refresh_builtin)
-        builtin_tools.addWidget(self.builtin_search, 1)
-        self.builtin_category = FramelessPopupCombo()
-        self.builtin_category.addItem("全部分类", "")
-        self.builtin_category.setMinimumWidth(110)
-        self.builtin_category.currentIndexChanged.connect(self.refresh_builtin)
-        builtin_tools.addWidget(self.builtin_category)
-        self.builtin_select_category = AnimatedButton("全选当前分类")
-        self.builtin_select_category.setObjectName("outline")
-        self.builtin_select_category.clicked.connect(self._select_visible_references)
-        builtin_tools.addWidget(self.builtin_select_category)
-        self.builtin_add_selected = AnimatedButton("加入已确认术语")
-        self.builtin_add_selected.setObjectName("outline")
-        self.builtin_add_selected.setIcon(_icon("fa5s.plus", GREEN))
-        self.builtin_add_selected.clicked.connect(self._add_selected_references)
-        builtin_tools.addWidget(self.builtin_add_selected)
-        builtin_panel_layout.addLayout(builtin_tools)
-        self.builtin_policy = QLabel(
-            "启用词库后，参考条目会按本批声音证据筛选为弱候选；不会直接机械替换字幕。"
-        )
-        self.builtin_policy.setObjectName("termReferencePolicy")
-        self.builtin_policy.setWordWrap(True)
-        builtin_panel_layout.addWidget(self.builtin_policy)
-        self.builtin = QListWidget()
-        self.builtin.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.builtin.setMinimumHeight(130)
-        self.builtin.hide()
-        builtin_panel_layout.addWidget(self.builtin, 1)
-        self.builtin_panel.hide()
-        content_body_layout.addWidget(self.builtin_panel, 2)
-        content_layout.addWidget(content_body, 1)
-
-        # C7 + D1：本批词库状态 + 底部动作行（删除术语与删除游戏分离）
-        footer = QFrame()
-        footer.setObjectName("termLibraryFooter")
-        self.library_footer = footer
-        footer_layout = QVBoxLayout(footer)
-        footer_layout.setContentsMargins(16, 9, 16, 10)
-        footer_layout.setSpacing(7)
-        batch_strip = QFrame()
-        batch_strip.setObjectName("batchStrip")
-        batch_bar = QHBoxLayout(batch_strip)
-        batch_bar.setContentsMargins(10, 6, 10, 6)
-        batch_bar.setSpacing(8)
-        self.batch_status = QLabel()
-        self.batch_status.setObjectName("muted")
-        batch_bar.addWidget(self.batch_status, 1)
-        self.batch_toggle = AnimatedButton("加入本批")
-        self.batch_toggle.setObjectName("outline")
-        self.batch_toggle.clicked.connect(self.toggle_current_game_in_batch)
-        batch_bar.addWidget(self.batch_toggle)
-        footer_layout.addWidget(batch_strip)
-        actions = QHBoxLayout()
-        actions.setSpacing(6)
-        self.remove_terms = AnimatedButton("删除所选术语")
-        self.remove_terms.setObjectName("danger")
-        self.remove_terms.setIcon(_icon("fa5s.trash-alt"))
-        self.remove_terms.setEnabled(False)
-        self.remove_terms.clicked.connect(self.remove_selected_terms)
-        actions.addWidget(self.remove_terms)
-        actions.addStretch(1)
-        self.use_game = AnimatedButton("用于本批字幕")
-        self.use_game.setObjectName("primary")
-        self.use_game.setIcon(_icon("fa5s.check", SURFACE))
-        self.use_game.setEnabled(False)
-        self.use_game.clicked.connect(self.use_selected_game)
-        actions.addWidget(self.use_game)
-        if not self.page_mode:
-            close = AnimatedButton("关闭")
-            close.setObjectName("outline")
-            close.clicked.connect(self._close_hosted)
-            actions.addWidget(close)
-        footer_layout.addLayout(actions)
-        content_layout.addWidget(footer)
-        body.addWidget(content, 1)
-        layout.addLayout(body, 1)
-
-        self.refresh_learning_suggestions()
-
-        for game_name in games:
-            self.add_game_item(game_name)
-        self.library_badge.setText(
-            f"{self.game_list.count()} games"
-            if current_language() == "en"
-            else f"{self.game_list.count()} 个游戏"
-        )
-
-    def _close_hosted(self):
-        if self.page_mode:
-            self.owner._return_to_settings()
-            return
-        # Hosted path: traverse all ancestors before using a local fallback.
-        containing_dialog = None
-        p = self.parentWidget()
-        while p:
-            request_close = getattr(p, "_request_close", None)
-            if callable(request_close):
-                try:
-                    request_close()
-                    return
-                except Exception:
-                    pass
-            if containing_dialog is None and isinstance(p, QDialog):
-                containing_dialog = p
-            p = p.parentWidget()
-        if containing_dialog is not None:
-            containing_dialog.reject()
-            return
-        self.hide()
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        # P0 Resize: do NOT force fixed width on sidebar; let it keep a comfortable min and let content grow.
-        # The sidebar has a reasonable initial fixed in _build; here we only ensure minimums for usability.
-        if hasattr(self, "library_sidebar"):
-            try:
-                self.library_sidebar.setMinimumWidth(210)
-            except Exception:
-                pass
-
-    # ------------------------------------------------------------ 列表与刷新
-
-    def add_game_item(self, game_name, select=False):
-        game_name = self._canonical(game_name)
-        identity = self._game_identity(game_name)
-        if not game_name or not identity:
-            return None
-        for index in range(self.game_list.count()):
-            item = self.game_list.item(index)
-            if self._game_identity(item.data(Qt.ItemDataRole.UserRole)) == identity:
-                item.setText("")
-                item.setToolTip(self._game_item_tooltip(game_name))
-                row = self.game_list.itemWidget(item)
-                if isinstance(row, TermGameListRow):
-                    row.update_content(
-                        game_name,
-                        self._game_term_count(game_name),
-                        self._game_type_label(game_name),
-                        self._game_reference_count(game_name),
-                    )
-                if select:
-                    self.game_list.setCurrentItem(item)
-                return item
-        item = QListWidgetItem("")
-        item.setData(Qt.ItemDataRole.UserRole, game_name)
-        item.setToolTip(self._game_item_tooltip(game_name))
-        item.setSizeHint(QSize(0, 58))
-        self.game_list.addItem(item)
-        row = TermGameListRow(
-            game_name,
-            self._game_term_count(game_name),
-            self._game_type_label(game_name),
-            self._game_reference_count(game_name),
-            parent=self.game_list,
-        )
-        row.clicked.connect(lambda target=item: self.game_list.setCurrentItem(target))
-        self.game_list.setItemWidget(item, row)
-        if select:
-            self.game_list.setCurrentItem(item)
-        return item
-
-    def _game_term_count(self, game_name):
-        mappings = (
-            getattr(
-                self.legacy,
-                "user_confirmed_mappings_for_game",
-                self.legacy.learned_mappings_for_game,
-            )(game_name)
-            if game_name
-            else []
-        )
-        return len(mappings or [])
-
-    def _game_reference_count(self, game_name):
-        if not game_name:
-            return 0
-        if game_name not in self._builtin_cache:
-            self._builtin_cache[game_name] = self.builtin_for_game(game_name)
-        return len(self._builtin_cache[game_name][0])
-
-    def _game_type_label(self, game_name):
-        content_type = getattr(
-            self.legacy, "learned_content_type", lambda _name: "game"
-        )(game_name)
-        return self._type_labels().get(content_type, translate("其它内容", current_language()))
-
-    def _game_item_text(self, game_name):
-        return str(game_name)
-
-    def _game_item_tooltip(self, game_name):
-        type_labels = self._type_labels()
-        current_type = getattr(self.legacy, "learned_content_type", lambda _name: "game")(game_name)
-        return (
-            f"类型：{type_labels.get(current_type, '其它内容')}\n"
-            f"已确认术语 {self._game_term_count(game_name)} 条\n"
-            f"查看《{game_name}》的已学习术语与内置词库"
-        )
-
-    def _refresh_game_item_counts(self):
-        for index in range(self.game_list.count()):
-            item = self.game_list.item(index)
-            name = str(item.data(Qt.ItemDataRole.UserRole) or "")
-            if not name:
-                continue
-            item.setText("")
-            item.setToolTip(self._game_item_tooltip(name))
-            row = self.game_list.itemWidget(item)
-            if isinstance(row, TermGameListRow):
-                row.update_content(
-                    name,
-                    self._game_term_count(name),
-                    self._game_type_label(name),
-                    self._game_reference_count(name),
-                )
-
-    def _filter_games(self, text=""):
-        query = text.strip().casefold()
-        for index in range(self.game_list.count()):
-            item = self.game_list.item(index)
-            name = str(item.data(Qt.ItemDataRole.UserRole) or item.text())
-            item.setHidden(bool(query) and query not in name.casefold())
-
-    @staticmethod
-    def _mapping_origin(item: dict) -> str:
-        explicit = str(item.get("origin") or "").strip()
-        if explicit:
-            return explicit
-        verification = str(item.get("verification") or "")
-        sources = " ".join(map(str, item.get("sources", ())))
-        if verification == "web_official" or "official" in sources.casefold():
-            return "官方"
-        if verification.startswith("ai_"):
-            return "AI 学习"
-        if verification == "user_manual":
-            return "手动"
-        if item.get("confirmed"):
-            return "用户确认"
-        if verification or sources:
-            return "AI 学习"
-        return "手动"
-
-    @staticmethod
-    def _mapping_category(item: dict) -> str:
-        from twobyteasr.ui_widgets import category_label
-
-        return category_label(str(item.get("category") or "其他").strip())
-
-    def refresh_learned(self):
-        """P0-5: populate QTableView model only. No per-row QWidget creation.
-        This keeps 650-row switches cheap (paint only)."""
-        import time as _t
-        _t_rows0 = _t.perf_counter()
-        game_name = self.state["game"]
-        # state["mappings"] already populated by refresh_current_game (cached or disk)
-        self._term_model.set_language(current_language())
-        query = self.search.text().strip().lower()
-        items_for_model = []
-        for item in (self.state.get("mappings") or []):
-            source = str(item.get("from", ""))
-            target = str(item.get("to", ""))
-            reason = str(item.get("reason", ""))
-            sources = " / ".join(map(str, item.get("sources", ())))
-            category = self._mapping_category(item)
-            origin = self._mapping_origin(item)
-            searchable = f"{source} {target} {reason} {sources} {category} {origin}".lower()
-            if query and query not in searchable:
-                continue
-            term_text = target if source == target else f"{source} → {target}"
-            items_for_model.append({
-                "term_text": term_text,
-                "category": category,
-                "origin": origin,
-                "raw": dict(item),
-                "source": source,
-                "target": target,
-            })
-        # Set model data (this is "row creation" cost now — just list of dicts + reset)
-        _t_model0 = _t.perf_counter()
-        self._term_model.set_data(items_for_model)
-        _t_model1 = _t.perf_counter()
-        # Update title/count
-        if current_language() == "en":
-            learned = f"Confirmed terms · {len(self.state.get('mappings', []))} total"
-            if query:
-                learned += f" · showing {len(items_for_model)}"
-        else:
-            learned = (
-                f"已确认术语 · 共 {len(self.state.get('mappings', []))} 条"
-                + (f"，当前显示 {len(items_for_model)} 条" if query else "")
-            )
-        self.learned_title.setText(learned)
-        has_rows = len(items_for_model) > 0
-        self.listing.setVisible(has_rows)
-        self.listing_empty.setVisible(not has_rows)
-        _t_rows1 = _t.perf_counter()
-        try:
-            if GUI_PROFILE_ENABLED:
-                print(f"[perf] Term rows model_set ~{int((_t_model1-_t_model0)*1000)}ms  total_refresh_learned ~{int((_t_rows1-_t_rows0)*1000)}ms  shown={len(items_for_model)}")
-        except Exception:
-            pass
-
-    def refresh_learning_suggestions(self):
-        pending = self._learning_store.pending()
-        game_name = str(self.state.get("game", "") or "")
-        if game_name:
-            existing = {
-                (str(item.get("from", "")), str(item.get("to", "")))
-                for item in getattr(
-                    self.legacy,
-                    "user_confirmed_mappings_for_game",
-                    self.legacy.learned_mappings_for_game,
-                )(game_name)
-                if isinstance(item, dict)
-            }
-            pending = [
-                item for item in pending
-                if (str(item.get("original_term", "")), str(item.get("corrected_term", ""))) not in existing
-            ]
-        self.learning_list.clear()
-        for entry in pending:
-            contexts = [str(item) for item in entry.get("contexts", []) if str(item).strip()]
-            item = QListWidgetItem(
-                f"{entry.get('original_term', '')}  →  {entry.get('corrected_term', '')}"
-                f"    {int(entry.get('occurrence_count', 0))} 次"
-            )
-            item.setData(Qt.ItemDataRole.UserRole, str(entry.get("id", "")))
-            item.setToolTip("\n".join(contexts[-3:]) or "来源：用户人工修改")
-            self.learning_list.addItem(item)
-        self.learning_count.setText(f"{len(pending)} 条待确认")
-        self.learning_panel.setVisible(bool(pending))
-        self.learned_title.setVisible(not pending)
-        if pending:
-            self.learning_list.selectAll()
-
-    def _selected_learning_ids(self):
-        selected = self.learning_list.selectedItems()
-        return [str(item.data(Qt.ItemDataRole.UserRole) or "") for item in selected]
-
-    def _learning_destination(self, mode):
-        if mode == "project":
-            project = getattr(getattr(self.owner, "studio_page", None), "project", None)
-            if project and project.glossary_ids:
-                return str(project.glossary_ids[0])
-        if mode == "profile":
-            profile = getattr(self.owner, "current_project_profile", None)
-            glossaries = getattr(profile, "glossary_ids", None)
-            if glossaries:
-                return str(glossaries[0])
-        return str(self.state.get("game", "") or self.game_box_text()).strip()
-
-    def _accept_learning_suggestions(self, mode):
-        candidate_ids = self._selected_learning_ids()
-        destination = self._learning_destination(mode)
-        if not candidate_ids:
-            self._show_toast("请选择要接受的自动学习建议。")
-            return
-        if not destination:
-            self._show_toast("请先选择词库，再接受建议。")
-            return
-        accepted = self._learning_store.accept(
-            candidate_ids,
-            destination,
-            add_mapping=self.legacy.add_learned_mapping,
-        )
-        self._mappings_cache.pop(destination, None)
-        self.refresh_learning_suggestions()
-        if self._game_identity(destination) == self._game_identity(self.state.get("game", "")):
-            self.refresh_current_game()
-        self._show_toast(f"已将 {accepted} 条建议加入《{destination}》词库。")
-
-    def _ignore_learning_suggestions(self):
-        candidate_ids = self._selected_learning_ids()
-        if not candidate_ids:
-            self._show_toast("请选择要忽略的自动学习建议。")
-            return
-        ignored = self._learning_store.ignore(candidate_ids)
-        self.refresh_learning_suggestions()
-        self._show_toast(f"已忽略 {ignored} 条建议。")
-
-    def refresh_builtin(self, *_args):
-        query = self.builtin_search.text().strip().casefold()
-        game_name = self.state.get("game", "")
-        entries = self._reference_entries_for_game(game_name) if game_name else []
-        categories = sorted({entry["category"] for entry in entries if entry.get("category")})
-        current_category = str(self.builtin_category.currentData() or "")
-        existing_categories = [
-            str(self.builtin_category.itemData(index) or "")
-            for index in range(self.builtin_category.count())
-        ]
-        desired_categories = ["", *categories]
-        if existing_categories != desired_categories:
-            self.builtin_category.blockSignals(True)
-            self.builtin_category.clear()
-            self.builtin_category.addItem("全部分类", "")
-            for category in categories:
-                self.builtin_category.addItem(category, category)
-            category_index = self.builtin_category.findData(current_category)
-            self.builtin_category.setCurrentIndex(max(0, category_index))
-            self.builtin_category.blockSignals(False)
-        category_filter = str(self.builtin_category.currentData() or "")
-        self.builtin.clear()
-        for entry in entries:
-            name = entry["name"]
-            category = entry["category"]
-            if query and query not in f"{name} {category} {entry.get('source', '')}".casefold():
-                continue
-            if category_filter and category != category_filter:
-                continue
-            item = QListWidgetItem(f"{name}  ·  {category}")
-            item.setData(Qt.ItemDataRole.UserRole, dict(entry))
-            item.setToolTip(entry.get("source", ""))
-            self.builtin.addItem(item)
-        loaded = self.state["loaded"]
-        if loaded:
-            if current_language() == "en":
-                summary = ", ".join(f"{label} {unique}" for label, _count, unique in loaded)
-                suffix = (
-                    f" · {len(self.state['builtin_names'])} total, {self.builtin.count()} shown"
-                    if query else f" · {summary}"
-                )
-                self.builtin_toggle.setText(f"Built-in references{suffix}")
-            else:
-                loaded_labels = {"skill": "技能", "spirit": "精灵", "profile": "资料"}
-                summary = "、".join(
-                    f"{loaded_labels.get(str(label), label)} {unique} 个"
-                    for label, _count, unique in loaded
-                )
-                suffix = (
-                    f" · 共 {len(self.state['builtin_names'])} 个，当前显示 {self.builtin.count()} 个"
-                    if query else f" · {summary}"
-                )
-                self.builtin_toggle.setText(f"内置参考{suffix}")
-        else:
-            self.builtin_toggle.setText(
-                "This content has no built-in library" if current_language() == "en"
-                else "当前游戏没有内置词库"
-            )
-
-    def refresh_current_game(self):
-        import time as _t
-        _t0 = _t.perf_counter()
-        game_name = self.state["game"]
-        type_labels = self._type_labels()
-        selected_type = (
-            getattr(self.legacy, "learned_content_type", lambda _name: "game")(game_name)
-            if game_name
-            else ""
-        )
-        self.selected_title.setText(
-            f"{game_name}  ·  {type_labels.get(selected_type, translate('其它内容', current_language()))}"
-            if game_name
-            else translate("请选择游戏 / 内容", current_language())
-        )
-        # P0-5: MUST profile real timings for "点击 原神 → 650 条首次显示".
-        # Segments (as requested): click handler, disk read, JSON parse (if any inside legacy), library lookup,
-        # model reset (state), row creation (model list), style/polish (delegate paint), first paint.
-        t_click = getattr(self, "_term_click_ts", None)
-        if GUI_PROFILE_ENABLED and t_click:
-            print(f"[perf] Term click→handler ~{int((_t.perf_counter()-t_click)*1000)}ms game={game_name!r}")
-        if GUI_PROFILE_ENABLED:
-            print(f"[perf] Term switch start game={game_name!r} cached={'yes' if game_name in self._mappings_cache else 'no'}")
-        t0 = _t.perf_counter()
-        if game_name:
-            if game_name in self._mappings_cache:
-                t_lookup0 = _t.perf_counter()
-                self.state["mappings"] = self._mappings_cache[game_name]
-                t_lookup1 = _t.perf_counter()
-                if GUI_PROFILE_ENABLED:
-                    print(f"[perf] Term mappings cache hit {game_name!r} lookup~{int((t_lookup1-t_lookup0)*1000)}ms")
-            else:
-                t_disk0 = _t.perf_counter()
-                raw = getattr(
-                    self.legacy,
-                    "user_confirmed_mappings_for_game",
-                    self.legacy.learned_mappings_for_game,
-                )(game_name)
-                t_disk1 = _t.perf_counter()
-                self.state["mappings"] = raw or []
-                self._mappings_cache[game_name] = self.state["mappings"]
-                if GUI_PROFILE_ENABLED:
-                    print(f"[perf] Term disk+parse {game_name!r} ~{int((t_disk1-t_disk0)*1000)}ms rows={len(self.state['mappings'])}")
-                # "JSON parse" is inside legacy call for this baseline; we log disk+parse combined as requested.
-            # model "reset" = state assignment above; now row creation (model) + paint below
-            if game_name in self._builtin_cache:
-                self.state["builtin_names"], self.state["loaded"] = self._builtin_cache[game_name]
-            else:
-                t_b0 = _t.perf_counter()
-                self.state["builtin_names"], self.state["loaded"] = self.builtin_for_game(game_name)
-                t_b1 = _t.perf_counter()
-                self._builtin_cache[game_name] = (self.state["builtin_names"], self.state["loaded"])
-                if GUI_PROFILE_ENABLED:
-                    print(f"[perf] Term builtin load {game_name!r} ~{int((t_b1-t_b0)*1000)}ms")
-        else:
-            self.state["builtin_names"], self.state["loaded"] = [], []
-        t_state = _t.perf_counter()
-        if GUI_PROFILE_ENABLED:
-            print(f"[perf] Term state+lookup ~{int((t_state-t0)*1000)}ms")
-        # Now the visible "row creation" step: populate model (no QWidget per row)
-        t_row0 = _t.perf_counter()
-        self.refresh_learned()
-        self.refresh_learning_suggestions()
-        self.refresh_builtin()
-        t_row1 = _t.perf_counter()
-        if GUI_PROFILE_ENABLED:
-            print(f"[perf] Term row creation (model set) ~{int((t_row1-t_row0)*1000)}ms")
-        self.selected_stats.setText(
-            (
-                f"{len(self.state['mappings'])} confirmed"
-                if current_language() == "en"
-                else f"{len(self.state['mappings'])} 条已确认"
-            ) if game_name else translate("尚未选择", current_language())
-        )
-        self.official_stats.setText(
-            (
-                f"{len(self.state['builtin_names'])} references"
-                if current_language() == "en"
-                else f"{len(self.state['builtin_names'])} 条参考"
-            )
-            if game_name
-            else translate("0 条参考", current_language())
-        )
-        # Schedule the viewport paint without entering a nested event loop from
-        # a selection handler.
-        try:
-            vp = self.listing.viewport()
-            if vp is not None:
-                vp.update()
-        except Exception:
-            pass
-        t_paint = _t.perf_counter()
-        if GUI_PROFILE_ENABLED:
-            print(f"[perf] Term viewport update scheduled ~{int((t_paint-t_row1)*1000)}ms")
-        total = (t_paint - (t_click or t0)) * 1000 if (t_click or t0) else (t_paint - t0) * 1000
-        if GUI_PROFILE_ENABLED:
-            print(f"[perf] Term TOTAL click→update scheduled ~{int(total)}ms game={game_name!r} rows={len(self.state.get('mappings',[]))}")
-        _dt = (_t.perf_counter() - _t0) * 1000
-        try:
-            # P0-5: always emit real measured timing for 650-row switch (disk vs cache)
-            if GUI_PROFILE_ENABLED:
-                print(f"[perf] Term refresh_current_game {game_name or ''} ~{int(_dt)}ms (mappings={len(self.state.get('mappings',[]))}, builtin={len(self.state.get('builtin_names',[]))})")
-            if GUI_PROFILE_ENABLED and hasattr(self, "_term_click_ts") and self._term_click_ts:
-                _total = (_t.perf_counter() - self._term_click_ts) * 1000
-                print(f"[perf] Term click→first table ~{int(_total)}ms game={game_name!r}")
-                self._term_click_ts = None
-        except Exception:
-            pass
-        enabled = bool(game_name)
-        for widget in (
-            self.search,
-            self.listing,
-            self.builtin,
-            self.builtin_search,
-            self.builtin_category,
-            self.builtin_select_category,
-            self.builtin_add_selected,
-            self.term_editor,
-            self.term_category,
-            self.add_term_button,
-            self.smart_build_button,
-            self.import_terms,
-        ):
-            widget.setEnabled(enabled)
-        is_current = enabled and self._current_game_in_batch()
-        self.use_game.setEnabled(enabled and not is_current)
-        self.use_game.setText(
-            ("✓ Used in this batch" if is_current else "Use in this batch")
-            if current_language() == "en"
-            else ("✓ 已用于本批字幕" if is_current else "用于本批字幕")
-        )
-        # 删除游戏只对非保护游戏可用（C7 与删除术语分离）
-        protected = self._game_identity(game_name) in self.protected_game_ids
-        self.delete_game_button.setEnabled(enabled and not protected)
-        self.delete_game_button.setIcon(
-            qta.icon("fa5s.trash-alt", color="#8a5a4c", color_disabled="#8a5a4c")
-        )
-        self.delete_game_button.setToolTip(
-            translate(
-                "内置/受保护游戏不可删除"
-                if protected else "删除当前游戏及其术语",
-                current_language(),
-            )
-        )
-        self.library_badge.setText(
-            f"{self.game_list.count()} games" if current_language() == "en"
-            else f"{self.game_list.count()} 个游戏"
-        )
-        # 游戏搜索仅在列表较多时出现（C5 搜索降级）
-        self.game_search.setVisible(self.game_list.count() > 8)
-        self._refresh_game_item_counts()
-        self._refresh_batch_bar()
-        self.update_remove_action()
-
-    def update_remove_action(self):
-        selected = len(self.listing.selectionModel().selectedRows(0))
-        self.remove_terms.setText(
-            (f"Delete selected terms ({selected})" if selected else "Delete selected terms")
-            if current_language() == "en"
-            else (f"删除所选术语（{selected}）" if selected else "删除所选术语")
-        )
-        self.remove_terms.setEnabled(bool(selected))
-
-    # ------------------------------------------------------------ 交互
-
-    def select_game(self, current, _previous=None):
-        for index in range(self.game_list.count()):
-            item = self.game_list.item(index)
-            row = self.game_list.itemWidget(item)
-            if isinstance(row, TermGameListRow):
-                row.set_selected(item is current)
-        game_name = str(current.data(Qt.ItemDataRole.UserRole)) if current else ""
-        self.state["game"] = game_name
-        self.search.clear()
-        # P0 perf: switch header instantly (<100ms feel), defer the 650-row table build.
-        type_labels = self._type_labels()
-        selected_type = (
-            getattr(self.legacy, "learned_content_type", lambda _name: "game")(game_name)
-            if game_name else ""
-        )
-        self.selected_title.setText(
-            f"{game_name}  ·  {type_labels.get(selected_type, translate('其它内容', current_language()))}"
-            if game_name else translate("请选择游戏 / 内容", current_language())
-        )
-        # Use cached counts if available for instant badge
-        mcount = len(self._mappings_cache.get(game_name, [])) if game_name else 0
-        bcount = len(self._builtin_cache.get(game_name, ([],[]))[0]) if game_name else 0
-        if game_name:
-            self.selected_stats.setText(
-                (
-                    f"{mcount} confirmed"
-                    if current_language() == "en"
-                    else f"{mcount} 条已确认"
-                )
-                if mcount or bcount
-                else translate("加载中…", current_language())
-            )
-        else:
-            self.selected_stats.setText(translate("尚未选择", current_language()))
-        # Defer the real table + builtin list population to next tick for instant switch feel.
-        # P0-5: record click->handler time here (select_game is the click handler for sidebar).
-        import time as _t
-        self._term_click_ts = _t.perf_counter()
-        try:
-            if GUI_PROFILE_ENABLED:
-                print(f"[perf] Term select_game handler enter game={game_name!r}")
-        except Exception:
-            pass
-        QTimer.singleShot(0, self.refresh_current_game)
-
-    def apply_filter(self, _text=""):
-        self.refresh_learned()
-        self.refresh_builtin()
-        if self.state["game"]:
-            self.selected_stats.setText(
-                f"{len(self.state['mappings'])} confirmed"
-                if current_language() == "en"
-                else f"{len(self.state['mappings'])} 条已确认"
-            )
-
-    def _toggle_search(self):
-        self._search_visible = not self._search_visible
-        self.search.setVisible(self._search_visible)
-        if self._search_visible:
-            self.search.setFocus()
-        else:
-            self.search.clear()
-            self.refresh_learned()
-
-    def _toggle_builtin(self):
-        self._builtin_expanded = not self._builtin_expanded
-        self.builtin_panel.setVisible(self._builtin_expanded)
-        self.builtin.setVisible(self._builtin_expanded)
-        if self._builtin_expanded:
-            self.listing.hide()
-            self.listing_empty.hide()
-        else:
-            self.refresh_learned()
-        self.builtin_toggle.setIcon(
-            _icon("fa5s.chevron-down" if self._builtin_expanded else "fa5s.chevron-right")
-        )
-
-    def _select_visible_references(self):
-        for index in range(self.builtin.count()):
-            item = self.builtin.item(index)
-            if item is not None and not item.isHidden():
-                item.setSelected(True)
-
-    def _add_selected_references(self):
-        game_name = self.state.get("game", "")
-        if not game_name:
-            return
-        added = 0
-        for item in self.builtin.selectedItems():
-            entry = item.data(Qt.ItemDataRole.UserRole)
-            if not isinstance(entry, dict):
-                continue
-            name = str(entry.get("name") or "").strip()
-            if name and self.legacy.add_learned_mapping(
-                game_name,
-                name,
-                name,
-                category=str(entry.get("category") or "其他"),
-                origin="用户确认",
-            ):
-                added += 1
-        if added:
-            self._mappings_cache.pop(game_name, None)
-            self.refresh_current_game()
-            self._refresh_game_item_counts()
-            self._show_toast(f"已将 {added} 条参考加入已确认术语。")
-        else:
-            self._show_toast("所选参考已在已确认术语中。")
-
-    def create_game(self):
-        game_name = self._canonical(self.game_input.text())
-        if not game_name:
-            self.game_input.setFocus()
-            return
-        getattr(self.legacy, "ensure_learned_content", lambda *_args: True)(
-            game_name, str(self.content_type.currentData() or "game")
-        )
-        self.add_game_item(game_name, select=True)
-        self.game_input.clear()
-        self.library_badge.setText(
-            f"{self.game_list.count()} games"
-            if current_language() == "en"
-            else f"{self.game_list.count()} 个游戏"
-        )
-        self.owner.term_hint.setText(
-            f"Created the {game_name} term library"
-            if current_language() == "en"
-            else f"已创建《{game_name}》术语库"
-        )
-
-    def delete_current_game(self):
-        game_name = self.state["game"]
-        if not game_name or self._game_identity(game_name) in self.protected_game_ids:
-            return
-        self._show_delete_game_confirm(game_name)
-
-    def _show_delete_game_confirm(self, game_name: str):
-        """Warm in-app confirm for deleting a game term set (no native black dialog)."""
-        if hasattr(self, "_del_game_sheet") and self._del_game_sheet is not None:
-            try:
-                self._del_game_sheet.setParent(None)
-            except Exception:
-                pass
-        dim = QFrame(self)
-        dim.setObjectName("termDelDim")
-        dim.setStyleSheet("background: rgba(47,44,38,90); border:0;")
-        dim.setGeometry(self.rect())
-        dim.show()
-        dim.raise_()
-
-        sheet = QFrame(self)
-        sheet.setObjectName("termDelSheet")
-        sheet.setStyleSheet(
-            f"QFrame#termDelSheet {{ background:{IVORY}; border:1px solid {LINE}; border-radius:12px; }}"
-        )
-        sheet.setAutoFillBackground(True)
-
-        lay = QVBoxLayout(sheet)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(10)
-
-        q = QLabel(f"要从术语库中删除《{game_name}》以及它的术语吗？\n内置词库文件不会被修改。")
-        q.setWordWrap(True)
-        q.setStyleSheet("font-weight:600;")
-        lay.addWidget(q)
-
-        row = QHBoxLayout()
-        row.addStretch(1)
-        cancel = QPushButton("取消")
-        cancel.setObjectName("workshopSecondary")
-        do_del = QPushButton("删除")
-        do_del.setStyleSheet(
-            "QPushButton { background:#f6e9e5; color:#8a5a4c; border:1px solid #e3c9c2; border-radius:10px; padding:6px 14px; font-weight:700; }"
-            "QPushButton:hover { background:#f3e0db; }"
-        )
-        row.addWidget(cancel)
-        row.addWidget(do_del)
-        lay.addLayout(row)
-
-        def _place():
-            pr = self.rect()
-            sw, sh = 420, 140
-            sheet.setGeometry((pr.width() - sw)//2, max(40, (pr.height() - sh)//2 - 10), sw, sh)
-
-        _place()
-        sheet.show()
-        sheet.raise_()
-
-        def _cleanup():
-            try:
-                dim.deleteLater()
-            except Exception:
-                pass
-            try:
-                sheet.deleteLater()
-            except Exception:
-                pass
-            self._del_game_sheet = None
-            self._del_game_dim = None
-
-        self._del_game_sheet = sheet
-        self._del_game_dim = dim
-
-        def _confirm():
-            identity = self._game_identity(game_name)
-            learned_deleted = getattr(
-                self.legacy, "delete_learned_game", lambda _name: False
-            )(game_name)
-            getattr(self.legacy, "delete_runtime_game_history", lambda _name: False)(game_name)
-            profile_hidden = False
-            if identity in self.profile_game_ids:
-                profile_hidden = getattr(
-                    self.legacy, "hide_runtime_game_profile", lambda _name: False
-                )(game_name)
-            enabled_ids = [
-                item for item in self.owner._enabled_glossary_ids()
-                if item != identity
-            ]
-            self.owner.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
-            self.owner.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = enabled_ids
-            self.owner._save_glossary_settings()
-            if self._game_identity(self.game_box_text()) == self._game_identity(game_name):
-                self.owner.game_box.setCurrentText("")
-                self.owner.terms.setChecked(False)
-            # remove from list if present
-            for i in range(self.game_list.count()):
-                it = self.game_list.item(i)
-                if it and self._game_identity(it.data(Qt.ItemDataRole.UserRole) or it.text()) == self._game_identity(game_name):
-                    self.game_list.takeItem(i)
-                    break
-            self.state["game"] = ""
-            _cleanup()
-            if self.game_list.count():
-                self.game_list.setCurrentRow(0)
-            else:
-                self.refresh_current_game()
-            self.owner.term_hint.setText(
-                f"Deleted {game_name} and its terms"
-                if current_language() == "en"
-                else (
-                    f"已删除《{game_name}》及其术语"
-                    if learned_deleted or profile_hidden
-                    else f"《{game_name}》没有可删除的用户术语"
-                )
-            )
-
-        def _cancel():
-            _cleanup()
-
-        do_del.clicked.connect(_confirm)
-        cancel.clicked.connect(_cancel)
-        sheet.installEventFilter(self)
-        self._del_game_cleanup = _cleanup
-
-    def add_single_term(self):
-        game_name = self.state["game"]
-        value = self.term_editor.text().strip()
-        if not game_name or not value:
-            return
-        source, target = self.parse_term(value)
-        category = str(self.term_category.currentData() or "其他")
-        if self.legacy.add_learned_mapping(
-            game_name,
-            source,
-            target,
-            category=category,
-            origin="手动",
-        ):
-            self.term_editor.clear()
-            self.refresh_current_game()
-            self.owner.term_hint.setText(
-                f"Added term: {target} ({game_name})"
-                if current_language() == "en"
-                else f"已添加术语：{target}（《{game_name}》）"
-            )
-        else:
-            # Replace native info with a small warm in-app toast sheet.
-            self._show_toast(f"添加术语失败：该术语已存在或内容为空。")
-
-    def _show_toast(self, text: str, ms: int = 1600):
-        """Tiny warm toast over current view (no native dialog)."""
-        try:
-            t = QLabel(text, self)
-            t.setObjectName("termToast")
-            t.setStyleSheet(f"background:{IVORY}; color:#292a27; border:1px solid {LINE}; border-radius:10px; padding:8px 12px;")
-            t.setWordWrap(True)
-            t.adjustSize()
-            pr = self.rect()
-            tw, th = t.sizeHint().width(), t.sizeHint().height()
-            t.setGeometry((pr.width() - tw)//2, pr.height() - th - 16, tw, th)
-            t.show()
-            t.raise_()
-            QTimer.singleShot(ms, lambda: (t.hide(), t.deleteLater()))
-        except Exception:
-            pass
-
-    # ------------------------- P0: Warm in-app Edit / Delete (no native black dialogs) -------------------------
-
-    def _show_edit_sheet(self, mapping: dict):
-        """Show a warm styled edit sheet inside the term library card (hosted or standalone).
-        Replaces QInputDialog to avoid black system dialogs.
-        """
-        game_name = self.state["game"]
-        if not game_name:
-            return
-        source = str(mapping.get("from") or "")
-        target = str(mapping.get("to") or "")
-        current = target if source == target else f"{source} → {target}"
-
-        # Local dim layer + card (child of this content so no new HWND).
-        if hasattr(self, "_edit_sheet") and self._edit_sheet is not None:
-            try:
-                self._edit_sheet.setParent(None)
-            except Exception:
-                pass
-
-        dim = QFrame(self)
-        dim.setObjectName("termEditDim")
-        dim.setStyleSheet("background: rgba(47,44,38,90); border:0;")
-        dim.setGeometry(self.rect())
-        dim.show()
-        dim.raise_()
-
-        sheet = QFrame(self)
-        sheet.setObjectName("termEditSheet")
-        sheet.setStyleSheet(
-            f"QFrame#termEditSheet {{ background:{IVORY}; border:1px solid {LINE}; border-radius:12px; }}"
-        )
-        sheet.setAutoFillBackground(True)
-
-        lay = QVBoxLayout(sheet)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(8)
-
-        title = QLabel("编辑术语")
-        title.setStyleSheet("font-weight:700; font-size:14px; color:#292a27;")
-        lay.addWidget(title)
-
-        form = QFormLayout()
-        form.setContentsMargins(0, 4, 0, 4)
-        form.setSpacing(6)
-
-        term_edit = QLineEdit(current)
-        term_edit.setPlaceholderText("专名，或 错词 → 正确词")
-        form.addRow("术语 / 错词 → 正确词", term_edit)
-
-        cat = QComboBox()
-        for c in ("角色", "Boss", "物品", "方块", "阵营", "地点", "人物", "模型", "技能", "事件", "其他"):
-            cat.addItem(c, c)
-        cur_cat = self._mapping_category(mapping) or "其他"
-        idx = cat.findData(cur_cat)
-        if idx >= 0:
-            cat.setCurrentIndex(idx)
-        form.addRow("分类", cat)
-        lay.addLayout(form)
-
-        row = QHBoxLayout()
-        row.addStretch(1)
-        cancel = QPushButton("取消")
-        cancel.setObjectName("workshopSecondary")
-        save = QPushButton("保存")
-        save.setObjectName("workshopAction")
-        row.addWidget(cancel)
-        row.addWidget(save)
-        lay.addLayout(row)
-
-        def _place():
-            # center sheet over current view
-            pr = self.rect()
-            sw, sh = 420, 180
-            sheet.setGeometry((pr.width() - sw)//2, max(40, (pr.height() - sh)//2 - 20), sw, sh)
-
-        _place()
-        sheet.show()
-        sheet.raise_()
-        term_edit.setFocus()
-        term_edit.selectAll()
-
-        def _cleanup():
-            try:
-                dim.deleteLater()
-            except Exception:
-                pass
-            try:
-                sheet.deleteLater()
-            except Exception:
-                pass
-            self._edit_sheet = None
-            self._edit_dim = None
-
-        self._edit_sheet = sheet
-        self._edit_dim = dim
-
-        def _save():
-            val = term_edit.text().strip()
-            if not val:
-                _cleanup()
-                return
-            new_source, new_target = self.parse_term(val)
-            if (new_source, new_target) == (source, target) and (cat.currentData() or "其他") == self._mapping_category(mapping):
-                _cleanup()
-                return
-            ok = self.legacy.add_learned_mapping(
-                game_name, new_source, new_target,
-                category=str(cat.currentData() or "其他"),
-                origin=self._mapping_origin(mapping),
-            )
-            if not ok:
-                # keep simple; surface via owner hint
-                self.owner.term_hint.setText("修改后的术语已存在或内容为空")
-                _cleanup()
-                return
-            self.legacy.delete_learned_mappings(game_name, [(source, target)])
-            _cleanup()
-            self.refresh_current_game()
-
-        def _cancel():
-            _cleanup()
-
-        save.clicked.connect(_save)
-        cancel.clicked.connect(_cancel)
-        # allow Esc on sheet
-        sheet.installEventFilter(self)
-
-        # keep refs so we can close on resize etc.
-        self._edit_cleanup = _cleanup
-
-    def _show_delete_confirm(self, key):
-        """Small warm delete confirm, replacing QMessageBox.question."""
-        game_name = self.state["game"]
-        if not game_name:
-            return
-        source, target = key
-        label = target if source == target else f"{source} → {target}"
-
-        if hasattr(self, "_del_sheet") and self._del_sheet is not None:
-            try:
-                self._del_sheet.setParent(None)
-            except Exception:
-                pass
-
-        dim = QFrame(self)
-        dim.setObjectName("termDelDim")
-        dim.setStyleSheet("background: rgba(47,44,38,90); border:0;")
-        dim.setGeometry(self.rect())
-        dim.show()
-        dim.raise_()
-
-        sheet = QFrame(self)
-        sheet.setObjectName("termDelSheet")
-        sheet.setStyleSheet(
-            f"QFrame#termDelSheet {{ background:{IVORY}; border:1px solid {LINE}; border-radius:12px; }}"
-        )
-        sheet.setAutoFillBackground(True)
-
-        lay = QVBoxLayout(sheet)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(10)
-
-        q = QLabel(f"确定删除「{label}」吗？")
-        q.setWordWrap(True)
-        q.setStyleSheet("font-weight:600;")
-        lay.addWidget(q)
-
-        row = QHBoxLayout()
-        row.addStretch(1)
-        cancel = QPushButton("取消")
-        cancel.setObjectName("workshopSecondary")
-        do_del = QPushButton("删除")
-        # low-saturation danger
-        do_del.setStyleSheet(
-            "QPushButton { background:#f6e9e5; color:#8a5a4c; border:1px solid #e3c9c2; border-radius:10px; padding:6px 14px; font-weight:700; }"
-            "QPushButton:hover { background:#f3e0db; }"
-        )
-        row.addWidget(cancel)
-        row.addWidget(do_del)
-        lay.addLayout(row)
-
-        def _place():
-            pr = self.rect()
-            sw, sh = 360, 120
-            sheet.setGeometry((pr.width() - sw)//2, max(40, (pr.height() - sh)//2 - 10), sw, sh)
-
-        _place()
-        sheet.show()
-        sheet.raise_()
-
-        def _cleanup():
-            try:
-                dim.deleteLater()
-            except Exception:
-                pass
-            try:
-                sheet.deleteLater()
-            except Exception:
-                pass
-            self._del_sheet = None
-            self._del_dim = None
-
-        self._del_sheet = sheet
-        self._del_dim = dim
-
-        def _confirm():
-            self.legacy.delete_learned_mappings(game_name, [key])
-            _cleanup()
-            self.refresh_current_game()
-
-        def _cancel():
-            _cleanup()
-
-        do_del.clicked.connect(_confirm)
-        cancel.clicked.connect(_cancel)
-        sheet.installEventFilter(self)
-        self._del_cleanup = _cleanup
-
-    def edit_mapping(self, mapping: dict):
-        self._show_edit_sheet(mapping)
-
-    def delete_mapping(self, key):
-        self._show_delete_confirm(key)
-
-    def remove_selected_terms(self):
-        """P0-5: use model data, not QTableWidget .item()."""
-        game_name = self.state["game"]
-        if not game_name:
-            return
-        keys = []
-        for idx in self.listing.selectionModel().selectedRows(0):
-            rd = self._term_model.data_for_row(idx.row()) if hasattr(self, "_term_model") else None
-            if rd:
-                st = (rd.get("source"), rd.get("target"))
-                if st[0] and st[1]:
-                    keys.append(st)
-        if keys and self.legacy.delete_learned_mappings(game_name, keys):
-            self.refresh_current_game()
-
-    # P0-5: action handlers for the table (no per-row QWidgets)
-    def _on_table_double_click(self, idx: QModelIndex):
-        if not idx.isValid():
-            return
-        rd = self._term_model.data_for_row(idx.row()) if hasattr(self, "_term_model") else None
-        if rd and rd.get("raw"):
-            self.edit_mapping(rd["raw"])
-
-    def _on_table_clicked(self, idx: QModelIndex):
-        if not idx.isValid():
-            return
-        # Only react on the 操作 column (col 3) for quick edit
-        if idx.column() == 3:
-            rd = self._term_model.data_for_row(idx.row()) if hasattr(self, "_term_model") else None
-            if rd and rd.get("raw"):
-                self.edit_mapping(rd["raw"])
-
-    def show_import_dialog(self):
-        """P0: Warm hosted import sheet inside TermLibrary content (no native SpringDialog)."""
-        game_name = self.state["game"]
-        if not game_name:
-            return
-
-        # Avoid stacking multiple import sheets
-        if hasattr(self, "_import_sheet") and self._import_sheet is not None:
-            try:
-                self._import_sheet.setParent(None)
-            except Exception:
-                pass
-
-        dim = QFrame(self)
-        dim.setObjectName("termImportDim")
-        dim.setStyleSheet("background: rgba(47,44,38,90); border:0;")
-        dim.setGeometry(self.rect())
-        dim.show()
-        dim.raise_()
-
-        sheet = QFrame(self)
-        sheet.setObjectName("termImportSheet")
-        sheet.setStyleSheet(
-            f"QFrame#termImportSheet {{ background:{IVORY}; border:1px solid {LINE}; border-radius:12px; }}"
-        )
-        sheet.setAutoFillBackground(True)
-
-        lay = QVBoxLayout(sheet)
-        lay.setContentsMargins(16, 14, 16, 14)
-        lay.setSpacing(8)
-
-        title = QLabel(f"批量导入术语｜{game_name}")
-        title.setStyleSheet("font-weight:700; font-size:14px; color:#292a27;")
-        lay.addWidget(title)
-
-        hint = QLabel("每行一条。只写“角色名”表示确认正确写法；也可写“常见错词 → 正确词”。")
-        hint.setWordWrap(True)
-        hint.setObjectName("muted")
-        lay.addWidget(hint)
-
-        editor = QPlainTextEdit()
-        editor.setPlaceholderText("芙宁娜\n水神 → 芙宁娜\n星见雅")
-        lay.addWidget(editor, 1)
-
-        row = QHBoxLayout()
-        row.addStretch(1)
-        cancel = QPushButton("取消")
-        cancel.setObjectName("workshopSecondary")
-        do_imp = QPushButton("导入")
-        do_imp.setObjectName("workshopAction")
-        row.addWidget(cancel)
-        row.addWidget(do_imp)
-        lay.addLayout(row)
-
-        def _place():
-            pr = self.rect()
-            sw = min(560, max(420, pr.width() - 80))
-            sh = min(420, max(260, pr.height() - 120))
-            sheet.setGeometry((pr.width() - sw)//2, max(24, (pr.height() - sh)//2 - 10), sw, sh)
-
-        _place()
-        sheet.show()
-        sheet.raise_()
-        editor.setFocus()
-
-        def _cleanup():
-            try:
-                dim.deleteLater()
-            except Exception:
-                pass
-            try:
-                sheet.deleteLater()
-            except Exception:
-                pass
-            self._import_sheet = None
-            self._import_dim = None
-
-        self._import_sheet = sheet
-        self._import_dim = dim
-
-        def _save():
-            added = 0
-            for raw in editor.toPlainText().splitlines():
-                value = str(raw or "").strip()
-                if not value or value.startswith("#"):
-                    continue
-                source, target = self.parse_term(value)
-                if self.legacy.add_learned_mapping(
-                    game_name, source, target, category="其他", origin="批量导入"
-                ):
-                    added += 1
-            _cleanup()
-            self.refresh_current_game()
-            self.owner.term_hint.setText(
-                f"Imported {added} terms into {game_name}"
-                if current_language() == "en"
-                else f"已批量导入 {added} 条术语到《{game_name}》"
-            )
-
-        def _cancel():
-            _cleanup()
-
-        do_imp.clicked.connect(_save)
-        cancel.clicked.connect(_cancel)
-        sheet.installEventFilter(self)
-        self._import_cleanup = _cleanup
-
-    def use_selected_game(self):
-        game_name = self.state["game"]
-        if not game_name:
-            return
-        self.owner.game_box.setCurrentText(game_name)
-        self.owner.terms.setChecked(True)
-        self.legacy.save_runtime_game_history(game_name)
-        identity = self._game_identity(game_name)
-        enabled = list(self.owner._enabled_glossary_ids())
-        if identity and identity not in enabled:
-            enabled.append(identity)
-        self.owner.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
-        self.owner.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = enabled
-        self.owner._save_glossary_settings()
-        self.owner.term_hint.setText(
-            f"This batch will use the {game_name} term library"
-            if current_language() == "en"
-            else f"本批字幕将使用《{game_name}》术语库"
-        )
-        self.refresh_current_game()
-
-    def _current_game_in_batch(self) -> bool:
-        game_name = self.state["game"]
-        if not game_name:
-            return False
-        identity = self._game_identity(game_name)
-        return bool(identity) and identity in self.owner._enabled_glossary_ids()
-
-    def _refresh_batch_bar(self):
-        enabled_ids = self.owner._enabled_glossary_ids()
-        in_batch = self._current_game_in_batch()
-        if in_batch:
-            self.batch_status.setText(
-                translate("当前词库已用于本批", current_language())
-            )
-            self.batch_toggle.setText(
-                translate("从本批移除", current_language())
-            )
-        else:
-            self.batch_status.setText(
-                f"{len(enabled_ids)} term libraries enabled for this batch"
-                if current_language() == "en"
-                else f"本批已启用 {len(enabled_ids)} 个词库"
-            )
-            self.batch_toggle.setText(translate("加入本批", current_language()))
-        self.batch_toggle.setEnabled(bool(self.state["game"]))
-
-    def toggle_current_game_in_batch(self):
-        game_name = self.state["game"]
-        if not game_name:
-            return
-        identity = self._game_identity(game_name)
-        if not identity:
-            return
-        enabled = list(self.owner._enabled_glossary_ids())
-        if identity in enabled:
-            enabled = [item for item in enabled if item != identity]
-            self.owner.term_hint.setText(
-                f"Removed {game_name} from this batch"
-                if current_language() == "en"
-                else f"已从本批移除《{game_name}》"
-            )
-        else:
-            enabled.append(identity)
-            self.owner.term_hint.setText(
-                f"Added {game_name} to this batch"
-                if current_language() == "en"
-                else f"已将《{game_name}》加入本批"
-            )
-        self.owner.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
-        self.owner.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = enabled
-        self.owner._save_glossary_settings()
-        self._refresh_batch_bar()
-
-    def open_smart_build(self):
-        game_name = self.state["game"]
-        if not game_name:
-            return
-        # P0: host inside ModalHost (no new native window). Content at final size; backdrop fade only.
-        content = SmartGlossaryDialog(self.owner, game_name, self.owner._modal_host.body if hasattr(self.owner, "_modal_host") else self)
-        mw = self.owner
-        if hasattr(mw, "_modal_host"):
-            def _after():
-                self.refresh_current_game()
-            mw._modal_host.show_content(
-                content,
-                title=f"智能建词｜{game_name}",
-                size=(980, 720),
-                min_size=(760, 560),
-                on_closed=_after,
-            )
-        else:
-            # Fallback path (tests/capture): wrap
-            from twobyteasr.ui import SpringDialog
-            host = SpringDialog(self)
-            host.setWindowTitle(f"智能建词｜{game_name}")
-            lay = QVBoxLayout(host)
-            lay.setContentsMargins(0, 0, 0, 0)
-            lay.addWidget(content, 1)
-            host.resize(980, 720)
-            host.show()
-            QTimer.singleShot(0, self.refresh_current_game)
-
-
 TERM_LIBRARY_PAGE_QSS = NAVIGATION_QSS + f"""
 QWidget#termLibraryPage {{
     background: transparent;
 }}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 27px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 34px; }}
+QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 18px; }}
+QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 22px; }}
 QFrame#termWorkspaceSidebar {{
     background: #f4f1ea;
     border: 1px solid #ded7ca;
@@ -9946,6 +7924,12 @@ QLabel#termSyncStatus {{
 """
 
 
+def build_term_library_page_qss(theme=None) -> str:
+    from twobyteasr.qss_retheme import retheme_qss
+
+    return retheme_qss(TERM_LIBRARY_PAGE_QSS, theme or _active_theme_definition())
+
+
 class TermLibraryPage(QWidget):
     """Resident workbench shell around the existing high-performance library."""
 
@@ -9957,7 +7941,7 @@ class TermLibraryPage(QWidget):
         super().__init__(parent or owner)
         self.owner = owner
         self.setObjectName("termLibraryPage")
-        self.setStyleSheet(TERM_LIBRARY_PAGE_QSS)
+        self.setStyleSheet(build_term_library_page_qss())
 
         outer = QHBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -10002,6 +7986,9 @@ class TermLibraryPage(QWidget):
         placeholder_layout.addStretch(1)
         outer.addWidget(self._placeholder, 1)
 
+    def refresh_theme_palette(self) -> None:
+        self.setStyleSheet(build_term_library_page_qss())
+
     def _ensure_library(self):
         if self.library is not None:
             return self.library
@@ -10041,851 +8028,6 @@ class TermLibraryPage(QWidget):
         QTimer.singleShot(0, library.refresh_current_game)
 
 
-class SmartGlossaryWorker(QThread):
-    """智能建词提取：Builtin / 粘贴文本 / Wiki（可选联网）+ AI 增强（可选）。"""
-
-    completed = Signal(str, object, object)   # game, candidates, ai_error
-    failed = Signal(str, str)
-
-    def __init__(self, legacy, game_name: str, mode: str, text: str, ai_endpoint, parent=None):
-        super().__init__(parent)
-        self.legacy = legacy
-        self.game_name = str(game_name)
-        self.mode = str(mode)          # builtin / pasted / wiki
-        self.text = str(text)
-        self.ai_endpoint = dict(ai_endpoint) if ai_endpoint else None
-
-    def run(self):
-        from twobyteasr.smart_glossary import (
-            AiEnhancementError,
-            BuiltinGlossarySource,
-            PastedTextSource,
-            StructuredWikiSource,
-            ai_enhance,
-            build_candidates,
-            parse_ai_glossary_tsv,
-        )
-
-        try:
-            root = Path(__file__).resolve().parents[1]
-            collected = []
-            if self.mode == "builtin":
-                payload = {}
-                try:
-                    payload = json.loads(
-                        (root / "game_profiles.json").read_text(encoding="utf-8-sig")
-                    )
-                except (OSError, ValueError, TypeError):
-                    pass
-                collected = BuiltinGlossarySource(payload, root).collect(self.game_name)
-            elif self.mode == "pasted":
-                collected = PastedTextSource().collect(self.game_name, self.text)
-            elif self.mode == "ai_tsv":
-                collected = parse_ai_glossary_tsv(self.text)
-            elif self.mode == "wiki":
-                from twobyteasr.smart_glossary import fetch_web_text
-
-                html_text = self.text
-                if html_text.strip().lower().startswith("http"):
-                    html_text = fetch_web_text(html_text.strip())
-                collected = StructuredWikiSource().collect(self.game_name, html_text)
-            candidates = build_candidates(collected)
-            ai_error = None
-            if self.mode == "ai_tsv":
-                ai_error = None
-            elif self.ai_endpoint:
-                candidates, ai_error = ai_enhance(self.ai_endpoint, candidates)
-            elif not self.ai_endpoint:
-                ai_error = AiEnhancementError("missing_key", "未配置 API 密钥")
-            self.completed.emit(self.game_name, candidates, ai_error)
-        except Exception as exc:  # noqa: BLE001 - thread must report a useful UI error
-            self.failed.emit(self.game_name, " ".join(str(exc).split())[:240])
-
-
-class SmartGlossaryDialog(QWidget):
-    """智能建词（D 轮）：来源选择 → 候选提取 → 勾选审核 → 添加到词库。
-
-    Hosted inside MainWindow ModalHost (no new native top-level window).
-    Card shows at final size immediately; only backdrop fades.
-    Retrieval first, AI optional.
-    """
-
-    def __init__(self, owner: "MainWindow", game_name: str, container: QWidget | None = None):
-        parent = container if container is not None else owner
-        super().__init__(parent)
-        self.owner = owner
-        self.legacy = owner.legacy
-        self.game_name = str(game_name)
-        self._candidates = []
-        self._worker = None
-        # Content only — host provides title/X/backdrop/Esc.
-        self._build()
-        apply_ui_language(self, current_language())
-
-    # ------------------------------------------------------------ build
-
-    def _build(self):
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
-
-        heading = QHBoxLayout()
-        heading_text = QVBoxLayout()
-        heading_text.setSpacing(2)
-        breadcrumb = QLabel(
-            f"{self.game_name} · {translate('独立词库', current_language())}"
-        )
-        breadcrumb.setObjectName("smartBreadcrumb")
-        heading_text.addWidget(breadcrumb)
-        title = QLabel("智能建词")
-        title.setObjectName("smartDialogTitle")
-        heading_text.addWidget(title)
-        subtitle = QLabel("优先使用本地或公开资料；AI 只作为可选增强。")
-        subtitle.setObjectName("pageSubtitle")
-        heading_text.addWidget(subtitle)
-        heading.addLayout(heading_text)
-        heading.addStretch(1)
-        self.progress_badge = QLabel()
-        self.progress_badge.setObjectName("termLibraryBadge")
-        self.progress_badge.hide()
-        heading.addWidget(self.progress_badge)
-        layout.addLayout(heading)
-
-        stepper_frame = QFrame()
-        stepper_frame.setObjectName("smartStepper")
-        stepper = QHBoxLayout(stepper_frame)
-        stepper.setContentsMargins(12, 8, 12, 8)
-        stepper.setSpacing(6)
-        self._step_labels = []
-        self._step_dots = []
-        for index, caption in enumerate(("1 选择来源", "2 提取预览", "3 确认添加")):
-            if index:
-                line = QFrame()
-                line.setObjectName("smartStepLine")
-                line.setFixedHeight(2)
-                line.setFixedWidth(24)
-                stepper.addWidget(line, 0, Qt.AlignmentFlag.AlignVCenter)
-            group = QHBoxLayout()
-            group.setContentsMargins(0, 0, 0, 0)
-            group.setSpacing(6)
-            dot = QFrame()
-            dot.setObjectName("smartStepDot")
-            dot.setFixedSize(18, 18)
-            dot.setProperty("active", index == 0)
-            label = QLabel(caption)
-            label.setObjectName("smartStep")
-            label.setProperty("active", index == 0)
-            group.addWidget(dot, 0, Qt.AlignmentFlag.AlignVCenter)
-            group.addWidget(label, 0, Qt.AlignmentFlag.AlignVCenter)
-            stepper.addLayout(group)
-            self._step_dots.append(dot)
-            self._step_labels.append(label)
-        stepper.addStretch(1)
-        layout.addWidget(stepper_frame)
-
-        # 来源选择（审核态整体隐藏，避免与候选列表争高度）
-        self.source_section = QWidget()
-        self.source_section.setMinimumHeight(440)
-        source_layout = QVBoxLayout(self.source_section)
-        source_layout.setContentsMargins(0, 0, 0, 0)
-        source_layout.setSpacing(8)
-        # 三个来源卡同一行、同一高度（批准图 #7）
-        source_cards = QHBoxLayout()
-        source_cards.setSpacing(10)
-        self.source_group = QButtonGroup(self)
-        self.source_group.setExclusive(True)
-        self._source_cards: dict[str, QFrame] = {}
-        self._source_subtitles: dict[str, QLabel] = {}
-
-        def make_source_card(key: str, title: str, subtitle: str, badge: str = ""):
-            card = QFrame()
-            card.setObjectName("smartSourceCard")
-            card.setProperty("selected", False)
-            card.setCursor(Qt.CursorShape.PointingHandCursor)
-            card.setMinimumHeight(116)
-            card_layout = QVBoxLayout(card)
-            card_layout.setContentsMargins(12, 10, 12, 10)
-            card_layout.setSpacing(4)
-            title_row = QHBoxLayout()
-            title_label = QLabel(title)
-            title_label.setObjectName("smartSourceTitle")
-            title_row.addWidget(title_label)
-            if badge:
-                badge_label = QLabel(badge)
-                badge_label.setObjectName("smartSourceBadge")
-                title_row.addWidget(badge_label)
-            title_row.addStretch(1)
-            card_layout.addLayout(title_row)
-            subtitle_label = QLabel(subtitle)
-            subtitle_label.setObjectName("muted")
-            subtitle_label.setWordWrap(True)
-            card_layout.addWidget(subtitle_label)
-            self._source_subtitles[key] = subtitle_label
-            card_layout.addStretch(1)
-            card.mousePressEvent = (
-                lambda event, key=key: self._select_source_card(key)
-                if event.button() == Qt.MouseButton.LeftButton
-                else None
-            )
-            card.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-            card.keyPressEvent = (
-                lambda event, key=key: self._select_source_card(key)
-                if event.key() in (Qt.Key.Key_Enter, Qt.Key.Key_Return, Qt.Key.Key_Space)
-                else QFrame.keyPressEvent(card, event)
-            )
-            self._source_cards[key] = card
-            return card
-
-        source_cards.addWidget(
-            make_source_card("builtin", "2ByteASR 内置参考", "本地已有只读参考，最快", "推荐"), 1
-        )
-        source_cards.addWidget(
-            make_source_card("wiki", "Wiki / 网页", "输入 URL 或粘贴网页内容"), 1
-        )
-        source_cards.addWidget(
-            make_source_card("pasted", "粘贴资料", "直接粘贴角色/技能文本"), 1
-        )
-        source_layout.addLayout(source_cards)
-        # Registry strip（官方 source 选中时显示匹配状态）
-        self.registry_strip = QFrame()
-        self.registry_strip.setObjectName("registryStrip")
-        registry_layout = QHBoxLayout(self.registry_strip)
-        registry_layout.setContentsMargins(10, 6, 10, 6)
-        self.registry_label = QLabel()
-        self.registry_label.setObjectName("muted")
-        registry_layout.addWidget(self.registry_label, 1)
-        self.registry_refresh = AnimatedButton("刷新状态")
-        self.registry_refresh.setObjectName("flat")
-        self.registry_refresh.clicked.connect(self._refresh_builtin_hint)
-        registry_layout.addWidget(self.registry_refresh)
-        source_layout.addWidget(self.registry_strip)
-        self.registry_strip.hide()
-        self.builtin_hint = QLabel()
-        self.builtin_hint.setObjectName("muted")
-        self.builtin_hint.setWordWrap(True)
-        source_layout.addWidget(self.builtin_hint)
-        self.pasted_editor = QPlainTextEdit()
-        self.pasted_editor.setPlaceholderText(
-            "粘贴角色名 / 技能名 / 物品名等，每行一个；\n"
-            "支持「角色：A、B」分节，或「名称（类别）」。"
-        )
-        self.pasted_editor.hide()
-        self.pasted_editor.setMaximumHeight(150)
-        source_layout.addWidget(self.pasted_editor)
-        wiki_row = QHBoxLayout()
-        self.wiki_url = QLineEdit()
-        self.wiki_url.setPlaceholderText("输入 Wiki / 网页 URL（如 wiki.biligame.com/…）")
-        self.wiki_url.setClearButtonEnabled(True)
-        self.wiki_url.returnPressed.connect(self.start_extraction)
-        wiki_row.addWidget(self.wiki_url, 1)
-        self.wiki_fetch_hint = QLabel("会联网获取该页面")
-        self.wiki_fetch_hint.setObjectName("muted")
-        wiki_row.addWidget(self.wiki_fetch_hint)
-        source_layout.addLayout(wiki_row)
-        self.wiki_url.hide()
-
-        # AI 增强（可选）独立卡
-        self.ai_card = QFrame()
-        self.ai_card.setObjectName("smartAiCard")
-        self.ai_card.setMinimumHeight(148)
-        self.ai_card.setSizePolicy(
-            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
-        )
-        ai_card_layout = QVBoxLayout(self.ai_card)
-        ai_card_layout.setContentsMargins(12, 10, 12, 10)
-        ai_card_layout.setSpacing(8)
-        ai_header = QHBoxLayout()
-        ai_title = QLabel("AI 增强（可选）")
-        ai_title.setObjectName("smartSourceTitle")
-        ai_header.addWidget(ai_title)
-        ai_header.addStretch(1)
-        self.copy_ai_prompt_button = AnimatedButton("复制 AI 建词提示词")
-        self.copy_ai_prompt_button.setObjectName("flat")
-        self.copy_ai_prompt_button.setIcon(_icon("fa5s.copy"))
-        self.copy_ai_prompt_button.clicked.connect(self._copy_ai_glossary_prompt)
-        ai_header.addWidget(self.copy_ai_prompt_button)
-        self.ai_check = SwitchControl("")
-        self.ai_check.setAccessibleName("AI 增强")
-        self.ai_check.setToolTip("使用 AI 增强（分类 / 去重 / 别名建议）")
-        ai_header.addWidget(self.ai_check)
-        ai_card_layout.addLayout(ai_header)
-        ai_pills = QHBoxLayout()
-        ai_pills.setSpacing(6)
-        for caption in ("自动分类", "去重", "别名建议", "结构化补全"):
-            pill = QLabel(caption)
-            pill.setObjectName("smartAiPill")
-            pill.setFixedHeight(28)
-            ai_pills.addWidget(pill)
-        ai_pills.addStretch(1)
-        ai_card_layout.addLayout(ai_pills)
-        ai_description = QLabel(
-            "用于候选分类、去重和别名建议；关闭后仍可继续使用基础提取。"
-        )
-        ai_description.setObjectName("muted")
-        ai_description.setWordWrap(True)
-        ai_card_layout.addWidget(ai_description)
-        self.ai_warn = QFrame()
-        self.ai_warn.setObjectName("smartAiWarn")
-        warn_layout = QHBoxLayout(self.ai_warn)
-        warn_layout.setContentsMargins(8, 6, 8, 6)
-        warn_layout.setSpacing(8)
-        self.ai_status = QLabel("尚未配置 AI 模型与密钥")
-        self.ai_status.setObjectName("muted")
-        self.ai_status.setWordWrap(True)
-        warn_layout.addWidget(self.ai_status, 1)
-        self.ai_config_button = AnimatedButton("前往配置")
-        self.ai_config_button.setObjectName("linkButton")
-        self.ai_config_button.clicked.connect(self._goto_ai_config)
-        warn_layout.addWidget(self.ai_config_button)
-        ai_card_layout.addWidget(self.ai_warn)
-        source_layout.addWidget(self.ai_card)
-        layout.addWidget(self.source_section, 1)
-
-        # 候选 review 区
-        self.review_panel = QFrame()
-        self.review_panel.setObjectName("endpointCard")
-        review_layout = QVBoxLayout(self.review_panel)
-        review_layout.setContentsMargins(12, 10, 12, 10)
-        review_layout.setSpacing(6)
-        review_top = QHBoxLayout()
-        self.review_count = QLabel("发现 0 个候选")
-        self.review_count.setStyleSheet("font-weight: 600;")
-        review_top.addWidget(self.review_count)
-        review_top.addStretch(1)
-        self.category_filter = FramelessPopupCombo()
-        self.category_filter.addItem("全部分类", "")
-        self.category_filter.currentIndexChanged.connect(self.apply_review_filter)
-        review_top.addWidget(self.category_filter)
-        self.source_filter = FramelessPopupCombo()
-        self.source_filter.addItem("全部来源", "")
-        self.source_filter.currentIndexChanged.connect(self.apply_review_filter)
-        review_top.addWidget(self.source_filter)
-        self.select_all_button = AnimatedButton("全选")
-        self.select_all_button.setObjectName("flat")
-        self.select_all_button.clicked.connect(self.toggle_select_all)
-        review_top.addWidget(self.select_all_button)
-        review_layout.addLayout(review_top)
-        self.candidate_list = QListWidget()
-        self.candidate_list.setObjectName("smartCandidateList")
-        self.candidate_list.setSelectionMode(QListWidget.SelectionMode.NoSelection)
-        self.candidate_list.setSpacing(2)
-        review_layout.addWidget(self.candidate_list, 1)
-        self.review_panel.hide()
-        layout.addWidget(self.review_panel, 1)
-
-        # Footer remains visually anchored like the rest of the application.
-        layout.addStretch(1)
-        footer = QFrame()
-        footer.setObjectName("modalFooter")
-        actions = QHBoxLayout(footer)
-        actions.setContentsMargins(14, 10, 14, 10)
-        actions.setSpacing(10)
-        self.back_button = AnimatedButton("返回")
-        self.back_button.setObjectName("outline")
-        self.back_button.clicked.connect(self._back_to_sources)
-        self.back_button.hide()
-        actions.addWidget(self.back_button)
-        actions.addStretch(1)
-        self.extract_button = AnimatedButton("开始提取")
-        self.extract_button.setObjectName("primary")
-        self.extract_button.setIcon(_icon("fa5s.search"))
-        self.extract_button.clicked.connect(self.start_extraction)
-        actions.addWidget(self.extract_button)
-        self.add_button = AnimatedButton("添加 0 条到词库")
-        self.add_button.setObjectName("primary")
-        self.add_button.setIcon(_icon("fa5s.check", SURFACE))
-        self.add_button.setEnabled(False)
-        self.add_button.clicked.connect(self.add_selected)
-        self.add_button.hide()
-        actions.addWidget(self.add_button)
-        self.source_summary = QLabel("已选择：2ByteASR 官方词库")
-        self.source_summary.setObjectName("muted")
-        actions.addWidget(self.source_summary)
-        close = AnimatedButton("关闭")
-        close.setObjectName("outline")
-        close.clicked.connect(self._request_host_close)
-        actions.addWidget(close)
-        layout.addWidget(footer)
-
-        self._refresh_ai_state()
-        self._refresh_builtin_hint()
-        self._select_source_card("builtin")
-
-    def _set_smart_step(self, step: int):
-        for index, label in enumerate(self._step_labels):
-            active = index == step
-            label.setProperty("active", active)
-            label.style().unpolish(label)
-            label.style().polish(label)
-            dot = self._step_dots[index]
-            dot.setProperty("active", active)
-            dot.style().unpolish(dot)
-            dot.style().polish(dot)
-
-    def _select_source_card(self, key: str):
-        """三 source 卡单选：选中绿框 + 输入区按 mode 显隐 + Registry 条。"""
-        for card_key, card in self._source_cards.items():
-            selected = card_key == key
-            card.setProperty("selected", selected)
-            card.style().unpolish(card)
-            card.style().polish(card)
-        self._mode_key = key
-        self.pasted_editor.setVisible(key == "pasted")
-        self.wiki_url.setVisible(key == "wiki")
-        self.wiki_fetch_hint.setVisible(key == "wiki")
-        self.registry_strip.setVisible(key == "builtin")
-        self.builtin_hint.hide()
-        titles = {
-            "builtin": "2ByteASR 内置参考",
-            "wiki": "Wiki / 网页",
-            "pasted": "粘贴资料",
-        }
-        self.source_summary.setText(
-            f"{translate('已选择：', current_language())}"
-            f"{translate(titles.get(key, ''), current_language())}"
-        )
-        self.extract_button.setText(translate("开始提取", current_language()))
-
-    def _copy_ai_glossary_prompt(self):
-        from twobyteasr.smart_glossary import build_ai_glossary_prompt
-
-        QApplication.clipboard().setText(build_ai_glossary_prompt(self.game_name))
-        self._select_source_card("pasted")
-        self._mode_key = "ai_tsv"
-        self.pasted_editor.setPlaceholderText(
-            "将 ChatGPT / DeepSeek / Gemini 返回的 TSV 粘贴到这里。\n"
-            "列顺序：标准词  分类  别名或常见错写"
-        )
-        self.source_summary.setText("已选择：AI 建词 TSV")
-        self.extract_button.setText("解析并预览")
-        self.pasted_editor.setFocus()
-        self._toast("提示词已复制。将 AI 返回的 TSV 粘贴到此处后解析预览。", 2200)
-
-    def _mode(self):
-        return str(getattr(self, "_mode_key", "builtin"))
-
-    def _refresh_builtin_hint(self):
-        from twobyteasr.smart_glossary import BuiltinGlossarySource
-
-        root = Path(__file__).resolve().parents[1]
-        payload = {}
-        try:
-            payload = json.loads(
-                (root / "game_profiles.json").read_text(encoding="utf-8-sig")
-            )
-        except (OSError, ValueError, TypeError):
-            pass
-        source = BuiltinGlossarySource(payload, root)
-        count = len(source.collect(self.game_name))
-        version = "v1"
-        found = source._profile_for(self.game_name)
-        if found:
-            _name, profile = found
-            updated = str(profile.get("updated", "") or "").strip()
-            if updated:
-                version = updated if updated.lower().startswith("v") else f"v{updated}"
-        if current_language() == "en":
-            subtitle = f"{count} terms · {version} · verified" if count else "No built-in references"
-        else:
-            subtitle = f"{count} 条 · {version} · 已校验" if count else "暂无内置参考"
-        label = self._source_subtitles.get("builtin")
-        if label is not None:
-            label.setText(subtitle)
-        self.builtin_hint.setText(
-            f"This game has {count} built-in reference terms"
-            if current_language() == "en" else f"该游戏已有 {count} 个内置参考词"
-        )
-        self.builtin_hint.hide()
-        if count:
-            self.registry_label.setText(
-                f"Built-in references matched · {count} reference terms"
-                if current_language() == "en" else f"已匹配内置参考 · {count} 条参考词"
-            )
-        else:
-            self.registry_label.setText(
-                translate("未找到该游戏的官方词库包", current_language())
-            )
-
-    def _refresh_ai_state(self):
-        try:
-            endpoint = self.legacy.polish_llm_settings()
-            validate_endpoint(endpoint, "智能建词 AI 增强")
-            has_key = True
-        except Exception:
-            endpoint = None
-            has_key = False
-        self._ai_endpoint = endpoint
-        self.ai_check.setEnabled(has_key)
-        self.ai_warn.setVisible(not has_key)
-        self.ai_config_button.setVisible(not has_key)
-        if has_key:
-            self.ai_status.setText("已配置，可增强")
-        else:
-            self.ai_status.setText("尚未配置 AI 模型与密钥（未配置 API）")
-
-    def _goto_ai_config(self):
-        self.owner.ai_panel.set_expanded(True)
-        try:
-            self.owner.polish_editor.key.setFocus()
-        except Exception:
-            pass
-
-    # ------------------------------------------------------------ 提取
-
-    def start_extraction(self):
-        if self._worker is not None and self._worker.isRunning():
-            return
-        mode = self._mode()
-        text = ""
-        if mode in {"pasted", "ai_tsv"}:
-            text = self.pasted_editor.toPlainText().strip()
-            if not text:
-                self._toast("请先粘贴资料文本。")
-                return
-        elif mode == "wiki":
-            url = self.wiki_url.text().strip()
-            if not url:
-                self._toast("请先输入网页 URL。")
-                return
-            if not url.startswith(("http://", "https://")):
-                url = "https://" + url
-            text = url
-        ai_endpoint = self._ai_endpoint if self.ai_check.isEnabled() and self.ai_check.isChecked() else None
-        self.progress_badge.setText("正在提取…")
-        self.progress_badge.show()
-        self.extract_button.setEnabled(False)
-        self._worker = SmartGlossaryWorker(
-            self.legacy, self.game_name, mode, text, ai_endpoint, self
-        )
-        self._worker.completed.connect(self._extraction_completed)
-        self._worker.failed.connect(self._extraction_failed)
-        self._worker.start()
-
-    def _extraction_completed(self, _game, candidates, ai_error):
-        self.progress_badge.setText("")
-        self.progress_badge.hide()
-        self.extract_button.setEnabled(True)
-        if ai_error is not None and ai_error.code != "missing_key":
-            self._show_ai_error(ai_error)
-        if not candidates:
-            self._toast("没有提取到候选词。请换一个来源或粘贴更多资料。")
-            return
-        self._candidates = candidates
-        self._populate_review()
-
-    def _extraction_failed(self, _game, message):
-        self.progress_badge.setText("")
-        self.progress_badge.hide()
-        self.extract_button.setEnabled(True)
-        self._toast(f"智能建词失败：{message}")
-
-    def _toast(self, text: str, ms: int = 1600):
-        try:
-            t = QLabel(text, self)
-            t.setObjectName("smartToast")
-            t.setStyleSheet("background:#fffefa; color:#292a27; border:1px solid #e6e0d4; border-radius:10px; padding:8px 12px;")
-            t.setWordWrap(True)
-            t.adjustSize()
-            pr = self.rect()
-            tw, th = t.sizeHint().width(), t.sizeHint().height()
-            t.setGeometry((pr.width() - tw)//2, pr.height() - th - 18, tw, th)
-            t.show()
-            t.raise_()
-            QTimer.singleShot(ms, lambda: (t.hide(), t.deleteLater()))
-        except Exception:
-            pass
-
-    # ------------------------------------------------------------ 401 友好 UI
-
-    def _exec_dialog(self, dialog):
-        """模态执行（可被测试/截图替换为 show 以非阻塞渲染）。"""
-        dialog.exec()
-
-    def _show_ai_error(self, error):
-        from twobyteasr.smart_glossary import AiEnhancementError
-
-        message = QMessageBox(self)
-        message.setWindowTitle("AI 增强不可用")
-        message.setIcon(QMessageBox.Icon.Warning)
-        message.setIconPixmap(_icon("fa5s.exclamation-triangle", AMBER).pixmap(QSize(40, 40)))
-        message.setText("AI 增强不可用")
-        message.setInformativeText(
-            "当前 API 密钥无效或未授权。\n基础建词仍可继续使用，结果已保留。"
-        )
-        continue_button = message.addButton(
-            "继续无 AI 建词", QMessageBox.ButtonRole.AcceptRole
-        )
-        config_button = message.addButton(
-            "配置 API", QMessageBox.ButtonRole.ActionRole
-        )
-        message.addButton("查看详情", QMessageBox.ButtonRole.ActionRole)
-        message.addButton("关闭", QMessageBox.ButtonRole.RejectRole)
-        self._exec_dialog(message)
-        clicked = message.clickedButton()
-        if clicked is None:
-            return message  # 非模态展示（截图/预览）时不处理按钮
-        if clicked is config_button:
-            self.owner.ai_panel.set_expanded(True)
-            self.owner.polish_editor.key.setFocus()
-        elif clicked == continue_button:
-            pass  # 基础流程继续
-        else:
-            detail = f"错误码：{error.code}\nendpoint：{error.endpoint or '未记录'}\n{error.detail}"
-            QMessageBox.information(self, "AI 增强详情", detail)
-        return message
-
-    # ------------------------------------------------------------ review
-
-    def _populate_review(self):
-        from twobyteasr.smart_glossary import CATEGORY_LABELS
-
-        self.category_filter.blockSignals(True)
-        self.category_filter.clear()
-        self.category_filter.addItem(
-            translate("全部分类", current_language()), ""
-        )
-        for key, label in CATEGORY_LABELS.items():
-            self.category_filter.addItem(
-                translate(label, current_language()), key
-            )
-        self.category_filter.blockSignals(False)
-        self.source_filter.blockSignals(True)
-        self.source_filter.clear()
-        self.source_filter.addItem(
-            translate("全部来源", current_language()), ""
-        )
-        seen_sources = []
-        for candidate in self._candidates:
-            for source in candidate.source.split("/"):
-                if source and source not in seen_sources:
-                    seen_sources.append(source)
-        for source in seen_sources:
-            source_label = {
-                "builtin": "2ByteASR 词库",
-                "pasted": "粘贴资料",
-                "wiki": "网页资料",
-                "ai": "AI 增强",
-            }.get(source, source)
-            self.source_filter.addItem(
-                translate(source_label, current_language()), source
-            )
-        self.source_filter.blockSignals(False)
-        self._render_candidates()
-        self.review_panel.show()
-        self.source_section.hide()
-        self.back_button.show()
-        self.extract_button.hide()
-        self.source_summary.hide()
-        self.add_button.show()
-        self._set_smart_step(1)
-        self._update_add_count()
-
-    def _render_candidates(self):
-        from twobyteasr.smart_glossary import (
-            CATEGORY_LABELS,
-            STATUS_AI_SUGGESTED,
-        )
-
-        source_labels = {
-            "builtin": "2ByteASR 词库",
-            "pasted": "粘贴资料",
-            "wiki": "网页资料",
-            "ai": "AI 增强",
-        }
-        self.candidate_list.clear()
-        category = self.category_filter.currentData() or ""
-        source = self.source_filter.currentData() or ""
-        for candidate in self._candidates:
-            if category and candidate.category != category:
-                continue
-            if source and source not in candidate.source.split("/"):
-                continue
-            label = translate(
-                CATEGORY_LABELS.get(candidate.category, "其它"),
-                current_language(),
-            )
-            separator = ", " if current_language() == "en" else "、"
-            sources = separator.join(
-                translate(source_labels.get(part, part), current_language())
-                for part in candidate.source.split("/")
-                if part
-            ) or ("Not recorded" if current_language() == "en" else "未记录")
-            source_prefix = "Source: " if current_language() == "en" else "来源："
-            item = QListWidgetItem(
-                f"{candidate.term}    [{label}]    {source_prefix}{sources}"
-            )
-            item.setData(Qt.ItemDataRole.UserRole, candidate)
-            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            # D6：AI 建议默认不勾选，用户主动勾选 + 添加才是确认。
-            item.setCheckState(
-                Qt.CheckState.Unchecked
-                if candidate.status == STATUS_AI_SUGGESTED
-                else Qt.CheckState.Checked
-            )
-            if candidate.aliases:
-                item.setToolTip(
-                    ("Aliases: " if current_language() == "en" else "别名： ")
-                    + separator.join(candidate.aliases)
-                    + (
-                        " (AI suggestion; confirm it before adding a correction mapping)"
-                        if current_language() == "en" and candidate.status == STATUS_AI_SUGGESTED
-                        else "（AI 建议，确认后才会写入纠错映射）"
-                        if candidate.status == STATUS_AI_SUGGESTED
-                        else ""
-                    )
-                )
-            self.candidate_list.addItem(item)
-        self.review_count.setText(
-            f"Found {len(self._candidates)} candidates ({self.candidate_list.count()} shown)"
-            if current_language() == "en"
-            else f"发现 {len(self._candidates)} 个候选（当前显示 {self.candidate_list.count()}）"
-        )
-
-    def apply_review_filter(self, _index=0):
-        self._render_candidates()
-
-    def toggle_select_all(self):
-        all_checked = all(
-            self.candidate_list.item(i).checkState() == Qt.CheckState.Checked
-            for i in range(self.candidate_list.count())
-        )
-        new_state = Qt.CheckState.Unchecked if all_checked else Qt.CheckState.Checked
-        for i in range(self.candidate_list.count()):
-            self.candidate_list.item(i).setCheckState(new_state)
-        self._update_add_count()
-
-    def _update_add_count(self):
-        count = sum(
-            1
-            for i in range(self.candidate_list.count())
-            if self.candidate_list.item(i).checkState() == Qt.CheckState.Checked
-        )
-        self.add_button.setText(
-            f"Add {count} to library"
-            if current_language() == "en"
-            else f"添加 {count} 条到词库"
-        )
-        self.add_button.setEnabled(count > 0)
-
-    def _back_to_sources(self):
-        self.review_panel.hide()
-        self.source_section.show()
-        self.back_button.hide()
-        self.extract_button.show()
-        self.add_button.hide()
-
-    def add_selected(self):
-        added_terms = 0
-        added_aliases = 0
-        for index in range(self.candidate_list.count()):
-            item = self.candidate_list.item(index)
-            if item.checkState() != Qt.CheckState.Checked:
-                continue
-            candidate = item.data(Qt.ItemDataRole.UserRole)
-            from twobyteasr.ui_widgets import category_label
-
-            origin = "AI 学习" if "ai" in str(candidate.source).casefold() else "用户确认"
-            category = category_label(candidate.category)
-            if self.legacy.add_learned_mapping(
-                self.game_name,
-                candidate.term,
-                candidate.term,
-                category=category,
-                origin=origin,
-            ):
-                added_terms += 1
-            for alias in candidate.aliases:
-                if self.legacy.add_learned_mapping(
-                    self.game_name,
-                    alias,
-                    candidate.term,
-                    category=category,
-                    origin=origin,
-                ):
-                    added_aliases += 1
-        message = f"已添加 {added_terms} 条术语"
-        if added_aliases:
-            message += f"、{added_aliases} 条纠错映射"
-        message += f" 到《{self.game_name}》"
-        self.owner.term_hint.setText(message)
-        # Warm hosted close (no native dialog). Show a small toast in content if possible.
-        try:
-            self._show_inline_toast(message, 1400)
-        except Exception:
-            pass
-        self._request_host_close()  # hosted path (ModalHost)
-
-    def _show_inline_toast(self, text: str, ms: int = 1400):
-        t = QLabel(text, self)
-        t.setObjectName("smartToast")
-        t.setStyleSheet("background:#fffefa; color:#292a27; border:1px solid #e6e0d4; border-radius:10px; padding:8px 12px;")
-        t.setWordWrap(True)
-        t.adjustSize()
-        pr = self.rect()
-        tw, th = t.sizeHint().width(), t.sizeHint().height()
-        t.setGeometry((pr.width() - tw)//2, pr.height() - th - 20, tw, th)
-        t.show()
-        t.raise_()
-        QTimer.singleShot(ms, lambda: (t.hide(), t.deleteLater()))
-
-    def _request_host_close(self):
-        # If hosted by ModalHost, traverse all ancestors before using a local fallback.
-        containing_dialog = None
-        p = self.parentWidget()
-        while p:
-            request_close = getattr(p, "_request_close", None)
-            if callable(request_close):
-                try:
-                    request_close()
-                    return
-                except Exception:
-                    pass
-            if containing_dialog is None and isinstance(p, QDialog):
-                containing_dialog = p
-            p = p.parentWidget()
-        if containing_dialog is not None:
-            containing_dialog.reject()
-            return
-        self.hide()
-
-
-def _media_dialog_initial_directory(settings=None):
-    settings = settings or QSettings("2ByteASR", "2ByteASR")
-    remembered = str(settings.value(LAST_MEDIA_DIRECTORY_KEY, "") or "").strip()
-    if remembered and Path(remembered).is_dir():
-        return str(Path(remembered).resolve())
-    desktop = QStandardPaths.writableLocation(
-        QStandardPaths.StandardLocation.DesktopLocation
-    )
-    if desktop and Path(desktop).is_dir():
-        return str(Path(desktop).resolve())
-    fallback = Path.home() / "Desktop"
-    return str(fallback if fallback.is_dir() else Path.home())
-
-
-def _remember_media_directory(paths, settings=None):
-    if not paths:
-        return
-    directory = Path(paths[0]).expanduser().resolve().parent
-    if not directory.is_dir():
-        return
-    settings = settings or QSettings("2ByteASR", "2ByteASR")
-    settings.setValue(LAST_MEDIA_DIRECTORY_KEY, str(directory))
-    settings.sync()
-
-
-def _select_media_paths(parent=None, settings=None):
-    settings = settings or QSettings("2ByteASR", "2ByteASR")
-    paths, _ = QFileDialog.getOpenFileNames(
-        parent,
-        "请选择一个或多个原视频 / 音频文件",
-        _media_dialog_initial_directory(settings),
-        "视频 / 音频 (*.mp4 *.mov *.mkv *.webm *.mp3 *.wav *.m4a *.flac *.aac)",
-    )
-    _remember_media_directory(paths, settings)
-    return list(paths)
-
-
 def run_desktop_app(
     legacy,
     pipeline,
@@ -10897,25 +8039,42 @@ def run_desktop_app(
     _configure_windows_app_identity()
     app = QApplication.instance() or QApplication(sys.argv)
     _startup_mark("QAPPLICATION_CREATED")
+    from .application_settings import read_studio_preferences
+    from .ui_motion import system_reduced_motion
+
+    motion_preference = read_studio_preferences().get("reduce_motion")
+    app.setProperty(
+        "reduceMotion",
+        system_reduced_motion() if motion_preference is None else bool(motion_preference),
+    )
+    if os.environ.get("TWOBYTEASR_AUDIT_TOP_LEVELS") == "1":
+        from twobyteasr.window_audit import TopLevelWindowAudit
+
+        app._top_level_window_audit = TopLevelWindowAudit(
+            app,
+            Path(os.environ.get("TWOBYTEASR_AUDIT_TOP_LEVEL_PATH", "tmp/top-level-windows.jsonl")),
+        )
     app.setApplicationName("2ByteASR")
     app.setApplicationDisplayName("2ByteASR")
     app.setWindowIcon(_app_icon())
     app.setStyle("Fusion")
-    app.setStyleSheet(APP_QSS)
+    apply_application_theme(app)
     _register_bundled_fonts()
     app.setFont(_app_font())
-    lock = _acquire_instance_lock()
-    if lock is None:
+    instance_guard = _acquire_instance_lock()
+    if instance_guard is None:
         _show_error(
             "2ByteASR 已在运行",
             "检测到另一个 2ByteASR 实例正在运行，请先关闭它再启动。",
         )
         return 2
-    app._instance_lock = lock
+    app._instance_guard = instance_guard
+    app.aboutToQuit.connect(instance_guard.release)
     media_paths = MainWindow._supported_paths(initial_paths)
     if select_media and not media_paths:
         media_paths = _select_media_paths()
         if not media_paths:
+            instance_guard.release()
             return 0
     _startup_mark("SETTINGS_LOADED")
     window = MainWindow(media_paths, legacy, pipeline, startup_self_test)
@@ -10937,15 +8096,72 @@ def run_desktop_app(
     window.show()
     _startup_mark("FIRST_SHOW")
     _run_first_run_wizard(window)
-    app.exec()
-    return int(window.result_exit_code)
+    if os.environ.get("TWOBYTEASR_STARTUP_OPEN_STUDIO") == "1" or os.environ.get("TWOBYTEASR_STARTUP_RAISE") == "1":
+        # Instrumented startup route: navigate to the Studio Project Library as
+        # if the user clicked the workbench entry, keeping the audit on the
+        # real run_desktop_app path for startup regression evidence.
+        open_studio = os.environ.get("TWOBYTEASR_STARTUP_OPEN_STUDIO") == "1"
+        startup_theme = os.environ.get("TWOBYTEASR_STARTUP_THEME", "")
+        startup_size = os.environ.get("TWOBYTEASR_STARTUP_SIZE", "")
+
+        def _open_studio_for_audit():
+            if startup_theme:
+                apply_theme(startup_theme, app)
+            if startup_size:
+                try:
+                    width, height = (int(part) for part in startup_size.split("x"))
+                    window.setGeometry(120, 60, width, height)
+                except ValueError:
+                    pass
+            window.showNormal()
+            window.raise_()
+            window.activateWindow()
+            if os.name == "nt":
+                # A background-started process has no foreground rights; the
+                # topmost flip reliably lifts the window above shell windows
+                # for real-desktop screenshot acceptance.
+                import ctypes
+
+                hwnd = int(window.winId())
+                user32 = ctypes.windll.user32
+                user32.SetWindowPos(hwnd, -1, 0, 0, 0, 0, 0x0003)  # HWND_TOPMOST, NOSIZE|NOMOVE
+                user32.SetWindowPos(hwnd, -2, 0, 0, 0, 0, 0x0003)  # HWND_NOTOPMOST
+            if open_studio:
+                startup_project = os.environ.get("TWOBYTEASR_STARTUP_PROJECT", "")
+                if startup_project and Path(startup_project).is_file():
+                    window.open_studio_project(startup_project, mode="edit", source="startup_audit")
+                else:
+                    window.open_studio_project(source="startup_audit")
+                if os.environ.get("TWOBYTEASR_STARTUP_LEAVE_STUDIO") == "1":
+                    def _leave_studio_for_audit():
+                        if hasattr(window, "_return_to_settings"):
+                            window._return_to_settings()
+
+                    QTimer.singleShot(9000, _leave_studio_for_audit)
+
+        QTimer.singleShot(250, _open_studio_for_audit)
+    try:
+        app.exec()
+        return int(window.result_exit_code)
+    finally:
+        instance_guard.release()
 
 
 def _run_first_run_wizard(parent) -> None:
-    """Show the reversible first-run model chooser once per install directory."""
-    root = Path(__file__).resolve().parents[1]
-    marker = root / "2byteasr.first-run-done"
-    if marker.is_file():
+    """Offer model setup only when the saved recognition plan is not healthy."""
+    if os.environ.get("TWOBYTEASR_SKIP_FIRST_RUN_WIZARD") == "1":
+        return
+    settings = getattr(getattr(parent, "legacy", None), "RUNTIME_SETTINGS", {})
+    preflight = startup_model_preflight(settings)
+    _startup_mark(
+        "MODEL_PREFLIGHT",
+        installed_count=preflight.installed_count,
+        required=list(preflight.required_keys),
+        missing=list(preflight.missing_keys),
+        corrupt=list(preflight.corrupt_keys),
+        prompt=preflight.should_prompt,
+    )
+    if not preflight.should_prompt:
         return
     try:
         dialog = GuidedSetupDialog(parent)
@@ -10970,7 +8186,6 @@ def _run_first_run_wizard(parent) -> None:
             parent.legacy.RUNTIME_SETTINGS,
         )
         parent._apply_asr_backend_mode()
-        marker.write_text("done", encoding="ascii")
         if dialog.open_workshop:
             def open_selected_combination():
                 parent._open_model_workshop()
@@ -10984,7 +8199,9 @@ def _run_first_run_wizard(parent) -> None:
 
             QTimer.singleShot(0, open_selected_combination)
     except Exception:
-        pass
+        # A broken wizard must not strand a first-run user silently.
+        traceback.print_exc()
+        _startup_mark("FIRST_RUN_WIZARD_FAILED", traceback=traceback.format_exc())
 
 
 def _preview(screenshot_path: str, state: str = "settings") -> int:
@@ -10996,7 +8213,7 @@ def _preview(screenshot_path: str, state: str = "settings") -> int:
     app.setApplicationName("2ByteASR")
     app.setWindowIcon(_app_icon())
     app.setStyle("Fusion")
-    app.setStyleSheet(APP_QSS)
+    apply_application_theme(app)
     _register_bundled_fonts()
     app.setFont(_app_font())
     preview_media = [] if state in {"empty", "terms"} else [

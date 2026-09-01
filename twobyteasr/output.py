@@ -405,8 +405,15 @@ def write_all_outputs_transactional(
     srt_path,
     include_review_track=False,
     include_srt=True,
+    include_txt=True,
+    include_speaker_tracks=True,
 ):
-    """先完整生成所有文件，再统一替换；失败时恢复本批写入前版本。"""
+    """先完整生成所有文件，再统一替换；失败时恢复本批写入前版本。
+
+    include_txt / include_speaker_tracks 控制素材同目录的额外产物
+    （剪映文稿 txt、分主播 SRT）；默认仅直接调用方保持旧行为，识别管线
+    依据设置传入（用户默认：只写合并 SRT，同目录不再堆额外文件）。
+    """
     speaker_order = []
     for cue in cues:
         speaker = cue.speaker or "S00"
@@ -415,10 +422,12 @@ def write_all_outputs_transactional(
     base, extension = os.path.splitext(srt_path)
     speaker_outputs = []
     single_lane_cues = build_single_lane_cues(cues)
-    payloads = {os.path.abspath(txt_path): (render_txt(cues), "utf-8")}
+    payloads = {}
+    if include_txt:
+        payloads[os.path.abspath(txt_path)] = (render_txt(cues), "utf-8")
     if include_srt:
         payloads[os.path.abspath(srt_path)] = (render_srt(single_lane_cues), "utf-8-sig")
-    for index, speaker in enumerate(speaker_order, 1) if include_srt else ():
+    for index, speaker in enumerate(speaker_order, 1) if include_srt and include_speaker_tracks else ():
         speaker_cues = [cue for cue in cues if (cue.speaker or "S00") == speaker]
         if not speaker_cues:
             continue

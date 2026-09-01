@@ -21,6 +21,8 @@ class RuntimeContext:
     enabled_glossary_ids: list[str] = field(default_factory=list)
     discovered_terms: set[str] = field(default_factory=set)
     output_review_track: bool = False
+    output_jianying_txt: bool = False
+    output_speaker_tracks: bool = False
     force_refresh_api_cache: bool = False
     force_refresh_polish_cache: bool = False
     force_refresh_group_cache: bool = False
@@ -29,10 +31,16 @@ class RuntimeContext:
     cancellation_token: Any | None = None
     event_log_path: str = ""
     review_items: list[dict[str, Any]] = field(default_factory=list)
+    studio_project_path: str = ""
+    recognition_purpose: str = "final"
+    asr_provisional_cues: list[dict[str, Any]] = field(default_factory=list)
+    asr_manifest_key: str = ""
 
     def reset_for_media(self) -> None:
         """Clear output/report state while retaining queue-wide discovered terms."""
         self.review_items.clear()
+        self.asr_provisional_cues.clear()
+        self.asr_manifest_key = ""
 
 
 _CONTEXT_LOCK = threading.RLock()
@@ -55,6 +63,8 @@ def runtime_context_from_legacy(legacy: Any) -> RuntimeContext:
         ),
         discovered_terms=set(getattr(legacy, "RUNTIME_DISCOVERED_TERMS", set()) or ()),
         output_review_track=bool(getattr(legacy, "RUNTIME_OUTPUT_REVIEW_TRACK", False)),
+        output_jianying_txt=bool(getattr(legacy, "RUNTIME_OUTPUT_JIANYING_TXT", False)),
+        output_speaker_tracks=bool(getattr(legacy, "RUNTIME_OUTPUT_SPEAKER_TRACKS", False)),
         force_refresh_api_cache=bool(
             getattr(legacy, "RUNTIME_FORCE_REFRESH_API_CACHE", False)
         ),
@@ -72,6 +82,8 @@ def runtime_context_from_legacy(legacy: Any) -> RuntimeContext:
         cancellation_token=getattr(legacy, "RUNTIME_CANCELLATION_TOKEN", None),
         event_log_path=str(getattr(legacy, "RUN_EVENT_LOG_PATH", "") or ""),
         review_items=list(getattr(legacy, "RUN_REVIEW_ITEMS", ()) or ()),
+        studio_project_path=str(getattr(legacy, "RUNTIME_STUDIO_PROJECT_PATH", "") or ""),
+        recognition_purpose=str(getattr(legacy, "RUNTIME_RECOGNITION_PURPOSE", "final") or "final"),
     )
 
 
@@ -82,6 +94,10 @@ def sync_legacy_runtime(legacy: Any, context: RuntimeContext) -> None:
     legacy.RUNTIME_ENABLED_GLOSSARY_IDS = list(context.enabled_glossary_ids)
     legacy.RUNTIME_DISCOVERED_TERMS = context.discovered_terms
     legacy.RUNTIME_OUTPUT_REVIEW_TRACK = context.output_review_track
+    legacy.RUNTIME_OUTPUT_JIANYING_TXT = context.output_jianying_txt
+    legacy.RUNTIME_OUTPUT_SPEAKER_TRACKS = context.output_speaker_tracks
+    legacy.RUNTIME_STUDIO_PROJECT_PATH = context.studio_project_path
+    legacy.RUNTIME_RECOGNITION_PURPOSE = context.recognition_purpose
     legacy.RUNTIME_FORCE_REFRESH_API_CACHE = context.force_refresh_api_cache
     legacy.RUNTIME_FORCE_REFRESH_POLISH_CACHE = context.force_refresh_polish_cache
     legacy.RUNTIME_FORCE_REFRESH_GROUP_CACHE = context.force_refresh_group_cache

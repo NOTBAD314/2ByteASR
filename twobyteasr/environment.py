@@ -29,7 +29,11 @@ import sys
 import threading
 from dataclasses import dataclass, field
 
-from twobyteasr.processes import hidden_subprocess_kwargs, stop_process_tree
+from twobyteasr.processes import (
+    popen_hidden_subprocess,
+    sanitized_child_environment,
+    stop_process_tree,
+)
 
 PROBE_TIMEOUT_SECONDS = 60.0
 
@@ -65,7 +69,23 @@ def project_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def install_root():
+    """Program location: frozen exe directory, otherwise the repo root."""
+    try:
+        from twobyteasr.runtime_paths import detect_install_root
+
+        return str(detect_install_root())
+    except Exception:
+        return project_root()
+
+
 def lock_path():
+    # dependencies.lock.json ships next to the frozen executable and lives at
+    # the repo root in source mode; never derive it from __file__ alone,
+    # which resolves into the PyInstaller bundle when frozen.
+    candidate = os.path.join(install_root(), "dependencies.lock.json")
+    if os.path.isfile(candidate):
+        return candidate
     return os.path.join(project_root(), "dependencies.lock.json")
 
 
@@ -133,13 +153,55 @@ def environments_hash():
 
 
 def environment_interpreter(role):
-    """Explicit interpreter path for a role (never PATH lookup)."""
-    venv = {
-        "main": ".venv-main",
-        "moss": ".venv-moss",
-        "firered_llm": ".venv-firered-llm",
-    }.get(role, f".venv-{role.replace('_', '-')}")
-    return os.path.join(project_root(), venv, "Scripts", "python.exe")
+    """Explicit interpreter path for a role (never PATH lookup).
+
+    Resolution goes through the RuntimeEnvironmentRegistry: environment
+    override, persisted registry, legacy in-place venvs, then the stable
+    per-role root under %LOCALAPPDATA%\\2ByteASR\\runtimes. A packaged exe
+    therefore reuses the user's existing healthy venvs instead of expecting
+    them inside ``dist``. When nothing exists, the stable/intended root is
+    returned so diagnostics and repair target one stable location.
+    """
+    try:
+        from twobyteasr.runtime_registry import (
+            intended_runtime_root,
+            resolve_runtime_python,
+        )
+
+        resolved = resolve_runtime_python(role)
+        if resolved:
+            return resolved
+        return os.path.join(
+            intended_runtime_root(role), "Scripts", "python.exe"
+        )
+    except Exception:
+        venv = {
+            "main": ".venv-main",
+            "moss": ".venv-moss",
+            "firered_llm": ".venv-firered-llm",
+        }.get(role, f".venv-{role.replace('_', '-')}")
+        return os.path.join(project_root(), venv, "Scripts", "python.exe")
+
+
+def probe_script_path():
+    """environment_probe.py as a standalone file runnable by any role python.
+
+    P8C-R3.1: delegates to the single RuntimeEnvironmentRegistry locator
+    (``runtime_probe_path``) shared by MAIN, MOSS and repair. Returns ''
+    when the probe cannot be found — callers must refuse to spawn and log.
+    """
+    try:
+        from twobyteasr.runtime_registry import runtime_probe_path
+
+        return runtime_probe_path()
+    except Exception:
+        for candidate in (
+            os.path.join(install_root(), "environment_probe.py"),
+            os.path.join(project_root(), "twobyteasr", "environment_probe.py"),
+        ):
+            if os.path.isfile(candidate):
+                return candidate
+        return ""
 
 
 def required_environment_roles(runtime_settings):
@@ -163,9 +225,26 @@ def required_environment_roles(runtime_settings):
     return roles
 
 
+def runtime_trace(role, *, interpreter=None, repair_target=""):
+    """Stable role mapping used by logs, probes, and repair diagnostics."""
+    return {
+        "model_id": "firered_llm" if role == "firered_llm" else role,
+        "runtime_id": role,
+        "python_executable": interpreter or environment_interpreter(role),
+        "probe_module": {
+            "main": "torch,transformers",
+            "moss": "moss_transcribe_diarize",
+            "firered_llm": "fireredasr2s.fireredasr2.FireRedAsr2",
+        }.get(role, role),
+        "repair_target": repair_target,
+    }
+
+
 def _run_probe_process(role, contract, *, interpreter=None):
     """Run the deep probe with a bounded timeout; kill the tree on timeout."""
     python_executable = interpreter or environment_interpreter(role)
+    trace = runtime_trace(role, interpreter=python_executable)
+    print("[runtime] " + json.dumps(trace, ensure_ascii=False, sort_keys=True))
     if not os.path.isfile(python_executable):
         return PreflightResult(
             role=role,
@@ -178,34 +257,56 @@ def _run_probe_process(role, contract, *, interpreter=None):
         "expected": contract,
         "firered_source_dir": (
             os.path.join(project_root(), "third_party", "FireRedASR2S")
-            if role == "main"
+            if role == "firered_llm"
             else ""
         ),
     }
-    # Pass the payload via a temp-free stdin pipe; the probe reads one JSON
-    # document.  Use Popen + communicate(timeout) so a hung import cannot
-    # block the queue forever.
-    command = [
-        python_executable,
-        "-c",
-        (
-            "import json,sys;"
-            "sys.path.insert(0, sys.argv[1]);"
-            "from twobyteasr.environment_probe import run;"
-            "payload=json.load(sys.stdin);"
-            "print(json.dumps(run(payload['role'], payload['expected'],"
-            " firered_source_dir=payload.get('firered_source_dir')),"
-            " ensure_ascii=False))"
-        ),
-        project_root(),
-    ]
+    # The probe runs inside the role's own interpreter as a standalone
+    # script (stdlib-only, reads one JSON document from stdin). Pointing an
+    # external venv python at the repo/bundle via sys.path does not work in
+    # packaged mode, where twobyteasr exists only inside the exe archive.
+    probe_script = probe_script_path()
+    if not probe_script or not os.path.isfile(probe_script):
+        # P8C-R3.1 B3: never spawn into "can't open file". Report the exact
+        # locator state instead.
+        missing_probe = {
+            "role": role,
+            "probe_path": probe_script,
+            "install_root": install_root(),
+            "project_root": project_root(),
+            "frozen": bool(getattr(sys, "frozen", False)),
+            "parent_executable": sys.executable,
+        }
+        print("[runtime-probe-missing] " + json.dumps(missing_probe, ensure_ascii=False, sort_keys=True))
+        return PreflightResult(
+            role=role,
+            ok=False,
+            interpreter=python_executable,
+            problems=[
+                f"环境探测脚本缺失：{probe_script or '<未定位到 environment_probe.py>'}"
+                "（install_root 与 probe 定位见 runtime-probe-missing 日志）"
+            ],
+        )
+    # -I (isolated): the probe file lives in the frozen install root, whose
+    # directory Python would otherwise prepend to sys.path — and that
+    # directory is full of the GUI's own python3.10 .pyd files, which a
+    # 3.12 role venv then loads with "Module use of python310.dll
+    # conflicts". Isolated mode keeps stdlib resolution on the venv base.
+    # CWD is pinned to the project/install root for the same reason ('' in
+    # sys.path resolves extensions from the CWD). It must never be the
+    # external interpreter's Scripts/site-packages tree.
+    command = [python_executable, "-I", probe_script]
+    probe_cwd = project_root() if not getattr(sys, "frozen", False) else install_root()
     try:
-        process = subprocess.Popen(
+        process = popen_hidden_subprocess(
             command,
+            purpose=f"{role} environment probe",
+            process_factory=subprocess.Popen,
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            **hidden_subprocess_kwargs(),
+            cwd=probe_cwd,
+            env=sanitized_child_environment(),
         )
         stdout, stderr = process.communicate(
             json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -231,6 +332,7 @@ def _run_probe_process(role, contract, *, interpreter=None):
                 problems=[f"{role} 环境探测输出无法解析。"],
             )
         problems = list(payload_result.get("errors") or [])
+        payload_result["runtime_trace"] = trace
         return PreflightResult(
             role=role,
             ok=bool(payload_result.get("ok")),
@@ -315,7 +417,11 @@ def preflight_roles(roles):
 
 def human_message(result):
     """Structured user-facing message (no raw traceback)."""
-    label = {"main": "主运行环境", "moss": "MOSS 运行环境"}.get(
+    label = {
+        "main": "主运行环境",
+        "moss": "MOSS 运行环境",
+        "firered_llm": "FireRed LLM 运行环境",
+    }.get(
         result.role, result.role
     )
     problems = "；".join(result.problems[:4]) or "未知问题"

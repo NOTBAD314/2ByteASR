@@ -41,5 +41,17 @@ class SpeechSegment:
     overlapping_speaker_conflict: bool = False
     timing_locked: bool = False
     firered_text: str = ""
+    moss_start: float = 0.0
+    moss_end: float = 0.0
+    firered_start: float = 0.0
+    firered_end: float = 0.0
+    firered_alignment_confidence: float = 0.0
+    qwen_text: str = ""
+    qwen_confidence: float = 0.0
+    final_text: str = ""
+    final_start: float = 0.0
+    final_end: float = 0.0
+    final_text_owner: str = "MOSS"
+    final_timing_owner: str = "MOSS"
     primary_source: str = "moss-host"
     reference_consensus: float = 0.0

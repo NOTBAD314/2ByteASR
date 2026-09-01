@@ -6,6 +6,8 @@ import json
 import re
 import sys
 import threading
+import time
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from twobyteasr.llm_config import validate_endpoint
@@ -39,7 +41,10 @@ def get_last_llm_response_diagnostics():
 
 def llm_provider_capabilities(provider, base_url=""):
     normalized = str(provider or "custom").strip().lower()
-    supported = normalized in {"bailian", "openai_compatible", "custom"}
+    supported = normalized in {
+        "bailian", "openai", "deepseek", "gemini", "xai",
+        "openai_compatible", "custom",
+    }
     host = (urlsplit(str(base_url or "")).hostname or "").lower()
     official_deepseek = host == "api.deepseek.com"
     return {
@@ -79,6 +84,73 @@ def _record_event(event, **payload):
     try:
         recorder(event, **payload)
     except Exception:
+        pass
+
+
+_INVOCATION_AUDIT_LOCK = threading.Lock()
+
+
+def record_llm_invocation(
+    *,
+    stage="",
+    provider="custom",
+    model="",
+    base_url="",
+    url="",
+    request_mode="chat.completions",
+    key_source="",
+    key_present=False,
+    status_code=None,
+    ok=None,
+    duration_ms=None,
+    error="",
+):
+    """Append one audit row per real LLM HTTP request (never the key itself).
+
+    This is the invocation audit: a DeepSeek selection accidentally hitting a
+    Google endpoint is visible here as provider=deepseek plus a
+    generativelanguage URL, without opening any debugger.
+    """
+    if ok is None and status_code is not None:
+        try:
+            ok = 200 <= int(status_code) < 400
+        except (TypeError, ValueError):
+            ok = False
+    row = {
+        "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "stage": str(stage or "unknown"),
+        "provider": str(provider or "custom"),
+        "model": str(model or ""),
+        "base_url": str(base_url or ""),
+        "endpoint": str(url or ""),
+        "request_mode": str(request_mode or ""),
+        "auth_source": str(key_source or ""),
+        "auth_present": bool(key_present),
+        "status_code": status_code,
+        "ok": bool(ok),
+    }
+    if duration_ms is not None:
+        row["duration_ms"] = round(max(0.0, float(duration_ms)), 1)
+    if error:
+        row["error"] = str(error)[:200]
+    # Audit sink inside the app's reviewed user-data root; runtime_paths owns
+    # root resolution, and the containment check keeps the sink in logs/.
+    try:
+        from twobyteasr.runtime_paths import user_data_root
+
+        logs_root = (Path(user_data_root()) / "logs").resolve()
+    except Exception:
+        return
+    destination = logs_root / "llm_invocations.jsonl"
+    if destination.resolve().parent != logs_root:
+        return
+    try:
+        line = json.dumps(row, ensure_ascii=False)
+        with _INVOCATION_AUDIT_LOCK:
+            logs_root.mkdir(parents=True, exist_ok=True)
+            with open(destination, "a", encoding="utf-8") as stream:
+                stream.write(line + "\n")
+    except OSError:
         pass
 
 
@@ -267,6 +339,7 @@ def post_chat_completion(
     extra_body=None,
     structured_retry_system_prompt=None,
     structured_retry_max_tokens=None,
+    key_source="",
     _structured_empty_retry=False,
 ):
     import requests
@@ -275,6 +348,11 @@ def post_chat_completion(
         error = LLMRequestError(
             "大模型缺少 API Key。请在 AI 模型与密钥页面中配置。",
             category="auth_config",
+        )
+        record_llm_invocation(
+            stage=stage, provider=provider, model=model, base_url=base_url,
+            url=url, request_mode=request_mode, key_source=key_source,
+            key_present=False, ok=False, error="missing_api_key",
         )
         _record_failure(
             stage=stage, provider=provider, model=model, base_url=base_url,
@@ -344,6 +422,7 @@ def post_chat_completion(
         )
 
     effective_body = body
+    _invocation_started = time.perf_counter()
     response = send(effective_body)
     response_format_fallback = False
     if response_format is not None and getattr(response, "status_code", 0) == 400:
@@ -369,6 +448,12 @@ def post_chat_completion(
             )
             response = send(fallback_body)
 
+    record_llm_invocation(
+        stage=stage, provider=provider, model=model, base_url=base_url,
+        url=url, request_mode=request_mode, key_source=key_source,
+        key_present=bool(api_key), status_code=getattr(response, "status_code", None),
+        duration_ms=(time.perf_counter() - _invocation_started) * 1000.0,
+    )
     try:
         response.raise_for_status()
     except Exception as exc:
@@ -565,6 +650,7 @@ def post_chat_completion(
             extra_body=extra_body,
             structured_retry_system_prompt=structured_retry_system_prompt,
             structured_retry_max_tokens=(structured_retry_steps[1:] if structured_retry_steps else ()),
+            key_source=key_source,
             _structured_empty_retry=True,
         )
     structured_length_exhausted = (
@@ -617,11 +703,111 @@ def post_chat_completion(
     return content
 
 
+def post_responses(
+    messages,
+    *,
+    model,
+    api_key,
+    url,
+    max_tokens,
+    temperature=0.0,
+    timeout=None,
+    json_schema=None,
+    provider="openai",
+    base_url="",
+    stage="",
+    key_source="",
+    **_kwargs,
+):
+    """Call the OpenAI Responses API and return its final text output."""
+    import requests
+
+    if not api_key:
+        record_llm_invocation(
+            stage=stage, provider=provider, model=model, base_url=base_url,
+            url=url, request_mode="responses", key_source=key_source,
+            key_present=False, ok=False, error="missing_api_key",
+        )
+        raise LLMRequestError("大模型缺少 API Key。", category="auth_config")
+    body = {
+        "model": model,
+        "input": list(messages),
+        "max_output_tokens": int(max_tokens),
+    }
+    if temperature is not None:
+        body["temperature"] = float(temperature)
+    if isinstance(json_schema, dict):
+        body["text"] = {
+            "format": {
+                "type": "json_schema",
+                "name": "twobyteasr_response",
+                "strict": False,
+                "schema": dict(json_schema),
+            }
+        }
+    _invocation_started = time.perf_counter()
+    response = requests.post(
+        url,
+        headers={
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json",
+        },
+        json=body,
+        timeout=timeout if timeout is not None else (10, 120),
+    )
+    record_llm_invocation(
+        stage=stage, provider=provider, model=model, base_url=base_url,
+        url=url, request_mode="responses", key_source=key_source,
+        key_present=bool(api_key), status_code=getattr(response, "status_code", None),
+        duration_ms=(time.perf_counter() - _invocation_started) * 1000.0,
+    )
+    try:
+        response.raise_for_status()
+        payload = response.json()
+    except Exception as exc:
+        status = getattr(response, "status_code", None)
+        category = "auth_error" if status in {401, 403} else "configuration_error" if status in {400, 404} else "transport_error"
+        error = LLMRequestError(
+            f"Responses API HTTP {status or 'unknown'}：{llm_response_preview(_redact(getattr(response, 'text', ''), api_key), head=240, tail=0)}",
+            category=category,
+            response=response,
+        )
+        _record_failure(
+            api_key=api_key, stage=stage, provider=provider, model=model,
+            base_url=base_url, url=url, request_mode="responses",
+            category=category, error=error, content=getattr(response, "text", ""),
+        )
+        raise error from exc
+    content = str(payload.get("output_text") or "").strip() if isinstance(payload, dict) else ""
+    if not content and isinstance(payload, dict):
+        parts = []
+        for item in payload.get("output", []) or []:
+            if not isinstance(item, dict):
+                continue
+            for block in item.get("content", []) or []:
+                if isinstance(block, dict) and block.get("type") in {"output_text", "text"}:
+                    parts.append(str(block.get("text") or ""))
+        content = "".join(parts).strip()
+    if not content:
+        raise LLMRequestError("Responses API 没有返回可用正文。", category="empty_content", response=response)
+    _DIAGNOSTIC_LOCAL.value = {
+        "provider": provider, "model": model, "endpoint": url,
+        "request_mode": "responses", "request_id": payload.get("id") if isinstance(payload, dict) else None,
+        "selected_content_length": len(content), "stream": False,
+    }
+    return content
+
+
 def run_llm_json_self_test(endpoint):
     """Run the same authenticated structured-JSON path used by subtitle stages."""
     validate_endpoint(endpoint, "当前模型")
     try:
-        content = post_chat_completion(
+        request = post_responses if endpoint.get("protocol") == "responses" else post_chat_completion
+        request_kwargs = ({"json_schema": {
+            "type": "object", "properties": {"ok": {"type": "boolean"}},
+            "required": ["ok"], "additionalProperties": False,
+        }} if request is post_responses else {"response_format": {"type": "json_object"}})
+        content = request(
             [
                 {
                     "role": "system",
@@ -638,11 +824,12 @@ def run_llm_json_self_test(endpoint):
             base_url=endpoint.get("base_url", ""),
             provider=endpoint.get("provider", "custom"),
             stage="self_test",
+            key_source=str(endpoint.get("key_source") or ""),
             max_tokens=768,
             temperature=0.0,
             timeout=(6, 20),
             enable_thinking=False,
-            response_format={"type": "json_object"},
+            **request_kwargs,
             structured_retry_system_prompt=(
                 '只输出合法 JSON 对象，禁止解释。严格 schema：{"ok":true}。'
                 '合法示例：{"ok":true}。'
@@ -694,6 +881,7 @@ __all__ = [
     "llm_provider_capabilities",
     "llm_response_preview",
     "post_chat_completion",
+    "post_responses",
     "record_structured_output_failure",
     "run_llm_json_self_test",
 ]

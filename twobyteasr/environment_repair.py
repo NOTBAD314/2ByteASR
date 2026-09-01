@@ -16,9 +16,10 @@ import time
 from dataclasses import dataclass, field
 
 from twobyteasr import environment as env_module
+from twobyteasr.processes import run_hidden_subprocess
 
-_ROLE_ORDER = ("main", "moss")
-_ROLE_LABELS = {"main": "Main", "moss": "MOSS"}
+_ROLE_ORDER = ("main", "moss", "firered_llm")
+_ROLE_LABELS = {"main": "Main", "moss": "MOSS", "firered_llm": "FireRed LLM"}
 _POWERSHELL = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass"]
 
 
@@ -58,14 +59,33 @@ def project_root():
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
+def install_root():
+    try:
+        from twobyteasr.runtime_paths import detect_install_root
+
+        return str(detect_install_root())
+    except Exception:
+        return project_root()
+
+
 def role_paths(role):
-    """Live / staging / backup paths for one role.  All stay inside project root."""
+    """Live / staging / backup paths for one role.
+
+    An existing live venv next to the project root is repaired in place —
+    never re-created elsewhere. When no live directory exists (a packaged
+    install, where ``dist`` is rewritten by every build), the registry's
+    intended stable root owns the role and repair creates it there. Staging
+    and backup stay beside the live directory so the swap is atomic.
+    """
     if role not in _ROLE_ORDER:
         raise EnvironmentRepairError(f"未知环境角色：{role}")
-    root = project_root()
-    live = os.path.join(root, f".venv-{role}")
-    staging = os.path.join(root, f".venv-{role}.new")
-    backup = os.path.join(root, f".venv-{role}.old")
+    from twobyteasr.runtime_registry import intended_runtime_root
+
+    directory = ".venv-firered-llm" if role == "firered_llm" else f".venv-{role}"
+    legacy_live = os.path.join(project_root(), directory)
+    live = legacy_live if os.path.isdir(legacy_live) else intended_runtime_root(role)
+    staging = live + ".new"
+    backup = live + ".old"
     return {
         "live": live,
         "staging": staging,
@@ -233,7 +253,12 @@ def install_role_from_lock(role, staging_path):
     source encoding issues inside the PS engine when the parent process
     console codepage is GBK.
     """
-    helper = os.path.join(project_root(), "scripts", "repair_environment_driver.ps1")
+    # The driver ships next to the frozen executable (spec datas) and lives
+    # in the repo scripts/ directory in source mode. ProjectRoot must point
+    # at the root that carries dependencies.lock.json.
+    helper = os.path.join(install_root(), "scripts", "repair_environment_driver.ps1")
+    if not os.path.isfile(helper):
+        helper = os.path.join(project_root(), "scripts", "repair_environment_driver.ps1")
     if not os.path.isfile(helper):
         raise EnvironmentRepairError(f"缺少修复驱动脚本：{helper}")
 
@@ -241,12 +266,14 @@ def install_role_from_lock(role, staging_path):
         _POWERSHELL
         + ["-File", helper]
         + ["-Role", role]
-        + ["-ProjectRoot", project_root()]
+        + ["-ProjectRoot", install_root() if os.path.isfile(os.path.join(install_root(), "dependencies.lock.json")) else project_root()]
         + ["-StagingPath", os.path.abspath(staging_path)]
     )
 
-    completed = subprocess.run(
+    completed = run_hidden_subprocess(
         args,
+        purpose=f"repair {role} environment",
+        runner=subprocess.run,
         capture_output=True,
         text=True,
         encoding="utf-8",
@@ -277,6 +304,7 @@ def repair_roles(
     installer = install_fn or install_role_from_lock
     runner = preflight_fn or _default_preflight
     swapper = swap_fn or atomic_replace_directory
+    run_warmup = install_fn is None and preflight_fn is None
     env_module.reset_preflight_cache()
     repaired = []
     last_error = ""
@@ -286,6 +314,14 @@ def repair_roles(
             staging = paths["staging"]
             live = paths["live"]
             backup = paths["backup"]
+            trace = env_module.runtime_trace(
+                role,
+                interpreter=paths["live_python"],
+                repair_target=staging,
+            )
+            _safe_print("[runtime-repair] " + __import__("json").dumps(
+                trace, ensure_ascii=False, sort_keys=True
+            ))
             try:
                 installer(role, staging)
             except Exception as exc:
@@ -309,13 +345,21 @@ def repair_roles(
                 "import transformers; "
                 "import huggingface_hub; "
             )
+            if role == "firered_llm":
+                source = os.path.join(project_root(), "third_party", "FireRedASR2S")
+                warmup_imports += (
+                    f"sys.path.insert(0, {source!r}); "
+                    "from fireredasr2s.fireredasr2 import FireRedAsr2; "
+                )
             for attempt in range(12):  # up to ~15-20s total; first probes are cheap if ready
                 env_module.reset_preflight_cache()
                 try:
-                    if os.path.isfile(staging_py):
+                    if run_warmup and os.path.isfile(staging_py):
                         # Force visibility + basic import before the heavy probe.
-                        _ = subprocess.run(
+                        _ = run_hidden_subprocess(
                             [staging_py, "-c", warmup_imports + "print('warmup-ok')"],
+                            purpose=f"warm up repaired {role} environment",
+                            runner=subprocess.run,
                             stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE,
                             timeout=30,

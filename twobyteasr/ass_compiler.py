@@ -3,10 +3,18 @@
 from __future__ import annotations
 
 import re
-from typing import Iterable
+from typing import Any, Iterable, Mapping, Sequence
 
 from .studio_project import SubtitleProject, SubtitleStyle, StudioCue
-from .effect_dsl import compile_effect_override
+from .style_resolution import resolve_cue_visual_from_records
+from .studio_revisions import thaw_json
+from .style_recipe import StyleRecipe, recipe_payload_for_style
+from .effect_dsl import (
+    compile_effect_override,
+    compile_effect_text,
+    compile_position_motion_segments,
+    validate_effect,
+)
 
 
 ASS_FORMAT_VERSION = "v4.00+"
@@ -31,7 +39,12 @@ def _ass_color(value: str, default: str) -> str:
     if len(digits) == 6:
         alpha, red, green, blue = "00", digits[0:2], digits[2:4], digits[4:6]
     else:
-        alpha, red, green, blue = digits[0:2], digits[2:4], digits[4:6], digits[6:8]
+        # Qt emits extended colors as #AARRGGBB (alpha first), while ASS
+        # stores transparency as inverse alpha: 00 opaque, FF invisible.
+        qt_alpha, red, green, blue = (
+            int(digits[0:2], 16), digits[2:4], digits[4:6], digits[6:8]
+        )
+        alpha = f"{255 - qt_alpha:02X}"
     return f"&H{alpha}{blue}{green}{red}"
 
 
@@ -48,6 +61,16 @@ def _ass_name(value: str, fallback: str) -> str:
     return cleaned or fallback
 
 
+def _ass_style_name(style_id: str) -> str:
+    """Map the internal default id to libass's canonical built-in name.
+
+    A lowercase ``default`` style is parsed but libass can still resolve
+    events to its built-in ``Default`` style, silently discarding FontSize.
+    """
+    name = _ass_name(style_id, "Default")
+    return "Default" if name.casefold() == "default" else name
+
+
 def escape_ass_text(value: str) -> str:
     """Keep cue text out of ASS override-tag syntax."""
     text = str(value or "").replace("\r\n", "\n").replace("\r", "\n")
@@ -57,13 +80,21 @@ def escape_ass_text(value: str) -> str:
 
 
 def _style_line(style: SubtitleStyle) -> str:
+    # ASS carries a single Outline per Style. With two stroke layers the wider
+    # one is the closest single-layer approximation; the full stack renders in
+    # the Qt/Remotion previews and the advanced renderer.
+    outline_color = style.outline_color
+    outline_width = style.outline_width
+    if style.outline2_width > style.outline_width:
+        outline_color = style.outline2_color or outline_color
+        outline_width = style.outline2_width
     values = (
-        _ass_name(style.id, "default"),
+        _ass_style_name(style.id),
         _ass_name(style.font_family, "Microsoft YaHei UI"),
         _ass_number(style.font_size),
         _ass_color(style.primary_color, "#FFFFFF"),
         _ass_color(style.primary_color, "#FFFFFF"),
-        _ass_color(style.outline_color, "#000000"),
+        _ass_color(outline_color, "#000000"),
         _ass_color(style.back_color, "#000000"),
         "-1" if style.bold else "0",
         "-1" if style.italic else "0",
@@ -74,7 +105,7 @@ def _style_line(style: SubtitleStyle) -> str:
         _ass_number(style.spacing),
         "0",
         str(style.border_style),
-        _ass_number(style.outline_width),
+        _ass_number(outline_width),
         _ass_number(style.shadow),
         str(style.alignment),
         str(style.margin_l),
@@ -101,13 +132,98 @@ def _style_position_override(style: SubtitleStyle, effect_override: str) -> str:
     return rf"\pos({style.position_x},{style.position_y})"
 
 
+def _cue_transform_override(cue: Any, effect_override: str) -> str:
+    raw = getattr(cue, "transform", {})
+    transform = thaw_json(raw)
+    if not isinstance(transform, Mapping):
+        return ""
+    tags: list[str] = []
+    x, y = transform.get("position_x"), transform.get("position_y")
+    if x is not None and y is not None and r"\pos" not in effect_override and r"\move" not in effect_override:
+        tags.append(rf"\pos({int(x)},{int(y)})")
+    if transform.get("scale_x") is not None:
+        tags.append(rf"\fscx{_ass_number(float(transform['scale_x']))}")
+    if transform.get("scale_y") is not None:
+        tags.append(rf"\fscy{_ass_number(float(transform['scale_y']))}")
+    if transform.get("rotation") is not None:
+        tags.append(rf"\frz{_ass_number(float(transform['rotation']))}")
+    if transform.get("font_size") is not None:
+        tags.append(rf"\fs{_ass_number(float(transform['font_size']))}")
+    return "".join(tags)
+
+
+def _style_anchor_position(
+    style: SubtitleStyle, play_res_x: int, play_res_y: int
+) -> tuple[int, int]:
+    if style.position_x is not None and style.position_y is not None:
+        return int(style.position_x), int(style.position_y)
+    horizontal = (style.margin_l, play_res_x // 2, play_res_x - style.margin_r)
+    vertical = (play_res_y - style.margin_v, play_res_y // 2, style.margin_v)
+    return (
+        int(horizontal[(style.alignment - 1) % 3]),
+        int(vertical[(style.alignment - 1) // 3]),
+    )
+
+
+def _dialogue_line(
+    *, start_ms: int, end_ms: int, style_id: str, speaker: str, text: str
+) -> str:
+    return "Dialogue: 0,{start},{end},{style},{speaker},0,0,0,,{text}".format(
+        start=_ass_time(start_ms),
+        end=_ass_time(end_ms),
+        style=_ass_style_name(style_id),
+        speaker=speaker,
+        text=text,
+    )
+
+
 def compile_ass(project: SubtitleProject) -> str:
     project.validate()
     play_res_x = max(1, int(project.render_settings.get("play_res_x", 1920)))
     play_res_y = max(1, int(project.render_settings.get("play_res_y", 1080)))
-    styles = sorted(project.styles, key=lambda item: (item.id != "default", item.id))
+    return _compile_ass_records(
+        cues=project.cues,
+        styles=project.styles,
+        speakers=project.speakers,
+        effects=project.effects,
+        style_recipes=project.style_recipes,
+        play_res_x=play_res_x,
+        play_res_y=play_res_y,
+    )
+
+
+def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
+    """Compile one immutable worker DTO without touching a live project."""
+
+    from .studio_revisions import thaw_json
+
+    effects = thaw_json(revision.effects)
+    recipes = thaw_json(revision.style_recipes)
+    return _compile_ass_records(
+        cues=revision.cues,
+        styles=revision.styles,
+        speakers=revision.speakers,
+        effects=effects if isinstance(effects, Mapping) else {},
+        style_recipes=recipes if isinstance(recipes, Mapping) else {},
+        play_res_x=revision.play_res_x,
+        play_res_y=revision.play_res_y,
+    )
+
+
+def _compile_ass_records(
+    *,
+    cues: Sequence[Any],
+    styles: Sequence[Any],
+    speakers: Sequence[Any],
+    effects: Mapping[str, Any],
+    style_recipes: Mapping[str, Any],
+    play_res_x: int,
+    play_res_y: int,
+) -> str:
+    styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
     known_styles = {style.id for style in styles}
     styles_by_id = {style.id: style for style in styles}
+    speaker_styles = {speaker.id: speaker.style_id for speaker in speakers}
     lines = [
         "[Script Info]",
         "; Generated by 2ByteASR Subtitle Studio",
@@ -129,25 +245,88 @@ def compile_ass(project: SubtitleProject) -> str:
             "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
         ]
     )
-    for cue in sorted(project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)):
-        style_id = _cue_style_id(project, cue, known_styles)
+    for cue in sorted(cues, key=lambda item: (item.start_ms, item.end_ms, item.id)):
+        if cue.style_id in known_styles:
+            style_id = cue.style_id
+        else:
+            candidate = speaker_styles.get(cue.speaker_id, "default")
+            style_id = candidate if candidate in known_styles else "default"
         speaker = _ass_name(cue.speaker_id, "S00")
         text = escape_ass_text(cue.text)
-        effect = project.effects.get(cue.effect_id, project.effects.get("none", {}))
+        recipe_payload = recipe_payload_for_style(style_recipes, style_id)
+        ass_override = (
+            StyleRecipe.from_dict(recipe_payload).ass.to_override()
+            if recipe_payload else ""
+        )
+        effect = effects.get(cue.effect_id, effects.get("none", {}))
+        cue_duration = cue.end_ms - cue.start_ms
+        text = compile_effect_text(text, effect, cue_duration_ms=cue_duration)
+        resolved_style = resolve_cue_visual_from_records(styles, speakers, cue).style
+        target_position = _style_anchor_position(resolved_style, play_res_x, play_res_y)
+        motion_segments = compile_position_motion_segments(
+            effect,
+            cue_duration_ms=cue_duration,
+            target_position=target_position,
+        )
+        if motion_segments:
+            for relative_start, relative_end, segment_override in motion_segments:
+                segment_text = "{" + ass_override + segment_override + "}" + text
+                lines.append(
+                    _dialogue_line(
+                        start_ms=cue.start_ms + relative_start,
+                        end_ms=cue.start_ms + relative_end,
+                        style_id=style_id,
+                        speaker=speaker,
+                        text=segment_text,
+                    )
+                )
+            settled_at = motion_segments[-1][1]
+            if settled_at < cue_duration:
+                normalized = validate_effect(effect)
+                settled_effect = {
+                    "entry": {"type": "none"},
+                    "exit": normalized["exit"],
+                }
+                if "word_highlight" in normalized:
+                    settled_effect["word_highlight"] = normalized["word_highlight"]
+                settled_override = compile_effect_override(
+                    settled_effect,
+                    cue_duration_ms=cue_duration - settled_at,
+                    play_res_x=play_res_x,
+                    play_res_y=play_res_y,
+                    target_position=target_position,
+                )
+                settled_override = ass_override + settled_override
+                settled_override = _cue_transform_override(cue, settled_override) + settled_override
+                settled_override = _style_position_override(resolved_style, settled_override) + settled_override
+                settled_text = ("{" + settled_override + "}" + text) if settled_override else text
+                lines.append(
+                    _dialogue_line(
+                        start_ms=cue.start_ms + settled_at,
+                        end_ms=cue.end_ms,
+                        style_id=style_id,
+                        speaker=speaker,
+                        text=settled_text,
+                    )
+                )
+            continue
         override = compile_effect_override(
             effect,
-            cue_duration_ms=cue.end_ms - cue.start_ms,
+            cue_duration_ms=cue_duration,
             play_res_x=play_res_x,
             play_res_y=play_res_y,
+            target_position=target_position,
         )
-        override = _style_position_override(styles_by_id[style_id], override) + override
+        override = ass_override + override
+        override = _cue_transform_override(cue, override) + override
+        override = _style_position_override(resolved_style, override) + override
         if override:
             text = "{" + override + "}" + text
         lines.append(
-            "Dialogue: 0,{start},{end},{style},{speaker},0,0,0,,{text}".format(
-                start=_ass_time(cue.start_ms),
-                end=_ass_time(cue.end_ms),
-                style=_ass_name(style_id, "default"),
+            _dialogue_line(
+                start_ms=cue.start_ms,
+                end_ms=cue.end_ms,
+                style_id=style_id,
                 speaker=speaker,
                 text=text,
             )

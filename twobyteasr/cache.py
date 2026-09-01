@@ -16,7 +16,7 @@ from contextlib import contextmanager
 # The core owns runtime configuration; these imports preserve the existing public contract.
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr import reporting as task_reporting
-from twobyteasr.processes import hidden_subprocess_kwargs
+from twobyteasr.processes import popen_hidden_subprocess, run_hidden_subprocess
 from twobyteasr.runtime import get_runtime_context
 
 _EVENT_LOG_LOCK = threading.Lock()
@@ -239,7 +239,7 @@ def _probe_media_duration(media_path):
     if not probe:
         return None
     try:
-        completed = subprocess.run(
+        completed = run_hidden_subprocess(
             [
                 probe,
                 "-v",
@@ -250,10 +250,11 @@ def _probe_media_duration(media_path):
                 "default=noprint_wrappers=1:nokey=1",
                 os.fspath(media_path),
             ],
+            purpose="ffprobe shared audio duration",
+            runner=subprocess.run,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             timeout=20,
-            **hidden_subprocess_kwargs(),
         )
         value = float(completed.stdout.strip())
         return value if value > 0 else None
@@ -305,11 +306,12 @@ def decode_audio_to_array(media_path, cancellation_token=None, _stall_limit=None
         if _stall_limit is not None
         else _decode_stall_limit(_probe_media_duration(media_path))
     )
-    process = subprocess.Popen(
+    process = popen_hidden_subprocess(
         command,
+        purpose="ffmpeg shared audio decode",
+        process_factory=subprocess.Popen,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        **hidden_subprocess_kwargs(),
     )
     started = time.monotonic()
     # communicate(timeout) 轮询循环：每次调用都会 drain 已到达的
@@ -349,6 +351,7 @@ def load_shared_audio(media_path, cache_context):
     audio_path = os.path.join(cache_context["cache_dir"], "audio_16k.npy")
     meta_path = os.path.join(cache_context["cache_dir"], "audio_meta.json")
     signature = cache_stage_signature("audio")
+    cache_reject_reason = "missing_artifact"
     try:
         with open(meta_path, "r", encoding="utf-8") as file:
             meta = json.load(file)
@@ -369,9 +372,11 @@ def load_shared_audio(media_path, cache_context):
                 except OSError:
                     pass
                 record_run_event("cache_hit", stage="audio", path=audio_path)
+                record_run_event("CACHE_ACCEPTED", stage="audio", path=audio_path, reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match")
                 return audio
     except (OSError, ValueError, TypeError):
-        pass
+        cache_reject_reason = "invalid_artifact"
+    record_run_event("CACHE_REJECTED", stage="audio", path=audio_path, reason=cache_reject_reason)
 
     decoded = decode_audio_to_array(
         media_path,
@@ -391,6 +396,7 @@ def load_shared_audio(media_path, cache_context):
                 "signature": signature,
                 "sample_rate": AUDIO_SAMPLE_RATE,
                 "samples": int(decoded.size),
+                "dependency_hash": stable_digest(cache_context["identity"]),
             },
         )
     finally:
@@ -526,25 +532,36 @@ def run_cached_stage(
 ):
     signature = cache_stage_signature(stage, extra_signature)
     cache_path = os.path.join(cache_context["cache_dir"], f"{stage}.json")
+    dependency_hash = stable_digest(extra_signature) if extra_signature is not None else ""
+    rejected_reason = "missing_artifact"
     try:
         with open(cache_path, "r", encoding="utf-8") as file:
             payload = json.load(file)
-        if (
-            payload.get("schema") == CACHE_SCHEMA_VERSION
-            and payload.get("identity") == cache_context["identity"]
-            and payload.get("signature") == signature
-            and not api_stage_force_refresh(stage)
-        ):
+        reasons = []
+        if payload.get("schema") != CACHE_SCHEMA_VERSION:
+            reasons.append("schema_mismatch")
+        if payload.get("identity") != cache_context["identity"]:
+            reasons.append("fingerprint_mismatch")
+        if payload.get("signature") != signature:
+            reasons.append("model_hash_or_settings_mismatch")
+        if dependency_hash and payload.get("dependency_hash") != dependency_hash:
+            reasons.append("upstream_hash_mismatch" if payload.get("dependency_hash") else "missing_dependency")
+        if api_stage_force_refresh(stage):
+            reasons.append("force_refresh")
+        if not reasons:
             extend_review_items(payload.get("review_items", []))
             try:
                 os.utime(cache_context["cache_dir"], None)
             except OSError:
                 pass
             print(f"   [缓存命中] {stage}，跳过重复计算。")
+            record_run_event("CACHE_ACCEPTED", stage=stage, path=cache_path, reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match")
             record_run_event("cache_hit", stage=stage, path=cache_path)
             return decoder(payload.get("data"))
+        rejected_reason = ",".join(reasons) or rejected_reason
+        record_run_event("CACHE_REJECTED", stage=stage, path=cache_path, reason=rejected_reason)
     except (OSError, ValueError, TypeError):
-        pass
+        record_run_event("CACHE_REJECTED", stage=stage, path=cache_path, reason=rejected_reason)
 
     with capture_review_items() as stage_review_items:
         value = runner()
@@ -561,6 +578,10 @@ def run_cached_stage(
                 "created_at": time.time(),
                 "identity": cache_context["identity"],
                 "signature": signature,
+                "dependency_hash": dependency_hash,
+                "model_identity": (extra_signature.get("model_identity") if isinstance(extra_signature, dict) else ""),
+                "runtime_version": (extra_signature.get("runtime_version") if isinstance(extra_signature, dict) else "") or PIPELINE_BUILD_ID,
+                "upstream_artifact_hashes": (extra_signature.get("upstream_artifact_hashes") if isinstance(extra_signature, dict) else {}),
                 "review_items": stage_review_items,
                 "data": encoder(value),
             },
@@ -618,13 +639,16 @@ def run_cached_api_batch(
                 payload.get("schema") == CACHE_SCHEMA_VERSION
                 and payload.get("identity") == cache_context["identity"]
                 and payload.get("signature") == signature
+                and payload.get("dependency_hash") == stable_digest(dependency)
             ):
                 extend_review_items(payload.get("review_items", []))
                 print(f"      [逐批缓存命中] {stage}")
+                record_run_event("CACHE_ACCEPTED", stage=f"{stage}_batch", path=cache_path, reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match")
                 record_run_event("cache_hit", stage=f"{stage}_batch", path=cache_path)
                 return decoder(payload.get("data"))
+            record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", path=cache_path, reason="signature_or_dependency_mismatch")
         except (OSError, ValueError, TypeError):
-            pass
+            record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", path=cache_path, reason="missing_artifact")
 
     with capture_review_items() as batch_review_items:
         value = runner()
@@ -642,6 +666,7 @@ def run_cached_api_batch(
                 "created_at": time.time(),
                 "identity": cache_context["identity"],
                 "signature": signature,
+                "dependency_hash": stable_digest(dependency),
                 "review_items": batch_review_items,
                 "data": encoder(value),
             },
@@ -656,16 +681,26 @@ def run_cached_api_batch(
 def cached_stage_is_valid(stage, cache_context, extra_signature=None):
     """只检查缓存签名，供批量模型预热跳过已完成文件。"""
     signature = cache_stage_signature(stage, extra_signature)
+    dependency_hash = stable_digest(extra_signature) if extra_signature is not None else ""
     cache_path = os.path.join(cache_context["cache_dir"], f"{stage}.json")
     try:
         with open(cache_path, "r", encoding="utf-8") as file:
             payload = json.load(file)
-        return (
+        valid = (
             payload.get("schema") == CACHE_SCHEMA_VERSION
             and payload.get("identity") == cache_context["identity"]
             and payload.get("signature") == signature
+            and (not dependency_hash or payload.get("dependency_hash") == dependency_hash)
         )
+        record_run_event(
+            "CACHE_ACCEPTED" if valid else "CACHE_REJECTED",
+            stage=stage,
+            path=cache_path,
+            reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match" if valid else "signature_or_dependency_mismatch",
+        )
+        return valid
     except (OSError, ValueError, TypeError):
+        record_run_event("CACHE_REJECTED", stage=stage, path=cache_path, reason="missing_artifact")
         return False
 
 
@@ -685,6 +720,10 @@ def store_cached_stage_value(
             "created_at": time.time(),
             "identity": cache_context["identity"],
             "signature": cache_stage_signature(stage, extra_signature),
+            "dependency_hash": stable_digest(extra_signature) if extra_signature is not None else "",
+            "model_identity": (extra_signature.get("model_identity") if isinstance(extra_signature, dict) else ""),
+            "runtime_version": (extra_signature.get("runtime_version") if isinstance(extra_signature, dict) else "") or PIPELINE_BUILD_ID,
+            "upstream_artifact_hashes": (extra_signature.get("upstream_artifact_hashes") if isinstance(extra_signature, dict) else {}),
             "review_items": [],
             "data": encoder(value),
         },

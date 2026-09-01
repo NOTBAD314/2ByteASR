@@ -112,7 +112,7 @@ def begin_media_report(media_path, cache_context, settings):
             "path": str(path),
             "size_bytes": int(stat.st_size),
         },
-        "cache": {"directory": str(cache_context.get("cache_dir", "")), "hits": [], "writes": []},
+        "cache": {"directory": str(cache_context.get("cache_dir", "")), "hits": [], "writes": [], "accepted": [], "rejected": []},
         "settings": settings,
         "stages": [],
         "events": [],
@@ -146,6 +146,10 @@ def record_media_event(event, **payload):
             _active_report["cache"]["hits"].append(payload.get("stage", "unknown"))
         elif event == "cache_write":
             _active_report["cache"]["writes"].append(payload.get("stage", "unknown"))
+        elif event == "CACHE_ACCEPTED":
+            _active_report["cache"].setdefault("accepted", []).append({"stage": payload.get("stage", "unknown"), "reason": payload.get("reason", "")})
+        elif event == "CACHE_REJECTED":
+            _active_report["cache"].setdefault("rejected", []).append({"stage": payload.get("stage", "unknown"), "reason": payload.get("reason", "")})
 
 
 def _write_report(report):
@@ -172,6 +176,22 @@ def _write_report(report):
         f"- 字幕校对：{report['settings']['models']['polish_model']}",
         f"- 全文断句：{report['settings']['models']['group_model']}",
         "",
+        "模型执行状态：",
+        *[
+            f"- {model_id}："
+            f"{'COMPLETED' if state.get('completed') else 'FAILED' if state.get('failed') else 'SKIPPED' if state.get('skipped') else 'NOT_RUN'}"
+            f"（segments={int(state.get('segment_count', 0) or 0)}"
+            f"{', ' + str(state.get('failure_reason')) if state.get('failure_reason') else ''}）"
+            for model_id, state in sorted((result.get('model_statuses') or {}).items())
+            if isinstance(state, dict)
+        ],
+        "",
+        "复核分类（模型融合后）：",
+        *[
+            f"- {category}：{int(count or 0)}"
+            for category, count in sorted((result.get('review_classification') or {}).items())
+        ],
+        "",
         "加速配置：",
         f"- 云端批次：{'并行' if performance.get('parallel_cloud_batches') else '串行'}，"
         f"最多 {performance.get('cloud_batch_workers', 1)} 路",
@@ -181,6 +201,8 @@ def _write_report(report):
         f"- Qwen3-ASR：每批最多 {performance.get('qwen_asr_batch_size', 4)} 个短块",
         f"- FireRed/Qwen3 GPU：{'允许并行' if performance.get('parallel_gpu_asr') else '串行'}，"
         f"显存门槛 {performance.get('parallel_gpu_asr_min_vram_gb', 0)} GB",
+        "",
+        f"真实三源融合 Cue：{len(result.get('real_three_source_cues') or [])}",
         "",
         f"缓存命中：{', '.join(report['cache']['hits']) or '无'}",
         f"缓存写入：{', '.join(report['cache']['writes']) or '无'}",

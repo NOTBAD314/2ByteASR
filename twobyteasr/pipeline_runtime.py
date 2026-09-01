@@ -170,6 +170,10 @@ def complete_media_run(
     legacy,
     runtime_context=None,
     include_srt=True,
+    model_statuses=None,
+    review_classification=None,
+    real_three_source_cues=None,
+    cache_owners=None,
 ):
     """Write outputs transactionally, finish the report, and return public paths."""
     review_items = legacy.print_review_summary()
@@ -184,13 +188,15 @@ def complete_media_run(
                 srt_path,
                 include_review_track=runtime_context.output_review_track,
                 include_srt=include_srt,
+                include_txt=bool(getattr(runtime_context, "output_jianying_txt", False)),
+                include_speaker_tracks=bool(getattr(runtime_context, "output_speaker_tracks", False)),
             )
         )
 
     legacy.run_timed_stage(
         stage_index,
         stage_total,
-        "写入 TXT、总SRT与分轨SRT" if include_srt else "写入 TXT 文稿",
+        "写入输出文件" if include_srt else "写入 TXT 文稿",
         "磁盘",
         write_all_outputs,
     )
@@ -217,12 +223,49 @@ def complete_media_run(
                     segments=segments,
                     generation_metadata={
                         "models": dict(getattr(legacy, "RUNTIME_SETTINGS", {}).get("models", {})),
+                        "model_statuses": dict(model_statuses or {}),
                         "created_by": "2ByteASR recognition pipeline",
+                        "recognition_purpose": str(getattr(runtime_context, "recognition_purpose", "final") or "final"),
+                        "analysis_transcript": str(getattr(runtime_context, "recognition_purpose", "final") or "final") == "analysis",
+                        "asr_manifest_key": str(getattr(runtime_context, "asr_manifest_key", "") or ""),
+                        "asr_provisional_cues": list(getattr(runtime_context, "asr_provisional_cues", ()) or ()),
                     },
                     glossary_ids=getattr(runtime_context, "enabled_glossary_ids", ()),
+                    target_project_path=str(
+                        getattr(runtime_context, "studio_project_path", "") or ""
+                    ),
                 )
             )
             print(f"   [Subtitle Studio] {output_details['project']}")
+            provisional = list(getattr(runtime_context, "asr_provisional_cues", ()) or ())
+            if provisional:
+                from twobyteasr.studio_project import load_project
+
+                completed_project = load_project(output_details["project"])
+                legacy.record_run_event(
+                    "cue_delta",
+                    source_path=media_path,
+                    manifest_key=str(getattr(runtime_context, "asr_manifest_key", "") or ""),
+                    backend=str(getattr(legacy, "PRIMARY_ASR_BACKEND", "") or ""),
+                    chunk_index=-1,
+                    state="final",
+                    reused=False,
+                    cues=[
+                        {
+                            "id": cue.id,
+                            "start_ms": cue.start_ms,
+                            "end_ms": cue.end_ms,
+                            "text": cue.text,
+                            "speaker_id": cue.speaker_id,
+                            "style_id": cue.style_id,
+                            "state": "final",
+                        }
+                        for cue in completed_project.cues
+                    ],
+                    replacement_mapping=dict(
+                        completed_project.generation_metadata.get("asr_replacement_mapping", {})
+                    ),
+                )
     except Exception as exc:
         print(f"   [警告] Subtitle Studio 项目初始化失败，原始 ASR 输出已保留：{exc}")
         legacy.record_run_event("studio_project_failed", error=str(exc))
@@ -239,6 +282,10 @@ def complete_media_run(
         cue_count=len(cues),
         segment_count=len(segments),
         review_items=review_items,
+        model_statuses=dict(model_statuses or {}),
+        review_classification=dict(review_classification or {}),
+        real_three_source_cues=list(real_three_source_cues or ()),
+        cache_owners=dict(cache_owners or {}),
         outputs={"txt": txt_path, **({"srt": srt_path} if include_srt else {}), **output_details},
     )
     print(
