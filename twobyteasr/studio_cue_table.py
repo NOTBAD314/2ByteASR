@@ -1,0 +1,326 @@
+"""Cue list table: speaker/cue row helpers, table model, and delegates."""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFontMetrics, QPainter
+from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionViewItem, QStyledItemDelegate
+
+from .studio_helpers import _format_ms
+from .studio_project import StudioCue, SubtitleProject
+from .studio_qc import QCSeverity
+from .studio_review import cached_qc_result, cached_review_risks
+from .studio_theme import studio_status_colors
+from .timeline_theme import TimelinePalette, timeline_palette
+from .ui_theme import GREEN
+
+_KNOWN_SPEAKER_COLORS = {
+    "moss": "#5f9270",
+    "玩家": "#6186b0",
+    "player": "#6186b0",
+    "莉莉丝": "#8d70a0",
+    "lilith": "#8d70a0",
+    "系统": "#858179",
+    "system": "#858179",
+    "s01": "#aa855d",
+    "s02": "#9b7180",
+    "s03": "#628c79",
+}
+
+
+_FALLBACK_SPEAKER_COLORS = ("#638d85", "#9a7f62", "#687f9c", "#7e8363", "#906c76")
+
+
+def _speaker_name(project: SubtitleProject | None, speaker_id: str) -> str:
+    if project:
+        for speaker in project.speakers:
+            if speaker.id == speaker_id:
+                return speaker.name or speaker.id
+    return speaker_id
+
+
+def _speaker_color(project: SubtitleProject | None, speaker_id: str, palette: TimelinePalette | None = None) -> QColor:
+    active = palette or timeline_palette()
+    fallbacks = active.speaker_accents or _FALLBACK_SPEAKER_COLORS
+    name = _speaker_name(project, speaker_id)
+    if project:
+        for speaker in project.speakers:
+            if speaker.id == speaker_id and QColor.isValidColor(speaker.color):
+                return QColor(speaker.color)
+    stable = sum((index + 1) * ord(char) for index, char in enumerate(speaker_id))
+    return QColor(fallbacks[stable % len(fallbacks)])
+
+
+def _cue_status(project: SubtitleProject | None, cue: StudioCue) -> str:
+    statuses = project.studio_state.get("cue_statuses", {}) if project else {}
+    if isinstance(statuses, dict):
+        value = str(statuses.get(cue.id, "") or "").strip().lower()
+        if value in {"pending", "issue", "done"}:
+            return value
+    if not cue.text.strip() or cue.end_ms <= cue.start_ms:
+        return "issue"
+    return "done" if cue.text != cue.original_text else "pending"
+
+
+def _cue_review_level(project: SubtitleProject | None, cue: StudioCue) -> str:
+    risks = cached_review_risks(project)
+    row = risks.get(cue.id, {}) if isinstance(risks, dict) else {}
+    return str(row.get("level", "confident")) if isinstance(row, dict) else "confident"
+
+
+def _cue_review_score(project: SubtitleProject | None, cue: StudioCue) -> int:
+    risks = cached_review_risks(project)
+    row = risks.get(cue.id, {}) if isinstance(risks, dict) else {}
+    try:
+        return int(row.get("score", 0)) if isinstance(row, dict) else 0
+    except (TypeError, ValueError):
+        return 0
+
+
+def _cue_explicitly_confirmed(project: SubtitleProject | None, cue: StudioCue) -> bool:
+    statuses = project.studio_state.get("cue_statuses", {}) if project else {}
+    return isinstance(statuses, dict) and str(statuses.get(cue.id, "")).lower() == "done"
+
+
+class CueTableModel(QAbstractTableModel):
+    text_edit_requested = Signal(str, str)
+    HEADERS = ("#", "开始时间", "说话人", "文本", "状态")
+
+    def __init__(self, project: SubtitleProject | None = None, parent=None):
+        super().__init__(parent)
+        self.project = project
+        self.filter_status = "all"
+        self.query = ""
+        self._rows: list[int] = []
+        self._cue_row_lookup: dict[str, int] = {}
+        self.scope_ids: tuple[str, ...] | None = None
+        self._rebuild_rows()
+
+    def _rebuild_rows(self) -> None:
+        self._rows = []
+        self._cue_row_lookup = {}
+        if not self.project:
+            return
+        needle = self.query.casefold().strip()
+        scope = set(self.scope_ids) if self.scope_ids is not None else None
+        for row, cue in enumerate(self.project.cues):
+            if scope is not None:
+                if cue.id not in scope:
+                    continue
+                self._rows.append(row)
+                continue
+            status = _cue_status(self.project, cue)
+            speaker = _speaker_name(self.project, cue.speaker_id)
+            if self.filter_status == "priority":
+                if _cue_explicitly_confirmed(self.project, cue) or _cue_review_level(self.project, cue) == "confident":
+                    continue
+            elif self.filter_status == "critical":
+                issues = cached_qc_result(self.project).for_cue(cue.id)
+                if _cue_explicitly_confirmed(self.project, cue) or not any(
+                    issue.severity == QCSeverity.CRITICAL for issue in issues
+                ):
+                    continue
+            elif self.filter_status != "all" and status != self.filter_status:
+                continue
+            if needle and needle not in f"{cue.text} {cue.speaker_id} {speaker}".casefold():
+                continue
+            self._rows.append(row)
+        # Filters change visibility only. Every visible list, including
+        # Priority, follows the same chronological order as the timeline.
+        self._rows.sort(
+            key=lambda source_row: (
+                self.project.cues[source_row].start_ms,
+                source_row,
+                self.project.cues[source_row].id,
+            )
+        )
+        self._cue_row_lookup = {
+            self.project.cues[source_row].id: row
+            for row, source_row in enumerate(self._rows)
+        }
+
+    def set_filter(self, status: str) -> None:
+        self.beginResetModel()
+        self.filter_status = status if status in {"all", "priority", "critical", "pending", "issue", "done"} else "all"
+        self._rebuild_rows()
+        self.endResetModel()
+
+    def set_query(self, query: str) -> None:
+        self.beginResetModel()
+        self.query = str(query or "")
+        self._rebuild_rows()
+        self.endResetModel()
+
+    def set_scope_ids(self, cue_ids: Iterable[str] | None) -> None:
+        self.beginResetModel()
+        self.scope_ids = (
+            tuple(dict.fromkeys(str(cue_id) for cue_id in cue_ids if str(cue_id)))
+            if cue_ids is not None else None
+        )
+        self._rebuild_rows()
+        self.endResetModel()
+
+    def source_row(self, row: int) -> int:
+        return self._rows[row]
+
+    def cue_at(self, row: int) -> StudioCue:
+        return self.project.cues[self.source_row(row)]
+
+    def row_for_cue_id(self, cue_id: str) -> int:
+        return self._cue_row_lookup.get(str(cue_id), -1)
+
+    def set_project(self, project: SubtitleProject | None) -> None:
+        self.beginResetModel()
+        self.project = project
+        self._rebuild_rows()
+        self.endResetModel()
+
+    def refresh(self) -> None:
+        self.beginResetModel()
+        self._rebuild_rows()
+        self.endResetModel()
+        if self.rowCount():
+            self.dataChanged.emit(self.index(0, 0), self.index(self.rowCount() - 1, 4))
+
+    def refresh_cue(self, cue_id: str, columns: tuple[int, ...] | None = None) -> None:
+        if self.filter_status != "all" or self.query.strip():
+            self.refresh()
+            return
+        row = self.row_for_cue_id(cue_id)
+        if row >= 0:
+            changed_columns = columns if columns is not None else tuple(range(self.columnCount()))
+            for column in changed_columns:
+                if 0 <= column < self.columnCount():
+                    self.dataChanged.emit(self.index(row, column), self.index(row, column))
+
+    def rowCount(self, _parent=QModelIndex()) -> int:
+        return len(self._rows)
+
+    def columnCount(self, _parent=QModelIndex()) -> int:
+        return len(self.HEADERS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            return self.HEADERS[section]
+        return super().headerData(section, orientation, role)
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid() or not self.project:
+            return None
+        cue = self.cue_at(index.row())
+        status = _cue_status(self.project, cue)
+        if role == Qt.ItemDataRole.UserRole:
+            return cue.id
+        if role == Qt.ItemDataRole.DisplayRole:
+            values = (
+                self.source_row(index.row()) + 1,
+                _format_ms(cue.start_ms),
+                _speaker_name(self.project, cue.speaker_id),
+                cue.text,
+                {"pending": "待确认", "issue": "有问题", "done": "已完成"}[status],
+            )
+            if index.column() == 4 and self.filter_status in {"priority", "critical"}:
+                return {"high": "需要检查", "suggested": "建议确认"}.get(
+                    _cue_review_level(self.project, cue), "待确认"
+                )
+            return values[index.column()]
+        if role == Qt.ItemDataRole.ToolTipRole:
+            risks = cached_review_risks(self.project)
+            row = risks.get(cue.id, {}) if isinstance(risks, dict) else {}
+            reasons = row.get("reasons", []) if isinstance(row, dict) else []
+            if reasons:
+                return "；".join(str(reason) for reason in reasons)
+        if role == Qt.ItemDataRole.ForegroundRole and index.column() == 2:
+            return _speaker_color(self.project, cue.speaker_id).darker(120)
+        if role == Qt.ItemDataRole.ForegroundRole and index.column() == 4:
+            status_colors = studio_status_colors()
+            if self.filter_status in {"priority", "critical"}:
+                key = "issue" if _cue_review_level(self.project, cue) == "high" else "pending"
+                return QColor(status_colors[key][1])
+            return QColor({"pending": status_colors["pending"][1],
+                           "issue": status_colors["issue"][1],
+                           "done": status_colors["done"][1]}[status])
+        if role == Qt.ItemDataRole.TextAlignmentRole and index.column() in {0, 1, 4}:
+            return int(Qt.AlignmentFlag.AlignCenter)
+        return None
+
+    def flags(self, index):
+        flags = super().flags(index)
+        if index.isValid() and index.column() == 3:
+            flags |= Qt.ItemFlag.ItemIsEditable
+        return flags
+
+    def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
+        if (
+            role != Qt.ItemDataRole.EditRole
+            or not index.isValid()
+            or index.column() != 3
+            or not self.project
+        ):
+            return False
+        cue = self.cue_at(index.row())
+        text = str(value)
+        if text != cue.text:
+            self.text_edit_requested.emit(cue.id, text)
+        return True
+
+
+class CueBadgeDelegate(QStyledItemDelegate):
+    """Paint low-noise speaker and status badges without adding cell widgets."""
+
+    def paint(self, painter, option, index) -> None:
+        if index.column() not in {2, 4}:
+            super().paint(painter, option, index)
+            return
+        prepared = QStyleOptionViewItem(option)
+        self.initStyleOption(prepared, index)
+        text = prepared.text
+        prepared.text = ""
+        style = prepared.widget.style() if prepared.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, prepared, painter, prepared.widget)
+
+        if index.column() == 2:
+            cue = index.model().cue_at(index.row())
+            color = _speaker_color(index.model().project, cue.speaker_id)
+            fill = color.lighter(172)
+            foreground = color.darker(145)
+            width = min(option.rect.width() - 8, max(52, QFontMetrics(option.font).horizontalAdvance(text) + 22))
+        else:
+            cue = index.model().cue_at(index.row())
+            status_colors = studio_status_colors()
+            if index.model().filter_status in {"priority", "critical"}:
+                high = _cue_review_level(index.model().project, cue) == "high"
+                fill_color, text_color = status_colors["issue" if high else "pending"]
+                fill, foreground = QColor(fill_color), QColor(text_color)
+            else:
+                status = _cue_status(index.model().project, cue)
+                fill_color, text_color = status_colors[status]
+                fill, foreground = QColor(fill_color), QColor(text_color)
+            width = min(option.rect.width() - 8, 58)
+        badge = QRectF(
+            option.rect.left() + (option.rect.width() - width) / 2,
+            option.rect.top() + (option.rect.height() - 24) / 2,
+            width,
+            24,
+        )
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(fill)
+        painter.drawRoundedRect(badge, 5, 5)
+        painter.setPen(foreground)
+        painter.drawText(badge, Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()
+
+
+class CueIndexDelegate(QStyledItemDelegate):
+    """Keep cue numbers quiet while making the active row unmistakable."""
+
+    def paint(self, painter, option, index) -> None:
+        super().paint(painter, option, index)
+        if option.state & QStyle.StateFlag.State_Selected:
+            painter.save()
+            painter.fillRect(option.rect.left(), option.rect.top(), 3, option.rect.height(), QColor(GREEN))
+            painter.restore()

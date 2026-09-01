@@ -1,0 +1,274 @@
+"""Speaker-aware subtitle artifact export with parser-backed verification."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import tempfile
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Iterable
+
+from .ass_compiler import compile_ass, compile_txt
+from .studio_project import StudioCue, SubtitleProject
+
+
+SUPPORTED_SUBTITLE_FORMATS = frozenset({"srt", "ass", "txt", "json"})
+SPEAKER_EXPORT_MODES = frozenset({"combined", "per_speaker", "both"})
+
+
+@dataclass(frozen=True)
+class SubtitleExportOptions:
+    formats: frozenset[str] = frozenset({"srt"})
+    speaker_mode: str = "combined"
+
+    def validate(self) -> None:
+        if not self.formats or not self.formats <= SUPPORTED_SUBTITLE_FORMATS:
+            raise ValueError("select at least one supported subtitle format")
+        if self.speaker_mode not in SPEAKER_EXPORT_MODES:
+            raise ValueError("unsupported speaker export mode")
+
+
+@dataclass(frozen=True)
+class SubtitleExportArtifact:
+    path: Path
+    format: str
+    speaker_id: str
+    cue_count: int
+
+
+@dataclass(frozen=True)
+class ArtifactVerification:
+    path: Path
+    format: str
+    cue_count: int
+    timestamps_valid: bool
+    speaker_mapping_valid: bool
+    unicode_valid: bool
+
+    @property
+    def valid(self) -> bool:
+        return all((
+            self.timestamps_valid,
+            self.speaker_mapping_valid,
+            self.unicode_valid,
+        ))
+
+
+def _srt_timestamp(milliseconds: int) -> str:
+    value = max(0, int(milliseconds))
+    hours, remainder = divmod(value, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    seconds, millis = divmod(remainder, 1_000)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d},{millis:03d}"
+
+
+def compile_srt(cues: Iterable[StudioCue]) -> str:
+    ordered = sorted(cues, key=lambda item: (item.start_ms, item.end_ms, item.id))
+    blocks = []
+    for index, cue in enumerate(ordered, 1):
+        text = str(cue.text or "").replace("\r\n", "\n").replace("\r", "\n")
+        blocks.append(
+            f"{index}\n{_srt_timestamp(cue.start_ms)} --> {_srt_timestamp(cue.end_ms)}\n{text}"
+        )
+    return "\n\n".join(blocks) + ("\n" if blocks else "")
+
+
+def _speaker_filename(value: str) -> str:
+    clean = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", str(value or "").strip())
+    clean = re.sub(r"\s+", "_", clean).strip(" ._")[:80]
+    if not clean or clean.casefold() in {
+        "con", "prn", "aux", "nul", *(f"com{i}" for i in range(1, 10)),
+        *(f"lpt{i}" for i in range(1, 10)),
+    }:
+        clean = "unknown"
+    return clean
+
+
+def _project_for_cues(project: SubtitleProject, cues: Iterable[StudioCue]) -> SubtitleProject:
+    subset = copy.deepcopy(project)
+    subset.cues = copy.deepcopy(list(cues))
+    subset.validate()
+    return subset
+
+
+def _compile_json(project: SubtitleProject) -> str:
+    speakers = {speaker.id: speaker.name for speaker in project.speakers}
+    payload = {
+        "schema_version": 1,
+        "kind": "2byteasr-subtitle-export",
+        "project_id": project.project_id,
+        "cues": [
+            {
+                "id": cue.id,
+                "start_ms": cue.start_ms,
+                "end_ms": cue.end_ms,
+                "text": cue.text,
+                "speaker_id": cue.speaker_id,
+                "speaker_name": speakers.get(cue.speaker_id, cue.speaker_id),
+                "style_id": cue.style_id,
+            }
+            for cue in sorted(project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id))
+        ],
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
+
+
+def _compile_format(project: SubtitleProject, format_name: str) -> str:
+    if format_name == "srt":
+        return compile_srt(project.cues)
+    if format_name == "ass":
+        return compile_ass(project)
+    if format_name == "txt":
+        return compile_txt(project)
+    if format_name == "json":
+        return _compile_json(project)
+    raise ValueError(f"unsupported subtitle format: {format_name}")
+
+
+def _atomic_text_write(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+
+
+def export_subtitle_artifacts(
+    project: SubtitleProject,
+    directory: str | os.PathLike[str],
+    base_name: str,
+    options: SubtitleExportOptions,
+) -> tuple[SubtitleExportArtifact, ...]:
+    project.validate()
+    options.validate()
+    target_dir = Path(directory)
+    stem = Path(str(base_name or "subtitles")).stem.strip() or "subtitles"
+    artifacts: list[SubtitleExportArtifact] = []
+    scopes: list[tuple[str, SubtitleProject, str]] = []
+    if options.speaker_mode in {"combined", "both"}:
+        scopes.append(("", project, stem))
+    if options.speaker_mode in {"per_speaker", "both"}:
+        speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in project.cues))
+        used_names: set[str] = set()
+        for speaker_id in speaker_ids:
+            # Stable edit-facing identity: video_S01.srt, video_S02.srt.
+            # Display-name changes must never rename an established delivery contract.
+            label = _speaker_filename(speaker_id)
+            if label.casefold() in used_names:
+                label = f"{label}_{len(used_names) + 1}"
+            used_names.add(label.casefold())
+            cues = [cue for cue in project.cues if cue.speaker_id == speaker_id]
+            scopes.append((speaker_id, _project_for_cues(project, cues), f"{stem}_{label}"))
+    for speaker_id, scoped_project, scoped_stem in scopes:
+        for format_name in sorted(options.formats):
+            target = target_dir / f"{scoped_stem}.{format_name}"
+            _atomic_text_write(target, _compile_format(scoped_project, format_name))
+            artifact = SubtitleExportArtifact(target, format_name, speaker_id, len(scoped_project.cues))
+            verification = verify_subtitle_artifact(artifact, scoped_project)
+            count_invalid = (
+                verification.cue_count < artifact.cue_count
+                if format_name == "ass"
+                else verification.cue_count != artifact.cue_count
+            )
+            if not verification.valid or count_invalid:
+                raise RuntimeError(f"subtitle artifact verification failed: {target}")
+            artifacts.append(artifact)
+    return tuple(artifacts)
+
+
+_SRT_BLOCK = re.compile(
+    r"(?ms)^\s*\d+\s*\n"
+    r"(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})\s*\n"
+    r"(.*?)(?=\n{2,}\d+\s*\n|\Z)"
+)
+
+
+def _parse_srt_time(value: str) -> int:
+    hours, minutes, tail = value.split(":")
+    seconds, millis = tail.split(",")
+    return ((int(hours) * 60 + int(minutes)) * 60 + int(seconds)) * 1000 + int(millis)
+
+
+def verify_subtitle_artifact(
+    artifact: SubtitleExportArtifact,
+    expected_project: SubtitleProject,
+) -> ArtifactVerification:
+    content = artifact.path.read_text(encoding="utf-8")
+    expected = sorted(expected_project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id))
+    timestamps_valid = True
+    speaker_mapping_valid = True
+    unicode_valid = True
+    cue_count = 0
+    if artifact.format == "srt":
+        rows = list(_SRT_BLOCK.finditer(content))
+        cue_count = len(rows)
+        timestamps_valid = cue_count == len(expected) and all(
+            _parse_srt_time(row.group(1)) == cue.start_ms
+            and _parse_srt_time(row.group(2)) == cue.end_ms
+            for row, cue in zip(rows, expected)
+        )
+        unicode_valid = all(cue.text in row.group(3) for row, cue in zip(rows, expected))
+        speaker_mapping_valid = all(
+            not artifact.speaker_id or cue.speaker_id == artifact.speaker_id for cue in expected
+        )
+    elif artifact.format == "ass":
+        rows = [line for line in content.splitlines() if line.startswith("Dialogue:")]
+        cue_count = len(rows)
+        timestamps_valid = cue_count >= len(expected)
+        speaker_mapping_valid = all(
+            any(f",{cue.speaker_id}," in row for row in rows) for cue in expected
+        )
+        unicode_valid = all(cue.text.replace("\n", r"\N") in content for cue in expected)
+    elif artifact.format == "txt":
+        rows = content.splitlines()
+        cue_count = len(rows)
+        timestamps_valid = cue_count == len(expected)
+        speaker_mapping_valid = all(
+            not artifact.speaker_id or cue.speaker_id == artifact.speaker_id for cue in expected
+        )
+        unicode_valid = all(
+            cue.text.replace("\r", " ").replace("\n", " ") == row for cue, row in zip(expected, rows)
+        )
+    elif artifact.format == "json":
+        payload = json.loads(content)
+        rows = payload.get("cues", []) if isinstance(payload, dict) else []
+        cue_count = len(rows)
+        timestamps_valid = cue_count == len(expected) and all(
+            int(row.get("start_ms", -1)) == cue.start_ms and int(row.get("end_ms", -1)) == cue.end_ms
+            for row, cue in zip(rows, expected)
+        )
+        speaker_mapping_valid = all(
+            str(row.get("speaker_id") or "") == cue.speaker_id for row, cue in zip(rows, expected)
+        )
+        unicode_valid = all(str(row.get("text") or "") == cue.text for row, cue in zip(rows, expected))
+    else:
+        raise ValueError(f"unsupported subtitle format: {artifact.format}")
+    return ArtifactVerification(
+        artifact.path,
+        artifact.format,
+        cue_count,
+        timestamps_valid,
+        speaker_mapping_valid,
+        unicode_valid,
+    )
+
+
+__all__ = [
+    "ArtifactVerification",
+    "SubtitleExportArtifact",
+    "SubtitleExportOptions",
+    "compile_srt",
+    "export_subtitle_artifacts",
+    "verify_subtitle_artifact",
+]

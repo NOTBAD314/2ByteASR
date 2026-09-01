@@ -1,0 +1,1359 @@
+"""Video track editing, transform panel, multitrack preview, and mpv
+compositor sync for Subtitle Studio."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from pathlib import Path
+from PySide6.QtGui import (QCursor, QPixmap)
+from PySide6.QtWidgets import (QInputDialog)
+from .audio_playback_graph import solo_track_ids
+from .studio_edit_commands import (delete_video_segments_command, razor_video_command, set_video_lock_command)
+from .studio_edit_sequence import (sequence_of, timeline_duration_ms)
+from .studio_project import SubtitleProject
+from .studio_sequence_mapper import timeline_to_source
+from .studio_theme import create_studio_menu
+from .studio_widgets import _icon
+from .visual_runtime import VisualOwner
+
+class StudioVideoFlowMixin:
+    """Feature-domain mixin; host class provides widgets and state."""
+
+    def _razor_video_at(self, milliseconds: int) -> None:
+        project = self.project
+        if project is None:
+            return
+        sequence = sequence_of(project)
+        if sequence.video_track_locked:
+            return
+        with self._interaction_runtime_audit.measure("Razor"):
+            self.undo_stack.push(razor_video_command(project, milliseconds, self._sequence_changed))
+
+    def _toggle_video_lock(self) -> None:
+        project = self.project
+        if project is None:
+            return
+        sequence = sequence_of(project)
+        with self._interaction_runtime_audit.measure("Lock"):
+            self.undo_stack.push(
+                set_video_lock_command(project, not sequence.video_track_locked, self._sequence_changed)
+            )
+            self.timeline.update()
+
+    def _selected_video_clip(self):
+        project = self.project
+        if project is None:
+            return None, None
+        track_id = str(self.timeline.selected_video_track_id or "")
+        clip_id = str(self.timeline.selected_video_clip_id or "")
+        track = next((item for item in project.video_tracks if item.id == track_id), None)
+        clip = next(
+            (item for item in (track.clips if track is not None else ()) if item.id == clip_id),
+            None,
+        )
+        return track, clip
+
+    def _video_clip_move_committed(self, track_id: str, clip_id: str, timeline_in_ms: int) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import move_video_clip
+
+        self.undo_stack.push(
+            media_graph_command(
+                project,
+                "移动视频片段",
+                lambda working: move_video_clip(working, track_id, clip_id, int(timeline_in_ms)),
+            )
+        )
+        if hasattr(self, "timeline") and self.timeline is not None:
+            self.timeline.refresh_media_graph()
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+
+    def _video_clip_reassign_committed(
+        self, source_track_id: str, target_track_id: str, clip_id: str, timeline_in_ms: int
+    ) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import reassign_video_clip
+
+        def apply(working):
+            reassign_video_clip(
+                working,
+                source_track_id,
+                target_track_id,
+                clip_id,
+                timeline_in_ms=int(timeline_in_ms),
+                collision_policy="reject",
+            )
+
+        try:
+            self.undo_stack.push(media_graph_command(project, "视频片段换轨", apply))
+        except ValueError as exc:
+            self.save_state.setText(f"换轨未完成：{exc}")
+            self.save_state.setToolTip(str(exc))
+            return
+        if hasattr(self, "timeline"):
+            self.timeline.refresh_media_graph()
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+
+    def _video_clip_trim_committed(
+        self,
+        track_id: str,
+        clip_id: str,
+        timeline_in_ms: int,
+        timeline_out_ms: int,
+    ) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import trim_video_clip_edges
+
+        self.undo_stack.push(
+            media_graph_command(
+                project,
+                "修剪视频片段",
+                lambda working: trim_video_clip_edges(
+                    working,
+                    track_id,
+                    clip_id,
+                    timeline_in_ms=int(timeline_in_ms),
+                    timeline_out_ms=int(timeline_out_ms),
+                ),
+            )
+        )
+        if hasattr(self, "timeline") and self.timeline is not None:
+            self.timeline.refresh_media_graph()
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+
+    def _video_clip_selected(self, track_id: str, clip_id: str) -> None:
+        self.timeline.selected_video_track_id = str(track_id)
+        self.timeline.selected_video_clip_id = str(clip_id)
+        if self.project:
+            self.project.studio_state["selected_video_track_id"] = str(track_id)
+        self.select_cue("")
+        if hasattr(self, "position_overlay"):
+            self.position_overlay.hide()
+        if hasattr(self, "video_compositor"):
+            self.video_compositor.set_selected_clip(str(clip_id))
+        self._refresh_video_transform_panel()
+        self._show_context_panel()
+        if hasattr(self, "video_transform_tab_index"):
+            self.context_drawer.setCurrentIndex(self.video_transform_tab_index)
+
+    def _video_transform_values_from_controls(self) -> dict[str, object]:
+        return {
+            "position_x": self.video_position_x.value() / 100.0,
+            "position_y": self.video_position_y.value() / 100.0,
+            "scale_x": self.video_scale_x.value() / 100.0,
+            "scale_y": self.video_scale_y.value() / 100.0,
+            "rotation": self.video_rotation.value(),
+            "opacity": self.video_opacity.value() / 100.0,
+            "anchor_x": self.video_anchor_x.value() / 100.0,
+            "anchor_y": self.video_anchor_y.value() / 100.0,
+            "fit_mode": str(self.video_fit_mode.currentData() or "contain"),
+        }
+
+    def _set_video_transform_controls(self, values: Mapping[str, object]) -> None:
+        self._updating_video_transform_ui = True
+        controls = [
+            self.video_position_x, self.video_position_y, self.video_scale_x,
+            self.video_scale_y, self.video_rotation, self.video_opacity,
+            self.video_anchor_x, self.video_anchor_y, self.video_fit_mode,
+        ]
+        for control in controls:
+            control.blockSignals(True)
+        try:
+            self.video_position_x.setValue(float(values.get("position_x", 0.5)) * 100.0)
+            self.video_position_y.setValue(float(values.get("position_y", 0.5)) * 100.0)
+            self.video_scale_x.setValue(float(values.get("scale_x", 1.0)) * 100.0)
+            self.video_scale_y.setValue(float(values.get("scale_y", 1.0)) * 100.0)
+            self.video_rotation.setValue(float(values.get("rotation", 0.0)))
+            self.video_opacity.setValue(float(values.get("opacity", 1.0)) * 100.0)
+            self.video_anchor_x.setValue(float(values.get("anchor_x", 0.5)) * 100.0)
+            self.video_anchor_y.setValue(float(values.get("anchor_y", 0.5)) * 100.0)
+            index = self.video_fit_mode.findData(str(values.get("fit_mode") or "contain"))
+            self.video_fit_mode.setCurrentIndex(max(0, index))
+        finally:
+            for control in controls:
+                control.blockSignals(False)
+            self._updating_video_transform_ui = False
+
+    def _refresh_video_transform_panel(self) -> None:
+        if not hasattr(self, "video_transform_controls"):
+            return
+        track, clip = self._selected_video_clip()
+        enabled = clip is not None
+        for control in [*self.video_transform_controls, self.video_fit_mode, self.video_audio_enabled]:
+            control.setEnabled(enabled and not bool(track.locked if track else False))
+        self.video_audio_solo.setEnabled(track is not None)
+        self.video_transform_selection_label.setText(
+            f"{track.id} · {clip.id}" if track is not None and clip is not None
+            else "在时间线选择一个视频片段"
+        )
+        if clip is not None:
+            values = dict(vars(clip.transform))
+            values.update(self._video_transform_preview_overrides.get(clip.id, {}))
+            self._set_video_transform_controls(values)
+            self.video_audio_enabled.blockSignals(True)
+            self.video_audio_enabled.setChecked(bool(clip.audio_enabled))
+            self.video_audio_enabled.blockSignals(False)
+        self.video_audio_solo.blockSignals(True)
+        self.video_audio_solo.setChecked(bool(getattr(track, "soloed", False)))
+        self.video_audio_solo.blockSignals(False)
+        self.video_audio_master.blockSignals(True)
+        self.video_audio_mode.blockSignals(True)
+        self.video_audio_master.clear()
+        if self.project:
+            from .studio_media_pool import audio_master_mode, audio_master_track_id
+
+            master_id = audio_master_track_id(self.project)
+            mode = audio_master_mode(self.project)
+            mode_index = self.video_audio_mode.findData(mode)
+            self.video_audio_mode.setCurrentIndex(max(0, mode_index))
+            for item in self.project.video_tracks:
+                self.video_audio_master.addItem(f"{item.id} · {item.name}", item.id)
+            index = self.video_audio_master.findData(master_id)
+            self.video_audio_master.setCurrentIndex(max(0, index))
+            self.video_audio_master.setEnabled(mode == "manual" and bool(self.project.video_tracks))
+            self.video_audio_mode.setEnabled(bool(self.project.video_tracks))
+            master = next((item for item in self.project.video_tracks if item.id == master_id), None)
+            self.video_audio_owner_label.setText(
+                f"当前声音：{master_id or '-'} · {'静音' if master and master.muted else '启用'}"
+            )
+        else:
+            self.video_audio_master.setEnabled(False)
+            self.video_audio_mode.setEnabled(False)
+        self.video_audio_master.blockSignals(False)
+        self.video_audio_mode.blockSignals(False)
+
+    def _video_transform_control_preview(self, *_args) -> None:
+        if getattr(self, "_updating_video_transform_ui", False):
+            return
+        _track, clip = self._selected_video_clip()
+        if clip is None:
+            return
+        self._video_transform_preview_overrides[clip.id] = self._video_transform_values_from_controls()
+        self._sync_video_compositor(int(self.timeline.playhead_ms))
+
+    def _video_transform_control_committed(self, *_args) -> None:
+        if getattr(self, "_updating_video_transform_ui", False):
+            return
+        track, clip = self._selected_video_clip()
+        if track is None or clip is None:
+            return
+        self._video_transform_committed(
+            track.id, clip.id, self._video_transform_values_from_controls()
+        )
+
+    def _video_transform_previewed(
+        self, track_id: str, clip_id: str, values: Mapping[str, object]
+    ) -> None:
+        self._video_transform_preview_overrides[str(clip_id)] = dict(values)
+        if str(clip_id) == str(self.timeline.selected_video_clip_id):
+            self._set_video_transform_controls(values)
+
+    def _video_transform_committed(
+        self, track_id: str, clip_id: str, values: Mapping[str, object]
+    ) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import update_video_clip_transform
+
+        self._video_transform_preview_overrides.pop(str(clip_id), None)
+        self.undo_stack.push(
+            media_graph_command(
+                project,
+                "调整视频 Transform",
+                lambda working: update_video_clip_transform(
+                    working, str(track_id), str(clip_id), dict(values)
+                ),
+            )
+        )
+        self._refresh_video_transform_panel()
+
+    def _video_clip_audio_toggled(self, enabled: bool) -> None:
+        if getattr(self, "_updating_video_transform_ui", False):
+            return
+        project = self.project
+        track, clip = self._selected_video_clip()
+        if project is None or track is None or clip is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import set_video_clip_audio_enabled
+
+        self.undo_stack.push(
+            media_graph_command(
+                project,
+                "切换片段音频",
+                lambda working: set_video_clip_audio_enabled(
+                    working, track.id, clip.id, bool(enabled)
+                ),
+            )
+        )
+
+    def _video_audio_master_changed(self, *_args) -> None:
+        if not self.project:
+            return
+        track_id = str(self.video_audio_master.currentData() or "")
+        if not track_id:
+            return
+        from .studio_media_commands import AudioMasterCommand
+
+        self.undo_stack.push(AudioMasterCommand(self.project, track_id))
+        self._refresh_video_transform_panel()
+
+    def _video_audio_mode_changed(self, *_args) -> None:
+        if not self.project:
+            return
+        from .studio_media_pool import set_audio_master_mode
+
+        set_audio_master_mode(
+            self.project,
+            str(self.video_audio_mode.currentData() or "follow_active_video"),
+        )
+        self._changed()
+        self._refresh_video_transform_panel()
+        self._sync_video_compositor(int(self.timeline.playhead_ms))
+
+    def _video_audio_solo_toggled(self, enabled: bool) -> None:
+        track, _clip = self._selected_video_clip()
+        if track is None or bool(getattr(track, "soloed", False)) == bool(enabled):
+            return
+        self._video_track_action(track.id, "solo")
+
+    def _ensure_timeline_lane_space(self) -> None:
+        timeline = getattr(self, "timeline", None)
+        if timeline is None:
+            return
+        timeline.refresh_media_graph()
+        timeline.update()
+        needed_widget = int(timeline.minimumHeight())
+        host = timeline.parentWidget()
+        needed_host = needed_widget + 48
+        if host is not None:
+            host.setMinimumHeight(max(260, needed_host))
+        splitter = getattr(self, "workspace_splitter", None)
+        if splitter is None:
+            return
+        sizes = list(splitter.sizes())
+        if len(sizes) < 2:
+            return
+        if sizes[1] < needed_host:
+            extra = needed_host - sizes[1]
+            sizes[0] = max(240, sizes[0] - extra)
+            sizes[1] = needed_host
+            splitter.setSizes(sizes)
+
+    def _add_video_track(self) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import create_video_track
+
+        self.undo_stack.push(
+            media_graph_command(
+                project,
+                "新建视频轨",
+                lambda working: create_video_track(working),
+            )
+        )
+        self._ensure_timeline_lane_space()
+        if hasattr(self, "media_pool_panel"):
+            self.media_pool_panel.refresh(project)
+        self._refresh_edit_playback_state()
+        self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+        if project.video_tracks:
+            self._video_track_action(project.video_tracks[-1].id, "select")
+
+    def _video_track_action(self, track_id: str, action: str) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import (
+            rename_video_track,
+            set_video_track_state,
+            track_by_id,
+        )
+
+        try:
+            track = track_by_id(project, track_id)
+        except KeyError:
+            return
+        make_audio_master = False
+        if action == "select":
+            project.studio_state["selected_video_track_id"] = track_id
+            self.timeline.selected_video_track_id = track_id
+            if hasattr(self, "media_pool_panel"):
+                self.media_pool_panel.select_track(track_id)
+            self.timeline.update(self.timeline._video_tracks_rect().toAlignedRect())
+            return
+        if action == "more":
+            self._show_video_track_menu(track_id, "", QCursor.pos())
+            return
+        if action == "rename":
+            name, accepted = QInputDialog.getText(
+                self,
+                "重命名视频轨",
+                "轨道名称",
+                text=track.name,
+            )
+            if not accepted or not name.strip() or name.strip() == track.name:
+                return
+            mutate = lambda working: rename_video_track(working, track_id, name)
+            label = "重命名视频轨"
+        elif action == "enabled":
+            mutate = lambda working: set_video_track_state(
+                working, track_id, enabled=not track.enabled
+            )
+            label = "启用视频轨" if not track.enabled else "停用视频轨"
+        elif action == "muted":
+            mutate = lambda working: set_video_track_state(
+                working, track_id, muted=not track.muted
+            )
+            label = "恢复视频轨声音" if track.muted else "静音视频轨"
+        elif action == "solo":
+            make_audio_master = not bool(getattr(track, "soloed", False))
+            mutate = lambda working: set_video_track_state(
+                working, track_id, soloed=not bool(getattr(track, "soloed", False))
+            )
+            label = "取消独奏视频轨" if getattr(track, "soloed", False) else "独奏视频轨"
+        elif action == "locked":
+            mutate = lambda working: set_video_track_state(
+                working, track_id, locked=not track.locked
+            )
+            label = "解锁视频轨" if track.locked else "锁定视频轨"
+        else:
+            return
+        self.undo_stack.push(media_graph_command(project, label, mutate))
+        if make_audio_master:
+            from .studio_media_commands import AudioMasterCommand
+
+            self.undo_stack.push(AudioMasterCommand(project, track_id))
+
+    def _audio_track_action(self, audio_track_id: str, action: str) -> None:
+        project = self.project
+        if project is None:
+            return
+        group = next(
+            (
+                item for item in project.av_track_groups
+                if item.audio_track_id == str(audio_track_id)
+            ),
+            None,
+        )
+        video_track_id = str(getattr(group, "video_track_id", "") or "")
+        if not video_track_id:
+            return
+        if action == "master":
+            from .studio_media_commands import AudioMasterCommand
+
+            self.undo_stack.push(AudioMasterCommand(project, video_track_id))
+            self._refresh_video_transform_panel()
+            return
+        if action in {"muted", "solo"}:
+            self._video_track_action(video_track_id, action)
+
+    def _show_video_track_menu(
+        self,
+        track_id: str,
+        clip_id: str,
+        global_pos,
+    ) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import (
+            move_video_clip,
+            primary_video_track_id,
+            remove_video_clip,
+            reorder_video_track,
+            set_video_clip_enabled,
+            track_by_id,
+        )
+
+        try:
+            track = track_by_id(project, track_id)
+        except KeyError:
+            return
+        menu = create_studio_menu(self)
+        primary_id = primary_video_track_id(project)
+        if clip_id:
+            clip = next((item for item in track.clips if item.id == clip_id), None)
+            if clip is not None:
+                if track_id == primary_id:
+                    remove = menu.addAction(
+                        _icon("fa5s.trash-alt"), "删除主轨片段"
+                    )
+                    remove.setEnabled(not sequence_of(project).video_track_locked)
+                    remove.triggered.connect(
+                        lambda: self.undo_stack.push(
+                            delete_video_segments_command(
+                                project, [clip_id], self._sequence_changed
+                            )
+                        )
+                    )
+                else:
+                    toggle_clip = menu.addAction(
+                        _icon("fa5s.eye" if not clip.enabled else "fa5s.eye-slash"),
+                        "启用片段" if not clip.enabled else "停用片段",
+                    )
+                    toggle_clip.setEnabled(not track.locked)
+                    toggle_clip.triggered.connect(
+                        lambda: self.undo_stack.push(
+                            media_graph_command(
+                                project,
+                                "切换视频片段状态",
+                                lambda working: set_video_clip_enabled(
+                                    working, track_id, clip_id, not clip.enabled
+                                ),
+                            )
+                        )
+                    )
+                    move_here = menu.addAction(_icon("fa5s.play"), "移动片段到播放头")
+                    move_here.setEnabled(not track.locked)
+                    move_here.triggered.connect(
+                        lambda: self.undo_stack.push(
+                            media_graph_command(
+                                project,
+                                "移动视频片段",
+                                lambda working: move_video_clip(
+                                    working,
+                                    track_id,
+                                    clip_id,
+                                    int(self.timeline.playhead_ms),
+                                ),
+                            )
+                        )
+                    )
+                    trim = menu.addAction(_icon("fa5s.crop-alt"), "设置源片段入点/出点…")
+                    trim.setEnabled(not track.locked)
+                    trim.triggered.connect(
+                        lambda: self._trim_video_clip_dialog(track_id, clip_id)
+                    )
+                    remove = menu.addAction(_icon("fa5s.trash-alt"), "删除视频片段")
+                    remove.setEnabled(not track.locked)
+                    remove.triggered.connect(
+                        lambda: self.undo_stack.push(
+                            media_graph_command(
+                                project,
+                                "删除视频片段",
+                                lambda working: remove_video_clip(
+                                    working, track_id, clip_id
+                                ),
+                            )
+                        )
+                    )
+                menu.addSeparator()
+        rename = menu.addAction(_icon("fa5s.edit"), "重命名轨道")
+        rename.triggered.connect(lambda: self._video_track_action(track_id, "rename"))
+        enabled = menu.addAction(
+            _icon("fa5s.eye" if track.enabled else "fa5s.eye-slash"),
+            "停用轨道" if track.enabled else "启用轨道",
+        )
+        enabled.triggered.connect(lambda: self._video_track_action(track_id, "enabled"))
+        muted = menu.addAction(
+            _icon("fa5s.volume-up" if track.muted else "fa5s.volume-mute"),
+            "恢复声音" if track.muted else "静音轨道",
+        )
+        muted.triggered.connect(lambda: self._video_track_action(track_id, "muted"))
+        solo = menu.addAction(
+            _icon("fa5s.headphones"),
+            "取消独奏" if getattr(track, "soloed", False) else "独奏此轨",
+        )
+        solo.triggered.connect(lambda: self._video_track_action(track_id, "solo"))
+        locked = menu.addAction(
+            _icon("fa5s.unlock" if track.locked else "fa5s.lock"),
+            "解锁轨道" if track.locked else "锁定轨道",
+        )
+        locked.triggered.connect(lambda: self._video_track_action(track_id, "locked"))
+        menu.addSeparator()
+        index = project.video_tracks.index(track)
+        move_up = menu.addAction(_icon("fa5s.arrow-up"), "轨道上移")
+        move_down = menu.addAction(_icon("fa5s.arrow-down"), "轨道下移")
+        move_up.setEnabled(index > 0)
+        move_down.setEnabled(index + 1 < len(project.video_tracks))
+        move_up.triggered.connect(
+            lambda: self.undo_stack.push(
+                media_graph_command(
+                    project,
+                    "视频轨上移",
+                    lambda working: reorder_video_track(
+                        working, track_id, max(0, index - 1)
+                    ),
+                )
+            )
+        )
+        move_down.triggered.connect(
+            lambda: self.undo_stack.push(
+                media_graph_command(
+                    project,
+                    "视频轨下移",
+                    lambda working: reorder_video_track(
+                        working, track_id, index + 1
+                    ),
+                )
+            )
+        )
+        menu.addSeparator()
+        menu.addAction(_icon("fa5s.plus"), "新建视频轨", self._add_video_track)
+        menu.exec(global_pos)
+
+    def _trim_video_clip_dialog(self, track_id: str, clip_id: str) -> None:
+        project = self.project
+        if project is None:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import track_by_id, trim_video_clip
+
+        try:
+            track = track_by_id(project, track_id)
+            clip = next(item for item in track.clips if item.id == clip_id)
+        except (KeyError, StopIteration):
+            return
+        source_in, accepted = QInputDialog.getInt(
+            self,
+            "设置源片段范围",
+            "源入点 (ms)",
+            clip.source_in_ms,
+            0,
+            max(0, clip.source_out_ms - 1),
+        )
+        if not accepted:
+            return
+        source_out, accepted = QInputDialog.getInt(
+            self,
+            "设置源片段范围",
+            "源出点 (ms)",
+            clip.source_out_ms,
+            source_in + 1,
+            2_147_483_647,
+        )
+        if not accepted:
+            return
+        self.undo_stack.push(
+            media_graph_command(
+                project,
+                "修剪视频片段",
+                lambda working: trim_video_clip(
+                    working,
+                    track_id,
+                    clip_id,
+                    source_in_ms=source_in,
+                    source_out_ms=source_out,
+                ),
+            )
+        )
+
+    def _refresh_edit_playback_state(self) -> None:
+        """Update timeline duration/mapping without loading media or EDL."""
+        project = self.project
+        if project is None:
+            self.timeline.reindex_project()
+            return
+        sequence = sequence_of(project)
+        from .studio_media_pool import media_graph_duration_ms
+
+        graph_duration = media_graph_duration_ms(project)
+        # A reachable media file means the timeline contract is merely broken
+        # (zero-duration legacy graph), not intentionally empty; clearing the
+        # media here would black out a project the open path just attached.
+        media_reachable = bool(
+            project.media.path and Path(project.media.path).is_file()
+        )
+        empty_timeline = bool(
+            sequence.empty_timeline
+            and not sequence.segments
+            and graph_duration <= 0
+            and not media_reachable
+        )
+        if empty_timeline:
+            self._enter_empty_playback_state()
+        else:
+            self._restore_nonempty_playback_state()
+        duration = max(0.0, timeline_duration_ms(project) / 1000.0)
+        self.video._duration_override = duration
+        self.video._duration = duration
+        self._playback_mode = "source" if sequence.is_linear_source() else "mapped"
+
+    def _multitrack_preview_target(self, timeline_ms: int) -> dict[str, object] | None:
+        """Resolve the bottom composition layer used as the mpv clock/base."""
+
+        layers = self._multitrack_preview_layers(timeline_ms)
+        if layers:
+            return layers[0]
+        # Audio-only projects may retain a disabled legacy V1 clip after a
+        # project is migrated from the recognition flow. Treat both that
+        # linked A/V audio layer and a standalone A-track as a first-class
+        # ProjectClock source; otherwise the graph reports no audible owner
+        # and a valid 20-minute audio project is suspended at open.
+        audio_layers = self._multitrack_audio_layers(timeline_ms)
+        # Prefer an explicit standalone A-track when a migrated project also
+        # carries a disabled linked V1 copy of the same asset.
+        audio_layer = next(
+            (layer for layer in audio_layers if layer.get("audio_only_source")),
+            None,
+        ) or next(
+            (layer for layer in audio_layers if layer.get("audio_only")),
+            None,
+        )
+        if audio_layer is not None:
+            return {
+                "key": f"audio-only:{audio_layer.get('clip_id') or audio_layer.get('track_id')}",
+                "track_id": str(audio_layer.get("track_id") or ""),
+                "track_name": str(audio_layer.get("track_name") or "Audio"),
+                "clip_id": str(audio_layer.get("clip_id") or ""),
+                "source_path": str(audio_layer.get("source_path") or ""),
+                "source_ms": int(audio_layer.get("source_ms") or 0),
+                "source_in_ms": int(audio_layer.get("source_in_ms") or 0),
+                "timeline_in_ms": int(audio_layer.get("timeline_in_ms") or 0),
+                "timeline_out_ms": int(audio_layer.get("timeline_out_ms") or 0),
+                "mode": "audio_only",
+                "audio_enabled": bool(audio_layer.get("audio_enabled", True)),
+                "track_muted": bool(audio_layer.get("track_muted", False)),
+                "audio_only_source": True,
+            }
+        return None
+
+    def _degenerate_primary_layer(
+        self,
+        project: SubtitleProject,
+        timeline_ms: int,
+    ) -> dict[str, object] | None:
+        """Single-source fallback when the video graph can never resolve.
+
+        A recognition-era project whose probe failed everywhere keeps a
+        zero-duration graph. Suspending on the first tick would stop mpv and
+        black out both the video and the subtitles. Keep mpv on the primary
+        source instead — the same single-video path a healthy V1 uses.
+        """
+
+        from .studio_media_pool import (
+            media_graph_duration_ms,
+            primary_video_track_id,
+        )
+
+        if not project.media.path or not Path(project.media.path).is_file():
+            return None
+        if not project.video_tracks:
+            return None
+        if media_graph_duration_ms(project) > 0:
+            # A healthy graph may legitimately have a gap at this playhead.
+            return None
+        try:
+            source_path = str(Path(project.media.path).resolve())
+        except (OSError, ValueError):
+            source_path = str(project.media.path)
+        track_id = primary_video_track_id(project)
+        track = next(
+            (item for item in project.video_tracks if item.id == track_id),
+            None,
+        )
+        clip = track.clips[0] if track and track.clips else None
+        if clip is not None:
+            asset = next((item for item in project.media_pool if item.asset_id == clip.asset_id), None)
+            if asset is not None and (asset.video_metadata or {}).get("has_video") is False:
+                return None
+        return {
+            "key": "primary-salvage",
+            "track_id": track_id,
+            "track_name": track.name if track is not None else track_id,
+            "clip_id": clip.id if clip is not None else "",
+            "source_path": source_path,
+            "source_ms": max(0, int(timeline_ms)),
+            "source_in_ms": 0,
+            "timeline_in_ms": 0,
+            "timeline_out_ms": 0,
+            "mode": "source",
+            "transform": {
+                "position_x": 0.5,
+                "position_y": 0.5,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "rotation": 0.0,
+                "opacity": 1.0,
+                "anchor_x": 0.5,
+                "anchor_y": 0.5,
+                "fit_mode": "contain",
+            },
+            "audio_enabled": True if clip is None else bool(clip.audio_enabled),
+            "track_muted": bool(track.muted) if track is not None else False,
+        }
+
+    def _multitrack_preview_layers(self, timeline_ms: int) -> list[dict[str, object]]:
+        """Resolve all active clips in stable V1 -> Vn paint order."""
+
+        project = self.project
+        if project is None:
+            return []
+        from .studio_media_pool import (
+            active_video_clips,
+            asset_by_id,
+            primary_video_track_id,
+        )
+
+        primary_id = primary_video_track_id(project)
+        layers: list[dict[str, object]] = []
+        for track, clip in active_video_clips(project, timeline_ms):
+            try:
+                asset = asset_by_id(project, clip.asset_id)
+            except KeyError:
+                continue
+            # An enabled V1 clip can be the legacy projection of an audio
+            # source. It must not become a visual mpv layer or clock owner.
+            if (asset.video_metadata or {}).get("has_video") is False:
+                continue
+            from .clip_time_mapper import map_project_time, record_clip_time_trace, ClipTimeTrace
+
+            mapped = map_project_time(clip, int(timeline_ms))
+            source_ms = mapped.source_ms if mapped.active else int(clip.source_in_ms)
+            record_clip_time_trace(
+                ClipTimeTrace(
+                    project_target_ms=int(timeline_ms),
+                    clip_id=clip.id,
+                    track_id=track.id,
+                    timeline_in_ms=int(clip.timeline_in_ms),
+                    source_in_ms=int(clip.source_in_ms),
+                    playback_rate=float(getattr(clip, "playback_rate", 1.0) or 1.0),
+                    computed_source_ms=int(source_ms),
+                    decoder_requested_ms=int(source_ms),
+                    decoder_reported_ms=None,
+                    frame_pts_ms=None,
+                    presentation_ms=int(timeline_ms),
+                    reason="preview_layer",
+                )
+            )
+            try:
+                source_path = str(Path(asset.canonical_source).resolve())
+                primary_path = str(Path(project.media.path).resolve())
+            except (OSError, ValueError):
+                source_path = str(asset.canonical_source)
+                primary_path = str(project.media.path)
+            primary_route = track.id == primary_id and source_path == primary_path
+            if primary_route:
+                mapped = timeline_to_source(sequence_of(project), int(timeline_ms))
+                if mapped is not None:
+                    source_ms = mapped.source_ms
+            transform = dict(vars(clip.transform))
+            transform.update(
+                self._video_transform_preview_overrides.get(clip.id, {})
+            )
+            layers.append({
+                "key": "primary" if primary_route else f"{track.id}:{clip.id}",
+                "track_id": track.id,
+                "track_name": track.name,
+                "clip_id": clip.id,
+                "source_path": source_path,
+                "source_ms": int(source_ms),
+                "source_in_ms": int(clip.source_in_ms),
+                "source_out_ms": int(clip.source_out_ms),
+                "timeline_in_ms": int(clip.timeline_in_ms),
+                "timeline_out_ms": int(clip.timeline_out_ms),
+                "playback_rate": float(getattr(clip, "playback_rate", 1.0) or 1.0),
+                "fps": float((asset.video_metadata or {}).get("fps") or 0.0),
+                "mode": "primary" if primary_route else "multitrack",
+                "primary_media": bool(primary_route),
+                "transform": transform,
+                "audio_enabled": bool(clip.audio_enabled),
+                "track_muted": bool(track.muted),
+            })
+        if not layers:
+            salvage = self._degenerate_primary_layer(project, int(timeline_ms))
+            if salvage is not None:
+                layers.append(salvage)
+        return layers
+
+    def _multitrack_audio_layers(self, timeline_ms: int) -> list[dict[str, object]]:
+        """Resolve audible clips independently from video visibility."""
+
+        project = self.project
+        if project is None:
+            return []
+        from .studio_media_pool import primary_video_track_id
+        assets = {item.asset_id: item for item in project.media_pool}
+        audio_by_video = {
+            group.video_track_id: next(
+                (
+                    track for track in project.audio_tracks
+                    if track.id == group.audio_track_id
+                ),
+                None,
+            )
+            for group in project.av_track_groups
+            if group.video_track_id
+        }
+        layers: list[dict[str, object]] = []
+        for track in project.video_tracks:
+            audio_track = audio_by_video.get(track.id)
+            for clip in reversed(track.clips):
+                if not (
+                    int(clip.timeline_in_ms) <= int(timeline_ms) < int(clip.timeline_out_ms)
+                    and bool(clip.audio_enabled)
+                ):
+                    continue
+                asset = assets.get(clip.asset_id)
+                if asset is None or asset.offline:
+                    break
+                source_ms = int(clip.source_in_ms) + round(
+                    (int(timeline_ms) - int(clip.timeline_in_ms))
+                    * float(getattr(clip, "playback_rate", 1.0) or 1.0)
+                )
+                layers.append({
+                    "track_id": track.id,
+                    "track_name": track.name,
+                    "clip_id": clip.id,
+                    "source_path": str(asset.canonical_source),
+                    "source_ms": max(int(clip.source_in_ms), source_ms),
+                    "source_in_ms": int(clip.source_in_ms),
+                    "source_out_ms": int(clip.source_out_ms),
+                    "timeline_in_ms": int(clip.timeline_in_ms),
+                    "timeline_out_ms": int(clip.timeline_out_ms),
+                    "playback_rate": float(getattr(clip, "playback_rate", 1.0) or 1.0),
+                    "audio_enabled": bool(
+                        audio_track is None or audio_track.enabled
+                    ),
+                    "track_muted": bool(
+                        audio_track.muted if audio_track is not None else track.muted
+                    ),
+                    "audio_only": not bool(track.enabled and clip.enabled),
+                    "primary_media": bool(track.id == primary_video_track_id(project)),
+                })
+                break
+        # Standalone audio lanes are intentionally outside AV groups. They
+        # remain audible and seekable even when the project has no video track.
+        grouped_audio_ids = {
+            str(group.audio_track_id)
+            for group in project.av_track_groups
+            if str(group.audio_track_id)
+        }
+        for track in project.audio_tracks:
+            if track.id in grouped_audio_ids:
+                continue
+            if not track.enabled or track.muted:
+                continue
+            for clip in reversed(track.clips):
+                if not (int(clip.timeline_in_ms) <= int(timeline_ms) < int(clip.timeline_out_ms)):
+                    continue
+                asset = assets.get(clip.asset_id)
+                if asset is None or asset.offline:
+                    break
+                source_ms = int(clip.source_in_ms) + int(timeline_ms) - int(clip.timeline_in_ms)
+                layers.append({
+                    "track_id": track.id,
+                    "track_name": track.name,
+                    "clip_id": clip.id,
+                    "source_path": str(asset.canonical_source),
+                    "source_ms": max(int(clip.source_in_ms), source_ms),
+                    "source_in_ms": int(clip.source_in_ms),
+                    "source_out_ms": int(clip.source_out_ms),
+                    "timeline_in_ms": int(clip.timeline_in_ms),
+                    "timeline_out_ms": int(clip.timeline_out_ms),
+                    "playback_rate": 1.0,
+                    "audio_enabled": bool(clip.enabled),
+                    "track_muted": bool(track.muted),
+                    "audio_only": True,
+                    "audio_only_source": True,
+                    "primary_media": True,
+                })
+                break
+        return layers
+
+    def _sync_video_compositor(self, timeline_ms: int) -> None:
+        scene = getattr(self, "video_compositor", None)
+        audio_layers = self._multitrack_audio_layers(timeline_ms)
+        standalone = next(
+            (item for item in audio_layers if item.get("audio_only_source")),
+            None,
+        ) or next(
+            (item for item in audio_layers if item.get("audio_only")),
+            None,
+        )
+        if scene is None:
+            self._multitrack_composition_active = False
+            if standalone is not None and hasattr(self, "audio_engine"):
+                from .studio_media_pool import audio_master_track_id
+                master_track_id = audio_master_track_id(self.project)
+                if standalone.get("audio_only_source"):
+                    master_track_id = str(standalone.get("track_id") or master_track_id)
+                elif not any(
+                    str(item.get("track_id") or "") == master_track_id
+                    for item in audio_layers
+                ):
+                    master_track_id = str(standalone.get("track_id") or master_track_id)
+                self._audio_playback_graph.configure(master_track_id=master_track_id, solo_track_ids=())
+                decision = self._audio_playback_graph.decide(
+                    audio_layers, base_track_id=master_track_id,
+                    volume=float(self.volume_slider.value()) / 100.0,
+                )
+                self._audio_playback_decision = decision
+                snapshot = self.video.playback_position_snapshot()
+                self.audio_engine.synchronize(
+                    standalone, audible=decision.has_owner and not decision.mpv_output_enabled,
+                    paused=bool(snapshot.paused),
+                    transport_rate=float(getattr(self, "_shuttle_speed", 1.0) or 1.0),
+                    volume=float(self.volume_slider.value()) / 100.0,
+                )
+            return
+        layers = self._multitrack_preview_layers(timeline_ms)
+        self._multitrack_composition_active = len(layers) >= 2
+        if not layers:
+            audio_layers = self._multitrack_audio_layers(timeline_ms)
+            standalone = next(
+                (item for item in audio_layers if item.get("audio_only_source")),
+                None,
+            ) or next(
+                (item for item in audio_layers if item.get("audio_only")),
+                None,
+            )
+            if standalone is not None and hasattr(self, "audio_engine"):
+                from .studio_media_pool import audio_master_track_id
+                master_track_id = audio_master_track_id(self.project)
+                if standalone.get("audio_only_source"):
+                    master_track_id = str(standalone.get("track_id") or master_track_id)
+                elif not any(
+                    str(item.get("track_id") or "") == master_track_id
+                    for item in audio_layers
+                ):
+                    master_track_id = str(standalone.get("track_id") or master_track_id)
+                self._audio_playback_graph.configure(master_track_id=master_track_id, solo_track_ids=())
+                decision = self._audio_playback_graph.decide(
+                    audio_layers,
+                    base_track_id=master_track_id,
+                    volume=float(self.volume_slider.value()) / 100.0,
+                )
+                self._audio_playback_decision = decision
+                snapshot = self.video.playback_position_snapshot()
+                self.audio_engine.synchronize(
+                    standalone,
+                    audible=decision.has_owner and not decision.mpv_output_enabled,
+                    paused=bool(snapshot.paused),
+                    transport_rate=float(getattr(self, "_shuttle_speed", 1.0) or 1.0),
+                    volume=float(self.volume_slider.value()) / 100.0,
+                )
+                if hasattr(self, "video_audio_owner_label"):
+                    self.video_audio_owner_label.setText(
+                        f"当前声音：{decision.audible_track_id or master_track_id or '-'} · "
+                        f"{'启用' if decision.has_owner else '静音'} · 单一引擎"
+                    )
+                return
+            scene.suspend()
+            if hasattr(self, "audio_engine"):
+                    self.audio_engine.synchronize(
+                        None,
+                    audible=False,
+                    paused=True,
+                    transport_rate=1.0,
+                    volume=0.0,
+                )
+            return
+        if hasattr(self, "position_overlay"):
+            scene.setGeometry(self.position_overlay._content_rect().toRect())
+        from .studio_media_pool import effective_audio_master_track_id
+
+        base_track_id = str(layers[0].get("track_id") or "")
+        selected_track_id = ""
+        selected_clip_id = str(getattr(self.timeline, "selected_video_clip_id", "") or "")
+        if selected_clip_id:
+            selected_track_id = next(
+                (
+                    str(layer.get("track_id") or "") for layer in layers
+                    if str(layer.get("clip_id") or "") == selected_clip_id
+                ),
+                "",
+            )
+        master_track_id = effective_audio_master_track_id(
+            self.project,
+            tuple(str(layer.get("track_id") or "") for layer in layers),
+            selected_track_id=selected_track_id,
+        )
+        audio_layers = self._multitrack_audio_layers(timeline_ms)
+        solos = tuple(sorted(solo_track_ids(self.project)))
+        self._audio_playback_graph.configure(
+            master_track_id=master_track_id,
+            solo_track_ids=solos,
+        )
+        decision = self._audio_playback_graph.decide(
+            audio_layers,
+            base_track_id=base_track_id,
+            volume=float(self.volume_slider.value()) / 100.0,
+        )
+        self._audio_playback_decision = decision
+        snapshot = self.video.playback_position_snapshot()
+        paused = bool(snapshot.paused)
+        rate = float(getattr(self, "_shuttle_speed", 1.0) or 1.0)
+        scene.set_selected_clip(self.timeline.selected_video_clip_id)
+        scene.set_composition(
+            layers,
+            paused=paused,
+            rate=rate,
+            audio_master_track_id=master_track_id,
+            base_track_id=base_track_id,
+            volume=float(self.volume_slider.value()) / 100.0,
+            solo_track_ids=solos,
+            audio_decision=decision,
+            audio_layers=audio_layers,
+            seeking=bool(snapshot.seeking or snapshot.exact_seek_pending),
+            project_ms=int(timeline_ms),
+            mpv_path=str(getattr(self.video, "_media_path", "") or ""),
+        )
+        master_layer = next(
+            (
+                layer for layer in audio_layers
+                if str(layer.get("track_id") or "") == decision.audible_track_id
+            ),
+            None,
+        )
+        if hasattr(self, "audio_engine"):
+            self.audio_engine.synchronize(
+                master_layer,
+                audible=decision.has_owner and not decision.mpv_output_enabled,
+                paused=paused,
+                transport_rate=rate,
+                volume=float(self.volume_slider.value()) / 100.0,
+            )
+        scene.raise_()
+        if hasattr(self, "advanced_cue_overlay") and self.advanced_cue_overlay.isVisible():
+            self.advanced_cue_overlay.raise_()
+        if hasattr(self, "position_overlay") and self.position_overlay.isVisible():
+            self.position_overlay.raise_()
+
+    def _activate_multitrack_preview(
+        self,
+        timeline_ms: int,
+    ) -> tuple[dict[str, object], bool] | None:
+        target = self._multitrack_preview_target(timeline_ms)
+        if target is None:
+            self._audio_only_subtitle_active = False
+            self.video.set_external_clock_enabled(False)
+            self.video.set_project_time_mapping(enabled=False)
+            scene = getattr(self, "video_compositor", None)
+            if scene is not None:
+                scene.suspend()
+            if hasattr(self, "audio_engine"):
+                self.audio_engine.synchronize(
+                    None,
+                    audible=False,
+                    paused=True,
+                    transport_rate=1.0,
+                    volume=0.0,
+                )
+            from .studio_media_pool import media_graph_duration_ms
+
+            media_path = str(self.project.media.path or "") if self.project else ""
+            media_exists = bool(media_path) and Path(media_path).is_file()
+            degenerate = bool(
+                self.project is not None and media_graph_duration_ms(self.project) <= 0
+            )
+            # A reachable primary source must never be cleared just because the
+            # graph is a 0→0 Recognition migration artifact. Genuine timeline
+            # gaps after a healthy graph still suspend.
+            if media_exists and degenerate:
+                self._studio_trace(
+                    "P74C_PREVIEW_DEGENERATE_KEEP_MPV",
+                    media_path=media_path,
+                    playhead_ms=int(timeline_ms),
+                )
+                return None
+            if self._active_video_preview_key != "__gap__":
+                suspend = getattr(self.video, "suspend_media_async", None)
+                if callable(suspend):
+                    suspend()
+                self._active_video_preview_key = "__gap__"
+                self._active_video_preview_track_id = ""
+                self._active_video_preview_clip_id = ""
+                self._active_video_preview_source_path = ""
+                self._active_video_preview_volume = None
+                if hasattr(self, "media_pool_panel"):
+                    self.media_pool_panel.preview_contract.setText(
+                        "预览：当前位置没有可用的启用片段"
+                    )
+            return None
+        key = str(target["key"])
+        source_path = str(target["source_path"])
+        self._audio_only_subtitle_active = target.get("mode") == "audio_only"
+        # mpv is the primary demux/decode/sync owner for both video and
+        # audio-only sources.  AudioEngine is reserved for a non-primary
+        # external lane and must never become a second master clock.
+        mapping = dict(getattr(self.project, "studio_state", {}).get("media_time_mapping", {}))
+        asset = next(
+            (item for item in getattr(self.project, "media_pool", ())
+             if str(getattr(item, "canonical_source", "")) == source_path),
+            None,
+        )
+        if asset is not None:
+            video_meta = dict(getattr(asset, "video_metadata", {}) or {})
+            audio_meta = dict(getattr(asset, "audio_metadata", {}) or {})
+            mapping.update({
+                "source_start_ms": video_meta.get(
+                    "source_start_ms",
+                    audio_meta.get("source_start_ms", mapping.get("source_start_ms", 0.0)),
+                ),
+                "video_start_ms": video_meta.get("start_time_ms", mapping.get("video_start_ms", 0.0)),
+                "audio_start_ms": audio_meta.get("start_time_ms", mapping.get("audio_start_ms", 0.0)),
+                "video_timebase": video_meta.get("timebase", mapping.get("video_timebase", "")),
+                "audio_timebase": audio_meta.get("timebase", mapping.get("audio_timebase", "")),
+                "sample_rate": audio_meta.get("sample_rate", mapping.get("sample_rate", 0)),
+                "sample_timeline_origin_ms": audio_meta.get("sample_timeline_origin_ms", mapping.get("sample_timeline_origin_ms", 0.0)),
+            })
+        self.video.set_media_time_mapping(
+            mapping,
+            has_video=target.get("mode") != "audio_only",
+        )
+        self.video.set_external_clock_enabled(False)
+        self.video.set_project_time_mapping(
+            enabled=target.get("mode") == "multitrack",
+            timeline_in_ms=int(target.get("timeline_in_ms") or 0),
+            source_in_ms=int(target.get("source_in_ms") or 0),
+            playback_rate=float(target.get("playback_rate") or 1.0),
+        )
+        switched = key != self._active_video_preview_key
+        switch_seek_posted = False
+        if switched:
+            current_path = str(getattr(self.video, "_media_path", "") or "")
+            try:
+                same_path = Path(current_path).resolve() == Path(source_path).resolve()
+            except (OSError, ValueError):
+                same_path = current_path == source_path
+            if not same_path:
+                switch_at = getattr(self.video, "switch_media_at_async", None)
+                if callable(switch_at):
+                    switch_seek_posted = bool(switch_at(
+                        source_path,
+                        str(self._preview_path or ""),
+                        source_seconds=int(target["source_ms"]) / 1000.0,
+                        project_ms=int(timeline_ms),
+                    ))
+                if not switch_seek_posted:
+                    switch = getattr(self.video, "switch_media_async", None)
+                    if not callable(switch) or not switch(
+                        source_path,
+                        str(self._preview_path or ""),
+                    ):
+                        return None
+            self._active_video_preview_key = key
+            self._active_video_preview_track_id = str(target["track_id"])
+            self._active_video_preview_clip_id = str(target["clip_id"])
+            self._active_video_preview_source_path = source_path
+            self._active_video_preview_source_in_ms = int(target["source_in_ms"])
+            self._active_video_preview_timeline_in_ms = int(target["timeline_in_ms"])
+            self._playback_mode = (
+                "multitrack"
+                if target["mode"] == "multitrack"
+                else (
+                    "source"
+                    if sequence_of(self.project).is_linear_source()
+                    else "mapped"
+                )
+            )
+            if hasattr(self, "media_pool_panel"):
+                from .studio_media_pool import audio_master_track_id
+
+                master_id = audio_master_track_id(self.project)
+                self.media_pool_panel.preview_contract.setText(
+                    f"预览：{target['track_id']} {target['track_name']} · "
+                    f"多轨合成 · 当前声音 {master_id}"
+                )
+        target["switch_seek_posted"] = switch_seek_posted
+        self._sync_video_compositor(timeline_ms)
+        self._apply_active_video_track_volume(str(target["track_id"]))
+        return target, switched
+
+    def _apply_active_video_track_volume(self, track_id: str) -> None:
+        del track_id
+        from .studio_media_pool import audio_master_track_id
+
+        master_id = audio_master_track_id(self.project) if self.project else ""
+        decision = self._audio_playback_decision
+        base_owns_audio = bool(decision.mpv_output_enabled)
+        desired = float(self.volume_slider.value()) if base_owns_audio else 0.0
+        if self._active_video_preview_volume == desired:
+            volume_current = True
+        else:
+            volume_current = False
+        controller = getattr(self.video, "controller", None)
+        post_audio = getattr(controller, "post_set_audio_enabled", None)
+        if self._active_mpv_audio_enabled != base_owns_audio:
+            if callable(post_audio) and post_audio(base_owns_audio):
+                self._active_mpv_audio_enabled = base_owns_audio
+        post_volume = getattr(controller, "post_set_volume", None)
+        if not volume_current and callable(post_volume) and post_volume(desired):
+            self._active_video_preview_volume = desired
+        if hasattr(self, "video_audio_owner_label"):
+            master = next(
+                (item for item in self.project.video_tracks if item.id == master_id),
+                None,
+            ) if self.project else None
+            state = "启用" if decision.has_owner else "静音"
+            telemetry = self.audio_engine.telemetry_snapshot() if hasattr(self, "audio_engine") else {}
+            self.video_audio_owner_label.setText(
+                f"当前声音：{decision.audible_track_id or master_id or '-'} · {state} · 单一引擎"
+                f" · {telemetry.get('state', 'IDLE')}"
+            )
+
+    def _sync_multitrack_preview_at(self, timeline_ms: int) -> None:
+        preview = self._activate_multitrack_preview(timeline_ms)
+        if preview is None:
+            return
+        target, switched = preview
+        if not switched:
+            return
+        try:
+            if not bool(target.get("switch_seek_posted")):
+                self.video.seek(
+                    int(target["source_ms"]) / 1000.0,
+                    accurate=True,
+                    project_ms=int(timeline_ms),
+                )
+            self.video.set_paused(bool(getattr(self.video, "_paused", True)))
+        except RuntimeError:
+            return
+
+    def _enter_empty_playback_state(self) -> None:
+        if getattr(self, "_empty_playback_state", False):
+            self._sync_video_empty_state()
+            return
+        self._empty_playback_state = True
+        self.video.enter_empty_playback_state()
+        self._advanced_preview_state.generation += 1
+        self._advanced_preview_state.identity = None
+        self._advanced_preview_state.fallback()
+        self._advanced_preview_expected_key = ""
+        self._advanced_preview_snapshot = None
+        self._advanced_preview_pending_payload: dict[str, object] | None = None
+        self._advanced_preview_pending_force = False
+        self._advanced_cue_pixmap = QPixmap()
+        self._visual_ownership.commit(VisualOwner.NONE)
+        self.video.set_native_subtitle_visible(False)
+        if hasattr(self, "advanced_cue_overlay"):
+            self.advanced_cue_overlay.hide()
+        if hasattr(self, "position_overlay"):
+            self.position_overlay.hide()
+        if hasattr(self, "play_button"):
+            self.play_button.setEnabled(False)
+            self._sync_play_button(True)
+        self._sync_video_empty_state()
+
+    def _restore_nonempty_playback_state(self) -> None:
+        was_empty = bool(getattr(self, "_empty_playback_state", False))
+        self._empty_playback_state = False
+        if was_empty and self.project:
+            self.video.restore_after_empty(
+                self.project.media.path,
+                str(self._preview_path or ""),
+            )
+        if hasattr(self, "play_button"):
+            self.play_button.setEnabled(bool(self.video.controller))
+        self._sync_video_empty_state()
+
+    def _reload_edit_playback(self) -> None:
+        """Compatibility wrapper retained for callers; deliberately process-free."""
+        self._refresh_edit_playback_state()

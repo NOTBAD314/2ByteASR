@@ -1,0 +1,815 @@
+"""Persistent in-process broker for HTTP and one-shot CLI AI adapters."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import queue
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Callable, Mapping, Sequence
+
+from .ai_providers import (
+    AIProvider,
+    AIProviderError,
+    AITransport,
+    ProviderStatus,
+    adapter_for_stage,
+    transport_for_stage,
+)
+from .resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceGovernor, ResourceKind
+
+
+class ProviderHealthState(str, Enum):
+    UNKNOWN = "UNKNOWN"
+    READY = "READY"
+    AUTH_REQUIRED = "AUTH_REQUIRED"
+    DEGRADED = "DEGRADED"
+    UNAVAILABLE = "UNAVAILABLE"
+    RATE_LIMITED = "RATE_LIMITED"
+
+
+@dataclass(frozen=True)
+class ProviderCapabilityManifest:
+    text: bool = True
+    vision: bool = False
+    structured_output: bool = True
+    structured_output_mode: str = "JSON_MODE"
+    streaming: bool = False
+    reasoning: bool = False
+    tool_calling: bool = False
+    max_context: int | None = None
+    models: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ProviderHealth:
+    state: ProviderHealthState
+    message: str
+    checked_monotonic: float
+    models: tuple[str, ...] = ()
+
+
+@dataclass
+class _ProviderRuntime:
+    key: str
+    stage: str
+    transport: AITransport
+    adapter: AIProvider | None
+    manifest: ProviderCapabilityManifest
+    configuration_error: str = ""
+    health: ProviderHealth = field(default_factory=lambda: ProviderHealth(
+        ProviderHealthState.UNKNOWN, "尚未检测", 0.0,
+    ))
+    failure_count: int = 0
+    circuit_open_until: float = 0.0
+
+
+@dataclass
+class ProviderRequestHandle:
+    request_id: str
+    provider_id: str
+    deadline_monotonic: float
+    submitted_monotonic: float = field(default_factory=time.monotonic)
+    _event: threading.Event = field(default_factory=threading.Event)
+    _cancelled: threading.Event = field(default_factory=threading.Event)
+    _value: Any = None
+    _error: BaseException | None = None
+
+    def cancel(self) -> None:
+        self._cancelled.set()
+
+    @property
+    def cancelled(self) -> bool:
+        return self._cancelled.is_set()
+
+    def result(self, timeout: float | None = None) -> Any:
+        if not self._event.wait(timeout):
+            self.cancel()
+            raise AIProviderError("AI 请求超时。", category="timeout")
+        if self._error is not None:
+            raise self._error
+        return self._value
+
+
+@dataclass(order=True)
+class _QueuedProviderRequest:
+    sort_priority: int
+    sequence: int
+    handle: ProviderRequestHandle = field(compare=False)
+    runtime: _ProviderRuntime = field(compare=False)
+    messages: Sequence[Mapping[str, Any]] = field(compare=False)
+    schema: Mapping[str, Any] | None = field(compare=False)
+    kwargs: dict[str, Any] = field(compare=False)
+    external_cancel: Callable[[], bool] | None = field(compare=False, default=None)
+    callbacks: dict[str, Callable[..., Any]] = field(compare=False, default_factory=dict)
+
+
+class AIClient(AIProvider):
+    """Thin request facade; the ProviderService owns lifecycle and policy."""
+
+    def __init__(
+        self,
+        service: "ProviderService",
+        settings: Mapping[str, Any],
+        stage: str,
+        *,
+        sender: Callable[..., str] | None = None,
+    ) -> None:
+        self._service = service
+        self._settings = dict(settings)
+        self._stage = str(stage)
+        self._sender = sender
+        self.transport = transport_for_stage(settings, stage)
+        models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
+        self.model = str(models.get(f"{stage}_model") or "")
+        if self.transport is AITransport.ANTIGRAVITY_CLI:
+            self.provider_id = "google_antigravity"
+        elif self.transport is AITransport.GROK_CLI:
+            self.provider_id = "grok_oauth"
+        else:
+            self.provider_id = str(models.get(f"{stage}_provider") or "custom")
+        self.last_timings: dict[str, float | bool] = {}
+
+    def capabilities(self) -> ProviderCapabilityManifest:
+        return self._service.capabilities(
+            self._settings, self._stage, sender=self._sender,
+        )
+
+    def structured_output_mode(self) -> str:
+        return self.capabilities().structured_output_mode
+
+    def health(self, *, refresh: bool = False) -> ProviderHealth:
+        return self._service.health(
+            self._settings, self._stage, sender=self._sender, refresh=refresh,
+        )
+
+    def validate(
+        self,
+        *,
+        timeout: float = 20.0,
+        cancel_check: Callable[[], bool] | None = None,
+        use_cache: bool = True,
+    ) -> ProviderStatus:
+        started = time.monotonic()
+        health = self._service.health(
+            self._settings,
+            self._stage,
+            sender=self._sender,
+            refresh=not use_cache,
+            timeout=min(8.0, max(0.1, float(timeout))),
+            cancel_check=cancel_check,
+        )
+        elapsed = time.monotonic() - started
+        self.last_timings = {
+            "cache_hit": bool(use_cache and health.checked_monotonic < started),
+            "total_seconds": elapsed,
+        }
+        return ProviderStatus(
+            health.state not in {ProviderHealthState.UNAVAILABLE},
+            health.state is ProviderHealthState.READY,
+            health.message,
+            health.models,
+        )
+
+    def complete(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        max_tokens: int = 3500,
+        temperature: float = 0.2,
+        timeout: float | tuple[float, float] = 120.0,
+        cancel_check: Callable[[], bool] | None = None,
+        stage: str = "",
+        **kwargs: Any,
+    ) -> str:
+        seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
+        started = time.monotonic()
+        handle = self.submit(
+            messages,
+            timeout=seconds,
+            cancel_check=cancel_check,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            stage=stage,
+            **kwargs,
+        )
+        value = handle.result(max(0.1, seconds) + 1.0)
+        self.last_timings = {"total_seconds": time.monotonic() - started}
+        return str(value)
+
+    def submit(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        timeout: float | tuple[float, float] = 120.0,
+        cancel_check: Callable[[], bool] | None = None,
+        priority: int = 0,
+        max_tokens: int = 3500,
+        temperature: float = 0.2,
+        stage: str = "",
+        **kwargs: Any,
+    ) -> ProviderRequestHandle:
+        seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
+        return self._service.submit(
+            self._settings,
+            self._stage,
+            messages,
+            sender=self._sender,
+            timeout=seconds,
+            cancel_check=cancel_check,
+            priority=priority,
+            max_tokens=max_tokens,
+            temperature=temperature,
+            _adapter_stage=stage,
+            **kwargs,
+        )
+
+    def structured_complete(
+        self,
+        messages: Sequence[Mapping[str, Any]],
+        schema: Mapping[str, Any],
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        timeout = kwargs.pop("timeout", 120.0)
+        adapter_stage = kwargs.pop("stage", "")
+        seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
+        started = time.monotonic()
+        handle = self._service.submit(
+            self._settings,
+            self._stage,
+            messages,
+            schema=dict(schema),
+            sender=self._sender,
+            timeout=seconds,
+            _adapter_stage=adapter_stage,
+            **kwargs,
+        )
+        value = handle.result(max(0.1, seconds) + 1.0)
+        self.last_timings = {"total_seconds": time.monotonic() - started}
+        if not isinstance(value, dict):
+            raise AIProviderError("AI 服务返回的 JSON 不是对象。", category="structured_output")
+        return value
+
+    def login(self, *, timeout: float = 300.0) -> ProviderStatus:
+        return self._service.login(
+            self._settings, self._stage, sender=self._sender, timeout=timeout,
+        )
+
+    def discover_models(
+        self,
+        *,
+        timeout: float = 20.0,
+        cancel_check: Callable[[], bool] | None = None,
+        refresh: bool = False,
+    ) -> tuple[str, ...]:
+        return self._service.discover_models(
+            self._settings,
+            self._stage,
+            sender=self._sender,
+            timeout=timeout,
+            cancel_check=cancel_check,
+            refresh=refresh,
+        )
+
+    def invocation_trace(self) -> dict[str, Any]:
+        """Return the redaction-ready trace from the actual owned adapter."""
+        return self._service.invocation_trace(
+            self._settings, self._stage, sender=self._sender,
+        )
+
+
+class ProviderService:
+    """Persistent broker with typed health, deadlines, cancellation and circuit state."""
+
+    def __init__(
+        self,
+        *,
+        workers: int = 2,
+        governor: ResourceGovernor | None = None,
+        circuit_failures: int = 3,
+        circuit_seconds: float = 30.0,
+    ) -> None:
+        self._workers_requested = max(1, int(workers))
+        self._governor = governor or GLOBAL_RESOURCE_GOVERNOR
+        self._circuit_failures = max(1, int(circuit_failures))
+        self._circuit_seconds = max(1.0, float(circuit_seconds))
+        self._lock = threading.RLock()
+        self._runtimes: dict[str, _ProviderRuntime] = {}
+        self._queue: queue.PriorityQueue[_QueuedProviderRequest] = queue.PriorityQueue()
+        self._threads: list[threading.Thread] = []
+        self._handles: dict[str, ProviderRequestHandle] = {}
+        self._sequence = 0
+        self._telemetry: list[dict[str, Any]] = []
+
+    @staticmethod
+    def _config_key(
+        settings: Mapping[str, Any],
+        stage: str,
+        sender: Callable[..., str] | None,
+    ) -> str:
+        encoded = json.dumps(dict(settings), ensure_ascii=False, sort_keys=True, default=str)
+        digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+        return f"{stage}:{digest}:{id(sender) if sender is not None else 0}"
+
+    @staticmethod
+    def _manifest(settings: Mapping[str, Any], stage: str, transport: AITransport) -> ProviderCapabilityManifest:
+        models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
+        explicit = models.get(f"{stage}_capabilities")
+        values: set[str] = set()
+        if isinstance(explicit, Mapping):
+            values = {str(key) for key, enabled in explicit.items() if enabled}
+        elif isinstance(explicit, (list, tuple, set)):
+            values = {str(item) for item in explicit}
+        defaults = {"text", "structured_output"}
+        values = values or defaults
+        max_context = models.get(f"{stage}_max_context")
+        model = str(models.get(f"{stage}_model") or "")
+        protocol = str(models.get(f"{stage}_protocol") or "").casefold()
+        if transport is not AITransport.OPENAI_COMPATIBLE:
+            structured_mode = "TEXT_JSON"
+        elif protocol == "responses":
+            structured_mode = "STRICT_JSON_SCHEMA"
+        else:
+            structured_mode = "JSON_MODE"
+        return ProviderCapabilityManifest(
+            text="text" in values,
+            vision="vision" in values,
+            structured_output="structured_output" in values,
+            structured_output_mode=structured_mode,
+            # Current HTTP and CLI adapters return completed payloads only.
+            streaming=False,
+            reasoning="reasoning" in values,
+            tool_calling="tool_calling" in values,
+            max_context=int(max_context) if max_context not in {None, ""} else None,
+            models=(model,) if model else (),
+        )
+
+    def _runtime_for(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        sender: Callable[..., str] | None,
+    ) -> _ProviderRuntime:
+        key = self._config_key(settings, stage, sender)
+        with self._lock:
+            existing = self._runtimes.get(key)
+            if existing is not None:
+                return existing
+        transport = transport_for_stage(settings, stage)
+        error = ""
+        adapter: AIProvider | None = None
+        try:
+            adapter = adapter_for_stage(settings, stage, sender=sender)
+        except Exception as exc:
+            error = str(exc)
+        runtime = _ProviderRuntime(
+            key=key,
+            stage=str(stage),
+            transport=transport,
+            adapter=adapter,
+            manifest=self._manifest(settings, stage, transport),
+            configuration_error=error,
+        )
+        if error and any(token in error.casefold() for token in ("api key", "密钥", "credential")):
+            runtime.health = ProviderHealth(
+                ProviderHealthState.AUTH_REQUIRED,
+                error,
+                time.monotonic(),
+            )
+        with self._lock:
+            return self._runtimes.setdefault(key, runtime)
+
+    @staticmethod
+    def _health_from_status(status: ProviderStatus) -> ProviderHealthState:
+        message = str(status.message or "").casefold()
+        if "timed out" in message or "超时" in message:
+            return ProviderHealthState.UNKNOWN
+        if status.available and status.authenticated:
+            return ProviderHealthState.READY
+        if status.available:
+            return ProviderHealthState.AUTH_REQUIRED
+        return ProviderHealthState.UNAVAILABLE
+
+    def client_for_stage(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        *,
+        sender: Callable[..., str] | None = None,
+    ) -> AIClient:
+        return AIClient(self, settings, stage, sender=sender)
+
+    def capabilities(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        *,
+        sender: Callable[..., str] | None = None,
+    ) -> ProviderCapabilityManifest:
+        return self._runtime_for(settings, stage, sender).manifest
+
+    def invocation_trace(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        *,
+        sender: Callable[..., str] | None = None,
+    ) -> dict[str, Any]:
+        runtime = self._runtime_for(settings, stage, sender)
+        payload = getattr(runtime.adapter, "last_invocation_trace", {})
+        result = dict(payload) if isinstance(payload, Mapping) else {}
+        history = getattr(runtime.adapter, "process_trace_history", ())
+        if isinstance(history, (list, tuple)):
+            result["process_history"] = [dict(item) for item in history if isinstance(item, Mapping)]
+        return result
+
+    def health(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        *,
+        sender: Callable[..., str] | None = None,
+        refresh: bool = False,
+        timeout: float = 1.5,
+        cancel_check: Callable[[], bool] | None = None,
+    ) -> ProviderHealth:
+        runtime = self._runtime_for(settings, stage, sender)
+        now_mono = time.monotonic()
+        if runtime.configuration_error:
+            runtime.health = ProviderHealth(
+                ProviderHealthState.UNAVAILABLE, runtime.configuration_error, now_mono,
+            )
+            return runtime.health
+        if runtime.circuit_open_until > now_mono:
+            return ProviderHealth(
+                ProviderHealthState.DEGRADED,
+                "Provider 连续失败，暂时停止请求；请稍后重试。",
+                runtime.health.checked_monotonic,
+                runtime.health.models,
+            )
+        if not refresh and runtime.health.state is not ProviderHealthState.UNKNOWN:
+            return runtime.health
+        if cancel_check is not None and cancel_check():
+            raise AIProviderError("AI 检测已取消。", category="cancelled")
+        assert runtime.adapter is not None
+        started = time.monotonic()
+        try:
+            status = runtime.adapter.validate(
+                timeout=min(8.0, max(0.1, float(timeout))),
+                cancel_check=cancel_check,
+                use_cache=not refresh,
+            )
+        except TypeError:
+            status = runtime.adapter.validate(timeout=min(1.5, max(0.1, float(timeout))))
+        except Exception as exc:
+            runtime.health = ProviderHealth(
+                ProviderHealthState.UNAVAILABLE, str(exc), time.monotonic(),
+            )
+            return runtime.health
+        state = self._health_from_status(status)
+        if state is ProviderHealthState.UNKNOWN:
+            invalidate = getattr(runtime.adapter, "invalidate_status_cache", None)
+            if callable(invalidate):
+                invalidate()
+        runtime.health = ProviderHealth(state, status.message, time.monotonic(), tuple(status.models))
+        self._record(runtime, "health", {
+            "status": state.value,
+            "total_ms": round((time.monotonic() - started) * 1000.0, 3),
+        })
+        return runtime.health
+
+    def login(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        *,
+        sender: Callable[..., str] | None = None,
+        timeout: float = 300.0,
+    ) -> ProviderStatus:
+        runtime = self._runtime_for(settings, stage, sender)
+        login = getattr(runtime.adapter, "login", None)
+        if not callable(login):
+            return ProviderStatus(False, False, "当前服务不支持 OAuth CLI 登录")
+        status = login(timeout=timeout)
+        runtime.health = ProviderHealth(
+            ProviderHealthState.READY if status.authenticated else ProviderHealthState.AUTH_REQUIRED,
+            status.message,
+            time.monotonic(),
+            tuple(status.models),
+        )
+        return status
+
+    def discover_models(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        *,
+        sender: Callable[..., str] | None = None,
+        timeout: float = 20.0,
+        cancel_check: Callable[[], bool] | None = None,
+        refresh: bool = False,
+    ) -> tuple[str, ...]:
+        runtime = self._runtime_for(settings, stage, sender)
+        if runtime.adapter is None:
+            raise AIProviderError(
+                runtime.configuration_error or "Provider 配置无效。",
+                category="model_discovery",
+            )
+        started = time.monotonic()
+        models = runtime.adapter.discover_models(
+            timeout=timeout,
+            cancel_check=cancel_check,
+            refresh=refresh,
+        )
+        runtime.manifest = ProviderCapabilityManifest(
+            **{
+                **runtime.manifest.__dict__,
+                "models": tuple(models),
+            }
+        )
+        runtime.health = ProviderHealth(
+            ProviderHealthState.READY,
+            f"已发现 {len(models)} 个模型",
+            time.monotonic(),
+            tuple(models),
+        )
+        self._record(runtime, "model_discovery", {
+            "status": "OK",
+            "model_count": len(models),
+            "total_ms": round((time.monotonic() - started) * 1000.0, 3),
+            "refresh": bool(refresh),
+        })
+        return tuple(models)
+
+    def _ensure_workers(self) -> None:
+        with self._lock:
+            while len(self._threads) < self._workers_requested:
+                thread = threading.Thread(
+                    target=self._worker,
+                    daemon=True,
+                    name=f"provider-service-{len(self._threads) + 1}",
+                )
+                self._threads.append(thread)
+                thread.start()
+
+    def submit(
+        self,
+        settings: Mapping[str, Any],
+        stage: str,
+        messages: Sequence[Mapping[str, Any]],
+        *,
+        schema: Mapping[str, Any] | None = None,
+        sender: Callable[..., str] | None = None,
+        timeout: float = 120.0,
+        cancel_check: Callable[[], bool] | None = None,
+        priority: int = 0,
+        **kwargs: Any,
+    ) -> ProviderRequestHandle:
+        runtime = self._runtime_for(settings, stage, sender)
+        request_id = uuid.uuid4().hex
+        handle = ProviderRequestHandle(
+            request_id=request_id,
+            provider_id=str(getattr(runtime.adapter, "provider_id", "unavailable")),
+            deadline_monotonic=time.monotonic() + max(0.1, float(timeout)),
+        )
+        callbacks = {
+            name: callback
+            for name in ("on_start", "on_delta", "on_usage", "on_complete", "on_error")
+            if callable(callback := kwargs.pop(name, None))
+        }
+        with self._lock:
+            self._sequence += 1
+            sequence = self._sequence
+            self._handles[request_id] = handle
+        self._queue.put(_QueuedProviderRequest(
+            -int(priority), sequence, handle, runtime, tuple(messages),
+            dict(schema) if isinstance(schema, Mapping) else None,
+            dict(kwargs), cancel_check, callbacks,
+        ))
+        self._ensure_workers()
+        return handle
+
+    def _worker(self) -> None:
+        while True:
+            request = self._queue.get()
+            handle = request.handle
+            try:
+                if handle.cancelled or (request.external_cancel and request.external_cancel()):
+                    raise AIProviderError("AI 请求已取消。", category="cancelled")
+                with self._governor.lease(
+                    ResourceKind.AI,
+                    foreground=False,
+                    cancelled=lambda: (
+                        handle.cancelled
+                        or (request.external_cancel is not None and request.external_cancel())
+                        or time.monotonic() >= handle.deadline_monotonic
+                    ),
+                ) as allowed:
+                    if not allowed:
+                        category = "cancelled" if handle.cancelled else "timeout"
+                        raise AIProviderError("AI 请求已取消。" if handle.cancelled else "AI 请求超时。", category=category)
+                    handle._value = self._execute(request)
+            except BaseException as exc:
+                handle._error = exc
+            finally:
+                handle._event.set()
+                with self._lock:
+                    self._handles.pop(handle.request_id, None)
+                self._queue.task_done()
+
+    def cancel_all(self) -> int:
+        """Broadcast cancellation without waiting for adapters or child processes."""
+        with self._lock:
+            handles = tuple(self._handles.values())
+        for handle in handles:
+            handle.cancel()
+        return len(handles)
+
+    def wait_for_idle(self, timeout: float = 2.0) -> bool:
+        """Wait a bounded interval for all submitted requests to leave the broker."""
+        deadline = time.monotonic() + max(0.0, float(timeout))
+        while True:
+            with self._lock:
+                handles = tuple(self._handles.values())
+            if not handles:
+                return True
+            remaining = deadline - time.monotonic()
+            if remaining <= 0.0:
+                return False
+            handles[0]._event.wait(min(0.05, remaining))
+
+    def shutdown(self, *, timeout: float = 2.0) -> bool:
+        """Cancel active work and wait a bounded interval for adapter teardown."""
+
+        self.cancel_all()
+        return self.wait_for_idle(timeout=timeout)
+
+    def _execute(self, request: _QueuedProviderRequest) -> Any:
+        runtime, handle = request.runtime, request.handle
+        started = time.monotonic()
+        health = runtime.health
+        if health.state is ProviderHealthState.UNKNOWN:
+            # The runtime already owns the configured adapter; keep the initial
+            # auth probe bounded so a missing login never becomes a 150s call.
+            assert runtime.adapter is not None or runtime.configuration_error
+            if runtime.configuration_error:
+                health = ProviderHealth(ProviderHealthState.UNAVAILABLE, runtime.configuration_error, time.monotonic())
+                runtime.health = health
+            else:
+                try:
+                    status = runtime.adapter.validate(
+                        timeout=1.5,
+                        cancel_check=lambda: handle.cancelled or (
+                            request.external_cancel is not None and request.external_cancel()
+                        ),
+                        use_cache=True,
+                    )
+                except TypeError:
+                    status = runtime.adapter.validate(timeout=1.5)
+                state = self._health_from_status(status)
+                if state is ProviderHealthState.UNKNOWN:
+                    invalidate = getattr(runtime.adapter, "invalidate_status_cache", None)
+                    if callable(invalidate):
+                        invalidate()
+                health = ProviderHealth(state, status.message, time.monotonic(), tuple(status.models))
+                runtime.health = health
+        if health.state is ProviderHealthState.AUTH_REQUIRED:
+            raise AIProviderError("需要登录当前 AI Provider。", category="authentication_required")
+        if health.state in {
+            ProviderHealthState.UNAVAILABLE,
+            ProviderHealthState.DEGRADED,
+            ProviderHealthState.RATE_LIMITED,
+        }:
+            raise AIProviderError(health.message or "AI Provider 不可用。", category=health.state.value.casefold())
+        if time.monotonic() >= handle.deadline_monotonic:
+            raise AIProviderError("AI 请求超时。", category="timeout")
+        callback = request.callbacks.get("on_start")
+        if callback:
+            callback(handle.request_id)
+        assert runtime.adapter is not None
+        retry_count = 0
+        last_error: BaseException | None = None
+        while retry_count <= 1:
+            remaining = handle.deadline_monotonic - time.monotonic()
+            if remaining <= 0:
+                raise AIProviderError("AI 请求超时。", category="timeout")
+            cancel_check = lambda: handle.cancelled or (
+                request.external_cancel is not None and request.external_cancel()
+            )
+            kwargs = dict(request.kwargs)
+            kwargs["timeout"] = remaining
+            kwargs["cancel_check"] = cancel_check
+            kwargs["stage"] = kwargs.pop("_adapter_stage", "")
+            try:
+                if request.schema is not None:
+                    value = runtime.adapter.structured_complete(
+                        request.messages, request.schema, **kwargs,
+                    )
+                else:
+                    value = runtime.adapter.complete(request.messages, **kwargs)
+                runtime.failure_count = 0
+                runtime.circuit_open_until = 0.0
+                runtime.health = ProviderHealth(
+                    ProviderHealthState.READY,
+                    "Provider 请求成功",
+                    time.monotonic(),
+                    runtime.health.models,
+                )
+                total_ms = (time.monotonic() - started) * 1000.0
+                queue_ms = max(0.0, (started - handle.submitted_monotonic) * 1000.0)
+                self._record(runtime, "request", {
+                    "request_id": handle.request_id,
+                    "model": str(getattr(runtime.adapter, "model", "")),
+                    "queue_ms": round(queue_ms, 3),
+                    "first_response_ms": round(total_ms, 3),
+                    "total_ms": round(total_ms, 3),
+                    "retry_count": retry_count,
+                    "status": "OK",
+                    "fallback": False,
+                })
+                if callback := request.callbacks.get("on_complete"):
+                    callback(value)
+                return value
+            except BaseException as exc:
+                last_error = exc
+                category = str(getattr(exc, "category", "provider_error"))
+                if category == "authentication_required":
+                    runtime.health = ProviderHealth(
+                        ProviderHealthState.AUTH_REQUIRED, str(exc), time.monotonic(),
+                    )
+                if category in {"rate_limit", "rate_limited"}:
+                    runtime.health = ProviderHealth(
+                        ProviderHealthState.RATE_LIMITED, str(exc), time.monotonic(),
+                    )
+                retryable = category in {
+                    "connection", "server_error", "transient", "rate_limit", "rate_limited",
+                }
+                if not retryable or retry_count >= 1 or handle.cancelled:
+                    break
+                retry_count += 1
+        assert last_error is not None
+        category = str(getattr(last_error, "category", "provider_error"))
+        if category not in {
+            "cancelled", "authentication_required", "structured_output",
+            "structured_json_parse_error", "schema", "quality_validator",
+        }:
+            runtime.failure_count += 1
+            if runtime.failure_count >= self._circuit_failures:
+                runtime.circuit_open_until = time.monotonic() + self._circuit_seconds
+                runtime.health = ProviderHealth(
+                    ProviderHealthState.DEGRADED,
+                    "Provider 连续失败，circuit 已打开。",
+                    time.monotonic(),
+                )
+        total_ms = (time.monotonic() - started) * 1000.0
+        queue_ms = max(0.0, (started - handle.submitted_monotonic) * 1000.0)
+        self._record(runtime, "request", {
+            "request_id": handle.request_id,
+            "model": str(getattr(runtime.adapter, "model", "")),
+            "queue_ms": round(queue_ms, 3),
+            "first_response_ms": None,
+            "total_ms": round(total_ms, 3),
+            "cancel_ms": round(total_ms, 3) if category == "cancelled" else None,
+            "retry_count": retry_count,
+            "status": category,
+            "fallback": False,
+        })
+        if callback := request.callbacks.get("on_error"):
+            callback(last_error)
+        raise last_error
+
+    def _record(self, runtime: _ProviderRuntime, event: str, values: Mapping[str, Any]) -> None:
+        payload = {
+            "event": event,
+            "timestamp": time.time(),
+            "provider": str(getattr(runtime.adapter, "provider_id", "unavailable")),
+            "adapter": runtime.transport.value,
+            **dict(values),
+        }
+        # Prompts, credentials and response bodies are deliberately absent.
+        with self._lock:
+            self._telemetry.append(payload)
+            if len(self._telemetry) > 1000:
+                del self._telemetry[:-1000]
+
+    def telemetry(self) -> tuple[Mapping[str, Any], ...]:
+        with self._lock:
+            return tuple(self._telemetry)
+
+
+GLOBAL_PROVIDER_SERVICE = ProviderService()
+
+
+__all__ = [
+    "AIClient",
+    "GLOBAL_PROVIDER_SERVICE",
+    "ProviderCapabilityManifest",
+    "ProviderHealth",
+    "ProviderHealthState",
+    "ProviderRequestHandle",
+    "ProviderService",
+]

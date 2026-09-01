@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import json
+import math
 import re
 import subprocess
 import threading
@@ -15,12 +16,23 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
 
+from .processes import (
+    hidden_subprocess_kwargs,
+    popen_hidden_subprocess,
+    run_hidden_subprocess,
+)
+
 
 VIDEO_ENCODERS = {
     "h264": ("h264_nvenc", "h264_qsv", "h264_amf", "libx264"),
     "hevc": ("hevc_nvenc", "hevc_qsv", "hevc_amf", "libx265"),
-    "av1": ("av1_nvenc", "av1_qsv", "av1_amf", "libaom-av1"),
+    "av1": ("av1_nvenc", "av1_qsv", "av1_amf", "libsvtav1", "libaom-av1"),
 }
+HARDWARE_ENCODERS = {
+    name for names in VIDEO_ENCODERS.values() for name in names if not name.startswith("lib")
+}
+PROBE_FRAME_SIZE = "640x360"
+CAPABILITY_SCHEMA = 3
 CONTAINER_CODECS = {
     "mp4": ("h264", "hevc", "av1"),
     "mkv": ("h264", "hevc", "av1"),
@@ -29,19 +41,92 @@ CONTAINER_CODECS = {
     "flv": ("h264",),
 }
 
+STAGE_PREPARE_PROJECT = "prepare_project"
+STAGE_PREPARE_SUBTITLES = "prepare_subtitles"
+STAGE_ADVANCED_RENDER = "advanced_render"
+STAGE_ENCODE = "encode"
+STAGE_MUX = "mux"
+STAGE_ORDER = (
+    STAGE_PREPARE_PROJECT,
+    STAGE_PREPARE_SUBTITLES,
+    STAGE_ADVANCED_RENDER,
+    STAGE_ENCODE,
+    STAGE_MUX,
+)
+STAGE_LABELS = {
+    STAGE_PREPARE_PROJECT: "准备工程",
+    STAGE_PREPARE_SUBTITLES: "准备字幕",
+    STAGE_ADVANCED_RENDER: "高级样式渲染",
+    STAGE_ENCODE: "视频编码",
+    STAGE_MUX: "封装文件",
+}
+
+
+def export_progress(
+    stage: str,
+    *,
+    message: str = "",
+    percent: float | None = None,
+    indeterminate: bool | None = None,
+    out_time_us: int | str | None = None,
+    duration_seconds: float | None = None,
+    frame: str = "",
+    fps: str = "",
+    speed: str = "",
+    **extra: object,
+) -> dict[str, str]:
+    """Build a stage-aware export progress payload.
+
+    Encode is the only stage that should carry a media-time percentage.
+    Earlier stages prefer an explicit busy/indeterminate flag over a fake 0%.
+    """
+    busy = bool(indeterminate) if indeterminate is not None else (
+        percent is None and out_time_us is None
+    )
+    payload: dict[str, str] = {
+        "stage": str(stage),
+        "stage_label": STAGE_LABELS.get(str(stage), str(stage)),
+        "message": str(message or ""),
+        "indeterminate": "1" if busy else "0",
+    }
+    if percent is not None:
+        payload["percent"] = f"{max(0.0, min(100.0, float(percent))):.3f}"
+    if out_time_us is not None:
+        payload["out_time_ms"] = str(out_time_us)
+    if duration_seconds is not None:
+        payload["duration_seconds"] = f"{float(duration_seconds):.6f}"
+    if frame:
+        payload["frame"] = str(frame)
+    if fps:
+        payload["fps"] = str(fps)
+    if speed:
+        payload["speed"] = str(speed)
+    for key, value in extra.items():
+        if value is not None:
+            payload[str(key)] = str(value)
+    return payload
+
+
+def parse_ffmpeg_out_time_seconds(payload: dict) -> float | None:
+    """Parse FFmpeg ``out_time_ms`` / ``out_time`` into seconds, or None."""
+    raw = str(payload.get("out_time_ms") or payload.get("out_time") or "")
+    if not raw:
+        return None
+    try:
+        if ":" in raw:
+            parts = raw.split(":")
+            while len(parts) < 3:
+                parts.insert(0, "0")
+            hours, minutes, seconds = (float(part) for part in parts[:3])
+            return hours * 3600.0 + minutes * 60.0 + seconds
+        return float(raw) / 1_000_000.0
+    except (TypeError, ValueError):
+        return None
+
 
 def windows_subprocess_kwargs() -> dict:
     """Return no-console subprocess flags shared by every FFmpeg probe."""
-    if os.name != "nt":
-        return {"shell": False}
-    startupinfo = subprocess.STARTUPINFO()
-    startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-    startupinfo.wShowWindow = getattr(subprocess, "SW_HIDE", 0)
-    return {
-        "shell": False,
-        "startupinfo": startupinfo,
-        "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0),
-    }
+    return {"shell": False, **hidden_subprocess_kwargs()}
 
 
 def _capability_cache_path() -> Path:
@@ -56,14 +141,15 @@ def _ffmpeg_signature(ffmpeg_path: str | os.PathLike[str]) -> dict[str, int | st
 
 
 def _run_probe(command: list[str], *, timeout: float = 20) -> subprocess.CompletedProcess:
-    return subprocess.run(
+    return run_hidden_subprocess(
         command,
+        purpose="ffmpeg capability probe",
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         timeout=timeout,
-        **windows_subprocess_kwargs(),
+        shell=False,
     )
 
 
@@ -101,15 +187,22 @@ class RenderSettings:
             raise ValueError("codec must be h264, hevc or av1")
         if self.codec not in CONTAINER_CODECS[self.container]:
             raise ValueError(f"{self.codec} is not supported in {self.container}")
-        if self.quality_mode not in {"crf", "cq", "vbr", "bitrate"}:
+        if self.quality_mode not in {"crf", "cq", "vbr", "cbr", "target", "limited"}:
             raise ValueError("unsupported quality mode")
-        if not 0 <= int(self.quality) <= 63:
-            raise ValueError("quality must be between 0 and 63")
-        if int(self.bitrate_kbps) <= 0 or int(self.max_bitrate_kbps) <= 0:
-            raise ValueError("bitrate must be positive")
-        if (self.width < 0 or self.height < 0) or bool(self.width) != bool(self.height):
+        if self.quality_mode in {"crf", "cq"}:
+            if self.quality is None or not 0 <= int(self.quality) <= 63:
+                raise ValueError("quality must be between 0 and 63")
+        if self.quality_mode in {"vbr", "cbr", "target", "limited"}:
+            if self.bitrate_kbps is None or int(self.bitrate_kbps) <= 0:
+                raise ValueError("bitrate must be positive")
+        if self.quality_mode in {"vbr", "limited"}:
+            if self.max_bitrate_kbps is None or int(self.max_bitrate_kbps) <= 0:
+                raise ValueError("maximum bitrate must be positive")
+        if self.width is None or self.height is None:
+            raise ValueError("width and height use 0 for source dimensions, not None")
+        if (int(self.width) < 0 or int(self.height) < 0) or bool(self.width) != bool(self.height):
             raise ValueError("width and height must both be source or positive")
-        if self.audio_codec not in {"copy", "aac", "opus"}:
+        if self.audio_codec not in {"copy", "aac", "opus", "none"}:
             raise ValueError("unsupported audio codec")
         if int(self.audio_bitrate_kbps) <= 0:
             raise ValueError("audio bitrate must be positive")
@@ -128,6 +221,26 @@ class RenderJob:
     start_seconds: float | None = None
     duration_seconds: float | None = None
     overwrite_existing: bool = False
+    # Source (in, out) seconds in edited play order. Empty = original file.
+    edit_segments: tuple[tuple[float, float], ...] = ()
+
+
+def validate_export_config(job: RenderJob) -> None:
+    """Validate required values while preserving None for optional full-range fields."""
+    job.settings.validate()
+    for name, value in (("start_seconds", job.start_seconds), ("duration_seconds", job.duration_seconds)):
+        if value is None:
+            continue
+        try:
+            number = float(value)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{name} must be numeric or None") from exc
+        if not math.isfinite(number):
+            raise ValueError(f"{name} must be finite")
+        if name == "start_seconds" and number < 0:
+            raise ValueError("start_seconds must not be negative")
+        if name == "duration_seconds" and number <= 0:
+            raise ValueError("duration_seconds must be positive")
 
 
 @lru_cache(maxsize=8)
@@ -146,12 +259,23 @@ def available_encoders(ffmpeg_path: str | os.PathLike[str]) -> set[str]:
     return names
 
 
-def encoder_choices(ffmpeg_path: str | os.PathLike[str], codec: str) -> list[str]:
+def cached_encoder_choices(
+    ffmpeg_path: str | os.PathLike[str], codec: str
+) -> list[str] | None:
+    """Cache-only encoder lookup. ``None`` means no capability cache yet."""
     cached = load_encoder_capabilities(ffmpeg_path)
+    if cached is None:
+        return None
+    values = cached.get("available_by_codec", {}).get(str(codec).lower(), [])
+    if not isinstance(values, list):
+        return None
+    return [str(value) for value in values]
+
+
+def encoder_choices(ffmpeg_path: str | os.PathLike[str], codec: str) -> list[str]:
+    cached = cached_encoder_choices(ffmpeg_path, codec)
     if cached is not None:
-        values = cached.get("available_by_codec", {}).get(str(codec).lower(), [])
-        if isinstance(values, list):
-            return [str(value) for value in values]
+        return cached
     available = available_encoders(ffmpeg_path)
     return [
         name
@@ -160,39 +284,92 @@ def encoder_choices(ffmpeg_path: str | os.PathLike[str], codec: str) -> list[str
     ]
 
 
+def _nvidia_driver_info(
+    cancelled: Callable[[], bool] | None = None,
+) -> str:
+    if cancelled is not None and cancelled():
+        raise InterruptedError("encoder capability scan cancelled")
+    try:
+        completed = _run_probe(["nvidia-smi", "--query-gpu=name,driver_version", "--format=csv,noheader"], timeout=8)
+        if completed.returncode == 0:
+            return (completed.stdout or "").strip().splitlines()[0] if completed.stdout else ""
+    except (OSError, subprocess.TimeoutExpired, IndexError):
+        pass
+    return ""
+
+
+def probe_encoder_detail(
+    ffmpeg_path: str,
+    encoder: str,
+    *,
+    listed: bool = True,
+    cancelled: Callable[[], bool] | None = None,
+) -> dict[str, object]:
+    """Functional encoder probe. Hardware tests use 640x360, never 64x64."""
+    if cancelled is not None and cancelled():
+        raise InterruptedError("encoder capability scan cancelled")
+    null_target = "NUL" if os.name == "nt" else "/dev/null"
+    command = [
+        ffmpeg_path, "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", f"color=c=black:s={PROBE_FRAME_SIZE}:r=24",
+        "-frames:v", "8", "-an", "-pix_fmt", "yuv420p",
+        "-c:v", encoder, "-f", "null", null_target,
+    ]
+    result: dict[str, object] = {
+        "encoder": encoder,
+        "listed": bool(listed),
+        "functional": False,
+        "returncode": None,
+        "stderr": "",
+        "pixel_format": "yuv420p",
+        "frame_size": PROBE_FRAME_SIZE,
+        "command": command,
+        "elapsed_ms": 0,
+        "driver": (
+            _nvidia_driver_info(cancelled)
+            if encoder.endswith("_nvenc")
+            else ""
+        ),
+    }
+    if not listed:
+        result["stderr"] = "not listed by this FFmpeg build"
+        return result
+    if encoder.startswith("lib"):
+        result["functional"] = True
+        result["returncode"] = 0
+        return result
+    started = time.perf_counter()
+    try:
+        if cancelled is not None and cancelled():
+            raise InterruptedError("encoder capability scan cancelled")
+        completed = run_hidden_subprocess(
+            command,
+            purpose="ffmpeg encoder probe",
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=20,
+            shell=False,
+        )
+        result["returncode"] = completed.returncode
+        result["stderr"] = (completed.stderr or "")[-2000:]
+        result["functional"] = completed.returncode == 0
+        if cancelled is not None and cancelled():
+            raise InterruptedError("encoder capability scan cancelled")
+    except subprocess.TimeoutExpired as exc:
+        result["returncode"] = -1
+        result["stderr"] = f"timeout: {exc}"
+    except OSError as exc:
+        result["returncode"] = -1
+        result["stderr"] = str(exc)
+    result["elapsed_ms"] = round((time.perf_counter() - started) * 1000, 1)
+    return result
+
+
 @lru_cache(maxsize=32)
 def probe_encoder(ffmpeg_path: str, encoder: str) -> bool:
-    if encoder.startswith("lib"):
-        return True
-    null_target = "NUL" if os.name == "nt" else "/dev/null"
-    try:
-        completed = subprocess.run(
-            [
-                ffmpeg_path,
-                "-hide_banner",
-                "-loglevel",
-                "error",
-                "-f",
-                "lavfi",
-                "-i",
-                "color=size=64x64:rate=1",
-                "-frames:v",
-                "1",
-                "-an",
-                "-c:v",
-                encoder,
-                "-f",
-                "null",
-                null_target,
-            ],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=12,
-            **windows_subprocess_kwargs(),
-        )
-        return completed.returncode == 0
-    except (OSError, subprocess.TimeoutExpired):
-        return False
+    return bool(probe_encoder_detail(ffmpeg_path, encoder).get("functional"))
 
 
 def load_encoder_capabilities(
@@ -201,39 +378,58 @@ def load_encoder_capabilities(
     """Load a cache only when it belongs to this exact FFmpeg binary."""
     try:
         payload = json.loads(_capability_cache_path().read_text(encoding="utf-8"))
-        if payload.get("ffmpeg") == _ffmpeg_signature(ffmpeg_path):
+        if payload.get("schema") == CAPABILITY_SCHEMA and payload.get("ffmpeg") == _ffmpeg_signature(ffmpeg_path):
             return payload
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         pass
     return None
 
 
-def scan_encoder_capabilities(ffmpeg_path: str | os.PathLike[str]) -> dict:
+def scan_encoder_capabilities(
+    ffmpeg_path: str | os.PathLike[str],
+    *,
+    cancelled: Callable[[], bool] | None = None,
+) -> dict:
     """Detect listed and genuinely usable encoders, then persist the result."""
+    def ensure_active() -> None:
+        if cancelled is not None and cancelled():
+            raise InterruptedError("encoder capability scan cancelled")
+
     path = str(Path(ffmpeg_path).resolve())
+    ensure_active()
     version = _run_probe([path, "-hide_banner", "-version"])
     if version.returncode != 0:
         raise RuntimeError(version.stderr[-1200:])
+    ensure_active()
     muxers = _run_probe([path, "-hide_banner", "-muxers"])
+    ensure_active()
     encoders = available_encoders(path)
+    ensure_active()
     hwaccels = _run_probe([path, "-hide_banner", "-hwaccels"])
     available_by_codec: dict[str, list[str]] = {}
     failures: dict[str, str] = {}
+    probes: dict[str, dict[str, object]] = {}
     for codec, candidates in VIDEO_ENCODERS.items():
         working = []
         for encoder in candidates:
-            if encoder not in encoders:
-                failures[encoder] = "not listed by this FFmpeg build"
-            elif probe_encoder(path, encoder):
+            ensure_active()
+            detail = probe_encoder_detail(
+                path,
+                encoder,
+                listed=encoder in encoders,
+                cancelled=cancelled,
+            )
+            probes[encoder] = detail
+            if detail["functional"]:
                 working.append(encoder)
             else:
-                failures[encoder] = "synthetic 1-frame probe failed"
+                failures[encoder] = str(detail.get("stderr") or "functional probe failed")[:400]
         available_by_codec[codec] = working
     audio_encoders = sorted(
         name for name in encoders if name in {"aac", "libopus", "opus", "flac", "pcm_s16le"}
     )
     payload = {
-        "schema": 1,
+        "schema": CAPABILITY_SCHEMA,
         "scanned_at": int(time.time()),
         "ffmpeg": _ffmpeg_signature(path),
         "ffmpeg_version": (version.stdout.splitlines() or [""])[0],
@@ -243,7 +439,11 @@ def scan_encoder_capabilities(ffmpeg_path: str | os.PathLike[str]) -> dict:
         "hwaccels": [line.strip() for line in hwaccels.stdout.splitlines()[1:] if line.strip()],
         "available_by_codec": available_by_codec,
         "probe_failures": failures,
+        "probes": probes,
+        "probe_frame_size": PROBE_FRAME_SIZE,
+        "nvidia_driver": _nvidia_driver_info(cancelled),
     }
+    ensure_active()
     target = _capability_cache_path()
     target.parent.mkdir(parents=True, exist_ok=True)
     temporary = target.with_suffix(".tmp")
@@ -252,18 +452,28 @@ def scan_encoder_capabilities(ffmpeg_path: str | os.PathLike[str]) -> dict:
     return payload
 
 
-def start_encoder_capability_scan(ffmpeg_path: str | os.PathLike[str]) -> threading.Thread | None:
+def start_encoder_capability_scan(
+    ffmpeg_path: str | os.PathLike[str],
+    *,
+    cancel_event: threading.Event | None = None,
+) -> threading.Thread | None:
     """Warm the persistent cache without delaying first paint."""
     if load_encoder_capabilities(ffmpeg_path) is not None:
         return None
 
+    cancellation = cancel_event or threading.Event()
+
     def work() -> None:
         try:
-            scan_encoder_capabilities(ffmpeg_path)
-        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            scan_encoder_capabilities(
+                ffmpeg_path,
+                cancelled=cancellation.is_set,
+            )
+        except (InterruptedError, OSError, RuntimeError, subprocess.TimeoutExpired):
             pass
 
     worker = threading.Thread(target=work, daemon=True, name="encoder-capability-scan")
+    worker.cancel_event = cancellation
     worker.start()
     return worker
 
@@ -279,6 +489,62 @@ def select_encoder(ffmpeg_path: str | os.PathLike[str], settings: RenderSettings
     return choices[0]
 
 
+def media_has_audio(ffmpeg_path: str | os.PathLike[str], media_path: str | os.PathLike[str]) -> bool:
+    probe = Path(ffmpeg_path).with_name("ffprobe.exe" if os.name == "nt" else "ffprobe")
+    if not probe.is_file():
+        return True
+    completed = _run_probe(
+        [
+            str(probe), "-v", "error", "-select_streams", "a",
+            "-show_entries", "stream=index", "-of", "csv=p=0", str(media_path),
+        ]
+    )
+    return bool(str(getattr(completed, "stdout", "") or "").strip())
+
+
+def build_concat_filter_complex(
+    slices: list[tuple[float, float]],
+    ass_filter: str,
+    *,
+    has_audio: bool,
+    scale: str = "",
+    ass_origin: float = 0.0,
+) -> tuple[str, str, str | None]:
+    """One-graph trim/setpts/concat + ASS. Never re-encodes each slice first."""
+    if not slices:
+        raise ValueError("edit slices must not be empty")
+    parts: list[str] = []
+    for index, (start, end) in enumerate(slices):
+        start = max(0.0, float(start))
+        end = max(start + 0.05, float(end))
+        parts.append(
+            f"[0:v]trim=start={start:.6f}:end={end:.6f},setpts=PTS-STARTPTS[v{index}]"
+        )
+        if has_audio:
+            parts.append(
+                f"[0:a]atrim=start={start:.6f}:end={end:.6f},asetpts=PTS-STARTPTS[a{index}]"
+            )
+    count = len(slices)
+    if has_audio:
+        interleaved = "".join(f"[v{index}][a{index}]" for index in range(count))
+        parts.append(f"{interleaved}concat=n={count}:v=1:a=1[vcat][acat]")
+        audio_label = "[acat]"
+    else:
+        video_refs = "".join(f"[v{index}]" for index in range(count))
+        parts.append(f"{video_refs}concat=n={count}:v=1:a=0[vcat]")
+        audio_label = None
+    chain = []
+    if ass_origin and ass_origin > 0.001:
+        chain.append(f"setpts=PTS+{float(ass_origin):.6f}/TB")
+    chain.append(ass_filter)
+    if ass_origin and ass_origin > 0.001:
+        chain.append("setpts=PTS-STARTPTS")
+    if scale:
+        chain.append(scale)
+    parts.append(f"[vcat]{','.join(chain)}[vout]")
+    return ";".join(parts), "[vout]", audio_label
+
+
 def _filter_path(path: str | os.PathLike[str]) -> str:
     value = str(Path(path).resolve()).replace("\\", "/")
     value = value.replace(":", r"\:").replace("'", r"\'")
@@ -290,7 +556,7 @@ def _quality_arguments(encoder: str, settings: RenderSettings) -> list[str]:
     if encoder.endswith("_nvenc"):
         if mode in {"cq", "crf"}:
             return ["-rc", "vbr", "-cq", str(settings.quality), "-b:v", "0"]
-        if mode == "vbr":
+        if mode in {"vbr", "limited"}:
             return [
                 "-rc", "vbr", "-b:v", f"{settings.bitrate_kbps}k",
                 "-maxrate", f"{settings.max_bitrate_kbps}k",
@@ -299,14 +565,22 @@ def _quality_arguments(encoder: str, settings: RenderSettings) -> list[str]:
     if encoder.endswith("_qsv"):
         if mode in {"cq", "crf"}:
             return ["-global_quality", str(settings.quality)]
+        if mode == "cbr":
+            return ["-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.bitrate_kbps}k"]
         return ["-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.max_bitrate_kbps}k"]
     if encoder.endswith("_amf"):
         if mode in {"cq", "crf"}:
             return ["-rc", "cqp", "-qp_i", str(settings.quality), "-qp_p", str(settings.quality)]
+        if mode == "cbr":
+            return ["-rc", "cbr", "-b:v", f"{settings.bitrate_kbps}k"]
         return ["-rc", "vbr_peak", "-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.max_bitrate_kbps}k"]
     if mode in {"crf", "cq"}:
         return ["-crf", str(settings.quality)]
-    return ["-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.max_bitrate_kbps}k"]
+    if mode == "target":
+        return ["-b:v", f"{settings.bitrate_kbps}k"]
+    if mode == "cbr":
+        return ["-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.bitrate_kbps}k", "-bufsize", f"{int(settings.bitrate_kbps) * 2}k"]
+    return ["-b:v", f"{settings.bitrate_kbps}k", "-maxrate", f"{settings.max_bitrate_kbps}k", "-bufsize", f"{int(settings.max_bitrate_kbps) * 2}k"]
 
 
 def build_render_command(
@@ -314,7 +588,7 @@ def build_render_command(
     job: RenderJob,
 ) -> list[str]:
     settings = job.settings
-    settings.validate()
+    validate_export_config(job)
     media = Path(job.media_path).resolve()
     ass = Path(job.ass_path).resolve()
     output = Path(job.output_path).resolve()
@@ -326,18 +600,47 @@ def build_render_command(
         raise ValueError("output extension does not match container")
     encoder = select_encoder(ffmpeg_path, settings)
     command = [str(Path(ffmpeg_path).resolve()), "-hide_banner", "-loglevel", "warning", "-y"]
-    if job.start_seconds is not None:
-        command.extend(["-ss", f"{max(0.0, float(job.start_seconds)):.3f}"])
-    command.extend(["-i", str(media)])
-    if job.duration_seconds is not None:
-        command.extend(["-t", f"{max(0.05, float(job.duration_seconds)):.3f}"])
+    slices = [(float(start), float(end)) for start, end in (job.edit_segments or ())]
     ass_filter = f"ass=filename={_filter_path(ass)}"
     if settings.font_directory:
         ass_filter += f":fontsdir={_filter_path(settings.font_directory)}"
-    filters = [ass_filter]
-    if settings.width and settings.height:
-        filters.append(f"scale={settings.width}:{settings.height}")
-    command.extend(["-map", "0:v:0", "-map", "0:a?", "-vf", ",".join(filters)])
+    scale = f"scale={settings.width}:{settings.height}" if settings.width and settings.height else ""
+    if slices:
+        command.extend(["-i", str(media)])
+        has_audio = settings.audio_codec != "none" and media_has_audio(ffmpeg_path, media)
+        graph, video_label, audio_label = build_concat_filter_complex(
+            slices,
+            ass_filter,
+            has_audio=has_audio,
+            scale=scale,
+            ass_origin=float(job.start_seconds or 0.0),
+        )
+        command.extend(["-filter_complex", graph, "-map", video_label])
+        if audio_label and settings.audio_codec != "none":
+            command.extend(["-map", audio_label])
+        elif settings.audio_codec == "none" or not has_audio:
+            command.append("-an")
+        if job.duration_seconds is not None:
+            command.extend(["-t", f"{max(0.05, float(job.duration_seconds)):.3f}"])
+    else:
+        if job.start_seconds is not None:
+            command.extend(["-ss", f"{max(0.0, float(job.start_seconds)):.3f}"])
+        command.extend(["-i", str(media)])
+        if job.duration_seconds is not None:
+            command.extend(["-t", f"{max(0.05, float(job.duration_seconds)):.3f}"])
+        # Input seeking resets the encoded segment to a zero-based timeline. Put
+        # the original media timestamp back while libass evaluates cue times, then
+        # normalize again for the output container. This keeps In/Out exports in
+        # subtitle sync without rewriting the canonical ASS file.
+        filters = []
+        if job.start_seconds is not None and float(job.start_seconds) > 0:
+            filters.append(f"setpts=PTS+{float(job.start_seconds):.3f}/TB")
+        filters.append(ass_filter)
+        if job.start_seconds is not None and float(job.start_seconds) > 0:
+            filters.append("setpts=PTS-STARTPTS")
+        if scale:
+            filters.append(scale)
+        command.extend(["-map", "0:v:0", "-map", "0:a?", "-vf", ",".join(filters)])
     command.extend(["-c:v", encoder, *_quality_arguments(encoder, settings)])
     if settings.preset:
         command.extend(["-preset", settings.preset])
@@ -353,10 +656,14 @@ def build_render_command(
         command.extend(["-g", str(settings.gop)])
     if settings.b_frames >= 0:
         command.extend(["-bf", str(settings.b_frames)])
-    if settings.audio_codec == "copy":
+    audio_codec = "aac" if slices and settings.audio_codec == "copy" else settings.audio_codec
+    if audio_codec == "none" or (slices and "-an" in command):
+        if "-an" not in command:
+            command.append("-an")
+    elif audio_codec == "copy":
         command.extend(["-c:a", "copy"])
     else:
-        command.extend(["-c:a", settings.audio_codec, "-b:a", f"{settings.audio_bitrate_kbps}k"])
+        command.extend(["-c:a", audio_codec, "-b:a", f"{settings.audio_bitrate_kbps}k"])
         if settings.audio_sample_rate:
             command.extend(["-ar", str(settings.audio_sample_rate)])
         if settings.audio_channels:
@@ -368,7 +675,11 @@ def build_render_command(
 
 
 def _software_encoder(codec: str) -> str:
-    return {"h264": "libx264", "hevc": "libx265", "av1": "libaom-av1"}[codec]
+    return {"h264": "libx264", "hevc": "libx265", "av1": "libsvtav1"}[codec]
+
+
+def hardware_encoders_for(codec: str, ffmpeg_path: str | os.PathLike[str]) -> list[str]:
+    return [name for name in encoder_choices(ffmpeg_path, codec) if not name.startswith("lib")]
 
 
 def render_fallback_job(job: RenderJob, error: BaseException) -> tuple[RenderJob, str] | None:
@@ -405,38 +716,53 @@ def _run_render_attempt(
     *,
     progress: Callable[[dict[str, str]], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
+    trace: Callable[[str, object], None] | None = None,
 ) -> Path:
     output = Path(job.output_path).resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
     temporary = output.with_name(
         f".{output.stem}.{uuid.uuid4().hex}.partial{output.suffix}"
     )
+    if progress:
+        progress(export_progress(
+            STAGE_PREPARE_SUBTITLES,
+            message="正在准备 Native ASS 字幕烧录…",
+        ))
     command = build_render_command(
         ffmpeg_path,
         replace(job, output_path=str(temporary)),
     )
-    startupinfo = None
-    creationflags = 0
-    if os.name == "nt":
-        startupinfo = subprocess.STARTUPINFO()
-        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    process = subprocess.Popen(
+    if trace:
+        trace("command_created", command)
+    process = popen_hidden_subprocess(
         command,
+        purpose="ffmpeg studio render",
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         text=True,
         encoding="utf-8",
         errors="replace",
-        startupinfo=startupinfo,
-        creationflags=creationflags,
     )
+    if trace:
+        trace("process_started", {"pid": process.pid})
+    if progress:
+        progress(export_progress(
+            STAGE_ENCODE,
+            message="正在初始化编码器…",
+            duration_seconds=float(job.duration_seconds or 0.0) or None,
+        ))
     current: dict[str, str] = {}
     stderr_chunks: list[str] = []
+    first_stderr_seen = [False]
 
     def drain_stderr() -> None:
+        first = True
         if process.stderr:
             for line in process.stderr:
+                if first and trace:
+                    trace("first_stderr_line", line.rstrip())
+                    first_stderr_seen[0] = True
+                    first = False
                 stderr_chunks.append(line)
                 if len(stderr_chunks) > 400:
                     del stderr_chunks[:100]
@@ -458,10 +784,20 @@ def _run_render_attempt(
             if separator:
                 current[key] = value
                 if key == "progress" and progress:
+                    current["stage"] = STAGE_ENCODE
+                    current["stage_label"] = STAGE_LABELS[STAGE_ENCODE]
+                    current["indeterminate"] = "0"
+                    current["message"] = "正在编码视频…"
+                    if trace:
+                        trace("progress_received", dict(current))
                     progress(dict(current))
                     current.clear()
         return_code = process.wait()
+        if trace:
+            trace("exit_code", return_code)
         stderr_thread.join(timeout=2.0)
+        if trace and not first_stderr_seen[0]:
+            trace("first_stderr_line", "")
         if return_code != 0:
             raise RuntimeError(f"FFmpeg render failed: {''.join(stderr_chunks)[-2000:]}")
     except BaseException:
@@ -475,7 +811,18 @@ def _run_render_attempt(
         raise
     if not temporary.is_file() or temporary.stat().st_size <= 0:
         raise RuntimeError("FFmpeg completed without a playable output file")
+    if progress:
+        progress(export_progress(STAGE_MUX, message="正在封装文件…"))
     os.replace(temporary, output)
+    if progress:
+        progress(export_progress(
+            STAGE_MUX,
+            message="封装完成",
+            percent=100,
+            indeterminate=False,
+        ))
+    if trace:
+        trace("output_verified", {"exists": output.is_file(), "size": output.stat().st_size})
     return output
 
 
@@ -485,10 +832,16 @@ def run_render_job(
     *,
     progress: Callable[[dict[str, str]], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
+    trace: Callable[[str, object], None] | None = None,
 ) -> Path:
     output = Path(job.output_path).resolve()
     if output.exists() and not job.overwrite_existing:
         raise FileExistsError(f"输出文件已存在: {output}")
+    if progress:
+        progress(export_progress(
+            STAGE_PREPARE_PROJECT,
+            message="正在解析工程并检查输入文件…",
+        ))
     current = job
     attempted: set[tuple[str, str]] = set()
     while True:
@@ -498,7 +851,7 @@ def run_render_job(
         attempted.add(key)
         try:
             return _run_render_attempt(
-                ffmpeg_path, current, progress=progress, cancelled=cancelled
+                ffmpeg_path, current, progress=progress, cancelled=cancelled, trace=trace
             )
         except InterruptedError:
             raise

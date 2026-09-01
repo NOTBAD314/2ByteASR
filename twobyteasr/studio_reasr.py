@@ -11,7 +11,7 @@ from typing import Callable
 
 from .studio_commands import cue_by_id
 from .studio_project import SubtitleProject, studio_data_root
-from .studio_render import windows_subprocess_kwargs
+from .processes import run_hidden_subprocess
 
 
 @dataclass(frozen=True)
@@ -110,14 +110,14 @@ def run_local_reasr(
     if backend == "moss":
         backend = "off"
     try:
-        completed = subprocess.run(
+        completed = run_hidden_subprocess(
             build_clip_command(ffmpeg_path, media, clip_path, start_ms, end_ms),
+            purpose="ffmpeg re-asr extraction",
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
             timeout=60,
-            **windows_subprocess_kwargs(),
         )
         if completed.returncode != 0 or not clip_path.is_file() or clip_path.stat().st_size <= 44:
             raise RuntimeError(f"局部音频提取失败: {completed.stderr[-800:]}")

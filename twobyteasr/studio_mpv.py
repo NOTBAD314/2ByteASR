@@ -2,19 +2,37 @@
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
+import select
 import shutil
 import subprocess
 import threading
 import time
 import uuid
+from collections import deque
 from pathlib import Path
 from typing import Any, Callable, Iterable
+
+from .processes import popen_hidden_subprocess
 
 
 class MpvUnavailableError(RuntimeError):
     pass
+
+
+class MpvIPCTimeoutError(RuntimeError):
+    pass
+
+
+class MpvCommandError(RuntimeError):
+    """A valid mpv response rejecting a command, not an IPC transport fault."""
+
+    def __init__(self, command: Iterable[Any], error: object) -> None:
+        self.command = tuple(command)
+        self.error = str(error)
+        super().__init__(f"mpv command failed: {self.error}")
 
 
 def find_mpv_executable(
@@ -65,9 +83,21 @@ def mpv_startup_arguments(
         "--input-default-bindings=no",
         "--osc=no",
         "--osd-level=0",
+        # Studio owns the editable subtitle track. Prevent mpv from loading
+        # an adjacent/embedded SRT before the generated ASS is attached.
+        "--sid=no",
+        "--sub-auto=no",
+        # Subtitle Studio owns the ASS style pipeline. mpv's default ASS
+        # override can replace FontSize and make 52/500 appear nearly equal.
+        "--sub-ass-override=no",
         "--hwdec=auto-safe",
         "--vo=gpu-next",
         "--gpu-api=d3d11",
+        "--video-sync=audio",
+        "--audio-pitch-correction=yes",
+        # mpv owns primary media audio and the A/V master clock.  The Studio
+        # AudioEngine is enabled only for explicitly selected secondary lanes.
+        "--aid=auto",
         f"--wid={int(window_id)}",
         f"--input-ipc-server={ipc_path}",
     ]
@@ -78,6 +108,442 @@ def mpv_startup_arguments(
 
 def _ipc_pipe_name() -> str:
     return rf"\\.\pipe\2byteasr-studio-{os.getpid()}-{uuid.uuid4().hex}"
+
+
+class _MpvActorRequest:
+    """One actor-owned IPC operation with optional latest-wins identity."""
+
+    __slots__ = (
+        "callback", "coalesce_key", "foreground", "deferred", "done",
+        "result", "error",
+    )
+
+    def __init__(
+        self,
+        callback: Callable[[], Any],
+        *,
+        coalesce_key: str = "",
+        foreground: bool = False,
+        deferred: bool = False,
+        wait: bool = False,
+    ) -> None:
+        self.callback = callback
+        self.coalesce_key = str(coalesce_key)
+        self.foreground = bool(foreground)
+        self.deferred = bool(deferred)
+        self.done = threading.Event() if wait else None
+        self.result: Any = None
+        self.error: BaseException | None = None
+
+
+class _MpvCommandActor:
+    """The only production owner of the persistent mpv IPC connection.
+
+    GUI callers post mutation commands without waiting. Synchronous startup and
+    diagnostics calls are serialized through the same queue. Property changes
+    are observed on the persistent client connection; one lightweight heartbeat
+    drains those events instead of the GUI polling six properties in sequence.
+    """
+
+    OBSERVED_PROPERTIES = (
+        "video-out-params",
+        "duration",
+        "pause",
+        "speed",
+        "eof-reached",
+        "idle-active",
+        "seeking",
+        "time-pos",
+        "playback-time",
+        "core-idle",
+        "video-frame-info",
+        "video-codec",
+        "hwdec-current",
+        "hwdec-interop",
+        "audio-pts",
+        "avsync",
+        "audio-delay",
+        "video-sync",
+        "estimated-frame-number",
+        "sid",
+        "sub-visibility",
+        "track-list",
+        "path",
+    )
+
+    def __init__(self, controller: "MpvController") -> None:
+        self.controller = controller
+        self._condition = threading.Condition()
+        self._requests: deque[_MpvActorRequest] = deque()
+        self._stopping = False
+        self._pipe = None
+        self._read_buffer = b""
+        self._ever_connected = False
+        self._degraded = False
+        self._reconnect_attempts = 0
+        self._last_error = ""
+        self._command_error_count = 0
+        self._last_command_error = ""
+        self._properties: dict[str, Any] = {}
+        self._properties_lock = threading.Lock()
+        self._property_sequence = 0
+        # Monotonic timestamp of the last completed IPC exchange. A live pipe
+        # completes the 75 ms heartbeat constantly; a wedged process leaves
+        # this stale even though the OS still reports the process as running.
+        self._last_exchange_ok_ts = time.monotonic()
+        self._source_generation = self.controller.source_epoch
+        self._seek_target: float | None = None
+        self._position_observation: dict[str, Any] = {
+            "source": "unobserved",
+            "source_generation": 0,
+            "actor_sequence": 0,
+            "observed_monotonic_ts": time.monotonic(),
+            "position": None,
+        }
+        self._thread = threading.Thread(
+            target=self._run,
+            daemon=True,
+            name="studio-mpv-actor",
+        )
+        self._thread.start()
+
+    def is_actor_thread(self) -> bool:
+        return threading.current_thread() is self._thread
+
+    def post(
+        self,
+        callback: Callable[[], Any],
+        *,
+        coalesce_key: str = "",
+        foreground: bool = False,
+        deferred: bool = False,
+    ) -> None:
+        request = _MpvActorRequest(
+            callback,
+            coalesce_key=coalesce_key,
+            foreground=foreground,
+            deferred=deferred,
+        )
+        with self._condition:
+            if self._stopping:
+                return
+            if request.coalesce_key:
+                self._requests = deque(
+                    item
+                    for item in self._requests
+                    if item.done is not None or item.coalesce_key != request.coalesce_key
+                )
+            if request.foreground:
+                insert_at = next(
+                    (
+                        index
+                        for index, item in enumerate(self._requests)
+                        if not item.foreground
+                    ),
+                    len(self._requests),
+                )
+                self._requests.insert(insert_at, request)
+            elif request.deferred:
+                self._requests.append(request)
+            else:
+                insert_at = next(
+                    (
+                        index
+                        for index, item in enumerate(self._requests)
+                        if item.deferred
+                    ),
+                    len(self._requests),
+                )
+                self._requests.insert(insert_at, request)
+            self._condition.notify()
+
+    def call(self, callback: Callable[[], Any], timeout: float) -> Any:
+        if self.is_actor_thread():
+            return callback()
+        request = _MpvActorRequest(callback, wait=True)
+        with self._condition:
+            if self._stopping:
+                raise RuntimeError("mpv actor is stopping")
+            self._requests.append(request)
+            self._condition.notify()
+        if request.done is None or not request.done.wait(max(0.1, timeout) + 0.5):
+            raise RuntimeError("mpv actor request timed out")
+        if request.error is not None:
+            raise request.error
+        return request.result
+
+    def property(self, name: str, default: Any = None) -> Any:
+        with self._properties_lock:
+            return self._properties.get(str(name), default)
+
+    def properties(self) -> dict[str, Any]:
+        with self._properties_lock:
+            return dict(self._properties)
+
+    def position_observation(self) -> dict[str, Any]:
+        with self._properties_lock:
+            return dict(self._position_observation)
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "degraded": self._degraded,
+            "reconnect_attempts": self._reconnect_attempts,
+            "last_error": self._last_error,
+            "command_error_count": self._command_error_count,
+            "last_command_error": self._last_command_error,
+            "thread_alive": self._thread.is_alive(),
+            "pipe_open": self._pipe is not None,
+            "source_generation": self._source_generation,
+            "actor_sequence": self._property_sequence,
+            "seconds_since_exchange": round(time.monotonic() - self._last_exchange_ok_ts, 3),
+        }
+
+    def mark_exchange_ok(self) -> None:
+        self._last_exchange_ok_ts = time.monotonic()
+
+    def seconds_since_exchange(self) -> float:
+        return time.monotonic() - self._last_exchange_ok_ts
+
+    def mark_degraded(self, message: str) -> None:
+        self._degraded = True
+        self._last_error = str(message)
+
+    def _remember_property(
+        self,
+        name: str,
+        value: Any,
+        *,
+        source: str = "property_change",
+    ) -> None:
+        with self._properties_lock:
+            self._property_sequence += 1
+            self._properties[str(name)] = value
+            if str(name) in {"time-pos", "playback-time"} and value is not None:
+                self._position_observation = {
+                    "source": str(source),
+                    "source_generation": max(
+                        self._source_generation, self.controller.source_epoch
+                    ),
+                    "actor_sequence": self._property_sequence,
+                    "observed_monotonic_ts": time.monotonic(),
+                    "position": value,
+                    "seek_target": self._seek_target,
+                }
+
+    def begin_seek(self, generation: int, target: float) -> None:
+        """Advance the controller-owned epoch before the matching command."""
+        self.controller._advance_source_epoch(int(generation))
+        self._source_generation = self.controller.source_epoch
+        self._seek_target = max(0.0, float(target))
+
+    def _handle_event(self, payload: dict[str, Any]) -> None:
+        if payload.get("event") == "property-change" and payload.get("name"):
+            self._remember_property(
+                str(payload["name"]), payload.get("data"), source="property_change"
+            )
+
+    def _open_pipe(self, timeout: float) -> None:
+        if self._pipe is not None:
+            return
+        deadline = time.monotonic() + max(0.1, timeout)
+        last_error: OSError | None = None
+        while time.monotonic() < deadline and not self._stopping:
+            try:
+                self._pipe = open(self.controller._pipe_path, "r+b", buffering=0)
+                break
+            except OSError as exc:
+                last_error = exc
+                time.sleep(0.025)
+        if self._pipe is None:
+            raise RuntimeError(f"mpv IPC pipe did not become ready: {last_error}")
+        try:
+            for observer_id, name in enumerate(self.OBSERVED_PROPERTIES, start=1):
+                self._exchange_on_pipe(
+                    ["observe_property", observer_id, name], timeout=timeout,
+                )
+            if self._ever_connected:
+                self.controller._restore_desired_state(self)
+            self._ever_connected = True
+            self._degraded = False
+            self._last_error = ""
+        except BaseException:
+            self._drop_pipe()
+            raise
+
+    def _drop_pipe(self) -> None:
+        pipe = self._pipe
+        self._pipe = None
+        self._read_buffer = b""
+        if pipe is not None:
+            try:
+                pipe.close()
+            except OSError:
+                pass
+
+    def _readline_with_timeout(self, timeout: float) -> bytes:
+        pipe = self._pipe
+        if pipe is None:
+            raise RuntimeError("mpv IPC pipe is not open")
+        deadline = time.monotonic() + max(0.01, timeout)
+        while not self._stopping:
+            if b"\n" in self._read_buffer:
+                line, self._read_buffer = self._read_buffer.split(b"\n", 1)
+                return line + b"\n"
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise MpvIPCTimeoutError(f"mpv IPC response timed out after {timeout:.3f}s")
+            try:
+                descriptor = pipe.fileno()
+            except (AttributeError, OSError):
+                # Test doubles and legacy non-Windows streams are already
+                # in-memory/nonblocking; keep their direct readline contract.
+                return pipe.readline()
+            if os.name == "nt":
+                import msvcrt
+
+                available = ctypes.c_ulong(0)
+                handle = msvcrt.get_osfhandle(descriptor)
+                ok = ctypes.windll.kernel32.PeekNamedPipe(
+                    ctypes.c_void_p(handle), None, 0, None,
+                    ctypes.byref(available), None,
+                )
+                if not ok:
+                    raise OSError(ctypes.get_last_error(), "PeekNamedPipe failed")
+                if available.value:
+                    chunk = os.read(descriptor, int(available.value))
+                    if not chunk:
+                        raise BrokenPipeError("mpv IPC pipe closed")
+                    self._read_buffer += chunk
+                    continue
+            else:
+                ready, _write, _error = select.select([descriptor], [], [], min(0.025, remaining))
+                if ready:
+                    chunk = os.read(descriptor, 65536)
+                    if not chunk:
+                        raise BrokenPipeError("mpv IPC pipe closed")
+                    self._read_buffer += chunk
+                    continue
+            # Poll only while one IPC response is in flight. A 5 ms quantum is
+            # visible twice in the Native-off -> Advanced-overlay ownership
+            # handoff; 1 ms keeps that acknowledged swap within the live gate
+            # without adding any idle polling.
+            time.sleep(min(0.001, remaining))
+        raise RuntimeError("mpv actor is stopping")
+
+    def _exchange_on_pipe(
+        self,
+        command: Iterable[Any],
+        *,
+        timeout: float = 2.0,
+    ) -> dict[str, Any]:
+        pipe = self._pipe
+        if pipe is None:
+            raise RuntimeError("mpv IPC pipe is not open")
+        self.controller._request_id += 1
+        request_id = self.controller._request_id
+        payload = {"command": list(command), "request_id": request_id}
+        pipe.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
+        # Named-pipe reads are blocking, but mpv always returns one response for
+        # every command. The actor owns that wait; the GUI never does for posts.
+        while True:
+            response = self._readline_with_timeout(timeout)
+            parsed = json.loads(response.decode("utf-8")) if response else {}
+            if parsed.get("request_id") == request_id:
+                if parsed.get("error") not in {None, "success"}:
+                    error = MpvCommandError(command, parsed.get("error"))
+                    self._command_error_count += 1
+                    self._last_command_error = str(error)
+                    raise error
+                return parsed
+            self._handle_event(parsed)
+
+    def exchange(
+        self,
+        command: Iterable[Any],
+        *,
+        timeout: float = 2.0,
+    ) -> dict[str, Any]:
+        if not self.is_actor_thread():
+            raise RuntimeError("mpv IPC exchange attempted outside actor")
+        values = list(command)
+        for attempt in range(2):
+            try:
+                self._open_pipe(timeout)
+                response = self._exchange_on_pipe(values, timeout=timeout)
+                if values[:1] == ["get_property"] and len(values) > 1:
+                    self._remember_property(
+                        str(values[1]), response.get("data"), source="heartbeat"
+                    )
+                self._degraded = False
+                self._last_error = ""
+                self._last_exchange_ok_ts = time.monotonic()
+                return response
+            except MpvCommandError:
+                # The pipe delivered a complete response. Reconnecting cannot
+                # make a command valid (for example, seeking while mpv is
+                # idle at EOF) and would starve later actor requests.
+                raise
+            except (OSError, RuntimeError, ValueError, json.JSONDecodeError) as exc:
+                self._degraded = True
+                self._last_error = f"{type(exc).__name__}: {exc}"
+                self._drop_pipe()
+                if attempt or self._stopping or not self.controller.running:
+                    raise
+                self._reconnect_attempts += 1
+                time.sleep(0.05)
+        raise RuntimeError("mpv IPC retry exhausted")
+
+    def _heartbeat(self) -> None:
+        if not self.controller.running:
+            self.mark_degraded("mpv process exited")
+            self._drop_pipe()
+            return
+        try:
+            # This response also drains every queued property-change event from
+            # the persistent observed client connection.
+            self.controller._send(["get_property", "time-pos"], timeout=0.5)
+        except (OSError, RuntimeError, ValueError, json.JSONDecodeError):
+            pass
+
+    def _run(self) -> None:
+        next_heartbeat = time.monotonic()
+        while True:
+            request = None
+            with self._condition:
+                timeout = max(0.0, next_heartbeat - time.monotonic())
+                if not self._requests and not self._stopping:
+                    self._condition.wait(min(0.075, timeout) if timeout else 0.0)
+                if self._requests:
+                    request = self._requests.popleft()
+                elif self._stopping:
+                    break
+            if request is not None:
+                try:
+                    request.result = request.callback()
+                except BaseException as exc:
+                    request.error = exc
+                finally:
+                    if request.done is not None:
+                        request.done.set()
+            now = time.monotonic()
+            if now >= next_heartbeat and not self._stopping:
+                self._heartbeat()
+                next_heartbeat = now + 0.075
+        self._drop_pipe()
+
+    def close(self) -> None:
+        with self._condition:
+            self._stopping = True
+            pending = tuple(self._requests)
+            self._requests.clear()
+            self._condition.notify_all()
+        self._drop_pipe()
+        for request in pending:
+            request.error = RuntimeError("mpv actor stopped")
+            if request.done is not None:
+                request.done.set()
+        if self._thread.is_alive() and not self.is_actor_thread():
+            self._thread.join(timeout=1.0)
 
 
 class MpvController:
@@ -101,75 +567,438 @@ class MpvController:
         self._process: subprocess.Popen | None = None
         self._pipe_path = ""
         self._request_id = 0
-        self._lock = threading.RLock()
+        self._actor: _MpvCommandActor | None = None
+        self._studio_subtitle_sid: int | str | None = None
+        self._studio_subtitle_path = ""
+        self._subtitle_visible = True
+        self._desired_commands: dict[str, list[Any]] = {}
+        # Seek-observation epoch owned by the controller; it survives actor
+        # and pipe restarts. Replacement PlaybackClocks sync to it so seek
+        # acknowledgements stay comparable across projects.
+        self._source_epoch = 0
+        self._visual_apply_lock = threading.Lock()
+        self._visual_apply_sequence = 0
+        self._visual_applied: dict[str, Any] = {
+            "subtitle": {"visible": None, "sequence": 0},
+            "overlays": {},
+        }
+        self._seek_apply_lock = threading.Lock()
+        self._seek_applied: dict[str, Any] = {}
 
     @property
     def running(self) -> bool:
         return self._process is not None and self._process.poll() is None
 
+    def source_alive(self, *, max_silence_s: float = 5.0) -> bool:
+        """True while the child lives AND the IPC pipe still answers.
+
+        A wedged process (lost D3D device, blocked core) keeps ``running``
+        True while every exchange times out. The actor heartbeat exchanges
+        every 75 ms, so a healthy pipe never approaches the silence budget.
+        """
+        if not self.running or self._actor is None:
+            return False
+        return self._actor.seconds_since_exchange() <= max_silence_s
+
+    @property
+    def source_epoch(self) -> int:
+        return self._source_epoch
+
+    def _advance_source_epoch(self, generation: int) -> None:
+        self._source_epoch = max(self._source_epoch, int(generation))
+
     def start(self, window_id: int, *, log_path: str = "") -> None:
         if self.running:
             return
         self._pipe_path = _ipc_pipe_name()
-        startupinfo = None
-        creationflags = 0
-        if os.name == "nt":
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-        self._process = self._process_factory(
+        self._process = popen_hidden_subprocess(
             mpv_startup_arguments(
                 self.executable, window_id, self._pipe_path, log_path=log_path
             ),
+            purpose="mpv studio preview",
+            process_factory=self._process_factory,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            startupinfo=startupinfo,
-            creationflags=creationflags,
         )
+        self._actor = _MpvCommandActor(self)
 
     def _send(self, command: Iterable[Any], timeout: float = 2.0) -> dict[str, Any]:
         if not self.running:
+            if self._actor is not None:
+                self._actor.mark_degraded("mpv process exited")
             raise RuntimeError("mpv is not running")
-        with self._lock:
-            self._request_id += 1
-            payload = {
-                "command": list(command),
-                "request_id": self._request_id,
+        values = list(command)
+        actor = self._actor
+        if actor is None:
+            # start() always creates the actor; only a half-constructed
+            # controller (tests) can get here.
+            raise RuntimeError("mpv actor is not running")
+        return actor.call(
+            lambda: actor.exchange(values, timeout=timeout),
+            timeout,
+        )
+
+    def _post(
+        self,
+        callback: Callable[[], Any],
+        *,
+        coalesce_key: str,
+        foreground: bool = False,
+        deferred: bool = False,
+    ) -> bool:
+        actor = self._actor
+        if actor is None:
+            return False
+        if not self.running:
+            actor.mark_degraded("mpv process exited")
+            return False
+        actor.post(
+            callback,
+            coalesce_key=coalesce_key,
+            foreground=foreground,
+            deferred=deferred,
+        )
+        return True
+
+    def observed_property(self, name: str, default: Any = None) -> Any:
+        actor = self._actor
+        return actor.property(name, default) if actor is not None else default
+
+    def observed_properties(self) -> dict[str, Any]:
+        actor = self._actor
+        return actor.properties() if actor is not None else {}
+
+    def observed_position(self) -> dict[str, Any]:
+        actor = self._actor
+        return actor.position_observation() if actor is not None else {
+            "source": "unobserved",
+            "source_generation": 0,
+            "actor_sequence": 0,
+            "observed_monotonic_ts": time.monotonic(),
+            "position": None,
+        }
+
+    def _record_visual_applied(self, target: str | int, visible: bool) -> None:
+        """Record compositor state only after mpv acknowledges the mutation."""
+        with self._visual_apply_lock:
+            self._visual_apply_sequence += 1
+            acknowledged_at = time.perf_counter()
+            state = {
+                "visible": bool(visible),
+                "sequence": self._visual_apply_sequence,
+                "monotonic": acknowledged_at,
+                "perf_counter": acknowledged_at,
             }
-            deadline = time.monotonic() + max(0.1, timeout)
-            last_error: OSError | None = None
-            while time.monotonic() < deadline:
-                try:
-                    with open(self._pipe_path, "r+b", buffering=0) as pipe:
-                        pipe.write((json.dumps(payload, ensure_ascii=False) + "\n").encode("utf-8"))
-                        response = pipe.readline()
-                        parsed = json.loads(response.decode("utf-8")) if response else {}
-                        while parsed.get("request_id") != self._request_id:
-                            response = pipe.readline()
-                            if not response:
-                                break
-                            parsed = json.loads(response.decode("utf-8"))
-                    if parsed.get("error") not in {None, "success"}:
-                        raise RuntimeError(f"mpv command failed: {parsed.get('error')}")
-                    return parsed
-                except OSError as exc:
-                    last_error = exc
-                    time.sleep(0.025)
-            raise RuntimeError(f"mpv IPC pipe did not become ready: {last_error}")
+            if target == "subtitle":
+                self._visual_applied["subtitle"] = state
+            else:
+                self._visual_applied["overlays"][int(target)] = state
+
+    def applied_visual_state(self) -> dict[str, Any]:
+        """Return acknowledged subtitle/overlay state for ownership evidence."""
+        with self._visual_apply_lock:
+            return {
+                "sequence": self._visual_apply_sequence,
+                "subtitle": dict(self._visual_applied["subtitle"]),
+                "overlays": {
+                    int(overlay_id): dict(state)
+                    for overlay_id, state in self._visual_applied["overlays"].items()
+                },
+            }
+
+    def applied_seek_state(self) -> dict[str, Any]:
+        with self._seek_apply_lock:
+            return dict(self._seek_applied)
+
+    def actor_status(self) -> dict[str, Any]:
+        actor = self._actor
+        return actor.status() if actor is not None else {
+            "degraded": not self.running,
+            "reconnect_attempts": 0,
+            "last_error": "mpv actor unavailable",
+            "thread_alive": False,
+            "pipe_open": False,
+        }
+
+    def _remember_desired(self, key: str, command: Iterable[Any]) -> None:
+        self._desired_commands[str(key)] = list(command)
+
+    # Only transport-neutral state is safe to replay after an IPC reconnect:
+    # the mpv process kept its media and position, so replaying a remembered
+    # seek/loadfile would yank playback back to a stale target (one source of
+    # the packaged-EXE backward-seek loop). Seek, subtitle-file, and overlay
+    # commands are therefore never stored here — only the keys below are
+    # replayed by _restore_desired_state.
+    _REPLAYABLE_DESIRED_KEYS = frozenset({
+        "pause", "speed", "volume", "audio-output", "subtitle-visibility",
+    })
+
+    def _restore_desired_state(self, actor: _MpvCommandActor) -> None:
+        for key, command in tuple(self._desired_commands.items()):
+            if str(key) not in self._REPLAYABLE_DESIRED_KEYS:
+                continue
+            try:
+                actor._exchange_on_pipe(command, timeout=0.75)
+            except MpvCommandError:
+                # Desired state can contain media-dependent commands. At EOF
+                # they may be temporarily invalid, but they must not abort
+                # reconnection or block speed/pause state.
+                continue
+
+    def post_seek(
+        self,
+        seconds: float,
+        *,
+        accurate: bool = True,
+        generation: int = 0,
+    ) -> bool:
+        mode = "absolute+exact" if accurate else "absolute+keyframes"
+        target = max(0.0, float(seconds))
+        command = ["seek", target, mode]
+
+        def perform_seek() -> dict[str, Any]:
+            actor = self._actor
+            if actor is not None:
+                actor.begin_seek(generation, target)
+            result = self._send(command)
+            with self._seek_apply_lock:
+                self._seek_applied = {
+                    "generation": int(generation),
+                    "target": target,
+                    "perf_counter": time.perf_counter(),
+                }
+            return result
+
+        return self._post(
+            perform_seek,
+            coalesce_key="seek",
+        )
+
+    def post_load(self, media_path: str | os.PathLike[str]) -> bool:
+        target = str(Path(media_path).resolve())
+        return self._post(
+            lambda: self.load(target),
+            coalesce_key="loadfile",
+            foreground=True,
+        )
+
+    def post_load_at(
+        self,
+        media_path: str | os.PathLike[str],
+        seconds: float,
+        *,
+        generation: int,
+    ) -> bool:
+        """Load a new source at its mapped time in one mpv command.
+
+        A separate ``loadfile`` followed by ``seek`` races mpv's asynchronous
+        file initialization. The seek can be rejected before ``file-loaded``
+        and leave PlaybackClock waiting forever for an acknowledgement.
+        """
+
+        source = str(Path(media_path).resolve())
+        target = max(0.0, float(seconds))
+        command = [
+            "loadfile",
+            source,
+            "replace",
+            -1,
+            {"start": f"{target:.6f}"},
+        ]
+
+        def perform_load_at() -> dict[str, Any]:
+            actor = self._actor
+            if actor is not None:
+                actor.begin_seek(generation, target)
+            self._studio_subtitle_sid = None
+            self._studio_subtitle_path = ""
+            result = self._send(command)
+            with self._seek_apply_lock:
+                self._seek_applied = {
+                    "generation": int(generation),
+                    "target": target,
+                    "perf_counter": time.perf_counter(),
+                    "command": "loadfile-start",
+                }
+            return result
+
+        return self._post(
+            perform_load_at,
+            coalesce_key="loadfile",
+            foreground=True,
+        )
+
+    def post_clear_media(self) -> bool:
+        return self._post(
+            self.clear_media,
+            coalesce_key="loadfile",
+            foreground=True,
+        )
+
+    def post_set_paused(self, paused: bool) -> bool:
+        value = bool(paused)
+        command = ["set_property", "pause", value]
+        self._remember_desired("pause", command)
+        return self._post(
+            lambda: self._send(command),
+            coalesce_key="pause",
+        )
+
+    def post_set_speed(self, value: float) -> bool:
+        actual = min(8.0, max(0.1, float(value)))
+        command = ["set_property", "speed", actual]
+        self._remember_desired("speed", command)
+        return self._post(
+            lambda: self._send(command),
+            coalesce_key="speed",
+        )
+
+    def post_set_volume(self, value: float) -> bool:
+        actual = min(100.0, max(0.0, float(value)))
+        command = ["set_property", "volume", actual]
+        self._remember_desired("volume", command)
+        return self._post(
+            lambda: self._send(command),
+            coalesce_key="volume",
+        )
+
+    def post_set_audio_enabled(self, enabled: bool) -> bool:
+        """Enable or fully disable mpv audio decoding/output asynchronously."""
+
+        value = "auto" if bool(enabled) else "no"
+        command = ["set_property", "aid", value]
+        self._remember_desired("audio-output", command)
+        return self._post(
+            lambda: self._send(command),
+            coalesce_key="audio-output",
+        )
+
+    def post_subtitle_file(self, ass_path: str | os.PathLike[str]) -> bool:
+        path = str(Path(ass_path).resolve())
+        return self._post(
+            lambda: self.set_subtitle_file(path),
+            coalesce_key="subtitle-file",
+        )
+
+    def post_set_subtitle_visible(self, visible: bool) -> bool:
+        value = bool(visible)
+        # Store intent synchronously: a reconnect between post and execution
+        # must still replay the latest visibility, not the previous one.
+        command = ["set_property", "sub-visibility", value]
+        self._subtitle_visible = value
+        self._remember_desired("subtitle-visibility", command)
+        return self._post(
+            lambda: self.set_subtitle_visible(value),
+            coalesce_key="subtitle-visibility",
+            foreground=True,
+        )
+
+    def post_raw_overlay(
+        self,
+        overlay_id: int,
+        path: str | os.PathLike[str],
+        **geometry: Any,
+    ) -> bool:
+        overlay = int(overlay_id)
+        target = str(Path(path).resolve())
+        command: list[Any] = [
+            "overlay-add", overlay, int(geometry["x"]), int(geometry["y"]),
+            target, 0, str(geometry.get("pixel_format", "bgra")),
+            max(1, int(geometry["width"])), max(1, int(geometry["height"])),
+            max(4, int(geometry["stride"])),
+        ]
+        if geometry.get("display_width") is not None or geometry.get("display_height") is not None:
+            command.extend([
+                max(1, int(geometry.get("display_width") or geometry["width"])),
+                max(1, int(geometry.get("display_height") or geometry["height"])),
+            ])
+        return self._post(
+            lambda: self.set_raw_overlay(overlay, target, **geometry),
+            coalesce_key=f"overlay:{overlay}",
+            foreground=overlay == 0,
+            deferred=overlay != 0,
+        )
+
+    def post_remove_overlay(self, overlay_id: int) -> bool:
+        overlay = int(overlay_id)
+        return self._post(
+            lambda: self.remove_overlay(overlay),
+            coalesce_key=f"overlay:{overlay}",
+            foreground=overlay == 0,
+            deferred=overlay != 0,
+        )
 
     def load(self, media_path: str | os.PathLike[str]) -> None:
+        self._studio_subtitle_sid = None
+        self._studio_subtitle_path = ""
         self._send(["loadfile", str(Path(media_path).resolve()), "replace"])
 
     def set_subtitle_file(self, ass_path: str | os.PathLike[str]) -> None:
         path = str(Path(ass_path).resolve())
+        # mpv can discover sidecar subtitle files after loadfile even when an
+        # earlier build omitted --sub-auto=no. Remove every external subtitle
+        # track before attaching Studio's generated ASS; embedded tracks may
+        # remain available, but are never selected in editable preview mode.
         try:
-            current_sid = self.get_property("sid")
+            tracks = self.get_property("track-list", [])
         except RuntimeError:
-            current_sid = None
-        if current_sid not in {None, False, "no"}:
-            self._send(["sub-remove", current_sid])
+            tracks = []
+        removed: set[int | str] = set()
+        if isinstance(tracks, list):
+            for track in tracks:
+                if not isinstance(track, dict) or track.get("type") != "sub":
+                    continue
+                track_id = track.get("id")
+                external = bool(
+                    track.get("external")
+                    or track.get("external-filename")
+                )
+                if external and track_id not in {None, False, "no"}:
+                    self._send(["sub-remove", track_id])
+                    removed.add(track_id)
+        if self._studio_subtitle_sid not in {None, False, "no"} and self._studio_subtitle_sid not in removed:
+            self._send(["sub-remove", self._studio_subtitle_sid])
         self._send(["sub-add", path, "select"])
+        try:
+            sid = self.get_property("sid")
+        except RuntimeError:
+            sid = None
+        self._studio_subtitle_sid = sid if sid not in {False, "no"} else None
+        self._studio_subtitle_path = path
+
+    def set_subtitle_visible(self, visible: bool) -> None:
+        value = bool(visible)
+        self._subtitle_visible = value
+        self._remember_desired(
+            "subtitle-visibility", ["set_property", "sub-visibility", value]
+        )
+        self._send(["set_property", "sub-visibility", value])
+        self._record_visual_applied("subtitle", value)
+
+    def clear_media(self) -> None:
+        """Enter mpv idle state without terminating or replacing the child."""
+        # mpv's ``stop`` command stops playback *and clears the playlist*.
+        # With --idle=yes the same process remains ready for Undo/restoration.
+        # Extra pause/playlist-clear round trips made last-segment Delete wait
+        # for three named-pipe responses with no additional state guarantee.
+        self._send(["stop"])
+        self._studio_subtitle_sid = None
+        self._studio_subtitle_path = ""
+
+    def subtitle_diagnostics(self) -> dict[str, Any]:
+        """Return debug state for the single Studio-owned subtitle track."""
+        result: dict[str, Any] = {
+            "studio_subtitle_sid": self._studio_subtitle_sid,
+            "studio_subtitle_path": self._studio_subtitle_path,
+            "subtitle_visible": self._subtitle_visible,
+        }
+        for name in ("sid", "track-list"):
+            try:
+                result[name] = self.get_property(name)
+            except RuntimeError as exc:
+                result[name] = f"unavailable: {exc}"
+        return result
 
     def set_paused(self, paused: bool) -> None:
         self._send(["set_property", "pause", bool(paused)])
@@ -184,16 +1013,79 @@ class MpvController:
     def set_volume(self, value: float) -> None:
         self._send(["set_property", "volume", min(100.0, max(0.0, float(value)))])
 
+    def set_audio_enabled(self, enabled: bool) -> None:
+        self._send(["set_property", "aid", "auto" if bool(enabled) else "no"])
+
     def set_speed(self, value: float) -> None:
         self._send(["set_property", "speed", min(8.0, max(0.1, float(value)))])
+
+    def set_raw_overlay(
+        self,
+        overlay_id: int,
+        path: str | os.PathLike[str],
+        *,
+        x: int,
+        y: int,
+        width: int,
+        height: int,
+        stride: int,
+        display_width: int | None = None,
+        display_height: int | None = None,
+        pixel_format: str = "bgra",
+    ) -> None:
+        """Publish one raw bitmap inside mpv's own D3D composition plane.
+
+        Qt alien children cannot reliably paint above an externally rendered
+        native ``--wid`` surface on Windows.  The Studio still owns the visual
+        and interaction widgets; this command only carries their pixels across
+        that native composition boundary.
+        """
+        command: list[Any] = [
+            "overlay-add",
+            int(overlay_id),
+            int(x),
+            int(y),
+            str(Path(path).resolve()),
+            0,
+            str(pixel_format),
+            max(1, int(width)),
+            max(1, int(height)),
+            max(4, int(stride)),
+        ]
+        if display_width is not None or display_height is not None:
+            command.extend([
+                max(1, int(display_width or width)),
+                max(1, int(display_height or height)),
+            ])
+        self._send(command)
+        self._record_visual_applied(int(overlay_id), True)
+
+    def remove_overlay(self, overlay_id: int) -> None:
+        self._send(["overlay-remove", int(overlay_id)])
+        self._record_visual_applied(int(overlay_id), False)
+
+    def screenshot_to_file(
+        self,
+        path: str | os.PathLike[str],
+        *,
+        mode: str = "window",
+    ) -> None:
+        """Ask mpv to capture the composed video/subtitle/bitmap plane."""
+        self._send(["screenshot-to-file", str(Path(path).resolve()), str(mode)])
 
     def get_property(self, name: str, default: Any = None) -> Any:
         response = self._send(["get_property", str(name)])
         return response.get("data", default)
 
     def close(self) -> None:
+        actor = self._actor
+        self._actor = None
+        if actor is not None:
+            actor.close()
         process = self._process
         self._process = None
+        self._studio_subtitle_sid = None
+        self._studio_subtitle_path = ""
         if process is None:
             return
         if process.poll() is None:

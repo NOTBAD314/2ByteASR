@@ -1,0 +1,732 @@
+"""Project Hub presentation and preferences behavior for Subtitle Studio."""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+from pathlib import Path
+
+import qtawesome as qta
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QCursor,
+    QFont,
+    QFontMetrics,
+    QIcon,
+    QPainter,
+    QPalette,
+    QPixmap,
+)
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QFileDialog,
+    QHBoxLayout,
+    QGridLayout,
+    QLabel,
+    QLineEdit,
+    QInputDialog,
+    QMessageBox,
+    QPushButton,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+    QFrame,
+    QSizePolicy,
+)
+
+from .studio_helpers import _library_duration
+from .studio_project import (
+    library_project_snapshot,
+    load_project,
+    project_library_root,
+    repair_project_library_metadata,
+    save_project,
+    studio_settings_path,
+)
+from .studio_theme import (
+    StudioComboBox,
+    apply_secondary_surface_theme,
+    create_studio_menu,
+    studio_message_box,
+)
+from .theme_manager import apply_theme, available_themes, theme_key
+from .themed_icons import install_themed_icon
+from .ui_theme import theme_definition, theme_display_label
+
+# Card sizing for the recent-projects grid: the column count is derived from
+# the live viewport instead of hard breakpoints, so a 16:9 window gains its
+# 4th column as soon as real space exists for it.
+_GRID_GAP = 24
+_GRID_TARGET_CARD_WIDTH = 356
+_GRID_MIN_CARD_WIDTH = 300
+_GRID_MAX_CARD_WIDTH = 460
+
+
+class _ProjectCard(QToolButton):
+    """Composite card that keeps the legacy QToolButton click contract."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._project_text = ""
+        self.setText("")
+
+    def set_project_text(self, value: str) -> None:
+        self._project_text = str(value)
+
+    def text(self) -> str:
+        return self._project_text
+
+
+class StudioHubMixin:
+    def _apply_hub_paper_texture(self, widget: QWidget) -> None:
+        """Create one deterministic warm paper tile; never repaint it per frame."""
+        tile = QPixmap(96, 96)
+        tile.fill(QColor("#F7F2E8"))
+        painter = QPainter(tile)
+        for index in range(92):
+            x = (index * 37 + 11) % 96
+            y = (index * 53 + 7) % 96
+            alpha = 3 + (index % 3) * 2
+            painter.setPen(QColor(112, 91, 62, alpha))
+            painter.drawPoint(x, y)
+        painter.setPen(QColor(255, 255, 255, 6))
+        for y in range(8, 96, 18):
+            painter.drawLine(0, y, 95, y + 2)
+        painter.end()
+        palette = widget.palette()
+        palette.setBrush(QPalette.ColorRole.Window, QBrush(tile))
+        palette.setBrush(QPalette.ColorRole.Base, QBrush(tile))
+        widget.setPalette(palette)
+        widget.setAutoFillBackground(True)
+
+    @staticmethod
+    def _library_grid_metrics(viewport_width: int) -> tuple[int, int, int]:
+        gap = _GRID_GAP
+        # Reserve a scrollbar gutter so a later vertical bar cannot push the
+        # grid past the visible viewport (horizontal scrolling is disabled).
+        available = max(_GRID_MIN_CARD_WIDTH, int(viewport_width) - 84 - 18)
+        columns = max(1, (available + gap) // (_GRID_TARGET_CARD_WIDTH + gap))
+        card_width = (available - gap * (columns - 1)) // columns
+        card_width = max(_GRID_MIN_CARD_WIDTH, min(_GRID_MAX_CARD_WIDTH, card_width))
+        return columns, card_width, gap
+
+    def _library_visible_content_width(self) -> int:
+        scroll = getattr(self, "project_library_scroll", None)
+        if scroll is None:
+            return max(360, self.width() - 84)
+        return max(360, scroll.viewport().width() - 84)
+
+    def _sync_resume_hero_geometry(self) -> None:
+        """Size the hero preview to the cover aspect so it neither crops nor letterboxes."""
+        if not hasattr(self, "resume_hero") or not hasattr(self, "resume_preview"):
+            return
+        visible = self._library_visible_content_width()
+        if hasattr(self, "project_library_header"):
+            self.project_library_header.setMaximumWidth(visible)
+        self.resume_hero.setMaximumWidth(visible)
+        info_min = 280
+        chrome = 22 + 16 + 18
+        aspect = float(getattr(self, "_resume_cover_aspect", 16 / 9) or (16 / 9))
+        aspect = max(1.2, min(2.0, aspect))
+        columns, card_width, _gap = self._library_grid_metrics(
+            getattr(self, "project_library_scroll", self).viewport().width()
+            if hasattr(self, "project_library_scroll") else visible + 84
+        )
+        card_cover_h = round(max(220, card_width - 20) * 9 / 16)
+        floor_h = round(card_cover_h * 1.25)
+        # Wide windows should grow the 16:9 preview instead of leaving a
+        # small poster in a large hero. Cap so the library still scrolls.
+        max_h = min(480, max(floor_h, round(visible * 0.28)))
+        preview_h = max(floor_h, min(max_h, round((visible - info_min - chrome) / aspect)))
+        preview_w = round(preview_h * aspect)
+        if preview_w + info_min + chrome > visible:
+            preview_w = max(200, visible - info_min - chrome)
+            preview_h = max(1, round(preview_w / aspect))
+        self.resume_preview.setFixedSize(preview_w, preview_h)
+        self.resume_hero.setFixedHeight(preview_h + 32)
+
+    def _refresh_studio_empty_state(self) -> None:
+        if not hasattr(self, "studio_empty"):
+            return
+        self.studio_empty.setVisible(self.project is None)
+        if self.project is not None:
+            return
+        records = self._project_library_records()
+        query = self.project_search.text().strip().casefold() if hasattr(self, "project_search") else ""
+        if query:
+            records = [record for record in records if query in str(record.get("name", "")).casefold()
+                       or query in Path(str(record.get("source_media", ""))).name.casefold()]
+        sort_mode = str(self.project_sort.currentData() or "recent") if hasattr(self, "project_sort") else "recent"
+        if sort_mode == "name":
+            records.sort(key=lambda record: str(record.get("name", "")).casefold())
+        elif sort_mode == "created":
+            records.sort(key=lambda record: str(record.get("created_at", "")), reverse=True)
+        else:
+            records.sort(key=lambda record: (str(record.get("last_opened", "")), str(record.get("updated_at", ""))), reverse=True)
+        self._update_resume_project(records[0] if records and not query else None)
+        while self.all_projects_layout.count():
+            item = self.all_projects_layout.takeAt(0)
+            if item and item.widget() is not None:
+                item.widget().deleteLater()
+        while self.project_list_layout.count():
+            item = self.project_list_layout.takeAt(0)
+            if item and item.widget() is not None:
+                item.widget().deleteLater()
+        self._hub_card_widgets = []
+        card_items: list[QToolButton] = []
+        viewport_width = self.project_library_scroll.viewport().width() if hasattr(self, "project_library_scroll") else self.width()
+        columns, card_width, gap = self._library_grid_metrics(viewport_width)
+        for column in range(8):
+            self.all_projects_layout.setColumnMinimumWidth(column, card_width if column < columns else 0)
+            self.all_projects_layout.setColumnStretch(column, 0)
+        for index, record in enumerate(records):
+            card = self._build_project_card(record, card_width)
+            self._hub_card_widgets.append(card)
+            card_items.append(card)
+            path = Path(str(record.get("path", "")))
+            source_path = Path(str(record.get("source_media") or ""))
+            cover = Path(str(record.get("cover_path") or ""))
+            if bool(record.get("_needs_metadata_repair")):
+                self._queue_project_metadata_repair(record)
+            elif not cover.is_file() and source_path.is_file() and path.is_file() and self._studio_preferences().get("auto_cover", True) is not False:
+                self._queue_project_cover_backfill(record)
+            self._add_project_list_row(record)
+        for row_index in range(0, len(card_items), columns):
+            row_host = QWidget(self.all_projects_host)
+            row_host.setMinimumWidth(min(
+                columns * card_width + gap * max(0, columns - 1),
+                self._library_visible_content_width(),
+            ))
+            row_host.setMinimumHeight(card_items[row_index].height())
+            row_layout = QHBoxLayout(row_host)
+            row_layout.setContentsMargins(0, 0, 0, 0)
+            row_layout.setSpacing(gap)
+            for card in card_items[row_index:row_index + columns]:
+                row_layout.addWidget(card)
+            row_layout.addStretch(1)
+            self.all_projects_layout.addWidget(row_host, row_index // columns, 0)
+        self.all_projects_layout.activate()
+        self.project_list_layout.activate()
+        self.all_projects_heading.setVisible(True)
+        self.all_projects_stack.setVisible(bool(records))
+        self.project_library_empty.setVisible(not records)
+        self.resume_hero.setVisible(bool(records) and not query)
+        self._sync_resume_hero_geometry()
+        self._set_project_library_view(getattr(self, "_project_library_view_mode", "card"), refresh=False)
+
+    def _project_status(self, record: dict[str, object]) -> tuple[str, str]:
+        path = Path(str(record.get("path", "")))
+        source_value = str(record.get("source_media") or "").strip()
+        source = Path(source_value) if source_value else None
+        if not path.is_file():
+            return "工程文件已移动", "missing"
+        if source is not None and not source.is_file():
+            return "素材离线", "offline"
+        return "可继续", "ready"
+
+    @staticmethod
+    def _cover_source_pixmap(record: dict[str, object]) -> QPixmap:
+        cover = Path(str(record.get("cover_path") or ""))
+        pixmap = QPixmap(str(cover)) if cover.is_file() else QPixmap()
+        return pixmap if not pixmap.isNull() else QPixmap()
+
+    @staticmethod
+    def _placeholder_cover(width: int, height: int) -> QPixmap:
+        active = theme_definition(theme_key())
+        pixmap = QPixmap(max(1, width), max(1, height))
+        pixmap.fill(QColor(active.panel))
+        painter = QPainter(pixmap)
+        painter.setPen(QColor(active.accent))
+        painter.setFont(QFont("Microsoft YaHei UI", max(15, min(28, width // 12)), QFont.Weight.Bold))
+        painter.drawText(pixmap.rect(), Qt.AlignmentFlag.AlignCenter, "CC")
+        painter.end()
+        return pixmap
+
+    @staticmethod
+    def _cover_pixmap(record: dict[str, object], width: int, height: int) -> QPixmap:
+        pixmap = StudioHubMixin._cover_source_pixmap(record)
+        if pixmap.isNull():
+            pixmap = StudioHubMixin._placeholder_cover(width, height)
+        return pixmap.scaled(
+            QSize(max(1, width), max(1, height)),
+            Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+            Qt.TransformationMode.SmoothTransformation,
+        )
+
+    def _build_project_card(self, record: dict[str, object], card_width: int) -> QToolButton:
+        path = Path(str(record.get("path", "")))
+        source_path = Path(str(record.get("source_media") or ""))
+        name = str(record.get("name") or path.stem)
+        count = int(record.get("cue_count", 0) or 0)
+        duration = max(0, int(record.get("duration_ms", 0) or 0))
+        status_text, status_key = self._project_status(record)
+        cover_width = max(220, card_width - 20)
+        cover_height = round(cover_width * 9 / 16)
+        # Thumbnail keeps 16:9 and lands at ~58% of the fixed card height;
+        # the remaining block holds the two-line title, meta and actions.
+        card = _ProjectCard()
+        card.setObjectName("recentProjectCard")
+        card.setCursor(Qt.CursorShape.PointingHandCursor)
+        card.setFixedSize(card_width, cover_height + 168)
+        card.set_project_text(f"{name}\n{count} 条字幕 · {_library_duration(duration)}\n{status_text}")
+        card.setToolTip(f"{name}\n{source_path if str(source_path) else '无源媒体'}\n{path}")
+        card.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        card.customContextMenuRequested.connect(lambda _pos, target=str(path): self._recent_project_menu(target))
+        card.clicked.connect(lambda _checked=False, target=str(path): self._open_recent_project_card(target))
+        layout = QVBoxLayout(card)
+        layout.setContentsMargins(10, 10, 10, 10)
+        layout.setSpacing(8)
+        media = QFrame()
+        media.setObjectName("projectCardMedia")
+        media_layout = QGridLayout(media)
+        media_layout.setContentsMargins(0, 0, 0, 0)
+        media_layout.setSpacing(0)
+        cover_label = QLabel()
+        cover_label.setObjectName("projectCardCover")
+        cover_label.setFixedSize(cover_width, cover_height)
+        cover_label.setPixmap(self._cover_pixmap(record, cover_width, cover_height))
+        cover_label.setScaledContents(True)
+        media_layout.addWidget(cover_label, 0, 0)
+        status = QLabel(status_text)
+        status.setObjectName("projectCardStatus")
+        status.setProperty("status", status_key)
+        status.setFixedHeight(24)
+        media_layout.addWidget(status, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(media)
+        metrics = QFontMetrics(card.font())
+        title = QLabel(metrics.elidedText(name, Qt.TextElideMode.ElideRight, cover_width))
+        title.setObjectName("projectCardTitle")
+        title.setWordWrap(True)
+        title.setFixedHeight(max(42, metrics.lineSpacing() * 2 + 4))
+        layout.addWidget(title)
+        media_name = metrics.elidedText(source_path.name or "无源媒体", Qt.TextElideMode.ElideRight, cover_width)
+        meta = QLabel(f"{count} 条字幕 · {_library_duration(duration)} · {media_name}")
+        meta.setObjectName("projectCardMeta")
+        meta.setFixedHeight(20)
+        layout.addWidget(meta)
+        actions = QHBoxLayout()
+        actions.setSpacing(6)
+        open_button = QPushButton("继续编辑")
+        open_button.setObjectName("projectCardOpen")
+        open_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        open_button.setMinimumHeight(34)
+        open_button.clicked.connect(lambda _checked=False, target=str(path): self._open_recent_project_card(target))
+        actions.addWidget(open_button)
+        actions.addStretch(1)
+        more = QToolButton()
+        more.setObjectName("projectCardMore")
+        more.setIcon(self._tool_button("fa5s.ellipsis-h", "工程操作", lambda target=str(path): self._recent_project_menu(target)).icon())
+        more.clicked.connect(lambda _checked=False, target=str(path): self._recent_project_menu(target))
+        actions.addWidget(more)
+        layout.addLayout(actions)
+        return card
+
+    def _add_project_list_row(self, record: dict[str, object]) -> None:
+        path = Path(str(record.get("path", "")))
+        source_path = Path(str(record.get("source_media") or ""))
+        name = str(record.get("name") or path.stem)
+        count = int(record.get("cue_count", 0) or 0)
+        duration = max(0, int(record.get("duration_ms", 0) or 0))
+        status_text, status_key = self._project_status(record)
+        row = QFrame()
+        row.setObjectName("projectListRow")
+        row.setMinimumHeight(78)
+        layout = QHBoxLayout(row)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(12)
+        cover = QLabel()
+        cover.setObjectName("projectCardCover")
+        cover.setFixedSize(112, 63)
+        cover.setPixmap(self._cover_pixmap(record, 112, 63))
+        cover.setScaledContents(True)
+        layout.addWidget(cover)
+        text = QVBoxLayout()
+        text.setSpacing(2)
+        title = QLabel(name)
+        title.setObjectName("projectListTitle")
+        title.setWordWrap(False)
+        title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        text.addWidget(title)
+        meta = QLabel(f"{count} 条字幕 · {_library_duration(duration)} · {source_path.name or '无源媒体'}")
+        meta.setObjectName("projectListMeta")
+        text.addWidget(meta)
+        layout.addLayout(text, 1)
+        status = QLabel(status_text)
+        status.setObjectName("projectCardStatus")
+        status.setProperty("status", status_key)
+        layout.addWidget(status)
+        open_button = QPushButton("继续编辑")
+        open_button.setObjectName("projectCardOpen")
+        open_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        open_button.setMinimumHeight(34)
+        open_button.clicked.connect(lambda _checked=False, target=str(path): self._open_recent_project_card(target))
+        layout.addWidget(open_button)
+        self.project_list_layout.addWidget(row)
+
+    def _update_resume_project(self, record: dict[str, object] | None) -> None:
+        if not hasattr(self, "resume_title"):
+            return
+        if not record:
+            self._resume_target = ""
+            self.resume_title.setText("还没有打开过工程")
+            self.resume_meta.setText("导入视频或打开 .2byteproj，开始你的第一批字幕。")
+            self.resume_status.setText("等待开始")
+            self.resume_continue_button.setEnabled(False)
+            self.resume_details_button.setEnabled(False)
+            self._resume_cover_aspect = 16 / 9
+            self.resume_preview_image.set_cover(self._placeholder_cover(640, 360))
+            self._sync_resume_hero_geometry()
+            return
+        path = Path(str(record.get("path", "")))
+        source_path = Path(str(record.get("source_media") or ""))
+        name = str(record.get("name") or path.stem)
+        count = int(record.get("cue_count", 0) or 0)
+        duration = max(0, int(record.get("duration_ms", 0) or 0))
+        status_text, _status_key = self._project_status(record)
+        progress = record.get("review_progress")
+        progress_text = f"复核 {int(progress)}%" if isinstance(progress, (int, float)) else status_text
+        self._resume_target = str(path)
+        self.resume_title.setText(name)
+        self.resume_meta.setText(f"{count} 条字幕 · {_library_duration(duration)} · {progress_text}")
+        self.resume_status.setText(f"{status_text} · {source_path.name or '无源媒体'}")
+        enabled = bool(str(path))
+        self.resume_continue_button.setEnabled(enabled)
+        self.resume_details_button.setEnabled(enabled)
+        source = self._cover_source_pixmap(record)
+        if source.isNull():
+            source = self._placeholder_cover(640, 360)
+            self._resume_cover_aspect = 16 / 9
+        else:
+            self._resume_cover_aspect = max(0.5, source.width() / max(1, source.height()))
+        self.resume_preview_image.set_cover(source)
+        self._sync_resume_hero_geometry()
+
+    def _set_project_library_view(self, mode: str, *, refresh: bool = True) -> None:
+        mode = "list" if str(mode) == "list" else "card"
+        self._project_library_view_mode = mode
+        if hasattr(self, "all_projects_stack"):
+            self.all_projects_stack.setCurrentIndex(1 if mode == "list" else 0)
+        if hasattr(self, "project_card_view_button"):
+            self.project_card_view_button.setChecked(mode == "card")
+        if hasattr(self, "project_list_view_button"):
+            self.project_list_view_button.setChecked(mode == "list")
+        if hasattr(self, "all_projects_layout") and mode == "card":
+            self.all_projects_layout.activate()
+            self.all_projects_layout.setGeometry(self.all_projects_host.rect())
+        if hasattr(self, "project_list_layout") and mode == "list":
+            self.project_list_layout.activate()
+            self.project_list_layout.setGeometry(self.project_list_host.rect())
+        if refresh and hasattr(self, "project") and self.project is None:
+            self._refresh_studio_empty_state()
+
+    def _show_recent_project_details(self, target: str) -> None:
+        path = Path(str(target)).expanduser()
+        records = [item for item in self._project_library_records() if str(item.get("path", "")) == str(path)]
+        record = records[0] if records else {"name": path.stem, "path": str(path)}
+        count = int(record.get("cue_count", 0) or 0)
+        duration = max(0, int(record.get("duration_ms", 0) or 0))
+        source = str(record.get("source_media") or "无源媒体")
+        width = int(record.get("width", 0) or 0)
+        height = int(record.get("height", 0) or 0)
+        updated = str(record.get("updated_at") or "未知")
+        resolution = f"{width} × {height}" if width and height else "未知"
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Information)
+        box.setWindowTitle("工程详情")
+        box.setText(str(record.get("name") or path.stem))
+        box.setInformativeText(
+            f"媒体：{Path(source).name if source != '无源媒体' else source}\n"
+            f"分辨率：{resolution}\n"
+            f"视频时长：{_library_duration(duration)}\n"
+            f"字幕条数：{count}\n"
+            f"最后编辑：{updated}\n"
+            f"工程路径：{path}"
+        )
+        apply_secondary_surface_theme(box)
+        box.exec()
+
+    def _project_library_records(self) -> list[dict[str, object]]:
+        """Merge recent metadata with every project in the canonical library."""
+        recent = self.recent_project_records()
+        merged: list[dict[str, object]] = []
+        seen: set[str] = set()
+
+        def internal_snapshot(path: Path) -> bool:
+            lowered_parts = {part.lower() for part in path.parts}
+            name = path.name.lower()
+            internal_dirs = {
+                "autosave", "autosaves", "backup", "backups", "recovery",
+                "recoveries", "checkpoint", "checkpoints", "temp", "tmp",
+            }
+            return bool(
+                lowered_parts & internal_dirs
+                or any(marker in name for marker in (".previous", ".autosave", ".backup", ".recovery", ".checkpoint", ".tmp"))
+                or re.fullmatch(r"[0-9a-f]{24,64}\.2byteproj", name)
+            )
+
+        def enrich(record: dict[str, object], project_path: Path) -> dict[str, object]:
+            _project, summary, needs_repair = library_project_snapshot(project_path, record)
+            record.update(summary)
+            record["_needs_metadata_repair"] = bool(needs_repair)
+            return record
+
+        for recent_index, item in enumerate(recent):
+            path = str(item.get("path", ""))
+            project_path = Path(path).expanduser() if path else None
+            if project_path is not None and internal_snapshot(project_path):
+                continue
+            resolved = str(project_path.resolve()) if project_path and project_path.exists() else path
+            if path and resolved not in seen:
+                record = dict(item)
+                record["path"] = resolved
+                if project_path.is_file():
+                    try:
+                        enrich(record, project_path)
+                    except (OSError, ValueError, TypeError):
+                        pass
+                # Legacy recent records predate the explicit timestamp. Their
+                # persisted order is still valid recency metadata.
+                record.setdefault("last_opened", str(record.get("modified", "")) or f"9999-recent-{9999 - recent_index:04d}")
+                merged.append(record)
+                seen.add(resolved)
+        try:
+            candidates = sorted(
+                project_library_root().rglob("*.2byteproj"),
+                key=lambda path: path.stat().st_mtime_ns,
+                reverse=True,
+            )
+        except OSError:
+            candidates = []
+        for path in candidates:
+            if internal_snapshot(path):
+                continue
+            resolved = str(path.resolve())
+            if resolved in seen:
+                continue
+            try:
+                record = enrich({
+                    "path": resolved,
+                    "name": path.stem,
+                    "last_opened": "",
+                }, path)
+            except (OSError, ValueError, TypeError):
+                record = {"path": resolved, "name": path.stem, "cue_count": 0, "source_media": ""}
+            merged.append(record)
+            seen.add(resolved)
+
+        # Formal project entries win. A project id is canonical; legacy projects
+        # without a stable id fall back to their normalized source-media path.
+        deduplicated: list[dict[str, object]] = []
+        logical_seen: set[str] = set()
+        for record in merged:
+            project_id = str(record.get("project_id", "")).strip().lower()
+            media = str(record.get("source_media", "")).strip()
+            media_key = str(Path(media).expanduser()).replace("/", "\\").lower() if media else ""
+            key = f"project:{project_id}" if project_id else (f"media:{media_key}" if media_key else f"path:{str(record.get('path', '')).lower()}")
+            if key in logical_seen:
+                continue
+            logical_seen.add(key)
+            deduplicated.append(record)
+        return deduplicated
+
+    def _open_recent_project_card(self, target: str) -> None:
+        """Card-level entry point; keeps the canonical path and reports progress."""
+        project_path = Path(str(target)).expanduser()
+        self._studio_trace("RECENT_CLICK", card_id=str(project_path.stem), project_path=str(project_path))
+        self._studio_trace("OPEN_REQUEST", project_path=str(project_path))
+        self._studio_trace("OPEN_VALIDATE", exists=project_path.is_file(), readable=os.access(project_path, os.R_OK))
+        if not project_path.is_file():
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("工程文件已移动")
+            box.setText(f"找不到工程文件：\n{project_path}\n\n可以重新定位工程，或从最近记录移除。")
+            locate = box.addButton("重新定位工程", QMessageBox.ButtonRole.AcceptRole)
+            remove = box.addButton("从最近记录移除", QMessageBox.ButtonRole.DestructiveRole)
+            box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+            apply_secondary_surface_theme(box)
+            box.exec()
+            if box.clickedButton() is locate:
+                self.open_project_dialog()
+            elif box.clickedButton() is remove:
+                self._remove_recent_project_metadata(str(project_path))
+            return
+        self._project_opening_path = str(project_path.resolve())
+        self._project_view_state = "loading"
+        self._set_hub_toolbar_mode(False)
+        self.save_state.setText("正在打开…")
+        self.hub_loading_label.setText("正在打开工程…")
+        self.hub_loading_label.show()
+        self.studio_empty.setEnabled(False)
+        QApplication.processEvents()
+        host = self.window()
+        if host is not self and hasattr(host, "open_studio_project"):
+            host.open_studio_project(str(project_path), mode="edit", source="recent_card")
+        else:
+            self.open_project(project_path)
+
+    def _remove_recent_project_metadata(self, target: str) -> None:
+        settings = studio_settings_path()
+        try:
+            payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
+        except (OSError, ValueError, TypeError):
+            payload = {}
+        payload["recent_projects"] = [
+            item for item in payload.get("recent_projects", [])
+            if not isinstance(item, dict) or str(item.get("path", "")) != str(target)
+        ]
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        self._refresh_studio_empty_state()
+
+    def _set_hub_toolbar_mode(self, hub: bool) -> None:
+        """Keep project-only actions out of the project-free Hub header."""
+        if hasattr(self, "studio_toolbar"):
+            self.studio_toolbar.setProperty("hubMode", bool(hub))
+            self.studio_toolbar.style().unpolish(self.studio_toolbar)
+            self.studio_toolbar.style().polish(self.studio_toolbar)
+        active = theme_definition(theme_key())
+        icon_role = "muted" if hub else "primary"
+        for button, icon_name in (
+            (getattr(self, "studio_back_button", None), "fa5s.arrow-left"),
+            (getattr(self, "studio_home_button", None), "fa5s.home"),
+            (getattr(self, "studio_library_button", None), "fa5s.th-large"),
+            (getattr(self, "studio_open_button", None), "fa5s.folder-open"),
+            (getattr(self, "studio_hub_settings_button", None), "fa5s.cog"),
+        ):
+            if button is not None:
+                install_themed_icon(button, icon_name, icon_role)
+        hidden = getattr(self, "_hub_toolbar_hidden", ())
+        for widget in hidden:
+            if widget is not None:
+                widget.setVisible(not hub)
+        # Application settings are a global preference, reachable from the
+        # editor as well as the project library.
+        if hasattr(self, "studio_hub_settings_button"):
+            self.studio_hub_settings_button.setVisible(True)
+        if hasattr(self, "studio_library_button"):
+            self.studio_library_button.setVisible(True)
+        if hasattr(self, "_sync_navigation_chrome"):
+            self._sync_navigation_chrome()
+
+    def _show_hub_preferences(self) -> None:
+        from .application_settings import open_application_settings
+
+        open_application_settings(
+            self,
+            on_saved=self._after_application_settings_saved,
+            reset_layout=self._reset_studio_layout_preferences,
+            refresh_library=self._refresh_visible_library,
+        )
+
+    def _after_application_settings_saved(self) -> None:
+        if self.project:
+            self._schedule_autosave()
+
+    def _refresh_visible_library(self) -> None:
+        """Rescan only while the Hub is actually on screen; never navigates."""
+        if getattr(self, "_project_view_state", "") == "hub":
+            self._refresh_studio_empty_state()
+
+    def _save_hub_preferences(self, root: str, auto_save: bool, interval: int, recent_count: int, cover: bool, restore_layout: bool, recovery_policy: str = "ask") -> None:
+        from .application_settings import save_hub_preferences
+
+        save_hub_preferences(root, auto_save, interval, recent_count, cover, restore_layout, recovery_policy)
+        if self.project:
+            self._schedule_autosave()
+
+    @staticmethod
+    def _choose_hub_project_root(editor: QLineEdit) -> None:
+        chosen = QFileDialog.getExistingDirectory(editor.window(), "选择默认工程目录", editor.text())
+        if chosen:
+            editor.setText(chosen)
+
+    def _save_hub_preferences(self, root: str, auto_save: bool, interval: int, recent_count: int, cover: bool, restore_layout: bool, recovery_policy: str = "ask") -> None:
+        path = studio_settings_path()
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        except (OSError, ValueError, TypeError):
+            payload = {}
+        if root:
+            payload["project_root"] = str(Path(root).expanduser())
+        else:
+            payload.pop("project_root", None)
+        payload["studio_preferences"] = {
+            "autosave_enabled": bool(auto_save), "autosave_interval_seconds": int(interval),
+            "recent_project_count": int(recent_count), "auto_cover": bool(cover),
+            "restore_layout": bool(restore_layout),
+            "recovery_policy": recovery_policy if recovery_policy in {"ask", "auto", "official"} else "ask",
+        }
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if self.project:
+            self._schedule_autosave()
+        self._refresh_studio_empty_state()
+
+    def _clear_recent_project_metadata(self) -> None:
+        path = studio_settings_path()
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        except (OSError, ValueError, TypeError):
+            payload = {}
+        payload["recent_projects"] = []
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        self._refresh_studio_empty_state()
+
+    def _recent_project_menu(self, target: str) -> None:
+        menu = create_studio_menu(self)
+        details = menu.addAction("工程详情")
+        rename = menu.addAction("重命名")
+        menu.addSeparator()
+        remove = menu.addAction("从最近记录移除")
+        reveal = menu.addAction("打开所在目录")
+        delete = menu.addAction("删除工程")
+        chosen = menu.exec(QCursor.pos())
+        path = Path(target)
+        if chosen is details:
+            self._show_recent_project_details(str(path))
+        elif chosen is rename and path.is_file():
+            try:
+                project = load_project(path)
+            except (OSError, ValueError, TypeError):
+                return
+            value, accepted = QInputDialog.getText(
+                self,
+                "重命名工程",
+                "工程名称",
+                text=str((project.studio_state or {}).get("project_name") or path.stem),
+            )
+            if accepted and value.strip():
+                project.studio_state = dict(project.studio_state or {})
+                project.studio_state["project_name"] = value.strip()
+                save_project(project, path)
+                self._refresh_studio_empty_state()
+        elif chosen is remove:
+            settings = studio_settings_path()
+            try:
+                payload = json.loads(settings.read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError):
+                payload = {}
+            payload["recent_projects"] = [
+                item for item in payload.get("recent_projects", [])
+                if not isinstance(item, dict) or str(item.get("path", "")) != str(path)
+            ]
+            settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            self._refresh_studio_empty_state()
+        elif chosen is reveal and path.exists():
+            os.startfile(str(path.parent))
+        elif chosen is delete and path.exists():
+            answer = studio_message_box(
+                self, QMessageBox.Icon.Warning, "删除工程", f"确定删除 {path.name}？",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel,
+            )
+            if answer == QMessageBox.StandardButton.Yes:
+                path.unlink(missing_ok=True)
+                self._refresh_studio_empty_state()

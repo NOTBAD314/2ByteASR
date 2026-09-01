@@ -1,0 +1,1282 @@
+"""Media ingest, media probe, subtitle import, recognition sheet runtime,
+waveform generation, and local re-ASR flow for Subtitle Studio."""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+import re
+import subprocess
+import threading
+from collections.abc import Mapping
+from pathlib import Path
+from time import perf_counter
+from PySide6.QtCore import (QTimer, Qt)
+from PySide6.QtGui import (QPixmap)
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
+from .media_ingest import (MediaIngestResult, ingest_media, result_matches_request)
+from .resource_governor import ResourceKind
+from .studio_ai import StudioSuggestion
+from .studio_commands import MutationOrigin
+from .studio_helpers import probe_media_identity
+from .studio_project import (StudioCue, SubtitleProject, library_project_snapshot, load_project, parse_ass_dialogue_line, parse_subtitle_timecode_ms, project_library_root, repair_project_library_metadata, save_project, studio_settings_path)
+from .studio_reasr import (LocalReASRResult, run_local_reasr)
+from .studio_theme import studio_message_box
+from .waveform_cache import (WaveformCache, generate_progressive_waveform_cache)
+
+class StudioMediaFlowMixin:
+    """Feature-domain mixin; host class provides widgets and state."""
+
+    def import_media_dialog(self) -> None:
+        return self.project_controller.import_media_dialog()
+
+    def _queue_project_cover_backfill(self, record: dict[str, object]) -> None:
+        path_text = str(record.get("path", ""))
+        if not path_text:
+            return
+        inflight = getattr(self, "_cover_backfill_inflight", set())
+        self._cover_backfill_inflight = inflight
+        if path_text in inflight or len(inflight) >= 2:
+            return
+        inflight.add(path_text)
+
+        def work() -> None:
+            cover = ""
+            try:
+                project_path = Path(path_text)
+                project = load_project(project_path)
+                result = self._ensure_project_cover(project_path, project)
+                cover = str(result or "")
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+                cover = ""
+            self.cover_ready_signal.emit(path_text, cover)
+
+        threading.Thread(target=work, daemon=True, name="studio-cover-backfill").start()
+
+    def _queue_project_metadata_repair(self, record: dict[str, object]) -> None:
+        path_text = str(record.get("path", ""))
+        if not path_text:
+            return
+        inflight = getattr(self, "_metadata_repair_inflight", set())
+        self._metadata_repair_inflight = inflight
+        if path_text in inflight:
+            return
+        inflight.add(path_text)
+        recent = copy.deepcopy(record)
+
+        def work() -> None:
+            cover = ""
+            try:
+                project_path = Path(path_text)
+                snapshot, _summary, _needs_repair = library_project_snapshot(project_path, recent)
+                metadata = None
+                if (
+                    snapshot.media.path
+                    and Path(snapshot.media.path).is_file()
+                    and (not snapshot.media.duration_ms or not snapshot.media.width or not snapshot.media.height)
+                ):
+                    metadata = probe_media_identity(snapshot.media.path)
+                project, _summary, _changed = repair_project_library_metadata(
+                    project_path,
+                    recent,
+                    media_metadata=metadata,
+                )
+                result = self._ensure_project_cover(project_path, project)
+                cover = str(result or "")
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
+                cover = ""
+            finally:
+                inflight.discard(path_text)
+            self.cover_ready_signal.emit(path_text, cover)
+
+        threading.Thread(target=work, daemon=True, name="studio-library-repair").start()
+
+    def _cover_backfill_ready(self, path_text: str, cover: str) -> None:
+        inflight = getattr(self, "_cover_backfill_inflight", None)
+        if inflight is not None:
+            inflight.discard(path_text)
+        if cover:
+            settings_path = studio_settings_path()
+            try:
+                payload = json.loads(settings_path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError):
+                payload = {}
+            records = payload.get("recent_projects", []) if isinstance(payload, dict) else []
+            for record in records:
+                if isinstance(record, dict) and str(record.get("path", "")) == path_text:
+                    record["cover_path"] = cover
+            payload["recent_projects"] = records
+            settings_path.parent.mkdir(parents=True, exist_ok=True)
+            settings_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+            # Update only the matching card surface; never rebuild or navigate
+            # the Hub while a project may already be opening.
+            cover_path = Path(cover)
+            if cover_path.is_file():
+                fresh = QPixmap(str(cover_path))
+                for card in getattr(self, "_hub_card_widgets", []):
+                    tooltip_lines = str(card.toolTip()).splitlines()
+                    if not tooltip_lines or tooltip_lines[-1] != path_text:
+                        continue
+                    cover_label = card.findChild(QLabel, "projectCardCover")
+                    if cover_label is not None and not fresh.isNull():
+                        cover_label.setPixmap(fresh)
+                    break
+
+    def _open_or_create_media_project(self, media_path: Path) -> None:
+        return self.project_controller._open_or_create_media_project(
+            media_path,
+            project_library_root_fn=project_library_root,
+            probe_media_identity_fn=probe_media_identity,
+            save_project_fn=save_project,
+            message_box_fn=studio_message_box,
+        )
+
+    def _cancel_media_ingest(self) -> None:
+        self._media_ingest_generation += 1
+        self._media_ingest_project_token = ""
+        self._pending_media_path = ""
+        self._pending_media_mode = "primary"
+        self._waveform_generation += 1
+        self._waveform_cancel_event.set()
+        self._waveform_cancel_event = threading.Event()
+        self._waveform_pending_media.clear()
+        with self._waveform_inflight_lock:
+            self._waveform_inflight.clear()
+        if hasattr(self, "timeline"):
+            self.timeline.set_cache(None)
+
+    def _schedule_project_media_probe(self, project: SubtitleProject, project_id: str) -> None:
+        """Probe legacy project media off the GUI thread after first paint."""
+        source = str(project.media.path or "").strip()
+        if not source or not Path(source).is_file():
+            return
+        self._project_probe_generation += 1
+        generation = self._project_probe_generation
+        self._studio_trace(
+            "MEDIA_CONTRACT_PROBE_START",
+            project_id=str(project_id),
+            media_path=source,
+            suffix=Path(source).suffix.lower(),
+            thread="pending",
+        )
+
+        def start_worker() -> None:
+            def work() -> None:
+                started = perf_counter()
+                try:
+                    from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+                    with GLOBAL_STUDIO_TRACE.operation(
+                        "media_probe",
+                        project_id=str(project_id),
+                        media_path=source,
+                        blocking_ui_thread=False,
+                    ):
+                        identity = probe_media_identity(source)
+                    payload = {
+                        "identity": dict(identity),
+                        "elapsed_ms": round((perf_counter() - started) * 1000.0, 3),
+                    }
+                except Exception as exc:
+                    payload = {
+                        "error": str(exc) or type(exc).__name__,
+                        "exception_type": type(exc).__name__,
+                        "elapsed_ms": round((perf_counter() - started) * 1000.0, 3),
+                    }
+                try:
+                    self.project_media_probe_ready_signal.emit(
+                        generation, str(project_id), payload
+                    )
+                except RuntimeError:
+                    return
+
+            worker = threading.Thread(
+                target=work,
+                daemon=True,
+                name="studio-media-probe",
+            )
+            self._project_probe_thread = worker
+            worker.start()
+
+        QTimer.singleShot(0, start_worker)
+
+    def _project_media_probe_ready(
+        self, generation: int, project_id: str, payload: object
+    ) -> None:
+        if generation != self._project_probe_generation or self.project is None:
+            return
+        if str(self.project_path or "") != str(project_id):
+            return
+        data = dict(payload) if isinstance(payload, Mapping) else {}
+        identity = data.get("identity")
+        media_path = str(self.project.media.path or "")
+        if not isinstance(identity, Mapping):
+            self._studio_trace(
+                "P74C_MEDIA_CONTRACT_PROBE_FAILED",
+                project_id=str(project_id),
+                media_path=media_path,
+                suffix=Path(media_path).suffix.lower(),
+                exception_type=str(data.get("exception_type") or "RuntimeError"),
+                message=str(data.get("error") or "unable to probe media"),
+                elapsed_ms=data.get("elapsed_ms"),
+            )
+            return
+        try:
+            from .studio_project import hydrate_media_contract
+
+            started = perf_counter()
+            asset = hydrate_media_contract(
+                self.project,
+                identity,
+                source_path=media_path,
+            )
+            self.timeline.refresh_media_graph()
+            self._refresh_edit_playback_state()
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+            self._studio_trace(
+                "MEDIA_CONTRACT_PROBE_READY",
+                project_id=str(project_id),
+                media_path=media_path,
+                suffix=Path(media_path).suffix.lower(),
+                elapsed_ms=data.get("elapsed_ms"),
+                hydration_ms=round((perf_counter() - started) * 1000.0, 3),
+                asset_id=asset.asset_id,
+                duration_ms=int(asset.duration_ms or 0),
+                video_codec=str((asset.video_metadata or {}).get("codec") or ""),
+                audio_codec=str((asset.audio_metadata or {}).get("codec") or ""),
+                video_stream_index=int((asset.video_metadata or {}).get("stream_index", 0) or 0),
+                audio_stream_index=int((asset.audio_metadata or {}).get("stream_index", 0) or 0),
+                sample_rate=int((asset.audio_metadata or {}).get("sample_rate", 0) or 0),
+                channels=int((asset.audio_metadata or {}).get("channels", 0) or 0),
+                video_timebase=str((asset.video_metadata or {}).get("timebase") or ""),
+                audio_timebase=str((asset.audio_metadata or {}).get("timebase") or ""),
+                video_metadata=dict(asset.video_metadata),
+                audio_metadata=dict(asset.audio_metadata),
+            )
+        except Exception as exc:
+            self._studio_trace(
+                "P74C_MEDIA_CONTRACT_PROBE_FAILED",
+                project_id=str(project_id),
+                media_path=media_path,
+                suffix=Path(media_path).suffix.lower(),
+                exception_type=type(exc).__name__,
+                message=str(exc),
+                elapsed_ms=data.get("elapsed_ms"),
+            )
+
+    def _begin_media_ingest(
+        self,
+        media_path: str | os.PathLike[str],
+        *,
+        add_to_pool: bool = False,
+        add_to_timeline: bool = False,
+    ) -> None:
+        project = self.project
+        if project is None:
+            return
+        source = Path(media_path).resolve()
+        self._media_ingest_generation += 1
+        generation = self._media_ingest_generation
+        project_token = str(project.project_id)
+        self._media_ingest_project_token = project_token
+        self._pending_media_path = str(source)
+        self._pending_media_mode = (
+            "timeline" if add_to_timeline else "pool" if add_to_pool else "primary"
+        )
+        self._studio_trace("FFPROBE_START", media_path=str(source), generation=generation)
+        self._waveform_generation += 1
+        self._set_media_ingest_state("LOADING")
+        self.save_state.setText("正在读取媒体信息…")
+        self.save_state.setToolTip(str(source))
+        if self._pending_media_mode == "primary":
+            self.timeline.set_cache(None)
+            self.timeline.set_waveform_state("EMPTY")
+            self._sync_video_empty_state()
+
+        def start_worker() -> None:
+            if not (
+                self.project is project
+                and generation == self._media_ingest_generation
+                and self._pending_media_path == str(source)
+            ):
+                return
+
+            def work() -> None:
+                result = ingest_media(
+                    source,
+                    generation=generation,
+                    project_token=project_token,
+                )
+                try:
+                    self.media_ingest_ready_signal.emit(result)
+                except RuntimeError:
+                    return
+
+            worker = threading.Thread(
+                target=work,
+                daemon=True,
+                name="studio-media-ingest",
+            )
+            self._media_ingest_thread = worker
+            worker.start()
+
+        # Give Qt one event-loop turn to paint LOADING before ffprobe starts.
+        QTimer.singleShot(0, start_worker)
+
+    def _media_ingest_ready(self, result: MediaIngestResult) -> None:
+        project = self.project
+        if project is None or not result_matches_request(
+            result,
+            self._media_ingest_generation,
+            self._media_ingest_project_token,
+            self._pending_media_path,
+        ) or result.project_token != project.project_id:
+            return
+        if result.error:
+            self._studio_trace("FFPROBE_END", media_path=str(result.source_path), elapsed_ms=result.elapsed_ms, error=result.error)
+            self._set_media_ingest_state("ERROR", result.error)
+            self.save_state.setText("无法读取媒体")
+            self.save_state.setToolTip(result.error)
+            self._sync_video_empty_state()
+            return
+
+        self._studio_trace("FFPROBE_END", media_path=str(result.source_path), elapsed_ms=result.elapsed_ms, error="")
+        self._studio_mark_startup_milestone("MEDIA_METADATA_READY", media_path=str(result.source_path), elapsed_ms=result.elapsed_ms)
+        media = project.media
+        pending_mode = self._pending_media_mode
+        from .studio_edit_sequence import identity_sequence, replace_runtime_sequence
+        from .studio_media_pool import add_media_asset, add_video_clip, create_video_track
+        from .studio_project import hydrate_media_contract
+        from .studio_runtime_state import DirtyDomain, state_for
+
+        ingest_metadata = {
+            "fps": result.fps,
+            "has_video": result.has_video,
+            "has_audio": result.has_audio,
+            "size": result.size,
+            "mtime_ns": result.mtime_ns,
+            "metadata_ms": result.elapsed_ms,
+            "media_time_mapping": {
+                "container_start_ms": result.container_start_ms,
+                "source_start_ms": result.source_start_ms,
+                "video_start_ms": result.video_start_ms,
+                "audio_start_ms": result.audio_start_ms,
+                "video_timebase": result.video_timebase,
+                "audio_timebase": result.audio_timebase,
+                "sample_rate": result.sample_rate,
+                "sample_timeline_origin_ms": result.sample_timeline_origin_ms,
+            },
+        }
+        project.studio_state["media_ingest"] = ingest_metadata
+        project.studio_state["media_xml_candidates"] = list(result.xml_candidates)
+        project.studio_state["media_xml_match"] = (
+            "automatic"
+            if result.auto_xml_path
+            else "ambiguous" if len(result.xml_candidates) > 1 else "none"
+        )
+        if pending_mode == "primary":
+            with state_for(project).transaction(
+                project,
+                action_id="media_ingest_ready",
+                dirty=(
+                    DirtyDomain.PROJECT_METADATA
+                    | DirtyDomain.SEQUENCE_STRUCTURE
+                    | DirtyDomain.TIMELINE_INDEX
+                    | DirtyDomain.TIMELINE_PIXELS
+                    | DirtyDomain.MEDIA_POOL
+                    | DirtyDomain.VIDEO_TRACKS
+                    | DirtyDomain.AUDIO_TRACKS
+                    | DirtyDomain.CLIP_STATUS
+                    | DirtyDomain.AUTOSAVE
+                ),
+            ):
+                media.path = result.source_path
+                media.display_name = Path(result.source_path).name
+                media.duration_ms = result.duration_ms
+                media.fingerprint = result.fingerprint
+                media.width = result.width
+                media.height = result.height
+                project.media_pool = []
+                project.video_tracks = []
+                project.audio_tracks = []
+                project.av_track_groups = []
+                hydrate_media_contract(
+                    project,
+                    {
+                        "source_path": result.source_path,
+                        "duration_ms": result.duration_ms,
+                        "width": result.width,
+                        "height": result.height,
+                        "fps": result.fps,
+                        "has_video": result.has_video,
+                        "has_audio": result.has_audio,
+                        "video_codec": result.video_codec,
+                        "audio_codec": result.audio_codec,
+                        "video_timebase": result.video_timebase,
+                        "audio_timebase": result.audio_timebase,
+                        "sample_rate": result.sample_rate,
+                        "channels": result.channels,
+                        "rotation": result.rotation,
+                        "fingerprint": result.fingerprint,
+                        "container_start_ms": result.container_start_ms,
+                        "source_start_ms": result.source_start_ms,
+                        "video_start_ms": result.video_start_ms,
+                        "audio_start_ms": result.audio_start_ms,
+                        "video_first_pts_ms": result.video_first_pts_ms,
+                        "audio_first_pts_ms": result.audio_first_pts_ms,
+                        "video_best_effort_timestamp_ms": result.video_best_effort_timestamp_ms,
+                        "audio_best_effort_timestamp_ms": result.audio_best_effort_timestamp_ms,
+                        "sample_timeline_origin_ms": result.sample_timeline_origin_ms,
+                    },
+                    source_path=result.source_path,
+                )
+                sequence = identity_sequence(media)
+                sequence.danmaku_path = str(result.auto_xml_path or "")
+                replace_runtime_sequence(project, sequence, validate=False)
+                project.validate()
+        else:
+            from .studio_media_commands import media_graph_command
+
+            def add_ingested_media(working) -> None:
+                asset = add_media_asset(
+                    working,
+                    result.source_path,
+                    fingerprint=result.fingerprint,
+                    duration_ms=result.duration_ms,
+                    video_metadata={
+                        "width": result.width,
+                        "height": result.height,
+                        "fps": result.fps,
+                        "has_video": result.has_video,
+                        "codec": result.video_codec,
+                        "timebase": result.video_timebase,
+                        "rotation": result.rotation,
+                        "start_time_ms": result.video_start_ms,
+                        "first_pts_ms": result.video_first_pts_ms,
+                        "best_effort_timestamp_ms": result.video_best_effort_timestamp_ms,
+                        "source_start_ms": result.source_start_ms,
+                    },
+                    audio_metadata={
+                        "has_audio": result.has_audio,
+                        "codec": result.audio_codec,
+                        "timebase": result.audio_timebase,
+                        "sample_rate": result.sample_rate,
+                        "channels": result.channels,
+                        "stream_index": 0,
+                        "start_time_ms": result.audio_start_ms,
+                        "first_pts_ms": result.audio_first_pts_ms,
+                        "best_effort_timestamp_ms": result.audio_best_effort_timestamp_ms,
+                        "sample_timeline_origin_ms": result.sample_timeline_origin_ms,
+                        "source_start_ms": result.source_start_ms,
+                    },
+                )
+                if pending_mode == "timeline":
+                    from .studio_media_pool import primary_video_track_id
+
+                    selected_track_id = str(
+                        working.studio_state.get("selected_video_track_id") or ""
+                    )
+                    primary_id = primary_video_track_id(working)
+                    track = next(
+                        (
+                            item
+                            for item in working.video_tracks
+                            if item.id == selected_track_id
+                            and item.id != primary_id
+                            and not item.locked
+                        ),
+                        None,
+                    ) or next(
+                        (
+                            item
+                            for item in working.video_tracks
+                            if item.id != primary_id and not item.locked
+                        ),
+                        None,
+                    ) or create_video_track(working)
+                    add_video_clip(
+                        working,
+                        track.id,
+                        asset.asset_id,
+                        timeline_in_ms=int(self.timeline.playhead_ms),
+                    )
+
+            self.undo_stack.push(
+                media_graph_command(
+                    project,
+                    "添加媒体到时间线"
+                    if pending_mode == "timeline"
+                    else "添加媒体到媒体池",
+                    add_ingested_media,
+                )
+            )
+        if pending_mode != "primary":
+            self._set_media_ingest_state("READY")
+            self._sync_video_empty_state()
+            self.save_state.setText(
+                "素材已加入时间线" if pending_mode == "timeline" else "素材已加入媒体池"
+            )
+            if hasattr(self, "timeline"):
+                self.timeline.refresh_media_graph()
+            self._refresh_edit_playback_state()
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+            self._generate_project_waveforms()
+            return
+        self.position_overlay.set_video_size(media.width or 1920, media.height or 1080)
+        self.timeline.waveform_caches.clear()
+        self.timeline.waveform_clip_keys.clear()
+        self.timeline.set_project(project)
+        self._set_media_ingest_state("READY")
+        self._sync_video_empty_state()
+        try:
+            self.video.load(media.path, "")
+            # Resolve the media graph now so an audio-only source selects the
+            # mpv audio clock before the first play request.
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+            self._preview_timer.start(0)
+        except Exception as exc:
+            self._set_media_ingest_state("ERROR", str(exc))
+            self.save_state.setText("媒体预览加载失败")
+            self.save_state.setToolTip(str(exc))
+            self._sync_video_empty_state()
+            return
+        if hasattr(self, "highlight_panel"):
+            self.highlight_panel.set_xml_discovery(
+                result.xml_candidates,
+                sequence.danmaku_path,
+                automatic=bool(result.auto_xml_path),
+            )
+        self.save_state.setText(f"媒体可用 · 元数据 {result.elapsed_ms:.0f} ms")
+        if result.has_audio:
+            self._generate_project_waveforms()
+        else:
+            self.timeline.set_waveform_state("ERROR", "媒体没有可分析的音轨")
+
+    def _retry_media_ingest(self) -> None:
+        if self._pending_media_path:
+            self._begin_media_ingest(self._pending_media_path)
+
+    def _set_media_ingest_state(self, state: str, message: str = "") -> None:
+        state = state if state in {"EMPTY", "LOADING", "READY", "ERROR"} else "ERROR"
+        self._media_ingest_state = state
+        label = getattr(self, "video_empty_label", None)
+        import_button = getattr(self, "video_empty_import", None)
+        retry = getattr(self, "video_empty_retry", None)
+        reselect = getattr(self, "video_empty_reselect", None)
+        note = getattr(self, "video_empty_note", None)
+        if label is not None:
+            label.setText({
+                "EMPTY": "拖入视频 / 音频到这里开始剪辑",
+                "LOADING": "正在载入媒体…\n正在读取媒体信息…",
+                "READY": "",
+                "ERROR": "无法读取媒体",
+            }[state])
+            label.setToolTip(message if state == "ERROR" else "")
+        if import_button is not None:
+            import_button.setVisible(state == "EMPTY")
+        if retry is not None:
+            retry.setVisible(state == "ERROR")
+        if reselect is not None:
+            reselect.setVisible(state == "ERROR")
+        if note is not None:
+            note.setText({
+                "EMPTY": "支持 MP4 / FLV / MKV / MOV / MP3 / WAV 等常用格式",
+                "LOADING": "分析在后台进行，界面仍可操作。",
+                "READY": "",
+                "ERROR": message or "请重试，或重新选择另一个媒体文件。",
+            }[state])
+
+    def _read_subtitle_cues(self, path: Path) -> list[StudioCue]:
+        text = path.read_text(encoding="utf-8-sig", errors="replace")
+        cues: list[StudioCue] = []
+
+        def _time_ms(value: str) -> int:
+            parsed = parse_subtitle_timecode_ms(value)
+            if parsed is None:
+                raise ValueError(f"无效字幕时间：{value}")
+            return parsed
+
+        if path.suffix.lower() == ".srt":
+            blocks = re.split(r"\r?\n\s*\r?\n", text.strip())
+            for index, block in enumerate(blocks, 1):
+                lines = block.splitlines()
+                timing_index = next((i for i, line in enumerate(lines) if "-->" in line), -1)
+                if timing_index < 0:
+                    continue
+                start, end = (part.strip() for part in lines[timing_index].split("-->", 1))
+                cue_text = " ".join(line.strip() for line in lines[timing_index + 1 :] if line.strip())
+                cues.append(StudioCue(f"import-{index}", _time_ms(start), _time_ms(end), cue_text, original_text=cue_text))
+        else:
+            for index, line in enumerate(text.splitlines(), 1):
+                if not line.startswith("Dialogue:"):
+                    continue
+                parsed_line = parse_ass_dialogue_line(line)
+                if parsed_line is None:
+                    continue
+                start_ms, end_ms, _style, actor, cue_text = parsed_line
+                cues.append(StudioCue(f"import-{index}", start_ms, end_ms, cue_text, speaker_id=actor or "S00", original_text=cue_text))
+        return cues
+
+    def _open_subtitle_import_dialog(self) -> None:
+        if not self.project:
+            return
+        path, _selected = QFileDialog.getOpenFileName(
+            self,
+            "导入字幕",
+            str(self.project_path.parent if self.project_path else Path.home()),
+            "字幕文件 (*.srt *.ass)",
+        )
+        if path:
+            self._import_subtitle_file(Path(path))
+
+    def _open_recognition_sheet(self) -> None:
+        project = self.project
+        media_path = str(project.media.path or "") if project else ""
+        if not project or not media_path or not Path(media_path).is_file():
+            studio_message_box(
+                self,
+                QMessageBox.Icon.Information,
+                "先导入媒体",
+                "识别字幕需要当前工程中的视频或音频。请先导入媒体。",
+            )
+            return
+        project_path = str(self.project_path or "")
+        if not project_path:
+            studio_message_box(
+                self,
+                QMessageBox.Icon.Warning,
+                "请先保存工程",
+                "保存工程后才能把识别结果写回同一个工程。",
+            )
+            return
+
+        host = self.window()
+        sheet = QWidget()
+        sheet.setObjectName("studioRecognitionSheet")
+        layout = QVBoxLayout(sheet)
+        layout.setContentsMargins(12, 8, 12, 10)
+        layout.setSpacing(8)
+        title = QLabel("识别当前工程")
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
+        media = QLabel(f"媒体 · {Path(media_path).name}")
+        media.setObjectName("contextValue")
+        media.setWordWrap(True)
+        layout.addWidget(media)
+
+        purpose_card = QFrame()
+        purpose_card.setObjectName("contextCard")
+        purpose_layout = QVBoxLayout(purpose_card)
+        purpose_layout.setContentsMargins(12, 10, 12, 10)
+        purpose_layout.setSpacing(7)
+        purpose_layout.addWidget(QLabel("用途"))
+        purpose_row = QHBoxLayout()
+        analysis_choice = QRadioButton("快速分析字幕")
+        final_choice = QRadioButton("最终字幕")
+        analysis_choice.setChecked(True)
+        purpose_group = QButtonGroup(sheet)
+        purpose_group.addButton(analysis_choice)
+        purpose_group.addButton(final_choice)
+        purpose_row.addWidget(analysis_choice, 1)
+        purpose_row.addWidget(final_choice, 1)
+        purpose_layout.addLayout(purpose_row)
+        purpose_hint = QLabel("分析稿只供剪辑助手理解内容，不替换正式字幕。")
+        purpose_hint.setObjectName("studioSaveState")
+        purpose_hint.setWordWrap(True)
+        purpose_layout.addWidget(purpose_hint)
+        layout.addWidget(purpose_card)
+
+        plan_row = QHBoxLayout()
+        plan_row.addWidget(QLabel("识别方案"))
+        plan = QComboBox()
+        plan.addItem("质量优先", "quality")
+        plan.addItem("速度优先", "speed")
+        plan.addItem("当前主页方案", "home")
+        plan.addItem("自定义…", "custom")
+        plan.setCurrentIndex(plan.findData("speed"))
+        plan_row.addWidget(plan, 1)
+        layout.addLayout(plan_row)
+
+        advanced_toggle = QPushButton("▸ 高级配置 · 模型")
+        advanced_toggle.setObjectName("studioButton")
+        advanced_toggle.setCheckable(True)
+        advanced_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout.addWidget(advanced_toggle)
+        advanced = QFrame()
+        advanced.setObjectName("contextCard")
+        advanced_grid = QGridLayout(advanced)
+        advanced_grid.setContentsMargins(12, 10, 12, 10)
+        advanced_grid.setHorizontalSpacing(10)
+        advanced_grid.setVerticalSpacing(7)
+
+        def copy_model_choices(target: QComboBox, source_name: str, fallback) -> None:
+            source = getattr(host, source_name, None)
+            if isinstance(source, QComboBox):
+                for index in range(source.count()):
+                    value = source.itemData(index)
+                    if value is not None and target.findData(value) < 0:
+                        target.addItem(source.itemText(index), value)
+            if not target.count():
+                for label, value in fallback:
+                    target.addItem(label, value)
+
+        primary_model = QComboBox()
+        timeline_model = QComboBox()
+        review_model = QComboBox()
+        copy_model_choices(
+            primary_model,
+            "primary_asr_backend",
+            (("SenseVoice", "sensevoice"), ("MOSS", "moss"), ("Qwen3-ASR", "qwen_local"), ("FireRed", "firered")),
+        )
+        copy_model_choices(
+            timeline_model,
+            "firered_asr_backend",
+            (("不使用", "off"), ("FireRed", "local"), ("Paraformer", "paraformer")),
+        )
+        copy_model_choices(
+            review_model,
+            "qwen_asr_backend",
+            (("不使用", "off"), ("Qwen3-ASR", "local"), ("FireRed LLM", "firered_llm")),
+        )
+        for row, (label, combo) in enumerate(
+            (("主力转写", primary_model), ("字幕时间轴", timeline_model), ("文字复核", review_model))
+        ):
+            advanced_grid.addWidget(QLabel(label), row, 0)
+            advanced_grid.addWidget(combo, row, 1)
+        advanced.hide()
+        layout.addWidget(advanced)
+
+        glossary_card = QFrame()
+        glossary_card.setObjectName("contextCard")
+        glossary_layout = QVBoxLayout(glossary_card)
+        glossary_layout.setContentsMargins(12, 10, 12, 10)
+        glossary_layout.setSpacing(5)
+        glossary_layout.addWidget(QLabel("本次识别词库"))
+        selected_glossaries = list(
+            dict.fromkeys(
+                [
+                    *(project.glossary_ids or []),
+                    *(getattr(host, "_enabled_glossary_ids", lambda: [])() or []),
+                ]
+            )
+        )
+        glossary_entries: dict[str, str] = {item: item for item in selected_glossaries}
+        profiles = getattr(getattr(host, "legacy", None), "load_game_profiles", lambda: {})() or {}
+        identity_fn = getattr(getattr(host, "legacy", None), "runtime_game_identity", str)
+        for name in profiles:
+            glossary_entries[str(identity_fn(name))] = str(name)
+        glossary_checks: list[QCheckBox] = []
+        if not glossary_entries:
+            empty_glossary = QLabel("未关联词库；可继续识别。")
+            empty_glossary.setObjectName("studioSaveState")
+            glossary_layout.addWidget(empty_glossary)
+        for identity, display_name in glossary_entries.items():
+            check = QCheckBox(display_name)
+            check.setProperty("glossaryId", identity)
+            check.setChecked(identity in selected_glossaries)
+            glossary_checks.append(check)
+            glossary_layout.addWidget(check)
+        layout.addWidget(glossary_card)
+
+        scope_note = QLabel("")
+        scope_note.setObjectName("studioSaveState")
+        scope_note.setWordWrap(True)
+        layout.addWidget(scope_note)
+        start = QPushButton("生成快速分析字幕")
+        start.setObjectName("studioPrimary")
+        start.setMinimumHeight(42)
+        start.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout.addWidget(start)
+        confirm_row = QFrame()
+        confirm_layout = QHBoxLayout(confirm_row)
+        confirm_layout.setContentsMargins(0, 0, 0, 0)
+        confirm_layout.addWidget(QLabel("仅替换正式字幕稿；保留样式、剪辑和候选。"), 1)
+        confirm_replace = QPushButton("确认替换")
+        confirm_replace.setObjectName("studioPrimary")
+        confirm_replace.setCursor(Qt.CursorShape.PointingHandCursor)
+        confirm_layout.addWidget(confirm_replace)
+        confirm_row.hide()
+        layout.addWidget(confirm_row)
+        runtime_status = QLabel("准备就绪")
+        runtime_status.setObjectName("studioSaveState")
+        runtime_status.setWordWrap(True)
+        runtime_status.hide()
+        layout.addWidget(runtime_status)
+
+        configure = QPushButton("在主页管理全部识别设置")
+        configure.setObjectName("studioButton")
+        configure.setCursor(Qt.CursorShape.PointingHandCursor)
+        layout.addWidget(configure)
+
+        def set_combo_value(combo: QComboBox, value: str) -> None:
+            index = combo.findData(value)
+            if index >= 0:
+                combo.setCurrentIndex(index)
+
+        home_models = {
+            "primary": getattr(getattr(host, "primary_asr_backend", None), "currentData", lambda: "moss")(),
+            "timeline": getattr(getattr(host, "firered_asr_backend", None), "currentData", lambda: "local")(),
+            "review": getattr(getattr(host, "qwen_asr_backend", None), "currentData", lambda: "local")(),
+        }
+
+        applying_plan = {"value": False}
+
+        def apply_plan() -> None:
+            key = str(plan.currentData() or "custom")
+            values = {
+                "quality": ("moss", "local", "local"),
+                "speed": ("sensevoice", "off", "off"),
+                "home": (home_models["primary"], home_models["timeline"], home_models["review"]),
+            }.get(key)
+            if values:
+                applying_plan["value"] = True
+                try:
+                    for combo, value in zip((primary_model, timeline_model, review_model), values):
+                        set_combo_value(combo, str(value or ""))
+                finally:
+                    applying_plan["value"] = False
+
+        def refresh_purpose() -> None:
+            is_analysis = analysis_choice.isChecked()
+            purpose_hint.setText(
+                "分析稿只供剪辑助手理解内容，不替换正式字幕。"
+                if is_analysis
+                else "最终字幕会替换当前正式字幕稿；样式、剪辑、候选和 Undo 历史保持。"
+            )
+            start.setText("生成快速分析字幕" if is_analysis else "识别并替换当前字幕")
+            scope_note.setText(
+                "速度模式：仅主力 ASR、必要时间轴与本地断句；跳过复核和云端校对。"
+                if is_analysis
+                else f"当前正式字幕 {len(project.cues)} 条。点击后会先确认替换范围。"
+            )
+            confirm_row.hide()
+            if is_analysis and str(plan.currentData()) == "quality":
+                plan.setCurrentIndex(plan.findData("speed"))
+
+        def request_options() -> dict:
+            return {
+                "purpose": "analysis" if analysis_choice.isChecked() else "final",
+                "recognition_plan": str(plan.currentData() or "custom"),
+                "models": {
+                    "primary": str(primary_model.currentData() or ""),
+                    "timeline": str(timeline_model.currentData() or ""),
+                    "review": str(review_model.currentData() or ""),
+                },
+                "enabled_glossary_ids": [
+                    str(check.property("glossaryId"))
+                    for check in glossary_checks
+                    if check.isChecked()
+                ],
+                "replace_policy": "analysis_only" if analysis_choice.isChecked() else "replace_cues",
+            }
+
+        def dispatch(action: str) -> None:
+            modal = getattr(host, "_modal_host", None)
+            if action == "configure":
+                if modal is not None:
+                    modal.hide_content()
+                self.recognition_requested.emit(action, media_path, project_path)
+                return
+            self._recognition_request_options = request_options()
+            self._recognition_started_at = perf_counter()
+            runtime_status.setText("准备模型 · 00:00")
+            runtime_status.show()
+            start.setEnabled(False)
+            confirm_replace.setEnabled(False)
+            self._recognition_runtime_status = runtime_status
+            self._recognition_runtime_timer = QTimer(sheet)
+            self._recognition_runtime_timer.timeout.connect(self._update_recognition_elapsed)
+            self._recognition_runtime_timer.start(250)
+            self.recognition_requested.emit(action, media_path, project_path)
+
+        def start_clicked() -> None:
+            if final_choice.isChecked() and project.cues:
+                confirm_row.show()
+                return
+            dispatch("start_analysis" if analysis_choice.isChecked() else "start_final")
+
+        advanced_toggle.toggled.connect(
+            lambda checked: (
+                advanced.setVisible(checked),
+                advanced_toggle.setText(("▾" if checked else "▸") + " 高级配置 · 模型"),
+            )
+        )
+        plan.currentIndexChanged.connect(lambda _index: apply_plan())
+        analysis_choice.toggled.connect(lambda _checked: refresh_purpose())
+        final_choice.toggled.connect(lambda _checked: refresh_purpose())
+        for combo in (primary_model, timeline_model, review_model):
+            combo.currentIndexChanged.connect(
+                lambda _index: plan.setCurrentIndex(plan.findData("custom"))
+                if not applying_plan["value"] and str(plan.currentData()) not in {"custom", "home"}
+                else None
+            )
+        start.clicked.connect(start_clicked)
+        confirm_replace.clicked.connect(lambda: dispatch("start_final"))
+        configure.clicked.connect(lambda: dispatch("configure"))
+        apply_plan()
+        refresh_purpose()
+        self._recognition_sheet = sheet
+        self._recognition_controls = {
+            "analysis": analysis_choice,
+            "final": final_choice,
+            "plan": plan,
+            "primary": primary_model,
+            "timeline": timeline_model,
+            "review": review_model,
+            "advanced": advanced,
+            "glossaries": glossary_checks,
+            "start": start,
+            "confirm": confirm_row,
+            "status": runtime_status,
+        }
+
+        modal = getattr(host, "_modal_host", None)
+        if modal is not None:
+            modal.show_content(
+                sheet,
+                title="识别字幕",
+                size=(620, 760),
+                min_size=(500, 620),
+            )
+        else:
+            self.recognition_requested.emit("configure", media_path, project_path)
+
+    def recognition_request_options(self) -> dict:
+        return copy.deepcopy(getattr(self, "_recognition_request_options", {}))
+
+    def _update_recognition_elapsed(self) -> None:
+        label = getattr(self, "_recognition_runtime_status", None)
+        started = float(getattr(self, "_recognition_started_at", 0.0) or 0.0)
+        if label is None or not started:
+            return
+        elapsed = max(0, int(perf_counter() - started))
+        stage = str(label.property("recognitionStage") or "准备模型")
+        label.setText(f"{stage} · {elapsed // 60:02d}:{elapsed % 60:02d}")
+
+    def set_recognition_runtime_stage(self, stage: str, detail: str = "") -> None:
+        label = getattr(self, "_recognition_runtime_status", None)
+        if label is None:
+            return
+        label.setProperty("recognitionStage", str(stage or "识别中"))
+        label.setToolTip(str(detail or ""))
+        self._update_recognition_elapsed()
+
+    def apply_recognition_cue_delta(self, payload: Mapping[str, object]) -> None:
+        """Apply immutable worker output on the Qt GUI thread."""
+        project = self.project
+        if project is None:
+            return
+        try:
+            source = str(Path(str(payload.get("source_path") or "")).resolve())
+            project_source = str(Path(project.media.path).resolve())
+        except (OSError, ValueError):
+            return
+        if os.path.normcase(source) != os.path.normcase(project_source):
+            self._runtime_cache.record_cancel(
+                f"cue-delta:{payload.get('manifest_key', '')}", stale=True,
+            )
+            return
+        raw_cues = [
+            item for item in payload.get("cues", ()) if isinstance(item, Mapping)
+        ]
+        state_name = str(payload.get("state") or "provisional")
+        if not raw_cues and state_name != "final":
+            return
+        incoming_ids = {
+            str(item.get("id") or "") for item in raw_cues
+            if str(item.get("id") or "")
+        }
+        states = project.generation_metadata.setdefault("asr_cue_states", {})
+        if not isinstance(states, dict):
+            states = {}
+            project.generation_metadata["asr_cue_states"] = states
+        provisional_ids = (
+            {cue_id for cue_id, value in states.items() if value == "provisional"}
+            if state_name == "final" else set()
+        )
+        affected = provisional_ids | incoming_ids
+        from .studio_runtime_state import DirtyDomain, state_for
+
+        with state_for(project).transaction(
+            project,
+            action_id=f"asr_cue_delta_{state_name}",
+            dirty=(
+                DirtyDomain.CUE_MODEL
+                | DirtyDomain.CUE_TIMING
+                | DirtyDomain.TIMELINE_INDEX
+                | DirtyDomain.TIMELINE_PIXELS
+                | DirtyDomain.NATIVE_SUBTITLE
+                | DirtyDomain.AUTOSAVE
+            ),
+            affected_cue_ids=affected,
+        ):
+            if state_name == "final":
+                replacement = payload.get("replacement_mapping", {})
+                replacement = dict(replacement) if isinstance(replacement, Mapping) else {}
+                project.generation_metadata["asr_replacement_mapping"] = replacement
+                project.cues = [cue for cue in project.cues if cue.id not in provisional_ids]
+                for cue_id in provisional_ids:
+                    states[cue_id] = "invalidated"
+            existing = {cue.id: cue for cue in project.cues}
+            for item in raw_cues:
+                cue_id = str(item.get("id") or "")
+                if not cue_id:
+                    continue
+                start_ms = max(0, int(item.get("start_ms") or 0))
+                end_ms = max(start_ms + 20, int(item.get("end_ms") or start_ms + 20))
+                cue = existing.get(cue_id)
+                if cue is None:
+                    cue = StudioCue(
+                        id=cue_id,
+                        start_ms=start_ms,
+                        end_ms=end_ms,
+                        text=str(item.get("text") or ""),
+                        speaker_id=str(item.get("speaker_id") or "S00"),
+                        style_id=str(item.get("style_id") or "default"),
+                    )
+                    project.cues.append(cue)
+                    existing[cue_id] = cue
+                else:
+                    cue.start_ms = start_ms
+                    cue.end_ms = end_ms
+                    cue.text = str(item.get("text") or cue.text)
+                states[cue_id] = state_name
+            project.cues.sort(key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+        if not self.selected_cue_id and project.cues:
+            self.select_cue(project.cues[0].id)
+
+    def finish_recognition_runtime(self, elapsed_seconds: float = 0.0) -> None:
+        timer = getattr(self, "_recognition_runtime_timer", None)
+        if timer is not None:
+            timer.stop()
+        label = getattr(self, "_recognition_runtime_status", None)
+        if label is None:
+            return
+        duration = float(getattr(getattr(self.project, "media", None), "duration_ms", 0) or 0) / 1000.0
+        rate = duration / float(elapsed_seconds) if elapsed_seconds > 0 and duration > 0 else 0.0
+        suffix = f" · {rate:.1f}× realtime" if rate else ""
+        label.setText(f"识别完成 · {float(elapsed_seconds):.1f} 秒{suffix}")
+
+    def fail_recognition_runtime(self, message: str) -> None:
+        timer = getattr(self, "_recognition_runtime_timer", None)
+        if timer is not None:
+            timer.stop()
+        label = getattr(self, "_recognition_runtime_status", None)
+        if label is not None:
+            label.setText(f"识别未完成 · {str(message or '请查看运行日志')}")
+            label.show()
+        controls = getattr(self, "_recognition_controls", {})
+        start = controls.get("start") if isinstance(controls, dict) else None
+        if start is not None:
+            start.setEnabled(True)
+
+    def _import_subtitle_file(self, path: Path) -> None:
+        if not self.project:
+            studio_message_box(
+                self,
+                QMessageBox.Icon.Information,
+                "先加载媒体",
+                "请先拖入媒体或 .2byteproj，再导入字幕。",
+            )
+            return
+        try:
+            cues = self._read_subtitle_cues(path)
+            if not cues:
+                raise ValueError("没有读取到有效字幕")
+            from .studio_commands import ReplaceCuesCommand
+            self.undo_stack.push(
+                ReplaceCuesCommand(
+                    self.project,
+                    cues,
+                    f"Import {path.suffix.upper()}",
+                    self._changed,
+                    MutationOrigin.IMPORT,
+                )
+            )
+            self.cue_model.set_project(self.project)
+            self.timeline.set_project(self.project)
+            self._populate_speakers()
+            self.select_cue(cues[0].id)
+        except (OSError, ValueError) as exc:
+            studio_message_box(self, QMessageBox.Icon.Critical, "导入字幕失败", str(exc))
+
+    def _generate_waveform(self, media_path: str) -> None:
+        media_key = str(Path(media_path).resolve())
+        self._studio_mark_startup_milestone("WAVEFORM_REQUESTED", media_path=media_key)
+        self._studio_mark_startup_milestone("WAVEFORM_CACHE_LOOKUP", media_path=media_key)
+        cache = self.timeline.waveform_cache_for_source(media_key)
+        if (
+            cache is not None
+            and str(Path(cache.metadata.source_path).resolve()) == media_key
+        ):
+            self._waveform_last_ready_media = media_key
+            self.timeline.set_waveform_state("READY")
+            self._studio_mark_startup_milestone("WAVEFORM_CACHE_REUSE", media_path=media_key)
+            self._studio_mark_startup_milestone("WAVEFORM_FIRST_TILE_READY", media_path=media_key, stage="cached")
+            self._studio_mark_startup_milestone("WAVEFORM_VISIBLE", media_path=media_key, stage="cached")
+            self._studio_mark_startup_milestone("WAVEFORM_COMPLETE", media_path=media_key)
+            return
+        with self._waveform_inflight_lock:
+            if media_key in self._waveform_inflight:
+                self.timeline.set_waveform_state("LOADING", "分析音频…")
+                self._studio_trace("WAVEFORM_JOB_REUSE", media_path=media_key)
+                return
+            self._waveform_inflight.add(media_key)
+            self._waveform_cancel_event.set()
+            cancel_event = threading.Event()
+            self._waveform_cancel_event = cancel_event
+        root = Path(__file__).resolve().parents[1]
+        ffmpeg = root / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
+        self._waveform_generation += 1
+        generation = self._waveform_generation
+        self.timeline.set_waveform_state("LOADING", "分析音频…")
+
+        def work():
+            try:
+                self._queue_startup_milestone("WAVEFORM_DECODE_START", media_path=media_key)
+                def publish(stage: str, cache_dir: Path) -> None:
+                    if cancel_event.is_set():
+                        return
+                    self._studio_trace(
+                        "WAVEFORM_PROGRESSIVE_READY",
+                        media_path=media_key,
+                        stage=stage,
+                    )
+                    if stage == "coarse":
+                        self._queue_startup_milestone("WAVEFORM_FIRST_TILE_READY", media_path=media_key, stage=stage)
+                    self.waveform_ready_signal.emit(
+                        generation,
+                        media_key,
+                        stage,
+                        WaveformCache(cache_dir),
+                    )
+
+                generate_progressive_waveform_cache(
+                    media_path,
+                    ffmpeg,
+                    cancelled=cancel_event.is_set,
+                    time_mapping=(
+                        dict(getattr(self.project, "studio_state", {}).get("media_time_mapping", {}))
+                        if self.project is not None else None
+                    ),
+                    on_ready=publish,
+                    before_refine=lambda: self._resource_governor.wait_until_allowed(
+                        ResourceKind.WAVEFORM,
+                        cancelled=cancel_event.is_set,
+                    ),
+                )
+            except InterruptedError:
+                self._runtime_cache.telemetry.record(
+                    "cancel", key=f"waveform:{media_key}",
+                )
+            except Exception as exc:
+                self.waveform_failed_signal.emit(generation, media_key, str(exc))
+            finally:
+                with self._waveform_inflight_lock:
+                    self._waveform_inflight.discard(media_key)
+                    self._waveform_threads.discard(threading.current_thread())
+
+        worker = threading.Thread(target=work, daemon=True, name="studio-waveform")
+        with self._waveform_inflight_lock:
+            self._waveform_threads.add(worker)
+        worker.start()
+
+    def _waveform_ready(
+        self,
+        generation: int,
+        media_key: str,
+        stage: str,
+        cache: WaveformCache,
+    ) -> None:
+        if generation == self._waveform_generation:
+            self.timeline.set_cache(cache)
+            self.timeline.set_waveform_state("READY")
+            self._waveform_last_ready_media = media_key
+            self._studio_mark_startup_milestone("WAVEFORM_VISIBLE", media_path=media_key, stage=stage)
+            if stage == "full":
+                self._studio_mark_startup_milestone("WAVEFORM_COMPLETE", media_path=media_key)
+                self._start_next_project_waveform(media_key)
+
+    def _waveform_failed(self, generation: int, media_key: str, message: str) -> None:
+        if generation == self._waveform_generation:
+            self.save_state.setText("波形不可用")
+            self.timeline.setToolTip(message)
+            self.timeline.set_waveform_state("ERROR", message)
+            self._start_next_project_waveform(media_key)
+
+    def _start_next_project_waveform(self, completed_media: str = "") -> None:
+        completed = str(completed_media or "")
+        if completed:
+            self._waveform_pending_media = [
+                item for item in self._waveform_pending_media if item != completed
+            ]
+        while self._waveform_pending_media:
+            media_path = self._waveform_pending_media[0]
+            if self.timeline.waveform_cache_for_source(media_path) is not None:
+                self._waveform_pending_media.pop(0)
+                continue
+            self._generate_waveform(media_path)
+            return
+
+    def _generate_project_waveforms(self) -> None:
+        if not self.project:
+            return
+        from .studio_project import _asset_has_audio
+
+        pending: list[str] = []
+        for asset in self.project.media_pool:
+            if not _asset_has_audio(asset):
+                continue
+            source = str(asset.canonical_source or "").strip()
+            if source and Path(source).is_file():
+                resolved = str(Path(source).resolve())
+                if resolved not in pending:
+                    pending.append(resolved)
+        self._waveform_pending_media = pending
+        for source in pending:
+            self._studio_mark_startup_milestone("WAVEFORM_REQUESTED", media_path=source)
+        self._start_next_project_waveform()
+
+    def _reasr_current(self) -> None:
+        if not self.project or not self.selected_cue_id:
+            return
+        cue_id = self.selected_cue_id
+        self._toggle_drawer(0)
+        self.ai_preview.setPlainText("正在提取当前字幕附近音频并重新识别...")
+        ffmpeg = Path(__file__).resolve().parents[1] / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
+
+        def work():
+            try:
+                result = run_local_reasr(
+                    self.project, cue_id, self.runtime_settings, ffmpeg
+                )
+                self.reasr_ready_signal.emit(result)
+            except Exception as exc:
+                self.reasr_failed_signal.emit(str(exc))
+
+        threading.Thread(target=work, daemon=True, name="studio-local-reasr").start()
+
+    def _reasr_ready(self, result: LocalReASRResult) -> None:
+        if not self.project or result.cue_id != self.selected_cue_id:
+            return
+        glossary = "、".join(result.glossary_evidence) or "无"
+        review = result.review_text or f"未获得结果（后端: {result.backend}）"
+        self.ai_preview.setPlainText(
+            f"当前文本:\n{result.current_text}\n\n"
+            f"Primary result:\n{result.primary_text}\n\n"
+            f"Review result:\n{review}\n\n"
+            f"Glossary evidence:\n{glossary}\n\n"
+            f"建议:\n{result.recommendation}"
+        )
+        self._pending_suggestion = StudioSuggestion(
+            cue_id=result.cue_id,
+            before_text=result.current_text,
+            after_text=result.recommendation,
+            effect=None,
+            rationale=f"局部重识别: {result.backend}",
+        )
+
+    def _reasr_failed(self, message: str) -> None:
+        self._pending_suggestion = None
+        self.ai_preview.setPlainText(message)

@@ -1,0 +1,800 @@
+"""Safe Python boundary for the trusted Remotion subtitle renderer."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import time
+from copy import deepcopy
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Callable, Mapping
+
+from .ass_compiler import compile_ass
+from .studio_project import SubtitleProject
+from .studio_render import (
+    RenderJob, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX,
+    STAGE_PREPARE_PROJECT, STAGE_PREPARE_SUBTITLES, _quality_arguments,
+    export_progress, parse_ffmpeg_out_time_seconds, select_encoder,
+)
+from .style_recipe import (
+    FillSpec,
+    StyleRecipe,
+    normalize_glow_contract,
+    normalize_motion_contract,
+    normalize_shadow_contract,
+    recipe_payload_for_style,
+    route_recipe,
+)
+from .visual_snapshot import VisualCueSnapshot, build_visual_cue_snapshot
+from .processes import popen_hidden_subprocess
+
+
+TRUSTED_COMPONENTS = frozenset({
+    "TextLayer", "GradientFill", "StrokeLayer", "GlowLayer", "ShadowLayer",
+    "HUDFrame", "Scanline", "GlitchSlice", "AccentLine", "ParticleLite",
+    "Fade", "Pop", "Scale", "Slide", "Bounce", "Glitch", "Flicker",
+    "Tracking", "Reveal",
+})
+TRUSTED_DECORATIONS = frozenset({
+    "corner_brackets", "left_bracket", "right_bracket", "scanline",
+    "side_line", "underline", "accent_line", "particle_lite", "vignette",
+    "film_perforation", "speech_tail", "tape", "registration_marks",
+})
+TRUSTED_BACKGROUND_TYPES = frozenset({
+    "none", "solid", "paper", "film_card", "speech_bubble", "label_strip",
+    "pixel_panel", "neon_frame", "tv_plate", "glitch_terminal",
+})
+TRUSTED_TEXTURES = frozenset({
+    "none", "paper_grain", "film_grain", "halftone", "scanlines", "pixel_grid", "noise",
+})
+TRUSTED_MASKS = frozenset({"none", "wipe", "radial", "ink", "paper_tear", "glitch_slices"})
+
+
+class AdvancedRendererUnavailable(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class AdvancedRendererStatus:
+    available: bool
+    reason: str = ""
+
+
+def project_color_to_css(value: object, fallback: str = "#FFFFFF") -> str:
+    """Convert canonical Qt ``#AARRGGBB`` into CSS ``#RRGGBBAA``."""
+    text = str(value or fallback)
+    if len(text) == 9 and text.startswith("#"):
+        return f"#{text[3:]}{text[1:3]}"
+    return text if len(text) == 7 and text.startswith("#") else fallback
+
+
+def css_color_to_project(value: object, fallback: str = "#FFFFFFFF") -> str:
+    """Convert CSS ``#RRGGBBAA`` back into canonical Qt ``#AARRGGBB``."""
+    text = str(value or fallback)
+    if len(text) == 9 and text.startswith("#"):
+        return f"#{text[7:9]}{text[1:7]}"
+    return text if len(text) == 7 and text.startswith("#") else fallback
+
+
+def _css_color(value: object, fallback: str) -> str:
+    return project_color_to_css(value, fallback)
+
+
+def _css_color_with_opacity(value: object, fallback: str, opacity: float) -> str:
+    color = _css_color(value, fallback)
+    alpha = max(0.0, min(1.0, float(opacity)))
+    if len(color) == 7 and color.startswith("#"):
+        return f"{color}{round(alpha * 255):02X}"
+    if len(color) == 9 and color.startswith("#"):
+        source_alpha = int(color[7:9], 16) / 255.0
+        return f"{color[:7]}{round(source_alpha * alpha * 255):02X}"
+    return color
+
+
+def normalize_shadow(value: object) -> dict[str, object]:
+    """Compile legacy strength or canonical fields to one renderer contract."""
+
+    raw = normalize_shadow_contract(value)
+    normalized = {
+        "enabled": bool(raw["enabled"]),
+        "color": _css_color(raw["color"], "#000000"),
+        "opacity": float(raw["opacity"]),
+        "offsetX": float(raw["offset_x"]),
+        "offsetY": float(raw["offset_y"]),
+        "blur": float(raw["blur"]),
+        "spread": float(raw["spread"]),
+    }
+    return normalized
+
+
+def normalize_glow(value: object) -> dict[str, object]:
+    raw = normalize_glow_contract(value)
+    enabled = bool(raw["enabled"])
+    opacity = min(1.0, float(raw["opacity"]) * float(raw["intensity"])) if enabled else 0.0
+    return {
+        "color": _css_color_with_opacity(raw["color"], "#20D6E8", opacity),
+        "blur": float(raw["radius"]) if enabled else 0.0,
+        "opacity": opacity,
+    }
+
+
+def recipe_payload_for_cue(project: SubtitleProject, cue) -> Mapping[str, object] | None:
+    return recipe_payload_for_style(project.style_recipes, cue.style_id)
+
+
+def project_requires_advanced(project: SubtitleProject) -> bool:
+    for cue in project.cues:
+        payload = recipe_payload_for_cue(project, cue)
+        if payload and route_recipe(payload).engine == "remotion":
+            return True
+    return False
+
+
+def split_renderer_cues(project: SubtitleProject) -> tuple[list, list]:
+    """Return native and advanced cues without changing their project order."""
+    native, advanced = [], []
+    for cue in project.cues:
+        payload = recipe_payload_for_cue(project, cue)
+        if payload and route_recipe(payload).engine == "remotion":
+            advanced.append(cue)
+        else:
+            native.append(cue)
+    return native, advanced
+
+
+def advanced_preview_cache_key(
+    recipe: Mapping[str, object], cue_text: str, *, width: int, height: int,
+    fps: float, duration_seconds: float, font: str,
+) -> str:
+    """Stable key for low-cost Remotion previews; all visual inputs participate."""
+    import hashlib
+    payload = {
+        "recipe": StyleRecipe.from_dict(recipe).to_dict(),
+        "cueText": str(cue_text), "resolution": [int(width), int(height)],
+        "fps": float(fps), "duration": float(duration_seconds), "font": str(font),
+    }
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def cue_visual_cache_key(snapshot: VisualCueSnapshot) -> str:
+    """Cue previews and gallery thumbnails intentionally use different keys."""
+    import hashlib
+    return hashlib.sha256(("cue-visual-v1:" + snapshot.stable_hash()).encode("utf-8")).hexdigest()
+
+
+def _ffmpeg_filter_path(path: str | os.PathLike[str]) -> str:
+    value = str(Path(path).resolve()).replace("\\", "/")
+    value = value.replace(":", r"\:").replace("'", r"\'")
+    return f"'{value}'"
+
+
+def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int) -> SubtitleProject:
+    native, _advanced = split_renderer_cues(project)
+    segment = deepcopy(project)
+    segment.cues = []
+    for source in native:
+        if source.end_ms <= start_ms or source.start_ms >= end_ms:
+            continue
+        cue = deepcopy(source)
+        cue.start_ms = max(0, source.start_ms - start_ms)
+        cue.end_ms = min(end_ms - start_ms, source.end_ms - start_ms)
+        segment.cues.append(cue)
+    return segment
+
+
+def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
+                           on_line: Callable[[str], None] | None = None,
+                           cancelled: Callable[[], bool] | None = None) -> tuple[int, str]:
+    process = popen_hidden_subprocess(
+        command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace", bufsize=1,
+        purpose="advanced preview/render child",
+    )
+    tail: list[str] = []
+    assert process.stdout is not None
+    for raw in iter(process.stdout.readline, ""):
+        line = raw.strip()
+        if line:
+            tail.append(line)
+            del tail[:-120]
+            if on_line:
+                on_line(line)
+        if cancelled and cancelled():
+            process.terminate()
+            process.wait(timeout=10)
+            raise InterruptedError("render cancelled")
+    return process.wait(), "\n".join(tail)
+
+
+def _normalized_recipe(payload: Mapping[str, object]) -> dict[str, object]:
+    recipe = StyleRecipe.from_dict(payload)
+    if route_recipe(recipe).engine != "remotion":
+        raise ValueError("advanced renderer received a Native-only recipe")
+    typography, outline = recipe.typography, recipe.outline
+    fill_spec = recipe.fill_spec()
+    if fill_spec.kind != "solid":
+        stops = [
+            {"color": _css_color(stop.get("color"), "#FFFFFF"), "pos": float(stop.get("position", 0))}
+            for stop in fill_spec.stops
+        ]
+        fill: object = {
+            "type": "gradient",
+            "kind": "radial" if fill_spec.kind == "radial-gradient" else "linear",
+            "angle": float(fill_spec.angle), "stops": stops,
+        }
+    else:
+        fill = {"type": "solid", "color": _css_color(fill_spec.color, "#FFFFFF")}
+    layers = outline.get("layers") if isinstance(outline.get("layers"), list) else None
+    if layers:
+        strokes = [
+            {"color": _css_color(layer.get("color"), "#000000"), "width": min(30.0, max(0.0, float(layer.get("width", 0))))}
+            for layer in layers if isinstance(layer, Mapping)
+        ][:4]
+    else:
+        strokes = [{
+            "color": _css_color(outline.get("color", recipe.colors.get("outline")), "#000000"),
+            "width": min(30.0, max(0.0, float(outline.get("width", 3)))),
+            "alignment": "OUTSIDE",
+        }]
+    raw_marks = list(recipe.background.get("marks", []))
+    effects = recipe.effects if isinstance(recipe.effects, Mapping) else {}
+    raw_marks.extend(effects.get("decorations", []) if isinstance(effects.get("decorations"), list) else [])
+    decorations = []
+    for item in raw_marks:
+        value = str(item.get("type") if isinstance(item, Mapping) else item)
+        if value in TRUSTED_DECORATIONS and value not in decorations:
+            decorations.append(value)
+    decorations = decorations[:16]
+    glow = normalize_glow(effects.get("glow", {}))
+    background = recipe.background if isinstance(recipe.background, Mapping) else {}
+    background_type = str(background.get("type", background.get("style", "solid" if background.get("enabled") else "none")))
+    if background_type not in TRUSTED_BACKGROUND_TYPES:
+        background_type = "solid" if background.get("enabled") else "none"
+    background_gradient = background.get("gradient") if isinstance(background.get("gradient"), Mapping) else {}
+    gradient_colors = [
+        _css_color(item, "#00000000")
+        for item in background_gradient.get("colors", [])
+        if str(item)
+    ][:3]
+    border = background.get("border") if isinstance(background.get("border"), Mapping) else {}
+    background_shadow = background.get("shadow") if isinstance(background.get("shadow"), Mapping) else {}
+    background_texture = background.get("texture") if isinstance(background.get("texture"), Mapping) else {}
+    if not background_texture and isinstance(effects.get("texture"), Mapping):
+        background_texture = effects.get("texture", {})
+    texture_type = str(background_texture.get("type") or "none")
+    if texture_type not in TRUSTED_TEXTURES:
+        texture_type = "none"
+    background_transform = background.get("transform") if isinstance(background.get("transform"), Mapping) else {}
+    mask = effects.get("mask") if isinstance(effects.get("mask"), Mapping) else {}
+    mask_type = str(mask.get("type") or "none")
+    if mask_type not in TRUSTED_MASKS:
+        mask_type = "none"
+    shadow_value = outline.get("shadow", effects.get("shadow", 0))
+    shadow = shadow_value if isinstance(shadow_value, Mapping) else {"distance": shadow_value}
+    motion = normalize_motion_contract(
+        recipe.motion if isinstance(recipe.motion, Mapping) else {}
+    )
+    normalized_shadow = normalize_shadow(shadow)
+    normalized = {
+        "name": recipe.name,
+        "components": sorted(TRUSTED_COMPONENTS),
+        "typography": {
+            "fontFamily": str(typography.get("fontFamily") or "Microsoft YaHei UI"),
+            "fontSize": min(220.0, max(12.0, float(typography.get("fontSize", 58)))),
+            "bold": bool(typography.get("bold", True)),
+            "italic": bool(typography.get("italic", False)),
+            "spacing": min(30.0, max(-5.0, float(typography.get("spacing", 0)))),
+        },
+        "fill": fill,
+        "strokes": strokes,
+        "glow": glow,
+        "shadow": normalized_shadow,
+        "background": {
+            "enabled": bool(background.get("enabled", False)),
+            "type": background_type,
+            "color": _css_color(background.get("fill", background.get("color", recipe.colors.get("background"))), "#00000000"),
+            "gradient": {
+                "colors": gradient_colors,
+                "angle": float(background_gradient.get("angle", 0) or 0),
+            },
+            "opacity": min(1.0, max(0.0, float(background.get("opacity", 1) or 0))),
+            "paddingX": min(120.0, max(0.0, float(background.get("padding_x", background.get("paddingX", 22)) or 0))),
+            "paddingY": min(80.0, max(0.0, float(background.get("padding_y", background.get("paddingY", 10)) or 0))),
+            "radius": min(40.0, max(0.0, float(background.get("radius", 8) or 0))),
+            "border": {
+                "color": _css_color(border.get("color"), "#00000000"),
+                "width": min(16.0, max(0.0, float(border.get("width", 0) or 0))),
+            },
+            "shadow": {
+                "color": _css_color(background_shadow.get("color"), "#00000055"),
+                "offsetX": float(background_shadow.get("offset_x", 0) or 0),
+                "offsetY": float(background_shadow.get("offset_y", 2) or 0),
+                "blur": min(40.0, max(0.0, float(background_shadow.get("blur", 8) or 0))),
+            },
+            "texture": {
+                "type": texture_type,
+                "opacity": min(1.0, max(0.0, float(background_texture.get("opacity", 0) or 0))),
+                "scale": min(8.0, max(0.25, float(background_texture.get("scale", 1) or 1))),
+                "seed": int(background_texture.get("seed", 0) or 0) % 10000,
+            },
+            "transform": {
+                "rotation": min(12.0, max(-12.0, float(background_transform.get("rotation", 0) or 0))),
+                "scale": min(1.4, max(0.7, float(background_transform.get("scale", 100) or 100) / 100.0)),
+                "offsetX": min(200.0, max(-200.0, float(background_transform.get("offset_x", 0) or 0))),
+                "offsetY": min(200.0, max(-200.0, float(background_transform.get("offset_y", 0) or 0))),
+            },
+        },
+        "mask": {
+            "type": mask_type,
+            "softness": min(1.0, max(0.0, float(mask.get("softness", 0) or 0))),
+            "direction": str(mask.get("direction") or "left"),
+        },
+        "decorations": decorations,
+        "motion": motion,
+        "layout": {
+            "alignment": int(recipe.layout.get("alignment", 2)),
+            "marginV": int(recipe.layout.get("marginV", 64)),
+        },
+    }
+    if recipe.visual_graph:
+        normalized["visualGraph"] = deepcopy(recipe.visual_graph)
+    return normalized
+
+
+def scale_visual_for_composition(visual: dict[str, object], composition_width: int) -> dict[str, object]:
+    """Rescale play-resolution absolute pixels to a preview composition width.
+
+    TrustedSubtitle positions text with playRes-relative percentages, but
+    font size, stroke widths, glow blur and letter spacing are absolute play-
+    resolution pixels. Rendering those unchanged into a 640px preview
+    composition magnifies the type by playRes/width (e.g. 3x for 1920),
+    which is the "giant vertical subtitle" regression. The final render uses
+    the real video resolution, where this scale factor is exactly 1.
+    """
+    layout = visual.get("layout") if isinstance(visual.get("layout"), Mapping) else {}
+    play_res_x = int(layout.get("playResX") or 1920)
+    composition_width = max(1, int(composition_width))
+    if play_res_x <= 0 or abs(play_res_x - composition_width) < 1:
+        return visual
+    scale = composition_width / play_res_x
+
+    scaled = deepcopy(visual)
+    typography = scaled.get("typography") if isinstance(scaled.get("typography"), Mapping) else {}
+    if "fontSize" in typography:
+        typography["fontSize"] = max(6.0, float(typography["fontSize"]) * scale)
+    if "spacing" in typography:
+        typography["spacing"] = float(typography["spacing"]) * scale
+    strokes = scaled.get("strokes")
+    if isinstance(strokes, list):
+        for stroke in strokes:
+            if isinstance(stroke, Mapping) and "width" in stroke:
+                stroke["width"] = max(0.0, float(stroke["width"]) * scale)
+    glow = scaled.get("glow") if isinstance(scaled.get("glow"), Mapping) else {}
+    if "blur" in glow:
+        glow["blur"] = max(0.0, float(glow["blur"]) * scale)
+    shadow = scaled.get("shadow") if isinstance(scaled.get("shadow"), Mapping) else {}
+    for field in ("offsetX", "offsetY", "blur", "spread"):
+        if field in shadow:
+            shadow[field] = float(shadow[field]) * scale
+    return scaled
+
+
+def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]:
+    normalized = _normalized_recipe(snapshot.style_recipe)
+    normalized["typography"] = {
+        "fontFamily": snapshot.font_family,
+        "fontSize": snapshot.font_size,
+        "bold": snapshot.font_weight >= 700,
+        "italic": snapshot.italic,
+        "spacing": snapshot.letter_spacing,
+    }
+    snapshot_fill = FillSpec.from_value(snapshot.fill)
+    normalized["fill"] = (
+        {"type": "solid", "color": _css_color(snapshot_fill.color, "#FFFFFF")}
+        if snapshot_fill.kind == "solid"
+        else {
+            "type": "gradient",
+            "kind": "radial" if snapshot_fill.kind == "radial-gradient" else "linear",
+            "angle": snapshot_fill.angle,
+            "stops": [
+                {
+                    "color": _css_color(stop.get("color"), "#FFFFFF"),
+                    "pos": float(stop.get("position", 0)),
+                }
+                for stop in snapshot_fill.stops
+            ],
+        }
+    )
+    normalized["layout"] = {
+        "alignment": snapshot.alignment,
+        "positionX": snapshot.position_x,
+        "positionY": snapshot.position_y,
+        "playResX": snapshot.playres_x,
+        "playResY": snapshot.playres_y,
+        "anchorX": snapshot.anchor_x,
+        "anchorY": snapshot.anchor_y,
+        "scaleX": snapshot.scale_x,
+        "scaleY": snapshot.scale_y,
+        "rotation": snapshot.rotation,
+    }
+    normalized["motion"] = normalize_motion_contract(snapshot.motion_recipe)
+    # Canonical stroke_width is the outward outline radius in reference-video
+    # pixels at the project PlayRes. Both renderer routes must consume the
+    # current snapshot, never a stale AI graph copy. CSS converts the radius to
+    # its full centered stroke width at the renderer boundary.
+    normalized["strokes"] = [deepcopy(dict(item)) for item in snapshot.strokes]
+    normalized["shadow"] = normalize_shadow(snapshot.shadow)
+    normalized["glow"] = normalize_glow(snapshot.glow)
+    graph = normalized.get("visualGraph")
+    if isinstance(graph, dict):
+        text_layer = graph.get("textLayer")
+        if isinstance(text_layer, dict):
+            font = text_layer.setdefault("font", {})
+            if isinstance(font, dict):
+                font.update({
+                    "family": snapshot.font_family,
+                    "size": snapshot.font_size,
+                    "weight": snapshot.font_weight,
+                    "italic": snapshot.italic,
+                })
+            # Do not leak the snapshot/dataclass representation (`kind`) into
+            # VisualDesignGraph, whose trusted compiler contract uses `type`.
+            # Keep project ARGB colors here; cssColor() converts them once at
+            # the Remotion boundary.
+            text_layer["fill"] = snapshot_fill.to_dict()
+            text_layer["strokes"] = [
+                deepcopy(dict(item)) for item in snapshot.strokes
+            ]
+            text_layer["shadow"] = deepcopy(snapshot.shadow)
+            text_layer["glow"] = deepcopy(snapshot.glow)
+            text_layer["letterSpacing"] = snapshot.letter_spacing
+            text_layer["alignment"] = snapshot.alignment
+        # Bind the motion graph to the cue span once, at the export boundary,
+        # so the Remotion sampler and the Python LIVE sampler see the same
+        # ENTRANCE -> HOLD -> EXIT structure with the exit at the cue end.
+        from .visual_design_graph import normalize_motion_graph_to_cue
+
+        normalized["visualGraph"] = normalize_motion_graph_to_cue(
+            graph, max(1, int(snapshot.end_ms) - int(snapshot.start_ms))
+        ).to_dict()
+    return normalized
+
+
+def compile_composition_data(
+    project: SubtitleProject,
+    *,
+    width: int,
+    height: int,
+    fps: float,
+    start_seconds: float,
+    duration_seconds: float,
+) -> dict[str, object]:
+    start_ms = round(start_seconds * 1000)
+    end_ms = start_ms + round(duration_seconds * 1000)
+    recipes: dict[str, object] = {}
+    cues = []
+    for cue in project.cues:
+        if cue.end_ms <= start_ms or cue.start_ms >= end_ms:
+            continue
+        payload = recipe_payload_for_cue(project, cue)
+        if not payload or route_recipe(payload).engine != "remotion":
+            continue
+        snapshot = build_visual_cue_snapshot(
+            project, cue.id, width=width, height=height, fps=fps,
+        )
+        visual = normalized_visual_snapshot(snapshot)
+        if cue.style_id not in recipes:
+            recipes[cue.style_id] = visual
+        cues.append({
+            "id": cue.id,
+            "text": cue.text,
+            "startMs": max(0, cue.start_ms - start_ms),
+            "endMs": min(round(duration_seconds * 1000), cue.end_ms - start_ms),
+            "styleId": cue.style_id,
+            "visual": visual,
+            "snapshotHash": snapshot.stable_hash(),
+        })
+    if not cues:
+        used = [cue.style_id for cue in project.cues]
+        available = list(project.style_recipes)
+        raise ValueError(
+            "高级渲染路由没有找到使用 Advanced Style 的字幕"
+            f"（cue.style_id={used[:16]}, recipes={available[:16]}）"
+        )
+    return {
+        "schemaVersion": 1,
+        "width": int(width), "height": int(height), "fps": float(fps),
+        "durationInFrames": max(1, round(duration_seconds * fps)),
+        "cues": cues, "recipes": recipes,
+        "debug": {
+            "projectColorEncoding": "#AARRGGBB",
+            "rendererColorEncoding": "#RRGGBBAA",
+        },
+    }
+
+
+def _advanced_overlay_window(project: SubtitleProject, start: float, duration: float) -> tuple[float, float]:
+    """Render Remotion only across Advanced cues, not the whole export range."""
+    _native, advanced = split_renderer_cues(project)
+    if not advanced:
+        return start, duration
+    first = min(cue.start_ms for cue in advanced) / 1000.0
+    last = max(cue.end_ms for cue in advanced) / 1000.0
+    window_start = max(start, first - 0.12)
+    window_end = min(start + duration, last + 0.12)
+    if window_end - window_start < 0.2:
+        return start, duration
+    if (window_end - window_start) >= duration * 0.92:
+        return start, duration
+    return window_start, max(0.2, window_end - window_start)
+
+
+def _overlay_cache_dir() -> Path:
+    root = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local")
+    path = root / "2ByteASR" / "SubtitleStudio" / "advanced-overlay-cache"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _overlay_cache_path(props: Mapping[str, object]) -> Path:
+    encoded = json.dumps(props, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    digest = hashlib.sha1(encoded).hexdigest()
+    return _overlay_cache_dir() / f"{digest}.mov"
+
+
+def _restore_overlay_cache(props: Mapping[str, object], overlay: Path) -> bool:
+    cached = _overlay_cache_path(props)
+    if not cached.is_file() or cached.stat().st_size <= 0:
+        return False
+    shutil.copy2(cached, overlay)
+    return overlay.is_file() and overlay.stat().st_size > 0
+
+
+def _store_overlay_cache(props: Mapping[str, object], overlay: Path) -> None:
+    if not overlay.is_file() or overlay.stat().st_size <= 0:
+        return
+    try:
+        shutil.copy2(overlay, _overlay_cache_path(props))
+    except OSError:
+        pass
+
+
+class AdvancedRendererBackend:
+    def __init__(self, renderer_root: str | os.PathLike[str] | None = None):
+        self.root = Path(renderer_root or Path(__file__).resolve().parents[1] / "renderer").resolve()
+
+    def status(self) -> AdvancedRendererStatus:
+        cli = self.root / "node_modules" / ".bin" / ("remotion.cmd" if os.name == "nt" else "remotion")
+        if not self.root.joinpath("package.json").is_file():
+            return AdvancedRendererStatus(False, "renderer/package.json 不存在")
+        if not cli.is_file():
+            return AdvancedRendererStatus(False, "Remotion 依赖尚未安装")
+        return AdvancedRendererStatus(True)
+
+    def require_available(self) -> None:
+        status = self.status()
+        if not status.available:
+            raise AdvancedRendererUnavailable(
+                f"高级字幕渲染环境尚未安装：{status.reason}\n请使用“安装渲染环境”后重试。"
+            )
+
+    def render(
+        self,
+        project: SubtitleProject,
+        ffmpeg_path: str | os.PathLike[str],
+        job: RenderJob,
+        *,
+        progress: Callable[[dict[str, str]], None] | None = None,
+        cancelled: Callable[[], bool] | None = None,
+        trace: Callable[[str, object], None] | None = None,
+    ) -> Path:
+        self.require_available()
+        if cancelled and cancelled():
+            raise InterruptedError("render cancelled")
+        if progress:
+            progress(export_progress(STAGE_PREPARE_PROJECT, message="正在解析高级字幕工程…"))
+        started = time.perf_counter()
+        timings: dict[str, float] = {}
+        start = float(job.start_seconds or 0.0)
+        duration = float(job.duration_seconds or project.media.duration_ms / 1000.0)
+        overlay_start, overlay_duration = _advanced_overlay_window(project, start, duration)
+        width = int(job.settings.width or project.media.width or 1920)
+        height = int(job.settings.height or project.media.height or 1080)
+        fps = float(job.settings.fps or getattr(project.media, "fps", 0.0) or 30.0)
+        if progress:
+            progress(export_progress(STAGE_PREPARE_SUBTITLES, message="正在准备 Advanced recipe 与 overlay 缓存…"))
+        props = compile_composition_data(
+            project, width=width, height=height, fps=fps,
+            start_seconds=overlay_start, duration_seconds=overlay_duration,
+        )
+        output = Path(job.output_path).resolve()
+        output.parent.mkdir(parents=True, exist_ok=True)
+        if trace:
+            trace("advanced_window", {"start": overlay_start, "duration": overlay_duration, "job_start": start, "job_duration": duration})
+        with tempfile.TemporaryDirectory(prefix="2byteasr-advanced-", dir=str(output.parent)) as temp_name:
+            temp = Path(temp_name)
+            props_path = temp / "recipe.json"
+            overlay = temp / "subtitle-overlay.mov"
+            native_ass = temp / "native-subtitles.ass"
+            props_path.write_text(json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8")
+            cache_hit = _restore_overlay_cache(props, overlay)
+            if trace:
+                trace("advanced_overlay_cache", {"hit": cache_hit})
+            cli = self.root / "node_modules" / ".bin" / ("remotion.cmd" if os.name == "nt" else "remotion")
+            chrome = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+            command = [
+                str(cli), "render", "src/index.ts", "SubtitleOverlay", str(overlay),
+                f"--props={props_path}", "--codec=prores", "--prores-profile=4444",
+                "--pixel-format=yuva444p10le", "--image-format=png", "--log=verbose",
+            ]
+            if chrome.is_file():
+                command.append(f"--browser-executable={chrome}")
+            if trace: trace("advanced_overlay_command", command)
+            last_overlay_progress = -1.0
+            remotion_started = time.perf_counter()
+            def overlay_line(line: str) -> None:
+                nonlocal last_overlay_progress
+                clean = re.sub(r"\x1b\[[0-9;]*m", "", line)
+                ratio = None
+                fraction = re.search(r"(?<!\d)(\d{1,7})\s*/\s*(\d{1,7})(?!\d)", clean)
+                percent_match = re.search(r"(?<!\d)(\d{1,3}(?:\.\d+)?)\s*%", clean)
+                if fraction and int(fraction.group(2)) > 0:
+                    ratio = int(fraction.group(1)) / int(fraction.group(2))
+                elif percent_match:
+                    ratio = float(percent_match.group(1)) / 100.0
+                if ratio is None:
+                    return
+                value = max(0.0, min(100.0, ratio * 100.0))
+                if value <= last_overlay_progress + 0.4:
+                    return
+                last_overlay_progress = value
+                if progress:
+                    progress(export_progress(
+                        STAGE_ADVANCED_RENDER,
+                        message=f"正在准备高级字幕渲染… {value:.0f}%",
+                        percent=value,
+                        indeterminate=False,
+                        speed="Remotion",
+                    ))
+            if not cache_hit:
+                if progress:
+                    progress(export_progress(
+                        STAGE_ADVANCED_RENDER,
+                        message="正在准备高级字幕渲染…",
+                    ))
+                overlay_code, overlay_log = _run_streaming_process(
+                    command, cwd=self.root, on_line=overlay_line, cancelled=cancelled,
+                )
+                if overlay_code != 0 or not overlay.is_file():
+                    raise RuntimeError(f"Remotion overlay render failed: {overlay_log[-4000:]}")
+                _store_overlay_cache(props, overlay)
+                timings["remotion"] = time.perf_counter() - remotion_started
+                timings["overlay_cache"] = "miss"
+            else:
+                timings["remotion"] = 0.0
+                timings["overlay_cache"] = "hit"
+                if progress:
+                    progress(export_progress(
+                        STAGE_ADVANCED_RENDER,
+                        message="已命中高级字幕 overlay 缓存",
+                        percent=100,
+                        indeterminate=False,
+                        speed="cache",
+                    ))
+            if cancelled and cancelled():
+                raise InterruptedError("render cancelled")
+            start_ms, end_ms = round(start * 1000), round((start + duration) * 1000)
+            native_project = _native_segment_project(project, start_ms, end_ms)
+            if native_project.cues:
+                native_ass.write_text(compile_ass(native_project), encoding="utf-8-sig")
+            partial = output.with_name(f".{output.stem}.advanced.partial{output.suffix}")
+            composite = [str(Path(ffmpeg_path).resolve()), "-hide_banner", "-loglevel", "warning", "-y"]
+            slices = [(float(a), float(b)) for a, b in (getattr(job, "edit_segments", ()) or ())]
+            scale_chain = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
+            if native_ass.is_file():
+                scale_chain += f",ass=filename={_ffmpeg_filter_path(native_ass)}"
+            delay = max(0.0, overlay_start - start)
+            audio_map = "0:a?"
+            if slices:
+                from .studio_render import build_concat_filter_complex, media_has_audio
+                has_audio = job.settings.audio_codec != "none" and media_has_audio(ffmpeg_path, job.media_path)
+                graph, _video_label, audio_label = build_concat_filter_complex(
+                    slices, scale_chain, has_audio=has_audio, scale="", ass_origin=start,
+                )
+                graph = graph.rsplit("[vout]", 1)[0] + "[base]"
+                if delay > 0.001:
+                    filter_graph = (
+                        graph + f";[1:v]setpts=PTS+{delay:.3f}/TB[ov];"
+                        "[base][ov]overlay=0:0:format=auto:eof_action=pass[v]"
+                    )
+                else:
+                    filter_graph = graph + ";[base][1:v]overlay=0:0:format=auto[v]"
+                if audio_label:
+                    audio_map = audio_label
+            else:
+                if start > 0:
+                    composite.extend(["-ss", f"{start:.3f}"])
+                scale = f"[0:v]{scale_chain}"
+                if delay > 0.001:
+                    filter_graph = (
+                        scale + f"[base];[1:v]setpts=PTS+{delay:.3f}/TB[ov];"
+                        f"[base][ov]overlay=0:0:format=auto:eof_action=pass[v]"
+                    )
+                else:
+                    filter_graph = scale + "[base];[base][1:v]overlay=0:0:format=auto[v]"
+            try:
+                encoder = select_encoder(ffmpeg_path, job.settings)
+            except RuntimeError:
+                encoder = "libx264"
+            quality = _quality_arguments(encoder, job.settings)
+            pix = job.settings.pixel_format or "yuv420p"
+            composite.extend(["-i", str(Path(job.media_path).resolve()), "-i", str(overlay), "-t", f"{duration:.3f}",
+                              "-filter_complex", filter_graph, "-map", "[v]", "-map", audio_map,
+                              "-c:v", encoder, *quality, "-pix_fmt", pix])
+            if job.settings.preset and encoder.startswith("lib"):
+                composite.extend(["-preset", job.settings.preset])
+            if job.settings.audio_codec == "none": composite.append("-an")
+            elif job.settings.audio_codec == "copy" and not slices: composite.extend(["-c:a", "copy"])
+            else: composite.extend(["-c:a", "aac", "-b:a", f"{job.settings.audio_bitrate_kbps}k"])
+            composite.extend(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", str(partial)])
+            if trace: trace("advanced_composite_command", composite)
+            if progress:
+                progress(export_progress(
+                    STAGE_ENCODE,
+                    message="正在合成视频并编码…",
+                    duration_seconds=duration,
+                ))
+            encode_started = time.perf_counter()
+            def composite_line(line: str) -> None:
+                if not progress:
+                    return
+                if line.startswith("out_time_ms=") or line.startswith("out_time="):
+                    key, _, value = line.partition("=")
+                    payload = export_progress(
+                        STAGE_ENCODE,
+                        message="正在编码视频…",
+                        out_time_us=value if key == "out_time_ms" else None,
+                        duration_seconds=duration,
+                        speed="FFmpeg",
+                        indeterminate=False,
+                    )
+                    if key == "out_time":
+                        payload["out_time"] = value
+                    seconds = parse_ffmpeg_out_time_seconds(payload)
+                    if seconds is not None:
+                        payload["percent"] = f"{max(0.0, min(100.0, seconds / max(0.05, duration) * 100.0)):.3f}"
+                    progress(payload)
+            composite_code, composite_log = _run_streaming_process(
+                composite, on_line=composite_line, cancelled=cancelled,
+            )
+            timings["ffmpeg_composite"] = time.perf_counter() - encode_started
+            if composite_code != 0 or not partial.is_file() or partial.stat().st_size <= 0:
+                raise RuntimeError(f"Advanced FFmpeg composite failed: {composite_log[-4000:]}")
+            mux_started = time.perf_counter()
+            if progress:
+                progress(export_progress(STAGE_MUX, message="正在封装文件…"))
+            os.replace(partial, output)
+            timings["mux"] = time.perf_counter() - mux_started
+        timings["wall"] = time.perf_counter() - started
+        if progress:
+            progress(export_progress(
+                STAGE_MUX,
+                message="封装完成",
+                percent=100,
+                indeterminate=False,
+                out_time_us=str(round(duration * 1_000_000)),
+                duration_seconds=duration,
+                frame=str(round(duration * fps)),
+                speed="1.0x",
+            ))
+        if trace:
+            trace("advanced_output_verified", {"exists": output.is_file(), "size": output.stat().st_size})
+            trace("advanced_timings", timings)
+        return output

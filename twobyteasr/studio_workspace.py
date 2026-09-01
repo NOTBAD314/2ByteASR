@@ -1,0 +1,1602 @@
+"""Construction collaborator for the Subtitle Studio workspace.
+
+The builder is a plain Python object. Widgets and Qt resources remain owned by
+SubtitleStudioPage and are created in their legacy order.
+"""
+
+from __future__ import annotations
+
+import os
+
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QAbstractSpinBox,
+    QButtonGroup,
+    QCheckBox,
+    QComboBox,
+    QDoubleSpinBox,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QLineEdit,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSizePolicy,
+    QSlider,
+    QSpinBox,
+    QSplitter,
+    QStackedWidget,
+    QTabWidget,
+    QTableView,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .studio_theme import GREEN, StudioComboBox, apply_secondary_surface_theme, create_studio_menu
+from .llm_config import (
+    AI_SERVICE_SPECS,
+    active_service_values,
+    get_active_service,
+    normalize_base_url,
+    service_model_catalog,
+)
+from .cover_label import CoverPreviewLabel
+from .themed_icons import install_themed_tabs
+from .design.components import StatusBadge
+
+
+class ResponsiveCueTableView(QTableView):
+    first_selected_rows_painted = Signal(int)
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._selection_paint_token = 0
+
+    def expect_selected_rows_paint(self, token: int) -> None:
+        self._selection_paint_token = int(token)
+        self.viewport().update()
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        if self._selection_paint_token and self.selectionModel().hasSelection():
+            token = self._selection_paint_token
+            self._selection_paint_token = 0
+            self.first_selected_rows_painted.emit(token)
+
+    def apply_responsive_layout(self) -> None:
+        if self.model() is None or self.model().columnCount() < 5:
+            return
+        compact = self.viewport().width() < 370
+        self.setColumnHidden(4, compact)
+        widths = (32, 88, 52) if compact else (36, 88, 66)
+        for column, width in enumerate(widths):
+            self.setColumnWidth(column, width)
+        if not compact:
+            self.setColumnWidth(4, 58)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.apply_responsive_layout()
+
+
+class StudioWorkspaceBuilder:
+    """Build the workspace while retaining all widget fields on the page."""
+
+    def __init__(
+        self,
+        page,
+        *,
+        advanced_live_canvas_type,
+        cue_badge_delegate_type,
+        cue_index_delegate_type,
+        cue_table_model_type,
+        mpv_canvas_type,
+        position_overlay_type,
+        waveform_timeline_type,
+        subtitle_editor_type,
+        icon,
+        icon_label,
+        time_spinbox,
+    ):
+        self.page = page
+        self._advanced_live_canvas_type = advanced_live_canvas_type
+        self._cue_badge_delegate_type = cue_badge_delegate_type
+        self._cue_index_delegate_type = cue_index_delegate_type
+        self._cue_table_model_type = cue_table_model_type
+        self._mpv_canvas_type = mpv_canvas_type
+        self._position_overlay_type = position_overlay_type
+        self._waveform_timeline_type = waveform_timeline_type
+        self._subtitle_editor_type = subtitle_editor_type
+        self._icon = icon
+        self._icon_label = icon_label
+        self._time_spinbox = time_spinbox
+
+    def build(self) -> None:
+        page = self.page
+        _icon = self._icon
+        _icon_label = self._icon_label
+        _time_spinbox = self._time_spinbox
+        AdvancedLiveCanvas = self._advanced_live_canvas_type
+        MpvCanvas = self._mpv_canvas_type
+        SubtitlePositionOverlay = self._position_overlay_type
+        WaveformTimeline = self._waveform_timeline_type
+        _SubtitleEditCardEditor = self._subtitle_editor_type
+        outer = QVBoxLayout(page)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        toolbar = QFrame()
+        toolbar.setObjectName("studioToolbar")
+        page.studio_toolbar = toolbar
+        toolbar.installEventFilter(page)
+        bar = QHBoxLayout(toolbar)
+        bar.setContentsMargins(12, 7, 12, 7)
+        bar.setSpacing(5)
+        back = page._tool_button("fa5s.arrow-left", "返回上一层", page._request_back)
+        page.studio_back_button = back
+        bar.addWidget(back)
+        page.filename = QLabel("优兔泊")
+        page.filename.setObjectName("studioFilename")
+        bar.addWidget(page.filename)
+        page.filename.installEventFilter(page)
+        page.save_state = QLabel("未打开项目")
+        page.save_state.setObjectName("studioSaveState")
+        bar.addWidget(page.save_state)
+        page.save_state.installEventFilter(page)
+        bar.addStretch(1)
+        home = page._tool_button("fa5s.home", "返回字幕识别", page._request_return_home)
+        page.studio_home_button = home
+        bar.addWidget(home)
+        library = page._tool_button("fa5s.th-large", "优兔泊工程库", page._request_return_library)
+        library.setCheckable(True)
+        page.studio_library_button = library
+        bar.addWidget(library)
+        shortcut_settings = page._tool_button("fa5s.keyboard", "Studio 快捷键设置", page._show_shortcut_settings)
+        page.studio_shortcut_button = shortcut_settings
+        bar.addWidget(shortcut_settings)
+        bar.addWidget(page._toolbar_divider())
+        open_button = page._tool_button("fa5s.folder-open", "打开已有工程", page.open_project_dialog)
+        page.studio_open_button = open_button
+        bar.addWidget(open_button)
+        import_media = page._tool_button("fa5s.plus", "导入媒体", page.import_media_dialog)
+        page.studio_import_media_button = import_media
+        bar.addWidget(import_media)
+        page.studio_hub_settings_button = page._tool_button(
+            "fa5s.cog", "应用设置", page._show_hub_preferences
+        )
+        bar.addWidget(page.studio_hub_settings_button)
+        page.relink_button = page._tool_button("fa5s.link", "重新定位源媒体", page._relink_media)
+        page.relink_button.hide()
+        bar.addWidget(page.relink_button)
+        page.save_button = page._tool_button("fa5s.save", "保存项目 (Ctrl+S)", page.save)
+        page.studio_save_button = page.save_button
+        bar.addWidget(page.save_button)
+        bar.addWidget(page._toolbar_divider())
+        undo_button = page._tool_button("fa5s.undo", "撤销 (Ctrl+Z)", page._undo_interactive)
+        redo_button = page._tool_button("fa5s.redo", "重做 (Ctrl+Y)", page._redo_interactive)
+        undo_button.setEnabled(page.undo_stack.canUndo())
+        redo_button.setEnabled(page.undo_stack.canRedo())
+        page.undo_stack.canUndoChanged.connect(undo_button.setEnabled)
+        page.undo_stack.canRedoChanged.connect(redo_button.setEnabled)
+        bar.addWidget(undo_button)
+        bar.addWidget(redo_button)
+        bar.addWidget(page._toolbar_divider())
+        page.workspace_actions: dict[str, QAction] = {}
+        page.editor_field_actions: dict[str, QAction] = {}
+        # Display mode lives in the Tool Panel settings menu, not the removed
+        # workspace dropdown.
+        page.mono_display_action = QAction("单语", page)
+        page.bilingual_display_action = QAction("双语", page)
+        for action in (page.mono_display_action, page.bilingual_display_action):
+            action.setCheckable(True)
+        page.mono_display_action.setChecked(True)
+        page.mono_display_action.triggered.connect(lambda: page._set_bilingual_mode(False))
+        page.bilingual_display_action.triggered.connect(lambda: page._set_bilingual_mode(True))
+        page.cue_list_toggle_button = QPushButton("字幕列表")
+        page.cue_list_toggle_button.setObjectName("studioButton")
+        page.cue_list_toggle_button.setIcon(_icon("fa5s.list", GREEN))
+        page.cue_list_toggle_button.setCheckable(True)
+        page.cue_list_toggle_button.setChecked(True)
+        page.cue_list_toggle_button.setToolTip("显示或收起左侧字幕列表")
+        page.cue_list_toggle_button.clicked.connect(
+            lambda checked: page._set_major_panel_visible("cue_list", checked)
+        )
+        bar.addWidget(page.cue_list_toggle_button)
+        page.context_expand_button = QPushButton("工具面板")
+        page.context_expand_button.setObjectName("studioButton")
+        page.context_expand_button.setIcon(_icon("fa5s.columns", GREEN))
+        page.context_expand_button.setCheckable(True)
+        page.context_expand_button.setChecked(True)
+        page.context_expand_button.setToolTip("显示或收起右侧工具面板")
+        page.context_expand_button.clicked.connect(page._toggle_context_panel)
+        bar.addWidget(page.context_expand_button)
+        page.review_mode_button = QPushButton("进入审核模式")
+        page.review_mode_button.setObjectName("studioButton")
+        page.review_mode_button.setCheckable(True)
+        page.review_mode_button.setToolTip("R 进入 / 退出审核模式")
+        page.review_mode_button.toggled.connect(page._set_review_mode)
+        bar.addWidget(page.review_mode_button)
+        bar.addWidget(page._toolbar_divider())
+        page.speaker_manager_button = page._tool_button(
+            "fa5s.users", "Speaker Manager", page._open_speaker_manager
+        )
+        bar.addWidget(page.speaker_manager_button)
+        find_replace = QPushButton("批量替换")
+        page.studio_find_replace_button = find_replace
+        find_replace.setObjectName("studioButton")
+        find_replace.setIcon(_icon("fa5s.exchange-alt", GREEN))
+        find_replace.setToolTip("查找并替换字幕文字 (Ctrl+H)")
+        find_replace.clicked.connect(page._open_find_replace)
+        bar.addWidget(find_replace)
+        clip_assistant = QPushButton("剪辑助手")
+        page.studio_clip_assistant_button = clip_assistant
+        clip_assistant.setObjectName("studioButton")
+        clip_assistant.setIcon(_icon("fa5s.film", GREEN))
+        clip_assistant.setToolTip("录播爆点候选 / 剪辑助手")
+        clip_assistant.clicked.connect(page._open_clip_assistant)
+        bar.addWidget(clip_assistant)
+        find_replace_shortcut = QShortcut(QKeySequence("Ctrl+H"), page)
+        find_replace_shortcut.activated.connect(page._open_find_replace)
+        page._find_replace_shortcut = find_replace_shortcut
+        bar.addWidget(page._toolbar_divider())
+        export = QPushButton("导出字幕")
+        page.studio_export_button = export
+        export.setObjectName("studioButton")
+        export.setIcon(_icon("fa5s.file-export"))
+        export.clicked.connect(page.export_subtitles)
+        bar.addWidget(export)
+        render = QPushButton("压制成片")
+        page.studio_render_button = render
+        render.setObjectName("studioPrimary")
+        render.setIcon(_icon("fa5s.film", "white"))
+        render.clicked.connect(page._open_render_dialog)
+        bar.addWidget(render)
+        # The application header is intentionally removed in Studio focus
+        # mode. Keep the expected desktop controls in the Studio toolbar.
+        controls = QFrame()
+        controls.setObjectName("studioWindowControls")
+        controls_layout = QHBoxLayout(controls)
+        controls_layout.setContentsMargins(4, 0, 0, 0)
+        controls_layout.setSpacing(1)
+        page.studio_minimize_button = page._window_control(
+            "fa5s.minus", "最小化", lambda: page.window().showMinimized()
+        )
+        page.studio_maximize_button = page._window_control(
+            "fa5s.square", "最大化", page._toggle_window_maximized
+        )
+        page.studio_close_button = page._window_control(
+            "fa5s.times", "关闭", lambda: page.window().close(), close=True
+        )
+        for control in (page.studio_minimize_button, page.studio_maximize_button, page.studio_close_button):
+            controls_layout.addWidget(control)
+        bar.addWidget(controls)
+        outer.addWidget(toolbar)
+        page._hub_toolbar_hidden = [
+            shortcut_settings, page.studio_save_button if hasattr(page, "studio_save_button") else page.save_button,
+            undo_button, redo_button, page.cue_list_toggle_button, page.context_expand_button,
+            page.review_mode_button, page.speaker_manager_button, find_replace, export, render,
+            import_media,
+        ]
+        page._hub_toolbar_hidden.extend([page.relink_button])
+        page._set_hub_toolbar_mode(True)
+        page.teach_banner = QFrame()
+        page.teach_banner.setObjectName("studioTeachBanner")
+        page._apply_teach_banner_theme()
+        teach_layout = QHBoxLayout(page.teach_banner)
+        teach_layout.setContentsMargins(14, 6, 10, 6)
+        teach_layout.setSpacing(8)
+        page.teach_text = QLabel()
+        page.teach_text.setWordWrap(True)
+        teach_layout.addWidget(page.teach_text, 1)
+        page.teach_close = page._tool_button("fa5s.times", "关闭提示", page.teach_banner.hide)
+        teach_layout.addWidget(page.teach_close)
+        page.teach_banner.hide()
+        outer.addWidget(page.teach_banner)
+
+        page.workspace_splitter = QSplitter(Qt.Orientation.Vertical)
+        page.workspace_splitter.setObjectName("studioWorkspaceSplitter")
+        page.workspace_splitter.setChildrenCollapsible(False)
+        page.workspace_splitter.setHandleWidth(5)
+        # Rubber-band the timeline split so mpv/HWND is not resized on every
+        # mouse pixel. Video preview follows after the drag, not ahead of it.
+        page.workspace_splitter.setOpaqueResize(False)
+        page.upper_splitter = QSplitter(Qt.Orientation.Horizontal)
+        page.upper_splitter.setObjectName("studioUpperSplitter")
+        page.upper_splitter.setChildrenCollapsible(False)
+        page.upper_splitter.setHandleWidth(5)
+        page.upper_splitter.setOpaqueResize(True)
+
+        page.cue_list_panel = self._cue_list_panel()
+        page.upper_splitter.addWidget(page.cue_list_panel)
+
+        page.center_splitter = QSplitter(Qt.Orientation.Vertical)
+        page.center_splitter.setObjectName("studioCenterSplitter")
+        page.center_splitter.setChildrenCollapsible(False)
+        page.center_splitter.setHandleWidth(5)
+        page.center_splitter.setOpaqueResize(True)
+        video_host = QWidget()
+        video_host.setMinimumHeight(160)
+        video_host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        video_layout = QVBoxLayout(video_host)
+        video_layout.setContentsMargins(0, 0, 0, 0)
+        video_layout.setSpacing(0)
+        overlay_host = QWidget()
+        overlay_host.setObjectName("studioVideoOverlayHost")
+        page.video_overlay_host = overlay_host
+        video_stack = QGridLayout(overlay_host)
+        video_stack.setContentsMargins(0, 0, 0, 0)
+        video_stack.setSpacing(0)
+        page.video = MpvCanvas()
+        page.video.error.connect(page._show_video_error)
+        page.video.position_changed.connect(page._position_changed)
+        page.video.playback_state_changed.connect(page._playback_state_changed)
+        video_stack.addWidget(page.video, 0, 0)
+        from .video_compositor import VideoCompositionScene
+        from .audio_engine import StudioAudioEngine
+
+        page.video_compositor = VideoCompositionScene(page.video)
+        page.audio_engine = StudioAudioEngine(page)
+        page.video.set_external_clock_provider(page.audio_engine.clock_observation)
+        page.video_compositor.transform_preview.connect(page._video_transform_previewed)
+        page.video_compositor.transform_committed.connect(page._video_transform_committed)
+        empty_host = QWidget()
+        empty_host.setObjectName("studioVideoEmptyHost")
+        empty_layout = QVBoxLayout(empty_host)
+        empty_layout.setContentsMargins(20, 20, 20, 20)
+        empty_layout.setSpacing(0)
+        empty_layout.addStretch(1)
+        page.video_drop_zone = QFrame()
+        page.video_drop_zone.setObjectName("studioVideoDropZone")
+        page.video_drop_zone.setMinimumSize(280, 220)
+        page.video_drop_zone.setMaximumWidth(720)
+        page.video_drop_zone.setSizePolicy(
+            QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred
+        )
+        drop_layout = QVBoxLayout(page.video_drop_zone)
+        drop_layout.setContentsMargins(28, 24, 28, 24)
+        drop_layout.setSpacing(10)
+        page.video_empty_icon = QLabel()
+        page.video_empty_icon.setObjectName("studioVideoEmptyIcon")
+        page.video_empty_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.video_empty_icon.setPixmap(_icon("fa5s.film").pixmap(40, 40))
+        drop_layout.addWidget(page.video_empty_icon, 0, Qt.AlignmentFlag.AlignHCenter)
+        page.video_empty_label = QLabel("拖入视频或音频")
+        page.video_empty_label.setObjectName("studioVideoEmptyHint")
+        page.video_empty_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.video_empty_label.setWordWrap(True)
+        page.video_empty_label.setMinimumWidth(0)
+        drop_layout.addWidget(page.video_empty_label)
+        page.video_empty_import = QPushButton("导入媒体")
+        page.video_empty_import.setObjectName("studioPrimary")
+        page.video_empty_import.setMinimumHeight(36)
+        page.video_empty_import.setMinimumWidth(132)
+        page.video_empty_import.setCursor(Qt.CursorShape.PointingHandCursor)
+        page.video_empty_import.clicked.connect(page.import_media_dialog)
+        drop_layout.addWidget(page.video_empty_import, 0, Qt.AlignmentFlag.AlignHCenter)
+        recovery_row = QHBoxLayout()
+        recovery_row.setSpacing(8)
+        page.video_empty_retry = QPushButton("重试")
+        page.video_empty_retry.setObjectName("studioPrimary")
+        page.video_empty_retry.clicked.connect(page._retry_media_ingest)
+        page.video_empty_retry.hide()
+        recovery_row.addWidget(page.video_empty_retry)
+        page.video_empty_reselect = QPushButton("重新选择")
+        page.video_empty_reselect.setObjectName("studioButton")
+        page.video_empty_reselect.clicked.connect(page.import_media_dialog)
+        page.video_empty_reselect.hide()
+        recovery_row.addWidget(page.video_empty_reselect)
+        drop_layout.addLayout(recovery_row)
+        page.video_empty_note = QLabel("支持 MP4 / FLV / MKV / MOV / MP3 / WAV 等常用格式")
+        page.video_empty_note.setObjectName("studioVideoEmptyNote")
+        page.video_empty_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.video_empty_note.setWordWrap(True)
+        page.video_empty_note.setMinimumWidth(0)
+        drop_layout.addWidget(page.video_empty_note)
+        empty_layout.addWidget(page.video_drop_zone, 0, Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addStretch(1)
+        page.video_empty_hint = empty_host
+        empty_host.hide()
+        video_stack.addWidget(empty_host, 0, 0)
+        # One child overlay stack owns every Studio visual. A Qt.Tool here is
+        # an independent top-level HWND and can flash outside the main window.
+        page.advanced_cue_overlay = AdvancedLiveCanvas(page.video)
+        page.advanced_cue_overlay.hide()
+
+        page.subtitle_edit_card = QFrame(overlay_host)
+        page.subtitle_edit_card.setObjectName("subtitleEditCard")
+        # Keep the editor as an ordinary child.  A native, initially parentless
+        # QFrame creates a transient top-level HWND during project open.
+        page.subtitle_edit_card.setAttribute(
+            Qt.WidgetAttribute.WA_DontCreateNativeAncestors, True
+        )
+        page._apply_subtitle_edit_card_theme()
+        edit_card_layout = QVBoxLayout(page.subtitle_edit_card)
+        edit_card_layout.setContentsMargins(16, 6, 16, 8)
+        edit_card_layout.setSpacing(4)
+        edit_header = QHBoxLayout()
+        edit_title = QLabel("当前字幕")
+        edit_title.setObjectName("subtitleEditCardTitle")
+        edit_header.addWidget(edit_title)
+        edit_header.addStretch(1)
+        edit_shortcuts = QLabel("Enter 确认  ·  Shift+Enter 换行  ·  Esc 取消")
+        edit_shortcuts.setObjectName("subtitleEditCardHint")
+        edit_header.addWidget(edit_shortcuts)
+        edit_card_layout.addLayout(edit_header)
+        page.subtitle_edit_input = _SubtitleEditCardEditor()
+        page.subtitle_edit_input.setObjectName("subtitleEditCardInput")
+        page.subtitle_edit_input.setMinimumHeight(52)
+        page.subtitle_edit_input.setMaximumHeight(84)
+        page.subtitle_edit_input.setPlaceholderText("选中时间轴上的字幕后，在这里直接改文字")
+        page.subtitle_edit_input.setTabChangesFocus(False)
+        option = page.subtitle_edit_input.document().defaultTextOption()
+        option.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
+        page.subtitle_edit_input.document().setDefaultTextOption(option)
+        page.subtitle_edit_input.commit_requested.connect(
+            lambda advance=False: page._commit_canvas_inline_edit(advance=advance)
+        )
+        page.subtitle_edit_input.cancel_requested.connect(page._cancel_canvas_inline_edit)
+        page.subtitle_edit_input.textChanged.connect(page._queue_edit_preview)
+        edit_card_layout.addWidget(page.subtitle_edit_input)
+        page.subtitle_edit_card.setMinimumWidth(680)
+        page.subtitle_edit_card.setMaximumHeight(108)
+        page.subtitle_edit_card.setMaximumWidth(1100)
+        video_stack.addWidget(
+            page.subtitle_edit_card, 0, 0,
+            Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter,
+        )
+        page.subtitle_edit_card.hide()
+        page.subtitle_edit_card.raise_()
+        video_layout.addWidget(overlay_host, 1)
+        page.review_summary_strip = QFrame()
+        page.review_summary_strip.setObjectName("reviewSummaryStrip")
+        strip_layout = QVBoxLayout(page.review_summary_strip)
+        strip_layout.setContentsMargins(10, 4, 10, 4)
+        strip_layout.setSpacing(7)
+        strip_header = QHBoxLayout()
+        page.review_summary_text = QLabel("需要检查：-")
+        page.review_summary_text.setObjectName("reviewIssueSummary")
+        page.review_summary_text.setWordWrap(False)
+        strip_header.addWidget(page.review_summary_text, 1)
+        page.review_reason_label = QLabel("")
+        page.review_reason_label.setObjectName("reviewReason")
+        page.review_reason_label.setWordWrap(False)
+        strip_header.addWidget(page.review_reason_label, 2)
+        page.review_queue_label = QLabel("需要检查  - / -")
+        page.review_queue_label.setObjectName("reviewQueueCount")
+        page.review_queue_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        strip_header.addWidget(page.review_queue_label, 0)
+        review_confirm = QPushButton("当前正确")
+        review_confirm.setObjectName("studioPrimary")
+        review_confirm.setToolTip("确认当前字幕，不修改文本 (Enter)")
+        review_confirm.clicked.connect(page._confirm_current_review)
+        strip_header.addWidget(review_confirm)
+        review_replay = QPushButton("重听")
+        review_replay.setObjectName("studioButton")
+        review_replay.clicked.connect(page._play_review_context)
+        strip_header.addWidget(review_replay)
+        review_details = QPushButton("详情")
+        review_details.setObjectName("studioButton")
+        review_details.clicked.connect(lambda: page._show_context_panel())
+        strip_header.addWidget(review_details)
+        review_collapse = QToolButton()
+        review_collapse.setObjectName("reviewCollapseButton")
+        review_collapse.setText("⌃")
+        review_collapse.setToolTip("收起或展开审核面板")
+        review_collapse.setCheckable(True)
+        review_collapse.toggled.connect(page._toggle_review_dock)
+        strip_header.addWidget(review_collapse)
+        strip_layout.addLayout(strip_header)
+        page.review_dock_candidates = QWidget()
+        page.review_dock_candidate_layout = QGridLayout(page.review_dock_candidates)
+        page.review_dock_candidate_layout.setContentsMargins(0, 0, 0, 0)
+        page.review_dock_candidate_layout.setHorizontalSpacing(8)
+        page.review_dock_candidate_layout.setVerticalSpacing(6)
+        strip_layout.addWidget(page.review_dock_candidates)
+        page.review_legend = QLabel("[1–4] 采用并下一条   [↑↓] 切换   [Space] 重听   [E] 编辑   [R] 退出审核   [Enter] 当前正确")
+        page.review_legend.setObjectName("reviewLegend")
+        page.review_legend.setTextFormat(Qt.TextFormat.RichText)
+        strip_layout.addWidget(page.review_legend)
+        page.review_summary_strip.hide()
+        video_layout.addWidget(page.review_summary_strip)
+        # Keep exactly one regular Qt child for Transform painting/interaction.
+        # It must never become a helper top-level HWND.
+        page.position_overlay = SubtitlePositionOverlay(page.video, top_level=False)
+        page.video.video_display_size_changed.connect(page.position_overlay.set_video_size)
+        page.position_overlay.position_moved.connect(page._position_overlay_moved)
+        page.position_overlay.position_committed.connect(page._position_overlay_committed)
+        page.position_overlay.font_size_preview.connect(page._position_overlay_font_preview)
+        page.position_overlay.font_size_committed.connect(page._position_overlay_font_committed)
+        page.position_overlay.position_cancelled.connect(page._position_overlay_cancelled)
+        page.position_overlay.doubleClickRequested.connect(page._begin_canvas_inline_edit)
+        page.position_overlay.interaction_started.connect(
+            page._position_overlay_interaction_started
+        )
+        page.video.installEventFilter(page)
+        page.position_slider = QSlider(Qt.Orientation.Horizontal)
+        page.position_slider.setRange(0, 1000)
+        page.position_slider.sliderMoved.connect(page._slider_seek)
+        page.position_slider.hide()
+        page.center_splitter.addWidget(video_host)
+
+        page.cue_editor = QFrame()
+        page.cue_editor.setObjectName("cueEditor")
+        page.cue_editor.setMinimumHeight(88)
+        editor_layout = QVBoxLayout(page.cue_editor)
+        editor_layout.setContentsMargins(14, 7, 12, 8)
+        editor_layout.setSpacing(5)
+
+        page.editor_fields = QHBoxLayout()
+        fields = page.editor_fields
+        fields.setSpacing(5)
+        page.editor_title = QLabel("当前字幕编辑器")
+        page.editor_title.setObjectName("sectionTitle")
+        fields.addWidget(page.editor_title)
+        fields.addSpacing(5)
+        page.speaker_label = QLabel("说话人")
+        page.speaker_label.setObjectName("fieldLabel")
+        fields.addWidget(page.speaker_label)
+        page.speaker = StudioComboBox()
+        page.speaker.setMinimumWidth(104)
+        page.speaker.setMaximumWidth(150)
+        page.speaker.currentIndexChanged.connect(page._speaker_changed)
+        fields.addWidget(page.speaker)
+        page.editor_field_widgets = {"speaker": (page.speaker_label, page.speaker)}
+        page.start_label = QLabel("开始")
+        page.start_label.setObjectName("fieldLabel")
+        fields.addWidget(page.start_label)
+        page.start_ms = _time_spinbox()
+        page.start_ms.setMaximumWidth(138)
+        page.start_ms.editingFinished.connect(page._timing_fields_changed)
+        fields.addWidget(page.start_ms)
+        page.editor_field_widgets["start"] = (page.start_label, page.start_ms)
+        page.duration_label = QLabel("时长")
+        page.duration_label.setObjectName("fieldLabel")
+        fields.addWidget(page.duration_label)
+        page.duration_ms = _time_spinbox()
+        page.duration_ms.setMaximumWidth(138)
+        page.duration_ms.editingFinished.connect(page._timing_fields_changed)
+        fields.addWidget(page.duration_ms)
+        page.editor_field_widgets["duration"] = (page.duration_label, page.duration_ms)
+        page.end_ms = _time_spinbox()
+        fields.addStretch(1)
+        page.mono_button = QPushButton("单语")
+        page.bilingual_button = QPushButton("双语")
+        page.mono_button.setToolTip("单语显示模式")
+        page.bilingual_button.setToolTip("双语显示模式")
+        page.language_group = QButtonGroup(page)
+        page.language_group.setExclusive(True)
+        for button in (page.mono_button, page.bilingual_button):
+            button.setObjectName("filterChip")
+            button.setCheckable(True)
+            page.language_group.addButton(button)
+            fields.addWidget(button)
+        page.mono_button.setChecked(True)
+        page.mono_button.clicked.connect(lambda: page._set_bilingual_mode(False))
+        page.bilingual_button.clicked.connect(lambda: page._set_bilingual_mode(True))
+        page.editor_field_widgets["language"] = (page.mono_button, page.bilingual_button)
+        page.editor_metadata = QWidget(page.cue_editor)
+        page.editor_metadata.setLayout(fields)
+        page.editor_metadata.hide()
+        editor_layout.addWidget(page.editor_metadata)
+
+        page.cue_text = QPlainTextEdit(page.cue_editor)
+        page.cue_text.setObjectName("cueText")
+        page.cue_text.setPlaceholderText("当前字幕文本")
+        page.cue_text.setMinimumHeight(58)
+        page.cue_text.textChanged.connect(page._text_changed)
+        page.translation_text = QPlainTextEdit(page.cue_editor)
+        page.translation_text.setObjectName("cueText")
+        page.translation_text.setPlaceholderText("第二语言文本")
+        page.translation_text.setMinimumHeight(54)
+        page.translation_text.textChanged.connect(page._translation_changed)
+        page.translation_text.hide()
+        # Timeline/List inline editing are the primary paths. The text widgets
+        # are reparented into the compact Style panel below, so the central
+        # video no longer gives up height to a duplicate editor.
+        page.cue_editor.hide()
+        page.center_splitter.setStretchFactor(0, 1)
+        page.center_splitter.setSizes([648])
+        page.upper_splitter.addWidget(page.center_splitter)
+
+        page.context_panel = QFrame()
+        page.context_panel.setObjectName("contextPanel")
+        page.context_panel.setMinimumWidth(360)
+        page.context_panel.setMaximumWidth(520)
+        page.context_panel.setMinimumHeight(120)
+        context_layout = QVBoxLayout(page.context_panel)
+        context_layout.setContentsMargins(0, 0, 0, 0)
+        context_layout.setSpacing(0)
+        context_header = QHBoxLayout()
+        context_header.setContentsMargins(10, 5, 6, 0)
+        context_title = QLabel("工具面板")
+        context_title.setObjectName("sectionTitle")
+        context_header.addWidget(context_title)
+        context_header.addStretch(1)
+        display_menu = create_studio_menu(page)
+        display_menu.addAction(page.mono_display_action)
+        display_menu.addAction(page.bilingual_display_action)
+        display_button = QToolButton()
+        display_button.setObjectName("studioButton")
+        display_button.setText("字幕显示")
+        display_button.setIcon(_icon("fa5s.language"))
+        display_button.setMenu(display_menu)
+        display_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        context_header.addWidget(display_button)
+        collapse = page._tool_button("fa5s.chevron-right", "收起右侧面板", page._collapse_context_panel)
+        context_header.addWidget(collapse)
+        context_layout.addLayout(context_header)
+        page.context_drawer = QTabWidget()
+        page.context_drawer.setObjectName("contextDrawer")
+        # Keep tab geometry inside a narrow context drawer. The page toggles
+        # scroll buttons only when measured tab content exceeds the available
+        # width, so wide layouts retain the clean non-scrolling baseline.
+        # Expanding tabs share the full drawer width so the tool group sits
+        # centered instead of piling up at the left edge.
+        page.context_drawer.tabBar().setUsesScrollButtons(False)
+        page.context_drawer.tabBar().setExpanding(True)
+        page.context_drawer.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
+        page.context_drawer.setIconSize(QSize(26, 26))
+        page._context_tab_mode = ""
+        page.context_drawer.addTab(self._scroll_context_panel(self._ai_panel()), QIcon(), "AI设计")
+        page.context_drawer.addTab(self._scroll_context_panel(self._checks_panel()), QIcon(), "检查")
+        page.context_drawer.addTab(self._scroll_context_panel(page._style_panel_p213()), QIcon(), "样式")
+        page.video_transform_tab_index = page.context_drawer.addTab(
+            self._scroll_context_panel(self._video_transform_panel()), QIcon(), "视频"
+        )
+        from .studio_highlight_ui import HighlightAssistantPanel
+        page.highlight_panel = HighlightAssistantPanel()
+        page.highlight_tab_index = page.context_drawer.addTab(
+            self._scroll_context_panel(page.highlight_panel), QIcon(), "剪辑助手"
+        )
+        from .studio_media_pool_ui import StudioMediaPoolPanel
+
+        page.media_pool_panel = StudioMediaPoolPanel(page)
+        page.media_pool_tab_index = page.context_drawer.addTab(
+            page.media_pool_panel, QIcon(), "素材"
+        )
+        for index, tip in enumerate(("AI设计", "检查", "样式", "视频", "剪辑助手", "素材")):
+            page.context_drawer.setTabToolTip(index, tip)
+        install_themed_tabs(page.context_drawer, [
+            ("fa5s.magic", "secondary"), ("fa5s.check-circle", "secondary"), ("fa5s.palette", "secondary"),
+            ("fa5s.expand-arrows-alt", "secondary"), ("fa5s.cut", "secondary"),
+            ("fa5s.photo-video", "secondary"),
+        ])
+        page.context_drawer.currentChanged.connect(page._remember_context_tab)
+        context_layout.addWidget(page.context_drawer, 1)
+        page.upper_splitter.addWidget(page.context_panel)
+        page.upper_splitter.setStretchFactor(0, 0)
+        page.upper_splitter.setStretchFactor(1, 1)
+        page.upper_splitter.setStretchFactor(2, 0)
+        page.upper_splitter.setSizes([320, 680, 440])
+        page.upper_splitter.splitterMoved.connect(
+            lambda *_args: (
+                page._update_editor_compactness(),
+                page._update_cue_table_layout(),
+            )
+        )
+        # QSplitter already resizes all children in the same geometry pass.
+        # Keep the only lightweight adaptive label update on the horizontal
+        # splitter; never force layouts or drain posted events while dragging.
+        page.workspace_splitter.addWidget(page.upper_splitter)
+
+        timeline_host = QFrame()
+        timeline_host.setObjectName("timelineHost")
+        timeline_layout = QVBoxLayout(timeline_host)
+        timeline_layout.setContentsMargins(0, 0, 0, 0)
+        timeline_layout.setSpacing(0)
+        timeline_toolbar = QHBoxLayout()
+        timeline_toolbar.setContentsMargins(12, 6, 10, 6)
+        timeline_title = QLabel("时间轴")
+        timeline_title.setObjectName("sectionTitle")
+        timeline_toolbar.addWidget(timeline_title)
+        timeline_toolbar.addSpacing(10)
+        page.media_pool_button = page._tool_button(
+            "fa5s.photo-video",
+            "打开媒体池",
+            lambda: page._toggle_drawer(page.media_pool_tab_index),
+        )
+        timeline_toolbar.addWidget(page.media_pool_button)
+        page.add_video_track_button = page._tool_button(
+            "fa5s.layer-group", "新建视频轨", page._add_video_track
+        )
+        timeline_toolbar.addWidget(page.add_video_track_button)
+        page.selection_tool_button = page._tool_button("fa5s.mouse-pointer", "选择工具 (V)", lambda: page._set_timeline_tool("selection"))
+        page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)", lambda: page._set_timeline_tool("razor"))
+        for button in (page.selection_tool_button, page.razor_tool_button):
+            button.setCheckable(True)
+            timeline_toolbar.addWidget(button)
+        page.selection_tool_button.setChecked(True)
+        timeline_toolbar.addWidget(page._toolbar_divider())
+        timeline_toolbar.addWidget(page._tool_button("fa5s.cut", "拆分当前字幕 (Ctrl+Shift+S)", page._split_current))
+        timeline_toolbar.addWidget(page._tool_button("fa5s.link", "与下一条合并 (Ctrl+Shift+M)", page._merge_next))
+        timeline_toolbar.addWidget(page._tool_button("fa5s.trash-alt", "删除当前字幕 (Delete)", page._delete_current))
+        timeline_toolbar.addWidget(page._toolbar_divider())
+        page.smart_align_button = page._tool_button("fa5s.magic", "智能修轴当前字幕", page._smart_align_current)
+        timeline_toolbar.addWidget(page.smart_align_button)
+        page.loop_cue_button = page._tool_button("fa5s.sync-alt", "循环当前字幕（前后留 250/300ms）", page._toggle_loop_current)
+        timeline_toolbar.addWidget(page.loop_cue_button)
+        timeline_toolbar.addWidget(page._toolbar_divider())
+        page.ai_optimize_button = page._tool_button("fa5s.magic", "AI 优化当前字幕", lambda: page._toggle_drawer(0))
+        page.reasr_button = page._tool_button("fa5s.microphone", "重新识别当前字幕", page._reasr_current)
+        page.cue_more_button = page._tool_button("fa5s.ellipsis-h", "更多当前字幕操作", page._show_cue_more_menu)
+        for button in (page.ai_optimize_button, page.reasr_button, page.cue_more_button):
+            timeline_toolbar.addWidget(button)
+        timeline_toolbar.addWidget(page._toolbar_divider())
+        timeline_toolbar.addWidget(page._tool_button("fa5s.step-backward", "上一帧 (Left)", lambda: page._frame_step(True)))
+        page.play_button = page._tool_button("fa5s.play", "播放或暂停 (Space)", page._toggle_playback)
+        timeline_toolbar.addWidget(page.play_button)
+        timeline_toolbar.addWidget(page._tool_button("fa5s.step-forward", "下一帧 (Right)", lambda: page._frame_step(False)))
+        page.position_label = QLabel("00:00.000")
+        page.position_label.setObjectName("timelineTimecode")
+        page.position_label.setMinimumWidth(82)
+        timeline_toolbar.addWidget(page.position_label)
+        page.speed_box = StudioComboBox()
+        page.speed_box.setFixedWidth(68)
+        for value in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0, 8.0):
+            page.speed_box.addItem(f"{value:g}x", value)
+        page.speed_box.setCurrentIndex(page.speed_box.findData(1.0))
+        page.speed_box.currentIndexChanged.connect(
+            lambda: page._set_speed(float(page.speed_box.currentData()))
+        )
+        timeline_toolbar.addWidget(page.speed_box)
+        timeline_toolbar.addWidget(_icon_label("fa5s.volume-up"))
+        page.volume_slider = QSlider(Qt.Orientation.Horizontal)
+        page.volume_slider.setRange(0, 100)
+        page.volume_slider.setValue(70)
+        page.volume_slider.setFixedWidth(72)
+        page.volume_slider.setToolTip("播放音量")
+        page.volume_slider.valueChanged.connect(page._set_volume)
+        timeline_toolbar.addWidget(page.volume_slider)
+        timeline_toolbar.addStretch(1)
+        timeline_toolbar.addWidget(page._toolbar_divider())
+        timeline_toolbar.addWidget(page._tool_button("fa5s.search-minus", "缩小时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(1.25)))
+        timeline_toolbar.addWidget(page._tool_button("fa5s.search-plus", "放大时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(0.8)))
+        fit_button = QPushButton("适应窗口")
+        fit_button.setObjectName("studioButton")
+        fit_button.setToolTip("时间轴适应窗口")
+        fit_button.clicked.connect(page._fit_timeline)
+        timeline_toolbar.addWidget(fit_button)
+        page.waveform_toggle = QCheckBox("显示波形")
+        page.waveform_toggle.setChecked(True)
+        page.waveform_toggle.setToolTip("显示或隐藏紧凑波形轨道")
+        timeline_toolbar.addWidget(page.waveform_toggle)
+        page.follow_playhead_toggle = QCheckBox("跟随播放头")
+        page.follow_playhead_toggle.setChecked(True)
+        page.follow_playhead_toggle.setToolTip("播放时自动选择播放头所在字幕；手动点击其它字幕后会锁定选择，不被播放抢回")
+        page.follow_playhead_toggle.toggled.connect(page._follow_toggle_changed)
+        timeline_toolbar.addWidget(page.follow_playhead_toggle)
+        timeline_layout.addLayout(timeline_toolbar)
+        page.timeline = WaveformTimeline()
+        page.timeline.interaction_changed.connect(
+            page._resource_governor.set_dragging
+        )
+        page.timeline.cue_selected.connect(page._timeline_cue_clicked)
+        page.timeline.subtitle_visibility_changed.connect(page._subtitle_visibility_changed)
+        page.timeline.selection_changed.connect(page._timeline_selection_changed)
+        page.timeline.seek_requested.connect(page._seek)
+        page.timeline.timing_changed.connect(page._timeline_timing_changed)
+        page.timeline.speaker_changed.connect(page._timeline_speaker_changed)
+        page.timeline.context_menu_requested.connect(page._show_timeline_menu)
+        page.timeline.razor_split_requested.connect(page._split_at)
+        page.timeline.video_razor_requested.connect(page._razor_video_at)
+        page.timeline.video_lock_toggled.connect(page._toggle_video_lock)
+        page.timeline.video_track_action_requested.connect(page._video_track_action)
+        page.timeline.audio_track_action_requested.connect(page._audio_track_action)
+        page.timeline.video_track_menu_requested.connect(page._show_video_track_menu)
+        page.timeline.video_clip_selected.connect(page._video_clip_selected)
+        page.timeline.video_clip_move_committed.connect(page._video_clip_move_committed)
+        page.timeline.video_clip_reassign_committed.connect(page._video_clip_reassign_committed)
+        page.timeline.video_clip_trim_committed.connect(page._video_clip_trim_committed)
+        page.timeline.candidate_clicked.connect(page._on_candidate_clicked)
+        page.highlight_panel.preview_requested.connect(lambda _flag: page._on_candidate_clicked(page.highlight_panel.current_id()))
+        page.highlight_panel.add_to_bin_requested.connect(lambda cue_id: page._set_candidate_status(cue_id, "accepted"))
+        page.highlight_panel.ignore_requested.connect(lambda cue_id: page._set_candidate_status(cue_id, "ignored"))
+        page.highlight_panel.remove_from_bin_requested.connect(page._remove_candidate_from_bin)
+        page.highlight_panel.candidate_move_requested.connect(page._move_candidate_in_bin)
+        page.highlight_panel.clear_bin_requested.connect(page._clear_candidate_bin)
+        page.highlight_panel.generate_requested.connect(page._generate_highlight_edit)
+        page.highlight_panel.restore_requested.connect(page._restore_full_sequence)
+        page.highlight_panel.analyze_requested.connect(page._analyze_highlights)
+        page.highlight_panel.cancel_requested.connect(page._cancel_highlight_analysis)
+        page.highlight_panel.xml_selected.connect(page._import_danmaku_xml)
+        page.highlight_panel.xml_unbind_requested.connect(page._unbind_danmaku_xml)
+        page.highlight_panel.add_mark_in_out_requested.connect(page._add_io_candidate)
+        page.timeline.text_edit_committed.connect(page._timeline_text_edited)
+        page.waveform_toggle.toggled.connect(page.timeline.set_waveform_visible)
+        timeline_layout.addWidget(page.timeline, 1)
+        timeline_host.setMinimumHeight(260)
+        page.workspace_splitter.addWidget(timeline_host)
+        page.workspace_splitter.setStretchFactor(0, 3)
+        page.workspace_splitter.setStretchFactor(1, 2)
+        page.workspace_splitter.setSizes([560, 380])
+        outer.addWidget(page.workspace_splitter, 1)
+        page.export_workspace = None
+
+        page.studio_empty = QFrame(page)
+        page.studio_empty.setObjectName("studioEmptyState")
+        empty_layout = QVBoxLayout(page.studio_empty)
+        empty_layout.setContentsMargins(0, 0, 0, 0)
+        page.project_library_scroll = QScrollArea()
+        page.project_library_scroll.setObjectName("projectLibraryScroll")
+        page.project_library_scroll.setWidgetResizable(True)
+        page.project_library_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        page.project_library_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        library_page = QWidget()
+        library_page.setObjectName("projectLibraryPage")
+        page.project_library_scroll.viewport().setObjectName("projectLibraryViewport")
+        library_layout = QVBoxLayout(library_page)
+        library_layout.setContentsMargins(42, 24, 42, 48)
+        library_layout.setSpacing(16)
+        page.project_library_scroll.setWidget(library_page)
+        empty_layout.addWidget(page.project_library_scroll)
+
+        # Brand/header area mirrors the selected Project Library reference:
+        # product identity first, then the resume action and recent projects.
+        page.project_library_header = QFrame()
+        page.project_library_header.setObjectName("projectLibraryHeader")
+        page.project_library_header.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        header_layout = QVBoxLayout(page.project_library_header)
+        header_layout.setContentsMargins(0, 0, 0, 0)
+        header_layout.setSpacing(14)
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        from .main_ui_branding import HeaderMascot
+        page.project_library_mascot = HeaderMascot(full_artwork=True)
+        brand_row.addWidget(page.project_library_mascot, 0, Qt.AlignmentFlag.AlignVCenter)
+        brand_text = QVBoxLayout()
+        brand_text.setSpacing(1)
+        page.project_library_brand = QLabel("优兔泊")
+        page.project_library_brand.setObjectName("projectLibraryBrand")
+        brand_text.addWidget(page.project_library_brand)
+        page.project_library_brand_meta = QLabel("创作工程库")
+        page.project_library_brand_meta.setObjectName("projectLibraryBrandMeta")
+        brand_text.addWidget(page.project_library_brand_meta)
+        brand_row.addLayout(brand_text, 0)
+        brand_row.addStretch(1)
+        header_actions = QWidget()
+        header_actions.setObjectName("projectLibraryHeaderActions")
+        header_actions.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        header_actions_layout = QHBoxLayout(header_actions)
+        header_actions_layout.setContentsMargins(0, 0, 0, 0)
+        header_actions_layout.setSpacing(10)
+        page.project_import_button = QPushButton("导入工程")
+        page.project_import_button.setObjectName("hubToolbarButton")
+        page.project_import_button.setIcon(_icon("fa5s.folder-open"))
+        page.project_import_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        page.project_import_button.setMinimumHeight(42)
+        page.project_import_button.setMinimumWidth(118)
+        page.project_import_button.clicked.connect(page.open_project_dialog)
+        header_actions_layout.addWidget(page.project_import_button)
+        page.project_new_button = QPushButton("新建工程")
+        page.project_new_button.setObjectName("hubPrimary")
+        page.project_new_button.setIcon(_icon("fa5s.file-video", "white"))
+        page.project_new_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        page.project_new_button.setMinimumHeight(42)
+        page.project_new_button.setMinimumWidth(132)
+        page.project_new_button.clicked.connect(page._create_blank_studio)
+        header_actions_layout.addWidget(page.project_new_button)
+        brand_row.addWidget(header_actions, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        header_layout.addLayout(brand_row)
+        intro_row = QVBoxLayout()
+        intro_row.setSpacing(3)
+        page.project_library_eyebrow = QLabel("工程库")
+        page.project_library_eyebrow.setObjectName("projectLibraryEyebrow")
+        intro_row.addWidget(page.project_library_eyebrow)
+        page.project_library_title = QLabel("继续字幕编辑")
+        page.project_library_title.setObjectName("projectLibraryTitle")
+        intro_row.addWidget(page.project_library_title)
+        page.project_library_subtitle = QLabel("打开已有工程，继续编辑字幕。")
+        page.project_library_subtitle.setObjectName("projectLibrarySubtitle")
+        intro_row.addWidget(page.project_library_subtitle)
+        header_layout.addLayout(intro_row)
+        library_layout.addWidget(page.project_library_header)
+
+        page.resume_hero = QFrame()
+        page.resume_hero.setObjectName("resumeProjectCard")
+        page.resume_hero.setMinimumHeight(280)
+        page.resume_hero.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        resume_layout = QHBoxLayout(page.resume_hero)
+        resume_layout.setContentsMargins(22, 16, 16, 16)
+        resume_layout.setSpacing(18)
+        page.resume_info = QFrame()
+        page.resume_info.setObjectName("resumeProjectInfo")
+        page.resume_info.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        page.resume_info.setMinimumWidth(260)
+        resume_info_layout = QVBoxLayout(page.resume_info)
+        resume_info_layout.setContentsMargins(8, 8, 8, 8)
+        resume_info_layout.setSpacing(12)
+        page.resume_eyebrow = QLabel("最近编辑")
+        page.resume_eyebrow.setObjectName("resumeProjectEyebrow")
+        resume_info_layout.addWidget(page.resume_eyebrow)
+        page.resume_title = QLabel("还没有打开过工程")
+        page.resume_title.setObjectName("resumeProjectTitle")
+        page.resume_title.setWordWrap(True)
+        page.resume_title.setMinimumHeight(44)
+        resume_info_layout.addWidget(page.resume_title)
+        page.resume_meta = QLabel("导入视频或打开 .2byteproj，开始你的第一批字幕。")
+        page.resume_meta.setObjectName("resumeProjectMeta")
+        page.resume_meta.setWordWrap(True)
+        resume_info_layout.addWidget(page.resume_meta)
+        page.resume_status = QLabel("等待开始")
+        page.resume_status.setObjectName("resumeProjectStatus")
+        page.resume_status.setWordWrap(True)
+        resume_info_layout.addWidget(page.resume_status)
+        resume_actions = QHBoxLayout()
+        resume_actions.setSpacing(8)
+        page.resume_continue_button = QPushButton("继续编辑")
+        page.resume_continue_button.setObjectName("hubPrimary")
+        page.resume_continue_button.setIcon(_icon("fa5s.play", "white"))
+        page.resume_continue_button.setEnabled(False)
+        page.resume_continue_button.clicked.connect(lambda: page._open_recent_project_card(getattr(page, "_resume_target", "")))
+        resume_actions.addWidget(page.resume_continue_button)
+        page.resume_details_button = QPushButton("查看详情")
+        page.resume_details_button.setObjectName("hubSecondary")
+        page.resume_details_button.setEnabled(False)
+        page.resume_details_button.clicked.connect(lambda: page._show_recent_project_details(getattr(page, "_resume_target", "")))
+        resume_actions.addWidget(page.resume_details_button)
+        resume_actions.addStretch(1)
+        resume_info_layout.addLayout(resume_actions)
+        resume_info_layout.addStretch(1)
+        resume_layout.addWidget(page.resume_info, 1)
+        page.resume_preview = QFrame()
+        page.resume_preview.setObjectName("resumeProjectPreview")
+        page.resume_preview.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
+        preview_grid = QGridLayout(page.resume_preview)
+        preview_grid.setContentsMargins(0, 0, 0, 0)
+        preview_grid.setSpacing(0)
+        page.resume_preview_image = CoverPreviewLabel()
+        page.resume_preview_image.setObjectName("resumeProjectPreviewImage")
+        page.resume_preview_image.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.resume_preview_image.set_corner_radius(10)
+        page.resume_preview_image.set_fit_mode("contain")
+        page.resume_preview_image.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        preview_grid.addWidget(page.resume_preview_image, 0, 0)
+        resume_layout.addWidget(page.resume_preview, 0, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+        library_layout.addWidget(page.resume_hero)
+
+        library_toolbar = QHBoxLayout()
+        page.all_projects_heading = QLabel("最近工程")
+        page.all_projects_heading.setObjectName("projectLibrarySectionTitle")
+        page.all_projects_heading.setAlignment(Qt.AlignmentFlag.AlignLeft)
+        library_toolbar.addWidget(page.all_projects_heading)
+        library_toolbar.addStretch(1)
+        page.project_sort = StudioComboBox()
+        page.project_sort.addItem("最近使用", "recent")
+        page.project_sort.addItem("最近创建", "created")
+        page.project_sort.addItem("名称", "name")
+        page.project_sort.currentIndexChanged.connect(lambda _index: page._refresh_studio_empty_state())
+        library_toolbar.addWidget(page.project_sort)
+        page.project_search = QLineEdit()
+        page.project_search.setObjectName("projectLibrarySearch")
+        page.project_search.setPlaceholderText("搜索工程...")
+        page.project_search.setClearButtonEnabled(True)
+        page.project_search.setMaximumWidth(260)
+        page.project_search.addAction(_icon("fa5s.search"), QLineEdit.ActionPosition.LeadingPosition)
+        page.project_search.textChanged.connect(lambda _text: page._refresh_studio_empty_state())
+        library_toolbar.addWidget(page.project_search)
+        page.project_view_group = QButtonGroup(page)
+        page.project_view_group.setExclusive(True)
+        view_switcher = QFrame()
+        view_switcher.setObjectName("projectViewSwitcher")
+        view_switcher_layout = QHBoxLayout(view_switcher)
+        view_switcher_layout.setContentsMargins(2, 2, 2, 2)
+        view_switcher_layout.setSpacing(2)
+        page.project_card_view_button = QToolButton()
+        page.project_card_view_button.setObjectName("projectViewButton")
+        page.project_card_view_button.setIcon(_icon("fa5s.th-large"))
+        page.project_card_view_button.setToolTip("卡片视图")
+        page.project_card_view_button.setCheckable(True)
+        page.project_card_view_button.clicked.connect(lambda: page._set_project_library_view("card"))
+        page.project_view_group.addButton(page.project_card_view_button)
+        view_switcher_layout.addWidget(page.project_card_view_button)
+        page.project_list_view_button = QToolButton()
+        page.project_list_view_button.setObjectName("projectViewButton")
+        page.project_list_view_button.setIcon(_icon("fa5s.list"))
+        page.project_list_view_button.setToolTip("紧凑列表视图")
+        page.project_list_view_button.setCheckable(True)
+        page.project_list_view_button.clicked.connect(lambda: page._set_project_library_view("list"))
+        page.project_view_group.addButton(page.project_list_view_button)
+        view_switcher_layout.addWidget(page.project_list_view_button)
+        library_toolbar.addWidget(view_switcher)
+        page.project_view_switcher = view_switcher
+        library_layout.addLayout(library_toolbar)
+
+        page.all_projects_stack = QStackedWidget()
+        page.all_projects_stack.setObjectName("projectLibraryViewStack")
+        page.all_projects_stack.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        page.all_projects_stack.setMinimumHeight(360)
+        page.all_projects_host = QWidget()
+        page.all_projects_host.setObjectName("projectGridHost")
+        page.all_projects_layout = QGridLayout(page.all_projects_host)
+        page.all_projects_layout.setContentsMargins(0, 0, 0, 0)
+        page.all_projects_layout.setHorizontalSpacing(24)
+        page.all_projects_layout.setVerticalSpacing(16)
+        page.all_projects_host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        page.all_projects_layout.setAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
+        page.all_projects_stack.addWidget(page.all_projects_host)
+        page.project_list_host = QWidget()
+        page.project_list_host.setObjectName("projectListHost")
+        page.project_list_layout = QVBoxLayout(page.project_list_host)
+        page.project_list_layout.setContentsMargins(0, 0, 0, 0)
+        page.project_list_layout.setSpacing(8)
+        page.all_projects_stack.addWidget(page.project_list_host)
+        page.all_projects_stack.setCurrentIndex(0)
+        page.project_card_view_button.setChecked(True)
+        library_layout.addWidget(page.all_projects_stack)
+        page.project_library_empty = QLabel("没有找到匹配的工程")
+        page.project_library_empty.setObjectName("projectLibrarySubtitle")
+        page.project_library_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.project_library_empty.hide()
+        library_layout.addWidget(page.project_library_empty)
+        page.hub_loading_label = QLabel()
+        page.hub_loading_label.setObjectName("projectLibrarySubtitle")
+        page.hub_loading_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.hub_loading_label.hide()
+        library_layout.addWidget(page.hub_loading_label)
+        library_layout.addStretch(1)
+        page.studio_empty.show()
+        page.studio_empty.raise_()
+        QTimer.singleShot(0, page._refresh_studio_empty_state)
+        for field, visible in page._editor_field_visibility.items():
+            page._set_editor_field_visible(field, visible)
+        QTimer.singleShot(0, page._update_editor_compactness)
+        QTimer.singleShot(0, page._update_cue_table_layout)
+        QTimer.singleShot(0, page._update_context_tab_labels)
+
+    def _cue_list_panel(self) -> QFrame:
+        page = self.page
+        CueBadgeDelegate = self._cue_badge_delegate_type
+        CueIndexDelegate = self._cue_index_delegate_type
+        CueTableModel = self._cue_table_model_type
+        panel = QFrame()
+        panel.setObjectName("cueListPanel")
+        # 1920px at 175% DPI is only ~1097 logical px. Keep all three major
+        # regions visible while retaining the normal 380px list width at 100%.
+        panel.setMinimumWidth(280)
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(10, 9, 8, 8)
+        layout.setSpacing(7)
+        title = QLabel("字幕列表")
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
+        filters = QGridLayout()
+        filters.setHorizontalSpacing(4)
+        filters.setVerticalSpacing(4)
+        page.cue_filter_group = QButtonGroup(page)
+        page.cue_filter_group.setExclusive(True)
+        page.cue_filter_buttons: dict[str, QPushButton] = {}
+        for index, (key, caption) in enumerate(
+            (("all", "全部"), ("priority", "建议确认"), ("critical", "需要检查"))
+        ):
+            button = QPushButton(caption)
+            button.setObjectName("filterChip")
+            button.setCheckable(True)
+            button.clicked.connect(lambda _checked=False, value=key: page._set_cue_filter(value))
+            page.cue_filter_group.addButton(button)
+            page.cue_filter_buttons[key] = button
+            filters.addWidget(button, index // 2, index % 2)
+        page.cue_filter_buttons["all"].setChecked(True)
+        page.review_entry_button = QPushButton("▶ 开始审核")
+        page.review_entry_button.setObjectName("reviewEntryButton")
+        page.review_entry_button.setToolTip("进入优先审核；快捷键 R")
+        page.review_entry_button.clicked.connect(lambda: page._set_review_mode(not page._review_mode))
+        filters.addWidget(page.review_entry_button, 1, 1)
+        layout.addLayout(filters)
+        page.continuous_review_toggle = QCheckBox("连续审核")
+        page.continuous_review_toggle.setToolTip("播放当前审核字幕前后语境，并在片段结束后暂停")
+        page.continuous_review_toggle.toggled.connect(page._set_continuous_review)
+        layout.addWidget(page.continuous_review_toggle)
+        search_row = QHBoxLayout()
+        page.cue_search = QLineEdit()
+        page.cue_search.setObjectName("cueSearch")
+        page.cue_search.setPlaceholderText("搜索文本、说话人...")
+        page.cue_search.setClearButtonEnabled(True)
+        page.cue_search.textChanged.connect(lambda value: page.cue_model.set_query(value))
+        search_row.addWidget(page.cue_search, 1)
+        filter_button = page._tool_button("fa5s.filter", "筛选当前字幕列表", page._show_filter_menu)
+        page.cue_filter_button = filter_button
+        search_row.addWidget(filter_button)
+        layout.addLayout(search_row)
+
+        page.cue_table = ResponsiveCueTableView()
+        page.cue_table.setObjectName("cueTable")
+        page.cue_model = CueTableModel(parent=page.cue_table)
+        page.cue_table.setModel(page.cue_model)
+        page.cue_model.text_edit_requested.connect(
+            lambda cue_id, text: page._timeline_text_edited(cue_id, False, text)
+        )
+        page.cue_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        page.cue_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        page.cue_table.setEditTriggers(
+            QAbstractItemView.EditTrigger.DoubleClicked
+            | QAbstractItemView.EditTrigger.EditKeyPressed
+        )
+        page.cue_table.setTabKeyNavigation(True)
+        page.cue_table.setAlternatingRowColors(True)
+        page.cue_table.setShowGrid(False)
+        page.cue_table.verticalHeader().hide()
+        page.cue_table.verticalHeader().setDefaultSectionSize(42)
+        page.cue_table.verticalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        badge_delegate = CueBadgeDelegate(page.cue_table)
+        page.cue_table.setItemDelegateForColumn(2, badge_delegate)
+        page.cue_table.setItemDelegateForColumn(4, badge_delegate)
+        page.cue_table.setItemDelegateForColumn(0, CueIndexDelegate(page.cue_table))
+        page.cue_table.clicked.connect(page._table_activated)
+        page.cue_table.selectionModel().selectionChanged.connect(
+            page._cue_table_selection_changed
+        )
+        page.cue_table.selectionModel().currentChanged.connect(
+            page._cue_table_current_changed
+        )
+        page.cue_table.first_selected_rows_painted.connect(
+            page._selection_first_visual
+        )
+        page.cue_table.doubleClicked.connect(page._begin_list_inline_edit)
+        header = page.cue_table.horizontalHeader()
+        for column, width in ((0, 36), (1, 88), (2, 66), (4, 58)):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
+            page.cue_table.setColumnWidth(column, width)
+        header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        page.cue_table.setHorizontalScrollBarPolicy(
+            Qt.ScrollBarPolicy.ScrollBarAlwaysOff
+        )
+        layout.addWidget(page.cue_table, 1)
+        page.cue_zero_state = QFrame()
+        page.cue_zero_state.setObjectName("studioCueZeroState")
+        zero_layout = QVBoxLayout(page.cue_zero_state)
+        zero_layout.setContentsMargins(18, 24, 18, 24)
+        zero_layout.setSpacing(9)
+        zero_layout.addStretch(1)
+        zero_title = QLabel("暂无字幕")
+        zero_title.setObjectName("sectionTitle")
+        zero_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        zero_layout.addWidget(zero_title)
+        zero_note = QLabel("可使用当前识别方案生成字幕，或导入已有字幕文件。")
+        zero_note.setObjectName("studioSaveState")
+        zero_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        zero_note.setWordWrap(True)
+        zero_layout.addWidget(zero_note)
+        page.cue_recognize_button = QPushButton("识别字幕")
+        page.cue_recognize_button.setObjectName("studioPrimary")
+        page.cue_recognize_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        page.cue_recognize_button.clicked.connect(page._open_recognition_sheet)
+        zero_layout.addWidget(page.cue_recognize_button)
+        page.cue_import_subtitles_button = QPushButton("导入 SRT / ASS")
+        page.cue_import_subtitles_button.setObjectName("studioButton")
+        page.cue_import_subtitles_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        page.cue_import_subtitles_button.clicked.connect(page._open_subtitle_import_dialog)
+        zero_layout.addWidget(page.cue_import_subtitles_button)
+        zero_layout.addStretch(1)
+        page.cue_zero_state.hide()
+        layout.addWidget(page.cue_zero_state, 1)
+        page.cue_empty_state = QLabel("没有需要检查的字幕\n当前优先审核队列已处理完成。")
+        page.cue_empty_state.setObjectName("studioEmptyHint")
+        page.cue_empty_state.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        page.cue_empty_state.setWordWrap(True)
+        page.cue_empty_state.hide()
+        layout.addWidget(page.cue_empty_state, 1)
+
+        footer = QHBoxLayout()
+        footer.addWidget(QLabel("跳转"))
+        page.jump_spin = QSpinBox()
+        page.jump_spin.setRange(1, 1)
+        page.jump_spin.setFixedWidth(70)
+        page.jump_spin.editingFinished.connect(page._jump_to_row)
+        footer.addWidget(page.jump_spin)
+        page.cue_total_label = QLabel("/ 0")
+        page.cue_total_label.setObjectName("studioSaveState")
+        footer.addWidget(page.cue_total_label)
+        footer.addStretch(1)
+        previous = QPushButton("上一条")
+        previous.setObjectName("studioButton")
+        previous.clicked.connect(lambda: page._step_cue(-1))
+        footer.addWidget(previous)
+        following = QPushButton("下一条")
+        following.setObjectName("studioButton")
+        following.clicked.connect(lambda: page._step_cue(1))
+        footer.addWidget(following)
+        more = page._tool_button("fa5s.ellipsis-h", "更多字幕列表操作", page._show_cue_more_menu)
+        footer.addWidget(more)
+        layout.addLayout(footer)
+        return panel
+
+    def _video_transform_panel(self) -> QWidget:
+        page = self.page
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(12, 12, 12, 16)
+        layout.setSpacing(9)
+        title = QLabel("视频 Transform")
+        title.setObjectName("sectionTitle")
+        layout.addWidget(title)
+        page.video_transform_selection_label = QLabel("在时间线选择一个视频片段")
+        page.video_transform_selection_label.setWordWrap(True)
+        layout.addWidget(page.video_transform_selection_label)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(8)
+        grid.setVerticalSpacing(7)
+
+        def spin(name: str, minimum: float, maximum: float, suffix: str = "") -> QDoubleSpinBox:
+            control = QDoubleSpinBox()
+            control.setObjectName(name)
+            control.setRange(minimum, maximum)
+            control.setDecimals(2)
+            control.setSingleStep(1.0)
+            control.setSuffix(suffix)
+            control.valueChanged.connect(page._video_transform_control_preview)
+            control.editingFinished.connect(page._video_transform_control_committed)
+            return control
+
+        controls = (
+            ("位置 X", "video_position_x", -400.0, 500.0, "%"),
+            ("位置 Y", "video_position_y", -400.0, 500.0, "%"),
+            ("缩放 X", "video_scale_x", 1.0, 2000.0, "%"),
+            ("缩放 Y", "video_scale_y", 1.0, 2000.0, "%"),
+            ("旋转", "video_rotation", -360.0, 360.0, "°"),
+            ("不透明度", "video_opacity", 0.0, 100.0, "%"),
+            ("锚点 X", "video_anchor_x", 0.0, 100.0, "%"),
+            ("锚点 Y", "video_anchor_y", 0.0, 100.0, "%"),
+        )
+        page.video_transform_controls = []
+        for row, (label, name, minimum, maximum, suffix) in enumerate(controls):
+            grid.addWidget(QLabel(label), row, 0)
+            control = spin(name, minimum, maximum, suffix)
+            setattr(page, name, control)
+            page.video_transform_controls.append(control)
+            grid.addWidget(control, row, 1)
+        grid.addWidget(QLabel("适配"), len(controls), 0)
+        page.video_fit_mode = QComboBox()
+        page.video_fit_mode.addItem("完整显示", "contain")
+        page.video_fit_mode.addItem("填满画布", "cover")
+        page.video_fit_mode.addItem("拉伸", "stretch")
+        page.video_fit_mode.activated.connect(page._video_transform_control_committed)
+        grid.addWidget(page.video_fit_mode, len(controls), 1)
+        layout.addLayout(grid)
+
+        page.video_audio_enabled = QCheckBox("此片段启用音频")
+        page.video_audio_enabled.toggled.connect(page._video_clip_audio_toggled)
+        layout.addWidget(page.video_audio_enabled)
+        page.video_audio_solo = QCheckBox("Solo 此轨")
+        page.video_audio_solo.toggled.connect(page._video_audio_solo_toggled)
+        layout.addWidget(page.video_audio_solo)
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Audio Master Mode"))
+        page.video_audio_mode = QComboBox()
+        page.video_audio_mode.addItem("Follow Active Video", "follow_active_video")
+        page.video_audio_mode.addItem("Manual", "manual")
+        page.video_audio_mode.activated.connect(page._video_audio_mode_changed)
+        mode_row.addWidget(page.video_audio_mode, 1)
+        layout.addLayout(mode_row)
+        master_row = QHBoxLayout()
+        master_row.addWidget(QLabel("Audio Master Track"))
+        page.video_audio_master = QComboBox()
+        page.video_audio_master.activated.connect(page._video_audio_master_changed)
+        master_row.addWidget(page.video_audio_master, 1)
+        layout.addLayout(master_row)
+        page.video_audio_owner_label = QLabel("当前声音：-")
+        page.video_audio_owner_label.setWordWrap(True)
+        layout.addWidget(page.video_audio_owner_label)
+        layout.addStretch(1)
+        for control in [*page.video_transform_controls, page.video_fit_mode, page.video_audio_enabled, page.video_audio_solo]:
+            control.setEnabled(False)
+        return panel
+
+    def _scroll_context_panel(self, panel: QWidget) -> QScrollArea:
+        page = self.page
+        area = QScrollArea()
+        area.setObjectName("contextScroll")
+        area.viewport().setObjectName("contextViewport")
+        area.viewport().setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        panel.setObjectName("contextContent")
+        panel.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        panel.setMinimumWidth(0)
+        panel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        area.setWidgetResizable(True)
+        area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        area.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        area.setMinimumWidth(0)
+        area.setFrameShape(QFrame.Shape.NoFrame)
+        area.setWidget(panel)
+        if not hasattr(page, "_wheel_scroll_owners"):
+            page._wheel_scroll_owners = {}
+        for control_type in (QComboBox, QAbstractSpinBox, QSlider):
+            for control in panel.findChildren(control_type):
+                control.installEventFilter(page)
+                page._wheel_scroll_owners[control] = area
+        return area
+
+    def _checks_panel(self) -> QWidget:
+        page = self.page
+        _icon = self._icon
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(8)
+        heading = QLabel("检查")
+        heading.setObjectName("sectionTitle")
+        layout.addWidget(heading)
+        summary_card = QFrame()
+        summary_card.setObjectName("projectSummaryCollapsed")
+        summary_layout = QVBoxLayout(summary_card)
+        summary_layout.setContentsMargins(10, 7, 10, 8)
+        summary_layout.setSpacing(5)
+        summary_toggle = QToolButton()
+        summary_toggle.setObjectName("styleSectionHeader")
+        summary_toggle.setCheckable(True)
+        summary_toggle.setChecked(False)
+        summary_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        summary_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        summary_toggle.setText("项目摘要")
+        summary_layout.addWidget(summary_toggle)
+        summary_body = QWidget()
+        summary_body_layout = QVBoxLayout(summary_body)
+        summary_body_layout.setContentsMargins(0, 0, 0, 0)
+        summary_body_layout.setSpacing(4)
+        summary_body.hide()
+        page.check_fonts = QLabel("字体 · 等待项目")
+        page.check_timing = QLabel("时间轴 · 等待项目")
+        page.check_glossary = QLabel("术语 · 等待项目")
+        page.check_speakers = QLabel("说话人 · 等待项目")
+        for label in (
+            page.check_fonts,
+            page.check_timing,
+            page.check_glossary,
+            page.check_speakers,
+        ):
+            label.setWordWrap(True)
+            label.setObjectName("checkPass")
+            summary_body_layout.addWidget(label)
+        summary_layout.addWidget(summary_body)
+        summary_toggle.toggled.connect(summary_body.setVisible)
+        summary_toggle.toggled.connect(
+            lambda visible: summary_toggle.setArrowType(
+                Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow
+            )
+        )
+
+        page.safe_fix_card, safe_fix_layout = page._context_card("安全自动修复")
+        safe_fix_row = QHBoxLayout()
+        page.safe_fix_summary = QLabel("当前没有确定性修复")
+        page.safe_fix_summary.setObjectName("contextValue")
+        page.safe_fix_summary.setWordWrap(True)
+        safe_fix_row.addWidget(page.safe_fix_summary, 1)
+        page.safe_fix_button = QPushButton("安全修复")
+        page.safe_fix_button.setObjectName("studioPrimary")
+        page.safe_fix_button.clicked.connect(page._apply_safe_fixes)
+        safe_fix_row.addWidget(page.safe_fix_button)
+        safe_fix_layout.addLayout(safe_fix_row)
+        safe_feedback_row = QHBoxLayout()
+        page.safe_fix_feedback = QLabel("")
+        page.safe_fix_feedback.setObjectName("cardMeta")
+        page.safe_fix_feedback.setWordWrap(True)
+        safe_feedback_row.addWidget(page.safe_fix_feedback, 1)
+        page.safe_fix_undo = QPushButton("撤销")
+        page.safe_fix_undo.setObjectName("studioButton")
+        page.safe_fix_undo.clicked.connect(page._undo_safe_fixes)
+        page.safe_fix_undo.hide()
+        safe_feedback_row.addWidget(page.safe_fix_undo)
+        safe_fix_layout.addLayout(safe_feedback_row)
+        page.safe_fix_card.hide()
+
+        review_card, review_layout = page._context_card("当前字幕 QC")
+        badge_row = QHBoxLayout()
+        page.review_risk_badge = QLabel("待检查")
+        page.review_risk_badge.setObjectName("checkWarning")
+        page.review_disagreement_badge = QLabel("单来源 无冲突证据")
+        page.review_disagreement_badge.setObjectName("checkPass")
+        badge_row.addWidget(page.review_risk_badge)
+        badge_row.addWidget(page.review_disagreement_badge)
+        badge_row.addStretch(1)
+        review_layout.addLayout(badge_row)
+        page.review_coverage_label = QLabel("MOSS —    FireRed —    Qwen3 —")
+        page.review_coverage_label.setObjectName("cardMeta")
+        page.review_coverage_label.setWordWrap(True)
+        review_layout.addWidget(page.review_coverage_label)
+        page.review_risk_label = QLabel("需要检查：选择字幕后显示原因")
+        page.review_evidence_label = QLabel("辅助证据：-")
+        page.review_evidence_label.setTextFormat(Qt.TextFormat.RichText)
+        page.review_current_label = QLabel("当前字幕：-")
+        page.review_context_label = QLabel("上下文：-")
+        page.review_context_label.hide()
+        context_toggle = QToolButton()
+        context_toggle.setObjectName("styleSectionHeader")
+        context_toggle.setCheckable(True)
+        context_toggle.setChecked(False)
+        context_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        context_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        context_toggle.setText("上下文")
+        context_toggle.toggled.connect(page.review_context_label.setVisible)
+        context_toggle.toggled.connect(
+            lambda visible: context_toggle.setArrowType(
+                Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow
+            )
+        )
+        page.review_shortcut_hint = QLabel("Enter 确认 · Space 重听 · ↑↓ 切换")
+        page.review_feedback = QLabel("")
+        for label in (page.review_risk_label, page.review_evidence_label, page.review_current_label, page.review_context_label, page.review_shortcut_hint, page.review_feedback):
+            label.setWordWrap(True)
+            label.setObjectName("contextValue")
+            review_layout.addWidget(label)
+        page.review_model_actions_widget = QWidget()
+        page.review_model_actions = QHBoxLayout(page.review_model_actions_widget)
+        page.review_model_actions.setContentsMargins(0, 0, 0, 0)
+        page.review_model_actions.setSpacing(5)
+        review_layout.insertWidget(
+            review_layout.indexOf(page.review_current_label),
+            page.review_model_actions_widget,
+        )
+        review_layout.insertWidget(review_layout.indexOf(page.review_context_label), context_toggle)
+        layout.addWidget(page.safe_fix_card)
+        layout.addWidget(review_card)
+        layout.addWidget(summary_card)
+        refresh = QPushButton("重新检查")
+        refresh.setObjectName("studioButton")
+        refresh.setIcon(_icon("fa5s.sync-alt"))
+        refresh.clicked.connect(page._refresh_checks)
+        layout.addWidget(refresh)
+        layout.addStretch(1)
+        return panel
+
+    def _ai_panel(self) -> QWidget:
+        page = self.page
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(14, 14, 14, 14)
+        heading = QLabel("AI 字幕设计")
+        heading.setObjectName("sectionTitle")
+        layout.addWidget(heading)
+        page.ai_empty_state = QLabel("先描述字幕视觉要求，再生成三套可编辑的视觉与动效方案。")
+        page.ai_empty_state.setObjectName("contextEmpty")
+        page.ai_empty_state.setWordWrap(True)
+        layout.addWidget(page.ai_empty_state)
+
+        provider_card, provider_layout = page._style_section("生成服务", expanded=True)
+        provider_grid = QGridLayout()
+        provider_grid.setHorizontalSpacing(8)
+        provider_grid.setVerticalSpacing(6)
+        provider_grid.addWidget(QLabel("Provider"), 0, 0)
+        page.ai_provider = StudioComboBox()
+        models = page.runtime_settings.get("models", {})
+        current_service = get_active_service(page.runtime_settings)
+        if current_service not in AI_SERVICE_SPECS or "structured_output" not in AI_SERVICE_SPECS[
+            current_service
+        ].get("capabilities", ()):
+            current_service = "custom"
+        for service_id, spec in AI_SERVICE_SPECS.items():
+            if "structured_output" not in spec.get("capabilities", ()):
+                continue
+            page.ai_provider.addItem(str(spec["label"]), service_id)
+        page.ai_provider.setCurrentIndex(max(0, page.ai_provider.findData(current_service)))
+        provider_grid.addWidget(page.ai_provider, 0, 1)
+        provider_grid.addWidget(QLabel("Model"), 1, 0)
+        page.ai_model = StudioComboBox()
+        page.ai_model.setEditable(True)
+        service = AI_SERVICE_SPECS.get(current_service, AI_SERVICE_SPECS["custom"])
+        resolved = active_service_values(page.runtime_settings, stage="polish")
+        configured_model = str(resolved.get("model") or models.get("polish_model") or "")
+        model_values = list(service_model_catalog(page.runtime_settings, current_service))
+        if configured_model and configured_model not in model_values:
+            model_values.insert(0, configured_model)
+        for model_id in dict.fromkeys(item for item in model_values if item):
+            page.ai_model.addItem(model_id, model_id)
+        page.ai_model.setCurrentText(configured_model or str(service.get("model") or ""))
+        provider_grid.addWidget(page.ai_model, 1, 1)
+        page.ai_provider_capabilities = QLabel()
+        page.ai_provider_capabilities.setObjectName("contextMeta")
+        page.ai_provider_capabilities.setWordWrap(True)
+        provider_grid.addWidget(page.ai_provider_capabilities, 2, 0, 1, 2)
+        page.ai_provider_health = QLabel("状态：未检测")
+        page.ai_provider_health.setObjectName("contextMeta")
+        page.ai_provider_health.setWordWrap(True)
+        provider_grid.addWidget(page.ai_provider_health, 3, 0, 1, 2)
+        page.ai_provider_credential = QLabel("凭据：正在解析")
+        page.ai_provider_credential.setObjectName("contextMeta")
+        page.ai_provider_settings = QPushButton("前往设置")
+        page.ai_provider_settings.setObjectName("studioButton")
+        page.ai_provider_settings.clicked.connect(page._open_ai_provider_settings)
+        provider_grid.addWidget(page.ai_provider_credential, 4, 0)
+        provider_grid.addWidget(page.ai_provider_settings, 4, 1)
+        page.ai_provider_status = StatusBadge("REQUESTING")
+        page.ai_provider_status.setText("● Checking")
+        provider_grid.addWidget(page.ai_provider_status, 5, 0, 1, 2)
+        provider_layout.addLayout(provider_grid)
+        page.ai_provider.currentIndexChanged.connect(page._ai_design_provider_changed)
+        page.ai_model.currentTextChanged.connect(page._ai_design_model_changed)
+        page._refresh_ai_design_provider_summary()
+        layout.addWidget(provider_card)
+
+        prompt_card, prompt_layout = page._style_section("视觉设计要求", expanded=True)
+        page.ai_prompt = QPlainTextEdit()
+        page.ai_prompt.setObjectName("contextText")
+        page.ai_prompt.setPlaceholderText(
+            "赛博朋克风格，主色青绿色，字幕需要明显黑色描边，适合游戏高动态画面，出现时使用轻微 glitch。"
+        )
+        page.ai_prompt.setMinimumHeight(120)
+        page.ai_prompt.setMaximumHeight(180)
+        prompt_layout.addWidget(page.ai_prompt)
+        layout.addWidget(prompt_card)
+
+        actions = QVBoxLayout()
+        actions.setSpacing(7)
+        page.ai_generate = QPushButton("生成字幕设计")
+        page.ai_generate.setObjectName("studioPrimary")
+        page.ai_generate.clicked.connect(page._request_ai_suggestion)
+        actions.addWidget(page.ai_generate)
+        probe_row = QHBoxLayout()
+        probe_row.setSpacing(7)
+        page.ai_test_connection = QPushButton("测试连接")
+        page.ai_test_connection.setObjectName("studioButton")
+        page.ai_test_connection.clicked.connect(
+            lambda: page._start_ai_provider_probe(
+                str(page.ai_provider.currentData() or "custom"), force=True
+            )
+        )
+        probe_row.addWidget(page.ai_test_connection, 1)
+        page.ai_use_local_fallback = QPushButton("本地备选")
+        page.ai_use_local_fallback.setObjectName("studioButton")
+        page.ai_use_local_fallback.hide()
+        page.ai_use_local_fallback.clicked.connect(page._apply_ai_preview)
+        probe_row.addWidget(page.ai_use_local_fallback, 1)
+        actions.addLayout(probe_row)
+        result_row = QHBoxLayout()
+        result_row.setSpacing(7)
+        apply_button = QPushButton("应用")
+        apply_button.setObjectName("studioButton")
+        apply_button.clicked.connect(page._apply_ai_preview)
+        result_row.addWidget(apply_button, 1)
+        save_button = QPushButton("保存样式")
+        save_button.setObjectName("studioButton")
+        save_button.clicked.connect(page._save_ai_design_presets)
+        result_row.addWidget(save_button, 1)
+        ignore_button = QPushButton("清除")
+        ignore_button.setObjectName("studioButton")
+        ignore_button.clicked.connect(page._ignore_ai_preview)
+        result_row.addWidget(ignore_button, 1)
+        actions.addLayout(result_row)
+        layout.addLayout(actions)
+
+        suggestion_card, suggestion_layout = page._context_card("设计草稿")
+        page.ai_suggestion_card = suggestion_card
+        page.ai_suggestion_title = QLabel("尚未生成当前视觉方案")
+        page.ai_suggestion_title.setObjectName("cardMeta")
+        suggestion_layout.addWidget(page.ai_suggestion_title)
+        page.ai_gradient_swatch = QLabel()
+        page.ai_gradient_swatch.setFixedHeight(18)
+        page.ai_gradient_swatch.setStyleSheet("background:#343a38; border-radius:4px;")
+        page.ai_gradient_swatch.hide()
+        suggestion_layout.addWidget(page.ai_gradient_swatch)
+        page.ai_variant_row = QVBoxLayout()
+        page.ai_variant_buttons: list[QPushButton] = []
+        suggestion_layout.addLayout(page.ai_variant_row)
+        page.ai_preview = QPlainTextEdit()
+        page.ai_preview.setObjectName("contextText")
+        page.ai_preview.setReadOnly(True)
+        page.ai_preview.setPlaceholderText("生成后，这里会显示视觉设计配方，不会修改字幕文本。")
+        page.ai_preview.setMinimumHeight(90)
+        page.ai_preview.setMaximumHeight(180)
+        suggestion_layout.addWidget(page.ai_preview)
+        page.ai_confidence = QLabel("设计草稿是 AI 输出，不是输入框。")
+        page.ai_confidence.setObjectName("cardMeta")
+        suggestion_layout.addWidget(page.ai_confidence)
+        page.ai_raw_response_button = QPushButton("查看 AI 原始 JSON")
+        page.ai_raw_response_button.setObjectName("studioButton")
+        page.ai_raw_response_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        page.ai_raw_response_button.clicked.connect(page._show_ai_raw_response)
+        page.ai_raw_response_button.setVisible(os.environ.get("TWOBYTEASR_DEBUG_AI") == "1")
+        suggestion_layout.addWidget(page.ai_raw_response_button)
+        suggestion_card.hide()
+        layout.addWidget(suggestion_card)
+        # Compatibility fields remain for old automation hooks, but the
+        # duplicate visual-design surface is no longer user-visible.
+        page.ai_style_prompt = QLineEdit(panel)
+        page.ai_style_prompt.hide()
+        page.ai_style_result = QLabel(panel)
+        page.ai_style_result.hide()
+        layout.addStretch(1)
+        return panel

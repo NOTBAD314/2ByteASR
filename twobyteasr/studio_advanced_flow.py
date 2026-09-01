@@ -1,0 +1,1419 @@
+"""Advanced LIVE preview pipeline: preview workers, prefetch, frame
+publishing, fidelity gates, and subtitle renderer activation for
+Subtitle Studio."""
+
+from __future__ import annotations
+
+import copy
+import os
+import queue
+import threading
+import time
+from collections.abc import Mapping
+from dataclasses import replace
+from pathlib import Path
+from time import perf_counter
+from PySide6.QtCore import (QRect, QSize, QTimer, Qt)
+from PySide6.QtGui import (QPixmap)
+from PySide6.QtWidgets import (QApplication)
+from .advanced_live_renderer import (LIVE_RENDERER_VERSION, render_live_layers, render_live_snapshot)
+from .live_layer_cache import GLOBAL_LIVE_LAYER_CACHE, live_layer_cache_key
+from .advanced_preview import (AdvancedPreviewIdentity, AdvancedPreviewPhase)
+from .resource_governor import (GLOBAL_RESOURCE_GOVERNOR, ResourceKind)
+from .runtime_cache import GLOBAL_RUNTIME_CACHE
+from .studio_edit_sequence import sequence_of
+from .studio_live_canvas import (_canonical_fill_colors, _count_stroke_pixels, _pixmap_alpha_metrics)
+from .studio_project import StudioCue
+from .studio_sequence_mapper import source_to_timeline
+from .style_recipe import (MOTION_MODE_NONE, motion_mode, recipe_payload_for_style, route_recipe)
+from .visual_runtime import (VisualOwner, VisualRenderer, renderer_capability_gaps)
+from .visual_snapshot import build_visual_cue_snapshot
+
+class StudioAdvancedFlowMixin:
+    """Feature-domain mixin; host class provides widgets and state."""
+
+    def _queue_advanced_preview(
+        self, payload: Mapping[str, object], *, force: bool = False, delay_ms: int = 220,
+    ) -> None:
+        component_started = perf_counter()
+        invalidated_generation = self._advanced_preview_state.invalidate_current()
+        self._advanced_preview_generation = invalidated_generation
+        self._advanced_preview_pending_payload = copy.deepcopy(dict(payload))
+        self._advanced_preview_pending_force = bool(force)
+        delay_ms = max(0, int(delay_ms))
+        if delay_ms == 0:
+            self._advanced_preview_timer.stop()
+            self._flush_advanced_preview_request()
+        else:
+            self._advanced_preview_timer.start(delay_ms)
+        self._interaction_runtime_audit.add_component(
+            "preview_request_ms", (perf_counter() - component_started) * 1000.0
+        )
+
+    def _queue_selected_advanced_preview(self) -> None:
+        if not self.project or not self.selected_cue_id:
+            return
+        cue = self._cue_lookup.get(self.selected_cue_id)
+        payload = self.project.style_recipes.get(cue.style_id, {}) if cue else {}
+        if payload and route_recipe(payload).engine == "remotion":
+            self._queue_advanced_preview(payload, delay_ms=0)
+
+    def _flush_advanced_preview_request(self) -> None:
+        payload = self._advanced_preview_pending_payload
+        force = self._advanced_preview_pending_force
+        self._advanced_preview_pending_payload = None
+        self._advanced_preview_pending_force = False
+        if payload:
+            self._schedule_advanced_preview(payload, force=force)
+
+    def _publish_advanced_live(
+        self,
+        snapshot,
+        identity: AdvancedPreviewIdentity,
+    ) -> float:
+        """Publish canonical Qt LIVE pixels before fidelity work can start."""
+        started = perf_counter()
+        dpr = float(self.advanced_cue_overlay.devicePixelRatioF() or 1.0)
+        overlay_rect = QRect()
+        if hasattr(self, "position_overlay"):
+            overlay_rect = self.position_overlay._content_rect().toRect()
+        live_resolution = (
+            max(1, overlay_rect.width()),
+            max(1, overlay_rect.height()),
+        ) if not overlay_rect.isEmpty() else identity.resolution
+        live_key = snapshot.pixel_hash(
+            renderer_version=LIVE_RENDERER_VERSION,
+            resolution=live_resolution,
+            device_pixel_ratio=dpr,
+        )
+        pixmap = self._advanced_live_memory.get(live_key)
+        memory_hit = pixmap is not None and not pixmap.isNull()
+        if not memory_hit:
+            image = render_live_snapshot(
+                snapshot,
+                width=live_resolution[0],
+                height=live_resolution[1],
+                device_pixel_ratio=dpr,
+            )
+            pixmap = QPixmap.fromImage(image)
+            self._advanced_live_memory[live_key] = QPixmap(pixmap)
+            while len(self._advanced_live_memory) > self._advanced_live_memory_limit:
+                oldest = next(iter(self._advanced_live_memory))
+                if oldest == live_key and len(self._advanced_live_memory) > 1:
+                    oldest = next(key for key in self._advanced_live_memory if key != live_key)
+                self._advanced_live_memory.pop(oldest, None)
+        else:
+            self._advanced_live_memory.pop(live_key, None)
+            self._advanced_live_memory[live_key] = pixmap
+        elapsed_ms = (perf_counter() - started) * 1000.0
+        self._advanced_cue_pixmap = QPixmap(pixmap)
+        self.advanced_cue_overlay.set_visual(pixmap, snapshot, animate_graph=True)
+        playback = self.video.playback_position_snapshot()
+        # Snapshot cue times are project-timeline ms; in "mapped" playback the
+        # clock holds source ms. Seed sync_time in the cue's own domain, the
+        # same value _position_changed would deliver on the next tick.
+        position_ms = float(playback.presentation_media_ms)
+        if getattr(self, "_playback_mode", "source") == "mapped" and self.project:
+            mapped = source_to_timeline(sequence_of(self.project), int(position_ms))
+            if mapped is not None:
+                position_ms = mapped.timeline_ms
+        self.advanced_cue_overlay.sync_time(
+            round(position_ms), paused=playback.paused,
+        )
+        self._advanced_canvas_source_kind = "live"
+        self._advanced_preview_state.mark_live(identity)
+        self._studio_trace(
+            "LIVE_READY",
+            job_id=identity.job_id,
+            job_kind=identity.job_kind,
+            cue_id=snapshot.cue_id,
+            project_id=identity.project_id,
+            appearance_generation=identity.appearance_generation,
+            snapshot_hash=identity.snapshot_hash,
+            graph_hash=identity.graph_hash,
+            request_key=identity.request_key,
+            live_key=live_key,
+            memory_hit=memory_hit,
+            generation_ms=round(elapsed_ms, 3),
+            residency=self._advanced_preview_state.residency.value,
+        )
+        self._sync_advanced_cue_overlay()
+        return elapsed_ms
+
+    def _schedule_advanced_preview(
+        self,
+        payload: Mapping[str, object],
+        *,
+        force: bool = False,
+        queue_fidelity: bool = True,
+    ) -> None:
+        if not self.project or not hasattr(self, "advanced_preview_image"):
+            return
+        cue = self._renderer_cue_at_playhead()
+        if cue is None:
+            return
+        preview_width, preview_height = self._advanced_preview_size()
+        snapshot = build_visual_cue_snapshot(
+            self.project, cue.id, width=preview_width, height=preview_height, fps=30.0,
+        )
+        text_override = self._live_edit_text_overrides.get(cue.id)
+        if text_override is not None and text_override != snapshot.text:
+            snapshot = replace(snapshot, text=str(text_override))
+        transform_override = self._live_transform_overrides.get(cue.id, {})
+        if transform_override:
+            recipe = copy.deepcopy(snapshot.style_recipe)
+            layout = recipe.setdefault("layout", {})
+            typography = recipe.setdefault("typography", {})
+            changes: dict[str, object] = {"style_recipe": recipe}
+            if "position_x" in transform_override:
+                value = float(transform_override["position_x"])
+                changes["position_x"] = value
+                layout["positionX"] = value
+            if "position_y" in transform_override:
+                value = float(transform_override["position_y"])
+                changes["position_y"] = value
+                layout["positionY"] = value
+            if "font_size" in transform_override:
+                value = float(transform_override["font_size"])
+                changes["font_size"] = value
+                typography["fontSize"] = value
+            snapshot = replace(snapshot, **changes)
+        # Fidelity samples the current project-time frame. LIVE remains driven
+        # exclusively by PlaybackClock while video is running.
+        playhead_ms = int(getattr(self.timeline, "playhead_ms", cue.start_ms) or 0)
+        relative_ms = max(
+            0,
+            min(cue.end_ms - cue.start_ms - 1, playhead_ms - cue.start_ms),
+        )
+        diagnostic_mode = os.environ.get("TWOBYTEASR_R31_STROKE_PROBE", "") == "1"
+        identity = self._advanced_preview_cache.identity(
+            snapshot,
+            relative_ms=relative_ms,
+            width=preview_width,
+            height=preview_height,
+            job_kind="diagnostic" if diagnostic_mode else "production",
+        )
+        state = self._advanced_preview_state
+        self._studio_trace(
+            "ADVANCED_SELECT", cue_id=cue.id, request_key=identity.request_key,
+            snapshot_hash=identity.snapshot_hash, motion_time=relative_ms,
+            resolution=list(identity.resolution), force=force,
+        )
+        self._studio_trace(
+            "SNAPSHOT_CREATED", cue_id=cue.id, snapshot_hash=identity.snapshot_hash,
+            glyph_key=identity.glyph_key, motion_key=identity.motion_key,
+        )
+        if (
+            not force
+            and state.identity is not None
+            and state.identity.request_key == identity.request_key
+            and state.identity.snapshot_hash == identity.snapshot_hash
+            and state.phase == AdvancedPreviewPhase.PREPARING
+        ):
+            return
+        cached_path = self._advanced_preview_cache.path_for(identity.request_key)
+        memory_frame = self._advanced_frame_memory.get(identity.request_key)
+        if memory_frame is not None:
+            # Move-to-end so the LRU order tracks real playback re-entry.
+            self._advanced_frame_memory.pop(identity.request_key, None)
+            self._advanced_frame_memory[identity.request_key] = memory_frame
+        memory_hit = bool(
+            not force and memory_frame is not None and not memory_frame.isNull()
+        )
+        disk_hit = bool(
+            not force and cached_path.is_file() and cached_path.stat().st_size > 0
+        )
+        generation = state.select(identity, cache_hit=memory_hit, force=force)
+        self._advanced_preview_generation = generation
+        key = identity.request_key
+        self._advanced_preview_expected_key = key
+        self._advanced_preview_snapshot = snapshot
+        live_gaps = renderer_capability_gaps(
+            VisualRenderer.LIVE, snapshot.style_recipe,
+        )
+        if memory_hit:
+            self._studio_trace("CACHE_HIT", cue_id=cue.id, request_key=key, memory=True)
+            if identity.job_kind != "production":
+                self._studio_trace(
+                    "DIAGNOSTIC_RENDER_ISOLATED",
+                    cue_id=cue.id,
+                    job_id=identity.job_id,
+                    job_kind=identity.job_kind,
+                )
+                return
+            frame_path = str(cached_path) if disk_hit else state.frame_path
+            # LIVE is always published for production cues. A capability gap
+            # downgrades the caption to "approximate", never to "invisible":
+            # suppressing LIVE here left a native-suppressed cue with no
+            # foreground until the Fidelity worker finished (seconds).
+            self._publish_advanced_live(snapshot, identity)
+            cached_frame = QPixmap(memory_frame)
+            QTimer.singleShot(
+                50,
+                lambda: self._publish_advanced_frame(
+                    identity, generation, frame_path, True,
+                    pixmap=cached_frame,
+                ),
+            )
+            return
+        self._studio_trace(
+            "CACHE_HIT" if disk_hit else "CACHE_MISS",
+            cue_id=cue.id,
+            request_key=key,
+            memory=False,
+            disk=disk_hit,
+        )
+        if identity.job_kind != "production":
+            self._studio_trace(
+                "DIAGNOSTIC_RENDER_ISOLATED",
+                cue_id=cue.id,
+                job_id=identity.job_id,
+                job_kind=identity.job_kind,
+            )
+            self.advanced_preview_image.setText("开发诊断渲染已隔离")
+            self.advanced_style_status.setText("诊断任务不会接管前景")
+        else:
+            # Always publish the LIVE approximation immediately. The previous
+            # gap gate kept the canvas empty for the whole Fidelity round trip
+            # (measured 1.6-2.4s in packaged traces), which the user saw as
+            # "the AI subtitle flashes 1-2 frames then disappears".
+            self._publish_advanced_live(snapshot, identity)
+            if live_gaps:
+                self._studio_trace(
+                    "LIVE_CAPABILITY_GAP",
+                    cue_id=cue.id,
+                    request_key=key,
+                    capabilities=[gap.capability.value for gap in live_gaps],
+                )
+                self.advanced_preview_image.setText("复杂视觉 · 近似预览已就绪…")
+                self.advanced_style_status.setText("⚡ LIVE 近似预览中 · 高保真预览后台准备中")
+            else:
+                self.advanced_preview_image.setText("⚡ 复杂视觉 · 正在准备实时预览…")
+                self.advanced_style_status.setText("⚡ LIVE 已就绪 · 高保真预览后台准备中")
+
+        if not queue_fidelity:
+            return
+
+        self._queue_advanced_preview_job(
+            identity, generation, snapshot, force, relative_ms,
+            preview_width, preview_height, cue.id, key,
+        )
+
+    def _queue_advanced_preview_job(
+        self,
+        identity: AdvancedPreviewIdentity,
+        generation: int,
+        snapshot: object,
+        force: bool,
+        relative_ms: int,
+        preview_width: int,
+        preview_height: int,
+        cue_id: str,
+        key: str,
+    ) -> None:
+        job = (
+            identity, int(generation), snapshot, bool(force), int(relative_ms),
+            int(preview_width), int(preview_height), str(cue_id), str(key),
+        )
+        with self._advanced_preview_condition:
+            if self._advanced_preview_worker_stopping:
+                return
+            self._advanced_preview_pending_job = job
+            thread = self._advanced_preview_thread
+            if thread is None or not thread.is_alive():
+                thread = threading.Thread(
+                    target=self._advanced_preview_worker,
+                    daemon=True,
+                    name="advanced-style-preview",
+                )
+                self._advanced_preview_thread = thread
+                thread.start()
+            self._advanced_preview_condition.notify_all()
+
+    def _advanced_preview_worker(self) -> None:
+        resource_governor = getattr(
+            self, "_resource_governor", GLOBAL_RESOURCE_GOVERNOR,
+        )
+        runtime_cache = getattr(self, "_runtime_cache", GLOBAL_RUNTIME_CACHE)
+        while True:
+            with self._advanced_preview_condition:
+                while (
+                    self._advanced_preview_pending_job is None
+                    and not self._advanced_preview_worker_stopping
+                ):
+                    self._advanced_preview_condition.wait()
+                if self._advanced_preview_worker_stopping:
+                    break
+                job = self._advanced_preview_pending_job
+                self._advanced_preview_pending_job = None
+                self._advanced_preview_worker_running = True
+            assert job is not None
+            (
+                identity, generation, snapshot, force, relative_ms,
+                preview_width, preview_height, cue_id, key,
+            ) = job
+            try:
+                self._studio_trace("WORKER_START", cue_id=cue_id, request_key=key, generation=generation)
+                def produce():
+                    with self._advanced_render_lock:
+                        return self._advanced_preview_cache.render_snapshot(
+                            snapshot, force=force, relative_ms=relative_ms,
+                            width=preview_width, height=preview_height,
+                            generation=generation,
+                            batch_group=(
+                                f"studio-diagnostic:{cue_id}"
+                                if identity.job_kind != "production"
+                                else f"studio-fidelity:{cue_id}"
+                            ),
+                            identity=identity,
+                        )
+
+                with resource_governor.lease(
+                    ResourceKind.ADVANCED_PREVIEW,
+                    foreground=identity.job_kind == "production",
+                ) as allowed:
+                    if not allowed:
+                        raise InterruptedError("advanced preview cancelled")
+                    (result_key, path, hit), _produced = runtime_cache.get_or_create(
+                        f"advanced-fidelity:{key}", produce, store_memory=False,
+                    )
+                if Path(path).is_file():
+                    try:
+                        runtime_cache.register_artifact(
+                            f"advanced-fidelity:{key}", path,
+                        )
+                    except OSError:
+                        pass
+                self._studio_trace("WORKER_FINISH", cue_id=cue_id, request_key=result_key, generation=generation, cache_hit=hit)
+                if not self._advanced_preview_cache.discard_if_stale(generation, self._advanced_preview_state.generation):
+                    self._studio_trace("WORKER_ENQUEUE", cue_id=cue_id, request_key=result_key, generation=generation)
+                    self._advanced_preview_publish_queue.put(
+                        ("ready", identity, generation, str(path), bool(hit))
+                    )
+                else:
+                    self._studio_trace("WORKER_STALE", cue_id=cue_id, request_key=result_key, generation=generation)
+            except Exception as exc:
+                if generation == self._advanced_preview_state.generation:
+                    self._advanced_preview_publish_queue.put(
+                        ("failed", identity, generation, str(exc), False)
+                    )
+            finally:
+                with self._advanced_preview_condition:
+                    self._advanced_preview_worker_running = False
+                    self._advanced_preview_condition.notify_all()
+
+    def _wait_advanced_preview_idle(self, timeout: float = 10.0) -> bool:
+        deadline = time.monotonic() + max(0.0, timeout)
+        with self._advanced_preview_condition:
+            while (
+                self._advanced_preview_pending_job is not None
+                or self._advanced_preview_worker_running
+            ) and time.monotonic() < deadline:
+                self._advanced_preview_condition.wait(
+                    min(0.05, max(0.0, deadline - time.monotonic()))
+                )
+            return bool(
+                self._advanced_preview_pending_job is None
+                and not self._advanced_preview_worker_running
+            )
+
+    def _upcoming_advanced_cue_ids(self, cue_id: str, *, lookahead: int = 2) -> list[str]:
+        """Remotion cues that playback is likely to reach next."""
+        if not self.project:
+            return []
+        cues = self.project.cues
+        index = next((i for i, cue in enumerate(cues) if cue.id == cue_id), -1)
+        if index < 0:
+            return []
+        upcoming: list[str] = []
+        for cue in cues[index + 1:index + 1 + lookahead]:
+            payload = self.project.style_recipes.get(cue.style_id)
+            if payload and route_recipe(payload).engine == "remotion":
+                upcoming.append(cue.id)
+        return upcoming
+
+    def _queue_advanced_prefetch(self, cue_ids: list[str]) -> None:
+        """Warm the disk cache for the next cues while the user watches this one."""
+        project = self.project
+        if project is None:
+            return
+        width, height = self._advanced_preview_size()
+        queued_keys = {
+            job[1].request_key
+            for job in self._advanced_prefetch_queue
+            if isinstance(job, tuple) and len(job) >= 2
+        }
+        for cue_id in cue_ids:
+            cue = self._cue_lookup.get(cue_id)
+            payload = project.style_recipes.get(cue.style_id) if cue else None
+            if not (cue and payload and route_recipe(payload).engine == "remotion"):
+                continue
+            snapshot = build_visual_cue_snapshot(
+                project, cue.id, width=width, height=height, fps=30.0,
+            )
+            relative_ms = max(0, min(cue.end_ms - cue.start_ms - 1, 300))
+            identity = self._advanced_preview_cache.identity(
+                snapshot, relative_ms=relative_ms, width=width, height=height,
+                job_kind="thumbnail",
+            )
+            if identity.request_key in queued_keys:
+                continue
+            queued_keys.add(identity.request_key)
+            self._advanced_prefetch_queue.append(
+                (cue.id, identity, snapshot, relative_ms, width, height)
+            )
+        if self._advanced_prefetch_running or not self._advanced_prefetch_queue:
+            return
+        self._advanced_prefetch_running = True
+        threading.Thread(target=self._advanced_prefetch_worker, daemon=True, name="advanced-prefetch").start()
+
+    def _advanced_prefetch_worker(self) -> None:
+        import time as _time
+
+        while self._advanced_prefetch_queue:
+            cue_id, identity, snapshot, relative_ms, width, height = (
+                self._advanced_prefetch_queue.popleft()
+            )
+            try:
+                already = (
+                    self._advanced_frame_memory.get(identity.request_key) is not None
+                    or self._advanced_preview_cache.path_for(identity.request_key).is_file()
+                )
+                if not already:
+                    self._studio_trace("PREFETCH_START", cue_id=cue_id, request_key=identity.request_key)
+
+                    def produce():
+                        with self._advanced_render_lock:
+                            return self._advanced_preview_cache.render_snapshot(
+                                snapshot, relative_ms=relative_ms, width=width, height=height,
+                                batch_group=f"prefetch:{cue_id}",
+                                job_kind="thumbnail",
+                                identity=identity,
+                            )
+
+                    with self._resource_governor.lease(
+                        ResourceKind.ADVANCED_PREVIEW,
+                        foreground=False,
+                        cancelled=lambda: self._advanced_preview_worker_stopping,
+                    ) as allowed:
+                        if not allowed:
+                            continue
+                        result, _produced = self._runtime_cache.get_or_create(
+                            f"advanced-fidelity:{identity.request_key}",
+                            produce,
+                            prefetch=True,
+                            store_memory=False,
+                        )
+                    _result_key, result_path, _hit = result
+                    if Path(result_path).is_file():
+                        try:
+                            self._runtime_cache.register_artifact(
+                                f"advanced-fidelity:{identity.request_key}", result_path,
+                            )
+                        except OSError:
+                            pass
+                    self._studio_trace("PREFETCH_DONE", cue_id=cue_id, request_key=identity.request_key)
+            except Exception as exc:
+                self._studio_trace("PREFETCH_FAILED", cue_id=cue_id, error=str(exc)[:200])
+                continue
+            _time.sleep(0.2)
+        self._advanced_prefetch_running = False
+
+    def _advanced_preview_ready(
+        self, identity: AdvancedPreviewIdentity, generation: int, path: str, cache_hit: bool,
+    ) -> None:
+        self._publish_advanced_frame(identity, generation, path, cache_hit)
+
+    def _drain_advanced_preview_results(self) -> None:
+        while True:
+            try:
+                kind, identity, generation, value, cache_hit = (
+                    self._advanced_preview_publish_queue.get_nowait()
+                )
+            except queue.Empty:
+                return
+            if kind == "ready":
+                self._studio_trace(
+                    "WORKER_PUBLISH",
+                    cue_id=identity.cue_id,
+                    request_key=identity.request_key,
+                    generation=generation,
+                )
+                self._advanced_preview_ready(
+                    identity, generation, value, bool(cache_hit)
+                )
+            else:
+                self._advanced_preview_failed(identity, generation, value)
+
+    def _publish_advanced_frame(
+        self,
+        identity: AdvancedPreviewIdentity,
+        generation: int,
+        path: str,
+        cache_hit: bool,
+        *,
+        pixmap: QPixmap | None = None,
+    ) -> None:
+        if not hasattr(self, "advanced_preview_image"):
+            return
+        current_identity = getattr(self._advanced_preview_state, "identity", None)
+        if current_identity is None:
+            # Compatibility for isolated renderer harnesses. Product state is
+            # always AdvancedPreviewStateMachine and always owns an identity.
+            current_identity = identity
+        current_snapshot = getattr(self, "_advanced_preview_snapshot", None)
+        identity_generation = int(getattr(
+            identity,
+            "appearance_generation",
+            getattr(current_snapshot, "appearance_generation", 0),
+        ))
+        current_identity_generation = int(getattr(
+            current_identity,
+            "appearance_generation",
+            getattr(current_snapshot, "appearance_generation", 0),
+        ))
+        contract_matches = bool(
+            current_identity is not None
+            and current_snapshot is not None
+            and getattr(identity, "job_kind", "production") == "production"
+            and getattr(current_identity, "job_kind", "production") == "production"
+            and (
+                (
+                    bool(getattr(identity, "job_id", ""))
+                    and getattr(identity, "job_id", "")
+                    == getattr(current_identity, "job_id", "")
+                )
+                or (
+                    not getattr(identity, "project_id", "")
+                    and not getattr(current_identity, "project_id", "")
+                )
+            )
+            and generation == getattr(self, "_advanced_preview_generation", generation)
+            and generation == getattr(self._advanced_preview_state, "generation", generation)
+            and identity.cue_id == current_identity.cue_id == current_snapshot.cue_id
+            and getattr(identity, "project_id", "")
+            == getattr(current_identity, "project_id", "")
+            and getattr(identity, "project_id", "")
+            == str(getattr(getattr(self, "project", None), "project_id", ""))
+            and getattr(identity, "project_id", "")
+            == str(getattr(current_snapshot, "project_id", ""))
+            and identity.snapshot_hash == current_identity.snapshot_hash == current_snapshot.stable_hash()
+            and getattr(identity, "graph_hash", "") == getattr(current_identity, "graph_hash", "")
+            and identity.request_key == current_identity.request_key
+            and identity_generation == current_identity_generation == int(
+                getattr(current_snapshot, "appearance_generation", 0)
+            )
+        )
+        if not contract_matches:
+            self._studio_trace(
+                "FIDELITY_IDENTITY_DROP",
+                job_id=getattr(identity, "job_id", ""),
+                job_kind=getattr(identity, "job_kind", ""),
+                cue_id=identity.cue_id,
+                project_id=getattr(identity, "project_id", ""),
+                style_generation=generation,
+                current_generation=self._advanced_preview_generation,
+                snapshot_hash=identity.snapshot_hash,
+                graph_hash=getattr(identity, "graph_hash", ""),
+                request_key=identity.request_key,
+            )
+            return
+        if not self._advanced_preview_state.publish_ready(
+            identity, generation, path, cache_hit=cache_hit,
+        ):
+            self._studio_trace("WORKER_STALE", cue_id=identity.cue_id, request_key=identity.request_key, generation=generation)
+            return
+        pixmap = QPixmap(pixmap) if pixmap is not None else QPixmap(path)
+        if pixmap.isNull():
+            self.advanced_preview_image.setText("预览缓存不可读")
+            self._advanced_preview_state.fail(identity, generation, "preview cache unreadable")
+            return
+        self._advanced_frame_memory[identity.request_key] = QPixmap(pixmap)
+        while len(self._advanced_frame_memory) > self._advanced_frame_memory_limit:
+            self._advanced_frame_memory.pop(next(iter(self._advanced_frame_memory)), None)
+        # Scale to the label's physical pixels and tag the ratio, so a DPR=2
+        # display never re-upscales a correctly sized frame into blur.
+        dpr = float(self.advanced_preview_image.devicePixelRatioF() or 1.0)
+        physical = QSize(
+            max(1, round(self.advanced_preview_image.width() * dpr)),
+            max(1, round(self.advanced_preview_image.height() * dpr)),
+        )
+        display = pixmap.scaled(physical, Qt.AspectRatioMode.KeepAspectRatio,
+                                Qt.TransformationMode.SmoothTransformation)
+        display.setDevicePixelRatio(dpr)
+        self.advanced_preview_image.setPixmap(display)
+        self.advanced_preview_image.setToolTip("缓存命中" if cache_hit else "Remotion 新预览")
+        snapshot = current_snapshot
+        if (
+            hasattr(self, "advanced_cue_overlay") and snapshot is not None
+            and snapshot.cue_id == getattr(self._renderer_cue_at_playhead(), "id", "")
+            and snapshot.stable_hash() == identity.snapshot_hash
+        ):
+            can_replace_live = (
+                self._fidelity_can_replace_live(snapshot)
+                and self._fidelity_stroke_parity_ok(pixmap, snapshot)
+                and self._fidelity_geometry_ok(pixmap, snapshot)
+            )
+            if not can_replace_live:
+                self._studio_trace(
+                    "FIDELITY_BACKGROUND_READY",
+                    cue_id=snapshot.cue_id,
+                    job_id=identity.job_id,
+                    job_kind=identity.job_kind,
+                    request_key=identity.request_key,
+                    foreground_owner=self._advanced_canvas_source_kind,
+                    parity_drop=getattr(self, "_fidelity_parity_drop_reason", ""),
+                )
+                self._sync_advanced_cue_overlay()
+                self.advanced_style_status.setText(
+                    "⚡ LIVE 播放中 · 高保真帧已在后台就绪"
+                )
+                return
+            self._advanced_cue_pixmap = pixmap
+            self.advanced_cue_overlay.set_visual(
+                pixmap, snapshot, animate_graph=False
+            )
+            self._advanced_canvas_source_kind = "fidelity"
+            self._studio_trace(
+                "CANVAS_FRAME_SET",
+                cue_id=snapshot.cue_id,
+                job_id=identity.job_id,
+                job_kind=identity.job_kind,
+                project_id=identity.project_id,
+                appearance_generation=identity.appearance_generation,
+                snapshot_hash=identity.snapshot_hash,
+                graph_hash=identity.graph_hash,
+                request_key=identity.request_key,
+            )
+            self._sync_advanced_cue_overlay()
+            self.advanced_style_status.setText("⚡ 实时预览已就绪")
+
+    def _fidelity_can_replace_live(self, snapshot) -> bool:
+        from .style_recipe import MOTION_SOURCE_VISUAL_GRAPH, motion_source
+
+        recipe = snapshot.style_recipe if isinstance(snapshot.style_recipe, Mapping) else {}
+        graph = recipe.get("visualGraph") if isinstance(recipe, Mapping) else {}
+        source = motion_source(snapshot.motion_recipe, visual_graph=graph if isinstance(graph, Mapping) else {})
+        if source == MOTION_SOURCE_VISUAL_GRAPH:
+            return bool(
+                not getattr(self, "_subtitle_transform_interactive", False)
+                and self.video.playback_position_snapshot().paused
+            )
+        return bool(
+            not getattr(self, "_subtitle_transform_interactive", False)
+            and (
+                self.video.playback_position_snapshot().paused
+                or motion_mode(snapshot.motion_recipe) == MOTION_MODE_NONE
+            )
+        )
+
+    def _fidelity_stroke_parity_ok(self, fidelity_pixmap, snapshot) -> bool:
+        """P8C-R3.1 C4: Fidelity must not degrade stroke correctness.
+
+        Gates the foreground takeover on actual pixels: when the canonical
+        snapshot requests a stroke (width > 0) and the LIVE frame really
+        shows stroke-colored pixels, the Fidelity frame must show a
+        comparable amount. A fully transparent / dropped stroke ring (the
+        reported "3 秒后描边消失") fails parity and stays background —
+        LIVE keeps the foreground. Serialized values alone are never
+        trusted (C5).
+        """
+        self._fidelity_parity_drop_reason = ""
+        try:
+            strokes = [dict(item) for item in (getattr(snapshot, "strokes", ()) or []) if isinstance(item, dict)]
+        except Exception:
+            strokes = []
+        expected = []
+        for stroke in strokes:
+            try:
+                width = float(stroke.get("width") or 0)
+            except (TypeError, ValueError):
+                width = 0.0
+            color_text = str(stroke.get("color") or "")
+            if width > 0 and color_text:
+                expected.append(color_text)
+        if not expected:
+            return True
+        live_pixmap = self._advanced_cue_pixmap
+        if live_pixmap is None or live_pixmap.isNull():
+            return True  # no LIVE baseline; do not block the takeover
+        try:
+            live_count = _count_stroke_pixels(live_pixmap, expected)
+            fidelity_count = _count_stroke_pixels(fidelity_pixmap, expected)
+        except Exception:
+            return True
+        min_baseline = 60
+        if live_count < min_baseline:
+            # LIVE baseline too small to judge (tiny/hidden stroke at this
+            # preview size) — do not block on an unreadable baseline.
+            return True
+        if fidelity_count < max(24, int(live_count * 0.15)):
+            self._fidelity_parity_drop_reason = (
+                f"stroke_pixels live={live_count} fidelity={fidelity_count}"
+            )
+            self._studio_trace(
+                "FIDELITY_STROKE_PARITY_DROP",
+                cue_id=getattr(snapshot, "cue_id", ""),
+                live_stroke_samples=live_count,
+                fidelity_stroke_samples=fidelity_count,
+            )
+            return False
+        return True
+
+    def _fidelity_geometry_ok(self, fidelity_pixmap, snapshot) -> bool:
+        """Reject fidelity frames whose occupied geometry cannot be this cue."""
+        live_pixmap = getattr(self, "_advanced_cue_pixmap", None)
+        live = _pixmap_alpha_metrics(live_pixmap)
+        fidelity = _pixmap_alpha_metrics(fidelity_pixmap)
+        if not live.get("bbox"):
+            return True
+
+        reason = ""
+        live_alpha = int(live.get("alpha") or 0)
+        fidelity_alpha = int(fidelity.get("alpha") or 0)
+        live_coverage = float(live.get("coverage") or 0.0)
+        fidelity_coverage = float(fidelity.get("coverage") or 0.0)
+        live_occupancy = float(live.get("occupancy") or 0.0)
+        fidelity_occupancy = float(fidelity.get("occupancy") or 0.0)
+        if not fidelity.get("bbox") or fidelity_alpha < max(20, round(live_alpha * 0.18)):
+            reason = f"alpha live={live_alpha} fidelity={fidelity_alpha}"
+        elif fidelity_coverage > max(0.45, live_coverage * 4.0 + 0.03):
+            reason = f"coverage live={live_coverage:.4f} fidelity={fidelity_coverage:.4f}"
+        elif fidelity_occupancy < max(0.02, live_occupancy * 0.12):
+            reason = f"occupancy live={live_occupancy:.4f} fidelity={fidelity_occupancy:.4f}"
+        else:
+            live_box = live["bbox"]
+            fidelity_box = fidelity["bbox"]
+            live_area = max(1, live_box[2] * live_box[3])
+            fidelity_area = max(1, fidelity_box[2] * fidelity_box[3])
+            area_ratio = fidelity_area / live_area
+            canvas_width, canvas_height = fidelity.get("size") or (1, 1)
+            live_center = (live_box[0] + live_box[2] / 2, live_box[1] + live_box[3] / 2)
+            fidelity_center = (
+                fidelity_box[0] + fidelity_box[2] / 2,
+                fidelity_box[1] + fidelity_box[3] / 2,
+            )
+            center_delta = max(
+                abs(live_center[0] - fidelity_center[0]) / max(1, canvas_width),
+                abs(live_center[1] - fidelity_center[1]) / max(1, canvas_height),
+            )
+            if not 0.15 <= area_ratio <= 5.0:
+                reason = f"bbox_area_ratio={area_ratio:.3f}"
+            elif center_delta > 0.25:
+                reason = f"bbox_center_delta={center_delta:.3f}"
+
+        fill_colors = _canonical_fill_colors(getattr(snapshot, "fill", None))
+        if not reason and fill_colors:
+            live_fill = _count_stroke_pixels(live_pixmap, fill_colors)
+            fidelity_fill = _count_stroke_pixels(fidelity_pixmap, fill_colors)
+            if live_fill >= 40 and fidelity_fill < max(16, round(live_fill * 0.10)):
+                reason = f"fill_pixels live={live_fill} fidelity={fidelity_fill}"
+        if not reason:
+            return True
+        self._fidelity_parity_drop_reason = reason
+        self._studio_trace(
+            "FIDELITY_GEOMETRY_DROP",
+            cue_id=getattr(snapshot, "cue_id", ""),
+            reason=reason,
+            live_bbox=live.get("bbox"),
+            fidelity_bbox=fidelity.get("bbox"),
+            live_alpha=live_alpha,
+            fidelity_alpha=fidelity_alpha,
+            live_coverage=round(live_coverage, 5),
+            fidelity_coverage=round(fidelity_coverage, 5),
+        )
+        return False
+
+    def _advanced_preview_failed(
+        self, identity: AdvancedPreviewIdentity, generation: int, message: str,
+    ) -> None:
+        if self._advanced_preview_state.fail(identity, generation, message) and hasattr(self, "advanced_preview_image"):
+            self.advanced_preview_image.setText("预览不可用 · 使用 Studio 近似预览")
+            self.advanced_preview_image.setToolTip(message)
+            stale = getattr(self.advanced_cue_overlay, "_snapshot", None)
+            has_stale = bool(
+                stale is not None
+                and stale.cue_id == identity.cue_id
+                and not getattr(self.advanced_cue_overlay, "_source", QPixmap()).isNull()
+            )
+            self.advanced_style_status.setText(
+                "⚡ 高保真预览不可用 · 保留上个有效预览"
+                if has_stale else
+                "⚡ 高保真预览不可用 · 已回退可读近似"
+            )
+            self._studio_trace("ASS_FALLBACK_SHOW", cue_id=identity.cue_id, reason="failed", error=message)
+            self.ensure_active_subtitle_renderer(reason="advanced_failed")
+
+    def _sync_advanced_cue_overlay(self) -> None:
+        if not hasattr(self, "advanced_cue_overlay") or not hasattr(self, "position_overlay"):
+            return
+        content_rect = self.position_overlay._content_rect().toRect()
+        if content_rect != self.advanced_cue_overlay._base_rect:
+            self._studio_trace(
+                "CANVAS_GEOMETRY_SYNC",
+                content_rect=tuple(content_rect.getRect()),
+                local_rect=tuple(content_rect.getRect()),
+                video_rect=tuple(self.video.rect().getRect()),
+                previous_base_rect=tuple(self.advanced_cue_overlay._base_rect.getRect()),
+                previous_geometry=tuple(self.advanced_cue_overlay.geometry().getRect()),
+                device_pixel_ratio=self.advanced_cue_overlay.devicePixelRatioF(),
+            )
+        self.advanced_cue_overlay.set_base_geometry(content_rect)
+        pixmap = getattr(self, "_advanced_cue_pixmap", QPixmap())
+        if not pixmap.isNull() and not content_rect.isEmpty():
+            snapshot = getattr(self, "_advanced_preview_snapshot", None)
+            if snapshot is not None:
+                self.advanced_cue_overlay.set_visual(
+                    pixmap,
+                    snapshot,
+                    animate_graph=True,
+                )
+        self.ensure_active_subtitle_renderer(reason="overlay_sync")
+
+    def _selected_cue_is_at_playhead(self, cue: StudioCue | None) -> bool:
+        if cue is None or not hasattr(self, "timeline"):
+            return False
+        playhead = int(getattr(self.timeline, "playhead_ms", 0) or 0)
+        return int(cue.start_ms) <= playhead < int(cue.end_ms)
+
+    def _renderer_cue_at_playhead(self) -> StudioCue | None:
+        """Return the visual owner independently of editor selection."""
+        if not self.project or not hasattr(self, "timeline"):
+            return None
+        playhead = int(getattr(self.timeline, "playhead_ms", 0) or 0)
+        runtime = self.session.runtime
+        candidates = list(runtime.cues_at(playhead)) if runtime else [
+            cue for cue in self.project.cues
+            if cue.start_ms <= playhead < cue.end_ms
+        ]
+        candidates = [
+            cue for cue in candidates
+            if self._subtitle_track_visibility.get(cue.speaker_id, True)
+            and cue.speaker_id not in getattr(self.timeline, "hidden_speakers", set())
+        ]
+        selected = next(
+            (cue for cue in candidates if cue.id == self.selected_cue_id), None,
+        )
+        if selected is not None:
+            return selected
+        return min(
+            candidates,
+            key=lambda cue: (abs(cue.start_ms - playhead), cue.end_ms - cue.start_ms),
+            default=None,
+        )
+
+    def _subtitle_visibility_changed(self, speaker_id: str, visible: bool) -> None:
+        """Make the timeline eye action the source for rendered subtitle visibility."""
+        speaker_id = str(speaker_id or "")
+        self._subtitle_track_visibility[speaker_id] = bool(visible)
+        if self.project is not None:
+            state = self.project.studio_state.setdefault("subtitle_track_visibility", {})
+            if isinstance(state, dict):
+                state[speaker_id] = bool(visible)
+        self._advanced_preview_state.generation += 1
+        if not visible:
+            self._revoke_advanced_preview(reason="subtitle_track_hidden")
+            self.video.set_native_subtitle_visible(False)
+            if hasattr(self, "position_overlay"):
+                self.position_overlay.hide()
+        # Recompile the Native ASS view with the track's cues removed (or
+        # restored). This keeps per-track visibility independent from mpv's
+        # global sub-visibility property and prevents stale hidden events from
+        # resurfacing after a later renderer route change.
+        self._refresh_ass_preview()
+        self.ensure_active_subtitle_renderer(reason="subtitle_visibility")
+        if visible:
+            self._activate_selected_advanced_if_needed(force=True)
+        if hasattr(self, "timeline"):
+            self.timeline.update()
+
+    def _activate_selected_advanced_if_needed(self, *, force: bool = False) -> None:
+        cue = self._renderer_cue_at_playhead()
+        playhead_ms = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
+        audio_cue_inside = bool(
+            cue is not None and int(cue.start_ms) <= playhead_ms < int(cue.end_ms)
+        )
+        payload = self.project.style_recipes.get(cue.style_id, {}) if self.project and cue else {}
+        canonical_advanced = bool(
+            isinstance(payload, Mapping)
+            and payload
+            and route_recipe(payload).engine == "remotion"
+        )
+        compositor_promotion = bool(
+            cue
+            and getattr(self, "_multitrack_composition_active", False)
+            and not canonical_advanced
+        )
+        audio_only_promotion = bool(
+            cue
+            and getattr(self, "_audio_only_subtitle_active", False)
+            and not canonical_advanced
+        )
+        active = bool(
+            cue
+            and self.isVisible()
+            and not getattr(self, "_empty_playback_state", False)
+            and (
+                self._selected_cue_is_at_playhead(cue)
+                or (audio_only_promotion and audio_cue_inside)
+            )
+            and (canonical_advanced or compositor_promotion or audio_only_promotion)
+        )
+        if not active:
+            self._advanced_active_cue_id = ""
+            return
+        if force or self._advanced_active_cue_id != cue.id:
+            self._advanced_active_cue_id = cue.id
+            self._schedule_advanced_preview(
+                payload or {"name": "Multi-track subtitle foreground", "engine": "native"},
+                force=force,
+                queue_fidelity=canonical_advanced,
+            )
+            self._studio_trace(
+                "MULTITRACK_SUBTITLE_PROMOTION",
+                cue_id=cue.id,
+                active=compositor_promotion or audio_only_promotion,
+                audio_only=audio_only_promotion,
+                canonical_route="advanced" if canonical_advanced else "native",
+            )
+            upcoming = self._upcoming_advanced_cue_ids(cue.id) if canonical_advanced else []
+            if upcoming:
+                QTimer.singleShot(
+                    0,
+                    lambda cue_ids=upcoming: self._queue_advanced_prefetch(cue_ids),
+                )
+                QTimer.singleShot(
+                    0,
+                    lambda cue_ids=[cue.id, *upcoming]: self._queue_live_layer_prefetch(cue_ids),
+                )
+
+    def _queue_live_layer_prefetch(self, cue_ids: list[str]) -> None:
+        """Pre-rasterize LIVE layers for the current + next advanced cues.
+
+        The first play of a complex cue may pay a short background cost; the
+        goal is that by the time playback reaches each upcoming cue its layer
+        rasters are already in the bbox-local cache. A cache miss never blocks
+        or changes rendering — activation still falls back to the normal
+        asynchronous layer pipeline.
+        """
+        project = self.project
+        overlay = getattr(self, "advanced_cue_overlay", None)
+        if not cue_ids or project is None or overlay is None:
+            return
+        width, height, dpr = getattr(overlay, "_layer_render_geometry", (0, 0, 1.0))
+        if width < 1 or height < 1:
+            return
+        pending: list[tuple[str, object]] = []
+        for cue_id in cue_ids:
+            cue = self._cue_lookup.get(cue_id)
+            payload = project.style_recipes.get(cue.style_id) if cue else None
+            if not (cue and payload and route_recipe(payload).engine == "remotion"):
+                continue
+            snapshot = build_visual_cue_snapshot(
+                project, cue.id, width=width, height=height, fps=30.0,
+            )
+            key = live_layer_cache_key(
+                snapshot, width=width, height=height, device_pixel_ratio=dpr,
+            )
+            if key in self._live_layer_prefetch_keys or GLOBAL_LIVE_LAYER_CACHE.contains(key):
+                continue
+            self._live_layer_prefetch_keys.add(key)
+            pending.append((key, snapshot))
+        if not pending or self._live_layer_prefetch_running:
+            return
+        if len(self._live_layer_prefetch_keys) > 64:
+            self._live_layer_prefetch_keys.clear()
+        self._live_layer_prefetch_running = True
+
+        def work() -> None:
+            try:
+                for key, snapshot in pending:
+                    if self._close_requested or GLOBAL_LIVE_LAYER_CACHE.contains(key):
+                        continue
+                    try:
+                        with self._advanced_render_lock:
+                            layers = render_live_layers(
+                                snapshot,
+                                width=width,
+                                height=height,
+                                device_pixel_ratio=dpr,
+                            )
+                            GLOBAL_LIVE_LAYER_CACHE.store(key, layers)
+                    except (RuntimeError, TypeError, ValueError):
+                        continue
+                    self._studio_trace(
+                        "LIVE_LAYER_PREFETCH_DONE",
+                        cue_id=str(getattr(snapshot, "cue_id", "") or ""),
+                        cache_stats=GLOBAL_LIVE_LAYER_CACHE.stats(),
+                    )
+            finally:
+                self._live_layer_prefetch_running = False
+
+        threading.Thread(target=work, daemon=True, name="advanced-live-prefetch").start()
+
+    def _active_window_belongs_to_studio(self) -> bool:
+        app = QApplication.instance()
+        if app is not None and app.applicationState() != Qt.ApplicationState.ApplicationActive:
+            return False
+        active = QApplication.activeWindow()
+        if active is None or active is self.window():
+            return True
+        current = active
+        while current is not None:
+            if current is self.window():
+                return True
+            current = current.parentWidget()
+        return False
+
+    def _cue_list_has_focus(self) -> bool:
+        table = getattr(self, "cue_table", None)
+        focus = QApplication.focusWidget()
+        return bool(
+            table is not None
+            and focus is not None
+            and (focus is table or table.isAncestorOf(focus))
+        )
+
+    def ensure_active_subtitle_renderer(self, *, reason: str = "sync") -> dict[str, object]:
+        """Commit exactly one foreground owner without creating a new window."""
+        cue = self._renderer_cue_at_playhead()
+        payload = (
+            recipe_payload_for_style(self.project.style_recipes, cue.style_id)
+            if self.project and cue else {}
+        )
+        advanced = bool(
+            isinstance(payload, Mapping)
+            and payload
+            and route_recipe(payload).engine == "remotion"
+        )
+        cue_inside = self._selected_cue_is_at_playhead(cue)
+        playhead_ms = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
+        audio_cue_inside = bool(
+            cue is not None and int(cue.start_ms) <= playhead_ms < int(cue.end_ms)
+        )
+        compositor_promotion = bool(
+            cue
+            and cue_inside
+            and getattr(self, "_multitrack_composition_active", False)
+            and not advanced
+        )
+        audio_only_promotion = bool(
+            cue
+            and audio_cue_inside
+            and getattr(self, "_audio_only_subtitle_active", False)
+            and not advanced
+        )
+        page_ready = bool(
+            self.project
+            and self.isVisible()
+            and not getattr(self, "_empty_playback_state", False)
+        )
+        canvas = getattr(self, "advanced_cue_overlay", None)
+        # Audio-only playback can cross a short timeline gap before the
+        # follow-selection callback runs. Ensure the active ProjectClock cue
+        # owns a matching LIVE snapshot before committing foreground pixels.
+        if (
+            audio_only_promotion
+            and canvas is not None
+            and getattr(canvas, "_snapshot", None) is not None
+            and getattr(canvas._snapshot, "cue_id", "") != cue.id
+        ):
+            self._advanced_active_cue_id = cue.id
+            self._schedule_advanced_preview(
+                payload or {"name": "Audio-only subtitle foreground", "engine": "native"},
+                force=False,
+                queue_fidelity=False,
+            )
+        live_snapshot = getattr(canvas, "_snapshot", None) if canvas is not None else None
+        source = getattr(canvas, "_source", QPixmap()) if canvas is not None else QPixmap()
+        identity = self._advanced_preview_state.identity
+        current_snapshot = bool(
+            live_snapshot is not None
+            and (
+                identity is None
+                or live_snapshot.stable_hash() == identity.snapshot_hash
+            )
+        )
+        canvas_has_pixels = bool(
+            canvas is not None
+            and live_snapshot is not None
+            and cue is not None
+            and live_snapshot.cue_id == cue.id
+            and current_snapshot
+            and not source.isNull()
+            and not canvas._base_rect.isEmpty()
+        )
+        canvas_should_show = bool(
+            (advanced or compositor_promotion or audio_only_promotion)
+            and (cue_inside or audio_only_promotion)
+            and page_ready
+            and canvas_has_pixels
+        )
+        desired_owner = VisualOwner.NONE
+        snapshot_hash = ""
+        request_key = ""
+        if canvas_should_show:
+            desired_owner = (
+                VisualOwner.ADVANCED_FIDELITY
+                if advanced and self._advanced_canvas_source_kind == "fidelity"
+                else VisualOwner.ADVANCED_LIVE
+            )
+            snapshot_hash = live_snapshot.stable_hash()
+            request_key = identity.request_key if identity is not None else ""
+        elif (
+            cue is not None
+            and (cue_inside or audio_only_promotion)
+            and page_ready
+            and not advanced
+            and not audio_only_promotion
+        ):
+            desired_owner = VisualOwner.NATIVE
+
+        previous_owner, current_owner = self._visual_ownership.commit(
+            desired_owner,
+            cue_id=cue.id if desired_owner != VisualOwner.NONE and cue is not None else "",
+            snapshot_hash=snapshot_hash,
+            request_key=request_key,
+        )
+        native_should_show = desired_owner == VisualOwner.NATIVE
+        if not native_should_show:
+            self.video.set_native_subtitle_visible(False)
+        if canvas is not None:
+            canvas_was_visible = canvas.isVisible()
+            canvas.set_overlay_lifecycle_context(
+                reason=reason,
+                cue_active=bool(cue is not None and audio_cue_inside and page_ready
+                                and live_snapshot is not None and live_snapshot.cue_id == cue.id
+                                and (advanced or compositor_promotion or audio_only_promotion)),
+            )
+            canvas.setVisible(canvas_should_show)
+            if canvas_should_show:
+                canvas.raise_()
+                if (
+                    identity is not None
+                    and live_snapshot.stable_hash() == identity.snapshot_hash
+                ):
+                    self._advanced_preview_state.mark_visible(identity)
+                    if not canvas_was_visible:
+                        self._studio_trace(
+                            "ADVANCED_READY",
+                            cue_id=cue.id,
+                            request_key=identity.request_key,
+                        )
+                if not canvas_was_visible:
+                    self._studio_trace("CANVAS_SHOW", cue_id=cue.id, reason=reason)
+            elif canvas_was_visible:
+                self._studio_trace(
+                    "CANVAS_HIDE",
+                    cue_id=getattr(live_snapshot, "cue_id", ""),
+                    reason=reason,
+                )
+        if native_should_show:
+            # Overlay ID 0 is removed by hideEvent before libass is restored,
+            # so a route swap cannot expose two complete foreground layers.
+            self.video.set_native_subtitle_visible(True)
+
+        self._advanced_visual_owner_cue_id = (
+            current_owner.cue_id
+            if current_owner.owner in {
+                VisualOwner.ADVANCED_LIVE,
+                VisualOwner.ADVANCED_FIDELITY,
+            }
+            else ""
+        )
+        transform = getattr(self, "position_overlay", None)
+        transform_should_show = bool(
+            transform is not None
+            and page_ready
+            and cue_inside
+            and bool(getattr(self.video, "_paused", True))
+            and getattr(self, "position_edit_button", None) is not None
+            and self.position_edit_button.isChecked()
+            and getattr(self, "_canvas_editor", None) is None
+        )
+        if transform is not None:
+            transform.setVisible(transform_should_show)
+            if transform_should_show:
+                transform.sync_to_video(self.video)
+                # Required stack: mpv -> Advanced -> interaction overlay.
+                transform.raise_()
+                transform._schedule_compositor_publish()
+
+        if previous_owner is not current_owner:
+            self._studio_trace(
+                "RENDERER_OWNER_CHANGED",
+                previous=previous_owner.owner.value,
+                current=current_owner.owner.value,
+                previous_cue=previous_owner.cue_id,
+                current_cue=current_owner.cue_id,
+                snapshot_hash=current_owner.snapshot_hash,
+                request_key=current_owner.request_key,
+                foreground_owner_count=current_owner.foreground_owner_count,
+                advanced_overlay_id=(
+                    self.video.ADVANCED_OVERLAY_ID
+                    if current_owner.owner in {
+                        VisualOwner.ADVANCED_LIVE,
+                        VisualOwner.ADVANCED_FIDELITY,
+                    }
+                    else None
+                ),
+                reason=reason,
+            )
+        trace = self.subtitle_visibility_trace(reason=reason)
+        self._last_subtitle_visibility_trace = trace
+        signature = (
+            trace["cue_id"],
+            trace["visible"],
+            trace["renderer_route"],
+            trace["native_overlay_visible"],
+            trace["native_track_visible"],
+            trace["native_track_observed_visible"],
+            trace["advanced_canvas_visible"],
+            trace["foreground_owner"],
+            trace["foreground_owner_count"],
+            trace["transform_visible"],
+            tuple(trace["advanced_geometry"]),
+            tuple(trace["transform_geometry"]),
+        )
+        if signature != self._last_visibility_trace_signature:
+            self._last_visibility_trace_signature = signature
+            self._studio_trace("SUBTITLE_VISIBILITY", **trace)
+        return trace
+
+    def subtitle_visibility_trace(self, *, reason: str = "manual") -> dict[str, object]:
+        cue = self._renderer_cue_at_playhead() if self.project else None
+        playhead = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
+        payload = (
+            recipe_payload_for_style(self.project.style_recipes, cue.style_id)
+            if self.project and cue else {}
+        )
+        route = "native"
+        if isinstance(payload, Mapping) and payload:
+            route = route_recipe(payload).engine
+        audio_cue_inside = bool(
+            cue is not None and int(cue.start_ms) <= playhead < int(cue.end_ms)
+        )
+        compositor_promotion = bool(
+            cue
+            and self._selected_cue_is_at_playhead(cue)
+            and getattr(self, "_multitrack_composition_active", False)
+            and route != "remotion"
+        )
+        audio_only_promotion = bool(
+            cue
+            and audio_cue_inside
+            and getattr(self, "_audio_only_subtitle_active", False)
+            and route != "remotion"
+        )
+        canvas = getattr(self, "advanced_cue_overlay", None)
+        transform = getattr(self, "position_overlay", None)
+        if not self._widget_alive(canvas):
+            canvas = None
+        if not self._widget_alive(transform):
+            transform = None
+        opacity_effect = getattr(canvas, "_opacity", None) if canvas is not None else None
+        preview_path = getattr(self, "_preview_path", None)
+        ass_event_count = self._visibility_trace_ass_event_count
+        current_ass_path = str(preview_path or "")
+        ass_path_changed = current_ass_path != self._visibility_trace_ass_path
+        if ass_path_changed:
+            self._visibility_trace_ass_path = current_ass_path
+            ass_event_count = 0
+        if ass_path_changed and current_ass_path and Path(current_ass_path).is_file():
+            try:
+                ass_event_count = sum(
+                    1
+                    for line in Path(preview_path).read_text(
+                        encoding="utf-8", errors="replace"
+                    ).splitlines()
+                    if line.startswith("Dialogue:")
+                )
+            except OSError:
+                ass_event_count = 0
+            self._visibility_trace_ass_event_count = ass_event_count
+        live_snapshot = getattr(canvas, "_snapshot", None) if canvas is not None else None
+        recipe_id = ""
+        if isinstance(payload, Mapping):
+            recipe_id = str(payload.get("id") or payload.get("name") or "")
+        cue_inside = self._selected_cue_is_at_playhead(cue)
+        ownership = self._visual_ownership.current
+        compositor_overlays = (
+            self.video.active_compositor_overlay_ids()
+            if hasattr(self.video, "active_compositor_overlay_ids")
+            else []
+        )
+        controller = self.video.controller
+        applied_visual_state = (
+            controller.applied_visual_state()
+            if controller is not None
+            and hasattr(controller, "applied_visual_state")
+            else {}
+        )
+        return {
+            "reason": str(reason),
+            "cue_id": cue.id if cue else "",
+            "start_ms": int(cue.start_ms) if cue else 0,
+            "end_ms": int(cue.end_ms) if cue else 0,
+            "playhead_ms": playhead,
+            "enabled": bool(cue),
+            "visible": bool(
+                cue and (cue_inside or audio_only_promotion) and ownership.cue_id == cue.id
+                and ownership.foreground_owner_count == 1
+            ),
+            "style_id": cue.style_id if cue else "",
+            "preset_id": cue.style_id if cue else "",
+            "recipe_id": recipe_id,
+            "renderer_route": (
+                "advanced"
+                if route == "remotion" or compositor_promotion or audio_only_promotion
+                else "native"
+            ),
+            "canonical_renderer_route": "advanced" if route == "remotion" else "native",
+            "multitrack_foreground_promotion": compositor_promotion,
+            "audio_only_subtitle_promotion": audio_only_promotion,
+            "foreground_owner": ownership.owner.value,
+            "foreground_owner_cue_id": ownership.cue_id,
+            "foreground_owner_count": ownership.foreground_owner_count,
+            "foreground_snapshot_hash": ownership.snapshot_hash,
+            "foreground_request_key": ownership.request_key,
+            "ass_event_count": ass_event_count,
+            "advanced_snapshot_count": int(live_snapshot is not None),
+            "native_cue_suppressed": bool(
+                cue
+                and (
+                    (route == "remotion" and cue.id in self._advanced_ass_hidden)
+                    or compositor_promotion
+                    or audio_only_promotion
+                )
+            ),
+            "native_overlay_visible": bool(
+                cue and cue_inside and ownership.owner == VisualOwner.NATIVE
+            ),
+            "native_track_visible": bool(
+                getattr(self.video, "_native_subtitle_visible", False)
+            ),
+            "native_track_observed_visible": (
+                getattr(
+                    controller, "observed_property", lambda *_args: None
+                )("sub-visibility", None)
+                if controller is not None
+                else None
+            ),
+            "mpv_applied_visual_state": applied_visual_state,
+            "advanced_canvas_visible": bool(canvas and canvas.isVisible()),
+            "advanced_live_visible": ownership.owner == VisualOwner.ADVANCED_LIVE,
+            "advanced_fidelity_visible": ownership.owner == VisualOwner.ADVANCED_FIDELITY,
+            "transform_visible": bool(transform and transform.isVisible()),
+            "advanced_opacity": float(opacity_effect.opacity()) if opacity_effect is not None else 0.0,
+            "advanced_geometry": list(canvas.geometry().getRect()) if canvas is not None else [0, 0, 0, 0],
+            "transform_geometry": list(transform.geometry().getRect()) if transform is not None else [0, 0, 0, 0],
+            "advanced_is_window": bool(canvas and canvas.isWindow()),
+            "transform_is_window": bool(transform and transform.isWindow()),
+            "transform_native": bool(
+                transform
+                and transform.testAttribute(Qt.WidgetAttribute.WA_NativeWindow)
+            ),
+            "mpv_compositor_overlay_ids": compositor_overlays,
+            "video_device_pixel_ratio": float(self.video.devicePixelRatioF()),
+            "z_order": "mpv V1 < Qt V2+ < subtitle foreground < transform",
+        }

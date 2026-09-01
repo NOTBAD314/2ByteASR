@@ -1,0 +1,2232 @@
+"""Waveform timeline widget, ruler tick helpers, and inline cue editor."""
+
+from __future__ import annotations
+
+from bisect import bisect_left, bisect_right
+from collections.abc import Iterable
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QFont,
+    QFontMetrics,
+    QKeyEvent,
+    QMouseEvent,
+    QPainter,
+    QPainterPath,
+    QPen,
+    QTextOption,
+    QWheelEvent,
+)
+from PySide6.QtWidgets import QApplication, QPlainTextEdit, QScrollBar, QToolTip, QWidget
+
+from .selection_scope import SelectionMode, SelectionScope
+from .studio_commands import cue_by_id
+from .studio_cue_table import _speaker_color, _speaker_name
+from .studio_edit_sequence import runtime_of, sequence_of, timeline_duration_ms
+from .studio_helpers import _format_ms
+from .studio_project import StudioCue, SubtitleProject
+from .studio_sequence_mapper import source_to_timeline
+from .studio_timing import snap_candidates
+from .studio_video_track import (
+    CANDIDATE_LANE_HEIGHT,
+    VIDEO_TRACK_HEIGHT,
+    VideoThumbnailCache,
+    paint_candidate_lane,
+    paint_markers,
+    paint_project_video_track,
+    paint_video_track,
+    video_track_header_action_at,
+)
+from .themed_icons import paint_cached_icon
+from .timeline_theme import TimelinePalette, mix, rgba_color, timeline_palette
+from .waveform_cache import WaveformCache, clip_waveform_cache_key
+
+def adaptive_timeline_ticks(
+    visible_duration_ms: int,
+    content_width: int,
+    *,
+    target_label_px: int = 92,
+) -> tuple[int, int]:
+    """Return readable major/minor tick intervals for any timeline scale."""
+    candidates = (
+        100, 200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000,
+        60_000, 120_000, 300_000, 600_000, 900_000, 1_800_000,
+        3_600_000, 7_200_000,
+    )
+    width = max(1, int(content_width))
+    minimum = max(1, int(visible_duration_ms)) * target_label_px / width
+    major = next((item for item in candidates if item >= minimum), candidates[-1])
+    minor = max(20, major // (5 if major / max(minimum, 1) >= 1.8 else 2))
+    return major, minor
+
+
+def format_timeline_ruler_label(milliseconds: int, major_ms: int) -> str:
+    value = max(0, int(milliseconds))
+    total_seconds, millis = divmod(value, 1000)
+    hours, remainder = divmod(total_seconds, 3600)
+    minutes, seconds = divmod(remainder, 60)
+    if hours:
+        return f"{hours}:{minutes:02d}:{seconds:02d}"
+    if major_ms < 1000:
+        return f"{minutes:02d}:{seconds:02d}.{millis:03d}"
+    return f"{minutes:02d}:{seconds:02d}"
+
+
+class _TimelineInlineEdit(QPlainTextEdit):
+    commit_requested = Signal(int)
+    cancel_requested = Signal()
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._finished = False
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        self.setTabChangesFocus(False)
+
+    # Keep the small compatibility surface used by existing Studio tests and
+    # integrations while the editor itself is now multiline and readable.
+    def setText(self, value: str) -> None:
+        self.setPlainText(str(value))
+
+    def text(self) -> str:
+        return self.toPlainText()
+
+    def event(self, event) -> bool:
+        # QWidget consumes Tab for focus traversal before keyPressEvent.
+        if event.type() == QEvent.Type.KeyPress and event.key() in {
+            Qt.Key.Key_Tab,
+            Qt.Key.Key_Backtab,
+        }:
+            self._finished = True
+            backwards = (
+                event.key() == Qt.Key.Key_Backtab
+                or bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+            )
+            self.commit_requested.emit(-1 if backwards else 1)
+            event.accept()
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self._finished = True
+            self.commit_requested.emit(0)
+            event.accept()
+            return
+        if event.key() == Qt.Key.Key_Escape:
+            self._finished = True
+            self.cancel_requested.emit()
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def focusOutEvent(self, event) -> None:
+        if not self._finished:
+            self._finished = True
+            self.commit_requested.emit(0)
+        super().focusOutEvent(event)
+
+
+class WaveformTimeline(QWidget):
+    cue_selected = Signal(str)
+    seek_requested = Signal(float)
+    timing_changed = Signal(str, int, int)
+    context_menu_requested = Signal(str, object)
+    razor_split_requested = Signal(str, int)
+    video_razor_requested = Signal(int)
+    video_lock_toggled = Signal()
+    video_track_action_requested = Signal(str, str)
+    audio_track_action_requested = Signal(str, str)
+    video_track_menu_requested = Signal(str, str, object)
+    video_clip_selected = Signal(str, str)
+    video_clip_move_committed = Signal(str, str, int)
+    video_clip_reassign_committed = Signal(str, str, str, int)
+    video_clip_trim_committed = Signal(str, str, int, int)
+    segment_selected = Signal(str)
+    segment_selection_changed = Signal(object)
+    candidate_clicked = Signal(str)
+    text_edit_committed = Signal(str, bool, str)
+    speaker_changed = Signal(str, str, str)
+    selection_changed = Signal(object)
+    interaction_changed = Signal(bool)
+    subtitle_visibility_changed = Signal(str, bool)
+
+    TRACK_HEADER_WIDTH = 228
+    RULER_HEIGHT = 34
+    VIDEO_CLIP_TRIM_HANDLE_PX = 10.0
+    SPEAKER_TRACK_HEIGHT = 48
+    TRANSLATION_TRACK_HEIGHT = 44
+    WAVEFORM_TRACK_HEIGHT = 52
+    AUDIO_TRACK_HEIGHT = 36
+    VIDEO_TRACK_HEIGHT = VIDEO_TRACK_HEIGHT
+    CANDIDATE_LANE_HEIGHT = CANDIDATE_LANE_HEIGHT
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumHeight(180)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.project: SubtitleProject | None = None
+        self.cache: WaveformCache | None = None
+        self.waveform_caches: dict[str, WaveformCache] = {}
+        self.waveform_clip_keys: dict[str, str] = {}
+        self._timeline_palette_cache: TimelinePalette | None = None
+        self.visible_start_ms = 0
+        self.visible_duration_ms = 60_000
+        self.playhead_ms = 0
+        self.selected_id = ""
+        self.selected_ids: set[str] = set()
+        self.selection_scope = SelectionScope.empty()
+        self.bilingual = False
+        self.waveform_visible = True
+        self.waveform_state = "EMPTY"
+        self.waveform_message = ""
+        self.hidden_speakers: set[str] = set()
+        self.locked_speakers: set[str] = set()
+        self._hover_header_action: tuple[str, str] | None = None
+        self._drag = None
+        self._pan_drag = None
+        self._pan_drag_moved = False
+        self._drag_preview: tuple[int, int] | None = None
+        self._drag_speaker_preview = ""
+        self._marquee_origin: QPoint | None = None
+        self._marquee_rect: QRectF | None = None
+        self.tool_mode = "selection"
+        self.horizontal_scrollbar = QScrollBar(Qt.Orientation.Horizontal, self)
+        self.horizontal_scrollbar.setObjectName("timelineHorizontalScroll")
+        self.horizontal_scrollbar.valueChanged.connect(self._horizontal_scrolled)
+        self.vertical_scrollbar = QScrollBar(Qt.Orientation.Vertical, self)
+        self.vertical_scrollbar.setObjectName("timelineTrackScroll")
+        self.vertical_scrollbar.valueChanged.connect(lambda _value: self.update())
+        self._inline_editor: _TimelineInlineEdit | None = None
+        self._inline_target: tuple[str, bool] | None = None
+        self._cues_by_start: list[StudioCue] = []
+        self._timeline_cue_by_id: dict[str, StudioCue] = {}
+        self._timeline_row_by_id: dict[str, int] = {}
+        self._cue_starts: list[int] = []
+        self._cue_prefix_max_ends: list[int] = []
+        self._speaker_ids: list[str] = []
+        self._project_duration_ms = 0
+        self._text_layout_cache: dict[tuple, str] = {}
+        self._visible_cue_window_key: tuple[int, int] | None = None
+        self._visible_cue_window: list[StudioCue] = []
+        self._dense_cue_span_cache: dict[
+            tuple[int, int, int, tuple[str, ...]],
+            dict[str, tuple[tuple[int, int], ...]],
+        ] = {}
+        self.selected_segment_id = ""
+        self.selected_segment_ids: set[str] = set()
+        self.selected_video_track_id = ""
+        self.selected_video_clip_id = ""
+        self._clip_drag: dict[str, object] | None = None
+        self.thumbnail_requests_enabled = True
+        self._thumbnails = VideoThumbnailCache(self)
+        self._thumbnails.updated.connect(lambda _key: self.update())
+
+    def _timeline_palette(self) -> TimelinePalette:
+        if self._timeline_palette_cache is None:
+            self._timeline_palette_cache = timeline_palette()
+        return self._timeline_palette_cache
+
+    def refresh_theme_palette(self) -> None:
+        """Called by apply_application_theme after a theme switch."""
+        self._timeline_palette_cache = None
+        self.update()
+
+    def _duration_ms(self) -> int:
+        return self._project_duration_ms
+
+    def _waveform_pairs(self, content_width: int):
+        start = self.visible_start_ms
+        end = self.visible_start_ms + self.visible_duration_ms
+        sequence = sequence_of(self.project) if self.project else None
+        if sequence is None or sequence.is_linear_source():
+            return self.cache.read_window(start, end, content_width)
+        import numpy as np
+        duration = max(1, end - start)
+        chunks = []
+        runtime = runtime_of(self.project) if self.project else None
+        visible_segments = (
+            runtime.visible_segments(start, end) if runtime is not None
+            else tuple(sequence.segments)
+        )
+        for segment in visible_segments:
+            overlap_in = max(start, segment.timeline_in_ms)
+            overlap_out = min(end, segment.timeline_out_ms)
+            if overlap_out <= overlap_in:
+                continue
+            source_in = segment.source_in_ms + (overlap_in - segment.timeline_in_ms)
+            source_out = segment.source_in_ms + (overlap_out - segment.timeline_in_ms)
+            pixels = max(1, round(content_width * (overlap_out - overlap_in) / duration))
+            _level, pairs = self.cache.read_window(source_in, source_out, pixels)
+            if len(pairs):
+                chunks.append(pairs)
+        if not chunks:
+            return self.cache.read_window(0, 1, 1)
+        return None, np.concatenate(chunks, axis=0)
+
+    def _rebuild_cue_index(self) -> None:
+        cues = sorted(self.project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id)) if self.project else []
+        self._cues_by_start = cues
+        self._timeline_cue_by_id = {cue.id: cue for cue in cues}
+        self._timeline_row_by_id = {
+            cue.id: row for row, cue in enumerate(cues)
+        }
+        self._cue_starts = [cue.start_ms for cue in cues]
+        self._cue_prefix_max_ends = []
+        maximum_end = 0
+        for cue in cues:
+            maximum_end = max(maximum_end, cue.end_ms)
+            self._cue_prefix_max_ends.append(maximum_end)
+        speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in cues))
+        if self.project:
+            saved_order = self.project.studio_state.get("speaker_track_order", [])
+            metrics = {
+                speaker_id: (
+                    sum(max(0, cue.end_ms - cue.start_ms) for cue in cues if cue.speaker_id == speaker_id),
+                    sum(1 for cue in cues if cue.speaker_id == speaker_id),
+                )
+                for speaker_id in speaker_ids
+            }
+            saved_ids = [str(item) for item in saved_order] if isinstance(saved_order, list) else []
+            saved_metrics = [metrics[item] for item in saved_ids if item in metrics]
+            saved_is_primary_last = (
+                len(saved_ids) == len(speaker_ids)
+                and set(saved_ids) == set(speaker_ids)
+                and all(left <= right for left, right in zip(saved_metrics, saved_metrics[1:]))
+            )
+            if saved_is_primary_last:
+                self._speaker_ids = saved_ids
+            else:
+                # Keep the primary speaker closest to the waveform. The
+                # busiest track is therefore last; ties remain cue-count
+                # stable through the same duration/count ranking.
+                self._speaker_ids = sorted(speaker_ids, key=lambda item: metrics[item])
+                self.project.studio_state["speaker_track_order"] = list(self._speaker_ids)
+        else:
+            self._speaker_ids = speaker_ids
+        sequence_duration = timeline_duration_ms(self.project) if self.project else 0
+        media_duration = max(
+            (
+                clip.timeline_out_ms
+                for track in self.project.video_tracks
+                for clip in track.clips
+            ),
+            default=0,
+        ) if self.project else 0
+        self._project_duration_ms = max(sequence_duration, media_duration, maximum_end)
+        self._text_layout_cache.clear()
+        self._visible_cue_window_key = None
+        self._visible_cue_window = []
+        self._dense_cue_span_cache.clear()
+
+    def _cues_intersecting(self, start_ms: int, end_ms: int) -> list[StudioCue]:
+        if not self._cues_by_start or end_ms <= start_ms:
+            return []
+        left = bisect_right(self._cue_prefix_max_ends, int(start_ms))
+        right = bisect_left(self._cue_starts, int(end_ms))
+        return [cue for cue in self._cues_by_start[left:right] if cue.end_ms > start_ms]
+
+    def visible_cues(self) -> list[StudioCue]:
+        key = (
+            int(self.visible_start_ms),
+            int(self.visible_start_ms + self.visible_duration_ms),
+        )
+        if key != self._visible_cue_window_key:
+            self._visible_cue_window_key = key
+            self._visible_cue_window = self._cues_intersecting(*key)
+        return self._visible_cue_window
+
+    def invalidate_cue(self, cue_id: str, *, timing: bool = False) -> None:
+        cue_id = str(cue_id)
+        self._text_layout_cache = {
+            key: value for key, value in self._text_layout_cache.items() if key[0] != cue_id
+        }
+        if timing:
+            self._rebuild_cue_index()
+            self._sync_scrollbars()
+        cue = self._timeline_cue_by_id.get(cue_id)
+        ranges = ((cue.start_ms, cue.end_ms),) if cue is not None else ()
+        self.invalidate_ranges(ranges, {cue_id})
+
+    def invalidate_ranges(
+        self,
+        ranges: Iterable[tuple[int, int]],
+        cue_ids: Iterable[str] = (),
+    ) -> None:
+        speaker_rects, translation_rect, _waveform = self._track_layout()
+        ids = {str(item) for item in cue_ids if str(item)}
+        speakers = {
+            self._timeline_cue_by_id[cue_id].speaker_id
+            for cue_id in ids
+            if cue_id in self._timeline_cue_by_id
+        }
+        tracks = [speaker_rects[item] for item in speakers if item in speaker_rects]
+        if translation_rect is not None:
+            tracks.append(translation_rect)
+        vertical = QRectF()
+        for track in tracks:
+            vertical = track if vertical.isEmpty() else vertical.united(track)
+        if vertical.isEmpty():
+            vertical = self._track_viewport()
+        dirty = QRectF()
+        for start_ms, end_ms in ranges:
+            left = self._time_to_x(int(start_ms)) - 8
+            right = self._time_to_x(int(end_ms)) + 8
+            item = QRectF(left, vertical.top(), max(16.0, right - left), vertical.height())
+            dirty = item if dirty.isEmpty() else dirty.united(item)
+        if dirty.isEmpty():
+            dirty = vertical
+        clipped = dirty.intersected(QRectF(self.rect())).toAlignedRect()
+        if not clipped.isEmpty():
+            self.update(clipped)
+
+    def reindex_project(self, *, repaint: bool = True) -> None:
+        self._rebuild_cue_index()
+        self._sync_track_minimum_height()
+        self._sync_scrollbars()
+        if repaint:
+            self.update()
+
+    def _content_right(self) -> int:
+        return max(self.TRACK_HEADER_WIDTH + 1, self.width() - (self.vertical_scrollbar.width() if self.vertical_scrollbar.isVisible() else 0))
+
+    def _canvas_bottom(self) -> int:
+        return max(self.RULER_HEIGHT + 1, self.height() - (self.horizontal_scrollbar.height() if self.horizontal_scrollbar.isVisible() else 0))
+
+    def _candidate_lane_visible(self) -> bool:
+        sequence = sequence_of(self.project) if self.project else None
+        return bool(sequence is not None and sequence.clip_candidates)
+
+    def _pinned_bottom_height(self) -> int:
+        track_count = max(1, len(self.project.video_tracks) if self.project else 1)
+        height = track_count * VIDEO_TRACK_HEIGHT
+        if self.waveform_visible:
+            height += track_count * self.AUDIO_TRACK_HEIGHT
+        if self._candidate_lane_visible():
+            height += CANDIDATE_LANE_HEIGHT
+        return height
+
+    def _sync_track_minimum_height(self) -> None:
+        # Keep every pinned video lane below the scrollable subtitle viewport.
+        # Clamping each lane to the ruler made V2/V3 paint over S01/S02.
+        subtitle_minimum = max(
+            56,
+            max(1, len(self.speaker_ids())) * 52
+            + (44 if self.bilingual else 0),
+        )
+        minimum = (
+            self.RULER_HEIGHT
+            + self._pinned_bottom_height()
+            + subtitle_minimum
+        )
+        self.setMinimumHeight(max(180, minimum))
+
+    def _video_track_rects(self) -> dict[str, QRectF]:
+        bottom = self._canvas_bottom()
+        if self._candidate_lane_visible():
+            bottom -= CANDIDATE_LANE_HEIGHT
+        tracks = list(self.project.video_tracks) if self.project and self.project.video_tracks else []
+        track_ids = [track.id for track in tracks] or ["V1"]
+        group_height = VIDEO_TRACK_HEIGHT + (self.AUDIO_TRACK_HEIGHT if self.waveform_visible else 0)
+        y = bottom - len(track_ids) * group_height
+        if y < self.RULER_HEIGHT:
+            # Never collapse extra lanes onto V1. Grow downward from the ruler
+            # when the widget is still catching up to setMinimumHeight.
+            y = self.RULER_HEIGHT
+        return {
+            track_id: QRectF(
+                0,
+                y + index * group_height,
+                self.width(),
+                VIDEO_TRACK_HEIGHT,
+            )
+            for index, track_id in enumerate(track_ids)
+        }
+
+    def _audio_track_rects(self) -> dict[str, QRectF]:
+        if not self.waveform_visible:
+            return {}
+        video_rects = self._video_track_rects()
+        if not self.project:
+            primary = video_rects.get("V1", QRectF())
+            return {"A1": QRectF(0, primary.bottom(), self.width(), self.AUDIO_TRACK_HEIGHT)}
+        audio_by_video = {
+            group.video_track_id: group.audio_track_id
+            for group in self.project.av_track_groups
+            if group.video_track_id and group.audio_track_id
+        }
+        return {
+            audio_by_video.get(video_id, f"A{index + 1}"): QRectF(
+                0,
+                rect.bottom(),
+                self.width(),
+                self.AUDIO_TRACK_HEIGHT,
+            )
+            for index, (video_id, rect) in enumerate(video_rects.items())
+        }
+
+    def _audio_track_at(self, point: QPoint) -> str:
+        for track_id, rect in self._audio_track_rects().items():
+            if rect.contains(point):
+                return track_id
+        return ""
+
+    @staticmethod
+    def _audio_header_action_at(x: float) -> str:
+        for action, left in (("muted", 108), ("solo", 136), ("master", 164)):
+            if left <= float(x) < left + 28:
+                return action
+        return ""
+
+    def _video_track_rect(self, track_id: str = "") -> QRectF:
+        rects = self._video_track_rects()
+        if track_id and track_id in rects:
+            return rects[track_id]
+        if self.project:
+            from .studio_media_pool import primary_video_track_id
+
+            primary_id = primary_video_track_id(self.project)
+            if primary_id in rects:
+                return rects[primary_id]
+        return next(iter(rects.values()), QRectF())
+
+    def _video_tracks_rect(self) -> QRectF:
+        rects = list(self._video_track_rects().values())
+        if not rects:
+            return QRectF()
+        return QRectF(
+            rects[0].left(),
+            rects[0].top(),
+            rects[0].width(),
+            rects[-1].bottom() - rects[0].top(),
+        )
+
+    def _video_track_at(self, point: QPoint) -> str:
+        for track_id, rect in self._video_track_rects().items():
+            if rect.contains(point):
+                return track_id
+        return ""
+
+    def _clip_drag_preview(self) -> dict[str, tuple[int, int]]:
+        drag = self._clip_drag
+        if not drag:
+            return {}
+        clip_id = str(drag.get("clip_id") or "")
+        if not clip_id:
+            return {}
+        return {clip_id: (int(drag["preview_in"]), int(drag["preview_out"]))}
+
+    def _video_clip_at(self, track_id: str, timeline_ms: int):
+        if not self.project:
+            return None
+        track = next(
+            (item for item in self.project.video_tracks if item.id == track_id),
+            None,
+        )
+        if track is None:
+            return None
+        return next(
+            (
+                clip
+                for clip in reversed(track.clips)
+                if clip.timeline_in_ms <= timeline_ms < clip.timeline_out_ms
+            ),
+            None,
+        )
+
+    def _candidate_lane_rect(self) -> QRectF | None:
+        if not self._candidate_lane_visible():
+            return None
+        bottom = self._canvas_bottom()
+        y = bottom - CANDIDATE_LANE_HEIGHT
+        return QRectF(0, max(self.RULER_HEIGHT, y), self.width(), CANDIDATE_LANE_HEIGHT)
+
+    def _track_viewport(self) -> QRectF:
+        pinned = self._pinned_bottom_height()
+        return QRectF(
+            0,
+            self.RULER_HEIGHT,
+            self._content_right(),
+            max(0, self._canvas_bottom() - self.RULER_HEIGHT - pinned),
+        )
+
+    def _sync_scrollbars(self) -> None:
+        duration = self._duration_ms()
+        maximum = max(0, duration - self.visible_duration_ms)
+        self.horizontal_scrollbar.blockSignals(True)
+        self.horizontal_scrollbar.setRange(0, maximum)
+        self.horizontal_scrollbar.setPageStep(min(duration, self.visible_duration_ms))
+        self.horizontal_scrollbar.setSingleStep(max(50, self.visible_duration_ms // 20))
+        self.horizontal_scrollbar.setValue(min(maximum, self.visible_start_ms))
+        self.horizontal_scrollbar.setVisible(maximum > 0)
+        self.horizontal_scrollbar.blockSignals(False)
+
+        track_height = len(self.speaker_ids()) * self._speaker_track_height()
+        if self.bilingual:
+            track_height += self.TRANSLATION_TRACK_HEIGHT
+        track_maximum = max(0, track_height - round(self._track_viewport().height()))
+        self.vertical_scrollbar.setRange(0, track_maximum)
+        self.vertical_scrollbar.setPageStep(max(1, round(self._track_viewport().height())))
+        self.vertical_scrollbar.setVisible(track_maximum > 0)
+        scrollbar_height = self.horizontal_scrollbar.sizeHint().height()
+        scrollbar_width = self.vertical_scrollbar.sizeHint().width()
+        self.horizontal_scrollbar.setGeometry(
+            self.TRACK_HEADER_WIDTH,
+            self.height() - scrollbar_height,
+            max(0, self.width() - self.TRACK_HEADER_WIDTH - (scrollbar_width if self.vertical_scrollbar.isVisible() else 0)),
+            scrollbar_height,
+        )
+        self.vertical_scrollbar.setGeometry(
+            self.width() - scrollbar_width,
+            self.RULER_HEIGHT,
+            scrollbar_width,
+            max(0, self._canvas_bottom() - self.RULER_HEIGHT - self._pinned_bottom_height()),
+        )
+
+    def _horizontal_scrolled(self, value: int) -> None:
+        self.visible_start_ms = int(value)
+        self.update()
+
+    def set_visible_window(self, start_ms: int, duration_ms: int) -> None:
+        duration = self._duration_ms()
+        visible_duration = min(max(1000, int(duration_ms)), max(1000, duration or int(duration_ms)))
+        maximum = max(0, duration - visible_duration)
+        visible_start = min(maximum, max(0, int(start_ms)))
+        changed = (
+            visible_duration != self.visible_duration_ms
+            or visible_start != self.visible_start_ms
+        )
+        self.visible_duration_ms = visible_duration
+        self.visible_start_ms = visible_start
+        self._sync_scrollbars()
+        if changed:
+            self.update()
+
+    def reveal_playhead(self, milliseconds: int, *, force: bool = False) -> bool:
+        left = self.visible_start_ms
+        right = left + self.visible_duration_ms
+        threshold = left + round(self.visible_duration_ms * 0.76)
+        if not force and left <= milliseconds <= threshold:
+            return False
+        target = milliseconds - round(self.visible_duration_ms * (0.18 if milliseconds < left else 0.72))
+        self.set_visible_window(target, self.visible_duration_ms)
+        return True
+
+    def set_tool_mode(self, mode: str) -> None:
+        normalized = "razor" if mode == "razor" else "selection"
+        if normalized == self.tool_mode:
+            return
+        self.tool_mode = normalized
+        self.setCursor(Qt.CursorShape.CrossCursor if self.tool_mode == "razor" else Qt.CursorShape.ArrowCursor)
+
+    def set_project(self, project: SubtitleProject | None) -> None:
+        if project is not self.project:
+            self.cache = None
+            self.waveform_caches.clear()
+            self.waveform_clip_keys.clear()
+        self.project = project
+        self.thumbnail_requests_enabled = True
+        self._rebuild_cue_index()
+        self.selected_video_track_id = (
+            str(project.studio_state.get("selected_video_track_id") or "")
+            if project else ""
+        )
+        if project and not any(
+            track.id == self.selected_video_track_id for track in project.video_tracks
+        ):
+            self.selected_video_track_id = project.video_tracks[0].id if project.video_tracks else ""
+        self.selected_video_clip_id = ""
+        duration = project.media.duration_ms if project else 0
+        self.visible_duration_ms = min(max(10_000, duration or 60_000), 300_000)
+        self.visible_start_ms = 0
+        self._sync_track_minimum_height()
+        self._sync_scrollbars()
+        self.update()
+
+    def set_cache(self, cache: WaveformCache | None) -> None:
+        self.cache = cache
+        if self.project and cache:
+            source = str(Path(cache.metadata.source_path).resolve())
+            target = next(
+                (
+                    asset for asset in self.project.media_pool
+                    if str(Path(asset.canonical_source).resolve()) == source
+                ),
+                None,
+            )
+            if target is not None:
+                self.waveform_caches[target.asset_id] = cache
+                if not target.duration_ms:
+                    target.duration_ms = cache.metadata.duration_ms
+            if str(Path(self.project.media.path).resolve()) == source:
+                self.project.media.duration_ms = max(
+                    int(self.project.media.duration_ms or 0),
+                    int(cache.metadata.duration_ms or 0),
+                )
+        self.update()
+
+    def waveform_cache_for_source(self, source_path: str) -> WaveformCache | None:
+        if not self.project:
+            return None
+        try:
+            source = str(Path(source_path).resolve())
+        except (OSError, ValueError):
+            return None
+        asset = next(
+            (
+                item for item in self.project.media_pool
+                if str(Path(item.canonical_source).resolve()) == source
+            ),
+            None,
+        )
+        return self.waveform_caches.get(asset.asset_id) if asset is not None else None
+
+    def refresh_media_graph(self) -> None:
+        if self.project and not any(
+            track.id == self.selected_video_track_id for track in self.project.video_tracks
+        ):
+            self.selected_video_track_id = self.project.video_tracks[0].id if self.project.video_tracks else ""
+        self._rebuild_cue_index()
+        self._sync_track_minimum_height()
+        self._sync_scrollbars()
+        self.update()
+
+    def set_waveform_state(self, state: str, message: str = "") -> None:
+        self.waveform_state = state if state in {"EMPTY", "LOADING", "READY", "ERROR"} else "ERROR"
+        self.waveform_message = str(message or "")
+        self.update()
+
+    def set_playhead(self, milliseconds: int) -> None:
+        previous = self.playhead_ms
+        next_value = max(0, int(milliseconds))
+        if next_value == previous:
+            return
+        self.playhead_ms = next_value
+        old_x = self._time_to_x(previous)
+        new_x = self._time_to_x(self.playhead_ms)
+        for x in {round(old_x), round(new_x)}:
+            dirty = QRectF(x - 46, 0, 92, self._canvas_bottom() + 2)
+            self.update(dirty.toAlignedRect())
+
+    def set_selected(self, cue_id: str) -> None:
+        previous_ids = set(self.selected_ids)
+        if self.selected_id:
+            previous_ids.add(self.selected_id)
+        self.selected_id = str(cue_id)
+        self.selected_ids = {self.selected_id} if self.selected_id else set()
+        self.selection_scope = SelectionScope.explicit(
+            self.selected_ids, self.selected_id
+        )
+        changed_ids = previous_ids | self.selected_ids
+        ranges = [
+            (cue.start_ms, cue.end_ms)
+            for item in changed_ids
+            if (cue := self._timeline_cue_by_id.get(item)) is not None
+        ]
+        self.invalidate_ranges(ranges, changed_ids)
+
+    def set_selected_ids(self, cue_ids: Iterable[str], active_id: str = "") -> None:
+        self.selected_ids = {str(item) for item in cue_ids if str(item)}
+        self.selected_id = str(active_id or (next(iter(self.selected_ids), "")))
+        self.selection_scope = SelectionScope.explicit(
+            self.selected_ids, self.selected_id
+        )
+        self.update()
+
+    def set_selection_scope(self, scope: SelectionScope) -> None:
+        self.selection_scope = scope
+        self.selected_id = str(scope.active_id)
+        self.selected_ids = (
+            set(scope.explicit_ids)
+            if scope.mode == SelectionMode.EXPLICIT_IDS
+            else set()
+        )
+        self.update()
+
+    def _cue_is_selected(self, cue: StudioCue) -> bool:
+        return cue.id == self.selected_id or self.selection_scope.contains(
+            cue.id,
+            row=self._timeline_row_by_id.get(cue.id),
+        )
+
+    def set_bilingual(self, enabled: bool) -> None:
+        self.bilingual = bool(enabled)
+        self._sync_scrollbars()
+        self.updateGeometry()
+        self.update()
+
+    def set_waveform_visible(self, enabled: bool) -> None:
+        self.waveform_visible = bool(enabled)
+        self._sync_scrollbars()
+        self.update()
+
+    def speaker_ids(self) -> list[str]:
+        return list(self._speaker_ids)
+
+    def _track_layout(self) -> tuple[dict[str, QRectF], QRectF | None, QRectF]:
+        speakers = self.speaker_ids()
+        speaker_height = self._speaker_track_height()
+        translation_height = 0
+        if self.bilingual:
+            translation_height = max(self.TRANSLATION_TRACK_HEIGHT, min(74, speaker_height))
+        content_height = len(speakers) * speaker_height + translation_height
+        viewport = self._track_viewport()
+        if content_height < viewport.height():
+            # Sit subtitle tracks immediately above V1/waveform (scheme A).
+            top = viewport.bottom() - content_height
+        else:
+            top = viewport.top() - self.vertical_scrollbar.value()
+        speaker_rects: dict[str, QRectF] = {}
+        for speaker_id in speakers:
+            speaker_rects[speaker_id] = QRectF(0, top, self.width(), speaker_height)
+            top += speaker_height
+        translation = None
+        if self.bilingual:
+            translation = QRectF(0, top, self.width(), translation_height)
+            top += translation_height
+        # Audio rows are paired with V1/V2/... in the pinned media groups.
+        waveform = QRectF()
+        return speaker_rects, translation, waveform
+
+    def _waveform_track_height(self) -> int:
+        return 0
+
+    def _speaker_track_height(self) -> int:
+        count = max(1, len(self.speaker_ids()))
+        available = max(0, round(self._track_viewport().height()))
+        translation_floor = 44 if self.bilingual else 0
+        usable = max(0, available - translation_floor)
+        per_track = usable // count if usable else 52
+        if per_track >= 96:
+            return 96
+        if per_track >= 84:
+            return 84
+        if per_track >= 68:
+            return 68
+        return 52
+
+    @staticmethod
+    def _timeline_text_font(row_height: int, block_width: float = 0) -> QFont:
+        """Choose timeline UI text size from the available track and zoom."""
+        height = max(1, int(row_height))
+        if height < 58:
+            size = 14
+        elif height < 76:
+            size = 15
+        elif height < 90:
+            size = 17
+        else:
+            size = 18
+        if float(block_width) >= 260 and height >= 58:
+            size = min(18, size + 1)
+        font = QFont()
+        font.setPointSize(size)
+        return font
+
+    def _time_to_x(self, milliseconds: int) -> float:
+        content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+        return self.TRACK_HEADER_WIDTH + (milliseconds - self.visible_start_ms) * content_width / max(1, self.visible_duration_ms)
+
+    def _x_to_time(self, x: float) -> int:
+        content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+        return round(self.visible_start_ms + (x - self.TRACK_HEADER_WIDTH) * self.visible_duration_ms / content_width)
+
+    def _cue_at(self, point: QPoint) -> tuple[StudioCue | None, str]:
+        if not self.project or point.x() < self.TRACK_HEADER_WIDTH:
+            return None, ""
+        if not self._track_viewport().contains(point):
+            return None, ""
+        speaker_rects, translation, _waveform = self._track_layout()
+        if translation and translation.contains(point):
+            translations = self.project.generation_metadata.get("translations", {})
+            if isinstance(translations, dict):
+                for cue in reversed(self.visible_cues()):
+                    if cue.id not in translations:
+                        continue
+                    if self._time_to_x(cue.start_ms) <= point.x() <= self._time_to_x(cue.end_ms):
+                        return cue, "translation"
+        visible = self.visible_cues()
+        # The active cue wins ties when neighboring blocks touch. This keeps
+        # the selected cue recoverable while dragging it back from an overlap.
+        ordered = sorted(visible, key=lambda cue: cue.id != self.selected_id)
+        for cue in ordered:
+            track = speaker_rects.get(cue.speaker_id)
+            if not track or cue.speaker_id in self.hidden_speakers or not track.contains(point):
+                continue
+            left = self._time_to_x(cue.start_ms)
+            right = self._time_to_x(cue.end_ms)
+            if left <= point.x() <= right:
+                if abs(point.x() - left) <= 11:
+                    return cue, "left"
+                if abs(point.x() - right) <= 11:
+                    return cue, "right"
+                if left <= point.x() <= right:
+                    return cue, "move"
+        return None, ""
+
+    def _snap_time(self, value: int, moving_id: str) -> int:
+        threshold_ms = max(25, round(8 * self.visible_duration_ms / max(1, self.width())))
+        candidates = [self.playhead_ms]
+        if self.project:
+            for cue in self._cues_intersecting(value - threshold_ms * 2, value + threshold_ms * 2):
+                if cue.id != moving_id:
+                    candidates.extend((cue.start_ms, cue.end_ms))
+            moving = next((cue for cue in self._cues_by_start if cue.id == moving_id), None)
+            if moving:
+                semantic = snap_candidates(
+                    self.project, moving, value,
+                    edge="start" if self._drag and self._drag[1] == "left" else "end",
+                    playhead_ms=self.playhead_ms,
+                    threshold_ms=threshold_ms,
+                )
+                if semantic:
+                    self.setToolTip(f"吸附：{semantic[0][1]} {semantic[0][0] - value:+d}ms")
+                    candidates.extend(item[0] for item in semantic)
+        nearest = min(candidates, key=lambda item: abs(item - value), default=value)
+        if abs(nearest - value) <= threshold_ms:
+            return nearest
+        if self.cache:
+            try:
+                level, pairs = self.cache.read_window(value - threshold_ms, value + threshold_ms, 64)
+                if len(pairs):
+                    quiet = int((abs(pairs[:, 0]) + abs(pairs[:, 1])).argmin())
+                    silence = max(0, value - threshold_ms) + round(
+                        quiet * level.milliseconds_per_frame
+                    )
+                    if abs(silence - value) <= threshold_ms:
+                        return silence
+            except (OSError, ValueError):
+                pass
+        return value
+
+    def _speaker_at(self, point: QPoint) -> str:
+        speaker_rects, translation, _waveform = self._track_layout()
+        if translation is not None and translation.contains(point):
+            return ""
+        for speaker_id, rect in speaker_rects.items():
+            if rect.contains(point):
+                return speaker_id
+        return ""
+
+    def _cue_interval_rect(
+        self,
+        cue: StudioCue,
+        start_ms: int,
+        end_ms: int,
+        speaker_id: str = "",
+    ) -> QRect:
+        track = self._track_layout()[0].get(speaker_id or cue.speaker_id)
+        if track is None:
+            return QRect()
+        left = self._time_to_x(int(start_ms)) - 10
+        right = self._time_to_x(int(end_ms)) + 10
+        return QRectF(
+            left,
+            track.top(),
+            max(20.0, right - left),
+            track.height(),
+        ).intersected(QRectF(self.rect())).toAlignedRect()
+
+    def _header_hover_rect(self, hover: tuple[str, str] | None) -> QRect:
+        if hover is None:
+            return QRect()
+        owner, action = hover
+        if owner == "video":
+            track = self._video_track_rect()
+        elif owner.startswith("video:"):
+            track = self._video_track_rect(owner.partition(":")[2])
+        elif owner.startswith("audio:"):
+            track = self._audio_track_rects().get(owner.partition(":")[2], QRectF())
+        else:
+            track = self._track_layout()[0].get(owner, QRectF())
+        if track.isEmpty():
+            return QRect()
+        if owner.startswith("audio:"):
+            left = {"muted": 108, "solo": 136, "master": 164}.get(action, 108)
+            width = 28
+        elif owner.startswith("video:"):
+            left = {"enabled": 132, "muted": 156, "locked": 180, "more": 204}.get(action, 132)
+            width = 22
+        else:
+            left = {"visibility": 150, "lock": 178, "more": 206}.get(action, 138)
+            width = 28 if action != "more" else 24
+        return QRectF(left - 3, track.top() + 5, width + 6, track.height() - 10).toAlignedRect().intersected(
+            QRect(0, 0, self.TRACK_HEADER_WIDTH, self.height())
+        )
+
+    def _update_header_hover(
+        self,
+        before: tuple[str, str] | None,
+        after: tuple[str, str] | None,
+    ) -> None:
+        dirty = self._header_hover_rect(before).united(self._header_hover_rect(after))
+        if not dirty.isEmpty():
+            self.update(dirty)
+
+    def _paint_linked_audio_tracks(
+        self,
+        painter: QPainter,
+        palette: TimelinePalette,
+    ) -> None:
+        if not self.waveform_visible:
+            return
+        rects = self._audio_track_rects()
+        tracks = {track.id: track for track in self.project.audio_tracks} if self.project else {}
+        assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
+        video_for_audio = {
+            group.audio_track_id: group.video_track_id
+            for group in self.project.av_track_groups
+        } if self.project else {}
+        from .studio_media_pool import audio_master_track_id
+
+        master_video_id = audio_master_track_id(self.project) if self.project else ""
+        visible_start = int(self.visible_start_ms)
+        visible_end = visible_start + int(self.visible_duration_ms)
+        painter.save()
+        for audio_id, rect in rects.items():
+            painter.fillRect(
+                QRectF(
+                    self.TRACK_HEADER_WIDTH,
+                    rect.top(),
+                    self._content_right() - self.TRACK_HEADER_WIDTH,
+                    rect.height(),
+                ),
+                QColor(palette.waveform_background),
+            )
+            track = tracks.get(audio_id)
+            muted = bool(track and track.muted)
+            locked = bool(track and track.locked)
+            header_font = painter.font()
+            header_font.setBold(True)
+            header_font.setPointSize(9)
+            painter.setFont(header_font)
+            painter.setPen(QColor(palette.waveform_header_text))
+            painter.drawText(
+                QRectF(12, rect.top(), 90, rect.height()),
+                Qt.AlignmentFlag.AlignVCenter,
+                f"{audio_id}  波形",
+            )
+            video_id = video_for_audio.get(audio_id, "")
+            soloed = bool(track and getattr(track, "soloed", False))
+            for action, icon_name in (
+                ("muted", "fa5s.volume-mute" if muted else "fa5s.volume-up"),
+                ("solo", "fa5s.headphones"),
+                ("master", "fa5s.crown"),
+            ):
+                left = {"muted": 108, "solo": 136, "master": 164}[action]
+                active = (
+                    self._hover_header_action == (f"audio:{audio_id}", action)
+                    or
+                    (action == "muted" and muted)
+                    or (action == "solo" and soloed)
+                    or (action == "master" and video_id == master_video_id)
+                )
+                if active:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(QColor(palette.header_hover))
+                    painter.drawRoundedRect(
+                        QRectF(left + 3, rect.top() + 6, 22, 24), 4, 4
+                    )
+                paint_cached_icon(
+                    painter,
+                    icon_name,
+                    palette.header_icon,
+                    QRectF(left + 6, rect.top() + 10, 15, 15).toRect(),
+                    state="hover" if active else "normal",
+                )
+            if track is None or not track.enabled or not track.clips:
+                header_font.setBold(False)
+                painter.setFont(header_font)
+                painter.setPen(QColor(palette.waveform_db_text))
+                painter.drawText(
+                    QRectF(118, rect.top(), 58, rect.height()),
+                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                    "无音轨",
+                )
+                painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
+                continue
+
+            painter.save()
+            painter.setClipRect(QRectF(
+                self.TRACK_HEADER_WIDTH,
+                rect.top(),
+                self._content_right() - self.TRACK_HEADER_WIDTH,
+                rect.height(),
+            ))
+            for clip in track.clips:
+                overlap_in = max(visible_start, int(clip.timeline_in_ms))
+                overlap_out = min(visible_end, int(clip.timeline_out_ms))
+                if overlap_out <= overlap_in:
+                    continue
+                asset = assets.get(clip.asset_id)
+                cache = self.waveform_caches.get(clip.asset_id)
+                if asset is None or cache is None:
+                    continue
+                source_in = int(clip.source_in_ms) + overlap_in - int(clip.timeline_in_ms)
+                source_out = source_in + overlap_out - overlap_in
+                self.waveform_clip_keys[clip.id] = clip_waveform_cache_key(
+                    asset.fingerprint,
+                    clip.stream_index,
+                    source_in,
+                    source_out,
+                )
+                left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(overlap_in))
+                right = min(self._content_right(), self._time_to_x(overlap_out))
+                pixels = max(1, round(right - left))
+                try:
+                    _level, pairs = cache.read_window(source_in, source_out, pixels)
+                except (OSError, ValueError):
+                    continue
+                if not len(pairs):
+                    continue
+                center = rect.center().y()
+                amplitude = rect.height() * 0.36
+                peak = max(0.001, float(max(abs(pairs[:, 0]).max(), abs(pairs[:, 1]).max())))
+                gain = min(4.0, 0.72 / peak)
+                stride = max(1, round(len(pairs) / max(1, pixels / 2)))
+                x_scale = max(1.0, right - left) / max(1, len(pairs))
+                upper: list[tuple[float, float]] = []
+                lower: list[tuple[float, float]] = []
+                for index in range(0, len(pairs), stride):
+                    group = pairs[index:min(len(pairs), index + stride)]
+                    high = max(float(pair[1]) for pair in group)
+                    low = min(float(pair[0]) for pair in group)
+                    x = left + index * x_scale
+                    upper.append((x, center - high * gain * amplitude))
+                    lower.append((x, center - low * gain * amplitude))
+                if not upper:
+                    continue
+                envelope = QPainterPath()
+                envelope.moveTo(*upper[0])
+                for point in upper[1:]:
+                    envelope.lineTo(*point)
+                for point in reversed(lower):
+                    envelope.lineTo(*point)
+                envelope.closeSubpath()
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(rgba_color(palette.waveform))
+                painter.drawPath(envelope)
+                painter.setPen(QPen(QColor(palette.waveform_edge), 1.0))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawLine(round(left), round(center), round(right), round(center))
+            painter.restore()
+            painter.setPen(QPen(mix(palette.grid_minor, palette.background, 0.4), 1))
+            painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
+        painter.restore()
+
+    def paintEvent(self, event):
+        palette = self._timeline_palette()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.fillRect(self.rect(), QColor(palette.background))
+        painter.fillRect(
+            QRectF(0, 0, self.TRACK_HEADER_WIDTH, self._canvas_bottom()),
+            QColor(palette.header),
+        )
+        painter.fillRect(
+            QRectF(self.TRACK_HEADER_WIDTH, 0, self._content_right() - self.TRACK_HEADER_WIDTH, self.RULER_HEIGHT),
+            QColor(palette.ruler),
+        )
+        speaker_rects, translation_rect, waveform_rect = self._track_layout()
+        track_viewport = self._track_viewport()
+        sequence = sequence_of(self.project) if self.project else None
+        sequence_runtime = runtime_of(self.project) if self.project else None
+        overscan = max(1_000, int(self.visible_duration_ms * 0.02))
+        visible_start = max(0, int(self.visible_start_ms) - overscan)
+        visible_end = int(self.visible_start_ms + self.visible_duration_ms) + overscan
+        visible_segments = (
+            sequence_runtime.visible_segments(visible_start, visible_end)
+            if sequence_runtime is not None else None
+        )
+        visible_candidates = (
+            sequence_runtime.visible_candidates(visible_start, visible_end)
+            if sequence_runtime is not None else None
+        )
+        visible_markers = (
+            sequence_runtime.visible_markers(visible_start, visible_end)
+            if sequence_runtime is not None else None
+        )
+        video_rects = self._video_track_rects()
+        video_rect = self._video_tracks_rect()
+        if sequence is not None:
+            tracks = list(self.project.video_tracks) if self.project else []
+            from .studio_media_pool import primary_video_track_id
+
+            primary_track_id = primary_video_track_id(self.project) if self.project else ""
+            primary = next(
+                (track for track in tracks if track.id == primary_track_id),
+                tracks[0] if tracks else None,
+            )
+            primary_id = primary.id if primary is not None else "V1"
+            paint_video_track(
+                painter,
+                sequence,
+                palette,
+                video_rects.get(primary_id, self._video_track_rect()),
+                self.TRACK_HEADER_WIDTH,
+                self._content_right(),
+                self._time_to_x,
+                self.selected_segment_id,
+                self._thumbnails,
+                sequence.video_track_locked,
+                self._hover_header_action == (f"video:{primary_id}", "locked"),
+                self.thumbnail_requests_enabled,
+                set(self.selected_segment_ids),
+                visible_segments,
+                track_id=primary_id,
+                track_name=primary.name if primary is not None else "视频",
+                enabled=primary.enabled if primary is not None else True,
+                muted=primary.muted if primary is not None else False,
+                hovered_action=(
+                    self._hover_header_action[1]
+                    if self._hover_header_action and self._hover_header_action[0] == f"video:{primary_id}"
+                    else ""
+                ),
+            )
+            assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
+            for track in (item for item in tracks if item is not primary):
+                paint_project_video_track(
+                    painter,
+                    track,
+                    assets,
+                    palette,
+                    video_rects[track.id],
+                    self.TRACK_HEADER_WIDTH,
+                    self._content_right(),
+                    self._time_to_x,
+                    selected_clip_id=self.selected_video_clip_id,
+                    thumbnails=self._thumbnails,
+                    request_missing_thumbnails=self.thumbnail_requests_enabled,
+                    clip_preview=self._clip_drag_preview(),
+                    hovered_action=(
+                        self._hover_header_action[1]
+                        if self._hover_header_action and self._hover_header_action[0] == f"video:{track.id}"
+                        else ""
+                    ),
+                )
+            candidate_rect = self._candidate_lane_rect()
+            if candidate_rect is not None:
+                def map_candidate_source(source_ms: int):
+                    segment = sequence_runtime.segment_for_source(source_ms)
+                    if segment is None:
+                        return None
+                    return source_to_timeline(sequence, source_ms, segment=segment)
+
+                paint_candidate_lane(
+                    painter,
+                    sequence,
+                    palette,
+                    candidate_rect,
+                    self.TRACK_HEADER_WIDTH,
+                    self._content_right(),
+                    self._time_to_x,
+                    map_candidate_source,
+                    visible_candidates,
+                )
+            paint_markers(
+                painter,
+                sequence,
+                palette,
+                self.RULER_HEIGHT,
+                self._time_to_x,
+                self.TRACK_HEADER_WIDTH,
+                self._content_right(),
+                visible_markers,
+            )
+
+        dirty_rect = event.region().boundingRect()
+        if (
+            not dirty_rect.isEmpty()
+            and dirty_rect.top() >= round(video_rect.top())
+            and dirty_rect.bottom() <= round(video_rect.bottom())
+        ):
+            # Razor/segment-selection invalidation is confined to V1. Avoid
+            # rebuilding cue text layouts and reading/drawing waveform LODs.
+            x = self._time_to_x(self.playhead_ms)
+            painter.setPen(QPen(QColor(palette.playhead), 1.5))
+            painter.drawLine(round(x), round(video_rect.top()), round(x), round(video_rect.bottom()))
+            painter.end()
+            return
+
+        if (
+            not dirty_rect.isEmpty()
+            and dirty_rect.right() < self.TRACK_HEADER_WIDTH
+            and dirty_rect.top() >= self.RULER_HEIGHT
+        ):
+            # Hover/focus invalidation in track controls must never traverse
+            # thousands of visible cue blocks. The header background was
+            # cleared above; repaint only the affected control icons.
+            # Linked-audio controls share this custom-painted header. They
+            # must be redrawn after the background clear or hover erases them.
+            self._paint_linked_audio_tracks(painter, palette)
+            for speaker_id, rect in speaker_rects.items():
+                if not rect.intersects(QRectF(dirty_rect)):
+                    continue
+                visibility = "fa5s.eye-slash" if speaker_id in self.hidden_speakers else "fa5s.eye"
+                lock = "fa5s.lock" if speaker_id in self.locked_speakers else "fa5s.unlock"
+                for action, icon_name, left in (
+                    ("visibility", visibility, 150),
+                    ("lock", lock, 178),
+                    ("more", "fa5s.ellipsis-h", 206),
+                ):
+                    action_rect = QRectF(left, rect.top() + 9, 24, 30)
+                    if not action_rect.intersects(QRectF(dirty_rect)):
+                        continue
+                    if self._hover_header_action == (speaker_id, action):
+                        painter.setPen(Qt.PenStyle.NoPen)
+                        painter.setBrush(QColor(palette.header_hover))
+                        painter.drawRoundedRect(action_rect, 5, 5)
+                    paint_cached_icon(
+                        painter,
+                        icon_name,
+                        palette.header_icon,
+                        action_rect.adjusted(5, 7, -5, -7).toRect(),
+                        state=(
+                            "hover"
+                            if self._hover_header_action == (speaker_id, action)
+                            else "normal"
+                        ),
+                    )
+            painter.end()
+            return
+
+        for index, rect in enumerate(speaker_rects.values()):
+            visible_rect = rect.intersected(track_viewport)
+            if visible_rect.isEmpty():
+                continue
+            painter.fillRect(
+                QRectF(self.TRACK_HEADER_WIDTH, visible_rect.top(), self._content_right() - self.TRACK_HEADER_WIDTH, visible_rect.height()),
+                QColor(palette.track_background if index % 2 == 0 else palette.track_alternate),
+            )
+        if translation_rect:
+            visible_translation = translation_rect.intersected(track_viewport)
+            painter.fillRect(
+                QRectF(self.TRACK_HEADER_WIDTH, visible_translation.top(), self._content_right() - self.TRACK_HEADER_WIDTH, visible_translation.height()),
+                mix(palette.track_background, palette.translation_clip, 0.3),
+            )
+        if self.waveform_visible:
+            painter.fillRect(
+                QRectF(self.TRACK_HEADER_WIDTH, waveform_rect.top(), self._content_right() - self.TRACK_HEADER_WIDTH, waveform_rect.height()),
+                QColor(palette.waveform_background),
+            )
+
+        content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+        major_ms, minor_ms = adaptive_timeline_ticks(self.visible_duration_ms, content_width)
+        first_tick = (self.visible_start_ms // minor_ms) * minor_ms
+        tick = first_tick
+        last_label_right = -10_000
+        while tick <= self.visible_start_ms + self.visible_duration_ms:
+            x = self._time_to_x(tick)
+            is_major = tick % major_ms == 0
+            if is_major:
+                painter.setPen(QPen(QColor(palette.grid_major), 1))
+                painter.drawLine(round(x), self.RULER_HEIGHT - 10, round(x), self._canvas_bottom())
+                painter.setPen(QColor(palette.time_label))
+                font = painter.font()
+                font.setPointSize(9)
+                painter.setFont(font)
+                label = format_timeline_ruler_label(tick, major_ms)
+                label_width = painter.fontMetrics().horizontalAdvance(label) + 10
+                label_left = round(x - label_width / 2)
+                label_left = max(self.TRACK_HEADER_WIDTH + 2, min(self._content_right() - label_width - 2, label_left))
+                if label_left >= last_label_right + 8:
+                    painter.drawText(
+                        QRectF(label_left, 3, label_width, 20),
+                        Qt.AlignmentFlag.AlignCenter,
+                        label,
+                    )
+                    last_label_right = label_left + label_width
+            else:
+                painter.setPen(QPen(QColor(palette.grid_minor), 1))
+                painter.drawLine(round(x), self.RULER_HEIGHT - 5, round(x), self.RULER_HEIGHT)
+            tick += minor_ms
+
+        painter.setPen(QPen(mix(palette.grid_minor, palette.background, 0.4), 1))
+        for rect in [*speaker_rects.values(), *([translation_rect] if translation_rect else []), waveform_rect]:
+            if 0 <= rect.bottom() <= self._canvas_bottom():
+                painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
+        painter.drawLine(self.TRACK_HEADER_WIDTH, 0, self.TRACK_HEADER_WIDTH, self._canvas_bottom())
+
+        painter.save()
+        painter.setClipRect(track_viewport)
+        paint_rects = list(event.region())
+        content_rects = [
+            rect for rect in paint_rects
+            if rect.right() >= self.TRACK_HEADER_WIDTH
+            and rect.intersects(track_viewport.toAlignedRect())
+        ]
+        if content_rects and all(rect.width() < self.width() * 0.6 for rect in content_rects):
+            visible_cues = []
+            seen_cues: set[str] = set()
+            for rect in content_rects:
+                start_ms = self._x_to_time(max(self.TRACK_HEADER_WIDTH, rect.left() - 4))
+                end_ms = self._x_to_time(min(self._content_right(), rect.right() + 4)) + 1
+                for cue in self._cues_intersecting(start_ms, end_ms):
+                    if cue.id not in seen_cues:
+                        seen_cues.add(cue.id)
+                        visible_cues.append(cue)
+        else:
+            visible_cues = self.visible_cues()
+        # At multi-hour overview scale thousands of cues collapse onto fewer
+        # horizontal pixels.  Running font measurement and rounded-rect text
+        # layout for every sub-pixel cue makes an otherwise harmless expose or
+        # focus repaint block the GUI for close to a second.  Preserve the
+        # ordinary editable rendering path, but coalesce dense overview cues
+        # into pixel spans (selected cues are painted again below).
+        dense_cue_overview = len(visible_cues) > max(1_200, content_width * 2)
+        visible_by_speaker: dict[str, list[StudioCue]] = {}
+        dense_spans_by_speaker: dict[str, tuple[tuple[int, int], ...]] = {}
+        dense_selected_by_speaker: dict[str, list[StudioCue]] = {}
+        dense_all_selected = self.selection_scope.mode == SelectionMode.ALL
+        if dense_cue_overview:
+            span_key = (
+                int(self.visible_start_ms), int(self.visible_duration_ms),
+                int(self._content_right()), tuple(self._speaker_ids),
+            )
+            dense_spans_by_speaker = self._dense_cue_span_cache.get(span_key, {})
+            if not dense_spans_by_speaker:
+                grouped: dict[str, list[StudioCue]] = {}
+                for cue in visible_cues:
+                    grouped.setdefault(cue.speaker_id, []).append(cue)
+                built: dict[str, tuple[tuple[int, int], ...]] = {}
+                for speaker_id, cues in grouped.items():
+                    spans: list[tuple[int, int]] = []
+                    for cue in cues:
+                        left = max(self.TRACK_HEADER_WIDTH, round(self._time_to_x(cue.start_ms)))
+                        right = min(self._content_right(), round(self._time_to_x(cue.end_ms)))
+                        if right < self.TRACK_HEADER_WIDTH or left > self._content_right():
+                            continue
+                        right = max(left + 1, right)
+                        if spans and left <= spans[-1][1] + 1:
+                            spans[-1] = (spans[-1][0], max(spans[-1][1], right))
+                        else:
+                            spans.append((left, right))
+                    built[speaker_id] = tuple(spans)
+                dense_spans_by_speaker = built
+                self._dense_cue_span_cache[span_key] = built
+                while len(self._dense_cue_span_cache) > 8:
+                    self._dense_cue_span_cache.pop(next(iter(self._dense_cue_span_cache)))
+            if self.selection_scope.mode in {
+                SelectionMode.EMPTY,
+                SelectionMode.EXPLICIT_IDS,
+            }:
+                selected_ids = set(self.selection_scope.explicit_ids)
+                if self.selected_id:
+                    selected_ids.add(self.selected_id)
+                for cue_id in selected_ids:
+                    cue = self._timeline_cue_by_id.get(cue_id)
+                    if (
+                        cue is not None
+                        and cue.end_ms > visible_start
+                        and cue.start_ms < visible_end
+                    ):
+                        dense_selected_by_speaker.setdefault(cue.speaker_id, []).append(cue)
+            elif not dense_all_selected:
+                for cue in visible_cues:
+                    if self._cue_is_selected(cue):
+                        dense_selected_by_speaker.setdefault(cue.speaker_id, []).append(cue)
+        else:
+            for cue in visible_cues:
+                speaker_id = (
+                    self._drag_speaker_preview
+                    if self._drag and cue.id == self._drag[0] and self._drag_speaker_preview
+                    else cue.speaker_id
+                )
+                visible_by_speaker.setdefault(speaker_id, []).append(cue)
+        letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+        for index, (speaker_id, rect) in enumerate(speaker_rects.items()):
+            color = _speaker_color(self.project, speaker_id, palette)
+            name = _speaker_name(self.project, speaker_id)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(color)
+            painter.drawEllipse(QRectF(14, rect.center().y() - 5, 10, 10))
+            painter.setPen(QColor(palette.header_letter))
+            letter_font = painter.font()
+            letter_font.setPointSize(12 if rect.height() < 84 else 13)
+            painter.setFont(letter_font)
+            painter.drawText(QRectF(34, rect.top(), 24, rect.height()), Qt.AlignmentFlag.AlignVCenter, letters[index % len(letters)])
+            painter.setPen(QColor(palette.header_name))
+            name_font = painter.font()
+            name_font.setPointSize(14 if rect.height() < 84 else 16)
+            name_font.setBold(True)
+            painter.setFont(name_font)
+            painter.drawText(QRectF(55, rect.top(), 91, rect.height()), Qt.AlignmentFlag.AlignVCenter, name)
+            name_font.setBold(False)
+            painter.setFont(name_font)
+            visibility = "fa5s.eye-slash" if speaker_id in self.hidden_speakers else "fa5s.eye"
+            lock = "fa5s.lock" if speaker_id in self.locked_speakers else "fa5s.unlock"
+            actions = (("visibility", visibility, 150), ("lock", lock, 178), ("more", "fa5s.ellipsis-h", 206))
+            for action, icon_name, left in actions:
+                action_rect = QRectF(left, rect.top() + 9, 24, 30)
+                if self._hover_header_action == (speaker_id, action):
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(QColor(palette.header_hover))
+                    painter.drawRoundedRect(action_rect, 5, 5)
+                paint_cached_icon(
+                    painter,
+                    icon_name,
+                    palette.header_icon,
+                    action_rect.adjusted(5, 7, -5, -7).toRect(),
+                    state=(
+                        "hover"
+                        if self._hover_header_action == (speaker_id, action)
+                        else "normal"
+                    ),
+                )
+            if speaker_id in self.hidden_speakers:
+                continue
+            if dense_cue_overview:
+                painter.setPen(QPen(
+                    QColor(palette.clip_selected_border) if dense_all_selected else palette.clip_border(color),
+                    2.0 if dense_all_selected else 1.0,
+                ))
+                painter.setBrush(palette.clip_fill(color, dense_all_selected))
+                for left, right in dense_spans_by_speaker.get(speaker_id, ()):
+                    painter.drawRect(
+                        QRectF(
+                            left,
+                            rect.top() + 7,
+                            max(1, right - left),
+                            rect.height() - 14,
+                        )
+                    )
+                selected = dense_selected_by_speaker.get(speaker_id, ())
+                painter.setPen(QPen(QColor(palette.clip_selected_border), 2.0))
+                painter.setBrush(palette.clip_fill(color, True))
+                for cue in selected:
+                    left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(cue.start_ms))
+                    right = min(self._content_right(), self._time_to_x(cue.end_ms))
+                    painter.drawRect(
+                        QRectF(
+                            left,
+                            rect.top() + 5,
+                            max(3.0, right - left),
+                            rect.height() - 10,
+                        )
+                    )
+                continue
+            for cue in visible_by_speaker.get(speaker_id, ()):
+                left = self._time_to_x(cue.start_ms)
+                right = self._time_to_x(cue.end_ms)
+                if right < self.TRACK_HEADER_WIDTH or left > self._content_right():
+                    continue
+                clipped_left = max(self.TRACK_HEADER_WIDTH, left)
+                clipped_right = min(self._content_right(), right)
+                block = QRectF(clipped_left, rect.top() + 7, max(4, clipped_right - clipped_left), rect.height() - 14)
+                selected = cue.id == self.selected_id
+                multi_selected = self.selection_scope.contains(
+                    cue.id,
+                    row=self._timeline_row_by_id.get(cue.id),
+                )
+                fill = palette.clip_fill(color, selected)
+                if selected:
+                    painter.setPen(QPen(QColor(palette.clip_selected_border), 3.0))
+                    painter.setBrush(rgba_color(palette.clip_selected_glow))
+                    painter.drawRoundedRect(block.adjusted(-2, -2, 2, 2), 6, 6)
+                    painter.setBrush(fill)
+                else:
+                    painter.setPen(QPen(
+                        QColor(palette.clip_multi_border) if multi_selected else palette.clip_border(color),
+                        1.6 if multi_selected else 1.2,
+                    ))
+                painter.setBrush(fill)
+                painter.drawRoundedRect(block, 5, 5)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(color.darker(112))
+                painter.drawRoundedRect(QRectF(block.left() + 1, block.top() + 1, 3, block.height() - 2), 1.5, 1.5)
+                painter.setPen(QColor(palette.clip_text))
+                available = max(8, int(block.width()) - 26)
+                inner = block.adjusted(11, 4, -8, -4)
+                row_height = rect.height()
+                font = self._timeline_text_font(round(row_height), block.width())
+                painter.setFont(font)
+                if available < 36:
+                    max_lines = 1
+                elif available < 96 or row_height < 58:
+                    max_lines = 1
+                elif row_height < 100:
+                    max_lines = 2
+                else:
+                    max_lines = 3
+                metrics = QFontMetrics(font)
+                flags = int(Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap)
+                if available < 28:
+                    label = ""
+                else:
+                    bounds = metrics.boundingRect(inner.toRect(), flags, cue.text)
+                    label = cue.text
+                    if bounds.height() > inner.height() or max_lines == 1:
+                        label = metrics.elidedText(
+                            cue.text.replace("\n", " "),
+                            Qt.TextElideMode.ElideRight,
+                            available * max_lines,
+                        )
+                painter.drawText(inner, flags, label)
+                if selected:
+                    painter.setPen(QPen(QColor(palette.handle_dot_border), 1))
+                    painter.setBrush(QColor(palette.handle_dot_fill))
+                    for handle_x in (block.left(), block.right()):
+                        painter.drawEllipse(QRectF(handle_x - 3, block.center().y() - 5, 6, 10))
+
+        translations = self.project.generation_metadata.get("translations", {}) if self.project else {}
+        if translation_rect:
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(palette.translation_dot))
+            painter.drawEllipse(QRectF(14, translation_rect.center().y() - 5, 10, 10))
+            painter.setPen(QColor(palette.header_name))
+            translation_font = painter.font()
+            translation_font.setBold(True)
+            painter.setFont(translation_font)
+            painter.drawText(QRectF(34, translation_rect.top(), 170, translation_rect.height()), Qt.AlignmentFlag.AlignVCenter, "翻译")
+            translation_font.setBold(False)
+            painter.setFont(translation_font)
+            if isinstance(translations, dict) and translations:
+                for cue in visible_cues:
+                    text = str(translations.get(cue.id, "") or "")
+                    if not text:
+                        continue
+                    left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(cue.start_ms))
+                    right = min(self._content_right(), self._time_to_x(cue.end_ms))
+                    if right <= self.TRACK_HEADER_WIDTH or left >= self._content_right():
+                        continue
+                    block = QRectF(left, translation_rect.top() + 6, max(4, right - left), translation_rect.height() - 12)
+                    painter.setPen(QPen(QColor(palette.translation_clip_border), 1))
+                    painter.setBrush(QColor(palette.translation_clip))
+                    painter.drawRoundedRect(block, 5, 5)
+                    painter.setPen(QColor(palette.translation_clip_text))
+                    label = QFontMetrics(painter.font()).elidedText(text, Qt.TextElideMode.ElideRight, max(8, int(block.width()) - 16))
+                    painter.drawText(block.adjusted(8, 2, -6, -2), Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine, label)
+
+        painter.restore()
+
+        self._paint_linked_audio_tracks(painter, palette)
+        x = self._time_to_x(self.playhead_ms)
+        painter.setPen(QPen(QColor(palette.playhead), 1.5))
+        painter.drawLine(round(x), 0, round(x), self._canvas_bottom())
+        playhead_label = _format_ms(self.playhead_ms)
+        label_width = 82
+        label_left = min(max(self.TRACK_HEADER_WIDTH, x - label_width / 2), self._content_right() - label_width)
+        label_rect = QRectF(label_left, 4, label_width, 23)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(palette.playhead))
+        painter.drawRoundedRect(label_rect, 4, 4)
+        painter.setPen(QColor(palette.playhead_label_text))
+        label_font = painter.font()
+        label_font.setBold(True)
+        label_font.setPointSize(8)
+        painter.setFont(label_font)
+        painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, playhead_label)
+        if self._marquee_rect is not None:
+            painter.setPen(QPen(QColor(palette.selection_rect), 1.3, Qt.PenStyle.DashLine))
+            painter.setBrush(rgba_color(palette.selection_fill))
+            painter.drawRect(self._marquee_rect)
+
+    def mousePressEvent(self, event: QMouseEvent):
+        point = event.position().toPoint()
+        cue, _mode = self._cue_at(point)
+        ruler_pan = (
+            event.button() == Qt.MouseButton.LeftButton
+            and point.y() < self.RULER_HEIGHT
+            and point.x() >= self.TRACK_HEADER_WIDTH
+        )
+        middle_pan = event.button() == Qt.MouseButton.MiddleButton and cue is None
+        if ruler_pan or middle_pan:
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            self._pan_drag = (event.position().x(), self.visible_start_ms)
+            self._pan_drag_moved = False
+            self.interaction_changed.emit(True)
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+            event.accept()
+            return
+        if event.button() != Qt.MouseButton.LeftButton:
+            return
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        audio_track_id = self._audio_track_at(point)
+        if audio_track_id and point.x() < self.TRACK_HEADER_WIDTH:
+            audio_action = self._audio_header_action_at(point.x())
+            if audio_action:
+                self.audio_track_action_requested.emit(audio_track_id, audio_action)
+                self.update(self._audio_track_rects()[audio_track_id].toAlignedRect())
+                return
+        track_id = self._video_track_at(point)
+        video_rect = self._video_track_rect(track_id) if track_id else QRectF()
+        candidate_rect = self._candidate_lane_rect()
+        if track_id and video_rect.contains(point):
+            sequence = sequence_of(self.project) if self.project else None
+            self.selected_video_track_id = track_id
+            self.video_track_action_requested.emit(track_id, "select")
+            if point.x() < self.TRACK_HEADER_WIDTH:
+                action = video_track_header_action_at(point.x())
+                if action == "more":
+                    self.video_track_menu_requested.emit(
+                        track_id, "", self.mapToGlobal(point)
+                    )
+                elif action:
+                    self.video_track_action_requested.emit(track_id, action)
+                self.update()
+                return
+            click_ms = self._x_to_time(event.position().x())
+            from .studio_media_pool import primary_video_track_id
+
+            primary_id = primary_video_track_id(self.project) if self.project else "V1"
+            if (
+                track_id == primary_id
+                and self.tool_mode == "razor"
+                and sequence is not None
+                and not sequence.video_track_locked
+            ):
+                self.video_razor_requested.emit(click_ms)
+                self.update(video_rect.toAlignedRect())
+                return
+            if track_id == primary_id and sequence is not None:
+                clicked_segment = runtime_of(self.project).segment_at(click_ms)
+                if clicked_segment is not None:
+                    modifiers = event.modifiers()
+                    selected = set(self.selected_segment_ids)
+                    if modifiers & Qt.KeyboardModifier.ShiftModifier and self.selected_segment_id:
+                        ordered = [item.id for item in sequence.segments]
+                        try:
+                            left = ordered.index(self.selected_segment_id)
+                            right = ordered.index(clicked_segment.id)
+                        except ValueError:
+                            selected.add(clicked_segment.id)
+                        else:
+                            selected.update(ordered[min(left, right):max(left, right) + 1])
+                    elif modifiers & Qt.KeyboardModifier.ControlModifier:
+                        if clicked_segment.id in selected:
+                            selected.remove(clicked_segment.id)
+                        else:
+                            selected.add(clicked_segment.id)
+                    else:
+                        selected = {clicked_segment.id}
+                    self.selected_segment_ids = selected
+                    self.selected_segment_id = clicked_segment.id if clicked_segment.id in selected else next(iter(selected), "")
+                    self.selected_ids.clear()
+                    self.selection_scope = SelectionScope.empty()
+                    self.selection_changed.emit(set())
+                    self.segment_selected.emit(self.selected_segment_id)
+                    self.segment_selection_changed.emit(set(selected))
+                    self.selected_video_clip_id = clicked_segment.id
+                    self.video_clip_selected.emit(track_id, clicked_segment.id)
+            else:
+                clip = self._video_clip_at(track_id, click_ms)
+                self.selected_video_clip_id = clip.id if clip is not None else ""
+                self.selected_segment_id = ""
+                self.selected_segment_ids.clear()
+                if clip is not None:
+                    self.video_clip_selected.emit(track_id, clip.id)
+                    track = next(
+                        (item for item in self.project.video_tracks if item.id == track_id),
+                        None,
+                    ) if self.project else None
+                    if track is not None and not track.locked:
+                        left_x = self._time_to_x(clip.timeline_in_ms)
+                        right_x = self._time_to_x(clip.timeline_out_ms)
+                        visible_left = max(self.TRACK_HEADER_WIDTH, left_x)
+                        visible_right = min(self._content_right(), right_x)
+                        # Timeline coordinates are Qt logical pixels, so this is
+                        # DPI-aware and does not grow with a multi-minute clip.
+                        handle = self.VIDEO_CLIP_TRIM_HANDLE_PX
+                        x = event.position().x()
+                        if abs(x - left_x) <= handle:
+                            mode = "trim_left"
+                        elif abs(x - right_x) <= handle:
+                            mode = "trim_right"
+                        else:
+                            mode = "move"
+                        self._clip_drag = {
+                            "track_id": track_id,
+                            "clip_id": clip.id,
+                            "mode": mode,
+                            "origin_x": x,
+                            "origin_in": int(clip.timeline_in_ms),
+                            "origin_out": int(clip.timeline_out_ms),
+                            "origin_source_in": int(clip.source_in_ms),
+                            "origin_source_out": int(clip.source_out_ms),
+                            "preview_in": int(clip.timeline_in_ms),
+                            "preview_out": int(clip.timeline_out_ms),
+                            "moved": False,
+                        }
+                        self.interaction_changed.emit(True)
+                        self.update(video_rect.toAlignedRect())
+                        return
+            self.seek_requested.emit(click_ms / 1000.0)
+            self.update(video_rect.toAlignedRect())
+            return
+        if candidate_rect is not None and candidate_rect.contains(point) and point.x() >= self.TRACK_HEADER_WIDTH:
+            sequence = sequence_of(self.project) if self.project else None
+            click_ms = self._x_to_time(event.position().x())
+            if sequence is not None:
+                for candidate in runtime_of(self.project).visible_candidates(click_ms, click_ms + 1):
+                    mapped = source_to_timeline(sequence, candidate.source_in_ms)
+                    mapped_end = source_to_timeline(sequence, max(candidate.source_in_ms + 1, candidate.source_out_ms - 1))
+                    if mapped is None or mapped_end is None:
+                        continue
+                    if mapped.timeline_ms <= click_ms <= mapped_end.timeline_ms:
+                        self.candidate_clicked.emit(candidate.id)
+                        break
+            self.update()
+            return
+        if point.x() < self.TRACK_HEADER_WIDTH:
+            speaker_rects, _translation, _waveform = self._track_layout()
+            for speaker_id, rect in speaker_rects.items():
+                if rect.contains(point):
+                    if 150 <= point.x() < 178:
+                        visible = speaker_id in self.hidden_speakers
+                        (self.hidden_speakers.remove if visible else self.hidden_speakers.add)(speaker_id)
+                        self.subtitle_visibility_changed.emit(speaker_id, visible)
+                    elif 178 <= point.x() < 206:
+                        (self.locked_speakers.remove if speaker_id in self.locked_speakers else self.locked_speakers.add)(speaker_id)
+                    elif 206 <= point.x() <= self.TRACK_HEADER_WIDTH:
+                        self.context_menu_requested.emit(self.selected_id, self.mapToGlobal(point))
+                    self.update()
+                    return
+        cue, mode = self._cue_at(point)
+        if cue:
+            self.selected_segment_id = ""
+            self.selected_segment_ids.clear()
+            self.segment_selection_changed.emit(set())
+            modifiers = event.modifiers()
+            if modifiers & Qt.KeyboardModifier.ShiftModifier or modifiers & Qt.KeyboardModifier.ControlModifier:
+                current = set(
+                    self.selection_scope.materialize(
+                        [item.id for item in self._cues_by_start]
+                    )
+                )
+                if modifiers & Qt.KeyboardModifier.ControlModifier:
+                    if cue.id in current: current.remove(cue.id)
+                    else: current.add(cue.id)
+                else:
+                    current.add(cue.id)
+                self.selected_ids = current
+            else:
+                self.selected_ids = {cue.id}
+            self.selected_id = cue.id
+            self.selection_scope = SelectionScope.explicit(
+                self.selected_ids, self.selected_id
+            )
+            self.cue_selected.emit(cue.id)
+            if self.tool_mode == "razor" and mode != "translation":
+                self.razor_split_requested.emit(cue.id, self._x_to_time(event.position().x()))
+                self.update()
+                return
+            if mode != "translation" and cue.speaker_id not in self.locked_speakers:
+                self._drag = (cue.id, mode, event.position().x(), cue.start_ms, cue.end_ms)
+                self._drag_speaker_preview = cue.speaker_id
+                self.interaction_changed.emit(True)
+        else:
+            # Empty track starts a marquee candidate; a click without movement
+            # still resolves to the familiar seek behavior on release.
+            self._marquee_origin = point
+            self._marquee_rect = QRectF(point, point)
+            self.interaction_changed.emit(True)
+        self.update()
+
+    def contextMenuEvent(self, event) -> None:
+        track_id = self._video_track_at(event.pos())
+        if track_id:
+            clip = (
+                self._video_clip_at(track_id, self._x_to_time(event.pos().x()))
+                if event.pos().x() >= self.TRACK_HEADER_WIDTH
+                else None
+            )
+            self.video_track_menu_requested.emit(
+                track_id,
+                clip.id if clip is not None else "",
+                event.globalPos(),
+            )
+            return
+        cue, _mode = self._cue_at(event.pos())
+        self.context_menu_requested.emit(cue.id if cue else "", event.globalPos())
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        if event.button() != Qt.MouseButton.LeftButton:
+            return super().mouseDoubleClickEvent(event)
+        point = event.position().toPoint()
+        track_id = self._video_track_at(point)
+        if track_id and point.x() < 126:
+            self.video_track_action_requested.emit(track_id, "rename")
+            event.accept()
+            return
+        cue, mode = self._cue_at(event.position().toPoint())
+        if not cue:
+            return super().mouseDoubleClickEvent(event)
+        self.selected_id = cue.id
+        self.cue_selected.emit(cue.id)
+        translation = mode == "translation"
+        translations = self.project.generation_metadata.get("translations", {}) if self.project else {}
+        text = str(translations.get(cue.id, "")) if translation and isinstance(translations, dict) else cue.text
+        self._open_inline_editor(cue, translation, text)
+        event.accept()
+
+    def _open_inline_editor(self, cue: StudioCue, translation: bool, text: str) -> None:
+        if self._inline_editor is not None:
+            self._cancel_inline_edit()
+        speaker_rects, translation_rect, _waveform = self._track_layout()
+        track = translation_rect if translation else speaker_rects.get(cue.speaker_id)
+        if not track:
+            return
+        left = max(self.TRACK_HEADER_WIDTH + 2, self._time_to_x(cue.start_ms))
+        right = min(self._content_right() - 2, self._time_to_x(cue.end_ms))
+        # Keep the editor inside the visible cue block so wrapped text uses the
+        # same geometry as the painted cue.
+        width = max(24, round(right - left))
+        left = min(left, self._content_right() - width - 2)
+        editor = _TimelineInlineEdit(self)
+        editor.setObjectName("timelineInlineEditor")
+        editor.setPlainText(text)
+        editor.selectAll()
+        row_height = max(24, round(track.height()))
+        font = self._timeline_text_font(row_height, width)
+        # Editing should be at least as legible as the painted cue.
+        font.setPointSize(min(20, font.pointSize() + 1))
+        editor.setFont(font)
+        editor.setGeometry(round(left), round(track.top() + 4), width, max(32, row_height - 8))
+        palette = self._timeline_palette()
+        editor.setStyleSheet(
+            f"QPlainTextEdit#timelineInlineEditor {{ background: {palette.inline_editor_bg}; "
+            f"border: 2px solid {palette.inline_editor_border}; "
+            f"border-radius: 5px; padding: 4px 8px; color: {palette.inline_editor_text}; }}"
+        )
+        editor.commit_requested.connect(
+            lambda direction: self._commit_inline_edit(direction)
+        )
+        editor.cancel_requested.connect(self._cancel_inline_edit)
+        self._inline_target = (cue.id, translation)
+        self._inline_editor = editor
+        editor.show()
+        editor.raise_()
+        editor.setFocus(Qt.FocusReason.MouseFocusReason)
+
+    def _commit_inline_edit(self, navigate: int = 0) -> None:
+        if self._inline_editor is None or self._inline_target is None:
+            return
+        cue_id, translation = self._inline_target
+        text = self._inline_editor.toPlainText()
+        self._cancel_inline_edit()
+        self.text_edit_committed.emit(cue_id, translation, text)
+        if navigate:
+            self._open_adjacent_inline_editor(cue_id, translation, navigate)
+
+    def _open_adjacent_inline_editor(
+        self, cue_id: str, translation: bool, direction: int
+    ) -> None:
+        if not self.project:
+            return
+        ordered = sorted(
+            self.project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)
+        )
+        index = next((i for i, cue in enumerate(ordered) if cue.id == cue_id), -1)
+        target_index = index + (-1 if direction < 0 else 1)
+        if index < 0 or not 0 <= target_index < len(ordered):
+            return
+        cue = ordered[target_index]
+        self.selected_id = cue.id
+        self.cue_selected.emit(cue.id)
+        translations = self.project.generation_metadata.get("translations", {})
+        text = (
+            str(translations.get(cue.id, ""))
+            if translation and isinstance(translations, dict)
+            else cue.text
+        )
+        self._open_inline_editor(cue, translation, text)
+
+    def _cancel_inline_edit(self) -> None:
+        editor = self._inline_editor
+        self._inline_editor = None
+        self._inline_target = None
+        if editor is not None:
+            editor.hide()
+            editor.deleteLater()
+
+    def mouseMoveEvent(self, event: QMouseEvent):
+        if self._clip_drag:
+            drag = self._clip_drag
+            content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+            delta_ms = round((event.position().x() - float(drag["origin_x"])) * self.visible_duration_ms / content_width)
+            origin_in = int(drag["origin_in"])
+            origin_out = int(drag["origin_out"])
+            duration = origin_out - origin_in
+            mode = str(drag["mode"])
+            if abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance():
+                drag["moved"] = True
+            if mode == "move":
+                new_in = max(0, origin_in + delta_ms)
+                drag["preview_in"] = new_in
+                drag["preview_out"] = new_in + duration
+                target_track = self._video_track_at(event.position().toPoint())
+                if target_track:
+                    drag["target_track_id"] = target_track
+            elif mode == "trim_left":
+                new_in = min(origin_out - 50, max(0, origin_in + delta_ms))
+                drag["preview_in"] = new_in
+                drag["preview_out"] = origin_out
+            else:
+                new_out = max(origin_in + 50, origin_out + delta_ms)
+                drag["preview_in"] = origin_in
+                drag["preview_out"] = new_out
+            self.update()
+            event.accept()
+            return
+        if self._pan_drag:
+            origin_x, origin_start = self._pan_drag
+            if abs(event.position().x() - origin_x) < QApplication.startDragDistance():
+                return
+            self._pan_drag_moved = True
+            content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+            delta_ms = round((event.position().x() - origin_x) * self.visible_duration_ms / content_width)
+            self.set_visible_window(origin_start - delta_ms, self.visible_duration_ms)
+            return
+        if self._marquee_origin is not None and not self._drag:
+            current = event.position().toPoint()
+            self._marquee_rect = QRectF(self._marquee_origin, current).normalized()
+            self.update()
+            return
+        if not self._drag:
+            point = event.position().toPoint()
+            if point.y() < self.RULER_HEIGHT and point.x() >= self.TRACK_HEADER_WIDTH:
+                self.setCursor(Qt.CursorShape.OpenHandCursor)
+            else:
+                self.setCursor(
+                    Qt.CursorShape.CrossCursor
+                    if self.tool_mode == "razor"
+                    else Qt.CursorShape.ArrowCursor
+                )
+            hovered = None
+            if point.x() < self.TRACK_HEADER_WIDTH:
+                audio_track_id = self._audio_track_at(point)
+                audio_action = self._audio_header_action_at(point.x()) if audio_track_id else ""
+                if audio_track_id and audio_action:
+                    hovered = (f"audio:{audio_track_id}", audio_action)
+                    self.setCursor(Qt.CursorShape.PointingHandCursor)
+                    self.setToolTip({
+                        "muted": "静音或恢复此音轨",
+                        "solo": "独奏或取消独奏此音轨",
+                        "master": "设为唯一 Audio Master",
+                    }[audio_action])
+                track_id = self._video_track_at(point)
+                action = video_track_header_action_at(point.x()) if track_id else ""
+                if hovered is None and track_id and action:
+                    hovered = (f"video:{track_id}", action)
+                    self.setCursor(Qt.CursorShape.PointingHandCursor)
+                    tooltips = {
+                        "enabled": "启用或停用视频轨",
+                        "muted": "静音或恢复视频轨",
+                        "locked": "锁定或解锁视频轨",
+                        "more": "更多视频轨操作",
+                    }
+                    self.setToolTip(tooltips[action])
+                speaker_rects, _translation, _waveform = self._track_layout()
+                for speaker_id, rect in speaker_rects.items() if hovered is None else ():
+                    if not rect.contains(point):
+                        continue
+                    if 150 <= point.x() < 178:
+                        hovered = (speaker_id, "visibility")
+                        self.setToolTip("显示或隐藏该说话人轨道")
+                    elif 178 <= point.x() < 206:
+                        hovered = (speaker_id, "lock")
+                        self.setToolTip("锁定或解锁该说话人轨道")
+                    elif 206 <= point.x() <= self.TRACK_HEADER_WIDTH:
+                        hovered = (speaker_id, "more")
+                        self.setToolTip("更多轨道操作")
+                    break
+            if hovered != self._hover_header_action:
+                previous_hover = self._hover_header_action
+                self._hover_header_action = hovered
+                if hovered is None:
+                    self.setToolTip("")
+                    QToolTip.hideText()
+                self._update_header_hover(previous_hover, hovered)
+            return
+        cue_id, mode, origin_x, start_ms, end_ms = self._drag
+        target_speaker = self._speaker_at(event.position().toPoint())
+        if target_speaker and target_speaker not in self.locked_speakers:
+            self._drag_speaker_preview = target_speaker
+        self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        delta = round((event.position().x() - origin_x) * self.visible_duration_ms / max(1, self.width()))
+        minimum = 50
+        if mode == "left":
+            start = min(end_ms - minimum, max(0, self._snap_time(start_ms + delta, cue_id)))
+            end = end_ms
+        elif mode == "right":
+            start = start_ms
+            end = max(start_ms + minimum, self._snap_time(end_ms + delta, cue_id))
+        else:
+            duration = end_ms - start_ms
+            start = max(0, self._snap_time(start_ms + delta, cue_id))
+            end = start + duration
+        self._drag_preview = (start, end)
+        cue = cue_by_id(self.project, cue_id)
+        before_dirty = self._cue_interval_rect(
+            cue, cue.start_ms, cue.end_ms, cue.speaker_id
+        )
+        cue.start_ms, cue.end_ms = start, end
+        after_dirty = self._cue_interval_rect(
+            cue, start, end, self._drag_speaker_preview or cue.speaker_id
+        )
+        self.repaint(before_dirty.united(after_dirty))
+
+    def leaveEvent(self, event) -> None:
+        previous_hover = self._hover_header_action
+        self._hover_header_action = None
+        self.setToolTip("")
+        QToolTip.hideText()
+        self._update_header_hover(previous_hover, None)
+        super().leaveEvent(event)
+
+    def mouseReleaseEvent(self, event: QMouseEvent):
+        if self._clip_drag:
+            drag = self._clip_drag
+            self._clip_drag = None
+            self.interaction_changed.emit(False)
+            if not drag.get("moved"):
+                self.seek_requested.emit(self._x_to_time(event.position().x()) / 1000.0)
+            elif str(drag["mode"]) == "move":
+                source_track = str(drag["track_id"])
+                target_track = str(drag.get("target_track_id") or source_track)
+                if target_track != source_track:
+                    self.video_clip_reassign_committed.emit(
+                        source_track, target_track, str(drag["clip_id"]), int(drag["preview_in"])
+                    )
+                else:
+                    self.video_clip_move_committed.emit(
+                        source_track, str(drag["clip_id"]), int(drag["preview_in"])
+                    )
+            else:
+                self.video_clip_trim_committed.emit(
+                    str(drag["track_id"]),
+                    str(drag["clip_id"]),
+                    int(drag["preview_in"]),
+                    int(drag["preview_out"]),
+                )
+            self.update()
+            event.accept()
+            return
+        if self._pan_drag and event.button() in {
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.MiddleButton,
+        }:
+            origin_x, _origin_start = self._pan_drag
+            was_dragged = self._pan_drag_moved or abs(event.position().x() - origin_x) >= QApplication.startDragDistance()
+            self._pan_drag = None
+            self._pan_drag_moved = False
+            self.interaction_changed.emit(False)
+            point = event.position().toPoint()
+            if (
+                event.button() == Qt.MouseButton.LeftButton
+                and not was_dragged
+                and point.y() < self.RULER_HEIGHT
+                and point.x() >= self.TRACK_HEADER_WIDTH
+            ):
+                milliseconds = self._x_to_time(event.position().x())
+                self.playhead_ms = milliseconds
+                self.seek_requested.emit(milliseconds / 1000.0)
+                self.update()
+            self.setCursor(
+                Qt.CursorShape.OpenHandCursor
+                if point.y() < self.RULER_HEIGHT and point.x() >= self.TRACK_HEADER_WIDTH
+                else Qt.CursorShape.ArrowCursor
+            )
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton and self._marquee_origin is not None:
+            origin = self._marquee_origin
+            rect = self._marquee_rect.normalized() if self._marquee_rect is not None else QRectF(origin, origin)
+            self._marquee_origin = None
+            self._marquee_rect = None
+            self.interaction_changed.emit(False)
+            moved = rect.width() >= QApplication.startDragDistance() or rect.height() >= QApplication.startDragDistance()
+            if not moved:
+                milliseconds = self._x_to_time(event.position().x())
+                self.playhead_ms = milliseconds
+                self.seek_requested.emit(milliseconds / 1000.0)
+            elif self.project:
+                start_ms = self._x_to_time(rect.left())
+                end_ms = self._x_to_time(rect.right())
+                sequence = sequence_of(self.project)
+                video_selected = {
+                    segment.id
+                    for segment in runtime_of(self.project).visible_segments(
+                        min(start_ms, end_ms), max(start_ms, end_ms) + 1,
+                    )
+                    if rect.intersects(self._video_track_rect())
+                    and segment.timeline_out_ms > min(start_ms, end_ms)
+                    and segment.timeline_in_ms < max(start_ms, end_ms) + 1
+                }
+                if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                    video_selected ^= self.selected_segment_ids
+                if video_selected:
+                    self.selected_segment_ids = video_selected
+                    self.selected_segment_id = next(iter(video_selected))
+                    self.segment_selected.emit(self.selected_segment_id)
+                    self.segment_selection_changed.emit(set(video_selected))
+                selected = set()
+                speaker_rects, _translation, _waveform = self._track_layout()
+                track_viewport = self._track_viewport()
+                hit_rect = rect.adjusted(0, -4, 0, 4)
+                horizontal_range = rect.height() < QApplication.startDragDistance()
+                for cue in self._cues_intersecting(min(start_ms, end_ms), max(start_ms, end_ms) + 1):
+                    track = speaker_rects.get(cue.speaker_id)
+                    if (
+                        track is None
+                        or not track.intersects(track_viewport)
+                        or (not horizontal_range and not track.intersects(hit_rect))
+                    ):
+                        continue
+                    selected.add(cue.id)
+                if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+                    selected ^= set(
+                        self.selection_scope.materialize(
+                            [item.id for item in self._cues_by_start]
+                        )
+                    )
+                self.selected_ids = selected
+                self.selected_id = next(iter(selected), self.selected_id)
+                self.selection_scope = SelectionScope.explicit(
+                    selected, self.selected_id
+                )
+                self.selection_changed.emit(set(selected))
+                if self.selected_id:
+                    self.cue_selected.emit(self.selected_id)
+            self.update()
+            event.accept()
+            return
+        if event.button() != Qt.MouseButton.LeftButton or not self._drag:
+            return
+        cue_id, _mode, _origin_x, old_start, old_end = self._drag
+        cue = cue_by_id(self.project, cue_id)
+        new_start, new_end = cue.start_ms, cue.end_ms
+        old_speaker = cue.speaker_id
+        new_speaker = self._drag_speaker_preview or old_speaker
+        new_dirty = self._cue_interval_rect(cue, new_start, new_end, new_speaker)
+        cue.start_ms, cue.end_ms = old_start, old_end
+        old_dirty = self._cue_interval_rect(cue, old_start, old_end, old_speaker)
+        self._drag = None
+        self._drag_preview = None
+        self._drag_speaker_preview = ""
+        self.interaction_changed.emit(False)
+        if (new_start, new_end) != (old_start, old_end):
+            self.timing_changed.emit(cue_id, new_start, new_end)
+        if new_speaker != old_speaker:
+            self.speaker_changed.emit(cue_id, old_speaker, new_speaker)
+        self.update(old_dirty.united(new_dirty))
+
+    def wheelEvent(self, event: QWheelEvent):
+        delta = event.angleDelta().y()
+        duration = self._duration_ms()
+        if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
+            anchor = self._x_to_time(event.position().x())
+            factor = 0.8 if delta > 0 else 1.25
+            new_duration = min(max(1000, round(self.visible_duration_ms * factor)), max(1000, duration or 18_000_000))
+            ratio = event.position().x() / max(1, self.width())
+            self.set_visible_window(round(anchor - new_duration * ratio), new_duration)
+        else:
+            shift = round(self.visible_duration_ms * (-0.12 if delta > 0 else 0.12))
+            self.set_visible_window(self.visible_start_ms + shift, self.visible_duration_ms)
+        event.accept()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._sync_scrollbars()

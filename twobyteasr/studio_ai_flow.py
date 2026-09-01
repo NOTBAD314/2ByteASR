@@ -1,0 +1,1204 @@
+"""AI subtitle design panel: provider selection, suggestion requests,
+variant previews, and applying AI-designed styles for Subtitle Studio."""
+
+from __future__ import annotations
+
+import copy
+import json
+import threading
+import time
+import uuid
+from collections.abc import Iterable, Mapping
+from dataclasses import replace
+from pathlib import Path
+from PySide6.QtCore import (QTimer, Qt)
+from PySide6.QtGui import (QPixmap)
+from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout)
+from .advanced_live_renderer import (composite_live_scene_layers, composition_pivot_for_snapshot, render_live_layers)
+from .advanced_renderer import AdvancedRendererBackend
+from .llm_config import (AI_SERVICE_SPECS, activate_ai_service, active_service_values, resolved_service_values, service_model_catalog, supports_model_discovery, update_active_profile)
+from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+from .settings import save_runtime_settings
+from .studio_ai import (
+    AIDesignStage,
+    AIDesignSuggestion,
+    request_style_design,
+    request_style_revision,
+    style_recipe_for_prompt,
+)
+from .studio_cards import AIDesignVariantCard
+from .studio_commands import cue_by_id
+from .studio_project import studio_data_root
+from .studio_theme import apply_secondary_surface_theme
+from .style_recipe import (StyleRecipe, VisualStyleRecipe, route_recipe)
+from .visual_design_graph import (VisualDesignGraph, graph_from_style_recipe, normalize_motion_graph_to_cue)
+from .visual_snapshot import build_visual_cue_snapshot
+
+
+def provider_for_stage(settings, stage):
+    """Resolve a provider client; tests patch this seam to inject fakes."""
+    return GLOBAL_PROVIDER_REGISTRY.client(stage=stage, settings=settings)
+
+
+def _revision_feedback_dialog(parent, index: int) -> tuple[str, bool]:
+    """Lightweight one-round revision input; not a chat system."""
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(f"微调设计 · 方案 {chr(65 + index)}")
+    dialog.setModal(True)
+    layout = QVBoxLayout(dialog)
+    hint = QLabel(
+        "告诉 AI 怎么改这一稿（只改你提到的部分）：\n"
+        "例如：金属感再重一点 / 文字不要黄色 / 边框更复杂 / "
+        "减少齿轮 / 入场再快一点 / 保留文字，只改背景"
+    )
+    hint.setWordWrap(True)
+    editor = QPlainTextEdit()
+    editor.setPlaceholderText("输入修改要求…")
+    editor.setMinimumHeight(96)
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel,
+    )
+    buttons.button(QDialogButtonBox.StandardButton.Ok).setText("生成修订版")
+    buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+    buttons.accepted.connect(dialog.accept)
+    buttons.rejected.connect(dialog.reject)
+    layout.addWidget(hint)
+    layout.addWidget(editor)
+    layout.addWidget(buttons)
+    dialog.resize(440, 240)
+    accepted = dialog.exec() == QDialog.DialogCode.Accepted
+    return editor.toPlainText().strip(), accepted
+
+class StudioAIFlowMixin:
+    """Feature-domain mixin; host class provides widgets and state."""
+
+    def _request_ai_suggestion(self) -> None:
+        if not self.project or not self.selected_cue_id:
+            return
+        if self._ai_request_active:
+            if self._ai_cancel_event is not None:
+                self._ai_cancel_event.set()
+            self.ai_generate.setEnabled(False)
+            self.ai_generate.setText("取消中…")
+            self.ai_confidence.setText("正在取消 Provider 请求")
+            self._studio_trace(
+                "AI_DESIGN_CANCEL_REQUESTED",
+                generation=self._ai_request_generation,
+            )
+            return
+        self._commit_ai_design_provider_selection(persist=True)
+        cue_id = self.selected_cue_id
+        instruction = self.ai_prompt.toPlainText().strip() or "柔和清晰的对白字幕"
+        self._ai_last_instruction = instruction
+        # A fresh generate replaces the triple; old per-slot revisions no
+        # longer map to anything.
+        self._ai_variant_revisions.clear()
+        project = self.project
+        self._ai_request_generation += 1
+        generation = self._ai_request_generation
+        cancel_event = threading.Event()
+        self._ai_cancel_event = cancel_event
+        self._ai_request_active = True
+        self.ai_generate.setEnabled(True)
+        self.ai_generate.setText("取消生成")
+        self.ai_empty_state.hide()
+        if hasattr(self, "ai_suggestion_card"):
+            self.ai_suggestion_card.show()
+        self.ai_suggestion_title.setText("正在生成视觉方案")
+        self.ai_confidence.setText("正在构建并校验三套视觉方案")
+        self.ai_preview.setPlainText("正在生成设计草稿...")
+        fallback_button = getattr(self, "ai_use_local_fallback", None)
+        if fallback_button is not None:
+            fallback_button.hide()
+
+        def report_stage(stage: str) -> None:
+            self.ai_stage_signal.emit(generation, str(stage))
+
+        def work():
+            try:
+                suggestion = request_style_design(
+                    project,
+                    cue_id,
+                    instruction,
+                    GLOBAL_PROVIDER_REGISTRY.settings(),
+                    cancel_check=lambda: cancel_event.is_set() or self._close_requested,
+                    stage_callback=report_stage,
+                    vision_frame_supplier=lambda: self._capture_ai_vision_frame(
+                        generation, cancel_event
+                    ),
+                )
+                if generation == self._ai_request_generation and not cancel_event.is_set():
+                    self.ai_ready_signal.emit(suggestion)
+            except Exception as exc:
+                if generation == self._ai_request_generation:
+                    self.ai_failed_signal.emit(str(exc))
+
+        threading.Thread(target=work, daemon=True, name="studio-ai").start()
+
+    def _refresh_ai_design_provider_summary(self) -> None:
+        provider = getattr(self, "ai_provider", None)
+        label = getattr(self, "ai_provider_capabilities", None)
+        if provider is None or label is None:
+            return
+        spec = AI_SERVICE_SPECS.get(
+            str(provider.currentData() or "custom"), AI_SERVICE_SPECS["custom"]
+        )
+        caps = set(spec.get("capabilities", ()))
+        label.setText(" · ".join(("Structured output", "Vision ✓" if "vision" in caps else "Text context")))
+        try:
+            selection = GLOBAL_PROVIDER_REGISTRY.selection(self.runtime_settings, stage="polish")
+            configured, source = GLOBAL_PROVIDER_REGISTRY.credential(selection)
+        except (OSError, RuntimeError, TypeError, ValueError):
+            configured, source = False, "未配置"
+        credential = getattr(self, "ai_provider_credential", None)
+        if credential is not None:
+            provider_label = str(spec.get("label") or provider.currentText() or "Provider")
+            credential.setText(
+                f"{provider_label} 已配置 ✓" if configured else f"{provider_label} 未配置"
+            )
+            credential.setToolTip(str(source or ""))
+        settings_button = getattr(self, "ai_provider_settings", None)
+        if settings_button is not None:
+            settings_button.setVisible(not configured)
+
+    def _open_ai_provider_settings(self) -> None:
+        """Open the one Home provider editor, then rebind its live settings."""
+        host = self.window()
+        opener = getattr(host, "_open_ai_from_workshop", None)
+        if callable(opener):
+            opener()
+        legacy = getattr(host, "legacy", None)
+        live = getattr(legacy, "RUNTIME_SETTINGS", None)
+        if isinstance(live, dict):
+            self.runtime_settings = live
+            GLOBAL_PROVIDER_REGISTRY.bind(live)
+        self._refresh_ai_design_provider_summary()
+
+    def _ai_design_provider_changed(self, _index: int = -1) -> None:
+        provider = getattr(self, "ai_provider", None)
+        model = getattr(self, "ai_model", None)
+        if provider is None or model is None:
+            return
+        service_id = str(provider.currentData() or "custom")
+        # The provider registry owns both the catalog and selected profile
+        # model. Never carry the previous provider's model across a switch.
+        values = resolved_service_values(self.runtime_settings, service_id)
+        candidates = list(service_model_catalog(self.runtime_settings, service_id))
+        if values.get("model") and str(values["model"]) not in candidates:
+            candidates.insert(0, str(values["model"]))
+        model.blockSignals(True)
+        model.clear()
+        for model_id in dict.fromkeys(item for item in candidates if item):
+            model.addItem(model_id, model_id)
+        model.setCurrentText(str(values.get("model") or (candidates[0] if candidates else "")))
+        model.blockSignals(False)
+        self._commit_ai_design_provider_selection(persist=True, provider_changed=True)
+        self._refresh_ai_design_provider_summary()
+        self._start_ai_provider_probe(service_id)
+
+    def _ai_design_model_changed(self, _value: str = "") -> None:
+        self._commit_ai_design_provider_selection(persist=True)
+
+    def _start_ai_provider_probe(self, service_id: str, *, force: bool = False) -> None:
+        """Run a bounded detect/auth probe without blocking the combo change."""
+        label = getattr(self, "ai_provider_health", None)
+        if label is None:
+            return
+        now = time.monotonic()
+        cached = self._ai_provider_probe_cache.get(str(service_id))
+        if not force and cached is not None and now - cached[0] < 8 * 60:
+            self._apply_ai_provider_status(cached[1], cached[2])
+            return
+        self._ai_provider_probe_generation += 1
+        generation = self._ai_provider_probe_generation
+        self._apply_ai_provider_status("REQUESTING", "正在检测…")
+        settings = GLOBAL_PROVIDER_REGISTRY.bind(self.runtime_settings)
+
+        def work() -> None:
+            discovered: tuple[str, ...] = ()
+            try:
+                provider = provider_for_stage(settings, "polish")
+                status = provider.validate(timeout=8.0, use_cache=False)
+                if status.authenticated:
+                    state = "SESSION READY"
+                elif status.available:
+                    state = "AUTH REQUIRED"
+                else:
+                    state = "OFFLINE"
+                message = str(status.message or "")[:180]
+                if state == "SESSION READY" and supports_model_discovery(service_id):
+                    # The provider's own /models listing is the authority;
+                    # the registry catalog is only the offline fallback.
+                    try:
+                        discovered = tuple(provider.discover_models(timeout=8.0))
+                    except Exception:
+                        discovered = ()
+            except Exception as exc:
+                state, message = "ERROR", str(exc)[:180]
+            self.ai_provider_probe_signal.emit(generation, state, message, discovered)
+
+        threading.Thread(target=work, daemon=True, name="studio-ai-provider-probe").start()
+
+    def _ai_provider_probe_finished(
+        self, generation: int, state: str, message: str, discovered: object = None
+    ) -> None:
+        if generation != self._ai_provider_probe_generation:
+            return
+        provider = getattr(self, "ai_provider", None)
+        service_id = str(provider.currentData() or "custom") if provider is not None else "custom"
+        self._ai_provider_probe_cache[service_id] = (time.monotonic(), str(state), str(message))
+        self._apply_ai_provider_status(state, message)
+        self._merge_discovered_models(service_id, discovered)
+
+    def _merge_discovered_models(self, service_id: str, discovered: object) -> None:
+        """Merge the provider's live /models listing into the model combo."""
+        model = getattr(self, "ai_model", None)
+        if model is None or not isinstance(discovered, (list, tuple)) or not discovered:
+            return
+        if str(getattr(self, "ai_provider", None).currentData() or "custom") != service_id:
+            return
+        current = str(model.currentText() or "")
+        existing = [str(model.itemText(index)) for index in range(model.count())]
+        merged = list(dict.fromkeys([
+            item for item in (*existing, *(str(name) for name in discovered)) if item
+        ]))
+        if merged == existing:
+            return
+        model.blockSignals(True)
+        model.clear()
+        for model_id in merged:
+            model.addItem(model_id, model_id)
+        if current in merged:
+            model.setCurrentText(current)
+        model.blockSignals(False)
+
+    def _apply_ai_provider_status(self, state: str, message: str = "") -> None:
+        from .design.components import map_provider_ui_state
+
+        mapped = map_provider_ui_state(state, message)
+        badge = getattr(self, "ai_provider_status", None)
+        if badge is not None and hasattr(badge, "set_state"):
+            badge.set_state(mapped)
+            badge.setText({
+                "SESSION READY": "● Session Ready",
+                "READY": "● Ready",
+                "REQUESTING": "● Checking",
+                "TIMEOUT": "● Timeout",
+                "SCHEMA ERROR": "● Schema Error",
+                "QUALITY LOW": "● Quality Low",
+                "FAILURE": "● Failed",
+            }.get(mapped, f"● {mapped.title()}"))
+        label = getattr(self, "ai_provider_health", None)
+        if label is not None:
+            extra = f" · {message}" if str(message or "").strip() else ""
+            if mapped == "SESSION READY":
+                label.setText(f"会话状态：SESSION READY{extra}")
+            else:
+                label.setText(f"状态：{mapped}{extra}")
+
+    def _commit_ai_design_provider_selection(
+        self, *, persist: bool, provider_changed: bool = False
+    ) -> None:
+        provider = getattr(self, "ai_provider", None)
+        model = getattr(self, "ai_model", None)
+        if provider is None or model is None:
+            return
+        # configure_runtime_llms 会把 legacy.RUNTIME_SETTINGS 重绑定为新 dict；
+        # 永远采用活引用，防止把旧快照（可能还是 Google 端点）写回磁盘。
+        legacy = getattr(self.window(), "legacy", None)
+        live = getattr(legacy, "RUNTIME_SETTINGS", None)
+        if isinstance(live, dict) and live is not self.runtime_settings:
+            self.runtime_settings = live
+        GLOBAL_PROVIDER_REGISTRY.bind(self.runtime_settings)
+        service_id = str(provider.currentData() or "custom")
+        settings = self.runtime_settings
+        values = active_service_values(settings, stage="polish")
+        if provider_changed and service_id in AI_SERVICE_SPECS and values.get("service") != service_id:
+            values = activate_ai_service(settings, service_id, stage="polish")
+        model_id = model.currentText().strip() or str(values.get("model") or "")
+        update_active_profile(settings, stage="polish", model=model_id)
+        if not persist:
+            return
+        try:
+            validated, _path, _warnings = save_runtime_settings(settings)
+            self.runtime_settings = validated
+            GLOBAL_PROVIDER_REGISTRY.bind(validated)
+            if legacy is not None:
+                legacy.RUNTIME_SETTINGS = validated
+        except (OSError, RuntimeError, ValueError):
+            pass
+
+    def _capture_ai_vision_frame(
+        self,
+        generation: int,
+        cancel_event: threading.Event,
+    ) -> Path | None:
+        """Capture through mpv only after the provider declares vision support."""
+        controller = getattr(self.video, "controller", None)
+        if controller is None or not getattr(controller, "running", False):
+            return None
+        destination = (
+            studio_data_root() / "ai-context" /
+            f"visual-design-{generation}-{uuid.uuid4().hex[:8]}.jpg"
+        )
+        try:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            controller.screenshot_to_file(destination, mode="video")
+        except (OSError, RuntimeError):
+            return None
+        deadline = time.monotonic() + 1.5
+        while time.monotonic() < deadline:
+            if cancel_event.is_set() or self._close_requested:
+                return None
+            try:
+                if destination.is_file() and destination.stat().st_size > 0:
+                    return destination
+            except OSError:
+                return None
+            time.sleep(0.02)
+        return None
+
+    def _ai_stage_changed(self, generation: int, stage: str) -> None:
+        if generation != self._ai_request_generation:
+            return
+        labels = {
+            AIDesignStage.PREPARING_CONTEXT.value: "正在准备字幕与字体上下文",
+            AIDesignStage.CONNECTING_PROVIDER.value: "正在连接 Provider",
+            AIDesignStage.GENERATING.value: "Provider 正在生成视觉方案",
+            AIDesignStage.PARSING.value: "正在解析 Provider 返回结果",
+            AIDesignStage.VALIDATING.value: "正在校验 A / B / C 三套方案",
+            AIDesignStage.BUILDING_LIVE.value: "正在构建实时预览",
+            AIDesignStage.RENDERING_FIDELITY.value: "正在渲染高保真预览",
+            AIDesignStage.COMPLETE.value: "视觉方案已完成",
+            AIDesignStage.FAILED.value: "Provider 请求失败",
+        }
+        self.ai_confidence.setText(labels.get(stage, stage))
+        self._studio_trace(
+            "AI_DESIGN_STAGE",
+            generation=generation,
+            stage=stage,
+        )
+
+    def _ai_ready(self, suggestion: AIDesignSuggestion) -> None:
+        self._ai_request_active = False
+        self._ai_cancel_event = None
+        self.ai_generate.setEnabled(True)
+        self.ai_generate.setText(
+            "重新生成" if suggestion.provider_succeeded else "重试 Provider"
+        )
+        fallback_button = getattr(self, "ai_use_local_fallback", None)
+        if fallback_button is not None:
+            fallback_button.setVisible(not suggestion.provider_succeeded)
+        if hasattr(self, "ai_suggestion_card"):
+            self.ai_suggestion_card.show()
+        while self.ai_variant_row.count():
+            item = self.ai_variant_row.takeAt(0)
+            widget = item.widget() if item else None
+            if widget is not None:
+                widget.deleteLater()
+        self.ai_variant_cards = []
+        self._ai_variant_preview_labels = []
+        self._ai_variant_preview_paths = []
+        self._ai_variant_preview_done.clear()
+        variants = list(suggestion.variants) or []
+        if not variants:
+            try:
+                from .studio_ai import visual_design_variants
+                variants = visual_design_variants("", VisualStyleRecipe.from_style_recipe(suggestion.recipe))
+            except Exception:
+                variants = []
+        variants = self._normalize_ai_variants_for_cue(
+            variants, suggestion.cue_id
+        )
+        if variants:
+            suggestion = replace(
+                suggestion,
+                recipe=variants[0].to_style_recipe(),
+                variants=tuple(variants),
+            )
+        self._pending_suggestion = suggestion
+        self._ai_history = ([suggestion] + self._ai_history)[:8]
+        directions = list(suggestion.art_directions)
+        quality_scores = list(suggestion.quality_scores)
+        for index, visual in enumerate(variants):
+            direction = directions[index] if index < len(directions) else None
+            quality = quality_scores[index] if index < len(quality_scores) else None
+            recipe_for_motion = visual.to_style_recipe()
+            graph_for_motion = recipe_for_motion.visual_graph
+            has_motion = bool(
+                isinstance(graph_for_motion, Mapping)
+                and isinstance(graph_for_motion.get("motionGraph"), Mapping)
+                and graph_for_motion["motionGraph"].get("tracks")
+            )
+            card = AIDesignVariantCard()
+            card_layout = QVBoxLayout(card)
+            card_layout.setContentsMargins(8, 7, 8, 7)
+            card_layout.setSpacing(5)
+            concept_name = (
+                direction.concept_name if direction is not None else visual.name
+            )
+            title = QLabel(f"方案 {chr(65 + index)} · {concept_name}")
+            title.setObjectName("cardMeta")
+            title.setWordWrap(True)
+            card_layout.addWidget(title)
+            if direction is not None:
+                # One line of intent + feature tags. The big preview carries
+                # the design; long prose duplicated what the eye already sees.
+                summary = QLabel(self._ai_direction_card_summary(direction, has_motion))
+                summary.setObjectName("contextMeta")
+                summary.setWordWrap(False)
+                summary.setToolTip(
+                    "质量校验通过"
+                    if quality is not None and quality.accepted
+                    else "设计方向"
+                )
+                card_layout.addWidget(summary)
+            tags = QLabel(self._ai_variant_tags(visual, direction))
+            tags.setObjectName("aiVariantTags")
+            tags.setWordWrap(False)
+            tags.setCursor(Qt.CursorShape.WhatsThisCursor)
+            tags.setStyleSheet(
+                "color:#cfe3b8;background:#2c342c;border-radius:8px;"
+                "padding:2px 8px;font-size:11px;letter-spacing:1px;"
+            )
+            card_layout.addWidget(tags)
+            rendered = QLabel("正在生成与成片一致的预览…")
+            rendered.setObjectName("aiVariantRendererPreview")
+            rendered.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            rendered.setMinimumHeight(240)
+            rendered.setMaximumHeight(320)
+            rendered.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+            rendered.setWordWrap(True)
+            rendered.setStyleSheet("background:#303633;color:#eef3ea;border-radius:6px;")
+            card_layout.addWidget(rendered, 1)
+            actions = QHBoxLayout()
+            play_motion = QPushButton("播放")
+            apply = QPushButton("应用")
+            refine = QPushButton("微调")
+            save = QPushButton("保存")
+            restore = QPushButton("恢复上一版")
+            play_motion.setObjectName("studioButton")
+            apply.setObjectName("studioPrimary")
+            refine.setObjectName("studioButton")
+            save.setObjectName("studioButton")
+            restore.setObjectName("studioButton")
+            restore.setVisible(bool(self._ai_variant_revisions.get(index)))
+            # Selecting a card is a click on the card itself; there is no
+            # separate 选择 action. Apply/Save act on this card's variant.
+            card.clicked.connect(
+                lambda item=visual: self._select_ai_variant(item, suggestion)
+            )
+            play_motion.clicked.connect(
+                lambda _checked=False, row=index, item=visual: self._play_ai_variant_motion(row, item)
+            )
+            play_motion.setEnabled(has_motion)
+            if not has_motion:
+                play_motion.setText("无动效")
+            apply.clicked.connect(
+                lambda _checked=False, item=visual: self._apply_ai_variant(item, suggestion)
+            )
+            refine.clicked.connect(
+                lambda _checked=False, row=index, item=visual: self._request_ai_revision(
+                    row, item, suggestion,
+                )
+            )
+            save.clicked.connect(
+                lambda _checked=False, item=visual: self._save_ai_variant(item, suggestion)
+            )
+            restore.clicked.connect(
+                lambda _checked=False, row=index: self._restore_ai_variant_revision(row)
+            )
+            for button in (play_motion, apply, refine, save, restore):
+                button.setCursor(Qt.CursorShape.PointingHandCursor)
+                actions.addWidget(button)
+            actions.addStretch(1)
+            card_layout.addLayout(actions)
+            self.ai_variant_row.addWidget(card)
+            self.ai_variant_cards.append(card)
+            self._ai_variant_preview_labels.append(rendered)
+            self._ai_variant_preview_paths.append("")
+        self.ai_variant_row.addStretch(1)
+        if variants:
+            self._select_ai_variant(variants[0], suggestion)
+            self._ai_stage_changed(
+                self._ai_request_generation,
+                AIDesignStage.RENDERING_FIDELITY.value,
+            )
+            self._start_ai_variant_previews(variants)
+        self.ai_empty_state.hide()
+        recipe = suggestion.recipe
+        route = route_recipe(recipe)
+        self.ai_suggestion_title.setText(
+            recipe.name
+            if suggestion.provider_succeeded
+            else f"{self._ai_failure_label(suggestion)} · 可使用本地备选"
+        )
+        if not variants:
+            self._ai_stage_changed(
+                self._ai_request_generation, AIDesignStage.COMPLETE.value
+            )
+        direction = directions[0] if directions else None
+        if direction is not None:
+            self.ai_preview.setPlainText(
+                f"{direction.concept_name}\n"
+                f"{direction.intent}\n\n"
+                f"{direction.visual_language} · {direction.hierarchy}\n"
+                f"构图：{direction.composition}\n"
+                f"配色：{direction.color_strategy}\n\n"
+                "动效：\n"
+                f"{direction.entrance_feel} → {direction.hold_feel} → {direction.exit_feel}"
+            )
+        else:
+            self.ai_preview.setPlainText(
+                f"{recipe.name}\n{suggestion.design_intent or suggestion.rationale}\n\n"
+                f"动效：{suggestion.motion_reason or '稳定可读'}"
+            )
+
+    def _request_ai_revision(
+        self, index: int, visual: VisualStyleRecipe, suggestion: AIDesignSuggestion,
+    ) -> None:
+        """“微调设计”: one-round PATCH dialog on a single approved variant."""
+        if not self.project:
+            return
+        if self._ai_revision_active:
+            self.ai_confidence.setText("上一轮微调仍在进行")
+            return
+        feedback, accepted = _revision_feedback_dialog(self, index)
+        feedback = str(feedback or "").strip()
+        if not accepted or not feedback:
+            return
+        directions = list(suggestion.art_directions)
+        direction = directions[index] if index < len(directions) else None
+        previous_graph = (
+            visual.to_style_recipe().visual_graph
+            if isinstance(visual.to_style_recipe().visual_graph, Mapping) else None
+        )
+        if previous_graph is None:
+            self.ai_confidence.setText("该方案没有 VisualDesignGraph，无法微调")
+            return
+        self._ai_revision_active = True
+        self._ai_revision_generation += 1
+        generation = self._ai_revision_generation
+        self.ai_confidence.setText(f"正在微调方案 {chr(65 + index)} …")
+        project = self.project
+        base_instruction = str(getattr(self, "_ai_last_instruction", "") or "")
+        settings = GLOBAL_PROVIDER_REGISTRY.settings()
+        cancel_event = threading.Event()
+        self._ai_revision_cancel = cancel_event
+
+        def work() -> None:
+            try:
+                recipe, revised_direction, notes = request_style_revision(
+                    project,
+                    suggestion.cue_id,
+                    base_instruction,
+                    feedback,
+                    direction,
+                    previous_graph,
+                    settings,
+                    cancel_check=lambda: cancel_event.is_set() or self._close_requested,
+                )
+                if generation == self._ai_revision_generation and not cancel_event.is_set():
+                    self.ai_revision_signal.emit(generation, index, recipe, revised_direction, notes)
+            except Exception as exc:  # noqa: BLE001 - surfaced through the signal
+                if generation == self._ai_revision_generation:
+                    self.ai_revision_failed_signal.emit(generation, str(exc)[:300])
+            finally:
+                if generation == self._ai_revision_generation:
+                    self._ai_revision_active = False
+
+        threading.Thread(target=work, daemon=True, name="studio-ai-revision").start()
+
+    def _ai_revision_ready(
+        self,
+        generation: int,
+        index: int,
+        recipe: VisualStyleRecipe,
+        direction,
+        notes: str,
+    ) -> None:
+        if generation != self._ai_revision_generation:
+            return
+        self._ai_revision_active = False
+        self._ai_revision_cancel = None
+        suggestion = self._pending_suggestion
+        if suggestion is None or index >= len(suggestion.variants):
+            return
+        # Keep the previous version for 恢复上一版; the stack lives per slot.
+        self._ai_variant_revisions.setdefault(index, []).append(
+            suggestion.variants[index],
+        )
+        if len(self._ai_variant_revisions[index]) > 6:
+            self._ai_variant_revisions[index].pop(0)
+        directions = list(suggestion.art_directions)
+        if index < len(directions):
+            directions[index] = direction
+        variants = list(suggestion.variants)
+        variants[index] = recipe
+        updated = replace(
+            suggestion,
+            recipe=variants[0].to_style_recipe(),
+            variants=tuple(variants),
+            art_directions=tuple(directions),
+        )
+        self._pending_suggestion = updated
+        self._ai_history = ([updated] + self._ai_history)[:8]
+        self._ai_ready(updated)
+        suffix = f"（{notes}）" if notes else ""
+        self.ai_confidence.setText(f"方案 {chr(65 + index)} 已更新为 Version {len(self._ai_variant_revisions[index]) + 1}{suffix}")
+
+    def _ai_revision_failed(self, generation: int, message: str) -> None:
+        if generation != self._ai_revision_generation:
+            return
+        self._ai_revision_active = False
+        self._ai_revision_cancel = None
+        self.ai_confidence.setText(f"微调失败：{message}")
+
+    def _restore_ai_variant_revision(self, index: int) -> None:
+        stack = self._ai_variant_revisions.get(index)
+        suggestion = self._pending_suggestion
+        if not stack or suggestion is None or index >= len(suggestion.variants):
+            return
+        previous = stack.pop()
+        variants = list(suggestion.variants)
+        variants[index] = previous
+        updated = replace(
+            suggestion,
+            recipe=variants[0].to_style_recipe(),
+            variants=tuple(variants),
+        )
+        self._pending_suggestion = updated
+        self._ai_ready(updated)
+        self.ai_confidence.setText(f"方案 {chr(65 + index)} 已恢复上一版")
+
+    @staticmethod
+    def _ai_direction_card_summary(direction, has_motion: bool) -> str:
+        def concise(value: object, limit: int = 34) -> str:
+            text = str(value or "").strip().split(";", 1)[0].split("。", 1)[0]
+            return text if len(text) <= limit else text[: limit - 1] + "…"
+
+        return concise(direction.visual_language, 46) or (
+            "动效设计" if has_motion else "静态设计"
+        )
+
+    @staticmethod
+    def _ai_variant_tags(visual, direction) -> str:
+        """Short feature tags: STEAMPUNK / METALLIC / GEARS / MULTI-STROKE…"""
+        tags: list[str] = []
+        family = str(getattr(direction, "primary_family", "") or "")
+        family_tags = {
+            "INDUSTRIAL_BRASS_HUD": "STEAMPUNK",
+            "VICTORIAN_MECHANICAL": "STEAMPUNK",
+            "STEAM_GAUGE_TYPO": "STEAMPUNK",
+            "CYBER_HUD": "CYBER",
+            "CRT_GLITCH": "CRT",
+            "SIGNAL_LOSS": "CRT",
+            "AMERICAN_COMIC_BURST": "COMIC",
+            "MANGA_IMPACT": "MANGA",
+            "HALFTONE_SLAM": "MANGA",
+            "CRITICAL_HIT": "GAMING",
+            "STREAMER_EMPHASIS": "GAMING",
+            "ACHIEVEMENT_POP": "GAMING",
+        }
+        if family in family_tags:
+            tags.append(family_tags[family])
+        recipe = visual.to_style_recipe()
+        graph_payload = recipe.visual_graph if isinstance(recipe.visual_graph, Mapping) else {}
+        text_layer = graph_payload.get("textLayer") or {}
+        fill = text_layer.get("fill") or {}
+        stops = fill.get("stops") or []
+        if len(stops) >= 2:
+            tags.append("METALLIC" if any(
+                str(stop.get("color") or "").upper() in {
+                    "#FFFFE9B8", "#FFD9A441", "#FF8A5A19", "#FFFFE2C0",
+                    "#FFB87333", "#FF7A4A1D", "#FFFFF3D6", "#FFE0B25C",
+                    "#FFA06B22", "#FFC9971F",
+                } for stop in stops
+            ) else "GRADIENT")
+        if len(text_layer.get("strokes") or []) >= 2:
+            tags.append("MULTI-STROKE")
+        if (text_layer.get("glow") or {}).get("enabled"):
+            tags.append("GLOW")
+        for layer in graph_payload.get("decorationLayers") or []:
+            name = str(layer.get("primitive") or "")
+            if name and name != "NONE" and name not in tags:
+                tags.append(name.replace("_", " "))
+            if len(tags) >= 6:
+                break
+        for layer in graph_payload.get("effectLayers") or []:
+            name = str(layer.get("primitive") or "")
+            if name and name not in tags:
+                tags.append(name.replace("_", " "))
+            if len(tags) >= 6:
+                break
+        return " · ".join(tags[:6]) if tags else "CUSTOM"
+
+    @staticmethod
+    def _ai_failure_label(suggestion: AIDesignSuggestion) -> str:
+        """Keep Provider failures actionable instead of collapsing all stages."""
+        stage = str(getattr(suggestion, "failure_stage", "") or "").upper()
+        labels = {
+            "AUTH": "Provider 认证失败",
+            "HTTP": "设计请求超时" if "timeout" in str(getattr(suggestion, "provider_error_category", "")).casefold() else "Provider 传输失败",
+            "MODEL": "Provider 已响应 · 当前模型不可用",
+            "PARSE": "Provider 已响应 · 设计结构无效",
+            "SCHEMA": "Provider 已响应 · 设计结构无效",
+            "QUALITY_VALIDATOR": "Provider 已响应 · 方案质量不足",
+            "REPAIR": "Provider 已响应 · 修复未通过",
+            "FINAL": "Provider 未完成",
+        }
+        return labels.get(stage, "Provider 未完成")
+
+    def _normalize_ai_variants_for_cue(
+        self,
+        variants: Iterable[VisualStyleRecipe],
+        cue_id: str,
+    ) -> list[VisualStyleRecipe]:
+        """Validate and bind pending card variants to the selected cue.
+
+        The graph remains renderer-neutral, while its pending UI copy is
+        normalized to the real cue span so card/apply/export observe the same
+        lifetime. ``CompiledLiveScene`` still revalidates at render time.
+        """
+        if not self.project:
+            return [copy.deepcopy(item) for item in variants]
+        cue = cue_by_id(self.project, cue_id)
+        cue_duration_ms = max(120, int(cue.end_ms) - int(cue.start_ms))
+        normalized: list[VisualStyleRecipe] = []
+        for source in variants:
+            visual = copy.deepcopy(source)
+            if isinstance(visual.visual_graph, Mapping) and visual.visual_graph:
+                graph = normalize_motion_graph_to_cue(
+                    VisualDesignGraph.from_dict(visual.visual_graph),
+                    cue_duration_ms,
+                )
+                visual.visual_graph = graph.to_dict()
+            visual.validate()
+            normalized.append(visual)
+        return normalized
+
+    def _ai_variant_snapshot(self, visual: VisualStyleRecipe, index: int):
+        if not self.project or not self.selected_cue_id:
+            return None
+        project = copy.deepcopy(self.project)
+        cue = cue_by_id(project, self.selected_cue_id)
+        source = next((item for item in project.styles if item.id == cue.style_id), None)
+        if source is None:
+            return None
+        style = copy.deepcopy(source)
+        recipe = visual.to_style_recipe()
+        # Card previews always use the trusted final compositor, including for
+        # designs that could also be represented by ASS. The user never sees a
+        # painted mock substituted for the rendered pixels.
+        recipe.engine = "remotion"
+        recipe.validate()
+        style.id = f"ai-card-preview-{index}"
+        style.name = visual.name
+        style.font_family = str(recipe.typography.get("fontFamily") or style.font_family)
+        style.font_size = max(88.0, float(recipe.typography.get("fontSize") or style.font_size))
+        visible_chars = max(1, len(str(cue.text or "").replace("\n", "")))
+        target_size = 640.0 * 0.55 / max(1.0, visible_chars * 0.82)
+        style.font_size = max(style.font_size, min(170.0, target_size))
+        style.bold = bool(recipe.typography.get("bold", style.bold))
+        style.italic = bool(recipe.typography.get("italic", style.italic))
+        style.spacing = float(recipe.typography.get("spacing") or style.spacing)
+        fill = recipe.colors.get("fill", style.primary_color)
+        if isinstance(fill, Mapping):
+            stops = fill.get("stops") or []
+            if stops and isinstance(stops[0], Mapping):
+                style.primary_color = str(stops[0].get("color") or style.primary_color)
+        else:
+            style.primary_color = str(fill)
+        # AI cards are a 16:6 inspection stage, not a miniature final frame.
+        # Centre a bilingual/two-line safe sample so typography, gradient and
+        # stroke occupy roughly 25-45% of the stage instead of hugging bottom.
+        style.position_x = 960.0
+        style.position_y = 540.0
+        style.alignment = 5
+        cue.text = "精彩操作 Aa 123\n第二行测试字幕"
+        cue.start_ms = 0
+        cue.end_ms = 2400
+        project.styles = [item for item in project.styles if item.id != style.id] + [style]
+        project.style_recipes[style.id] = recipe.to_dict()
+        cue.style_id = style.id
+        return build_visual_cue_snapshot(project, cue.id, width=640, height=240, fps=30.0)
+
+    def _start_ai_variant_previews(self, variants: list[VisualStyleRecipe]) -> None:
+        self._ai_variant_preview_generation += 1
+        generation = self._ai_variant_preview_generation
+        snapshots = [self._ai_variant_snapshot(visual, index) for index, visual in enumerate(variants)]
+
+        def work() -> None:
+            indexed_requests = [
+                (
+                    index,
+                    snapshot,
+                    max(0, min(snapshot.end_ms - snapshot.start_ms - 1, 300)),
+                    640,
+                    240,
+                )
+                for index, snapshot in enumerate(snapshots)
+                if snapshot is not None
+            ]
+            if generation != self._ai_variant_preview_generation:
+                return
+            for index, snapshot in enumerate(snapshots):
+                if snapshot is None:
+                    self.ai_variant_preview_ready_signal.emit(
+                        generation, index, "无法为当前方案构建预览快照", False
+                    )
+            if not indexed_requests:
+                return
+            try:
+                rendered = self._advanced_preview_cache.render_snapshot_batch(
+                    [request[1:] for request in indexed_requests],
+                    generation=generation,
+                    batch_group=f"ai-style-cards:{generation}",
+                    render_type="card_preview",
+                    job_kind="card_preview",
+                )
+                for request, (_key, path, hit) in zip(indexed_requests, rendered):
+                    if generation != self._ai_variant_preview_generation:
+                        return
+                    index = request[0]
+                    self.ai_variant_preview_ready_signal.emit(generation, index, str(path), bool(hit))
+            except Exception as exc:
+                for index, *_request in indexed_requests:
+                    self.ai_variant_preview_ready_signal.emit(generation, index, str(exc), False)
+
+        threading.Thread(target=work, daemon=True, name="ai-style-card-previews").start()
+
+    def _ai_variant_preview_ready(self, generation: int, index: int, value: str, success_or_hit: bool) -> None:
+        if generation != self._ai_variant_preview_generation or not (0 <= index < len(self._ai_variant_preview_labels)):
+            return
+        label = self._ai_variant_preview_labels[index]
+        pixmap = QPixmap(value)
+        if pixmap.isNull():
+            label.setText("暂时无法生成预览；可重试生成方案")
+            label.setToolTip(value)
+        else:
+            self._ai_variant_preview_paths[index] = value
+            display = pixmap.scaled(
+                max(1, label.width()), max(180, label.height()),
+                Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation,
+            )
+            label.setPixmap(display)
+            label.setToolTip("使用成片渲染器生成" + (" · 已缓存" if success_or_hit else ""))
+        self._ai_variant_preview_done.add(index)
+        if len(self._ai_variant_preview_done) >= len(self._ai_variant_preview_labels):
+            self._ai_stage_changed(
+                self._ai_request_generation, AIDesignStage.COMPLETE.value
+            )
+
+    def _play_ai_variant_motion(self, index: int, visual: VisualStyleRecipe) -> None:
+        if not (0 <= index < len(self._ai_variant_preview_labels)):
+            return
+        label = self._ai_variant_preview_labels[index]
+        snapshot = self._ai_variant_snapshot(visual, index)
+        if snapshot is None:
+            return
+        generation = self._ai_variant_preview_generation
+        old = self._ai_variant_motion_timers.pop(index, None)
+        if old is not None:
+            old.stop()
+            old.deleteLater()
+        graph_payload = (
+            snapshot.style_recipe.get("visualGraph")
+            if isinstance(snapshot.style_recipe, Mapping)
+            else None
+        )
+        try:
+            from .visual_design_graph import compile_live_scene
+
+            duration = max(240, int(snapshot.end_ms - snapshot.start_ms))
+            scene = compile_live_scene(
+                graph_payload if isinstance(graph_payload, Mapping)
+                else graph_from_style_recipe(snapshot.style_recipe),
+                cue_duration_ms=duration,
+            )
+            layers = render_live_layers(snapshot, width=640, height=240)
+            pivot = composition_pivot_for_snapshot(snapshot, 640, 240)
+        except Exception as exc:
+            label.setText(f"实时动效暂不可用：{exc}")
+            return
+        started = time.monotonic()
+        timer = QTimer(self)
+        timer.setInterval(33)
+        self._ai_variant_motion_timers[index] = timer
+
+        def show_next() -> None:
+            if generation != self._ai_variant_preview_generation:
+                timer.stop()
+                return
+            relative_ms = min(duration, round((time.monotonic() - started) * 1000.0))
+            frame, _sample = composite_live_scene_layers(
+                layers, scene, relative_ms, pivot=pivot
+            )
+            pixmap = QPixmap.fromImage(frame)
+            if not pixmap.isNull():
+                label.setPixmap(pixmap.scaled(
+                    max(1, label.width()), max(180, label.height()),
+                    Qt.AspectRatioMode.KeepAspectRatio,
+                    Qt.TransformationMode.SmoothTransformation,
+                ))
+            if relative_ms >= duration:
+                timer.stop()
+                self._ai_variant_motion_timers.pop(index, None)
+                cached_path = self._ai_variant_preview_paths[index]
+                if cached_path:
+                    self._ai_variant_preview_ready(generation, index, cached_path, True)
+                else:
+                    label.setToolTip("LIVE 编译场景播放完成")
+
+        timer.timeout.connect(show_next)
+        show_next()
+        timer.start()
+
+    def _select_ai_variant(self, visual: VisualStyleRecipe, source: AIDesignSuggestion) -> None:
+        visual.validate()
+        recipe = visual.to_style_recipe()
+        # Selecting a card changes only the recipe. Preserve provider outcome,
+        # failure stage, repair telemetry, and semantic directions for the
+        # later Apply/Save actions and the audit trail.
+        self._pending_suggestion = replace(source, recipe=recipe)
+        self._preview_visual_recipe(visual)
+        selected_index = next(
+            (
+                index for index, item in enumerate(source.variants)
+                if item.to_dict() == visual.to_dict()
+            ),
+            0,
+        )
+        self._mark_ai_variant_selected(selected_index)
+        direction = (
+            source.art_directions[selected_index]
+            if selected_index < len(source.art_directions)
+            else None
+        )
+        self.ai_suggestion_title.setText(
+            direction.concept_name if direction is not None else visual.name
+        )
+        route = route_recipe(recipe)
+        self.ai_confidence.setText(
+            "可直接实时预览"
+            if route.engine == "native" else "复杂视觉方案 · 预览与成片使用同一视觉配方"
+        )
+        if direction is not None:
+            self.ai_preview.setPlainText(
+                f"{direction.concept_name}\n"
+                f"{direction.intent}\n\n"
+                f"{direction.visual_language} · {direction.hierarchy}\n"
+                f"构图：{direction.composition}\n"
+                f"配色：{direction.color_strategy}\n\n"
+                "动效：\n"
+                f"{direction.entrance_feel} → {direction.hold_feel} → {direction.exit_feel}"
+            )
+        else:
+            self.ai_preview.setPlainText(
+                f"{visual.name}\n完整视觉方向\n\n"
+                "动效：已使用可信 MotionGraph 编译"
+            )
+
+    def _mark_ai_variant_selected(self, index: int) -> None:
+        for position, card in enumerate(getattr(self, "ai_variant_cards", [])):
+            selected = position == index
+            if bool(card.property("selected")) == selected:
+                continue
+            card.setProperty("selected", selected)
+            card.style().unpolish(card)
+            card.style().polish(card)
+
+    def _apply_ai_variant(
+        self, visual: VisualStyleRecipe, source: AIDesignSuggestion
+    ) -> None:
+        self._select_ai_variant(visual, source)
+        self._apply_ai_preview()
+
+    def _save_ai_variant(
+        self, visual: VisualStyleRecipe, source: AIDesignSuggestion
+    ) -> None:
+        self._select_ai_variant(visual, source)
+        self._save_ai_design_presets()
+
+    def _show_ai_raw_response(self) -> None:
+        suggestion = getattr(self, "_pending_suggestion", None)
+        if not isinstance(suggestion, AIDesignSuggestion):
+            self._show_studio_hint("当前没有可查看的 AI 原始响应")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("AI 原始 JSON · 调试")
+        dialog.resize(760, 620)
+        apply_secondary_surface_theme(dialog)
+        layout = QVBoxLayout(dialog)
+        note = QLabel("仅调试模式显示。下面是 Provider 原始结构化响应，尚未经过 UI 摘要。")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        viewer = QPlainTextEdit()
+        viewer.setReadOnly(True)
+        viewer.setPlainText(json.dumps(suggestion.raw_response, ensure_ascii=False, indent=2, sort_keys=True))
+        layout.addWidget(viewer, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
+        buttons.rejected.connect(dialog.reject)
+        buttons.clicked.connect(dialog.accept)
+        layout.addWidget(buttons)
+        dialog.exec()
+
+    def _preview_visual_recipe(self, visual: VisualStyleRecipe) -> None:
+        if not hasattr(self, "style_preview"):
+            return
+        visual.validate()
+        gradient = visual.fill if isinstance(visual.fill, dict) and str(visual.fill.get("type", "")).lower() != "solid" else None
+        if gradient and gradient.get("stops"):
+            stops = sorted(gradient.get("stops", []), key=lambda item: float(item.get("position", item.get("pos", 0))))
+            parts = []
+            for stop in stops:
+                color = str(stop.get("color", "#FFFFFF"))
+                position = round(float(stop.get("position", stop.get("pos", 0))) * 100)
+                parts.append(f"stop:{position}% {color}")
+            self.ai_gradient_swatch.setStyleSheet(
+                "background:qlineargradient(x1:0,y1:0,x2:1,y2:0," + ",".join(parts) + "); border-radius:4px;"
+            )
+            self.ai_gradient_swatch.show()
+        else:
+            self.ai_gradient_swatch.hide()
+        self.style_preview.set_gradient(gradient)
+        self.style_preview.set_glow(visual.glow if visual.glow else None)
+        self.style_preview.set_strokes(visual.strokes)
+        self.style_preview.set_decorations(visual.decorations)
+        if hasattr(self, "motion_preview"):
+            self.motion_preview.set_gradient(gradient)
+            self.motion_preview.set_glow(visual.glow if visual.glow else None)
+            self.motion_preview.set_strokes(visual.strokes)
+            self.motion_preview.set_decorations(visual.decorations)
+
+    def _ai_failed(self, message: str) -> None:
+        self._ai_request_active = False
+        self._ai_cancel_event = None
+        self.ai_generate.setEnabled(True)
+        cancelled = "取消" in str(message)
+        self.ai_generate.setText("重新生成")
+        self._pending_suggestion = None
+        if hasattr(self, "ai_suggestion_card"):
+            self.ai_suggestion_card.show()
+        self.ai_suggestion_title.setText("生成已取消" if cancelled else "Provider 未完成")
+        self.ai_confidence.setText(
+            "未生成本地备选" if cancelled else "可根据具体错误重试 Provider"
+        )
+        self.ai_preview.setPlainText(message)
+
+    def _apply_ai_preview(self) -> None:
+        return self.style_controller._apply_ai_preview()
+
+    def _save_ai_design_presets(self) -> None:
+        suggestion = getattr(self, "_pending_suggestion", None)
+        if suggestion is None:
+            self._show_studio_hint("请先生成视觉方案")
+            return
+        self.style_controller._persist_ai_design(suggestion)
+        self._show_studio_hint("已保存到 Style Library；Motion 仍可单独在 Motion Library 管理")
+
+    def _persist_ai_design(self, suggestion) -> None:
+        return self.style_controller._persist_ai_design(suggestion)
+
+    def _refresh_saved_ai_styles(self) -> None:
+        return self.style_controller._refresh_saved_ai_styles()
+
+    def _apply_saved_ai_style(self, recipe_payload, name: str = "") -> None:
+        return self.style_controller._apply_saved_ai_style(recipe_payload, name)
+
+    def _apply_style_recipe(self, cue_id: str, recipe) -> bool:
+        return self.style_controller._apply_style_recipe(cue_id, recipe)
+
+    def _update_advanced_style_status(self, payload: Mapping[str, object]) -> None:
+        if not hasattr(self, "advanced_style_status"):
+            return
+        status = AdvancedRendererBackend().status()
+        self.advanced_style_status.setText("渲染环境就绪" if status.available else f"未安装 · {status.reason}")
+        if payload:
+            try:
+                recipe = StyleRecipe.from_dict(payload)
+                route = route_recipe(recipe)
+                layers = recipe.outline.get("layers", [])
+                glow = recipe.effects.get("glow", {}) if isinstance(recipe.effects, Mapping) else {}
+                motion = recipe.motion.get("entrance", recipe.motion.get("entry", {})) if isinstance(recipe.motion, Mapping) else {}
+                self.advanced_style_chips.setText(
+                    f"{len(layers) or 1}× Stroke · Glow {int(float(glow.get('blur', 0) or 0))} · "
+                    f"{motion.get('type', route.engine)}"
+                )
+            except (TypeError, ValueError, KeyError):
+                self.advanced_style_chips.setText("多层 Stroke · Glow · Motion")
+
+    def _apply_advanced_gallery_preset(self, prompt: str) -> None:
+        if not self.project or not self.selected_cue_id:
+            return
+        recipe = style_recipe_for_prompt(prompt)
+        self._preview_visual_recipe(VisualStyleRecipe.from_style_recipe(recipe))
+        if self._apply_style_recipe(self.selected_cue_id, recipe):
+            self._queue_advanced_preview(recipe.to_dict())
+
+    def _open_ai_design_from_style(self) -> None:
+        if hasattr(self, "context_drawer"):
+            self.context_drawer.setCurrentIndex(0)
+        if hasattr(self, "ai_prompt"):
+            self.ai_prompt.setFocus(Qt.FocusReason.TabFocusReason)
+
+    def _clear_advanced_style(self) -> None:
+        return self.style_controller._clear_advanced_style()
+
+    def _replay_advanced_preview(self) -> None:
+        if not self.project or not self.selected_cue_id:
+            return
+        cue = self._cue_lookup.get(self.selected_cue_id)
+        payload = self.project.style_recipes.get(cue.style_id, {}) if cue else {}
+        if payload:
+            self._queue_advanced_preview(payload, force=True, delay_ms=0)
+            try:
+                visual = VisualStyleRecipe.from_style_recipe(StyleRecipe.from_dict(payload))
+                self.motion_preview.play_motion(visual.motion.to_dict())
+            except (TypeError, ValueError):
+                pass
+
+    def _advanced_preview_quality_changed(self, _index: int = -1) -> None:
+        if not self.project or not self.selected_cue_id:
+            return
+        cue = self._cue_lookup.get(self.selected_cue_id)
+        payload = self.project.style_recipes.get(cue.style_id, {}) if cue else {}
+        if payload:
+            self._queue_advanced_preview(payload)
+
+    def _advanced_preview_size(self) -> tuple[int, int]:
+        """Preview composition resolution for the current quality tier.
+
+        Draft/Balanced/High map to fixed 640/960/1280 widths; Auto picks the
+        smallest tier that still covers the visible preview surface at the
+        current device pixel ratio, so a big Studio panel stops upscaling a
+        640px frame (the classic "dirty preview" cause).
+        """
+        quality = "auto"
+        if hasattr(self, "advanced_preview_quality"):
+            quality = str(self.advanced_preview_quality.currentData() or "auto")
+        fixed = {
+            # Legacy values kept so old persisted selections stay valid.
+            "low": (640, 360),
+            "medium": (960, 540),
+            "draft": (640, 360),
+            "balanced": (960, 540),
+            "high": (1280, 720),
+        }
+        if quality in fixed:
+            return fixed[quality]
+        tiers = ((640, 360), (960, 540), (1280, 720))
+        # Auto: cover whichever surface actually shows the frame — the video
+        # overlay is the big one (a top-level window sized in physical px).
+        target = 960
+        label = getattr(self, "advanced_preview_image", None)
+        if label is not None:
+            dpr = float(label.devicePixelRatioF() or 1.0)
+            target = int(round(max(1, label.width()) * dpr))
+        overlay = getattr(self, "advanced_cue_overlay", None)
+        if overlay is not None and not overlay._base_rect.isEmpty():
+            target = max(target, int(overlay._base_rect.width()))
+        for width, height in tiers:
+            if width >= target:
+                return (width, height)
+        return tiers[-1]

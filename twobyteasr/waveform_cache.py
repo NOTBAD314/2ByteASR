@@ -5,17 +5,20 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import queue
 import shutil
 import subprocess
 import tempfile
+import threading
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Mapping
 
 import numpy as np
 
 from .studio_project import waveform_cache_root
+from .processes import popen_hidden_subprocess
 
 
 WAVEFORM_SCHEMA_VERSION = 1
@@ -47,6 +50,10 @@ class WaveformMetadata:
     window_samples: int
     duration_ms: int
     levels: tuple[WaveformLevel, ...]
+    source_start_ms: float = 0.0
+    stream_start_ms: float = 0.0
+    sample_timeline_origin_ms: float = 0.0
+    coverage_end_ms: int = 0
 
     @classmethod
     def from_dict(cls, payload: dict) -> "WaveformMetadata":
@@ -61,6 +68,10 @@ class WaveformMetadata:
             window_samples=int(payload["window_samples"]),
             duration_ms=int(payload["duration_ms"]),
             levels=tuple(WaveformLevel(**item) for item in payload["levels"]),
+            source_start_ms=float(payload.get("source_start_ms", 0.0) or 0.0),
+            stream_start_ms=float(payload.get("stream_start_ms", payload.get("audio_start_ms", 0.0)) or 0.0),
+            sample_timeline_origin_ms=float(payload.get("sample_timeline_origin_ms", payload.get("stream_start_ms", 0.0)) or 0.0),
+            coverage_end_ms=int(payload.get("coverage_end_ms", payload.get("duration_ms", 0)) or 0),
         )
 
     def to_dict(self) -> dict:
@@ -72,6 +83,10 @@ class WaveformMetadata:
             "sample_rate": self.sample_rate,
             "window_samples": self.window_samples,
             "duration_ms": self.duration_ms,
+            "source_start_ms": self.source_start_ms,
+            "stream_start_ms": self.stream_start_ms,
+            "sample_timeline_origin_ms": self.sample_timeline_origin_ms,
+            "coverage_end_ms": self.coverage_end_ms,
             "levels": [level.__dict__ for level in self.levels],
         }
 
@@ -81,6 +96,23 @@ def media_cache_key(media_path: str | os.PathLike[str]) -> str:
     stat = path.stat()
     identity = f"{path}|{stat.st_size}|{stat.st_mtime_ns}"
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32]
+
+
+def clip_waveform_cache_key(
+    asset_fingerprint: str,
+    audio_stream: int,
+    source_in_ms: int,
+    source_out_ms: int,
+) -> str:
+    """Stable per-clip identity layered over the source-level waveform cache."""
+
+    identity = "|".join((
+        str(asset_fingerprint or "missing-fingerprint"),
+        str(max(0, int(audio_stream))),
+        str(max(0, int(source_in_ms))),
+        str(max(0, int(source_out_ms))),
+    ))
+    return hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest()[:32]
 
 
 def _write_metadata(path: Path, metadata: WaveformMetadata) -> None:
@@ -159,12 +191,20 @@ def _decode_level0(
     output_path: Path,
     *,
     cancelled: Callable[[], bool] | None = None,
+    sample_rate: int = SAMPLE_RATE,
+    window_samples: int = WINDOW_SAMPLES,
+    start_seconds: float = 0.0,
+    max_duration_seconds: float | None = None,
 ) -> tuple[int, int]:
     command = [
         str(ffmpeg_path),
         "-hide_banner",
         "-loglevel",
         "error",
+    ]
+    if float(start_seconds) > 0.0:
+        command.extend(["-ss", f"{max(0.0, float(start_seconds)):.3f}"])
+    command.extend([
         "-i",
         str(media_path),
         "-map",
@@ -173,46 +213,69 @@ def _decode_level0(
         "-ac",
         "1",
         "-ar",
-        str(SAMPLE_RATE),
+        str(max(1, int(sample_rate))),
         "-f",
         "s16le",
         "pipe:1",
-    ]
-    startupinfo = None
-    creationflags = 0
-    if os.name == "nt":
-        startupinfo = subprocess.STARTUPINFO()
-        startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-        creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    process = subprocess.Popen(
+    ])
+    if max_duration_seconds is not None:
+        # ``-t`` belongs after the input for decoded duration limiting.
+        command[command.index("-vn"):command.index("-vn")] = ["-t", f"{max(0.01, float(max_duration_seconds)):.3f}"]
+    process = popen_hidden_subprocess(
         command,
+        purpose="ffmpeg waveform",
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        startupinfo=startupinfo,
-        creationflags=creationflags,
     )
     pending = np.empty(0, dtype=np.int16)
     frames = 0
     samples = 0
+    chunks: queue.Queue[bytes] = queue.Queue()
+    reader_done = threading.Event()
+    reader_errors: list[BaseException] = []
+
+    def read_stdout() -> None:
+        try:
+            while process.stdout:
+                chunk = process.stdout.read(64 * 1024)
+                if not chunk:
+                    break
+                chunks.put(chunk)
+        except BaseException as exc:
+            reader_errors.append(exc)
+        finally:
+            reader_done.set()
+
+    reader = threading.Thread(
+        target=read_stdout,
+        daemon=True,
+        name="waveform-ffmpeg-reader",
+    )
+    reader.start()
     try:
         with output_path.open("wb") as output:
             while True:
                 if cancelled and cancelled():
                     raise InterruptedError("waveform generation cancelled")
-                chunk = process.stdout.read(1024 * 1024) if process.stdout else b""
-                if not chunk:
-                    break
+                try:
+                    chunk = chunks.get(timeout=0.05)
+                except queue.Empty:
+                    if reader_done.is_set():
+                        break
+                    continue
                 decoded = np.frombuffer(chunk, dtype="<i2")
                 samples += len(decoded)
                 if pending.size:
                     decoded = np.concatenate((pending, decoded))
-                complete = (len(decoded) // WINDOW_SAMPLES) * WINDOW_SAMPLES
+                complete = (len(decoded) // window_samples) * window_samples
                 if complete:
-                    grouped = decoded[:complete].reshape(-1, WINDOW_SAMPLES)
+                    grouped = decoded[:complete].reshape(-1, window_samples)
                     pairs = np.column_stack((grouped.min(axis=1), grouped.max(axis=1)))
                     output.write((pairs.astype(np.float32) / 32768.0).tobytes())
                     frames += len(pairs)
                 pending = decoded[complete:].copy()
+            if reader_errors:
+                raise reader_errors[0]
             if pending.size:
                 pairs = np.array([[pending.min(), pending.max()]], dtype=np.float32) / 32768.0
                 output.write(pairs.tobytes())
@@ -226,8 +289,13 @@ def _decode_level0(
     except BaseException:
         if process.poll() is None:
             process.kill()
-            process.wait()
+        try:
+            process.wait(timeout=1.0)
+        except subprocess.TimeoutExpired:
+            pass
+        reader.join(timeout=1.0)
         raise
+    reader.join(timeout=1.0)
     return frames, samples
 
 
@@ -237,6 +305,32 @@ def generate_waveform_cache(
     *,
     cache_root: str | os.PathLike[str] | None = None,
     cancelled: Callable[[], bool] | None = None,
+    time_mapping: Mapping[str, object] | None = None,
+) -> Path:
+    return _generate_waveform_variant(
+        media_path,
+        ffmpeg_path,
+        cache_root=cache_root,
+        cancelled=cancelled,
+        sample_rate=SAMPLE_RATE,
+        window_samples=WINDOW_SAMPLES,
+        key_suffix="",
+        time_mapping=time_mapping,
+    )
+
+
+def _generate_waveform_variant(
+    media_path: str | os.PathLike[str],
+    ffmpeg_path: str | os.PathLike[str],
+    *,
+    cache_root: str | os.PathLike[str] | None,
+    cancelled: Callable[[], bool] | None,
+    sample_rate: int,
+    window_samples: int,
+    key_suffix: str,
+    time_mapping: Mapping[str, object] | None = None,
+    start_seconds: float = 0.0,
+    max_duration_seconds: float | None = None,
 ) -> Path:
     media = Path(media_path).resolve()
     ffmpeg = Path(ffmpeg_path).resolve()
@@ -245,7 +339,7 @@ def generate_waveform_cache(
     if not ffmpeg.is_file():
         raise FileNotFoundError(ffmpeg)
     root = Path(cache_root) if cache_root else waveform_cache_root()
-    target = root / media_cache_key(media)
+    target = root / f"{media_cache_key(media)}{key_suffix}"
     metadata_path = target / "metadata.json"
     if metadata_path.is_file():
         try:
@@ -256,6 +350,10 @@ def generate_waveform_cache(
             if (
                 metadata.source_size == stat.st_size
                 and metadata.source_mtime_ns == stat.st_mtime_ns
+                and metadata.sample_rate == int(sample_rate)
+                and metadata.window_samples == int(window_samples)
+                and all(key in json.loads(metadata_path.read_text(encoding="utf-8"))
+                        for key in ("source_start_ms", "stream_start_ms", "sample_timeline_origin_ms"))
                 and all((target / item.file).is_file() for item in metadata.levels)
             ):
                 return target
@@ -267,11 +365,18 @@ def generate_waveform_cache(
     staging.mkdir(parents=True)
     try:
         frames, samples = _decode_level0(
-            media, ffmpeg, staging / "lod0.f32", cancelled=cancelled
+            media,
+            ffmpeg,
+            staging / "lod0.f32",
+            cancelled=cancelled,
+            sample_rate=sample_rate,
+            window_samples=window_samples,
+            start_seconds=start_seconds,
+            max_duration_seconds=max_duration_seconds,
         )
         if frames <= 0:
             raise WaveformGenerationError("media contains no decodable audio waveform")
-        milliseconds_per_frame = WINDOW_SAMPLES * 1000.0 / SAMPLE_RATE
+        milliseconds_per_frame = window_samples * 1000.0 / sample_rate
         levels = build_lod_pyramid(
             staging, frames, milliseconds_per_frame=milliseconds_per_frame
         )
@@ -281,10 +386,14 @@ def generate_waveform_cache(
             source_path=str(media),
             source_size=stat.st_size,
             source_mtime_ns=stat.st_mtime_ns,
-            sample_rate=SAMPLE_RATE,
-            window_samples=WINDOW_SAMPLES,
-            duration_ms=round(samples * 1000 / SAMPLE_RATE),
+            sample_rate=sample_rate,
+            window_samples=window_samples,
+            duration_ms=round(samples * 1000 / sample_rate),
             levels=levels,
+            source_start_ms=float((time_mapping or {}).get("source_start_ms", 0.0) or 0.0),
+            stream_start_ms=float((time_mapping or {}).get("audio_start_ms", (time_mapping or {}).get("stream_start_ms", 0.0)) or 0.0),
+            sample_timeline_origin_ms=float((time_mapping or {}).get("sample_timeline_origin_ms", (time_mapping or {}).get("audio_start_ms", 0.0)) or 0.0),
+            coverage_end_ms=round(float(start_seconds) * 1000.0 + samples * 1000.0 / sample_rate),
         )
         _write_metadata(staging / "metadata.json", metadata)
         if target.exists():
@@ -294,6 +403,58 @@ def generate_waveform_cache(
     finally:
         if staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
+
+
+def generate_progressive_waveform_cache(
+    media_path: str | os.PathLike[str],
+    ffmpeg_path: str | os.PathLike[str],
+    *,
+    cache_root: str | os.PathLike[str] | None = None,
+    cancelled: Callable[[], bool] | None = None,
+    on_ready: Callable[[str, Path], None] | None = None,
+    before_refine: Callable[[], bool] | None = None,
+    time_mapping: Mapping[str, object] | None = None,
+) -> Path:
+    """Publish a coarse mmap cache first, followed by the full-resolution cache."""
+    media = Path(media_path).resolve()
+    root = Path(cache_root) if cache_root else waveform_cache_root()
+    final_path = root / media_cache_key(media)
+    if final_path.joinpath("metadata.json").is_file():
+        try:
+            warm = generate_waveform_cache(
+                media, ffmpeg_path, cache_root=root, cancelled=cancelled,
+                time_mapping=time_mapping,
+            )
+            if on_ready:
+                on_ready("full", warm)
+            return warm
+        except (OSError, ValueError, KeyError, TypeError, WaveformGenerationError):
+            pass
+    coarse = _generate_waveform_variant(
+        media,
+        ffmpeg_path,
+        cache_root=root,
+        cancelled=cancelled,
+        sample_rate=2_000,
+        window_samples=1_024,
+        key_suffix="-coarse-v1",
+        time_mapping=time_mapping,
+        start_seconds=0.0,
+        max_duration_seconds=120.0,
+    )
+    if on_ready:
+        on_ready("coarse", coarse)
+    if cancelled and cancelled():
+        raise InterruptedError("waveform generation cancelled")
+    if before_refine is not None and not before_refine():
+        raise InterruptedError("waveform refinement cancelled")
+    final = generate_waveform_cache(
+        media, ffmpeg_path, cache_root=root, cancelled=cancelled,
+        time_mapping=time_mapping,
+    )
+    if on_ready:
+        on_ready("full", final)
+    return final
 
 
 class WaveformCache:
@@ -317,8 +478,16 @@ class WaveformCache:
         self, start_ms: int, end_ms: int, pixel_width: int
     ) -> tuple[WaveformLevel, np.ndarray]:
         level = self.choose_level(start_ms, end_ms, pixel_width)
-        first = max(0, int(start_ms / level.milliseconds_per_frame))
-        last = min(level.frames, int(np.ceil(end_ms / level.milliseconds_per_frame)))
+        # The decoded sample at index zero is not necessarily project time
+        # zero.  FLV audio commonly starts with a non-zero stream PTS; use the
+        # persisted sample origin so waveform clicks address the same source
+        # time as live playback.
+        origin_ms = float(self.metadata.sample_timeline_origin_ms or 0.0)
+        first = max(0, int((float(start_ms) - origin_ms) / level.milliseconds_per_frame))
+        last = min(
+            level.frames,
+            int(np.ceil((float(end_ms) - origin_ms) / level.milliseconds_per_frame)),
+        )
         if last <= first:
             return level, np.empty((0, 2), dtype=np.float32)
         mapped = np.memmap(

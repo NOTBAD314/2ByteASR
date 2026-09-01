@@ -1,0 +1,1479 @@
+"""mpv video canvas widget with compositor overlay publishing."""
+
+from __future__ import annotations
+
+import copy
+import threading
+import time
+import traceback
+import uuid
+from collections import deque
+from collections.abc import Mapping
+from pathlib import Path
+from time import perf_counter
+
+from PySide6.QtCore import QElapsedTimer, QRect, Qt, QTimer, Signal
+from PySide6.QtGui import QImage, QMouseEvent, QPainter, QPixmap, QRegion
+from PySide6.QtWidgets import QFrame, QSizePolicy
+
+from .media_time import MediaTimeMapping
+from .playback_clock import PlaybackClock, PlaybackPositionSnapshot, backward_replay_windows
+from .runtime_trace import GLOBAL_STUDIO_TRACE
+from .studio_mpv import MpvController, MpvUnavailableError
+from .studio_project import studio_data_root
+
+class MpvCanvas(QFrame):
+    # mpv's legacy overlay-add command only accepts IDs in its compact OSD
+    # slot range. Slot 0 is the rendered subtitle; slot 1 is the interaction
+    # chrome and therefore composes above it.
+    ADVANCED_OVERLAY_ID = 0
+    TRANSFORM_OVERLAY_ID = 1
+    position_changed = Signal(float)
+    playback_state_changed = Signal(bool)
+    video_display_size_changed = Signal(int, int)
+    error = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("videoSurface")
+        self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMinimumHeight(220)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.controller: MpvController | None = None
+        self._media_path = ""
+        self._media_attached = False
+        self._ass_path = ""
+        self._subtitle_load_attempts = 0
+        self._base_time = 0.0
+        self._playback_rate = 1.0
+        self._paused = True
+        self._duration = 0.0
+        self._duration_override = 0.0
+        self._video_display_size = (0, 0)
+        self._eof_reached = False
+        self._pending_seek_target: float | None = None
+        self._pending_seek_deadline = 0.0
+        self._playback_clock = PlaybackClock()
+        self._media_time_mapping = MediaTimeMapping()
+        self._media_has_video = True
+        self._last_mpv_time_pos_ms: float | None = None
+        self._last_audio_pts_ms: float | None = None
+        self._last_video_frame_pts_ms: float | None = None
+        self._project_time_mapping_enabled = False
+        self._project_timeline_in_ms = 0
+        self._project_source_in_ms = 0
+        self._project_playback_rate = 1.0
+        self._fallback_observation_sequence = 0
+        self._active_seek_trace: dict[str, object] | None = None
+        self._seek_trace_history: deque[dict[str, object]] = deque(maxlen=512)
+        self._position_trace_samples: deque[float] = deque(maxlen=96)
+        self._position_trace_last_loop_key: tuple[int, int] | None = None
+        self._position_trace_last_loop_at = 0.0
+        self._clock = QElapsedTimer()
+        self._clock.start()
+        self._tick_clock = QElapsedTimer()
+        self._tick_clock.start()
+        self._last_visual_tick_ns = 0
+        self._update_intervals_ms: list[float] = []
+        self._dropped_visual_frames = 0
+        self._compositor_overlay_slots: dict[int, int] = {}
+        self._active_compositor_overlays: set[int] = set()
+        self._compositor_overlay_contexts: dict[int, dict[str, object]] = {}
+        self._native_subtitle_visible = True
+        self._native_subtitle_visibility_controller = None
+        self._external_clock_provider = None
+        self._external_clock_sequence = -1
+        self._external_clock_enabled = False
+        self._external_clock_source_generation = -1
+        self._startup_state = "READY"
+        self._startup_play_requested = False
+        self._startup_started_at = 0.0
+        # Playback truth contract: the mpv media clock is the only playback
+        # truth. When its transport dies (process exit or wedged IPC) the
+        # canvas enters an explicit dead state instead of letting the local
+        # paused/position mirrors keep advertising "Playing".
+        self._playback_source_dead = False
+        self._last_hwdec_snapshot: dict[str, object] = {}
+        self._compositor_overlay_dir = studio_data_root() / "mpv-overlays" / uuid.uuid4().hex
+        self._timer = QTimer(self)
+        self._timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._timer.setInterval(16)
+        self._timer.timeout.connect(self._visual_tick)
+        self._sync_timer = QTimer(self)
+        self._sync_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._sync_timer.setInterval(150)
+        self._sync_timer.timeout.connect(self._reconcile_position)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        self.setFocus(Qt.FocusReason.MouseFocusReason)
+        super().mousePressEvent(event)
+
+    @property
+    def playback_source_dead(self) -> bool:
+        return bool(self._playback_source_dead)
+
+    def playback_health(self, *, reason: str = "") -> dict[str, object]:
+        """Consolidated lifecycle diagnostics for one playback moment."""
+        controller = self.controller
+        actor_status = (
+            controller.actor_status() if callable(getattr(controller, "actor_status", None)) else {}
+        )
+        observed = (
+            controller.observed_properties()
+            if callable(getattr(controller, "observed_properties", None)) else {}
+        )
+        clock = self._playback_clock.snapshot()
+        return {
+            "reason": str(reason),
+            "requested_paused": bool(self._paused),
+            "source_dead": bool(self._playback_source_dead),
+            "clock_generation": int(clock.playback_generation),
+            "clock_position_ms": round(float(clock.presentation_media_ms), 3),
+            "clock_paused": bool(clock.paused),
+            "clock_source": str(clock.source),
+            "media_attached": bool(self._media_attached),
+            "media_path": str(self._media_path or ""),
+            "startup_state": str(self._startup_state),
+            "external_clock": self._external_clock_active(),
+            "mpv_running": bool(getattr(controller, "running", False)),
+            "mpv_pause": observed.get("pause"),
+            "mpv_time_pos": observed.get("time-pos"),
+            "mpv_core_idle": observed.get("core-idle"),
+            "mpv_eof_reached": observed.get("eof-reached"),
+            "mpv_idle_active": observed.get("idle-active"),
+            "mpv_path": observed.get("path"),
+            "actor": actor_status,
+        }
+
+    def _enter_playback_source_dead(self, reason: str) -> None:
+        """Adopt the dead-transport truth: stop pretending to play."""
+        if self._playback_source_dead:
+            return
+        self._playback_source_dead = True
+        self._timer.stop()
+        self._sync_timer.stop()
+        health = self.playback_health(reason=reason)
+        page = self._studio_page()
+        if page is not None:
+            page._studio_trace("PLAYBACK_SOURCE_DEAD", **health)
+        snapshot = self._playback_clock.force_position(
+            self._base_time * 1000.0,
+            paused=True,
+            reason="playback_source_dead",
+        )
+        self._adopt_playback_snapshot(snapshot)
+        self.error.emit("预览播放器已停止（画面/声音不可用）。点击播放按钮可恢复。")
+
+    def _ensure_controller_started(self) -> None:
+        """Start the mpv child, replacing one that died while Studio idled."""
+        if self.controller is not None and self.controller.running:
+            return
+        if self.controller is not None:
+            try:
+                self.controller.close()
+            except OSError:
+                pass
+            self.controller = None
+        self.controller = MpvController()
+        log_path = studio_data_root() / "logs" / "mpv.log"
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        self.controller.start(int(self.winId()), log_path=str(log_path))
+        self._native_subtitle_visibility_controller = None
+        self._playback_source_dead = False
+
+    def _trace_compositor_event(
+        self, action: str, overlay_id: int,
+        context: Mapping[str, object] | None = None,
+    ) -> None:
+        page = self._studio_page()
+        trace = getattr(page, "_studio_trace", None)
+        if not callable(trace):
+            return
+        fields = {**dict(context or {}), **{
+            "action": str(action),
+            "operation": "PUBLISH" if action in {"CREATE", "UPDATE"} else action,
+            "overlay_id": int(overlay_id), "time_monotonic": time.monotonic(),
+            "paused": bool(self._paused), "playing": not bool(self._paused),
+        }}
+        trace("COMPOSITOR_OVERLAY_LIFECYCLE", **fields)
+
+    def publish_compositor_overlay(
+        self,
+        overlay_id: int,
+        source: QPixmap | QImage,
+        target_rect: QRect,
+        *,
+        opacity: float = 1.0,
+        source_bounds: QRect | None = None,
+        phase: str = "",
+        context: Mapping[str, object] | None = None,
+    ) -> bool:
+        """Mirror a Qt-owned visual into mpv without creating another HWND."""
+        if not self.controller or not self.controller.running or target_rect.isEmpty():
+            return False
+        image = source.toImage() if isinstance(source, QPixmap) else QImage(source)
+        if image.isNull():
+            self.remove_compositor_overlay(overlay_id, context=context)
+            return False
+        # mpv overlay-add accepts BGRA; QImage::Format_ARGB32 is stored as
+        # bytewise B,G,R,A on little-endian Windows.
+        image = image.convertToFormat(QImage.Format.Format_ARGB32)
+        clamped_opacity = max(0.0, min(1.0, float(opacity)))
+        if clamped_opacity <= 0.001:
+            if str(phase or "").upper() == "AFTER_CUE":
+                self.remove_compositor_overlay(overlay_id, context={
+                    **dict(context or {}), "cue_active": False, "reason": "AFTER_CUE"})
+                return False
+            page = self._studio_page()
+            trace = getattr(page, "_studio_trace", None)
+            if callable(trace):
+                trace(
+                    "COMPOSITOR_TRANSPARENT_FRAME",
+                    overlay_id=int(overlay_id),
+                    retained=bool(int(overlay_id) in self._active_compositor_overlays),
+                    opacity=clamped_opacity,
+                    phase=str(phase or ""),
+                )
+            return False
+        if clamped_opacity < 0.999:
+            faded = QImage(image.size(), QImage.Format.Format_ARGB32)
+            faded.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(faded)
+            painter.setOpacity(clamped_opacity)
+            painter.drawImage(0, 0, image)
+            painter.end()
+            image = faded
+
+        # Crop transparent margins in C++ before writing the raw bridge file.
+        # Advanced frames are normally 1280x720 but only the subtitle/card is
+        # opaque, so this keeps drag and motion updates small.
+        bounds = (
+            QRect(source_bounds).intersected(image.rect())
+            if source_bounds is not None and not source_bounds.isEmpty()
+            else QRegion(QPixmap.fromImage(image).mask()).boundingRect().intersected(
+                image.rect()
+            )
+        )
+        if bounds.isEmpty():
+            if str(phase or "").upper() == "AFTER_CUE":
+                self.remove_compositor_overlay(overlay_id, context={
+                    **dict(context or {}), "cue_active": False, "reason": "AFTER_CUE"})
+                return False
+            # A transparent animation frame is a legal intermediate state.
+            # Retain the last acknowledged mpv overlay until the owner hides
+            # the canvas at AFTER_CUE; deleting it here turns one empty frame
+            # into a permanent subtitle disappearance.
+            page = self._studio_page()
+            trace = getattr(page, "_studio_trace", None)
+            if callable(trace):
+                trace(
+                    "COMPOSITOR_TRANSPARENT_FRAME",
+                    overlay_id=int(overlay_id),
+                    retained=bool(int(overlay_id) in self._active_compositor_overlays),
+                )
+            return False
+        cropped = image.copy(bounds).convertToFormat(QImage.Format.Format_ARGB32)
+        scale_x = target_rect.width() / max(1, image.width())
+        scale_y = target_rect.height() / max(1, image.height())
+        display_rect = QRect(
+            round(target_rect.x() + bounds.x() * scale_x),
+            round(target_rect.y() + bounds.y() * scale_y),
+            max(1, round(bounds.width() * scale_x)),
+            max(1, round(bounds.height() * scale_y)),
+        )
+        # QWidget geometry is device-independent; mpv overlay-add addresses
+        # the physical D3D output plane. This conversion is essential at
+        # 125/150/175/200% Windows scaling.
+        dpr = max(1.0, float(self.devicePixelRatioF()))
+        display_rect = QRect(
+            round(display_rect.x() * dpr),
+            round(display_rect.y() * dpr),
+            max(1, round(display_rect.width() * dpr)),
+            max(1, round(display_rect.height() * dpr)),
+        )
+        self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
+        slot = 1 - self._compositor_overlay_slots.get(int(overlay_id), 1)
+        path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-{slot}.rgba"
+        path.write_bytes(cropped.constBits().tobytes())
+        try:
+            geometry = {
+                "x": display_rect.x(),
+                "y": display_rect.y(),
+                "width": cropped.width(),
+                "height": cropped.height(),
+                "stride": cropped.bytesPerLine(),
+                "display_width": display_rect.width(),
+                "display_height": display_rect.height(),
+            }
+            post = getattr(self.controller, "post_raw_overlay", None)
+            if not callable(post) or not post(int(overlay_id), path, **geometry):
+                self.controller.set_raw_overlay(int(overlay_id), path, **geometry)
+        except (OSError, RuntimeError):
+            return False
+        overlay_id = int(overlay_id)
+        action = "UPDATE" if overlay_id in self._active_compositor_overlays else "CREATE"
+        self._compositor_overlay_slots[overlay_id] = slot
+        self._active_compositor_overlays.add(overlay_id)
+        self._compositor_overlay_contexts[overlay_id] = dict(context or {})
+        self._trace_compositor_event(action, overlay_id, context)
+        return True
+
+    def remove_compositor_overlay(
+        self, overlay_id: int, *, context: Mapping[str, object] | None = None,
+        force: bool = False,
+    ) -> bool:
+        overlay_id = int(overlay_id)
+        details = dict(self._compositor_overlay_contexts.get(overlay_id, {}))
+        details.update(dict(context or {}))
+        illegal = bool(details.get("cue_active") and details.get("scene_alive")
+                       and float(details.get("opacity") or 0.0) > 0.0)
+        if illegal and not force:
+            details["call_stack"] = "".join(traceback.format_stack(limit=12))
+            self._trace_compositor_event("REMOVE_REJECTED", overlay_id, details)
+            return False
+        if overlay_id not in self._active_compositor_overlays:
+            return False
+        if self.controller and self.controller.running:
+            try:
+                post = getattr(self.controller, "post_remove_overlay", None)
+                if not callable(post) or not post(overlay_id):
+                    self.controller.remove_overlay(overlay_id)
+            except RuntimeError:
+                pass
+        self._active_compositor_overlays.discard(overlay_id)
+        self._compositor_overlay_contexts.pop(overlay_id, None)
+        self._trace_compositor_event("REMOVE", overlay_id, details)
+        return True
+
+    def active_compositor_overlay_ids(self) -> list[int]:
+        return sorted(self._active_compositor_overlays)
+
+    def set_native_subtitle_visible(self, visible: bool) -> None:
+        """Apply owner-driven libass visibility without GUI-thread IPC."""
+        visible = bool(visible)
+        controller = self.controller
+        if (
+            visible == self._native_subtitle_visible
+            and controller is self._native_subtitle_visibility_controller
+        ):
+            return
+        self._native_subtitle_visible = visible
+        if controller is None or not controller.running:
+            self._native_subtitle_visibility_controller = None
+            return
+        post = getattr(controller, "post_set_subtitle_visible", None)
+        if callable(post) and post(visible):
+            self._native_subtitle_visibility_controller = controller
+            return
+        setter = getattr(controller, "set_subtitle_visible", None)
+        if callable(setter):
+            setter(visible)
+            self._native_subtitle_visibility_controller = controller
+
+    def load(self, media_path: str, ass_path: str = "", *, start_seconds: float | None = None) -> None:
+        self._media_path = media_path
+        self._ass_path = ass_path
+        self._video_display_size = (0, 0)
+        try:
+            self._ensure_controller_started()
+            self._startup_play_requested = True
+            self._startup_started_at = perf_counter()
+            self._set_startup_state("MEDIA_OPENING")
+            self.controller.set_paused(True)
+            if start_seconds is None:
+                self.controller.load(media_path)
+            else:
+                # One atomic loadfile-with-start. A separate seek posted
+                # during mpv's asynchronous file initialization can be
+                # rejected without any error reaching this side, silently
+                # losing the restored playhead (post errors are fire-and-
+                # forget on the actor).
+                target = self._clamp_position(max(0.0, float(start_seconds)))
+                snapshot = self._playback_clock.begin_seek(int(target * 1000))
+                self._adopt_playback_snapshot(snapshot, emit=False)
+                if not self.controller.post_load_at(
+                    media_path, target, generation=self._playback_clock.generation
+                ):
+                    self.controller.load(media_path)
+            self._media_attached = True
+            self._set_interpolation_base(0.0, paused=True, reason="media_opening")
+            if ass_path and Path(ass_path).is_file():
+                self._subtitle_load_attempts = 0
+                QTimer.singleShot(100, self._load_subtitle_when_ready)
+            self._timer.start()
+            self._sync_timer.start()
+            # Immediately attempt to publish real video display size (dw/dh) so the overlay
+            # does not stay stuck on PlayRes fallback while the first reconcile is pending.
+            QTimer.singleShot(80, self._emit_initial_video_size)
+        except (MpvUnavailableError, RuntimeError, OSError) as exc:
+            self.error.emit(str(exc))
+
+    def switch_media_async(self, media_path: str, ass_path: str = "") -> bool:
+        """Switch the resident mpv source through the actor without GUI IPC."""
+
+        source = str(Path(media_path).resolve())
+        self._media_path = source
+        self._ass_path = str(ass_path or "")
+        self._video_display_size = (0, 0)
+        controller = self.controller
+        if controller is None or not controller.running:
+            return False
+        post = getattr(controller, "post_load", None)
+        if not callable(post) or not post(source):
+            return False
+        self._media_attached = True
+        self._subtitle_load_attempts = 0
+        if self._ass_path and Path(self._ass_path).is_file():
+            QTimer.singleShot(100, self._load_subtitle_when_ready)
+        self._timer.start()
+        self._sync_timer.start()
+        return True
+
+    def switch_media_at_async(
+        self,
+        media_path: str,
+        ass_path: str,
+        *,
+        source_seconds: float,
+        project_ms: int,
+    ) -> bool:
+        """Atomically rebind mpv and seek while project time stays authoritative."""
+
+        controller = self.controller
+        post = getattr(controller, "post_load_at", None)
+        if controller is None or not controller.running or not callable(post):
+            return False
+        source = str(Path(media_path).resolve())
+        target = max(0.0, float(source_seconds))
+        display_seconds = max(0, int(project_ms)) / 1000.0
+        trace = self._active_seek_trace
+        if trace is None or abs(float(trace.get("target_seconds", -1.0)) - display_seconds) > 0.001:
+            self.begin_seek_trace(display_seconds, source="media_rebind")
+        if self._active_seek_trace is not None:
+            self._active_seek_trace["decoder_target_seconds"] = target
+        snapshot = self._playback_clock.begin_seek(max(0, int(project_ms)))
+        self._eof_reached = False
+        self._adopt_playback_snapshot(snapshot, emit=False)
+        self.mark_seek_stage("T2_optimistic_playhead_visible")
+        if not post(
+            source,
+            target,
+            generation=self._playback_clock.generation,
+        ):
+            return False
+        self.mark_seek_stage("T3_seek_command_posted", accurate=True, media_rebind=True)
+        self._media_path = source
+        self._ass_path = str(ass_path or "")
+        self._video_display_size = (0, 0)
+        self._media_attached = True
+        self._subtitle_load_attempts = 0
+        if self._ass_path and Path(self._ass_path).is_file():
+            QTimer.singleShot(100, self._load_subtitle_when_ready)
+        self._timer.start()
+        self._sync_timer.start()
+        return True
+
+    def suspend_media_async(self) -> bool:
+        """Clear a gap/offline frame through the actor without blocking Qt."""
+
+        controller = self.controller
+        post = getattr(controller, "post_clear_media", None)
+        if controller is None or not controller.running or not callable(post):
+            return False
+        if not post():
+            return False
+        self._media_attached = False
+        self._subtitle_load_attempts = 0
+        self._video_display_size = (0, 0)
+        self._eof_reached = False
+        self._timer.stop()
+        self._sync_timer.stop()
+        self._set_interpolation_base(self.visual_position(), paused=True)
+        self.video_display_size_changed.emit(0, 0)
+        return True
+
+    def enter_empty_playback_state(self) -> None:
+        """Clear the current frame/subtitles while preserving the mpv process."""
+        for overlay_id in tuple(self._active_compositor_overlays):
+            self.remove_compositor_overlay(overlay_id, force=True)
+        if self.controller and self.controller.running and self._media_attached:
+            post = getattr(self.controller, "post_clear_media", None)
+            if not callable(post) or not post():
+                self.controller.clear_media()
+        self._media_attached = False
+        self._ass_path = ""
+        self._subtitle_load_attempts = 0
+        self._duration_override = 0.0
+        self._duration = 0.0
+        self._video_display_size = (0, 0)
+        self._eof_reached = False
+        self._timer.stop()
+        self._sync_timer.stop()
+        self._set_interpolation_base(0.0, paused=True)
+        self._startup_state = "READY"
+        self.video_display_size_changed.emit(0, 0)
+
+    def unload_project_media(self) -> None:
+        """Release project state while retaining the one reusable mpv actor."""
+        self.set_external_clock_enabled(False)
+        self.set_project_time_mapping(enabled=False)
+        self.enter_empty_playback_state()
+        self._media_path = ""
+        self._ass_path = ""
+        self._pending_seek_target = None
+        self._pending_seek_deadline = 0.0
+        self._project_timeline_in_ms = 0
+        self._project_source_in_ms = 0
+        self._project_playback_rate = 1.0
+        self._media_time_mapping = MediaTimeMapping()
+        self._media_has_video = True
+        self._last_mpv_time_pos_ms = None
+        self._last_audio_pts_ms = None
+        self._last_video_frame_pts_ms = None
+        self._active_seek_trace = None
+        clock = PlaybackClock()
+        # The mpv actor keeps its monotonic observation epoch across projects.
+        # A fresh clock starting at 0 would never acknowledge the next seek
+        # (generation mismatch), pinning the playhead to the seek target.
+        if self.controller is not None:
+            clock.advance_generation_to(self.controller.source_epoch)
+        self._playback_clock = clock
+        self._external_clock_sequence = -1
+        self._external_clock_source_generation = -1
+        self.position_changed.emit(0.0)
+
+    def restore_after_empty(self, media_path: str, ass_path: str = "") -> None:
+        """Reattach media to the existing mpv child; never starts a process."""
+        self._media_path = str(media_path or self._media_path)
+        self._ass_path = str(ass_path or "")
+        if not self.controller or not self.controller.running:
+            # A controller that died while the hub was open must be replaced,
+            # otherwise the reopened project inherits a permanently dead one.
+            try:
+                self._ensure_controller_started()
+            except (MpvUnavailableError, RuntimeError, OSError) as exc:
+                self.error.emit(str(exc))
+                return
+        if not self._media_path:
+            return
+        if not self._media_attached:
+            self.controller.load(self._media_path)
+            self.controller.set_paused(True)
+        self._media_attached = True
+        self._set_interpolation_base(0.0, paused=True)
+        if self._ass_path and Path(self._ass_path).is_file():
+            self._subtitle_load_attempts = 0
+            QTimer.singleShot(0, self._load_subtitle_when_ready)
+        self._timer.start()
+        self._sync_timer.start()
+
+    def revive_dead_source(self, *, paused: bool) -> bool:
+        """User-initiated recovery from PLAYBACK_SOURCE_DEAD.
+
+        This is not a watchdog: nothing calls it automatically. The play
+        button routes here so the human decides when to bring playback back.
+        """
+        if not self._playback_source_dead:
+            return False
+        if not self._media_path:
+            self.error.emit("播放器恢复失败：当前工程没有已加载的媒体，请重新打开工程。")
+            return False
+        resume_seconds = self._base_time
+        if self._duration > 0.0:
+            resume_seconds = min(resume_seconds, self._duration)
+        media_path = self._media_path
+        ass_path = self._ass_path if self._ass_path and Path(self._ass_path).is_file() else ""
+        try:
+            self._ensure_controller_started()
+            self.load(media_path, ass_path, start_seconds=max(0.0, resume_seconds))
+            self.set_paused(bool(paused))
+        except (MpvUnavailableError, RuntimeError, OSError) as exc:
+            self.error.emit(f"播放器恢复失败：{exc}")
+            return False
+        return True
+
+    def reload_subtitle(self, ass_path: str) -> None:
+        self._ass_path = ass_path
+        if self.controller and self.controller.running:
+            self._subtitle_load_attempts = 0
+            self._load_subtitle_when_ready()
+
+    def set_external_clock_provider(self, provider, *, enabled: bool = False) -> None:
+        """Bind an audio-only source clock without creating a second UI clock."""
+        self._external_clock_provider = provider if callable(provider) else None
+        self._external_clock_sequence = -1
+        self._external_clock_source_generation = -1
+        self._external_clock_enabled = bool(enabled and self._external_clock_provider)
+
+    def set_media_time_mapping(
+        self, mapping: Mapping[str, object] | MediaTimeMapping | None,
+        *, has_video: bool | None = None,
+    ) -> None:
+        """Install the canonical source/stream timestamp contract for the media."""
+        self._media_time_mapping = (
+            mapping if isinstance(mapping, MediaTimeMapping)
+            else MediaTimeMapping.from_metadata(mapping)
+        )
+        if has_video is not None:
+            self._media_has_video = bool(has_video)
+
+    def set_external_clock_enabled(self, enabled: bool) -> None:
+        self._external_clock_enabled = bool(enabled and self._external_clock_provider)
+        self._external_clock_sequence = -1
+        self._external_clock_source_generation = -1
+
+    def _external_clock_active(self) -> bool:
+        provider = self._external_clock_provider
+        if not self._external_clock_enabled:
+            return False
+        if provider is None:
+            return False
+        try:
+            payload = provider()
+        except Exception:
+            return False
+        if not isinstance(payload, Mapping):
+            return False
+        state = str(payload.get("state") or "").upper()
+        return bool(payload.get("source_path")) and state not in {
+            "IDLE", "SILENT", "SHUTDOWN_BEGIN", "SHUTDOWN",
+        }
+
+    def _observe_external_clock(self) -> bool:
+        """Adopt the latest AudioEngine sample into the sole PlaybackClock."""
+        provider = self._external_clock_provider
+        if not self._external_clock_enabled:
+            return False
+        if provider is None:
+            return False
+        try:
+            payload = provider()
+        except Exception:
+            return False
+        if not isinstance(payload, Mapping) or not payload.get("source_path"):
+            return False
+        state = str(payload.get("state") or "").upper()
+        if state in {"IDLE", "SILENT", "SHUTDOWN_BEGIN", "SHUTDOWN"}:
+            return False
+        value = payload.get("estimated_source_ms")
+        if value is None:
+            return False
+        try:
+            sequence = int(payload.get("clock_sequence") or 0)
+            observed_ms = float(value)
+        except (TypeError, ValueError):
+            return False
+        if sequence <= self._external_clock_sequence:
+            return False
+        self._external_clock_sequence = sequence
+        source_generation = int(payload.get("source_generation") or 0)
+        observed_at = float(payload.get("clock_monotonic_ts") or time.monotonic())
+        paused = bool(payload.get("paused", self._paused))
+        rate = float(payload.get("effective_rate") or self._playback_rate or 1.0)
+        discontinuity = (
+            source_generation != self._external_clock_source_generation
+            or self._playback_clock.snapshot().source == "reset"
+        )
+        self._external_clock_source_generation = source_generation
+        snapshot, accepted, _reason = self._playback_clock.observe(
+            self._source_position_to_project_ms(observed_ms / 1000.0),
+            source_generation=source_generation,
+            actor_sequence=sequence,
+            observed_monotonic_ts=observed_at,
+            playback_rate=rate,
+            paused=paused,
+            seeking=False,
+            source="audio_engine_clock",
+            discontinuity=discontinuity,
+            presentation_media_ms=self.visual_position() * 1000.0,
+        )
+        if accepted:
+            self._adopt_playback_snapshot(snapshot)
+        return accepted
+
+    def _emit_initial_video_size(self) -> None:
+        """Push real video display size (dw/dh) to listeners as soon as it is known.
+        Called shortly after load so the overlay can use actual letterboxed content rect
+        instead of PlayRes before the first periodic reconcile tick.
+        """
+        if not self.controller or not self.controller.running:
+            return
+        if self._video_display_size != (0, 0):
+            return
+        try:
+            observed = getattr(self.controller, "observed_property", None)
+            params = observed("video-out-params", None) if callable(observed) else None
+            if params is None:
+                params = self.controller.get_property("video-out-params", {})
+            params = params or {}
+            if isinstance(params, dict):
+                w = int(params.get("dw") or params.get("w") or 0)
+                h = int(params.get("dh") or params.get("h") or 0)
+                if w > 0 and h > 0:
+                    self._video_display_size = (w, h)
+                    self.video_display_size_changed.emit(w, h)
+        except Exception:
+            pass
+
+    def _load_subtitle_when_ready(self) -> None:
+        if not self._ass_path or not Path(self._ass_path).is_file():
+            return
+        if not self.controller or not self.controller.running:
+            return
+        try:
+            post = getattr(self.controller, "post_subtitle_file", None)
+            if not callable(post) or not post(self._ass_path):
+                self.controller.set_subtitle_file(self._ass_path)
+        except RuntimeError as exc:
+            self._subtitle_load_attempts += 1
+            if self._subtitle_load_attempts < 20:
+                QTimer.singleShot(100, self._load_subtitle_when_ready)
+            else:
+                self.error.emit(str(exc))
+
+    def _set_interpolation_base(
+        self,
+        seconds: float,
+        *,
+        paused: bool | None = None,
+        rate: float | None = None,
+        reason: str = "explicit_discontinuity",
+    ) -> None:
+        next_base = self._clamp_position(seconds)
+        snapshot = self._playback_clock.force_position(
+            next_base * 1000.0,
+            paused=paused,
+            playback_rate=rate,
+            reason=reason,
+        )
+        self._adopt_playback_snapshot(snapshot)
+
+    def _set_startup_state(self, state: str, **details: object) -> None:
+        previous, self._startup_state = self._startup_state, str(state)
+        page = self._studio_page()
+        trace = getattr(page, "_studio_trace", None)
+        if callable(trace) and previous != self._startup_state:
+            trace("PLAYBACK_STARTUP_STATE", previous=previous, current=self._startup_state,
+                  elapsed_ms=round((perf_counter() - self._startup_started_at) * 1000.0, 3),
+                  **details)
+
+    def startup_state_snapshot(self) -> dict[str, object]:
+        return {"state": self._startup_state, "play_requested": self._startup_play_requested,
+                "elapsed_ms": round((perf_counter() - self._startup_started_at) * 1000.0, 3)}
+
+    def _adopt_playback_snapshot(
+        self,
+        snapshot: PlaybackPositionSnapshot,
+        *,
+        emit: bool = True,
+    ) -> None:
+        previous_ms = self._base_time * 1000.0
+        next_base = self._clamp_position(snapshot.presentation_media_ms / 1000.0)
+        position_changed = abs(next_base - self._base_time) >= 0.0005
+        previous_paused = self._paused
+        previous_rate = self._playback_rate
+        self._base_time = next_base
+        self._paused = bool(snapshot.paused)
+        self._playback_rate = float(snapshot.playback_rate)
+        self._clock.restart()
+        self._trace_position_mutation(previous_ms, next_base * 1000.0, snapshot)
+        page = self._studio_page()
+        if page is not None:
+            owner = "AUDIO" if self._external_clock_active() else "MPV"
+            source_media_ms = self._last_mpv_time_pos_ms
+            if source_media_ms is None:
+                source_media_ms = self._media_time_mapping.project_to_source_ms(
+                    float(snapshot.presentation_media_ms),
+                    timeline_in_ms=self._project_timeline_in_ms,
+                    source_in_ms=self._project_source_in_ms,
+                    playback_rate=self._project_playback_rate,
+                )
+            media_fields = {
+                "project_time_ms": round(float(snapshot.presentation_media_ms), 3),
+                "source_media_time_ms": round(float(source_media_ms), 3),
+                "video_stream_pts_ms": round(
+                    self._media_time_mapping.source_to_stream_pts_ms(source_media_ms, "video"), 3
+                ),
+                "audio_stream_pts_ms": round(
+                    self._media_time_mapping.source_to_stream_pts_ms(source_media_ms, "audio"), 3
+                ),
+                "mpv_time_pos": round(float(source_media_ms) / 1000.0, 6),
+                "timeline_position_ms": round(float(snapshot.presentation_media_ms), 3),
+                "audio_clock_position_ms": (
+                    round(float(source_media_ms), 3) if not self._media_has_video else None
+                ),
+                "video_frame_pts_ms": self._last_video_frame_pts_ms,
+                "audio_observed_pts_ms": self._last_audio_pts_ms,
+            }
+            page._studio_trace(
+                "MEDIA_CLOCK_POSITION",
+                owner=owner,
+                position_ms=round(float(snapshot.presentation_media_ms), 3),
+                **media_fields,
+                source=str(snapshot.source),
+            )
+            page._studio_trace(
+                "MEDIA_CLOCK_OWNER",
+                owner=owner,
+                has_video=bool(self._media_has_video),
+                source_path=str(self._media_path or ""),
+            )
+        if emit and (
+            position_changed
+            or self._paused != previous_paused
+            or self._playback_rate != previous_rate
+        ):
+            self.position_changed.emit(self._base_time)
+        if emit and self._paused != previous_paused:
+            self.playback_state_changed.emit(self._paused)
+
+    def _studio_page(self):
+        """Find the owning SubtitleStudioPage through nested Qt containers."""
+        current = self.parentWidget()
+        while current is not None:
+            if callable(getattr(current, "_studio_trace", None)):
+                return current
+            current = current.parentWidget()
+        return None
+
+    def _trace_position_mutation(
+        self,
+        old_ms: float,
+        new_ms: float,
+        snapshot: PlaybackPositionSnapshot,
+    ) -> None:
+        delta = float(new_ms) - float(old_ms)
+        if abs(delta) < 0.01:
+            return
+        page = self._studio_page()
+        raw_reason = str(getattr(snapshot, "source", "unknown") or "unknown")
+        lowered = raw_reason.casefold()
+        if "seek" in lowered:
+            source = "USER_SEEK"
+        elif "audio" in lowered:
+            source = "AUDIO_ENGINE"
+        elif "mpv" in lowered or "property" in lowered:
+            source = "MPV_OBSERVE"
+        elif "project" in lowered or "reset" in lowered:
+            source = "PROJECT_OPEN"
+        elif "waveform" in lowered:
+            source = "WAVEFORM"
+        else:
+            source = "PLAYBACK_CLOCK"
+        project_id = ""
+        session_id = ""
+        media_id = str(self._media_path or "")
+        if page is not None:
+            project_id = str(getattr(page, "project_path", "") or "")
+            session_id = str(getattr(page, "_studio_session_id", "") or "")
+        fields = {
+            "wall_time": time.time(),
+            "project_id": project_id,
+            "studio_session_id": session_id,
+            "media_id": media_id,
+            "thread": threading.current_thread().name,
+            "old_ms": round(float(old_ms), 3),
+            "new_ms": round(float(new_ms), 3),
+            "delta": round(delta, 3),
+            "source": source,
+            "reason": raw_reason,
+        }
+        if page is not None:
+            page._studio_trace("POSITION_MUTATION", **fields)
+        self._position_trace_samples.append(float(new_ms))
+        if delta < -100.0:
+            stack = traceback.format_stack(limit=12)
+            backward_fields = {**fields, "stack": stack}
+            if page is not None:
+                page._studio_trace("BACKWARD_POSITION_JUMP", **backward_fields)
+            key = (round(float(old_ms) / 50.0), round(float(new_ms) / 50.0))
+            now = time.monotonic()
+            if (
+                key != self._position_trace_last_loop_key
+                or now - self._position_trace_last_loop_at > 2.0
+            ):
+                self._position_trace_last_loop_key = key
+                self._position_trace_last_loop_at = now
+                windows = backward_replay_windows(
+                    list(self._position_trace_samples), tolerance_ms=100.0
+                )
+                if windows:
+                    frozen = GLOBAL_STUDIO_TRACE.freeze("backward_position_loop")
+                    if page is not None:
+                        page._studio_trace(
+                            "PLAYBACK_LOOP_DETECTED",
+                            **fields,
+                            windows=windows[-8:],
+                            trace_frozen_path=frozen,
+                        )
+
+    def _clamp_position(self, seconds: float) -> float:
+        value = max(0.0, float(seconds))
+        return min(value, self._duration) if self._duration > 0.0 else value
+
+    def visual_position(self) -> float:
+        elapsed_ms = 0.0 if self._paused or self._eof_reached else self._clock.elapsed()
+        seconds = self._playback_clock.presentation_position_ms(
+            elapsed_ms=elapsed_ms,
+        ) / 1000.0
+        return self._clamp_position(seconds)
+
+    def playback_position_snapshot(self) -> PlaybackPositionSnapshot:
+        return self._playback_clock.snapshot()
+
+    def playback_position_trace(self) -> list[dict[str, object]]:
+        return self._playback_clock.trace()
+
+    def project_clock_write_audit(self) -> list[dict[str, object]]:
+        return self._playback_clock.write_audit()
+
+    def set_project_time_mapping(
+        self,
+        *,
+        enabled: bool,
+        timeline_in_ms: int = 0,
+        source_in_ms: int = 0,
+        playback_rate: float = 1.0,
+    ) -> None:
+        self._project_time_mapping_enabled = bool(enabled)
+        self._project_timeline_in_ms = int(timeline_in_ms)
+        self._project_source_in_ms = int(source_in_ms)
+        self._project_playback_rate = max(0.01, float(playback_rate or 1.0))
+
+    def _source_position_to_project_ms(self, source_seconds: float) -> float:
+        source_ms = max(0.0, float(source_seconds) * 1000.0)
+        if not self._project_time_mapping_enabled:
+            return source_ms
+        return self._media_time_mapping.source_to_project_ms(
+            source_ms,
+            timeline_in_ms=self._project_timeline_in_ms,
+            source_in_ms=self._project_source_in_ms,
+            playback_rate=self._project_playback_rate,
+        )
+
+    def begin_seek_trace(self, target_seconds: float, *, source: str = "studio") -> int:
+        now = perf_counter()
+        target = self._clamp_position(target_seconds)
+        baseline_frame = None
+        if self.controller is not None:
+            observed_property = getattr(self.controller, "observed_property", None)
+            if callable(observed_property):
+                baseline_frame = observed_property("video-frame-info", None)
+        generation = self._playback_clock.generation + 1
+        project_ms = target * 1000.0
+        seek_mapping = self._media_time_mapping.describe_seek(
+            project_ms,
+            timeline_in_ms=self._project_timeline_in_ms,
+            source_in_ms=self._project_source_in_ms,
+            playback_rate=self._project_playback_rate,
+        )
+        self._active_seek_trace = {
+            "generation": generation,
+            "target_seconds": target,
+            "source": str(source),
+            "seek_was_paused": bool(self._paused),
+            "baseline_frame": copy.deepcopy(baseline_frame),
+            "markers": {"T0_user_input": now, "T1_handler_entered": now},
+            "project_time_ms": seek_mapping["project_time_ms"],
+            "source_media_time_ms": seek_mapping["source_media_time_ms"],
+            "video_stream_pts_ms": seek_mapping["video_stream_pts_ms"],
+            "audio_stream_pts_ms": seek_mapping["audio_stream_pts_ms"],
+            "time_mapping": seek_mapping,
+        }
+        return generation
+
+    def set_seek_visual_expectation(self, expectation: Mapping[str, object]) -> None:
+        trace = self._active_seek_trace
+        if trace is not None:
+            trace["visual_expectation"] = dict(expectation)
+
+    def mark_seek_stage(self, stage: str, **fields: object) -> None:
+        trace = self._active_seek_trace
+        if trace is None:
+            return
+        markers = trace.get("markers")
+        if not isinstance(markers, dict) or stage in markers:
+            return
+        markers[str(stage)] = perf_counter()
+        trace.update(fields)
+
+    def _record_seek_trace(
+        self,
+        generation: int,
+        *,
+        settled: bool,
+        failure: str = "",
+    ) -> bool:
+        trace = self._active_seek_trace
+        if trace is None or int(trace.get("generation", -1)) != int(generation):
+            return False
+        markers = trace.get("markers")
+        if not isinstance(markers, dict):
+            return False
+        if settled:
+            self.mark_seek_stage("T9_event_loop_settled")
+        t0 = float(markers.get("T0_user_input", perf_counter()))
+        result = {
+            key: value
+            for key, value in trace.items()
+            if key != "baseline_frame" and not str(key).startswith("_")
+        }
+        result["settled"] = bool(settled)
+        if failure:
+            result["failure"] = str(failure)
+        result["elapsed_ms"] = {
+            name: round((float(stamp) - t0) * 1000.0, 3)
+            for name, stamp in markers.items()
+        }
+        self._seek_trace_history.append(result)
+        self._active_seek_trace = None
+        return True
+
+    def _finish_seek_trace(self, generation: int) -> bool:
+        trace = self._active_seek_trace
+        if trace is None or int(trace.get("generation", -1)) != int(generation):
+            return False
+        markers = trace.get("markers")
+        if not isinstance(markers, dict):
+            return False
+        required = {
+            "T5_first_target_frame",
+            "T6_seeking_false",
+            "T8_active_cue_visual_owner_correct",
+        }
+        if not bool(trace.get("seek_was_paused", True)):
+            required.add("T7_sustained_progression")
+        if not required.issubset(markers) or trace.get("T8_passed") is not True:
+            return False
+        return self._record_seek_trace(generation, settled=True)
+
+    def _expire_seek_trace(self, generation: int, *, reason: str) -> bool:
+        return self._record_seek_trace(
+            generation,
+            settled=False,
+            failure=str(reason),
+        )
+
+    def seek_latency_traces(self) -> list[dict[str, object]]:
+        result = [copy.deepcopy(item) for item in self._seek_trace_history]
+        if self._active_seek_trace is not None:
+            result.append(copy.deepcopy(self._active_seek_trace))
+        return result
+
+    @property
+    def at_eof(self) -> bool:
+        return self._eof_reached
+
+    def _set_eof(self, reached: bool) -> None:
+        reached = bool(reached)
+        self._eof_reached = reached
+        if reached:
+            self._set_interpolation_base(
+                self._duration or self._base_time,
+                paused=True,
+                reason="eof_transition",
+            )
+
+    def _visual_tick(self) -> None:
+        now_ns = self._tick_clock.nsecsElapsed()
+        if self._last_visual_tick_ns:
+            interval = (now_ns - self._last_visual_tick_ns) / 1_000_000
+            self._update_intervals_ms.append(interval)
+            if len(self._update_intervals_ms) > 1200:
+                del self._update_intervals_ms[:200]
+            self._dropped_visual_frames += max(0, round(interval / 16.667) - 1)
+        self._last_visual_tick_ns = now_ns
+        self._observe_external_clock()
+        if self._paused:
+            return
+        snapshot = self._playback_clock.sample_presentation(
+            elapsed_ms=self._clock.elapsed(),
+            source="visual_tick",
+        )
+        seconds = self._clamp_position(snapshot.presentation_media_ms / 1000.0)
+        if self._duration > 0.0 and seconds >= self._duration:
+            self._set_eof(True)
+            return
+        self.position_changed.emit(seconds)
+
+    def _reconcile_position(self) -> None:
+        # Audio-only projects have no meaningful mpv frame clock. Keep mpv's
+        # idle/eof observations from stopping the ProjectClock; AudioEngine is
+        # the physical source clock and is sampled above.
+        if self._external_clock_active():
+            self._observe_external_clock()
+            return
+        if not self.controller or not self.controller.running:
+            self._enter_playback_source_dead("mpv_process_exited")
+            return
+        if (
+            self._media_attached
+            and self._startup_state == "READY"
+            and callable(getattr(self.controller, "source_alive", None))
+            and not self.controller.source_alive()
+        ):
+            # The child still exists but its IPC has been silent past the
+            # heartbeat budget: a wedged core is as dead as an exited one.
+            self._enter_playback_source_dead("mpv_transport_stalled")
+            return
+        try:
+            observed = getattr(self.controller, "observed_properties", None)
+            snapshot = observed() if callable(observed) else {}
+            if self._video_display_size == (0, 0):
+                video_params = snapshot.get("video-out-params")
+                if video_params is None:
+                    video_params = self.controller.get_property("video-out-params", {})
+                if isinstance(video_params, dict):
+                    display_width = int(video_params.get("dw") or video_params.get("w") or 0)
+                    display_height = int(video_params.get("dh") or video_params.get("h") or 0)
+                    if display_width > 0 and display_height > 0:
+                        self._video_display_size = (display_width, display_height)
+                        self.video_display_size_changed.emit(display_width, display_height)
+            if snapshot:
+                duration = snapshot.get("duration", self._duration)
+                paused = bool(snapshot.get("pause", self._paused))
+                speed = float(snapshot.get("speed", self._playback_rate) or self._playback_rate)
+                eof_reached = bool(snapshot.get("eof-reached", False))
+                idle_active = bool(snapshot.get("idle-active", False))
+                seeking = bool(snapshot.get("seeking", False))
+                value = snapshot.get("time-pos")
+                if value is None:
+                    value = snapshot.get("playback-time")
+                page = self._studio_page()
+                frame_info = snapshot.get("video-frame-info")
+                self._last_mpv_time_pos_ms = (
+                    max(0.0, float(value) * 1000.0) if value is not None else None
+                )
+                try:
+                    self._last_video_frame_pts_ms = (
+                        float(frame_info.get("pts")) * 1000.0
+                        if isinstance(frame_info, Mapping) and frame_info.get("pts") is not None
+                        else None
+                    )
+                except (TypeError, ValueError):
+                    self._last_video_frame_pts_ms = None
+                audio_pts = snapshot.get("audio-pts")
+                self._last_audio_pts_ms = (
+                    float(audio_pts) * 1000.0 if audio_pts is not None else None
+                )
+                if page is not None and isinstance(frame_info, Mapping) and (
+                    frame_info.get("pts") is not None
+                    or frame_info.get("estimated-frame-number") is not None
+                    or bool(frame_info.get("picture-type"))
+                ):
+                    page._studio_mark_startup_milestone(
+                        "FIRST_FRAME_READY",
+                        frame_info={
+                            "pts": frame_info.get("pts"),
+                            "estimated_frame_number": frame_info.get("estimated-frame-number"),
+                            "picture_type": frame_info.get("picture-type"),
+                        },
+                    )
+                if page is not None and snapshot.get("audio-pts") is not None:
+                    page._studio_mark_startup_milestone(
+                        "FIRST_AUDIO_READY",
+                        audio_pts=snapshot.get("audio-pts"),
+                    )
+                    page._studio_mark_startup_milestone("MEDIA_CLOCK_READY", clock_owner="mpv", audio_pts=snapshot.get("audio-pts"))
+                if page is not None and not self._media_has_video and value is not None:
+                    page._studio_mark_startup_milestone(
+                        "FIRST_AUDIO_READY",
+                        audio_clock_position_ms=round(float(value) * 1000.0, 3),
+                    )
+                    page._studio_mark_startup_milestone("MEDIA_CLOCK_READY", clock_owner="mpv", audio_clock_position_ms=round(float(value) * 1000.0, 3))
+                codec = str(snapshot.get("video-codec") or "")
+                hwdec = str(snapshot.get("hwdec-current") or "")
+                hwdec_snapshot = {"codec": codec, "requested": "auto-safe", "selected": hwdec,
+                                   "interop": str(snapshot.get("hwdec-interop") or ""),
+                                   "software_fallback": bool(codec and not hwdec)}
+                if codec and hwdec_snapshot != self._last_hwdec_snapshot:
+                    self._last_hwdec_snapshot = hwdec_snapshot
+                    if page is not None:
+                        page._studio_trace("MPV_HWDEC_SELECTION", **hwdec_snapshot)
+            else:
+                duration = self.controller.get_property("duration")
+                paused = bool(self.controller.get_property("pause", self._paused))
+                speed = float(self.controller.get_property("speed", self._playback_rate) or self._playback_rate)
+                eof_reached = bool(self.controller.get_property("eof-reached", False))
+                idle_active = bool(self.controller.get_property("idle-active", False))
+                seeking = bool(self.controller.get_property("seeking", False))
+                # Read the clock last. At 8x, anchoring to a timestamp fetched
+                # before the other IPC properties can itself introduce visible drift.
+                value = self.controller.get_property("time-pos")
+                if value is None:
+                    value = self.controller.get_property("playback-time")
+                frame_info = self.controller.get_property("video-frame-info", {})
+                self._last_mpv_time_pos_ms = (
+                    max(0.0, float(value) * 1000.0) if value is not None else None
+                )
+                try:
+                    self._last_video_frame_pts_ms = (
+                        float(frame_info.get("pts")) * 1000.0
+                        if isinstance(frame_info, Mapping) and frame_info.get("pts") is not None
+                        else None
+                    )
+                except (TypeError, ValueError):
+                    self._last_video_frame_pts_ms = None
+                audio_pts = self.controller.get_property("audio-pts")
+                self._last_audio_pts_ms = (
+                    float(audio_pts) * 1000.0 if audio_pts is not None else None
+                )
+            frame_ready = bool(isinstance(frame_info, Mapping) and any(
+                frame_info.get(key) is not None
+                for key in ("pts", "estimated-frame-number", "picture-type")))
+            audio_ready = bool(
+                not self._media_has_video
+                and value is not None
+                and not idle_active
+                and not eof_reached
+            )
+            startup_ready = audio_ready or frame_ready
+            if self._startup_state != "READY" and value is not None and not idle_active:
+                if self._startup_state == "MEDIA_OPENING":
+                    self._set_startup_state("CLOCK_SYNCING")
+                if startup_ready:
+                    paused = not self._startup_play_requested
+                    self._set_startup_state("READY", media_clock_seconds=float(value))
+                    if not paused:
+                        post_pause = getattr(self.controller, "post_set_paused", None)
+                        if not callable(post_pause) or not post_pause(False):
+                            self.controller.set_paused(False)
+            if self._duration_override > 0:
+                self._duration = self._duration_override
+            elif duration is not None:
+                self._duration = max(0.0, float(duration))
+            actual = self._clamp_position(float(value or 0.0))
+            at_end = self._duration > 0.0 and actual >= self._duration - 0.001
+            if eof_reached or (at_end and (paused or idle_active)):
+                self._set_eof(True)
+                return
+            self._eof_reached = False
+            position_metadata = getattr(self.controller, "observed_position", None)
+            observation = position_metadata() if callable(position_metadata) else {}
+            observed_value = observation.get("position")
+            if observed_value is not None:
+                actual = self._clamp_position(float(observed_value))
+            if observation:
+                source_generation = int(
+                    observation.get("source_generation", self._playback_clock.generation)
+                )
+                actor_sequence = int(observation.get("actor_sequence", 0))
+                observed_at = float(observation.get("observed_monotonic_ts", time.monotonic()))
+                source = str(observation.get("source", "mpv_property_change"))
+            else:
+                self._fallback_observation_sequence += 1
+                source_generation = self._playback_clock.generation
+                actor_sequence = self._fallback_observation_sequence
+                observed_at = time.monotonic()
+                source = "legacy_property_poll"
+            project_actual_ms = self._source_position_to_project_ms(actual)
+            clock_snapshot, accepted, _reason = self._playback_clock.observe(
+                project_actual_ms,
+                source_generation=source_generation,
+                actor_sequence=actor_sequence,
+                observed_monotonic_ts=observed_at,
+                playback_rate=speed,
+                paused=paused,
+                seeking=seeking,
+                source=source,
+                presentation_media_ms=self.visual_position() * 1000.0,
+            )
+            if accepted:
+                self._adopt_playback_snapshot(clock_snapshot)
+            trace = self._active_seek_trace
+            if trace is not None:
+                generation = int(trace.get("generation", -1))
+                applied = getattr(self.controller, "applied_seek_state", lambda: {})()
+                if int(applied.get("generation", -2)) == generation:
+                    markers = trace.get("markers")
+                    if isinstance(markers, dict) and "T4_mpv_seek_accepted" not in markers:
+                        markers["T4_mpv_seek_accepted"] = float(
+                            applied.get("perf_counter", perf_counter())
+                        )
+                frame_info = snapshot.get("video-frame-info")
+                if isinstance(frame_info, Mapping):
+                    try:
+                        pts = float(frame_info.get("pts"))
+                    except (TypeError, ValueError):
+                        pts = -1.0
+                    target_seconds = float(
+                        trace.get("decoder_target_seconds", trace.get("target_seconds", 0.0))
+                    )
+                    frame_matches_target = (
+                        abs(pts - target_seconds) <= 0.35
+                        if pts >= 0.0
+                        else abs(actual - target_seconds) <= 0.35
+                    )
+                    if frame_info != trace.get("baseline_frame") and frame_matches_target:
+                        self.mark_seek_stage(
+                            "T5_first_target_frame",
+                            frame_signal=(
+                                "video-frame-info/pts"
+                                if pts >= 0.0
+                                else "video-frame-info+observed-time-pos"
+                            ),
+                            frame_pts=pts if pts >= 0.0 else None,
+                            frame_timecode=str(frame_info.get("estimated-smpte-timecode") or ""),
+                        )
+                markers = trace.get("markers")
+                if isinstance(markers, dict) and not seeking and "T4_mpv_seek_accepted" in markers:
+                    self.mark_seek_stage("T6_seeking_false")
+                    if (
+                        not paused
+                        and "T5_first_target_frame" in markers
+                        and "T7_sustained_progression" not in markers
+                    ):
+                        progress_now = perf_counter()
+                        anchor = trace.get("_progression_anchor")
+                        if not isinstance(anchor, Mapping):
+                            trace["_progression_anchor"] = {
+                                "position": actual,
+                                "perf_counter": progress_now,
+                            }
+                        else:
+                            anchor_position = float(anchor.get("position", actual))
+                            anchor_counter = float(anchor.get("perf_counter", progress_now))
+                            min_progress = max(0.03, abs(speed) * 0.025)
+                            if (
+                                progress_now - anchor_counter >= 0.025
+                                and actual - anchor_position >= min_progress
+                            ):
+                                self.mark_seek_stage(
+                                    "T7_sustained_progression",
+                                    progression_start_seconds=anchor_position,
+                                    progression_observed_seconds=actual,
+                                    progression_delta_seconds=round(
+                                        actual - anchor_position, 6,
+                                    ),
+                                )
+            active_trace = self._active_seek_trace
+            needs_progress_probe = bool(
+                isinstance(active_trace, dict)
+                and not bool(active_trace.get("seek_was_paused", True))
+                and "T7_sustained_progression"
+                not in active_trace.get("markers", {})
+            )
+            self._sync_timer.setInterval(
+                40 if needs_progress_probe else 50 if speed >= 4.0 else 75 if speed >= 2.0 else 150
+            )
+        except (RuntimeError, TypeError, ValueError):
+            pass
+
+    def seek(
+        self,
+        seconds: float,
+        *,
+        accurate: bool = True,
+        project_ms: int | None = None,
+    ) -> None:
+        if not self.controller:
+            return
+        target = self._clamp_position(seconds)
+        clock_ms = (
+            max(0, int(project_ms))
+            if project_ms is not None
+            else target * 1000.0
+        )
+        trace = self._active_seek_trace
+        display_seconds = clock_ms / 1000.0
+        if trace is None or abs(float(trace.get("target_seconds", -1.0)) - display_seconds) > 0.001:
+            self.begin_seek_trace(display_seconds, source="direct")
+        if self._active_seek_trace is not None:
+            self._active_seek_trace["decoder_target_seconds"] = target
+        snapshot = self._playback_clock.begin_seek(clock_ms)
+        self._eof_reached = False
+        self._adopt_playback_snapshot(snapshot)
+        self.mark_seek_stage("T2_optimistic_playhead_visible")
+        post = getattr(self.controller, "post_seek", None)
+        posted = False
+        if callable(post):
+            try:
+                posted = bool(post(
+                    target,
+                    accurate=accurate,
+                    generation=self._playback_clock.generation,
+                ))
+            except TypeError:
+                posted = bool(post(target, accurate=accurate))
+        if not posted:
+            if self._playback_source_dead:
+                # Optimistic playhead already moved via begin_seek; the
+                # deferred revive will resume from this position.
+                self.mark_seek_stage("T3_seek_command_posted", accurate=bool(accurate), source_dead=True)
+                return
+            self.controller.seek(target, accurate=accurate)
+        self.mark_seek_stage("T3_seek_command_posted", accurate=bool(accurate))
+
+    def set_paused(self, paused: bool) -> None:
+        if not self.controller:
+            return
+        if self._playback_source_dead:
+            # Transport is dead; keep the requested intent for revive only.
+            self._startup_play_requested = not bool(paused)
+            return
+        if not self.controller.running:
+            self._enter_playback_source_dead("mpv_process_exited")
+            self._startup_play_requested = not bool(paused)
+            return
+        if self._startup_state != "READY":
+            self._startup_play_requested = not bool(paused)
+            return
+        current = self.visual_position()
+        post = getattr(self.controller, "post_set_paused", None)
+        if not callable(post) or not post(paused):
+            self.controller.set_paused(paused)
+        if not paused:
+            self._eof_reached = False
+        snapshot = self._playback_clock.set_local_state(
+            current * 1000.0,
+            paused=paused,
+            reason="local_pause_state",
+        )
+        self._adopt_playback_snapshot(snapshot)
+
+    def set_speed(self, value: float) -> None:
+        if not self.controller:
+            return
+        current = self.visual_position()
+        post = getattr(self.controller, "post_set_speed", None)
+        if not callable(post) or not post(value):
+            self.controller.set_speed(value)
+        # The command is asynchronous. Reading the actor cache here returns the
+        # previous speed and leaves PlaybackClock running at 2x after a 1x
+        # reset until the next mpv property event. The requested rate is the
+        # local transition truth; reconciliation will correct it from mpv.
+        actual_rate = min(8.0, max(0.1, float(value)))
+        self._sync_timer.setInterval(50 if actual_rate >= 4.0 else 75 if actual_rate >= 2.0 else 150)
+        snapshot = self._playback_clock.set_local_state(
+            current * 1000.0,
+            playback_rate=actual_rate,
+            reason="local_speed_state",
+        )
+        self._adopt_playback_snapshot(snapshot)
+
+    def playback_metrics(self) -> dict[str, float | int]:
+        ordered = sorted(self._update_intervals_ms)
+        p95 = ordered[min(len(ordered) - 1, round((len(ordered) - 1) * 0.95))] if ordered else 0.0
+        average = sum(ordered) / len(ordered) if ordered else 0.0
+        return {
+            "samples": len(ordered),
+            "average_interval_ms": round(average, 3),
+            "p95_interval_ms": round(p95, 3),
+            "dropped_frames": self._dropped_visual_frames,
+        }
+
+    def close_player(self) -> None:
+        detached = self.detach_player_for_close()
+        if detached is not None:
+            detached.close()
+
+    def detach_player_for_close(self) -> MpvController | None:
+        """Stop Qt activity and detach the process owner for background shutdown."""
+        self._timer.stop()
+        self._sync_timer.stop()
+        for overlay_id in tuple(self._active_compositor_overlays):
+            self.remove_compositor_overlay(overlay_id, force=True)
+        detached = self.controller
+        self.controller = None
+        return detached

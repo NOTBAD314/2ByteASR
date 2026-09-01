@@ -4,14 +4,98 @@ from __future__ import annotations
 
 import copy
 import uuid
+from enum import Enum
 from typing import Callable, Iterable, Mapping
 
 from PySide6.QtGui import QUndoCommand
 
 from .studio_project import StudioCue, StudioSpeaker, SubtitleProject
+from .studio_runtime_state import DirtyDomain, notify_legacy_if_unbound, state_for
 
 
 ChangedCallback = Callable[[], None]
+
+
+def _field_domains(fields: Iterable[str]) -> DirtyDomain:
+    names = {str(item) for item in fields}
+    dirty = DirtyDomain.AUTOSAVE
+    if names & {"start_ms", "end_ms", "speaker_id"}:
+        dirty |= (
+            DirtyDomain.CUE_TIMING
+            | DirtyDomain.TIMELINE_INDEX
+            | DirtyDomain.TIMELINE_PIXELS
+            | DirtyDomain.NATIVE_SUBTITLE
+            | DirtyDomain.QC
+        )
+    if names & {"text", "original_text", "raw_ass_override"}:
+        dirty |= (
+            DirtyDomain.CUE_CONTENT
+            | DirtyDomain.TIMELINE_PIXELS
+            | DirtyDomain.NATIVE_SUBTITLE
+            | DirtyDomain.ADVANCED_PREVIEW
+            | DirtyDomain.QC
+        )
+    if names & {
+        "style_id", "base_preset_id", "effect_id", "appearance_override",
+        "appearance_generation", "transform",
+    }:
+        dirty |= (
+            DirtyDomain.CUE_STYLE
+            | DirtyDomain.TIMELINE_PIXELS
+            | DirtyDomain.NATIVE_SUBTITLE
+            | DirtyDomain.ADVANCED_PREVIEW
+            | DirtyDomain.TRANSFORM
+        )
+    return dirty
+
+
+def _commit_mutation(
+    project: SubtitleProject,
+    *,
+    action_id: str,
+    dirty: DirtyDomain,
+    cue_ids: Iterable[str],
+    mutate: Callable[[], None],
+    changed: ChangedCallback | None,
+    selection_after: str | None = None,
+) -> None:
+    state = state_for(project)
+    target_ids = tuple(str(item) for item in cue_ids if str(item))
+    target_id_set = set(target_ids)
+    before_ranges = {
+        cue.id: (int(cue.start_ms), int(cue.end_ms))
+        for cue in project.cues
+        if cue.id in target_id_set
+    }
+    with state.transaction(
+        project,
+        action_id=action_id,
+        dirty=dirty,
+        affected_cue_ids=target_ids,
+        selection_after=selection_after,
+    ) as transaction:
+        mutate()
+        after_ranges = {
+            cue.id: (int(cue.start_ms), int(cue.end_ms))
+            for cue in project.cues
+            if cue.id in target_id_set
+        }
+        transaction.mark_dirty(
+            DirtyDomain.NONE,
+            ranges=(*before_ranges.values(), *after_ranges.values()),
+        )
+    notify_legacy_if_unbound(project, changed)
+
+
+class MutationOrigin(str, Enum):
+    USER_EDIT = "user_edit"
+    SEARCH_REPLACE = "search_replace"
+    MODEL_ADOPTION = "model_adoption"
+    SAFE_FIX = "safe_fix"
+    ASR = "asr"
+    LLM = "llm"
+    IMPORT = "import"
+    SYSTEM = "system"
 
 
 def cue_by_id(project: SubtitleProject, cue_id: str) -> StudioCue:
@@ -29,6 +113,7 @@ class SetCueFieldsCommand(QUndoCommand):
         changes: Mapping[str, object],
         text: str,
         changed: ChangedCallback | None = None,
+        origin: MutationOrigin = MutationOrigin.USER_EDIT,
     ) -> None:
         super().__init__(text)
         self.project = project
@@ -37,16 +122,30 @@ class SetCueFieldsCommand(QUndoCommand):
         self.before = {key: copy.deepcopy(getattr(cue, key)) for key in changes}
         self.after = {key: copy.deepcopy(value) for key, value in changes.items()}
         self.changed = changed
+        self.origin = MutationOrigin(origin)
 
     def _apply(self, values: Mapping[str, object]) -> None:
-        cue = cue_by_id(self.project, self.cue_id)
-        for key, value in values.items():
-            if key not in StudioCue.__dataclass_fields__:
-                raise AttributeError(key)
-            setattr(cue, key, copy.deepcopy(value))
-        cue.validate()
-        if self.changed:
-            self.changed()
+        def mutate() -> None:
+            cue = cue_by_id(self.project, self.cue_id)
+            appearance_changed = bool(
+                set(values)
+                & {"style_id", "base_preset_id", "effect_id", "appearance_override"}
+            )
+            for key, value in values.items():
+                if key not in StudioCue.__dataclass_fields__:
+                    raise AttributeError(key)
+                setattr(cue, key, copy.deepcopy(value))
+            if appearance_changed:
+                cue.appearance_generation = int(cue.appearance_generation) + 1
+
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=_field_domains(values),
+            cue_ids=(self.cue_id,),
+            mutate=mutate,
+            changed=self.changed,
+        )
 
     def redo(self) -> None:
         self._apply(self.after)
@@ -57,7 +156,11 @@ class SetCueFieldsCommand(QUndoCommand):
     def mergeWith(self, other: QUndoCommand) -> bool:
         if not isinstance(other, SetCueFieldsCommand):
             return False
-        if self.cue_id != other.cue_id or set(self.after) != set(other.after):
+        if (
+            self.cue_id != other.cue_id
+            or set(self.after) != set(other.after)
+            or self.origin != other.origin
+        ):
             return False
         if set(self.after) != {"text"}:
             return False
@@ -66,6 +169,75 @@ class SetCueFieldsCommand(QUndoCommand):
 
     def id(self) -> int:
         return 0x2B17 if set(self.after) == {"text"} else -1
+
+
+class AdoptReviewCandidateCommand(SetCueFieldsCommand):
+    """Adopt candidate text and resolve the review issue as one Undo step."""
+
+    def __init__(
+        self,
+        project: SubtitleProject,
+        cue_id: str,
+        value: str,
+        resolved_at: str,
+        changed: ChangedCallback | None = None,
+        *,
+        command_text: str = "采用审核候选",
+        origin: MutationOrigin = MutationOrigin.MODEL_ADOPTION,
+        text_applied: Callable[[str], None] | None = None,
+    ) -> None:
+        super().__init__(
+            project,
+            cue_id,
+            {"text": str(value)},
+            command_text,
+            changed,
+            origin,
+        )
+        self._resolved_at = str(resolved_at)
+        self._text_applied = text_applied
+        statuses = project.studio_state.get("cue_statuses", {})
+        confirmations = project.studio_state.get("review_confirmations", {})
+        self._before_status = statuses.get(str(cue_id)) if isinstance(statuses, dict) else None
+        self._had_status = isinstance(statuses, dict) and str(cue_id) in statuses
+        self._before_confirmation = confirmations.get(str(cue_id)) if isinstance(confirmations, dict) else None
+        self._had_confirmation = isinstance(confirmations, dict) and str(cue_id) in confirmations
+
+    def _set_resolved(self) -> None:
+        statuses = self.project.studio_state.setdefault("cue_statuses", {})
+        confirmations = self.project.studio_state.setdefault("review_confirmations", {})
+        if isinstance(statuses, dict) and isinstance(confirmations, dict):
+            statuses[self.cue_id] = "done"
+            confirmations[self.cue_id] = self._resolved_at
+
+    def _restore_review_state(self) -> None:
+        statuses = self.project.studio_state.setdefault("cue_statuses", {})
+        confirmations = self.project.studio_state.setdefault("review_confirmations", {})
+        if isinstance(statuses, dict):
+            if self._had_status:
+                statuses[self.cue_id] = self._before_status
+            else:
+                statuses.pop(self.cue_id, None)
+        if isinstance(confirmations, dict):
+            if self._had_confirmation:
+                confirmations[self.cue_id] = self._before_confirmation
+            else:
+                confirmations.pop(self.cue_id, None)
+
+    def redo(self) -> None:
+        self._set_resolved()
+        super().redo()
+        if self._text_applied is not None:
+            self._text_applied(str(self.after["text"]))
+
+    def undo(self) -> None:
+        self._restore_review_state()
+        super().undo()
+        if self._text_applied is not None:
+            self._text_applied(str(self.before["text"]))
+
+    def id(self) -> int:
+        return -1
 
 
 class SetCueTranslationCommand(QUndoCommand):
@@ -89,16 +261,30 @@ class SetCueTranslationCommand(QUndoCommand):
         self.changed = changed
 
     def _apply(self, value: str) -> None:
-        translations = self.project.generation_metadata.setdefault("translations", {})
-        if not isinstance(translations, dict):
-            translations = {}
-            self.project.generation_metadata["translations"] = translations
-        if value:
-            translations[self.cue_id] = value
-        else:
-            translations.pop(self.cue_id, None)
-        if self.changed:
-            self.changed()
+        def mutate() -> None:
+            translations = self.project.generation_metadata.setdefault("translations", {})
+            if not isinstance(translations, dict):
+                translations = {}
+                self.project.generation_metadata["translations"] = translations
+            if value:
+                translations[self.cue_id] = value
+            else:
+                translations.pop(self.cue_id, None)
+
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=(
+                DirtyDomain.CUE_CONTENT
+                | DirtyDomain.TIMELINE_PIXELS
+                | DirtyDomain.NATIVE_SUBTITLE
+                | DirtyDomain.QC
+                | DirtyDomain.AUTOSAVE
+            ),
+            cue_ids=(self.cue_id,),
+            mutate=mutate,
+            changed=self.changed,
+        )
 
     def redo(self) -> None:
         self._apply(self.after)
@@ -123,24 +309,83 @@ class ReplaceCuesCommand(QUndoCommand):
         replacement: Iterable[StudioCue],
         text: str,
         changed: ChangedCallback | None = None,
+        origin: MutationOrigin = MutationOrigin.SYSTEM,
     ) -> None:
         super().__init__(text)
         self.project = project
         self.before = copy.deepcopy(project.cues)
         self.after = copy.deepcopy(list(replacement))
         self.changed = changed
+        self.origin = MutationOrigin(origin)
 
     def _apply(self, cues: list[StudioCue]) -> None:
-        self.project.cues = copy.deepcopy(cues)
-        self.project.validate()
-        if self.changed:
-            self.changed()
+        before = {cue.id: cue for cue in self.project.cues}
+        after = {cue.id: cue for cue in cues}
+        affected = {
+            cue_id for cue_id in set(before) | set(after)
+            if before.get(cue_id) != after.get(cue_id)
+        }
+        state = state_for(self.project)
+        selection_after = state.selected_cue_id
+        if selection_after and selection_after not in after:
+            before_order = [cue.id for cue in self.project.cues]
+            old_index = (
+                before_order.index(selection_after)
+                if selection_after in before_order
+                else 0
+            )
+            replacement_order = [cue.id for cue in cues]
+            selection_after = (
+                replacement_order[min(old_index, len(replacement_order) - 1)]
+                if replacement_order
+                else ""
+            )
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=(
+                DirtyDomain.CUE_MODEL
+                | DirtyDomain.CUE_CONTENT
+                | DirtyDomain.CUE_TIMING
+                | DirtyDomain.TIMELINE_INDEX
+                | DirtyDomain.TIMELINE_PIXELS
+                | DirtyDomain.NATIVE_SUBTITLE
+                | DirtyDomain.QC
+                | DirtyDomain.AUTOSAVE
+            ),
+            cue_ids=affected,
+            mutate=lambda: setattr(self.project, "cues", copy.deepcopy(cues)),
+            changed=self.changed,
+            selection_after=selection_after,
+        )
 
     def redo(self) -> None:
         self._apply(self.after)
 
     def undo(self) -> None:
         self._apply(self.before)
+
+
+class ApplySafeFixesCommand(ReplaceCuesCommand):
+    """Apply a prepared QC safe-fix plan as exactly one undo stack entry."""
+
+    def __init__(
+        self,
+        project: SubtitleProject,
+        plan,
+        changed: ChangedCallback | None = None,
+    ) -> None:
+        total = int(getattr(plan, "total", 0) or 0)
+        if total <= 0:
+            raise ValueError("safe-fix plan does not contain changes")
+        self.plan_counts = dict(getattr(plan, "counts", {}) or {})
+        super().__init__(
+            project,
+            getattr(plan, "cues"),
+            f"Safe Fix {total} items",
+            changed,
+            MutationOrigin.SAFE_FIX,
+        )
 
 
 def _validate_speaker_references(project: SubtitleProject) -> None:
@@ -268,8 +513,10 @@ class SetCuePresentationCommand(QUndoCommand):
         cue_changes: Mapping[str, object],
         styles=None,
         effects=None,
+        style_recipes=None,
         text: str,
         changed: ChangedCallback | None = None,
+        origin: MutationOrigin = MutationOrigin.USER_EDIT,
     ) -> None:
         super().__init__(text)
         self.project = project
@@ -279,25 +526,57 @@ class SetCuePresentationCommand(QUndoCommand):
         self.after_cue = copy.deepcopy(dict(cue_changes))
         self.before_styles = copy.deepcopy(project.styles)
         self.before_effects = copy.deepcopy(project.effects)
+        self.before_style_recipes = copy.deepcopy(project.style_recipes)
         self.after_styles = copy.deepcopy(styles if styles is not None else project.styles)
         self.after_effects = copy.deepcopy(effects if effects is not None else project.effects)
+        self.after_style_recipes = copy.deepcopy(
+            style_recipes if style_recipes is not None else project.style_recipes
+        )
         self.changed = changed
+        self.origin = MutationOrigin(origin)
 
-    def _apply(self, cue_values, styles, effects) -> None:
-        cue = cue_by_id(self.project, self.cue_id)
-        for key, value in cue_values.items():
-            setattr(cue, key, copy.deepcopy(value))
-        self.project.styles = copy.deepcopy(styles)
-        self.project.effects = copy.deepcopy(effects)
-        self.project.validate()
-        if self.changed:
-            self.changed()
+    def _apply(self, cue_values, styles, effects, style_recipes) -> None:
+        def mutate() -> None:
+            cue = cue_by_id(self.project, self.cue_id)
+            appearance_changed = bool(
+                set(cue_values)
+                & {"style_id", "base_preset_id", "effect_id", "appearance_override"}
+            )
+            for key, value in cue_values.items():
+                setattr(cue, key, copy.deepcopy(value))
+            if appearance_changed:
+                cue.appearance_generation = int(cue.appearance_generation) + 1
+            self.project.styles = copy.deepcopy(styles)
+            self.project.effects = copy.deepcopy(effects)
+            self.project.style_recipes = copy.deepcopy(style_recipes)
+
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=(
+                _field_domains(cue_values)
+                | DirtyDomain.CUE_STYLE
+                | DirtyDomain.NATIVE_SUBTITLE
+                | DirtyDomain.ADVANCED_PREVIEW
+                | DirtyDomain.TRANSFORM
+                | DirtyDomain.AUTOSAVE
+            ),
+            cue_ids=(self.cue_id,),
+            mutate=mutate,
+            changed=self.changed,
+        )
 
     def redo(self) -> None:
-        self._apply(self.after_cue, self.after_styles, self.after_effects)
+        self._apply(
+            self.after_cue, self.after_styles, self.after_effects,
+            self.after_style_recipes,
+        )
 
     def undo(self) -> None:
-        self._apply(self.before_cue, self.before_styles, self.before_effects)
+        self._apply(
+            self.before_cue, self.before_styles, self.before_effects,
+            self.before_style_recipes,
+        )
 
 
 class SetCuesPresentationCommand(QUndoCommand):
@@ -312,8 +591,15 @@ class SetCuesPresentationCommand(QUndoCommand):
         *,
         style_id: str,
         effect_id: str,
+        style_ids: Mapping[str, str] | None = None,
+        base_preset_id: str | None = None,
+        base_preset_ids: Mapping[str, str] | None = None,
+        appearance_override: Mapping[str, object] | None = None,
+        appearance_overrides: Mapping[str, Mapping[str, object]] | None = None,
+        effect_ids: Mapping[str, str] | None = None,
         styles=None,
         effects=None,
+        style_recipes=None,
         text: str,
         changed: ChangedCallback | None = None,
     ) -> None:
@@ -323,37 +609,92 @@ class SetCuesPresentationCommand(QUndoCommand):
         if not selected:
             raise ValueError("at least one cue is required")
         self.before = {
-            cue.id: (cue.style_id, cue.effect_id)
+            cue.id: (
+                cue.style_id, cue.effect_id, cue.base_preset_id,
+                copy.deepcopy(cue.appearance_override),
+            )
             for cue in project.cues
             if cue.id in selected
         }
         if len(self.before) != len(selected):
             raise KeyError("one or more cues were not found")
+        mapped = dict(style_ids or {})
+        mapped_effects = dict(effect_ids or {})
+        mapped_presets = dict(base_preset_ids or {})
+        mapped_appearance = {
+            str(cue_id): copy.deepcopy(dict(value))
+            for cue_id, value in dict(appearance_overrides or {}).items()
+        }
         self.after = {
-            cue_id: (str(style_id), str(effect_id)) for cue_id in self.before
+            cue_id: (
+                str(mapped.get(cue_id, style_id)),
+                str(mapped_effects.get(cue_id, effect_id)),
+                str(
+                    mapped_presets.get(
+                        cue_id,
+                        base_preset_id
+                        if base_preset_id is not None
+                        else self.before[cue_id][2],
+                    )
+                ),
+                copy.deepcopy(
+                    mapped_appearance.get(
+                        cue_id,
+                        dict(appearance_override)
+                        if appearance_override is not None
+                        else self.before[cue_id][3],
+                    )
+                ),
+            )
+            for cue_id in self.before
         }
         self.before_styles = copy.deepcopy(project.styles)
         self.before_effects = copy.deepcopy(project.effects)
+        self.before_style_recipes = copy.deepcopy(project.style_recipes)
         self.after_styles = copy.deepcopy(styles if styles is not None else project.styles)
         self.after_effects = copy.deepcopy(effects if effects is not None else project.effects)
+        self.after_style_recipes = copy.deepcopy(
+            style_recipes if style_recipes is not None else project.style_recipes
+        )
         self.changed = changed
 
-    def _apply(self, values, styles, effects) -> None:
-        for cue in self.project.cues:
-            presentation = values.get(cue.id)
-            if presentation is not None:
-                cue.style_id, cue.effect_id = presentation
-        self.project.styles = copy.deepcopy(styles)
-        self.project.effects = copy.deepcopy(effects)
-        self.project.validate()
-        if self.changed:
-            self.changed()
+    def _apply(self, values, styles, effects, style_recipes) -> None:
+        def mutate() -> None:
+            for cue in self.project.cues:
+                presentation = values.get(cue.id)
+                if presentation is not None:
+                    (
+                        cue.style_id,
+                        cue.effect_id,
+                        cue.base_preset_id,
+                        cue.appearance_override,
+                    ) = copy.deepcopy(presentation)
+                    cue.appearance_generation = int(cue.appearance_generation) + 1
+            self.project.styles = copy.deepcopy(styles)
+            self.project.effects = copy.deepcopy(effects)
+            self.project.style_recipes = copy.deepcopy(style_recipes)
+
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=(
+                DirtyDomain.CUE_STYLE
+                | DirtyDomain.TIMELINE_PIXELS
+                | DirtyDomain.NATIVE_SUBTITLE
+                | DirtyDomain.ADVANCED_PREVIEW
+                | DirtyDomain.TRANSFORM
+                | DirtyDomain.AUTOSAVE
+            ),
+            cue_ids=values.keys(),
+            mutate=mutate,
+            changed=self.changed,
+        )
 
     def redo(self) -> None:
-        self._apply(self.after, self.after_styles, self.after_effects)
+        self._apply(self.after, self.after_styles, self.after_effects, self.after_style_recipes)
 
     def undo(self) -> None:
-        self._apply(self.before, self.before_styles, self.before_effects)
+        self._apply(self.before, self.before_styles, self.before_effects, self.before_style_recipes)
 
     def id(self) -> int:
         return self.COMMAND_ID
@@ -366,6 +707,7 @@ class SetCuesPresentationCommand(QUndoCommand):
         self.after = copy.deepcopy(other.after)
         self.after_styles = copy.deepcopy(other.after_styles)
         self.after_effects = copy.deepcopy(other.after_effects)
+        self.after_style_recipes = copy.deepcopy(other.after_style_recipes)
         self.setText(other.text())
         # PySide can retain the merged Python wrapper until a later GC pass.
         # Release its 10k-cue payload immediately instead of retaining it per edit.
@@ -375,6 +717,7 @@ class SetCuesPresentationCommand(QUndoCommand):
         other.before_effects = {}
         other.after_styles = []
         other.after_effects = {}
+        other.after_style_recipes = {}
         other.changed = None
         return True
 
@@ -453,3 +796,134 @@ def add_cue_command(
     replacement = [*copy.deepcopy(project.cues), copy.deepcopy(cue)]
     replacement.sort(key=lambda item: (item.start_ms, item.end_ms, item.id))
     return ReplaceCuesCommand(project, replacement, "Add subtitle", changed)
+
+
+class SetCuesFieldsCommand(QUndoCommand):
+    """Apply the same field changes to many cues as one undoable operation."""
+    def __init__(self, project: SubtitleProject, cue_ids: Iterable[str], changes: Mapping[str, object], text: str = "Batch edit subtitles", changed: ChangedCallback | None = None) -> None:
+        super().__init__(text)
+        self.project = project
+        self.ids = {str(item) for item in cue_ids}
+        if not self.ids:
+            raise ValueError("at least one cue is required")
+        self.changes = copy.deepcopy(dict(changes))
+        allowed = {"start_ms", "end_ms", "text", "speaker_id", "style_id", "effect_id", "raw_ass_override"}
+        if not set(self.changes) <= allowed:
+            raise AttributeError(next(iter(set(self.changes) - allowed)))
+        self.before = {
+            cue.id: {key: copy.deepcopy(getattr(cue, key)) for key in self.changes}
+            for cue in project.cues if cue.id in self.ids
+        }
+        if len(self.before) != len(self.ids):
+            raise KeyError("one or more cues were not found")
+        self.changed = changed
+
+    def _apply(self, values: Mapping[str, Mapping[str, object]] | None = None) -> None:
+        def mutate() -> None:
+            for cue in self.project.cues:
+                if cue.id not in self.ids:
+                    continue
+                patch = values.get(cue.id, {}) if values is not None else self.changes
+                for key, value in patch.items():
+                    setattr(cue, key, copy.deepcopy(value))
+
+        fields = self.changes if values is None else {
+            key for patch in values.values() for key in patch
+        }
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=_field_domains(fields),
+            cue_ids=self.ids,
+            mutate=mutate,
+            changed=self.changed,
+        )
+
+    def redo(self) -> None:
+        self._apply()
+
+    def undo(self) -> None:
+        self._apply(self.before)
+
+
+class BatchReplaceTextCommand(QUndoCommand):
+    """Replace text across many cues with per-cue values in one undo step."""
+
+    def __init__(self, project: SubtitleProject, values: Mapping[str, str], *, needle: str = "", changed: ChangedCallback | None = None) -> None:
+        super().__init__(f"批量替换“{needle}”" if needle else "Batch replace text")
+        self.project = project
+        self.after = {str(cue_id): str(value) for cue_id, value in values.items()}
+        self.before = {
+            cue.id: cue.text for cue in project.cues if cue.id in self.after
+        }
+        if len(self.before) != len(self.after):
+            raise KeyError("one or more cues were not found")
+        self.changed = changed
+
+    def _apply(self, values: Mapping[str, str]) -> None:
+        def mutate() -> None:
+            for cue in self.project.cues:
+                if cue.id in values:
+                    cue.text = values[cue.id]
+
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=_field_domains(("text",)),
+            cue_ids=values.keys(),
+            mutate=mutate,
+            changed=self.changed,
+        )
+
+    def redo(self) -> None:
+        self._apply(self.after)
+
+    def undo(self) -> None:
+        self._apply(self.before)
+
+
+class BatchTimingCommand(QUndoCommand):
+    def __init__(self, project: SubtitleProject, values: Mapping[str, tuple[int, int]], text: str = "Timing offset", changed: ChangedCallback | None = None) -> None:
+        super().__init__(text)
+        self.project, self.after, self.changed = project, {str(k): tuple(map(int, v)) for k, v in values.items()}, changed
+        self.before = {cue.id: (cue.start_ms, cue.end_ms) for cue in project.cues if cue.id in self.after}
+        if len(self.before) != len(self.after):
+            raise KeyError("one or more cues were not found")
+
+    def _apply(self, values: Mapping[str, tuple[int, int]]) -> None:
+        def mutate() -> None:
+            for cue in self.project.cues:
+                if cue.id in values:
+                    cue.start_ms, cue.end_ms = values[cue.id]
+
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=_field_domains(("start_ms", "end_ms")),
+            cue_ids=values.keys(),
+            mutate=mutate,
+            changed=self.changed,
+        )
+
+    def redo(self): self._apply(self.after)
+    def undo(self): self._apply(self.before)
+
+
+def set_cues_timing_offset_command(project: SubtitleProject, cue_ids: Iterable[str], offset_ms: int, *, text: str = "Timing offset", changed: ChangedCallback | None = None) -> BatchTimingCommand:
+    selected = {str(item) for item in cue_ids}
+    duration = int(project.media.duration_ms or 0)
+    changes: dict[str, tuple[int, int]] = {}
+    for cue in project.cues:
+        if cue.id not in selected:
+            continue
+        start = max(0, cue.start_ms + int(offset_ms))
+        end = cue.end_ms + int(offset_ms)
+        if duration:
+            end = min(duration, end)
+        if end <= start:
+            continue
+        # A single command stores per-cue values while preserving one undo step.
+        changes[cue.id] = (start, end)
+    if not changes:
+        raise ValueError("offset would create invalid timing")
+    return BatchTimingCommand(project, changes, text, changed)

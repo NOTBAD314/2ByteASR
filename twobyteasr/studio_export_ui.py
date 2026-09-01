@@ -1,0 +1,1854 @@
+"""Embedded Export Workspace 2.1 for subtitle-burned video delivery."""
+
+from __future__ import annotations
+
+import json
+import re
+import threading
+import time
+import traceback
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+import os
+
+from PySide6.QtCore import QSettings, QUrl, Qt, Signal, QTimer
+from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QMouseEvent, QPainter, QPixmap, QShortcut
+from PySide6.QtWidgets import (
+    QApplication, QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
+    QLineEdit, QPushButton, QProgressBar, QScrollArea, QSizePolicy, QSlider,
+    QRadioButton, QSpinBox, QSplitter, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout,
+    QWidget,
+)
+
+from .studio_project import SubtitleProject
+from .studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts
+from .design.controls import StyledCheckBox, StyledRadio
+from .studio_edit_sequence import sequence_of, timeline_duration_ms
+from .studio_sequence_mapper import export_source_slices
+from .advanced_renderer import AdvancedRendererBackend, project_requires_advanced
+from .studio_render import (
+    RenderJob, RenderSettings, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX,
+    STAGE_ORDER, STAGE_PREPARE_PROJECT, STAGE_PREPARE_SUBTITLES,
+    cached_encoder_choices, export_progress, load_encoder_capabilities,
+    parse_ffmpeg_out_time_seconds, run_render_job, validate_export_config,
+)
+from .export_presets import (
+    load_user_presets, save_user_presets, visible_product_presets,
+)
+from .studio_render_queue import get_render_queue
+from .studio_theme import StudioComboBox, apply_secondary_surface_theme, build_secondary_surface_qss
+from .theme_manager import theme_key
+from .ui_theme import ThemeDefinition, theme_definition
+
+
+def _workspace_theme() -> ThemeDefinition:
+    return theme_definition(theme_key())
+
+
+def _directory_is_writable(path: Path) -> bool:
+    target = Path(path).expanduser()
+    if target.exists():
+        return target.is_dir() and os.access(target, os.W_OK)
+    parent = target.parent
+    while parent != parent.parent and not parent.exists():
+        parent = parent.parent
+    return parent.is_dir() and os.access(parent, os.W_OK)
+
+
+def resolve_subtitle_export_destination(
+    project: SubtitleProject,
+    project_path: Path | None,
+    mode: str,
+    custom_directory: str = "",
+) -> tuple[Path, str]:
+    """Resolve ordinary-user subtitle delivery with a safe project fallback."""
+
+    source_directory = Path(project.media.path).expanduser().parent
+    project_exports = (
+        Path(project_path).expanduser().parent / "exports"
+        if project_path is not None
+        else source_directory / "exports"
+    )
+    normalized = str(mode or "source")
+    if normalized == "custom":
+        custom = Path(str(custom_directory or "").strip()).expanduser()
+        if not str(custom_directory or "").strip():
+            raise ValueError("请先选择自定义字幕保存文件夹")
+        if not _directory_is_writable(custom):
+            raise PermissionError(f"自定义字幕目录不可写：{custom}")
+        return custom, "自定义位置"
+    if normalized == "project":
+        return project_exports, "工程 exports 目录"
+    if _directory_is_writable(source_directory):
+        return source_directory, "与源媒体同目录"
+    return project_exports, "源媒体目录不可写，已改用工程 exports 目录"
+
+
+def _export_workspace_qss(theme: ThemeDefinition) -> str:
+    """Page-level export surface sheet, fully token-driven (no warm literals)."""
+    return f"""
+        QWidget#studioExportWorkspace, QWidget#exportSetupPage,
+        QWidget#exportingPage, QWidget#exportSuccessPage, QWidget#exportFailurePage,
+        QScrollArea#exportSettingsScroll, QWidget#exportSettingsViewport,
+        QScrollArea#exportPreviewScroll, QWidget#exportPreviewViewport,
+        QWidget#exportSettingsPage, QFrame#exportPreviewPanel {{
+            background: {theme.app_background}; color: {theme.text}; border: 0;
+        }}
+        QGroupBox {{ background: {theme.surface}; border: 1px solid {theme.border};
+            border-radius: 10px; margin-top: 10px; padding-top: 8px; color: {theme.text}; }}
+        QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 4px; color: {theme.text}; }}
+        QLabel#exportPageTitle {{ color: {theme.text}; }}
+        QLabel#exportSummaryBody {{ color: {theme.text_secondary}; font-size: 13px; font-variant-numeric: tabular-nums; }}
+        QLabel#exportRendererBadge {{
+            background: {theme.accent_soft}; color: {theme.success}; border: 1px solid {theme.border};
+            border-radius: 11px; padding: 3px 10px; font-weight: 750;
+        }}
+        QLabel#exportRendererBadge[rendererKind="advanced"] {{
+            background: {theme.selected}; color: {theme.focus}; border-color: {theme.border_strong};
+        }}
+        QToolButton#exportAdvancedToggle {{
+            background: transparent; color: {theme.text_secondary};
+            border: 1px solid {theme.border}; border-radius: 6px; padding: 8px 11px; text-align: left;
+        }}
+        QToolButton#exportAdvancedToggle:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
+        QToolButton#exportAdvancedToggle:checked {{ color: {theme.text}; border-color: {theme.accent}; }}
+        QPushButton#exportQueueButton {{ font-size: 17px; font-weight: 750; }}
+        QPushButton#exportStartButton {{ font-size: 19px; font-weight: 820; }}
+        QFrame#exportPreviewHost, QFrame#renderPreviewHost {{
+            background: {theme.media}; border: 1px solid {theme.border_strong};
+        }}
+        QLabel#exportPreviewFallback, QLabel#renderPreviewFallback {{ color: {theme.text}; }}
+        QLabel#exportPreviewTime {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
+        QLabel#exportRangeLabel {{ color: {theme.success}; font-variant-numeric: tabular-nums; }}
+        QFrame#exportRunningHeader {{ background: {theme.panel}; border: 1px solid {theme.border}; border-radius: 12px; }}
+        QLabel#exportPercentBadge {{
+            color: {theme.text}; background: {theme.selected}; border: 1px solid {theme.border_strong};
+            border-radius: 18px; font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums;
+        }}
+        QLabel[exportStage="true"] {{ border-radius: 10px; padding: 9px; font-weight: 700; }}
+        QLabel[stageState="waiting"] {{ background: {theme.panel}; color: {theme.text_muted}; border: 1px solid {theme.border}; }}
+        QLabel[stageState="running"] {{ background: {theme.warning_soft}; color: {theme.warning}; border: 2px solid {theme.warning}; }}
+        QLabel[stageState="complete"] {{ background: {theme.accent_soft}; color: {theme.success}; border: 1px solid {theme.success}; }}
+        QLabel#exportCurrentStage {{
+            font-weight: 800; color: {theme.warning}; background: {theme.warning_soft};
+            border: 1px solid {theme.warning}; border-radius: 8px; padding: 8px;
+        }}
+        QLabel#exportProcessingInfo {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
+        QToolButton#exportRunningDetails {{
+            background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border};
+            border-radius: 8px; padding: 6px 10px;
+        }}
+        QWidget#subtitleExportDialog QCheckBox, QWidget#exportSetupPage QCheckBox {{
+            spacing: 7px; padding: 3px 5px; color: {theme.text};
+        }}
+        QWidget#subtitleExportDialog QCheckBox::indicator, QWidget#exportSetupPage QCheckBox::indicator {{
+            width: 16px; height: 16px; border: 1px solid {theme.border_strong};
+            border-radius: 3px; background: {theme.surface};
+        }}
+        QWidget#subtitleExportDialog QCheckBox::indicator:checked, QWidget#exportSetupPage QCheckBox::indicator:checked {{
+            background: {theme.accent}; border-color: {theme.accent};
+        }}
+        QWidget#subtitleExportDialog QRadioButton, QWidget#exportSetupPage QRadioButton {{
+            spacing: 7px; padding: 3px 5px; color: {theme.text};
+        }}
+        QWidget#subtitleExportDialog QRadioButton::indicator, QWidget#exportSetupPage QRadioButton::indicator {{
+            width: 15px; height: 15px; border: 1px solid {theme.border_strong};
+            border-radius: 8px; background: {theme.surface};
+        }}
+        QWidget#subtitleExportDialog QRadioButton::indicator:checked, QWidget#exportSetupPage QRadioButton::indicator:checked {{
+            background: {theme.accent}; border: 1px solid {theme.accent};
+        }}
+        QLabel#exportSuccessIcon {{ color: {theme.success}; }}
+        QLabel#exportSuccessMeta {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
+        QFrame#exportResultCard {{
+            background: {theme.surface_elevated}; border: 1px solid {theme.border};
+            border-radius: 16px;
+        }}
+        QLabel#exportFailureTitle {{ color: {theme.danger}; }}
+        QLabel#exportSuccessTitle {{ font-size: 40px; font-weight: 850; color: {theme.text}; }}
+        QLabel#exportSuccessName {{ font-size: 22px; font-weight: 650; color: {theme.text}; }}
+        QPushButton#successOpenVideo {{
+            background: {theme.accent}; color: #ffffff; border: 1px solid {theme.accent_pressed};
+            border-radius: 14px; font-size: 22px; font-weight: 800; min-height: 58px;
+        }}
+        QPushButton#successOpenVideo:hover {{ background: {theme.accent_hover}; }}
+        QPushButton#successOpenFolder {{
+            background: {theme.surface_elevated}; color: {theme.text}; border: 1px solid {theme.border_strong};
+            border-radius: 14px; font-size: 22px; font-weight: 800; min-height: 58px;
+        }}
+        QPushButton#successOpenFolder:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
+        QPushButton#exportSuccessTertiary {{
+            background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border};
+            border-radius: 12px; font-size: 16px; font-weight: 650;
+        }}
+        QPushButton#exportSuccessTertiary:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
+    """
+
+
+@dataclass(frozen=True)
+class ExportTarget:
+    directory: Path
+    base_name: str
+    extension: str = "mp4"
+
+    @property
+    def full_path(self) -> Path:
+        extension = self.extension.lstrip(".") or "mp4"
+        base_name = self.base_name.strip()
+        return self.directory / (base_name if base_name.lower().endswith(f".{extension.lower()}") else f"{base_name}.{extension}")
+
+
+class SubtitleExportDialog(QDialog):
+    """Focused subtitle-only export dialog used by the Studio toolbar."""
+
+    def __init__(self, project: SubtitleProject, project_path: str | Path | None = None, parent=None):
+        super().__init__(parent)
+        self.project = project
+        self.project_path = Path(project_path).resolve() if project_path else None
+        self._settings = QSettings("2ByteASR", "2ByteASR")
+        self.setWindowTitle("导出字幕")
+        self.setMinimumWidth(560)
+        self.setObjectName("subtitleExportDialog")
+        apply_secondary_surface_theme(self)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(22, 20, 22, 16)
+        root.setSpacing(12)
+        title = QLabel("导出字幕")
+        title.setObjectName("sectionTitle")
+        root.addWidget(title)
+        subtitle = QLabel("选择格式、说话人拆分方式和保存位置；导出后会自动回读验证。")
+        subtitle.setObjectName("cardMeta")
+        subtitle.setWordWrap(True)
+        root.addWidget(subtitle)
+
+        formats = QGroupBox("格式")
+        format_layout = QHBoxLayout(formats)
+        self.format_checks: dict[str, StyledCheckBox] = {}
+        saved_formats = str(self._settings.value("subtitle/export_formats", "srt") or "srt").split(",")
+        for label, name in (("SRT", "srt"), ("ASS", "ass"), ("TXT", "txt"), ("JSON", "json")):
+            box = StyledCheckBox(label)
+            box.setChecked(name in saved_formats)
+            self.format_checks[name] = box
+            format_layout.addWidget(box)
+        format_layout.addStretch(1)
+        root.addWidget(formats)
+
+        speakers = QGroupBox("说话人")
+        speaker_layout = QHBoxLayout(speakers)
+        self.speaker_modes: dict[str, StyledRadio] = {}
+        saved_speaker = str(self._settings.value("subtitle/export_speaker_mode", "combined") or "combined")
+        for label, mode in (("合并", "combined"), ("分别导出", "per_speaker"), ("两者", "both")):
+            radio = StyledRadio(label)
+            radio.setChecked(mode == saved_speaker)
+            self.speaker_modes[mode] = radio
+            speaker_layout.addWidget(radio)
+        speaker_layout.addStretch(1)
+        root.addWidget(speakers)
+
+        destination = QGroupBox("保存位置")
+        destination_layout = QVBoxLayout(destination)
+        self.destination_modes: dict[str, StyledRadio] = {}
+        saved_destination = str(self._settings.value("subtitle/export_destination", "source") or "source")
+        for label, mode in (("与源媒体同目录", "source"), ("工程 exports", "project"), ("自定义位置", "custom")):
+            radio = StyledRadio(label)
+            radio.setChecked(mode == saved_destination)
+            radio.toggled.connect(lambda checked, selected=mode: self._destination_changed(selected if checked else ""))
+            self.destination_modes[mode] = radio
+            destination_layout.addWidget(radio)
+        custom_row = QHBoxLayout()
+        self.custom_directory = QLineEdit(str(self._settings.value("subtitle/custom_directory", "") or ""))
+        self.custom_directory.setReadOnly(True)
+        self.custom_directory.setPlaceholderText("选择自定义文件夹")
+        choose = QPushButton("选择文件夹")
+        choose.clicked.connect(self._choose_custom_directory)
+        custom_row.addWidget(self.custom_directory, 1)
+        custom_row.addWidget(choose)
+        destination_layout.addLayout(custom_row)
+        self.destination_status = QLabel()
+        self.destination_status.setObjectName("cardMeta")
+        self.destination_status.setWordWrap(True)
+        destination_layout.addWidget(self.destination_status)
+        root.addWidget(destination)
+
+        self.warning = QLabel()
+        self.warning.setObjectName("checkWarning")
+        self.warning.setWordWrap(True)
+        self.warning.hide()
+        root.addWidget(self.warning)
+        footer = QHBoxLayout()
+        footer.addStretch(1)
+        cancel = QPushButton("取消")
+        cancel.setObjectName("studioButton")
+        cancel.clicked.connect(self.reject)
+        export = QPushButton("导出字幕")
+        export.setObjectName("studioPrimary")
+        export.clicked.connect(self._accept)
+        footer.addWidget(cancel)
+        footer.addWidget(export)
+        root.addLayout(footer)
+        self._destination_changed(saved_destination, persist=False)
+
+    def _selected_destination(self) -> str:
+        return next((mode for mode, radio in self.destination_modes.items() if radio.isChecked()), "source")
+
+    def _destination_changed(self, mode: str, *, persist: bool = True) -> None:
+        if not mode:
+            return
+        if persist:
+            self._settings.setValue("subtitle/export_destination", mode)
+        try:
+            destination, reason = resolve_subtitle_export_destination(
+                self.project, self.project_path, mode, self.custom_directory.text()
+            )
+            self.destination_status.setText(f"{reason} · {destination}")
+        except (ValueError, PermissionError) as exc:
+            self.destination_status.setText(str(exc))
+
+    def _choose_custom_directory(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "选择字幕保存文件夹", self.custom_directory.text() or str(Path(self.project.media.path).parent))
+        if path:
+            self.custom_directory.setText(path)
+            self._settings.setValue("subtitle/custom_directory", path)
+            self.destination_modes["custom"].setChecked(True)
+            self._destination_changed("custom")
+
+    def _accept(self) -> None:
+        if not any(box.isChecked() for box in self.format_checks.values()):
+            self.warning.setText("至少选择一种字幕格式")
+            self.warning.show()
+            return
+        try:
+            resolve_subtitle_export_destination(self.project, self.project_path, self._selected_destination(), self.custom_directory.text())
+        except (ValueError, PermissionError) as exc:
+            self.warning.setText(str(exc))
+            self.warning.show()
+            return
+        self._settings.setValue("subtitle/export_formats", ",".join(name for name, box in self.format_checks.items() if box.isChecked()))
+        self._settings.setValue("subtitle/export_speaker_mode", self.selected_speaker_mode())
+        self.accept()
+
+    def selected_speaker_mode(self) -> str:
+        return next((mode for mode, radio in self.speaker_modes.items() if radio.isChecked()), "combined")
+
+    def selected_options(self) -> SubtitleExportOptions:
+        return SubtitleExportOptions(
+            frozenset(name for name, box in self.format_checks.items() if box.isChecked()),
+            self.selected_speaker_mode(),
+        )
+
+    def selected_destination(self) -> tuple[Path, str]:
+        return resolve_subtitle_export_destination(self.project, self.project_path, self._selected_destination(), self.custom_directory.text())
+
+
+def _clock(milliseconds: int, millis: bool = False) -> str:
+    value = max(0, int(milliseconds))
+    hours, value = divmod(value, 3_600_000)
+    minutes, value = divmod(value, 60_000)
+    seconds, ms = divmod(value, 1000)
+    if millis:
+        return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{ms:03d}"
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}" if hours else f"{minutes:02d}:{seconds:02d}"
+
+
+def _speed(value: object) -> float:
+    match = re.search(r"[0-9]+(?:\.[0-9]+)?", str(value or ""))
+    return float(match.group()) if match else 0.0
+
+
+class ExportTimelineSlider(QSlider):
+    """Absolute click/drag timeline with an explicit In/Out range overlay."""
+
+    seek_requested = Signal(int)
+
+    def __init__(self, parent=None):
+        super().__init__(Qt.Orientation.Horizontal, parent)
+        self._range_start = self.minimum()
+        self._range_end = self.maximum()
+
+    def set_range_points(self, start: int, end: int) -> None:
+        self._range_start, self._range_end = int(start), int(end)
+        self.update()
+
+    def _value_at(self, x: float) -> int:
+        ratio = max(0.0, min(1.0, float(x) / max(1, self.width() - 1)))
+        return self.minimum() + round(ratio * (self.maximum() - self.minimum()))
+
+    def _seek_mouse(self, event: QMouseEvent) -> None:
+        value = self._value_at(event.position().x())
+        self.setValue(value)
+        self.setToolTip(_clock(value, True))
+        self.seek_requested.emit(value)
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._seek_mouse(event)
+            event.accept()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        if event.buttons() & Qt.MouseButton.LeftButton:
+            self._seek_mouse(event)
+            event.accept()
+            return
+        super().mouseMoveEvent(event)
+
+    def paintEvent(self, event) -> None:
+        super().paintEvent(event)
+        span = max(1, self.maximum() - self.minimum())
+        left = round((self._range_start - self.minimum()) / span * max(1, self.width() - 1))
+        right = round((self._range_end - self.minimum()) / span * max(1, self.width() - 1))
+        painter = QPainter(self)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(79, 130, 93, 90))
+        painter.drawRoundedRect(left, max(0, self.height() // 2 - 5), max(2, right - left), 10, 4, 4)
+
+
+class StudioExportWorkspace(QWidget):
+    """A four-state Export surface that reuses Studio's one mpv canvas."""
+
+    back_requested = Signal()
+    render_succeeded = Signal(str)
+    render_failed = Signal(str)
+    render_cancelled = Signal()
+    progress_updated = Signal(int, dict)
+    trace_line = Signal(str)
+    renderer_install_finished = Signal(bool, str)
+
+    def __init__(self, project: SubtitleProject, ass_path: str, project_path: str | Path | None = None,
+                 parent=None, preview_widget: QWidget | None = None):
+        super().__init__(parent)
+        self.project, self.ass_path = project, str(ass_path)
+        self.project_path = Path(project_path).resolve() if project_path else None
+        self.ffmpeg = Path(__file__).resolve().parents[1] / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
+        self._settings = QSettings("2ByteASR", "2ByteASR")
+        self._cancelled, self._running = threading.Event(), False
+        self._worker, self._last_job = None, None
+        self._last_failure, self._started_at, self._last_preview_sync_ms = "", 0.0, -10_000
+        self._preview_volume_before_export = None
+        self._preview_widget = preview_widget
+        origin_parent = preview_widget.parentWidget() if preview_widget else None
+        self._preview_origin_layout = origin_parent.layout() if origin_parent else None
+        self._preview_origin_index = self._preview_origin_layout.indexOf(preview_widget) if self._preview_origin_layout else -1
+        self.setObjectName("studioExportWorkspace")
+        self._compact_layout = None
+        self._apply_workspace_theme()
+        self._build()
+        self._apply_responsive_layout()
+        self.render_succeeded.connect(self._show_success)
+        self.render_failed.connect(self._show_failure)
+        self.render_cancelled.connect(self._show_cancelled)
+        self.progress_updated.connect(self._apply_progress)
+        self.trace_line.connect(self.running_log.append)
+        self.renderer_install_finished.connect(self._renderer_install_done)
+        self._clear_range()
+        self._progress_target = 0
+        self._progress_display = 0.0
+        self._progress_payload = {}
+        self._progress_indeterminate = True
+        self._progress_clock = QTimer(self)
+        self._progress_clock.setInterval(80)
+        self._progress_clock.timeout.connect(self._tick_progress)
+        self._advanced_route = False
+
+    def _apply_workspace_theme(self) -> None:
+        """One token-driven sheet for the whole export surface (never warm)."""
+        theme = _workspace_theme()
+        self.setStyleSheet(build_secondary_surface_qss(theme) + _export_workspace_qss(theme))
+
+    def refresh_theme_palette(self) -> None:
+        self._apply_workspace_theme()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._apply_responsive_layout()
+
+    def _apply_responsive_layout(self) -> None:
+        if not hasattr(self, "settings_scroll") or not hasattr(self, "preview_scroll"):
+            return
+        compact = self.width() < 1180 or self.height() < 680
+        if self._compact_layout is compact:
+            return
+        self._compact_layout = compact
+        if compact:
+            self.settings_scroll.setMinimumWidth(360)
+            self.settings_scroll.setMaximumWidth(460)
+            self.preview_scroll.setMinimumWidth(380)
+            self.preview_host.setMinimumSize(360, 203)
+            self.preview_host.setMaximumSize(640, 360)
+            self.queue_button.setFixedSize(130, 48)
+            self.export_button.setFixedSize(170, 48)
+            self.splitter.setSizes([400, max(420, self.width() - 408)])
+        else:
+            self.settings_scroll.setMinimumWidth(480)
+            self.settings_scroll.setMaximumWidth(680)
+            self.preview_scroll.setMinimumWidth(520)
+            self.preview_host.setMinimumSize(520, 292)
+            self.preview_host.setMaximumSize(820, 410)
+            self.queue_button.setFixedSize(170, 58)
+            self.export_button.setFixedSize(220, 58)
+            self.splitter.setSizes([560, 980])
+
+    def _export_trace(self, event: str, value: object = None, **fields: object) -> None:
+        record = {
+            "time": datetime.now().astimezone().isoformat(timespec="milliseconds"),
+            "event": str(event),
+            **({"value": value} if value is not None else {}),
+            **fields,
+        }
+        try:
+            root = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData" / "Local")) / "2ByteASR" / "logs"
+            root.mkdir(parents=True, exist_ok=True)
+            with (root / "studio-export.jsonl").open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+        except OSError:
+            pass
+        self.trace_line.emit(f"[{record['time']}] {record['event']}  {json.dumps(record, ensure_ascii=False, default=str)}")
+
+    def _combo(self, items) -> StudioComboBox:
+        combo = StudioComboBox()
+        for label, value in items:
+            combo.addItem(label, value)
+        return combo
+
+    def _build(self) -> None:
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        self.pages = QStackedWidget()
+        root.addWidget(self.pages)
+        self.setup_page = self._setup_page()
+        self.exporting_page = self._exporting_page()
+        self.success_page = self._success_page()
+        self.failure_page = self._failure_page()
+        for page in (self.setup_page, self.exporting_page, self.success_page, self.failure_page):
+            self.pages.addWidget(page)
+        for key, callback in (("I", self._set_in), ("O", self._set_out)):
+            shortcut = QShortcut(QKeySequence(key), self)
+            shortcut.activated.connect(callback)
+            setattr(self, f"_shortcut_{key.lower()}", shortcut)
+
+    def _setup_page(self) -> QWidget:
+        page = QWidget()
+        page.setObjectName("exportSetupPage")
+        root = QVBoxLayout(page)
+        root.setContentsMargins(24, 28, 24, 20)
+        root.setSpacing(12)
+        header = QHBoxLayout()
+        back = QPushButton("← 返回优兔泊")
+        back.setObjectName("exportBackButton")
+        back.setMinimumHeight(34)
+        back.clicked.connect(self._back)
+        header.addWidget(back)
+        title = QLabel("导出字幕视频")
+        title.setObjectName("exportPageTitle")
+        title.setStyleSheet("font-size:23px;font-weight:800")
+        header.addWidget(title)
+        header.addStretch(1)
+        root.addLayout(header)
+
+        self.splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.splitter.setChildrenCollapsible(False)
+        self.splitter.setHandleWidth(8)
+        scroll = QScrollArea()
+        self.settings_scroll = scroll
+        scroll.setObjectName("exportSettingsScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setMinimumWidth(480)
+        scroll.setMaximumWidth(680)
+        settings = QWidget()
+        settings.setObjectName("exportSettingsPage")
+        scroll.viewport().setObjectName("exportSettingsViewport")
+        column = QVBoxLayout(settings)
+        column.setContentsMargins(0, 0, 12, 8)
+        column.setSpacing(11)
+        scroll.setWidget(settings)
+        self._file_settings(column)
+        self._subtitle_settings(column)
+        self._video_settings(column)
+        self._audio_settings(column)
+        self._advanced_settings(column)
+        column.addStretch(1)
+        self.splitter.addWidget(scroll)
+        self._preview_panel(self.splitter)
+        self.splitter.setStretchFactor(0, 36)
+        self.splitter.setStretchFactor(1, 64)
+        self.splitter.setSizes([560, 980])
+        root.addWidget(self.splitter, 1)
+        footer = QHBoxLayout()
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        footer.addWidget(self.status, 1)
+        root.addLayout(footer)
+        QTimer.singleShot(0, self._preset_changed)
+        return page
+
+    def _file_settings(self, layout: QVBoxLayout) -> None:
+        group, form = QGroupBox("文件"), QFormLayout()
+        group.setLayout(form)
+        stem = Path(self.project.media.path).stem
+        suffix = str(self._settings.value("render/export_suffix", "_成片") or "_成片")
+        self.filename = QLineEdit(stem + suffix)
+        self.filename.textChanged.connect(self._target_changed)
+        form.addRow("文件名", self.filename)
+        fallback = self.project_path.parent / "exports" if self.project_path else Path(self.project.media.path).parent
+        saved = str(self._settings.value("render/last_export_directory", "") or "")
+        self.directory = QLineEdit(saved if saved and Path(saved).is_dir() else str(fallback))
+        self.directory.textChanged.connect(self._target_changed)
+        choose = QPushButton("选择")
+        choose.clicked.connect(self._choose_directory)
+        row = QHBoxLayout(); row.addWidget(self.directory, 1); row.addWidget(choose)
+        form.addRow("保存位置", row)
+        self.extension = self._combo((("MP4", "mp4"), ("MKV", "mkv"), ("MOV", "mov")))
+        self.extension.currentIndexChanged.connect(self._container_changed)
+        form.addRow("格式", self.extension)
+        layout.addWidget(group)
+
+    def _subtitle_settings(self, layout: QVBoxLayout) -> None:
+        group = QGroupBox("字幕文件")
+        column = QVBoxLayout(group)
+        column.setSpacing(8)
+        hint = QLabel("独立导出字幕文件，不会同时启动视频压制。")
+        hint.setObjectName("cardMeta")
+        column.addWidget(hint)
+
+        format_row = QHBoxLayout()
+        format_row.addWidget(QLabel("格式"))
+        self.subtitle_format_checks = {}
+        for label, format_name, checked in (
+            ("SRT", "srt", True),
+            ("ASS", "ass", False),
+            ("TXT", "txt", False),
+            ("JSON", "json", False),
+        ):
+            check = QCheckBox()
+            check.setChecked(checked)
+            check.setProperty("formatLabel", label)
+            # The native indicator is the single source of checkbox state;
+            # drawing an extra Unicode box in the label creates a double
+            # indicator on Windows themes.
+            check.setText(label)
+            self.subtitle_format_checks[format_name] = check
+            format_row.addWidget(check)
+        format_row.addStretch(1)
+        column.addLayout(format_row)
+
+        speaker_row = QHBoxLayout()
+        speaker_row.addWidget(QLabel("说话人"))
+        self.subtitle_speaker_group = QButtonGroup(self)
+        self.subtitle_speaker_modes = {}
+        for label, mode, checked in (
+            ("合并", "combined", True),
+            ("分别导出", "per_speaker", False),
+            ("两者", "both", False),
+        ):
+            radio = QRadioButton()
+            radio.setChecked(checked)
+            radio.setProperty("modeLabel", label)
+            radio.setText(label)
+            self.subtitle_speaker_group.addButton(radio)
+            self.subtitle_speaker_modes[mode] = radio
+            speaker_row.addWidget(radio)
+        speaker_row.addStretch(1)
+        column.addLayout(speaker_row)
+
+        destination_label = QLabel("保存位置")
+        destination_label.setObjectName("cardMeta")
+        column.addWidget(destination_label)
+        self.subtitle_destination_group = QButtonGroup(self)
+        self.subtitle_destination_modes = {}
+        destination_row = QHBoxLayout()
+        saved_mode = str(
+            self._settings.value("subtitle/export_destination", "source") or "source"
+        )
+        if saved_mode not in {"source", "project", "custom"}:
+            saved_mode = "source"
+        for label, mode in (
+            ("与源媒体同目录", "source"),
+            ("工程 exports", "project"),
+            ("自定义位置", "custom"),
+        ):
+            radio = QRadioButton(label)
+            radio.setChecked(mode == saved_mode)
+            radio.toggled.connect(
+                lambda selected, selected_mode=mode: self._subtitle_destination_changed(
+                    selected_mode if selected else ""
+                )
+            )
+            self.subtitle_destination_group.addButton(radio)
+            self.subtitle_destination_modes[mode] = radio
+            destination_row.addWidget(radio)
+        destination_row.addStretch(1)
+        column.addLayout(destination_row)
+
+        self.subtitle_custom_directory = QLineEdit(
+            str(self._settings.value("subtitle/custom_directory", "") or "")
+        )
+        self.subtitle_custom_directory.setReadOnly(True)
+        self.subtitle_custom_directory.setPlaceholderText("尚未选择自定义文件夹")
+        self.subtitle_custom_choose = QPushButton("选择文件夹")
+        self.subtitle_custom_choose.clicked.connect(self._choose_subtitle_custom_directory)
+        custom_row = QHBoxLayout()
+        custom_row.addWidget(self.subtitle_custom_directory, 1)
+        custom_row.addWidget(self.subtitle_custom_choose)
+        self.subtitle_custom_host = QWidget()
+        self.subtitle_custom_host.setLayout(custom_row)
+        column.addWidget(self.subtitle_custom_host)
+
+        action_row = QHBoxLayout()
+        self.subtitle_export_status = QLabel()
+        self.subtitle_export_status.setObjectName("cardMeta")
+        self.subtitle_export_status.setWordWrap(True)
+        action_row.addWidget(self.subtitle_export_status, 1)
+        self.subtitle_open_folder = QPushButton("打开所在文件夹")
+        self.subtitle_open_folder.clicked.connect(self._open_subtitle_export_folder)
+        self.subtitle_open_folder.hide()
+        action_row.addWidget(self.subtitle_open_folder)
+        self.subtitle_copy_path = QPushButton("复制路径")
+        self.subtitle_copy_path.clicked.connect(self._copy_subtitle_export_paths)
+        self.subtitle_copy_path.hide()
+        action_row.addWidget(self.subtitle_copy_path)
+        self.subtitle_export_button = QPushButton("导出字幕")
+        self.subtitle_export_button.setObjectName("studioButton")
+        self.subtitle_export_button.clicked.connect(self._export_subtitles)
+        action_row.addWidget(self.subtitle_export_button)
+        column.addLayout(action_row)
+        layout.addWidget(group)
+        self._last_subtitle_artifacts = ()
+        self._subtitle_destination_changed(saved_mode, persist=False)
+
+    def _selected_subtitle_destination_mode(self) -> str:
+        return next(
+            (
+                mode for mode, control in self.subtitle_destination_modes.items()
+                if control.isChecked()
+            ),
+            "source",
+        )
+
+    def _subtitle_destination_changed(self, mode: str, *, persist: bool = True) -> None:
+        if not mode:
+            return
+        custom = mode == "custom"
+        self.subtitle_custom_host.setVisible(custom)
+        if persist:
+            self._settings.setValue("subtitle/export_destination", mode)
+        try:
+            destination, reason = resolve_subtitle_export_destination(
+                self.project,
+                self.project_path,
+                mode,
+                self.subtitle_custom_directory.text(),
+            )
+        except (ValueError, PermissionError) as exc:
+            self.subtitle_export_status.setText(str(exc))
+        else:
+            self.subtitle_export_status.setText(f"{reason} · {destination}")
+
+    def _choose_subtitle_custom_directory(self) -> None:
+        initial = self.subtitle_custom_directory.text().strip()
+        if not initial:
+            initial = str(Path(self.project.media.path).parent)
+        path = QFileDialog.getExistingDirectory(self, "选择字幕保存文件夹", initial)
+        if not path:
+            return
+        self.subtitle_custom_directory.setText(path)
+        self._settings.setValue("subtitle/custom_directory", path)
+        self.subtitle_destination_modes["custom"].setChecked(True)
+        self._subtitle_destination_changed("custom")
+
+    def _export_subtitles(self) -> None:
+        formats = frozenset(
+            format_name
+            for format_name, control in self.subtitle_format_checks.items()
+            if control.isChecked()
+        )
+        if not formats:
+            self.subtitle_export_status.setText("至少选择一种字幕格式")
+            return
+        mode = next(
+            (name for name, control in self.subtitle_speaker_modes.items() if control.isChecked()),
+            "combined",
+        )
+        try:
+            directory, destination_reason = resolve_subtitle_export_destination(
+                self.project,
+                self.project_path,
+                self._selected_subtitle_destination_mode(),
+                self.subtitle_custom_directory.text(),
+            )
+        except (ValueError, PermissionError) as exc:
+            self.subtitle_export_status.setText(str(exc))
+            return
+        base_name = Path(self.project.media.path).stem
+        self.subtitle_export_button.setEnabled(False)
+        self.subtitle_open_folder.hide()
+        self.subtitle_copy_path.hide()
+        self.subtitle_export_status.setText("正在写入并回读验证…")
+        try:
+            artifacts = export_subtitle_artifacts(
+                self.project,
+                directory,
+                base_name,
+                SubtitleExportOptions(formats, mode),
+            )
+        except Exception as exc:
+            self.subtitle_export_status.setText(f"字幕导出失败：{' '.join(str(exc).split())[:180]}")
+            return
+        finally:
+            self.subtitle_export_button.setEnabled(True)
+        self._last_subtitle_artifacts = artifacts
+        self._settings.setValue(
+            "subtitle/export_destination", self._selected_subtitle_destination_mode()
+        )
+        self.subtitle_export_status.setText(
+            f"已导出并验证 {len(artifacts)} 个文件 · {destination_reason}"
+        )
+        self.subtitle_open_folder.show()
+        self.subtitle_copy_path.show()
+
+    def _open_subtitle_export_folder(self) -> None:
+        if not self._last_subtitle_artifacts:
+            return
+        QDesktopServices.openUrl(
+            QUrl.fromLocalFile(str(self._last_subtitle_artifacts[0].path.parent.resolve()))
+        )
+
+    def _copy_subtitle_export_paths(self) -> None:
+        if not self._last_subtitle_artifacts:
+            return
+        QApplication.clipboard().setText(
+            "\n".join(str(item.path.resolve()) for item in self._last_subtitle_artifacts)
+        )
+        self.subtitle_export_status.setText(
+            f"已复制 {len(self._last_subtitle_artifacts)} 个字幕路径"
+        )
+
+    def _video_settings(self, layout: QVBoxLayout) -> None:
+        group, form = QGroupBox("视频"), QFormLayout()
+        group.setLayout(form)
+        self.preset = StudioComboBox()
+        self._reload_preset_combo()
+        persisted = str(self._settings.value("render/preset", "recommended") or "recommended")
+        index = self.preset.findData(persisted)
+        self.preset.setCurrentIndex(max(0, index))
+        self.preset.currentIndexChanged.connect(self._preset_changed)
+        preset_row = QHBoxLayout()
+        preset_row.addWidget(self.preset, 1)
+        save_preset = QPushButton("保存预设")
+        save_preset.clicked.connect(self._save_current_preset)
+        save_as = QPushButton("另存为")
+        save_as.clicked.connect(self._save_preset_as)
+        delete_preset = QPushButton("删除自定义预设")
+        delete_preset.clicked.connect(self._delete_user_preset)
+        preset_row.addWidget(save_preset)
+        preset_row.addWidget(save_as)
+        preset_row.addWidget(delete_preset)
+        form.addRow("导出预设", preset_row)
+        self.codec = self._combo((("H.264", "h264"), ("HEVC / H.265", "hevc"), ("AV1", "av1")))
+        self._apply_codec_capabilities()
+        self.codec.currentIndexChanged.connect(self._codec_changed)
+        form.addRow("编码", self.codec)
+        self.quality = self._combo((("推荐", "recommended"), ("高质量", "high"), ("极高质量", "very_high"),
+                                   ("体积优先", "size"), ("自定义", "custom")))
+        self.quality.currentIndexChanged.connect(self._quality_changed)
+        form.addRow("质量", self.quality)
+        self.quality_hint = QLabel("推荐：适合普通上传")
+        self.quality_hint.setObjectName("cardMeta")
+        form.addRow("", self.quality_hint)
+        resolutions = [("跟随源视频", (0, 0))]
+        source_h = int(self.project.media.height or 0)
+        for width, height in ((3840, 2160), (2560, 1440), (1920, 1080), (1280, 720)):
+            if not source_h or height <= max(1080, source_h):
+                resolutions.append((f"{width} × {height}", (width, height)))
+        resolutions.append(("自定义", (-1, -1)))
+        self.resolution = self._combo(resolutions)
+        self.resolution.currentIndexChanged.connect(self._resolution_changed)
+        form.addRow("分辨率", self.resolution)
+        self.custom_resolution_width = QSpinBox(); self.custom_resolution_width.setRange(160, 7680); self.custom_resolution_width.setValue(max(1920, int(self.project.media.width or 0)))
+        self.custom_resolution_height = QSpinBox(); self.custom_resolution_height.setRange(90, 4320); self.custom_resolution_height.setValue(max(1080, int(self.project.media.height or 0)))
+        custom_resolution_row = QHBoxLayout(); custom_resolution_row.addWidget(self.custom_resolution_width)
+        self.custom_resolution_separator = QLabel("×"); custom_resolution_row.addWidget(self.custom_resolution_separator); custom_resolution_row.addWidget(self.custom_resolution_height)
+        self.custom_resolution_label = QLabel("自定义尺寸")
+        form.addRow(self.custom_resolution_label, custom_resolution_row)
+        self.custom_resolution_width.hide(); self.custom_resolution_height.hide(); self.custom_resolution_separator.hide(); self.custom_resolution_label.hide()
+        self.custom_resolution_width.valueChanged.connect(self._target_changed); self.custom_resolution_height.valueChanged.connect(self._target_changed)
+        self.fps = self._combo((("源帧率", 0.0), ("60 fps", 60.0), ("30 fps", 30.0), ("24 fps", 24.0), ("自定义", -1.0)))
+        self.fps.currentIndexChanged.connect(self._fps_changed)
+        form.addRow("帧率", self.fps)
+        self.custom_fps = QSpinBox(); self.custom_fps.setRange(1, 240); self.custom_fps.setValue(30); self.custom_fps.setSuffix(" fps")
+        self.custom_fps_label = QLabel("自定义帧率"); form.addRow(self.custom_fps_label, self.custom_fps)
+        self.custom_fps.hide(); self.custom_fps_label.hide(); self.custom_fps.valueChanged.connect(self._target_changed)
+        self.export_range = self._combo((("整个视频", "all"), ("入点到出点", "in_out")))
+        self.export_range.currentIndexChanged.connect(self._update_range)
+        form.addRow("导出范围", self.export_range)
+        layout.addWidget(group)
+
+    def _audio_settings(self, layout: QVBoxLayout) -> None:
+        group, form = QGroupBox("音频"), QFormLayout()
+        group.setLayout(form)
+        self.audio = self._combo((("直接复制", "copy"), ("AAC", "aac"), ("无音频", "none")))
+        self.audio.currentIndexChanged.connect(self._audio_changed)
+        form.addRow("音频", self.audio)
+        self.audio_bitrate = self._combo(tuple((f"{value} kbps", value) for value in (128, 192, 256, 320)))
+        self.audio_bitrate.setCurrentIndex(1)
+        self.audio_bitrate.currentIndexChanged.connect(self._target_changed)
+        self.audio_bitrate_label = QLabel("AAC 码率")
+        form.addRow(self.audio_bitrate_label, self.audio_bitrate)
+        self.audio_bitrate.hide(); self.audio_bitrate_label.hide()
+        layout.addWidget(group)
+
+    def _advanced_settings(self, layout: QVBoxLayout) -> None:
+        self.advanced_button = QToolButton()
+        self.advanced_button.setText("高级设置")
+        self.advanced_button.setCheckable(True)
+        self.advanced_button.setArrowType(Qt.ArrowType.RightArrow)
+        self.advanced_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.advanced_button.setObjectName("exportAdvancedToggle")
+        self.advanced_button.toggled.connect(self._toggle_advanced)
+        layout.addWidget(self.advanced_button)
+        self.advanced_panel, form = QGroupBox("质量控制"), QFormLayout()
+        self.advanced_panel.setLayout(form)
+        self.encoder = StudioComboBox(); self._populate_encoders()
+        form.addRow("编码器", self.encoder)
+        self.encoder.currentIndexChanged.connect(self._encoder_changed)
+        self.actual_encoder_hint = QLabel()
+        self.actual_encoder_hint.setObjectName("cardMeta")
+        form.addRow("", self.actual_encoder_hint)
+        self.rate_control = StudioComboBox()
+        self.rate_control.currentIndexChanged.connect(self._rate_control_changed)
+        form.addRow("质量控制方式", self.rate_control)
+        self.quality_value = QSpinBox(); self.quality_value.setRange(0, 63); self.quality_value.setValue(20)
+        self.quality_value_label = QLabel("质量")
+        form.addRow(self.quality_value_label, self.quality_value)
+        self.bitrate = QSpinBox(); self.bitrate.setRange(100, 200_000); self.bitrate.setValue(8000); self.bitrate.setSuffix(" kbps")
+        self.bitrate_label = QLabel("目标码率")
+        form.addRow(self.bitrate_label, self.bitrate)
+        self.max_bitrate = QSpinBox(); self.max_bitrate.setRange(100, 300_000); self.max_bitrate.setValue(12000); self.max_bitrate.setSuffix(" kbps")
+        self.max_bitrate_label = QLabel("最大码率")
+        form.addRow(self.max_bitrate_label, self.max_bitrate)
+        self.encoder_preset = self._combo((("最快", "fastest"), ("快速", "fast"), ("均衡（推荐）", "balanced"),
+                                           ("高质量", "quality"), ("最高质量", "best")))
+        self.encoder_preset.setCurrentIndex(self.encoder_preset.findData("balanced"))
+        form.addRow("编码速度", self.encoder_preset)
+
+        self.expert_button = QToolButton()
+        self.expert_button.setText("专家编码设置")
+        self.expert_button.setCheckable(True)
+        self.expert_button.setArrowType(Qt.ArrowType.RightArrow)
+        self.expert_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.expert_button.toggled.connect(self._toggle_expert)
+        form.addRow("", self.expert_button)
+        self.expert_panel, expert_form = QGroupBox("兼容性与关键帧"), QFormLayout()
+        self.expert_panel.setLayout(expert_form)
+        self.profile = self._combo((("自动", ""), ("High", "high"), ("Main", "main")))
+        self.profile.setToolTip("控制编码兼容性。通常保持自动即可。")
+        expert_form.addRow("Profile", self.profile)
+        self.level = self._combo((("自动", ""), ("4.1", "4.1"), ("5.1", "5.1")))
+        self.level.setToolTip("限制解码复杂度。除特殊播放设备外建议自动。")
+        expert_form.addRow("Level", self.level)
+        self.pixel_format = self._combo((("yuv420p", "yuv420p"), ("yuv420p10le", "yuv420p10le")))
+        self.pixel_format.setToolTip("影响颜色格式和兼容性。yuv420p 兼容性最好。")
+        expert_form.addRow("Pixel Format", self.pixel_format)
+        self.gop = QSpinBox(); self.gop.setRange(0, 600); self.gop.setSpecialValueText("自动")
+        self.gop.setToolTip("关键帧间隔。一般无需手动修改。")
+        expert_form.addRow("GOP", self.gop)
+        self.expert_panel.hide()
+        form.addRow(self.expert_panel)
+        self.advanced_panel.hide()
+        layout.addWidget(self.advanced_panel)
+        self._encoder_changed()
+
+    def _summary_box(self, layout: QVBoxLayout) -> None:
+        group, box = QGroupBox("输出摘要"), QVBoxLayout()
+        group.setLayout(box)
+        group.setMinimumHeight(132)
+        self.renderer_badge = QLabel()
+        self.renderer_badge.setObjectName("exportRendererBadge")
+        self.renderer_badge.setMaximumWidth(190)
+        self.summary = QLabel(); self.summary.setWordWrap(True)
+        self.summary.setObjectName("exportSummaryBody")
+        self.estimated_size = QLabel(); self.estimated_size.setObjectName("cardMeta")
+        box.addWidget(self.renderer_badge); box.addWidget(self.summary); box.addWidget(self.estimated_size)
+        layout.addWidget(group)
+
+    def _preview_panel(self, splitter: QSplitter) -> None:
+        panel, layout = QFrame(), QVBoxLayout()
+        self.preview_panel = panel
+        panel.setObjectName("exportPreviewPanel")
+        panel.setLayout(layout); layout.setContentsMargins(20, 18, 20, 18); layout.setSpacing(10)
+        panel.setMinimumHeight(620)
+        title = QLabel("导出预览"); title.setStyleSheet("font-size:16px;font-weight:700"); layout.addWidget(title)
+        self.preview_host = QFrame(); self.preview_host.setObjectName("exportPreviewHost")
+        self.preview_host.setMinimumSize(520, 292); self.preview_host.setMaximumSize(820, 410)
+        self.preview_host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        pass  # exportPreviewHost styling lives in _export_workspace_qss
+        self.preview_host_layout = QVBoxLayout(self.preview_host); self.preview_host_layout.setContentsMargins(0, 0, 0, 0)
+        if self._preview_widget:
+            self.preview_host_layout.addWidget(self._preview_widget); self._preview_widget.show()
+            self._preview_widget.position_changed.connect(self._preview_position_changed)
+            self._preview_widget.playback_state_changed.connect(self._preview_state_changed)
+        else:
+            self.preview = QLabel("当前视频预览\n播放器将在 Studio 中复用"); self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            self.preview.setObjectName("exportPreviewFallback")
+            self.preview.setStyleSheet("color:#f8f5ee;padding:20px"); self.preview_host_layout.addWidget(self.preview); self._load_cover()
+        layout.addWidget(self.preview_host, 0, Qt.AlignmentFlag.AlignHCenter)
+        controls = QHBoxLayout()
+        self.preview_play_button = QPushButton("▶ 播放"); self.preview_play_button.clicked.connect(self._toggle_preview)
+        self.preview_time = QLabel(_clock(0, True)); self.preview_time.setObjectName("exportPreviewTime")
+        self.preview_scrub = ExportTimelineSlider(); self.preview_scrub.setRange(0, self._duration_ms())
+        self.preview_scrub.seek_requested.connect(self._seek_preview)
+        self.preview_scrub.valueChanged.connect(lambda value: self.preview_time.setText(_clock(value, True)))
+        for widget in (self.preview_play_button, self.preview_time): controls.addWidget(widget)
+        controls.addWidget(self.preview_scrub, 1)
+        self.duration_label = QLabel(_clock(self._duration_ms(), True)); controls.addWidget(self.duration_label)
+        layout.addLayout(controls)
+        actions = QHBoxLayout()
+        set_in, set_out, clear = QPushButton("设置入点  I"), QPushButton("设置出点  O"), QPushButton("清除范围")
+        set_in.clicked.connect(self._set_in); set_out.clicked.connect(self._set_out); clear.clicked.connect(self._clear_range)
+        actions.addWidget(set_in); actions.addWidget(set_out); actions.addStretch(1); actions.addWidget(clear); layout.addLayout(actions)
+        self.range_label = QLabel(); self.range_label.setObjectName("exportRangeLabel"); layout.addWidget(self.range_label)
+        self._summary_box(layout)
+        cta = QHBoxLayout(); cta.addStretch(1)
+        self.queue_button = QPushButton("加入队列")
+        self.queue_button.setObjectName("exportQueueButton")
+        self.queue_button.setFixedSize(170, 58)
+        self.queue_button.clicked.connect(self._enqueue)
+        cta.addWidget(self.queue_button)
+        self.export_button = QPushButton("开始导出")
+        self.export_button.setObjectName("exportStartButton")
+        self.export_button.setFixedSize(220, 58)
+        self.export_button.setProperty("studioPrimary", True)
+        self.export_button.clicked.connect(self._start)
+        cta.addWidget(self.export_button)
+        layout.addLayout(cta)
+        self.preview_scroll = QScrollArea()
+        self.preview_scroll.setObjectName("exportPreviewScroll")
+        self.preview_scroll.viewport().setObjectName("exportPreviewViewport")
+        self.preview_scroll.setWidgetResizable(True)
+        self.preview_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.preview_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.preview_scroll.setWidget(panel)
+        splitter.addWidget(self.preview_scroll)
+
+    def _exporting_page(self) -> QWidget:
+        page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportingPage")
+        layout.setContentsMargins(42, 28, 42, 30); layout.setSpacing(14)
+        header = QFrame(); header.setObjectName("exportRunningHeader")
+        header.setMaximumHeight(190)
+        header_layout = QHBoxLayout(header); header_layout.setContentsMargins(22, 16, 22, 16)
+        header_copy = QVBoxLayout()
+        title = QLabel("2ByteASR 正在压制字幕视频"); title.setStyleSheet("font-size:23px;font-weight:800")
+        header_copy.addWidget(title); header_copy.addWidget(QLabel("视频 1 / 1  ·  已完成 0 / 1"))
+        header_layout.addLayout(header_copy, 1)
+        self.render_percent = QLabel("…"); self.render_percent.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.render_percent.setFixedSize(108, 78); self.render_percent.setObjectName("exportPercentBadge")
+        header_layout.addWidget(self.render_percent); layout.addWidget(header)
+        self.progress = QProgressBar(); self.progress.setRange(0, 0); self.progress.setFixedHeight(16); layout.addWidget(self.progress)
+        stages = QHBoxLayout(); self.render_stage_labels = []
+        self._stage_specs = [
+            (STAGE_PREPARE_PROJECT, "准备工程"),
+            (STAGE_PREPARE_SUBTITLES, "准备字幕"),
+            (STAGE_ADVANCED_RENDER, "高级样式"),
+            (STAGE_ENCODE, "视频编码"),
+            (STAGE_MUX, "封装文件"),
+        ]
+        for _key, label in self._stage_specs:
+            card = QLabel(f"○  {label}\n等待")
+            card.setAlignment(Qt.AlignmentFlag.AlignCenter); card.setMinimumHeight(68)
+            card.setMaximumHeight(92)
+            card.setProperty("exportStage", True)
+            card.setProperty("stageState", "waiting")
+            stages.addWidget(card, 1); self.render_stage_labels.append(card)
+        self.render_stage_labels[2].hide()
+        self._pipeline_stage_states = None
+        layout.addLayout(stages)
+        body = QSplitter(Qt.Orientation.Horizontal); body.setChildrenCollapsible(False)
+        detail = QFrame(); detail_layout = QVBoxLayout(detail); detail_layout.setContentsMargins(18, 16, 18, 16)
+        self.current_stage_title = QLabel("当前步骤  ·  准备工程")
+        self.current_stage_title.setObjectName("exportCurrentStage")
+        detail_layout.addWidget(self.current_stage_title)
+        self.processing_time = QLabel("正在准备…"); self.processing_time.setStyleSheet("font-size:22px;font-weight:750;font-variant-numeric:tabular-nums"); detail_layout.addWidget(self.processing_time)
+        self.processing_info = QLabel("正在解析工程、检查输入文件并准备字幕。编码器尚未开始。")
+        self.processing_info.setWordWrap(True); self.processing_info.setObjectName("exportProcessingInfo"); detail_layout.addWidget(self.processing_info)
+        self.processing_output = QLabel(); self.processing_output.setWordWrap(True); detail_layout.addWidget(self.processing_output)
+        detail_layout.addStretch(1)
+        self.running_details_button = QToolButton(); self.running_details_button.setText("▸ 运行详情"); self.running_details_button.setObjectName("exportRunningDetails"); self.running_details_button.setCheckable(True); detail_layout.addWidget(self.running_details_button)
+        self.running_log = QTextEdit(); self.running_log.setObjectName("exportRunningLog"); self.running_log.setReadOnly(True); self.running_log.setMaximumHeight(180); self.running_log.hide(); detail_layout.addWidget(self.running_log)
+        self.running_details_button.toggled.connect(self._toggle_running_details)
+        body.addWidget(detail)
+        self.render_preview_host = QFrame(); self.render_preview_host.setObjectName("renderPreviewHost")
+        self.render_preview_host.setMinimumSize(560, 315); self.render_preview_host.setMaximumHeight(480)
+        pass  # renderPreviewHost styling lives in _export_workspace_qss
+        self.render_preview_layout = QVBoxLayout(self.render_preview_host); self.render_preview_layout.setContentsMargins(0, 0, 0, 0)
+        self.render_preview = QLabel("正在准备当前处理画面"); self.render_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.render_preview.setObjectName("renderPreviewFallback"); self.render_preview_layout.addWidget(self.render_preview)
+        body.addWidget(self.render_preview_host); body.setSizes([500, 840]); layout.addWidget(body, 1)
+        footer = QHBoxLayout(); footer.addStretch(1)
+        cancel = QPushButton("安全取消"); cancel.clicked.connect(self._cancel_export); cancel.setMinimumSize(150, 42); footer.addWidget(cancel)
+        layout.addLayout(footer); return page
+
+    def _toggle_running_details(self, checked: bool) -> None:
+        self.running_log.setVisible(bool(checked))
+        self.running_details_button.setText("▾ 运行详情" if checked else "▸ 运行详情")
+
+    def _success_page(self) -> QWidget:
+        page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportSuccessPage")
+        layout.setContentsMargins(36, 28, 36, 28)
+        layout.addStretch(1)
+        card = QFrame(); card.setObjectName("exportResultCard")
+        card.setMinimumWidth(720); card.setMaximumWidth(960)
+        card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(52, 48, 52, 40); card_layout.setSpacing(14)
+        icon = QLabel("✓")
+        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        icon.setObjectName("exportSuccessIcon")
+        icon.setFixedSize(96, 96)
+        icon.setStyleSheet("font-size:80px;font-weight:850")
+        card_layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
+        title = QLabel("压制完成")
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        title.setObjectName("exportSuccessTitle")
+        card_layout.addWidget(title)
+        self.success_name = QLabel()
+        self.success_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.success_name.setWordWrap(True)
+        self.success_name.setObjectName("exportSuccessName")
+        card_layout.addWidget(self.success_name)
+        self.success_meta = QLabel()
+        self.success_meta.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.success_meta.setObjectName("exportSuccessMeta")
+        self.success_meta.setStyleSheet("font-size:16px")
+        card_layout.addWidget(self.success_meta)
+        actions = QHBoxLayout(); actions.setSpacing(14)
+        self.open_video_button, self.open_folder_button = QPushButton("▶  打开视频"), QPushButton("打开文件夹")
+        self.open_video_button.setObjectName("successOpenVideo")
+        self.open_folder_button.setObjectName("successOpenFolder")
+        self.open_video_button.clicked.connect(self._open_success_video)
+        self.open_folder_button.clicked.connect(self._open_success_folder)
+        self.open_video_button.setMinimumHeight(58)
+        self.open_folder_button.setMinimumHeight(58)
+        actions.addWidget(self.open_video_button, 1)
+        actions.addWidget(self.open_folder_button, 1)
+        card_layout.addSpacing(10); card_layout.addLayout(actions)
+        tertiary = QHBoxLayout(); tertiary.setSpacing(10)
+        back = QPushButton("← 返回优兔泊"); back.clicked.connect(self._back); back.setMinimumHeight(44)
+        back.setObjectName("exportSuccessTertiary")
+        again = QPushButton("重新导出"); again.clicked.connect(self._return_to_settings); again.setMinimumHeight(44)
+        again.setObjectName("exportSuccessTertiary")
+        tertiary.addWidget(back, 1); tertiary.addWidget(again, 1)
+        card_layout.addLayout(tertiary)
+        layout.addWidget(card, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(1)
+        return page
+
+    def _failure_page(self) -> QWidget:
+        page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportFailurePage"); layout.setContentsMargins(60, 60, 60, 60); layout.addStretch(1)
+        title = QLabel("无法开始导出"); title.setAlignment(Qt.AlignmentFlag.AlignCenter); title.setObjectName("exportFailureTitle"); title.setStyleSheet("font-size:29px;font-weight:800"); layout.addWidget(title)
+        self.failure_reason = QLabel(); self.failure_reason.setAlignment(Qt.AlignmentFlag.AlignCenter); self.failure_reason.setWordWrap(True); layout.addWidget(self.failure_reason)
+        row = QHBoxLayout(); row.addStretch(1)
+        back, self.retry_button, self.install_renderer_button, self.details_button = QPushButton("返回设置"), QPushButton("重试"), QPushButton("安装渲染环境"), QToolButton()
+        back.clicked.connect(self._return_to_settings); self.retry_button.clicked.connect(self._retry); self.retry_button.setProperty("studioPrimary", True)
+        self.install_renderer_button.clicked.connect(self._install_renderer_environment)
+        self.install_renderer_button.hide()
+        self.details_button.setText("查看详情"); self.details_button.setCheckable(True); self.details_button.toggled.connect(self._toggle_details)
+        for button in (back, self.retry_button, self.install_renderer_button, self.details_button): row.addWidget(button)
+        row.addStretch(1); layout.addLayout(row)
+        self.details = QTextEdit(); self.details.setReadOnly(True); self.details.setMaximumSize(900, 220); self.details.hide(); layout.addWidget(self.details, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addStretch(1); return page
+
+    def _duration_ms(self) -> int:
+        return max(0, timeline_duration_ms(self.project))
+
+    def _load_cover(self) -> None:
+        if self.project_path:
+            cover = self.project_path.parent / "preview" / "project-cover.jpg"
+            if cover.is_file(): self.preview.setPixmap(QPixmap(str(cover)).scaled(960, 540, Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+
+    def _preview_position_changed(self, seconds: float) -> None:
+        if self._running or self.preview_scrub.isSliderDown(): return
+        value = max(0, min(self._duration_ms(), round(float(seconds) * 1000)))
+        self.preview_scrub.setValue(value); self.preview_time.setText(_clock(value, True))
+
+    def _preview_state_changed(self, paused: bool) -> None:
+        self.preview_play_button.setText("▶ 播放" if paused else "Ⅱ 暂停")
+
+    def _toggle_preview(self) -> None:
+        callback = getattr(self.parentWidget(), "_toggle_playback", None)
+        if callable(callback): callback()
+
+    def _scrub_preview(self) -> None:
+        self._seek_preview(self.preview_scrub.value())
+
+    def _seek_preview(self, milliseconds: int) -> None:
+        callback = getattr(self.parentWidget(), "_seek", None)
+        if callable(callback): callback(max(0, int(milliseconds)) / 1000.0)
+        self.preview_time.setText(_clock(milliseconds, True))
+
+    def _set_in(self) -> None:
+        if self._running or self.pages.currentWidget() is not self.setup_page: return
+        self.in_ms = min(self.preview_scrub.value(), getattr(self, "out_ms", self._duration_ms()))
+        self.export_range.setCurrentIndex(self.export_range.findData("in_out")); self._update_range()
+
+    def _set_out(self) -> None:
+        if self._running or self.pages.currentWidget() is not self.setup_page: return
+        self.out_ms = max(self.preview_scrub.value(), getattr(self, "in_ms", 0))
+        self.export_range.setCurrentIndex(self.export_range.findData("in_out")); self._update_range()
+
+    def _clear_range(self) -> None:
+        self.in_ms, self.out_ms = 0, self._duration_ms()
+        if hasattr(self, "export_range"): self.export_range.setCurrentIndex(self.export_range.findData("all"))
+        self._update_range()
+
+    def _update_range(self, *_args) -> None:
+        if not hasattr(self, "preview_scrub"): return
+        mode = str(self.export_range.currentData() or "all")
+        start, end = (self.in_ms, self.out_ms) if mode == "in_out" else (0, self._duration_ms())
+        self.preview_scrub.set_range_points(start, end)
+        self.range_label.setText(f"范围：{_clock(start, True)} → {_clock(end, True)}    ▲ 入点 / 出点 ▲")
+        self._target_changed()
+
+    def _populate_encoders(self) -> None:
+        if not hasattr(self, "encoder"): return
+        self.encoder.clear(); self.encoder.addItem("自动", "auto")
+        # Cache-only: the capability scan runs in the background and the
+        # render worker does the authoritative probe at export time.
+        choices = cached_encoder_choices(
+            self.ffmpeg, str(self.codec.currentData() or "h264")
+        ) or []
+        for choice in choices:
+            label = (
+                "NVIDIA NVENC" if "nvenc" in choice else
+                "Intel Quick Sync" if "qsv" in choice else
+                "AMD AMF" if "amf" in choice else
+                f"Software {choice.replace('lib', '')}"
+            )
+            self.encoder.addItem(label, choice)
+
+    def _resolved_encoder(self) -> str:
+        codec = str(self.codec.currentData() or "h264")
+        selected = str(self.encoder.currentData() or "auto")
+        if selected != "auto":
+            return selected
+        # Cache-only hint resolution: encoder_choices would probe FFmpeg
+        # synchronously on the UI thread when the cache is cold.
+        choices = cached_encoder_choices(self.ffmpeg, codec) or []
+        software = {"h264": "libx264", "hevc": "libx265", "av1": "libaom-av1"}[codec]
+        return software if software in choices or not choices else choices[0]
+
+    def _encoder_changed(self, *_args) -> None:
+        if not hasattr(self, "rate_control"):
+            return
+        encoder = self._resolved_encoder()
+        friendly = (
+            "NVIDIA NVENC" if "nvenc" in encoder else
+            "Intel Quick Sync" if "qsv" in encoder else
+            "AMD AMF" if "amf" in encoder else
+            f"Software {encoder.replace('lib', '')}"
+        )
+        self.actual_encoder_hint.setText(f"当前将使用：{friendly}")
+        previous = str(self.rate_control.currentData() or "")
+        self.rate_control.blockSignals(True)
+        self.rate_control.clear()
+        choices = (
+            (("恒定质量（CRF）", "crf"), ("目标码率", "target"), ("限制码率", "limited"))
+            if encoder.startswith("lib")
+            else (("恒定质量（CQ / CQP）", "cq"), ("可变码率（VBR）", "vbr"), ("恒定码率（CBR）", "cbr"))
+        )
+        for label, value in choices:
+            self.rate_control.addItem(label, value)
+        index = self.rate_control.findData(previous)
+        self.rate_control.setCurrentIndex(index if index >= 0 else 0)
+        self.rate_control.blockSignals(False)
+        self._rate_control_changed()
+
+    def _rate_control_changed(self, *_args) -> None:
+        if not hasattr(self, "rate_control"):
+            return
+        mode = str(self.rate_control.currentData() or "crf")
+        quality_visible = mode in {"crf", "cq"}
+        bitrate_visible = mode in {"target", "limited", "vbr", "cbr"}
+        max_visible = mode in {"limited", "vbr"}
+        self.quality_value_label.setText("CRF" if mode == "crf" else "CQ / CQP")
+        self.quality_value_label.setVisible(quality_visible); self.quality_value.setVisible(quality_visible)
+        self.bitrate_label.setText("码率" if mode == "cbr" else "目标码率")
+        self.bitrate_label.setVisible(bitrate_visible); self.bitrate.setVisible(bitrate_visible)
+        self.max_bitrate_label.setVisible(max_visible); self.max_bitrate.setVisible(max_visible)
+        self._target_changed()
+
+    def _apply_codec_capabilities(self) -> None:
+        try: cached = load_encoder_capabilities(self.ffmpeg)
+        except (OSError, RuntimeError, ValueError, TypeError): cached = None
+        if not cached: return
+        available = cached.get("available_by_codec", {})
+        for index in range(self.codec.count()):
+            codec = str(self.codec.itemData(index))
+            item = self.codec.model().item(index)
+            if item is not None and not available.get(codec, []):
+                item.setEnabled(False)
+                item.setToolTip("当前 FFmpeg / GPU 不支持")
+
+    def _codec_changed(self, *_args) -> None:
+        if self.extension.currentData() == "mov" and self.codec.currentData() == "av1": self.codec.setCurrentIndex(self.codec.findData("h264")); return
+        self._populate_encoders(); self._encoder_changed(); self._target_changed()
+
+    def _container_changed(self, *_args) -> None:
+        if self.extension.currentData() == "mov" and self.codec.currentData() == "av1": self.codec.setCurrentIndex(self.codec.findData("h264"))
+        self._target_changed()
+
+    def _audio_changed(self, *_args) -> None:
+        visible = self.audio.currentData() == "aac"; self.audio_bitrate.setVisible(visible); self.audio_bitrate_label.setVisible(visible); self._target_changed()
+
+    def _resolution_changed(self, *_args) -> None:
+        custom = (self.resolution.currentData() or (0, 0))[0] < 0
+        self.custom_resolution_width.setVisible(custom); self.custom_resolution_height.setVisible(custom); self.custom_resolution_separator.setVisible(custom); self.custom_resolution_label.setVisible(custom)
+        self._target_changed()
+
+    def _fps_changed(self, *_args) -> None:
+        custom = float(self.fps.currentData() or 0.0) < 0
+        self.custom_fps.setVisible(custom); self.custom_fps_label.setVisible(custom); self._target_changed()
+
+    def _preset_catalog(self) -> list[dict]:
+        catalog = visible_product_presets(self.ffmpeg)
+        catalog.extend(load_user_presets())
+        return catalog
+
+    def _reload_preset_combo(self, *, keep: str | None = None) -> None:
+        current = keep or (str(self.preset.currentData() or "") if hasattr(self, "preset") else "")
+        self.preset.blockSignals(True)
+        self.preset.clear()
+        for item in self._preset_catalog():
+            self.preset.addItem(str(item.get("label") or item.get("id")), str(item.get("id")))
+        index = self.preset.findData(current)
+        self.preset.setCurrentIndex(max(0, index))
+        self.preset.blockSignals(False)
+
+    def _preset_payload(self, preset_id: str) -> dict | None:
+        return next((item for item in self._preset_catalog() if str(item.get("id")) == preset_id), None)
+
+    def _capture_export_preset(self, preset_id: str, label: str) -> dict:
+        resolution = self.resolution.currentData() or (0, 0)
+        return {
+            "id": preset_id,
+            "label": label,
+            "container": str(self.extension.currentData() or "mp4"),
+            "codec": str(self.codec.currentData() or "h264"),
+            "encoder": str(self.encoder.currentData() or "auto"),
+            "quality_mode": str(self.rate_control.currentData() or "cq"),
+            "quality": int(self.quality_value.value()),
+            "bitrate_kbps": int(self.bitrate.value()),
+            "max_bitrate_kbps": int(self.max_bitrate.value()),
+            "preset_speed": str(self.encoder_preset.currentData() or "balanced"),
+            "resolution": list(resolution) if isinstance(resolution, (list, tuple)) else [0, 0],
+            "fps": float(self.fps.currentData() or 0.0),
+            "audio_codec": str(self.audio.currentData() or "copy"),
+            "audio_bitrate_kbps": int(self.audio_bitrate.currentData() or 192),
+            "user": True,
+        }
+
+    def _apply_preset_payload(self, payload: dict) -> None:
+        if not hasattr(self, "encoder"):
+            return
+        self.extension.setCurrentIndex(max(0, self.extension.findData(payload.get("container", "mp4"))))
+        self.codec.setCurrentIndex(max(0, self.codec.findData(payload.get("codec", "h264"))))
+        self._populate_encoders()
+        encoder = str(payload.get("encoder") or "auto")
+        self.encoder.setCurrentIndex(max(0, self.encoder.findData(encoder)))
+        quality = int(payload.get("quality") or 20)
+        if quality <= 17:
+            self.quality.setCurrentIndex(max(0, self.quality.findData("high")))
+        elif quality >= 26:
+            self.quality.setCurrentIndex(max(0, self.quality.findData("size")))
+        else:
+            self.quality.setCurrentIndex(max(0, self.quality.findData("recommended")))
+        if str(payload.get("id")) == "custom" or payload.get("user"):
+            self.quality.setCurrentIndex(max(0, self.quality.findData("custom")))
+        self.quality_value.setValue(quality)
+        if payload.get("bitrate_kbps"):
+            self.bitrate.setValue(int(payload["bitrate_kbps"]))
+        speed = str(payload.get("preset_speed") or "balanced")
+        self.encoder_preset.setCurrentIndex(max(0, self.encoder_preset.findData(speed)))
+        fps = float(payload.get("fps") or 0.0)
+        self.fps.setCurrentIndex(max(0, self.fps.findData(fps)))
+        self.audio.setCurrentIndex(max(0, self.audio.findData(payload.get("audio_codec", "copy"))))
+
+    def _preset_changed(self, *_args) -> None:
+        if not hasattr(self, "encoder"):
+            return
+        preset_id = str(self.preset.currentData() or "recommended")
+        self._settings.setValue("render/preset", preset_id)
+        payload = self._preset_payload(preset_id)
+        if payload and preset_id != "custom":
+            self._apply_preset_payload(payload)
+        self._target_changed()
+
+    def _save_current_preset(self) -> None:
+        preset_id = str(self.preset.currentData() or "")
+        payload = self._preset_payload(preset_id)
+        if not payload or not payload.get("user"):
+            self._save_preset_as()
+            return
+        presets = load_user_presets()
+        updated = self._capture_export_preset(preset_id, str(payload.get("label") or preset_id))
+        presets = [updated if item.get("id") == preset_id else item for item in presets]
+        save_user_presets(presets)
+        self.status.setText("已保存导出预设")
+
+    def _save_preset_as(self) -> None:
+        name, ok = QInputDialog.getText(self, "另存为导出预设", "预设名称")
+        if not ok or not str(name).strip():
+            return
+        label = str(name).strip()
+        preset_id = f"user-{abs(hash(label)) % 10_000_000}"
+        presets = load_user_presets()
+        presets.append(self._capture_export_preset(preset_id, label))
+        save_user_presets(presets)
+        self._reload_preset_combo(keep=preset_id)
+        self.status.setText(f"已另存为「{label}」")
+
+    def _delete_user_preset(self) -> None:
+        preset_id = str(self.preset.currentData() or "")
+        payload = self._preset_payload(preset_id)
+        if not payload or not payload.get("user"):
+            self.status.setText("只能删除自定义预设")
+            return
+        save_user_presets([item for item in load_user_presets() if item.get("id") != preset_id])
+        self._reload_preset_combo(keep="recommended")
+        self._preset_changed()
+
+    def _quality_changed(self, *_args) -> None:
+        custom = str(self.quality.currentData() or "recommended") == "custom"
+        if custom:
+            self.advanced_button.setChecked(True)
+            QTimer.singleShot(0, lambda: self.settings_scroll.ensureWidgetVisible(self.advanced_panel, 0, 24))
+        self._target_changed()
+
+    def _target_changed(self, *_args) -> None:
+        if not hasattr(self, "status"): return
+        self.status.setText(f"输出：{self.export_target().full_path}")
+        duration = self.out_ms - self.in_ms if self.export_range.currentData() == "in_out" else self._duration_ms()
+        resolution = self.resolution.currentData() or (0, 0)
+        if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
+        resolution_text = f"{resolution[0]} × {resolution[1]}" if resolution[0] > 0 else (f"{self.project.media.width} × {self.project.media.height}" if self.project.media.width else "跟随源视频")
+        fps_text = f"{self.custom_fps.value()} fps" if float(self.fps.currentData() or 0.0) < 0 else self.fps.currentText()
+        advanced = project_requires_advanced(self.project)
+        route = "⚡ Advanced Visual" if advanced else "● Native Subtitle"
+        self.renderer_badge.setProperty("rendererKind", "advanced" if advanced else "native")
+        self.renderer_badge.style().unpolish(self.renderer_badge)
+        self.renderer_badge.style().polish(self.renderer_badge)
+        self.renderer_badge.setText(route)
+        self.summary.setText(
+            f"{resolution_text} · {fps_text}\n"
+            f"{self.codec.currentText()} · {self.encoder.currentText()} · {self.quality.currentText()}\n"
+            f"{self.audio.currentText()} · 字幕烧录 · 范围 {_clock(duration)}"
+        )
+        audio_rate = int(self.audio_bitrate.currentData() or 0) if self.audio.currentData() == "aac" else 0
+        self.estimated_size.setText(f"预计文件大小：~{max(1, round((self.bitrate.value() + audio_rate) * duration / 8_000_000))} MB")
+        hints = {"recommended":"推荐：适合普通上传", "high":"高质量：更高码率，文件较大", "very_high":"极高质量：适合存档", "size":"体积优先：更小文件", "custom":"自定义：使用高级参数"}
+        self.quality_hint.setText(hints.get(str(self.quality.currentData()), ""))
+
+    def export_target(self) -> ExportTarget:
+        directory = Path(self.directory.text().strip() or self.project.media.path).expanduser()
+        base = Path(self.filename.text().strip() or Path(self.project.media.path).stem + "_成片").name
+        return ExportTarget(directory, base, str(self.extension.currentData() or "mp4"))
+
+    def _choose_directory(self) -> None:
+        path = QFileDialog.getExistingDirectory(self, "选择导出目录", self.directory.text())
+        if path: self.directory.setText(path); self._settings.setValue("render/last_export_directory", path)
+
+    def _render_settings(self) -> RenderSettings:
+        codec, encoder = str(self.codec.currentData() or "h264"), self._resolved_encoder()
+        mode = str(self.quality.currentData() or "recommended")
+        quality = {"very_high":16, "high":18, "recommended":20, "size":28}.get(mode, self.quality_value.value())
+        if mode == "custom":
+            rate_mode = str(self.rate_control.currentData() or ("crf" if encoder.startswith("lib") else "cq"))
+        elif mode == "size":
+            rate_mode = "target"
+        else:
+            rate_mode = "crf" if encoder.startswith("lib") else "cq"
+        resolution = self.resolution.currentData() or (0, 0)
+        width, height = (self.custom_resolution_width.value(), self.custom_resolution_height.value()) if resolution[0] < 0 else resolution
+        fps_value = float(self.custom_fps.value()) if float(self.fps.currentData() or 0.0) < 0 else float(self.fps.currentData() or 0.0)
+        speed = str(self.encoder_preset.currentData() or "balanced")
+        if encoder.endswith("_nvenc"):
+            encoder_preset = {"fastest":"p1", "fast":"p3", "balanced":"p4", "quality":"p6", "best":"p7"}[speed]
+        elif encoder.endswith("_amf"):
+            encoder_preset = {"fastest":"speed", "fast":"speed", "balanced":"balanced", "quality":"quality", "best":"quality"}[speed]
+        elif encoder == "libaom-av1":
+            encoder_preset = ""
+        else:
+            encoder_preset = {"fastest":"ultrafast", "fast":"fast", "balanced":"medium", "quality":"slow", "best":"slower"}[speed]
+        return RenderSettings(container=str(self.extension.currentData()), codec=codec, encoder=encoder,
+            quality_mode=rate_mode, quality=quality,
+            bitrate_kbps=self.bitrate.value(), max_bitrate_kbps=max(self.bitrate.value(), self.max_bitrate.value()),
+            width=int(width), height=int(height), fps=max(0.0, fps_value),
+            audio_codec=str(self.audio.currentData()), audio_bitrate_kbps=int(self.audio_bitrate.currentData() or 192),
+            preset=encoder_preset, profile=str(self.profile.currentData()), level=str(self.level.currentData()),
+            pixel_format=str(self.pixel_format.currentData()), gop=self.gop.value())
+
+    def _range_seconds(self) -> tuple[float | None, float | None, float]:
+        total = self._duration_ms() / 1000.0
+        if self.export_range.currentData() != "in_out": return None, None, total
+        duration = max(0.05, (self.out_ms - self.in_ms) / 1000.0)
+        return self.in_ms / 1000.0, duration, duration
+
+    def _job(self, output: Path) -> RenderJob:
+        start, duration, effective = self._range_seconds()
+        sequence = sequence_of(self.project)
+        slices = ()
+        if not sequence.is_linear_source():
+            start_ms = None if start is None else round(float(start) * 1000)
+            duration_ms = None if duration is None else round(float(effective) * 1000)
+            slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
+        return RenderJob(
+            self.project.media.path, self.ass_path, str(output), self._render_settings(),
+            start_seconds=start, duration_seconds=duration, edit_segments=slices,
+        )
+
+    def _start(self) -> None:
+        self._export_trace("button_clicked")
+        self._export_trace("EXPORT_CLICK")
+        if self._running:
+            return
+        try:
+            target = self.export_target(); output = target.full_path
+            media = Path(self.project.media.path)
+            ass = Path(self.ass_path)
+            start, duration, effective_duration = self._range_seconds()
+            if not media.is_file(): raise FileNotFoundError(f"源视频不存在：{media}")
+            if not ass.is_file(): raise FileNotFoundError(f"字幕文件不存在：{ass}")
+            if not self.ffmpeg.is_file(): raise FileNotFoundError(f"FFmpeg 不存在：{self.ffmpeg}")
+            target.directory.mkdir(parents=True, exist_ok=True)
+            if not target.directory.is_dir(): raise NotADirectoryError(f"输出目录无效：{target.directory}")
+            if output.exists(): raise FileExistsError(f"输出文件已存在：{output}\n请修改文件名，或移走现有文件后重试。")
+            if effective_duration <= 0: raise ValueError("导出范围为空，请重新设置入点和出点。")
+            settings = self._render_settings()
+            sequence = sequence_of(self.project)
+            slices = ()
+            if not sequence.is_linear_source():
+                start_ms = None if start is None else round(float(start) * 1000)
+                duration_ms = None if duration is None else round(float(effective_duration) * 1000)
+                slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
+            job = RenderJob(
+                self.project.media.path, self.ass_path, str(output), settings,
+                start_seconds=start, duration_seconds=duration,
+                edit_segments=slices,
+            )
+            validate_export_config(job)
+            self._advanced_route = project_requires_advanced(self.project)
+            if self._advanced_route:
+                AdvancedRendererBackend().require_available()
+            self._export_trace(
+                "EXPORT_CONFIG", START=start, END=(start or 0.0) + effective_duration,
+                DURATION=effective_duration, FPS=settings.fps, WIDTH=settings.width,
+                HEIGHT=settings.height, CRF=settings.quality if settings.quality_mode == "crf" else None,
+                CQ=settings.quality if settings.quality_mode == "cq" else None,
+                BITRATE=settings.bitrate_kbps if settings.quality_mode not in {"crf", "cq"} else None,
+                PRESET=settings.preset, ENCODER=settings.encoder, RATE_CONTROL=settings.quality_mode,
+                OUTPUT_PATH=str(output), RENDER_ROUTE="advanced" if self._advanced_route else "native",
+            )
+        except Exception as exc:
+            stack = traceback.format_exc()
+            self._export_trace("target_validated", False, reason=str(exc), traceback=stack)
+            self._show_failure(f"{exc}\n\n{stack}")
+            return
+        self._export_trace(
+            "target_validated", True, media_path=str(media), project_path=str(self.project_path or ""),
+            ass_path=str(ass), output_path=str(output), range_start=start or 0.0,
+            range_end=(start or 0.0) + effective_duration, codec=settings.codec, encoder=settings.encoder,
+        )
+        self._last_job, self._running, self._started_at = job, True, time.monotonic()
+        self._cancelled.clear(); self._last_preview_sync_ms = -10_000
+        self.processing_output.setText(f"输出：{output}")
+        self._progress_target = 0; self._progress_display = 0.0; self._progress_indeterminate = True
+        self._show_advanced_stage(bool(self._advanced_route))
+        self._apply_progress(-1, export_progress(
+            STAGE_PREPARE_PROJECT, message="正在解析工程并检查输入文件…"
+        ))
+        self._move_preview_to_render(); self.pages.setCurrentWidget(self.exporting_page)
+        if self._preview_widget and callable(getattr(self._preview_widget, "set_paused", None)): self._preview_widget.set_paused(True)
+        stem = Path(self.project.media.path).stem
+        if target.base_name.startswith(stem):
+            suffix = Path(target.base_name).stem[len(stem):]
+            if suffix: self._settings.setValue("render/export_suffix", suffix)
+        def worker():
+            try:
+                if self._advanced_route:
+                    result = AdvancedRendererBackend().render(
+                        self.project, self.ffmpeg, self._last_job, progress=self._progress,
+                        cancelled=self._cancelled.is_set, trace=self._export_trace,
+                    )
+                else:
+                    result = run_render_job(
+                        self.ffmpeg, self._last_job, progress=self._progress,
+                        cancelled=self._cancelled.is_set, trace=self._export_trace,
+                    )
+                self.render_succeeded.emit(str(result))
+            except InterruptedError: self.render_cancelled.emit()
+            except Exception as exc:
+                stack = traceback.format_exc()
+                self._export_trace("EXPORT_FAILURE", reason=str(exc), traceback=stack)
+                self.render_failed.emit(f"{exc}\n\n{stack}")
+        self._worker = threading.Thread(target=worker, daemon=True, name="studio-export")
+        self._export_trace("worker_started", {"name": self._worker.name})
+        self._worker.start()
+
+    def _visible_stage_specs(self) -> list[tuple[str, str]]:
+        if self._advanced_route:
+            return list(self._stage_specs)
+        return [item for item in self._stage_specs if item[0] != STAGE_ADVANCED_RENDER]
+
+    def _show_advanced_stage(self, visible: bool) -> None:
+        advanced = self.render_stage_labels[2]
+        advanced.setVisible(bool(visible))
+
+    def _progress(self, payload: dict) -> None:
+        data = {str(key): str(value) for key, value in dict(payload or {}).items()}
+        stage = data.get("stage") or ""
+        percent = None
+        if data.get("percent") not in {"", None}:
+            try:
+                percent = float(data["percent"])
+            except (TypeError, ValueError):
+                percent = None
+        elapsed = parse_ffmpeg_out_time_seconds(data)
+        if percent is None and elapsed is not None and stage in {STAGE_ENCODE, STAGE_MUX, ""}:
+            percent = elapsed / max(0.05, self._range_seconds()[2]) * 100.0
+        encode_like = stage in {STAGE_ENCODE, STAGE_MUX, ""} and data.get("indeterminate") != "1"
+        if encode_like and percent is not None:
+            self.progress_updated.emit(max(0, min(100, round(percent))), data)
+        else:
+            self.progress_updated.emit(-1, data)
+
+    def _apply_progress(self, value: int, payload: dict) -> None:
+        self._progress_payload = dict(payload)
+        self._progress_indeterminate = int(value) < 0 or str(payload.get("indeterminate")) == "1"
+        if not self._progress_indeterminate:
+            self._progress_target = max(self._progress_target, int(value))
+        if not self._progress_clock.isActive():
+            self._progress_clock.start()
+        self._paint_progress_copy(payload)
+        self._tick_progress()
+
+    def _tick_progress(self) -> None:
+        if self._progress_indeterminate:
+            if self.progress.maximum() != 0:
+                self.progress.setRange(0, 0)
+            self.render_percent.setText("…")
+            return
+        if self.progress.maximum() != 100:
+            self.progress.setRange(0, 100)
+        target = float(self._progress_target)
+        if self._progress_display < target:
+            self._progress_display = min(target, self._progress_display + max(0.6, (target - self._progress_display) * 0.22))
+        else:
+            self._progress_display = min(self._progress_display, target)
+        shown = int(self._progress_display)
+        self.progress.setValue(shown)
+        self.render_percent.setText(f"{shown}%")
+        if shown >= 100 and target >= 100:
+            self._progress_clock.stop()
+
+    def _paint_progress_copy(self, payload: dict) -> None:
+        stage = str(payload.get("stage") or STAGE_PREPARE_PROJECT)
+        label = str(payload.get("stage_label") or {
+            STAGE_PREPARE_PROJECT: "准备工程",
+            STAGE_PREPARE_SUBTITLES: "准备字幕",
+            STAGE_ADVANCED_RENDER: "高级样式渲染",
+            STAGE_ENCODE: "视频编码",
+            STAGE_MUX: "封装文件",
+        }.get(stage, "准备工程"))
+        message = str(payload.get("message") or "")
+        specs = self._visible_stage_specs()
+        keys = [item[0] for item in specs]
+        active_index = keys.index(stage) if stage in keys else 0
+        states = []
+        for index, _key in enumerate(keys):
+            if index < active_index:
+                states.append("complete")
+            elif index == active_index:
+                states.append("running" if stage != STAGE_MUX or str(payload.get("percent")) != "100.000" else "complete")
+            else:
+                states.append("waiting")
+        if stage == STAGE_MUX and str(payload.get("indeterminate")) != "1":
+            states = ["complete"] * len(keys)
+            states[-1] = "running" if str(payload.get("percent")) != "100.000" else "complete"
+        self._set_pipeline_stage_state(tuple(states), label, specs)
+        elapsed = parse_ffmpeg_out_time_seconds(payload) or 0.0
+        total = max(.05, self._range_seconds()[2])
+        speed_text = str(payload.get("speed") or "--").strip()
+        speed = _speed(speed_text)
+        eta = max(0.0, (total - elapsed) / speed) if speed else 0.0
+        size = "--"
+        try:
+            if self._last_job:
+                size = f"{Path(self._last_job.output_path).stat().st_size / 1048576:.1f} MB"
+        except OSError:
+            pass
+        if stage == STAGE_ENCODE and str(payload.get("indeterminate")) != "1":
+            fps_text = str(payload.get("fps") or "--")
+            self.processing_time.setText(
+                f"{int(self._progress_target)}%  ·  {_clock(round(elapsed*1000))} / {_clock(round(total*1000))}"
+            )
+            self.processing_info.setText(
+                f"{_clock(round(elapsed*1000))} / {_clock(round(total*1000))}  ·  {fps_text} FPS  ·  ETA {_clock(round(eta*1000)) if speed else '--'}\n"
+                f"frame {payload.get('frame','0')}  ·  速度 {speed_text}  ·  输出 {size}"
+            )
+            self.render_percent.setToolTip(
+                f"{int(self._progress_target)}% · {_clock(round(elapsed*1000))} / {_clock(round(total*1000))} · {fps_text} FPS · ETA {_clock(round(eta*1000)) if speed else '--'}"
+            )
+        else:
+            self.processing_time.setText(message or label)
+            self.processing_info.setText(
+                message or f"当前步骤：{label}。编码尚未开始，因此不显示 0% 进度。"
+            )
+        processing_ms = round(elapsed*1000) + (self.in_ms if self.export_range.currentData() == "in_out" else 0)
+        if not self._preview_widget:
+            self.render_preview.setText(f"正在处理 {_clock(processing_ms, True)}\n播放器每秒同步一次当前压制位置")
+        if self._preview_widget and stage == STAGE_ENCODE and processing_ms - self._last_preview_sync_ms >= 1000:
+            self._last_preview_sync_ms = processing_ms; self._seek_preview(processing_ms)
+            controller = getattr(self._preview_widget, "controller", None)
+            muted = None
+            if controller is not None:
+                try: muted = float(controller.get_property("volume", 100.0) or 0.0) == 0.0
+                except (RuntimeError, TypeError, ValueError): pass
+            self._export_trace("preview_synced", {"out_time_ms": processing_ms, "muted": muted})
+
+    def _set_pipeline_stage_state(self, states: tuple[str, ...], active: str, specs: list[tuple[str, str]] | None = None) -> None:
+        specs = specs or self._visible_stage_specs()
+        key = (states, active, tuple(item[0] for item in specs))
+        if key == getattr(self, "_pipeline_stage_states", None):
+            return
+        self._pipeline_stage_states = key
+        marks = {"waiting": "○", "running": "●", "complete": "✓"}
+        labels = {"waiting": "等待", "running": "运行中", "complete": "完成"}
+        visible_labels = []
+        for widget, (stage_key, name) in zip(self.render_stage_labels, self._stage_specs):
+            if stage_key == STAGE_ADVANCED_RENDER and not self._advanced_route:
+                widget.hide()
+                continue
+            widget.show()
+            visible_labels.append(widget)
+        for widget, (_stage_key, name), state in zip(visible_labels, specs, states):
+            widget.setText(f"{marks.get(state, '○')}  {name}\n{labels.get(state, '等待')}")
+            widget.setProperty("stageState", state)
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+        self.current_stage_title.setText(f"当前步骤  ·  {active} · 运行中")
+
+    def _enqueue(self) -> None:
+        target = self.export_target(); self._settings.setValue("render/last_export_directory", str(target.directory))
+        try: get_render_queue(self.ffmpeg).enqueue(self._job(target.full_path)); self.status.setText(f"已加入队列：{target.full_path}")
+        except Exception as exc: self.status.setText(str(exc))
+
+    def _show_success(self, path: str) -> None:
+        self._running = False; self._move_preview_to_setup(); output = Path(path); self._settings.setValue("render/last_export_directory", str(output.parent))
+        try: size = f"{output.stat().st_size / 1048576:.1f} MB"
+        except OSError: size = "大小未知"
+        resolution = self.resolution.currentData() or (0, 0)
+        if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
+        resolution_text = f"{resolution[0]}×{resolution[1]}" if resolution[0] > 0 else "源分辨率"
+        self.success_name.setText(output.name); self.success_name.setToolTip(str(output))
+        elapsed = _clock(round((time.monotonic()-self._started_at)*1000))
+        codec_text = self.codec.currentText()
+        self.success_meta.setText(f"{codec_text}  /  {size}  /  {elapsed}\n{resolution_text}")
+        self._success_output = output
+        self.pages.setCurrentWidget(self.success_page)
+        self._export_trace("success_page_shown", {"output": str(output)})
+
+    def _open_success_video(self) -> None:
+        output = getattr(self, "_success_output", None)
+        if output is not None: QDesktopServices.openUrl(QUrl.fromLocalFile(str(output)))
+
+    def _open_success_folder(self) -> None:
+        output = getattr(self, "_success_output", None)
+        if output is not None: QDesktopServices.openUrl(QUrl.fromLocalFile(str(output.parent)))
+
+    def _show_failure(self, message: str) -> None:
+        self._running, self._last_failure = False, str(message); self._move_preview_to_setup()
+        self.failure_reason.setText((str(message).strip().splitlines()[-1] if str(message).strip() else "FFmpeg 未返回可读原因")[:500])
+        self.install_renderer_button.setVisible("高级字幕渲染环境尚未安装" in str(message))
+        self.details.setPlainText(str(message)); self.details.hide(); self.details_button.setChecked(False); self.pages.setCurrentWidget(self.failure_page)
+
+    def _install_renderer_environment(self) -> None:
+        self.install_renderer_button.setEnabled(False)
+        self.failure_reason.setText("正在安装高级字幕渲染环境…")
+        root = Path(__file__).resolve().parents[1] / "renderer"
+        def install() -> None:
+            try:
+                completed = __import__("subprocess").run(
+                    ["npm.cmd" if os.name == "nt" else "npm", "install"], cwd=root,
+                    capture_output=True, text=True, encoding="utf-8", errors="replace",
+                )
+                ok = completed.returncode == 0
+                detail = (completed.stdout if ok else completed.stderr)[-3000:]
+            except Exception as exc:
+                ok, detail = False, str(exc)
+            self.renderer_install_finished.emit(ok, detail)
+        threading.Thread(target=install, daemon=True, name="advanced-renderer-install").start()
+
+    def _renderer_install_done(self, ok: bool, detail: str) -> None:
+        self.install_renderer_button.setEnabled(True)
+        self.install_renderer_button.setVisible(not ok)
+        self.failure_reason.setText("高级字幕渲染环境已安装，可以重试。" if ok else "高级字幕渲染环境安装失败，请查看详情。")
+        self.details.setPlainText(detail)
+
+    def _show_cancelled(self) -> None:
+        self._running = False; self._move_preview_to_setup(); self.status.setText("导出已取消，未生成可交付文件。"); self.pages.setCurrentWidget(self.setup_page)
+
+    def _cancel_export(self) -> None:
+        if self._running: self._cancelled.set(); self.processing_info.setText("正在取消导出…")
+
+    def _retry(self) -> None:
+        if not self._running: self.pages.setCurrentWidget(self.setup_page); self._start()
+
+    def _return_to_settings(self) -> None:
+        self._move_preview_to_setup(); self.pages.setCurrentWidget(self.setup_page); self._target_changed()
+
+    def _toggle_details(self, expanded: bool) -> None:
+        self.details.setVisible(expanded); self.details_button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+
+    def _toggle_advanced(self, expanded: bool) -> None:
+        self.advanced_panel.setVisible(expanded); self.advanced_button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+
+    def _toggle_expert(self, expanded: bool) -> None:
+        self.expert_panel.setVisible(expanded)
+        self.expert_button.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow)
+
+    def _move_preview_to_render(self) -> None:
+        if not self._preview_widget or self.render_preview_layout.indexOf(self._preview_widget) >= 0: return
+        controller = getattr(self._preview_widget, "controller", None)
+        if controller is not None:
+            try:
+                self._preview_volume_before_export = float(controller.get_property("volume", 100.0) or 0.0)
+                controller.set_volume(0.0)
+                self._export_trace("preview_muted", {"volume_before": self._preview_volume_before_export, "volume": 0.0})
+            except (RuntimeError, TypeError, ValueError):
+                self._preview_volume_before_export = None
+        self.preview_host_layout.removeWidget(self._preview_widget)
+        self.render_preview.hide(); self.render_preview_layout.addWidget(self._preview_widget); self._preview_widget.show()
+
+    def _move_preview_to_setup(self) -> None:
+        if not self._preview_widget or self.preview_host_layout.indexOf(self._preview_widget) >= 0: return
+        self.render_preview_layout.removeWidget(self._preview_widget)
+        self.preview_host_layout.addWidget(self._preview_widget); self._preview_widget.show()
+        controller = getattr(self._preview_widget, "controller", None)
+        if controller is not None and self._preview_volume_before_export is not None:
+            try: controller.set_volume(self._preview_volume_before_export)
+            except RuntimeError: pass
+        self._preview_volume_before_export = None
+
+    def release_preview(self) -> None:
+        if not self._preview_widget or not self._preview_origin_layout or self._preview_origin_layout.indexOf(self._preview_widget) >= 0: return
+        self.preview_host_layout.removeWidget(self._preview_widget); self.render_preview_layout.removeWidget(self._preview_widget)
+        self._preview_origin_layout.insertWidget(max(0, self._preview_origin_index), self._preview_widget, 1); self._preview_widget.show()
+
+    def _back(self) -> None:
+        if self._running:
+            self._cancel_export()
+        try:
+            self.release_preview()
+        except Exception:
+            pass
+        self.back_requested.emit()

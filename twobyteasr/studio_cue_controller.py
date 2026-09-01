@@ -1,0 +1,1003 @@
+"""Cue selection and mutation orchestration for Subtitle Studio."""
+
+from __future__ import annotations
+
+import os
+import re
+import uuid
+from collections.abc import Mapping
+from time import perf_counter
+
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt
+from PySide6.QtWidgets import QAbstractItemView
+
+from .studio_commands import (
+    AssignSpeakerCommand,
+    BatchTimingCommand,
+    MutationOrigin,
+    SetCueFieldsCommand,
+    SetCueTranslationCommand,
+    add_cue_command,
+    cue_by_id,
+    delete_cues_command,
+    merge_cues_command,
+    set_cues_timing_offset_command,
+    split_cue_command,
+)
+from .studio_edit_commands import delete_video_segments_command, ripple_trim_command
+from .studio_edit_sequence import sequence_of
+from .studio_project import StudioCue
+from .studio_runtime_state import DirtyDomain, StateDelta, state_for
+from .studio_theme import MIN_CUE_DURATION_MS
+from .studio_timing import recommend_many
+from .selection_scope import SelectionMode, SelectionScope
+from .style_recipe import route_recipe
+
+
+class StudioCueController:
+    """Coordinate cue-domain actions against canonical ``StudioSession`` state."""
+
+    __slots__ = ("page", "session")
+
+    def __init__(self, page, session):
+        self.page = page
+        self.session = session
+
+    def selected_cue_ids(self) -> list[str]:
+        if not self.session.project:
+            return []
+        page = self.page
+        scope = page.selection_model.scope
+        if scope.mode != SelectionMode.EMPTY:
+            selected = scope.materialize(
+                [cue.id for cue in self.session.project.cues]
+            )
+            if selected:
+                return selected
+        rows = page.cue_table.selectionModel().selectedRows()
+        selected = [
+            str(
+                page.cue_model.data(
+                    page.cue_model.index(index.row(), 0), Qt.ItemDataRole.UserRole
+                )
+                or ""
+            )
+            for index in rows
+        ]
+        selected_id = self.session.selected_cue_id
+        return [item for item in selected if item] or ([selected_id] if selected_id else [])
+
+    def timeline_selection_changed(self, cue_ids) -> None:
+        selected = {str(item) for item in cue_ids if str(item)}
+        scope = SelectionScope.explicit(
+            selected,
+            self.page.timeline.selected_id or self.session.selected_cue_id,
+        )
+        self.apply_selection_scope(scope, sync_timeline=False)
+
+    def apply_selection_scope(
+        self,
+        scope: SelectionScope,
+        *,
+        sync_timeline: bool = True,
+    ) -> None:
+        page = self.page
+        page.selection_model.set_scope(scope)
+        if scope.active_id:
+            self.session.selected_cue_id = scope.active_id
+        if sync_timeline:
+            page.timeline.set_selection_scope(scope)
+            page._selection_latency.increment("timeline_selection_mirror")
+        selection_model = page.cue_table.selectionModel()
+        selection_model.blockSignals(True)
+        try:
+            selection_model.clearSelection()
+            selection = QItemSelection()
+            if scope.mode == SelectionMode.ALL and page.cue_model.rowCount() > 0:
+                selection.select(
+                    page.cue_model.index(0, 0),
+                    page.cue_model.index(
+                        page.cue_model.rowCount() - 1,
+                        page.cue_model.columnCount() - 1,
+                    ),
+                )
+                page._selection_latency.increment("QItemSelection_ranges")
+            else:
+                rows = sorted(
+                    row
+                    for cue_id in scope.explicit_ids
+                    if (row := page.cue_model.row_for_cue_id(cue_id)) >= 0
+                )
+                if scope.mode == SelectionMode.ROW_RANGE:
+                    rows = list(range(
+                        max(0, scope.row_start),
+                        min(page.cue_model.rowCount() - 1, scope.row_end) + 1,
+                    ))
+            if scope.mode != SelectionMode.ALL and rows:
+                start = previous = rows[0]
+                for row in (*rows[1:], -1):
+                    if row == previous + 1:
+                        previous = row
+                        continue
+                    selection.select(
+                        page.cue_model.index(start, 0),
+                        page.cue_model.index(
+                            previous, page.cue_model.columnCount() - 1
+                        ),
+                    )
+                    page._selection_latency.increment("QItemSelection_ranges")
+                    start = previous = row
+            if not selection.isEmpty():
+                selection_model.select(
+                    selection,
+                    QItemSelectionModel.SelectionFlag.Select
+                    | QItemSelectionModel.SelectionFlag.Rows,
+                )
+        finally:
+            selection_model.blockSignals(False)
+        page._selection_latency.mark("T2_qitemselection_applied")
+        page._selection_latency.mark("T3_selection_model_correct")
+        if hasattr(page, "style_scope"):
+            selected_index = page.style_scope.findData("selected")
+            if selected_index >= 0:
+                page.style_scope.setItemText(
+                    selected_index, f"选中字幕（{scope.count()}）"
+                )
+        page._selection_latency.mark("T5_timeline_mirror_correct")
+        page._selection_latency.increment("inspector_reload")
+        page._load_style_inspector(selection_scope=scope)
+
+    def table_selection_changed(self) -> None:
+        page = self.page
+        rows = page.cue_table.selectionModel().selectedRows()
+        selected = [
+            str(page.cue_model.data(
+                page.cue_model.index(index.row(), 0),
+                Qt.ItemDataRole.UserRole,
+            ) or "")
+            for index in rows
+        ]
+        active = self.session.selected_cue_id or next(
+            (item for item in selected if item), ""
+        )
+        scope = SelectionScope.explicit(selected, active)
+        page.selection_model.set_scope(scope)
+        page.timeline.set_selection_scope(scope)
+        page._load_style_inspector(selection_scope=scope)
+
+    def smart_align_current(self) -> None:
+        project = self.session.project
+        cue_id = self.session.selected_cue_id
+        if not project or not cue_id:
+            return
+        report = recommend_many(project, [cue_id])
+        if not report.recommendations:
+            self.page._show_studio_hint("无法可靠修轴：当前字幕缺少明确字级时间或语音证据")
+            return
+        values = {
+            item.cue_id: (
+                item.recommended_start
+                if item.recommended_start is not None
+                else item.current_start,
+                item.recommended_end
+                if item.recommended_end is not None
+                else item.current_end,
+            )
+            for item in report.recommendations
+        }
+        self.session.undo_stack.push(
+            BatchTimingCommand(project, values, "Smart Align", self.changed)
+        )
+        item = report.recommendations[0]
+        delta = (
+            values[item.cue_id][0] - item.current_start,
+            values[item.cue_id][1] - item.current_end,
+        )
+        self.page._show_studio_hint(
+            f"已修正时间轴 {delta[0]:+d}ms / {delta[1]:+d}ms"
+        )
+
+    def smart_align_selected(self) -> None:
+        project = self.session.project
+        if not project:
+            return
+        cue_ids = self.selected_cue_ids()
+        report = recommend_many(project, cue_ids)
+        values = {
+            item.cue_id: (
+                item.recommended_start
+                if item.recommended_start is not None
+                else item.current_start,
+                item.recommended_end
+                if item.recommended_end is not None
+                else item.current_end,
+            )
+            for item in report.recommendations
+            if item.changed
+        }
+        if not values:
+            self.page._show_studio_hint(f"无法可靠修轴：已跳过 {len(cue_ids)} 条")
+            return
+        self.session.undo_stack.push(
+            BatchTimingCommand(project, values, "Smart Align selected", self.changed)
+        )
+        self.page._show_studio_hint(
+            f"已修正 {len(values)} 条字幕，跳过 {len(report.skipped)} 条"
+        )
+
+    def speaker_structure_changed(self) -> None:
+        self.page._populate_speakers()
+        self.changed()
+        self.page._refresh_checks()
+
+    def select_cue(self, cue_id: str, *, refresh_advanced: bool = False) -> None:
+        project = self.session.project
+        cue_id = str(cue_id or "")
+        previous_id = self.session.selected_cue_id
+        if project is None or previous_id == cue_id:
+            self._select_cue_ui(cue_id, refresh_advanced=refresh_advanced)
+            return
+        runtime = state_for(project)
+        with runtime.transaction(
+            project,
+            action_id="select_cue",
+            dirty=(
+                DirtyDomain.CUE_SELECTION
+                | DirtyDomain.TIMELINE_PIXELS
+                | DirtyDomain.TRANSFORM
+            ),
+            affected_cue_ids=(previous_id, cue_id),
+            selection_before=previous_id,
+            selection_after=cue_id,
+        ):
+            self._select_cue_ui(cue_id, refresh_advanced=refresh_advanced)
+
+    def _select_cue_ui(self, cue_id: str, *, refresh_advanced: bool = False) -> None:
+        page = self.page
+        project = self.session.project
+        previous_id = self.session.selected_cue_id
+        cue_id = str(cue_id or "")
+        if cue_id and hasattr(page, "timeline"):
+            # Subtitle and video transforms are separate selection domains.
+            # A subtitle selection must retire the video canvas handles.
+            page.timeline.selected_video_clip_id = ""
+            compositor = getattr(page, "video_compositor", None)
+            if compositor is not None:
+                compositor.set_selected_clip("")
+        hydration_started = perf_counter()
+        hydration_mark = hydration_started
+        hydration_phases: dict[str, float] = {}
+
+        def mark(phase: str) -> None:
+            nonlocal hydration_mark
+            now = perf_counter()
+            hydration_phases[phase] = round((now - hydration_mark) * 1000.0, 3)
+            hydration_mark = now
+
+        if previous_id and previous_id != cue_id:
+            self.commit_manual_term_learning(previous_id)
+        self.session.selected_cue_id = cue_id
+        if cue_id:
+            page.selection_model.active_id = cue_id
+            if not page.selection_model.scope.contains(cue_id):
+                page.selection_model.set_scope(
+                    SelectionScope.explicit((cue_id,), cue_id)
+                )
+            else:
+                page.selection_model.scope = (
+                    page.selection_model.scope.with_active(cue_id)
+                )
+        else:
+            page.selection_model.set_scope(SelectionScope.empty())
+        if cue_id in page.timeline.selected_ids:
+            page.timeline.selected_id = cue_id
+            page.timeline.invalidate_cue(cue_id)
+        else:
+            page.timeline.set_selected(cue_id)
+        if hasattr(page, "style_scope"):
+            selected_index = page.style_scope.findData("selected")
+            if selected_index >= 0:
+                page.style_scope.setItemText(
+                    selected_index,
+                    f"选中字幕（{page.selection_model.selected_count()}）",
+                )
+        mark("selection_scope_timeline")
+        cursor_position = page.cue_text.textCursor().position()
+        editor_had_focus = page.cue_text.hasFocus()
+        page._updating_editor = True
+        try:
+            if not project or not cue_id:
+                page.cue_text.clear()
+                if hasattr(page, "position_overlay"):
+                    page.position_overlay.hide()
+                return
+            cue = self.session._cue_lookup.get(cue_id)
+            if cue is None:
+                return
+            page._manual_text_baselines.setdefault(cue.id, cue.text)
+            if page.cue_text.toPlainText() != cue.text:
+                page.cue_text.setPlainText(cue.text)
+            if hasattr(page, "subtitle_edit_input") and getattr(page, "_canvas_editor", None) is not page.subtitle_edit_input:
+                if page.subtitle_edit_input.toPlainText() != cue.text:
+                    page.subtitle_edit_input.blockSignals(True)
+                    page.subtitle_edit_input.setPlainText(cue.text)
+                    page.subtitle_edit_input.blockSignals(False)
+            translations = project.generation_metadata.get("translations", {})
+            translation = (
+                str(translations.get(cue.id, "") or "")
+                if isinstance(translations, dict)
+                else ""
+            )
+            if page.translation_text.toPlainText() != translation:
+                page.translation_text.setPlainText(translation)
+            if editor_had_focus:
+                cursor = page.cue_text.textCursor()
+                cursor.setPosition(min(cursor_position, len(cue.text)))
+                page.cue_text.setTextCursor(cursor)
+            page.start_ms.setValue(cue.start_ms)
+            page.end_ms.setValue(cue.end_ms)
+            page.duration_ms.setValue(cue.end_ms - cue.start_ms)
+            speaker_index = page.speaker.findData(cue.speaker_id)
+            page.speaker.setCurrentIndex(max(0, speaker_index))
+            if hasattr(page, "style_preset"):
+                # Preset identity is explicit domain state. A derived style id
+                # created by an appearance/Transform transaction must never be
+                # parsed back into a preset choice.
+                preset_index = page.style_preset.findData(cue.base_preset_id)
+                if preset_index < 0:
+                    preset_index = page.style_preset.findData(cue.style_id)
+                page.style_preset.blockSignals(True)
+                try:
+                    if preset_index >= 0:
+                        page.style_preset.setCurrentIndex(preset_index)
+                finally:
+                    page.style_preset.blockSignals(False)
+                recipe_payload = (
+                    project.style_recipes.get(cue.style_id, {})
+                    if project is not None else {}
+                )
+                from .style_recipe import MOTION_SOURCE_VISUAL_GRAPH, motion_source
+
+                graph_payload = (
+                    recipe_payload.get("visualGraph")
+                    if isinstance(recipe_payload, Mapping) else {}
+                )
+                graph_motion = (
+                    motion_source(
+                        recipe_payload.get("motion") if isinstance(recipe_payload, Mapping) else {},
+                        visual_graph=graph_payload if isinstance(graph_payload, Mapping) else {},
+                    ) == MOTION_SOURCE_VISUAL_GRAPH
+                )
+                if not graph_motion:
+                    effect_index = page.effect_preset.findData(cue.effect_id)
+                    if effect_index >= 0:
+                        page.effect_preset.blockSignals(True)
+                        page.effect_preset.setCurrentIndex(effect_index)
+                        page.effect_preset.blockSignals(False)
+                        page._load_motion_controls(cue.effect_id)
+                mark("motion_controls")
+                page._load_style_inspector()
+                mark("style_inspector")
+            page._refresh_selected_cue_properties(cue)
+            mark("cue_properties")
+            if hasattr(page, "position_overlay"):
+                page.position_overlay.set_text(cue.text)
+                page.position_overlay.sync_to_video(page.video)
+                if (
+                    getattr(page, "position_edit_button", None) is not None
+                    and page.position_edit_button.isChecked()
+                    and page.isVisible()
+                ):
+                    page.position_overlay.show()
+                    page.position_overlay.raise_()
+                page._overlay_cue_id = cue.id
+                page._sync_transform_visual_overlay()
+            mark("transform_sync")
+            if refresh_advanced:
+                page._sync_selected_cue_advanced(project.style_recipes.get(cue.style_id))
+            page._refresh_current_review_context(cue)
+            mark("review_context")
+        finally:
+            page._updating_editor = False
+        recipe_payload = project.style_recipes.get(cue.style_id) if project and cue_id else None
+        if (
+            isinstance(recipe_payload, Mapping)
+            and recipe_payload
+            and route_recipe(recipe_payload).engine == "remotion"
+        ):
+            page._activate_selected_advanced_if_needed(force=refresh_advanced)
+        if hasattr(page, "ensure_active_subtitle_renderer"):
+            page.ensure_active_subtitle_renderer(reason="cue_selected")
+        mark("renderer_commit")
+        row = page.cue_model.row_for_cue_id(self.session.selected_cue_id)
+        if row >= 0:
+            index = page.cue_model.index(row, 0)
+            current_rows = page.cue_table.selectionModel().selectedRows()
+            if not current_rows or not any(item.row() == row for item in current_rows):
+                page.cue_table.selectRow(row)
+                page.cue_table.scrollTo(
+                    index, QAbstractItemView.ScrollHint.PositionAtCenter
+                )
+        mark("table_selection")
+        page._studio_trace(
+            "CUE_HYDRATION",
+            cue_id=cue_id,
+            total_ms=round((perf_counter() - hydration_started) * 1000.0, 3),
+            phases_ms=hydration_phases,
+        )
+
+    def consume_state_delta(self, delta: StateDelta) -> None:
+        """Update only consumers interested in the committed dirty domains."""
+
+        project = self.session.project
+        if project is None:
+            return
+        page = self.page
+        dirty = delta.dirty
+        affected = set(delta.affected_cue_ids)
+        if dirty & DirtyDomain.AUTOSAVE:
+            page.save_state.setText("未保存")
+        if dirty & DirtyDomain.CUE_MODEL:
+            runtime = state_for(project)
+            self.session._cue_lookup = dict(runtime.cue_by_id)
+            page._manual_text_baselines = {
+                cue.id: page._manual_text_baselines.get(cue.id, cue.text)
+                for cue in project.cues
+            }
+            page.cue_model.refresh()
+            if delta.selection_after != self.session.selected_cue_id:
+                self.session.selected_cue_id = delta.selection_after
+        elif dirty & (
+            DirtyDomain.CUE_CONTENT
+            | DirtyDomain.CUE_TIMING
+            | DirtyDomain.CUE_STYLE
+        ):
+            runtime = state_for(project)
+            self.session._cue_lookup = dict(runtime.cue_by_id)
+            for cue_id in affected:
+                columns = None
+                if dirty & DirtyDomain.CUE_CONTENT and not dirty & DirtyDomain.CUE_TIMING:
+                    columns = (3, 4)
+                page.cue_model.refresh_cue(cue_id, columns)
+
+        sequence_handled = False
+        if (
+            dirty & DirtyDomain.SEQUENCE_STRUCTURE
+            and delta.sequence_before is not None
+            and delta.sequence_after is not None
+        ):
+            page._sequence_changed(
+                delta.sequence_before,
+                delta.sequence_after,
+                _from_delta=True,
+            )
+            sequence_handled = True
+
+        if dirty & DirtyDomain.TIMELINE_INDEX and not sequence_handled:
+            page.timeline.reindex_project(repaint=False)
+            page.timeline.invalidate_ranges(delta.affected_ranges, affected)
+        elif dirty & DirtyDomain.TIMELINE_PIXELS and not sequence_handled:
+            if affected:
+                timing = bool(dirty & DirtyDomain.CUE_TIMING)
+                for cue_id in affected:
+                    page.timeline.invalidate_cue(cue_id, timing=timing)
+            else:
+                page.timeline.update()
+
+        if dirty & DirtyDomain.QC:
+            if dirty & (DirtyDomain.CUE_MODEL | DirtyDomain.SEQUENCE_STRUCTURE):
+                page._qc_full_scan_pending = True
+                page._pending_qc_cue_ids.clear()
+            else:
+                page._pending_qc_cue_ids.update(affected)
+
+        visual_dirty = dirty & (
+            DirtyDomain.NATIVE_SUBTITLE
+            | DirtyDomain.ADVANCED_PREVIEW
+        )
+        if visual_dirty:
+            page._initial_preview_timer.stop()
+            page._visual_update_timer.start()
+            targets = affected or {self.session.selected_cue_id}
+            for cue_id in targets:
+                if cue_id:
+                    page._schedule_render_refresh(cue_id)
+
+        selected_id = self.session.selected_cue_id
+        selected_affected = bool(selected_id and selected_id in affected)
+        if selected_affected and dirty & (
+            DirtyDomain.CUE_CONTENT
+            | DirtyDomain.CUE_TIMING
+            | DirtyDomain.CUE_STYLE
+            | DirtyDomain.CUE_MODEL
+        ):
+            self._select_cue_ui(
+                selected_id,
+                refresh_advanced=bool(dirty & DirtyDomain.ADVANCED_PREVIEW),
+            )
+
+        if dirty & DirtyDomain.CLIP_STATUS and hasattr(page, "highlight_panel"):
+            sequence = sequence_of(project)
+            page.highlight_panel.set_project_status(project, sequence.danmaku_path)
+        if dirty & DirtyDomain.AUTOSAVE:
+            page._schedule_autosave()
+        if os.environ.get("TWOBYTEASR_DEBUG_SUBTITLES") == "1":
+            page._dump_selection_render_truth_probe()
+
+    def changed(self, *, refresh_advanced: bool = True) -> None:
+        """Compatibility commit for low-frequency callers not yet typed."""
+
+        project = self.session.project
+        if project is None:
+            return
+        dirty = (
+            DirtyDomain.CUE_MODEL
+            | DirtyDomain.CUE_CONTENT
+            | DirtyDomain.CUE_TIMING
+            | DirtyDomain.CUE_STYLE
+            | DirtyDomain.TIMELINE_INDEX
+            | DirtyDomain.TIMELINE_PIXELS
+            | DirtyDomain.NATIVE_SUBTITLE
+            | DirtyDomain.QC
+            | DirtyDomain.CLIP_STATUS
+            | DirtyDomain.AUTOSAVE
+        )
+        if refresh_advanced:
+            dirty |= DirtyDomain.ADVANCED_PREVIEW | DirtyDomain.TRANSFORM
+        with state_for(project).transaction(
+            project,
+            action_id="legacy_project_changed",
+            dirty=dirty,
+            affected_cue_ids=(cue.id for cue in project.cues),
+        ):
+            pass
+
+    def model_changed(self) -> None:
+        """Refresh a structural edit without invoking Remotion/FFmpeg.
+
+        Adding, deleting, splitting, locking, or reordering timeline model
+        data does not change the selected cue's visual recipe.  Those actions
+        must stay process-free; an explicit style edit or later cue selection
+        remains responsible for requesting an advanced preview.
+        """
+        project = self.session.project
+        if project is None:
+            return
+        with state_for(project).transaction(
+            project,
+            action_id="legacy_model_changed",
+            dirty=(
+                DirtyDomain.CUE_MODEL
+                | DirtyDomain.CUE_TIMING
+                | DirtyDomain.TIMELINE_INDEX
+                | DirtyDomain.TIMELINE_PIXELS
+                | DirtyDomain.NATIVE_SUBTITLE
+                | DirtyDomain.QC
+                | DirtyDomain.AUTOSAVE
+            ),
+            affected_cue_ids=(cue.id for cue in project.cues),
+        ):
+            pass
+
+    def cue_changed(
+        self,
+        cue_id: str,
+        *,
+        timing: bool = False,
+        columns: tuple[int, ...] | None = None,
+    ) -> None:
+        """Compatibility commit for direct single-cue mutations."""
+
+        project = self.session.project
+        if project is None:
+            return
+        dirty = (
+            DirtyDomain.CUE_TIMING if timing else DirtyDomain.CUE_CONTENT
+        ) | (
+            DirtyDomain.TIMELINE_INDEX if timing else DirtyDomain.TIMELINE_PIXELS
+        ) | DirtyDomain.NATIVE_SUBTITLE | DirtyDomain.QC | DirtyDomain.AUTOSAVE
+        with state_for(project).transaction(
+            project,
+            action_id="legacy_cue_changed",
+            dirty=dirty,
+            affected_cue_ids=(cue_id,),
+        ):
+            pass
+        self.page._sync_loop_region_after_cue_change(cue_id)
+
+    def set_text(
+        self,
+        cue_id: str,
+        value: str,
+        *,
+        command_text: str = "Edit subtitle",
+        origin: MutationOrigin = MutationOrigin.USER_EDIT,
+    ) -> bool:
+        project = self.session.project
+        cue = self.session._cue_lookup.get(str(cue_id))
+        if not project or cue is None or str(value) == cue.text:
+            return False
+        self.page._manual_text_baselines.setdefault(cue.id, cue.text)
+        self.session.undo_stack.push(
+            SetCueFieldsCommand(
+                project,
+                cue.id,
+                {"text": str(value)},
+                command_text,
+                lambda cue_id=cue.id: self.cue_changed(cue_id, columns=(3, 4)),
+                origin,
+            )
+        )
+        self.page._manual_learning_timer.start()
+        return True
+
+    def set_translation(self, cue_id: str, value: str) -> bool:
+        project = self.session.project
+        if not project:
+            return False
+        translations = project.generation_metadata.get("translations", {})
+        current = (
+            str(translations.get(cue_id, "") or "")
+            if isinstance(translations, dict)
+            else ""
+        )
+        if str(value) == current:
+            return False
+        self.session.undo_stack.push(
+            SetCueTranslationCommand(
+                project,
+                cue_id,
+                str(value),
+                lambda cue_id=cue_id: self.cue_changed(cue_id, columns=()),
+            )
+        )
+        return True
+
+    def set_speaker(self, cue_id: str, speaker_id: str) -> bool:
+        project = self.session.project
+        cue = self.session._cue_lookup.get(str(cue_id))
+        if not project or cue is None or not speaker_id or speaker_id == cue.speaker_id:
+            return False
+        self.session.undo_stack.push(
+            SetCueFieldsCommand(
+                project,
+                cue.id,
+                {"speaker_id": str(speaker_id)},
+                "Change speaker",
+                lambda cue_id=cue.id: self.cue_changed(
+                    cue_id, timing=True, columns=(2, 4)
+                ),
+            )
+        )
+        return True
+
+    def set_timing(self, cue_id: str, start: int, end: int) -> bool:
+        project = self.session.project
+        start, end = int(start), int(end)
+        if not project:
+            return False
+        if end <= start:
+            self.select_cue(cue_id)
+            return False
+        cue = self.session._cue_lookup.get(str(cue_id))
+        if cue is None or (start, end) == (cue.start_ms, cue.end_ms):
+            return False
+        self.session.undo_stack.push(
+            SetCueFieldsCommand(
+                project,
+                cue.id,
+                {"start_ms": start, "end_ms": end},
+                "Adjust timing",
+                lambda cue_id=cue.id: self.cue_changed(
+                    cue_id, timing=True, columns=(1, 4)
+                ),
+            )
+        )
+        return True
+
+    def text_changed(self) -> None:
+        cue_id = self.session.selected_cue_id
+        if self.page._updating_editor or not self.session.project or not cue_id:
+            return
+        self.set_text(cue_id, self.page.cue_text.toPlainText())
+
+    def commit_manual_term_learning(self, cue_id: str | None = None) -> None:
+        project = self.session.project
+        cue_id = str(cue_id or self.session.selected_cue_id or "")
+        if not project or not cue_id:
+            return
+        cue = self.session._cue_lookup.get(cue_id)
+        if cue is None:
+            return
+        page = self.page
+        before = page._manual_text_baselines.get(cue_id, cue.text)
+        after = cue.text
+        if before == after:
+            return
+        cue_index = next(
+            (index for index, item in enumerate(project.cues) if item.id == cue_id), -1
+        )
+        nearby = []
+        if cue_index >= 0:
+            nearby = [
+                item.text
+                for item in project.cues[max(0, cue_index - 1) : cue_index + 2]
+                if item.text
+            ]
+        page._learning_store.record_manual_edit(
+            before,
+            after,
+            project=str(self.session.project_path or project.project_id),
+            speaker=page._studio_speaker_name(cue.speaker_id),
+            context=" / ".join(nearby)[:240],
+            origin=MutationOrigin.USER_EDIT,
+            source="studio_manual_edit",
+        )
+        page._manual_text_baselines[cue_id] = after
+
+    def translation_changed(self) -> None:
+        cue_id = self.session.selected_cue_id
+        if self.page._updating_editor or not self.session.project or not cue_id:
+            return
+        self.set_translation(cue_id, self.page.translation_text.toPlainText())
+
+    def speaker_changed(self, _index: int) -> None:
+        cue_id = self.session.selected_cue_id
+        value = str(self.page.speaker.currentData() or "")
+        if self.page._updating_editor or not self.session.project or not cue_id:
+            return
+        self.set_speaker(cue_id, value)
+
+    def timing_fields_changed(self) -> None:
+        cue_id = self.session.selected_cue_id
+        if self.page._updating_editor or not self.session.project or not cue_id:
+            return
+        start = self.page.start_ms.value()
+        self.set_timing(cue_id, start, start + self.page.duration_ms.value())
+
+    def timeline_timing_changed(self, cue_id: str, start: int, end: int) -> None:
+        self.set_timing(cue_id, start, end)
+
+    def add_subtitle_at_playhead(self) -> None:
+        with self.page._interaction_runtime_audit.measure("T new subtitle"):
+            return self._add_subtitle_at_playhead()
+
+    def _add_subtitle_at_playhead(self) -> None:
+        project = self.session.project
+        if not project:
+            return
+        page = self.page
+        start = max(0, int(page.timeline.playhead_ms))
+        duration = 2_000
+        project_duration = int(project.media.duration_ms or 0)
+        if project_duration:
+            start = min(start, max(0, project_duration - duration))
+        speaker_id = ""
+        selected_id = self.session.selected_cue_id
+        if selected_id:
+            current = self.session._cue_lookup.get(selected_id)
+            speaker_id = current.speaker_id if current else ""
+        if not speaker_id:
+            ordered = page.timeline.speaker_ids()
+            speaker_id = (
+                ordered[-1]
+                if ordered
+                else (project.speakers[0].id if project.speakers else "S00")
+            )
+        style_id = "default"
+        if selected_id:
+            current = self.session._cue_lookup.get(selected_id)
+            style_id = current.style_id if current else style_id
+        cue = StudioCue(
+            id=f"cue-{uuid.uuid4().hex[:10]}",
+            start_ms=start,
+            end_ms=start + duration,
+            text="",
+            original_text="",
+            speaker_id=speaker_id,
+            style_id=style_id,
+        )
+        previous_id = self.session.selected_cue_id
+        self.session.undo_stack.push(add_cue_command(project, cue, self.model_changed))
+        self.select_cue(cue.id, refresh_advanced=False)
+        created = self.session._cue_lookup.get(cue.id)
+        if created is not None:
+            page._pending_new_cue_id = cue.id
+            page._pending_new_cue_previous_id = previous_id
+            page._pending_new_cue_undo_index = self.session.undo_stack.index()
+            page._begin_canvas_inline_edit()
+
+    def timeline_speaker_changed(
+        self, cue_id: str, _old_speaker: str, new_speaker: str
+    ) -> None:
+        project = self.session.project
+        if not project or not new_speaker:
+            return
+        cue = self.session._cue_lookup.get(cue_id)
+        if cue is None or cue.speaker_id == new_speaker:
+            return
+        try:
+            self.session.undo_stack.push(
+                AssignSpeakerCommand(
+                    project,
+                    [cue_id],
+                    new_speaker,
+                    self.speaker_structure_changed,
+                )
+            )
+        except (KeyError, ValueError):
+            self.page.timeline.update()
+
+    def timeline_text_edited(
+        self, cue_id: str, translation: bool, value: str
+    ) -> None:
+        if not self.session.project:
+            return
+        self.select_cue(cue_id)
+        if translation:
+            self.set_translation(cue_id, value)
+        else:
+            self.set_text(cue_id, value)
+
+    def nudge(self, delta: int) -> None:
+        project = self.session.project
+        cue_id = self.session.selected_cue_id
+        if not project or not cue_id:
+            return
+        cue = cue_by_id(project, cue_id)
+        start = max(0, cue.start_ms + int(delta))
+        self.set_timing(cue.id, start, start + (cue.end_ms - cue.start_ms))
+
+    def trim_to_playhead(self, edge: str) -> None:
+        project = self.session.project
+        if not project:
+            return
+        sequence = sequence_of(project)
+        if not sequence.video_track_locked:
+            self.session.undo_stack.push(
+                ripple_trim_command(
+                    project,
+                    edge,
+                    self.page.timeline.playhead_ms,
+                    self.page._sequence_changed,
+                )
+            )
+            return
+        cue_id = self.session.selected_cue_id
+        if not cue_id:
+            return
+        cue = cue_by_id(project, cue_id)
+        playhead = self.page.timeline._snap_time(self.page.timeline.playhead_ms, cue.id)
+        if edge == "start":
+            start = max(0, min(playhead, cue.end_ms - MIN_CUE_DURATION_MS))
+            self.set_timing(cue.id, start, cue.end_ms)
+        else:
+            end = max(cue.start_ms + MIN_CUE_DURATION_MS, playhead)
+            self.set_timing(cue.id, cue.start_ms, end)
+
+    def split_at(self, cue_id: str, split_ms: int) -> None:
+        project = self.session.project
+        if not project:
+            return
+        cue = cue_by_id(project, cue_id)
+        split_ms = self.page.timeline._snap_time(split_ms, cue.id)
+        split_ms = min(
+            cue.end_ms - MIN_CUE_DURATION_MS,
+            max(cue.start_ms + MIN_CUE_DURATION_MS, split_ms),
+        )
+        if len(cue.text) < 2 or not (cue.start_ms < split_ms < cue.end_ms):
+            return
+        ratio = (split_ms - cue.start_ms) / max(1, cue.end_ms - cue.start_ms)
+        position = min(len(cue.text) - 1, max(1, round(len(cue.text) * ratio)))
+        self.session.undo_stack.push(
+            split_cue_command(
+                project,
+                cue.id,
+                split_ms,
+                cue.text[:position],
+                cue.text[position:],
+                self.model_changed,
+            )
+        )
+
+    def split_current(self) -> None:
+        project = self.session.project
+        cue_id = self.session.selected_cue_id
+        if not project or not cue_id:
+            return
+        cue = cue_by_id(project, cue_id)
+        position = max(1, min(len(cue.text) - 1, len(cue.text) // 2))
+        if len(cue.text) < 2:
+            return
+        self.session.undo_stack.push(
+            split_cue_command(
+                project,
+                cue.id,
+                (cue.start_ms + cue.end_ms) // 2,
+                cue.text[:position],
+                cue.text[position:],
+                self.model_changed,
+            )
+        )
+
+    def merge_next(self) -> None:
+        project = self.session.project
+        cue_id = self.session.selected_cue_id
+        if not project or not cue_id:
+            return
+        index = next((i for i, cue in enumerate(project.cues) if cue.id == cue_id), -1)
+        if index < 0 or index + 1 >= len(project.cues):
+            return
+        self.session.undo_stack.push(
+            merge_cues_command(
+                project,
+                [project.cues[index].id, project.cues[index + 1].id],
+                self.model_changed,
+            )
+        )
+
+    def delete_current(self) -> None:
+        project = self.session.project
+        if not project:
+            return
+        selected_segments = set(self.page.timeline.selected_segment_ids)
+        if selected_segments:
+            sequence = sequence_of(project)
+            targets = [
+                segment.id
+                for segment in sequence.segments
+                if segment.id in selected_segments
+            ]
+            if not sequence.video_track_locked and targets:
+                self.session.undo_stack.push(
+                    delete_video_segments_command(
+                        project, targets, self.page._sequence_changed
+                    )
+                )
+            return
+        selected = set(self.selected_cue_ids())
+        targets = [
+            cue.id
+            for cue in project.cues
+            if cue.id in selected and cue.speaker_id not in self.page.timeline.locked_speakers
+        ]
+        if not targets:
+            return
+        target_set = set(targets)
+        index = min(
+            (i for i, cue in enumerate(project.cues) if cue.id in target_set),
+            default=-1,
+        )
+        remaining = [cue.id for cue in project.cues if cue.id not in target_set]
+        fallback = remaining[min(max(0, index), len(remaining) - 1)] if remaining else ""
+        self.session.selected_cue_id = fallback
+        self.session.undo_stack.push(
+            delete_cues_command(project, targets, self.model_changed)
+        )
+        self.select_cue(fallback, refresh_advanced=False)
+        self.page.ensure_active_subtitle_renderer(reason="bulk_delete")
+
+    def apply_timing_offset(self, cue_ids: list[str], offset_ms: int) -> None:
+        project = self.session.project
+        if not project or not cue_ids:
+            return
+        try:
+            self.session.undo_stack.push(
+                set_cues_timing_offset_command(
+                    project, cue_ids, offset_ms, changed=self.changed
+                )
+            )
+            self.page._show_studio_hint(
+                f"已整体偏移 {offset_ms:+d}ms（{len(cue_ids)} 条）"
+            )
+        except ValueError as exc:
+            self.page._show_studio_hint(str(exc))
+
+    def table_activated(self, index) -> None:
+        cue_id = self.page.cue_model.data(
+            self.page.cue_model.index(index.row(), 0), Qt.ItemDataRole.UserRole
+        )
+        if cue_id and self.session.project:
+            self.select_cue(cue_id)
+            cue = cue_by_id(self.session.project, cue_id)
+            self.page._seek(cue.start_ms / 1000.0)
