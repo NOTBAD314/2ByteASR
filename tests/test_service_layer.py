@@ -248,6 +248,19 @@ def test_single_media_queue_does_not_keep_model_session_alive(tmp_path):
     assert legacy.local_asr_session_events == []
 
 
+def test_single_studio_run_starts_persistent_model_session_without_queue_release(tmp_path):
+    legacy = FakeLegacy(tmp_path)
+    project_path = tmp_path / "active.2byteproj"
+    project_path.write_text("{}", encoding="utf-8")
+    run_media_queue(
+        [_media(tmp_path, "studio.wav")],
+        RunOptions(studio_project_path=str(project_path), recognition_purpose="analysis"),
+        _legacy=legacy,
+        _pipeline=FakePipeline(),
+    )
+    assert legacy.local_asr_session_events == ["begin"]
+
+
 def test_queue_passes_explicit_runtime_context_to_context_aware_pipeline(tmp_path):
     class ContextAwarePipeline(FakePipeline):
         def __init__(self):

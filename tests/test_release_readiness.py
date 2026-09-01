@@ -52,6 +52,20 @@ def test_launcher_never_falls_back_to_path_python():
     assert "setup_environment.bat" in launcher
 
 
+def test_p74c_official_entries_prefer_packaged_exe():
+    bat = (ROOT / "2ByteASR.bat").read_text(encoding="utf-8")
+    assert r"dist\2ByteASR\2ByteASR.exe" in bat
+    assert bat.index("PACKAGED") < bat.index("pythonw")
+    assert "Developer / source mode" in bat
+    source = (ROOT / "launcher" / "2ByteASRLauncher.cs").read_text(encoding="utf-8")
+    assert 'Path.Combine(root, "dist", "2ByteASR", "2ByteASR.exe")' in source
+    assert "if (File.Exists(packagedApp))" in source
+    assert "SetupMarkerName)) || !File.Exists(entrypoint)" not in source
+    quick = (ROOT / "quick_start.py").read_text(encoding="utf-8")
+    assert "Developer / source-mode" in quick
+    assert 'setdefault("TWOBYTEASR_LAUNCH_MODE", "source-dev")' in quick
+
+
 def test_gitignore_covers_private_and_large_runtime_state():
     ignored = (ROOT / ".gitignore").read_text(encoding="utf-8")
     for entry in (

@@ -14,11 +14,25 @@ from twobyteasr.studio_render import (
     probe_encoder,
     render_fallback_job,
 )
+from twobyteasr.ass_compiler import _ass_color
 
 
 ROOT = Path(__file__).resolve().parents[1]
 FFMPEG = ROOT / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
 FFPROBE = ROOT / "tools" / "ffmpeg" / "bin" / "ffprobe.exe"
+
+
+@pytest.mark.parametrize(
+    ("color", "expected"),
+    [
+        ("#FFFFFFFF", "&H00FFFFFF"),
+        ("#80FF0000", "&H7F0000FF"),
+        ("#00FF0000", "&HFF0000FF"),
+        ("#FF000000", "&H00000000"),
+    ],
+)
+def test_qt_argb_alpha_is_inverted_for_ass_colors(color, expected):
+    assert _ass_color(color, "#000000") == expected
 
 
 def _fixture(tmp_path):
@@ -92,6 +106,9 @@ def test_preview_is_centered_and_uses_same_command_builder(tmp_path):
     assert job.start_seconds == 25
     assert job.duration_seconds == 10
     assert "-vf" in command and any("ass=filename=" in item for item in command)
+    filter_chain = command[command.index("-vf") + 1]
+    assert "setpts=PTS+25.000/TB" in filter_chain
+    assert filter_chain.endswith("setpts=PTS-STARTPTS")
     assert "libx264" in command
 
 
@@ -113,6 +130,12 @@ def test_container_compatibility_and_audio_controls_reach_ffmpeg(tmp_path):
     assert command[command.index("-ar") + 1] == "48000"
     assert command[command.index("-ac") + 1] == "2"
     assert "+faststart" in command
+
+    silent = build_render_command(
+        FFMPEG,
+        RenderJob(str(media), str(ass), str(tmp_path / "silent.mp4"), RenderSettings(encoder="libx264", audio_codec="none")),
+    )
+    assert "-an" in silent
 
     invalid = RenderSettings(container="webm", codec="h264")
     try:

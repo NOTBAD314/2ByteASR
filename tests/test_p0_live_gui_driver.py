@@ -51,12 +51,9 @@ from PySide6.QtCore import QEvent, QPoint, QTimer, Qt, QCoreApplication
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton, QComboBox
 
-from twobyteasr.ui import MainWindow, FramelessPopupCombo, _active_combo_popup
+from twobyteasr.ui import MainWindow, FramelessPopupCombo
 from twobyteasr.model_workshop import ModelDownloadDialog, WorkshopModel, MODELS
 from twobyteasr.llm_config import read_api_key, save_api_key_for, secrets_path
-
-import twobyteasr.ui as ui_module
-
 
 def _find_widgets(root, predicate):
     out = []
@@ -336,33 +333,34 @@ def test_dropdown_semantics_in_real_gui(win: MainWindow):
         print("DROPDOWN_GUI_SEMANTICS: SKIPPED (no combos visible)")
         return
 
-    # Ensure clean registry
-    ui_module._active_combo_popup = None
+    # Ensure all tested popups begin closed.
+    for combo in combos:
+        combo.hidePopup()
 
     # Open via production entry point.
     c1.showPopup()
     QTest.qWait(50)
     QCoreApplication.processEvents()
-    if ui_module._active_combo_popup is not c1._popup:
+    if not c1._popup.isVisible():
         c1._popup.show_animated()
         QTest.qWait(30)
         QCoreApplication.processEvents()
-    assert ui_module._active_combo_popup is c1._popup, "First combo must become active"
+    assert c1._popup.isVisible(), "First combo must become visible"
 
     # Same trigger click → toggle close (no re-animate)
     c1.showPopup()
     QTest.qWait(20)
     QCoreApplication.processEvents()
-    assert ui_module._active_combo_popup is None, "Same trigger must close without re-animate"
+    assert not c1._popup.isVisible(), "Same trigger must close without re-animate"
 
     # Re-open
     c1.showPopup()
     QTest.qWait(50)
     QCoreApplication.processEvents()
-    if ui_module._active_combo_popup is not c1._popup:
+    if not c1._popup.isVisible():
         c1._popup.show_animated()
         QTest.qWait(20)
-    assert ui_module._active_combo_popup is c1._popup
+    assert c1._popup.isVisible()
 
     # Outside click on the main window surface (not on popup) should close via the popup's app filter.
     # We invoke the filter with a point outside the popup rect, exactly as the installed filter does.
@@ -377,34 +375,34 @@ def test_dropdown_semantics_in_real_gui(win: MainWindow):
     c1._popup.eventFilter(c1._popup, _Fake())
     QTest.qWait(20)
     QCoreApplication.processEvents()
-    assert ui_module._active_combo_popup is None, "Outside click must close current popup"
+    assert not c1._popup.isVisible(), "Outside click must close current popup"
 
     # If we have a second distinct combo, test cross-trigger close-first.
     if c2 is not None:
         c1.showPopup()
         QTest.qWait(40)
         QCoreApplication.processEvents()
-        if ui_module._active_combo_popup is not c1._popup:
+        if not c1._popup.isVisible():
             c1._popup.show_animated()
             QTest.qWait(20)
-        assert ui_module._active_combo_popup is c1._popup
+        assert c1._popup.isVisible()
 
         if getattr(c2, "_suppress_show_until_click_release", False):
             c2._suppress_show_until_click_release = False
         c2.showPopup()
         QTest.qWait(50)
         QCoreApplication.processEvents()
-        if ui_module._active_combo_popup is not c2._popup:
+        if not c2._popup.isVisible():
             c2._popup.show_animated()
             QTest.qWait(20)
-        assert ui_module._active_combo_popup is c2._popup, "Clicking another trigger must switch active without re-animating the old one"
-        assert not c1._popup.isVisible() or ui_module._active_combo_popup is not c1._popup
+        assert c2._popup.isVisible(), "Clicking another trigger must show the new popup"
+        assert not c1._popup.isVisible(), "Clicking another trigger must close the old popup"
 
         # Same on c2 → close
         c2.showPopup()
         QTest.qWait(20)
         QCoreApplication.processEvents()
-        assert ui_module._active_combo_popup is None
+        assert not c2._popup.isVisible()
 
     win.close() if hasattr(win, "close") else None
     print("DROPDOWN_GUI_SEMANTICS: PASS")

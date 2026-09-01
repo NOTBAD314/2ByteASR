@@ -58,6 +58,21 @@ def test_runtime_endpoint_uses_provider_scoped_key_not_legacy_stage_key(monkeypa
     assert endpoint["url"] == "https://api.deepseek.com/chat/completions"
 
 
+def test_standard_provider_environment_key_is_owned_by_exact_provider(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "deepseek-only")
+    monkeypatch.setenv("OPENAI_API_KEY", "openai-only")
+    monkeypatch.setattr(llm_config, "_read_secrets", lambda: {})
+    assert llm_config.read_scoped_api_key(
+        "deepseek", "https://api.deepseek.com"
+    ) == ("deepseek-only", "环境变量 DEEPSEEK_API_KEY")
+    assert llm_config.read_scoped_api_key(
+        "openai", "https://api.openai.com/v1"
+    ) == ("openai-only", "环境变量 OPENAI_API_KEY")
+    assert llm_config.read_scoped_api_key(
+        "custom", "https://api.deepseek.com"
+    ) == ("", "未配置")
+
+
 def test_structured_parser_accepts_fence_array_and_nested_json():
     assert parse_qwen_json("```json\n[{\"id\": 7, \"edits\": []}]\n```") == [
         {"id": 7, "edits": []}

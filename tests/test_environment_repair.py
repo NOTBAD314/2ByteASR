@@ -116,6 +116,7 @@ def test_success_message_joins_roles_in_stable_order():
     assert repair_module.success_message(["moss"]) == "MOSS 运行环境已修复"
     assert repair_module.success_message(["main"]) == "Main 运行环境已修复"
     assert repair_module.success_message(["moss", "main"]) == "Main/MOSS 运行环境已修复"
+    assert repair_module.success_message(["firered_llm"]) == "FireRed LLM 运行环境已修复"
 
 
 def test_repair_package_specs_pin_moss_torch_211_from_lock():
@@ -283,9 +284,7 @@ def test_swap_exception_restores_or_keeps_old(tmp_path, monkeypatch):
     assert not result.ok
     assert result.kept_old
     assert _identity(live) == "original"
-    assert (tmp_path / ".venv-moss.new" / "IDENTITY.txt").read_text(
-        encoding="utf-8"
-    ) == "staging-moss"
+    assert not (tmp_path / ".venv-moss.new").exists()
 
 
 def test_atomic_replace_is_two_phase_and_cleans_backup(tmp_path):
@@ -435,6 +434,75 @@ def test_staging_paths_are_role_specific_and_inside_root(tmp_path, monkeypatch):
         assert os.path.abspath(path).startswith(os.path.abspath(str(tmp_path)))
 
 
+def test_firered_repair_only_swaps_its_runtime_and_preserves_model_weights(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(repair_module, "project_root", lambda: str(tmp_path))
+    firered_live = tmp_path / ".venv-firered-llm"
+    moss_live = tmp_path / ".venv-moss"
+    model_marker = tmp_path / "models" / "FireRedASR2-LLM" / "weights.bin"
+    _write_tree(firered_live, "live-firered-bad")
+    _write_tree(moss_live, "live-moss")
+    model_marker.parent.mkdir(parents=True)
+    model_marker.write_bytes(b"model-weights-must-not-change")
+    before = model_marker.read_bytes()
+    health = {"firered_llm": {"live": False, "staging": False}}
+    requested = []
+
+    result = repair_module.repair_roles(
+        ["firered_llm"],
+        install_fn=_install_ok(tmp_path, health, requested=requested),
+        preflight_fn=_fake_preflight(health),
+    )
+
+    assert result.ok
+    assert requested == ["firered_llm"]
+    assert result.success_message == "FireRed LLM 运行环境已修复"
+    assert _identity(firered_live) == "staging-firered_llm"
+    assert _identity(moss_live) == "live-moss"
+    assert model_marker.read_bytes() == before
+    assert not (tmp_path / ".venv-firered-llm.new").exists()
+
+
+def test_injected_firered_repair_does_not_execute_fixture_interpreter(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(repair_module, "project_root", lambda: str(tmp_path))
+    health = {"firered_llm": {"live": False, "staging": False}}
+
+    def unexpected_run(*_args, **_kwargs):
+        raise AssertionError("injected repair must not execute the fixture interpreter")
+
+    monkeypatch.setattr(repair_module.subprocess, "run", unexpected_run)
+    result = repair_module.repair_roles(
+        ["firered_llm"],
+        install_fn=_install_ok(tmp_path, health),
+        preflight_fn=_fake_preflight(health),
+    )
+
+    assert result.ok
+
+
+def test_failed_firered_staging_probe_preserves_live_runtime(tmp_path, monkeypatch):
+    monkeypatch.setattr(repair_module, "project_root", lambda: str(tmp_path))
+    live = tmp_path / ".venv-firered-llm"
+    _write_tree(live, "live-firered-must-survive")
+    health = {"firered_llm": {"live": False, "staging": False}}
+
+    def install(role, staging_path):
+        _write_tree(Path(staging_path), "staging-firered-still-bad")
+
+    monkeypatch.setattr(repair_module.time, "sleep", lambda _seconds: None)
+    result = repair_module.repair_roles(
+        ["firered_llm"], install_fn=install, preflight_fn=_fake_preflight(health)
+    )
+
+    assert not result.ok
+    assert result.kept_old
+    assert _identity(live) == "live-firered-must-survive"
+    assert not (tmp_path / ".venv-firered-llm.new").exists()
+
+
 # ---------------------------------------------------------------- PowerShell / bootstrap 门闩
 
 
@@ -471,6 +539,32 @@ def test_powershell_repair_helpers_bypass_marker_and_pin_torch():
     assert ".venv-moss.new" in out
     assert out.count(".venv-moss") >= 1
     assert ".venv-moss.new" in out.split("STAGING=", 1)[1]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="PowerShell repair helpers")
+def test_powershell_repair_helpers_accept_firered_role():
+    helper = str(REPAIR_PS1.resolve())
+    script = (
+        f". '{helper}';"
+        "$live = Get-RepairLivePath -Role firered_llm -ProjectRoot 'C:\\app';"
+        "$staging = Get-RepairStagingPath -Role firered_llm -ProjectRoot 'C:\\app';"
+        "$torch = Get-RepairTorchSpec -Role firered_llm;"
+        "Write-Output ('LIVE=' + $live);"
+        "Write-Output ('STAGING=' + $staging);"
+        "Write-Output ('TORCH=' + $torch)"
+    )
+    result = __import__("subprocess").run(
+        POWERSHELL + ["-Command", script],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr + result.stdout
+    assert "LIVE=C:\\app\\.venv-firered-llm" in result.stdout
+    assert "STAGING=C:\\app\\.venv-firered-llm.new" in result.stdout
+    assert "TORCH=2.11.0" in result.stdout
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="PowerShell repair helpers")
@@ -580,7 +674,8 @@ def test_main_window_offers_in_app_repair_entry():
     assert "def _ensure_runtime_environment(" in source
     assert "diagnose_repair" in source
     assert "repair_roles" in source
-    assert 'if not self._ensure_runtime_environment():' in source
+    assert "follow = diagnose_repair(settings, roles=plan.roles)" in source
+    assert "修复后重新检查仍未通过" in source
 
 
 def test_human_message_no_longer_dead_ends_to_force_setup():

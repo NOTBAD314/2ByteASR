@@ -246,6 +246,47 @@ def test_main_probe_does_not_require_optional_firered_runtime(monkeypatch):
     assert not any("fireredasr2s" in problem for problem in result["errors"])
 
 
+def test_firered_probe_uses_firered_adapter_and_never_moss(monkeypatch, tmp_path):
+    """FireRed health checks must never leak through the MOSS probe branch."""
+    imported = []
+
+    monkeypatch.setattr(probe_module, "_installed_version", lambda _name: None)
+    monkeypatch.setattr(probe_module, "_import_ok", lambda name: imported.append(name) or True)
+    monkeypatch.setattr(
+        probe_module,
+        "_import_attr_ok",
+        lambda module, attr: imported.append(f"{module}.{attr}") or True,
+    )
+    monkeypatch.setattr(probe_module, "_strict_cuda_probe", lambda *_args: None)
+
+    result = probe_module.run(
+        "firered_llm",
+        {"python": f"{sys.version_info.major}.{sys.version_info.minor}"},
+        firered_source_dir=str(tmp_path / "FireRedASR2S"),
+    )
+
+    assert result["probe_module"] == "fireredasr2s.fireredasr2.FireRedAsr2"
+    assert result["imports"]["firered_llm_adapter"] is True
+    assert "fireredasr2s.fireredasr2.FireRedAsr2" in imported
+    assert all("moss_transcribe_diarize" not in item for item in imported)
+    assert not any("moss_transcribe_diarize" in item for item in result["errors"])
+
+
+def test_firered_runtime_trace_is_complete_and_role_specific(tmp_path):
+    interpreter = str(tmp_path / ".venv-firered-llm" / "Scripts" / "python.exe")
+    staging = str(tmp_path / ".venv-firered-llm.new")
+    trace = env_module.runtime_trace(
+        "firered_llm", interpreter=interpreter, repair_target=staging
+    )
+    assert trace == {
+        "model_id": "firered_llm",
+        "runtime_id": "firered_llm",
+        "python_executable": interpreter,
+        "probe_module": "fireredasr2s.fireredasr2.FireRedAsr2",
+        "repair_target": staging,
+    }
+
+
 def test_case_i_missing_interpreter_fails_clearly(tmp_path, monkeypatch):
     """I：interpreter 路径不存在 → 明确错误（无 traceback）。"""
     monkeypatch.setattr(env_module, "environment_interpreter",

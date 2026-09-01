@@ -49,3 +49,19 @@ def test_ignored_candidate_does_not_resurface(tmp_path):
     assert store.ignore([candidate["id"]]) == 1
     store.record_manual_edit("又是那维来特", "又是那维莱特")
     assert store.pending() == []
+
+
+def test_xingjian_correction_is_compact_persistent_and_filters_automatic_origins(tmp_path):
+    path = tmp_path / "learning.json"
+    store = GlossaryLearningStore(path, threshold=2)
+    assert store.record_manual_edit("我觉得星见鸦很强", "我觉得星见雅很强", origin="safe_fix") == []
+    assert store.record_manual_edit("我觉得星见鸦很强", "我觉得星见雅很强", origin="llm") == []
+    store.record_manual_edit("我觉得星见鸦很强", "我觉得星见雅很强", origin="user_edit", project="绝区零")
+    store.record_manual_edit("星见鸦登场", "星见雅登场", origin="search_replace", project="绝区零")
+
+    candidate = GlossaryLearningStore(path, threshold=2).pending()[0]
+    assert (candidate["original_term"], candidate["corrected_term"]) == ("星见鸦", "星见雅")
+    assert candidate["occurrence_count"] == 2
+    assert candidate["confidence"] > 0.5
+    assert candidate["accepted"] is False
+    assert candidate["ignored"] is False

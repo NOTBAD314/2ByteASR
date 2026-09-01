@@ -16,12 +16,16 @@ from twobyteasr.ui import (
     CompletionDialog,
     FramelessPopupCombo,
     ProgressPhaseCard,
+    _ComboPopup,
     _completion_notification_spec,
     parse_ai_game_terms,
     persist_ai_configuration,
     request_ai_game_terms,
     term_library_game_names,
 )
+
+
+APP = QApplication.instance() or QApplication([])
 
 
 def test_active_phase_color_feedback_uses_a_low_frequency_timer():
@@ -173,6 +177,11 @@ def test_model_workshop_has_obvious_header_return_action():
 
 
 def test_term_library_indexes_games_without_requiring_main_page_selection():
+    import twobyteasr.ui as ui_module
+    from twobyteasr.main_ui_glossary import (
+        term_library_game_names as canonical_term_library_game_names,
+    )
+
     class FakeLegacy:
         BUILTIN_GAME_PROFILES = ("绝区零", "洛克王国：世界")
 
@@ -196,6 +205,8 @@ def test_term_library_indexes_games_without_requiring_main_page_selection():
         def load_learned_term_payload():
             return {"games": {"arknightsendfield": {"game": "明日方舟终末地"}}}
 
+    assert ui_module.term_library_game_names is canonical_term_library_game_names
+    assert term_library_game_names is canonical_term_library_game_names
     assert term_library_game_names(FakeLegacy(), "") == [
         "绝区零",
         "洛克王国：世界",
@@ -305,14 +316,22 @@ def test_ai_game_term_search_accepts_other_openai_compatible_models_without_bail
 
 
 def test_term_library_current_game_marker_is_based_on_selected_game():
-    source = (Path(__file__).parents[1] / "twobyteasr" / "ui.py").read_text(encoding="utf-8")
+    import importlib
+    import inspect
+
+    import twobyteasr.ui as ui_module
+
+    term_library_dialog = ui_module.TermLibraryDialog
+    implementation = importlib.import_module(term_library_dialog.__module__)
+    assert ui_module.TermLibraryDialog is implementation.TermLibraryDialog
+    source = inspect.getsource(term_library_dialog)
     # C 轮重排：术语库为独立 TermLibraryDialog 类。语义保持：
-    # - 当前游戏标记基于 game_box 当前文本的 identity
+    # - 当前游戏标记基于 identity 比较（列表项按 canonical identity 去重）
     # - 用于本批字幕按钮文案区分已用/可用
     # - 创建游戏在顶部 toolbar（+ 按钮），与智能建词入口分离
     # - 删除当前游戏独立于删除所选术语
-    assert "TermLibraryDialog" in source
-    assert "_game_identity(game_name) == self._game_identity(self.game_box_text())" in source
+    assert "identity = self._game_identity(game_name)" in source
+    assert "self._game_identity(item.data(Qt.ItemDataRole.UserRole)) == identity" in source
     assert '"✓ 已用于本批字幕" if is_current else "用于本批字幕"' in source
     assert "self.add_game_button" in source
     assert "self.delete_game_button" in source
@@ -376,15 +395,24 @@ def test_qwen_backend_explains_tradeoffs_and_links_official_api_key_tutorial():
         assert "精度更高" in text
 
 
-def test_combo_popup_uses_stable_opaque_geometry_without_resize_animation():
+def test_combo_popup_uses_stable_opaque_geometry_with_lightweight_motion():
+    import importlib
+    import inspect
     from pathlib import Path
 
-    source = (Path(__file__).parents[1] / "twobyteasr" / "ui.py").read_text(encoding="utf-8")
+    import twobyteasr.ui as ui_module
+
+    implementation = importlib.import_module(FramelessPopupCombo.__module__)
+    assert ui_module.FramelessPopupCombo is implementation.FramelessPopupCombo
+    assert ui_module._ComboPopup is implementation._ComboPopup
+    assert _ComboPopup is implementation._ComboPopup
+    source = inspect.getsource(implementation._ComboPopup)
     assert "Project-owned popup; never creates Qt's black private combo container" in source
     assert "self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, False)" in source
     assert "self.clearMask()" in source
     assert "Qt.WindowType.NoDropShadowWindowHint" in source
-    assert source.index("if APP_ICON_SOURCE_PATH.is_file()") < source.index("if APP_ICON_PATH.is_file()")
+    facade_source = (Path(__file__).parents[1] / "twobyteasr" / "main_ui_branding.py").read_text(encoding="utf-8")
+    assert facade_source.index("if APP_ICON_SOURCE_PATH.is_file()") < facade_source.index("if APP_ICON_PATH.is_file()")
 
     app = QApplication.instance() or QApplication([])
     combo = FramelessPopupCombo()
@@ -395,9 +423,33 @@ def test_combo_popup_uses_stable_opaque_geometry_without_resize_animation():
     app.processEvents()
     assert combo._popup.isVisible()
     assert combo._popup.mask().isEmpty()
+    assert combo._popup._animation is not None
+    assert combo._popup._animation.duration() == 180
+    assert combo._popup.geometry().size() == combo._popup._target_geometry().size()
+    combo.hidePopup()
     assert combo._popup._animation is None
+    combo.close()
+    combo.deleteLater()
+    app.processEvents()
+
+
+def test_combo_popup_reduced_motion_is_immediate(monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    app.setProperty("reduceMotion", True)
+    combo = FramelessPopupCombo()
+    combo.addItems(["中文", "English"])
+    combo.resize(240, 42)
+    combo.show()
+    combo.showPopup()
+    app.processEvents()
+    assert combo._popup.isVisible()
+    assert combo._popup._animation is None
+    assert combo._popup.windowOpacity() == 1.0
     combo.hidePopup()
     combo.close()
+    app.setProperty("reduceMotion", False)
+    combo.deleteLater()
+    app.processEvents()
 
 
 def test_combo_ignores_wheel_selection_changes_until_clicked():
@@ -420,9 +472,15 @@ def test_combo_ignores_wheel_selection_changes_until_clicked():
 
 
 def test_term_manager_is_searchable_complete_and_supports_batch_import():
-    from pathlib import Path
+    import importlib
+    import inspect
 
-    source = (Path(__file__).parents[1] / "twobyteasr" / "ui.py").read_text(encoding="utf-8")
+    import twobyteasr.ui as ui_module
+
+    term_library_dialog = ui_module.TermLibraryDialog
+    implementation = importlib.import_module(term_library_dialog.__module__)
+    assert ui_module.TermLibraryDialog is implementation.TermLibraryDialog
+    source = inspect.getsource(term_library_dialog)
     assert "术语库与学习记录" in source
     assert "搜索术语、错词、正确写法或来源" in source
     assert 'AnimatedButton("批量导入")' in source
@@ -458,14 +516,23 @@ def test_completion_dialog_has_theme_stable_light_surface_and_status_colors():
 
     assert success.windowFlags() & Qt.WindowType.FramelessWindowHint
     assert success.windowFlags() & Qt.WindowType.WindowStaysOnTopHint
-    assert success.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
-    assert SURFACE in success.card.styleSheet()
+    assert not success.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    assert success.card.header is not None
+    assert success.card.body is not None
+    assert success.card.footer is not None
+    # The completion surface must carry the active theme's tokens; a saved
+    # non-warm user theme must not leak a hard-coded cream card either.
+    from twobyteasr.theme_manager import theme_key
+    from twobyteasr.ui_theme import theme_definition
+
+    active = theme_definition(theme_key())
+    assert active.surface in success.card.styleSheet()
     assert success.card.graphicsEffect() is None
-    assert success.accent == GREEN
+    assert success.accent == active.success
     assert success.status_badge.text() == "处理完成"
     assert success.title_label.text() == "字幕生成完成"
     assert success.confirm_button.text() == "知道了"
-    assert failed.accent == CORAL
+    assert failed.accent == active.danger
     assert failed.status_badge.text() == "需要处理"
     assert "测试错误" in failed.details_label.text()
 

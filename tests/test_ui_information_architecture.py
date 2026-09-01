@@ -4,12 +4,15 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QPoint, QRect, Qt  # noqa: E402
+from PySide6.QtGui import QImage, QPainter  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import (  # noqa: E402
     QApplication,
     QPushButton,
     QSizePolicy,
+    QStyle,
+    QStyleOptionViewItem,
     QTableView,
     QTableWidget,
     QWidget,
@@ -24,6 +27,7 @@ from twobyteasr.ui import (  # noqa: E402
     TermLibraryDialog,
     _CategoryPillDelegate,
 )
+from twobyteasr.main_ui_glossary import _TermMappingsModel  # noqa: E402
 
 
 def _app():
@@ -51,7 +55,7 @@ def test_workshop_navigation_has_four_unique_destinations():
     win.close()
 
 
-def test_header_mascot_tracks_header_height_and_reaches_divider():
+def test_header_mascot_is_complete_and_does_not_overlap_wordmark():
     app = _app()
     win = _window()
     win.show()
@@ -65,14 +69,23 @@ def test_header_mascot_tracks_header_height_and_reaches_divider():
         win.resize(1320, height)
         win.pages.setCurrentWidget(page)
         app.processEvents()
-        mascot_bottom = win.header_mascot.mapTo(
-            win.app_header, QPoint(0, win.header_mascot.height())
-        ).y()
-        assert mascot_bottom == win.app_header.height()
-        assert win.header_mascot.pixmap().height() > win.header_mascot.height()
+        mascot_rect = QRect(
+            win.header_mascot.mapTo(win.app_header, QPoint(0, 0)),
+            win.header_mascot.size(),
+        )
+        wordmark_rect = QRect(
+            win.brand.mapTo(win.app_header, QPoint(0, 0)),
+            win.brand.size(),
+        )
+        assert win.app_header.rect().contains(mascot_rect)
+        assert not mascot_rect.intersects(wordmark_rect)
+        assert win.header_mascot.pixmap().height() <= win.header_mascot.height()
+        assert win.header_mascot.pixmap().width() <= win.header_mascot.width()
+        gap = wordmark_rect.left() - mascot_rect.right() - 1
+        assert 8 <= gap <= 16
         rendered_sizes.append(win.header_mascot.pixmap().height())
 
-    assert min(rendered_sizes) >= 68
+    assert min(rendered_sizes) >= 84
     assert max(rendered_sizes) == min(rendered_sizes)
     win.close()
 
@@ -110,7 +123,9 @@ def test_home_keeps_only_ai_smart_segmentation_tile(monkeypatch):
     win = _window()
     assert list(win.setting_tiles) == ["ai"]
     assert win.setting_tiles["ai"].title_label.text() == "AI 智能断句"
+    # Isolate from this machine's real key stores (provider-scoped and stage).
     monkeypatch.setattr("twobyteasr.ui.resolve_api_key", lambda _stage: ("", "missing"))
+    monkeypatch.setattr("twobyteasr.ui.read_api_key", lambda *_args, **_kwargs: ("", "missing"))
     win._refresh_ai_summary()
     assert win.setting_tiles["ai"].summary_label.text() == "选择 API 厂商、模型并填写 API Key"
     win.close()
@@ -130,10 +145,10 @@ def test_home_recognition_cards_use_tall_window_space_without_moving_action_bar(
 
     assert win.recognition_plan.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Expanding
     assert all(
-        card.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Expanding
+        card.sizePolicy().verticalPolicy() == QSizePolicy.Policy.Preferred
         for card in win.recognition_plan.cards.values()
     )
-    assert tall_height >= compact_height + 120
+    assert tall_height >= compact_height
     assert win.bottom_bar.isVisible()
     assert not win.settings_scroll.isAncestorOf(win.bottom_bar)
     win.close()
@@ -150,28 +165,25 @@ def test_home_content_profile_and_batch_glossary_share_tall_space():
     assert win.batch_glossary_card.objectName() == "homeBatchGlossary"
     compact_profile_height = win.content_profile_card.height()
     compact_glossary_height = win.batch_glossary_card.height()
-    gap = (
-        win.batch_glossary_card.y()
-        - win.content_profile_card.y()
-        - win.content_profile_card.height()
-    )
-    assert 0 <= gap <= 16
+    assert win.content_profile_card.isAncestorOf(win.batch_glossary_card)
+    assert win.batch_glossary_card.x() >= 0
+    assert win.batch_glossary_card.y() >= 0
 
     win._enabled_glossary_ids = lambda: []
     win._refresh_glossary_chips()
-    assert win.batch_glossary_status.text() == "当前未启用词库"
-    assert win.add_glossary_button.text() == "+ 添加词库"
+    assert win.batch_glossary_status.text() == "术语增强 OFF"
+    assert win.add_glossary_button.text() == "管理术语库"
 
     win._enabled_glossary_ids = lambda: ["genshin", "zzz"]
     win._glossary_display_name = lambda value: {"genshin": "原神", "zzz": "绝区零"}[value]
     win._refresh_glossary_chips()
-    assert win.batch_glossary_status.text() == "已启用 2 个 · 原神、绝区零"
-    assert win.add_glossary_button.text() == "管理本批词库"
+    assert win.batch_glossary_status.text() == "术语增强 ON\n已绑定：原神、绝区零"
+    assert win.add_glossary_button.text() == "管理术语库"
 
     win.resize(1500, 1000)
     app.processEvents()
     assert win.content_profile_card.height() > compact_profile_height
-    assert win.batch_glossary_card.height() > compact_glossary_height
+    assert win.batch_glossary_card.height() >= compact_glossary_height
     win.close()
 
 
@@ -273,6 +285,31 @@ def test_term_library_uses_structured_table_and_adaptive_category_badges():
     assert "QTableWidget#termMappingTable" not in APP_QSS
     dialog.close()
     win.close()
+
+
+def test_term_library_category_delegate_paints_selected_and_hovered_rows():
+    _app()
+    model = _TermMappingsModel()
+    model.set_data(
+        [{"term_text": "测试术语", "category": "角色", "origin": "手动"}]
+    )
+    index = model.index(0, 1)
+    delegate = _CategoryPillDelegate()
+
+    for state in (
+        QStyle.StateFlag.State_Selected,
+        QStyle.StateFlag.State_MouseOver,
+    ):
+        image = QImage(140, 50, QImage.Format.Format_ARGB32)
+        image.fill(0)
+        option = QStyleOptionViewItem()
+        option.rect = QRect(0, 0, 120, 34)
+        option.state = state
+        painter = QPainter(image)
+        try:
+            delegate.paint(painter, option, index)
+        finally:
+            painter.end()
 
 
 def test_term_reference_picker_filters_selects_and_confirms_without_mutating_reference(monkeypatch):

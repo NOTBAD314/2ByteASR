@@ -25,10 +25,10 @@ def test_recognition_cards_use_bounded_height_profiles_without_repolish_storm():
     plan.show()
 
     expected = (
-        (240, "compact", 44, 14, 28),
-        (330, "normal", 56, 17, 34),
-        (410, "large", 68, 20, 40),
-        (520, "extra_large", 76, 22, 44),
+        (240, "compact", 44, 14, 18),
+        (330, "normal", 56, 18, 28),
+        (410, "large", 68, 19, 32),
+        (520, "extra_large", 68, 20, 34),
     )
     for height, profile, icon_size, role_size, model_size in expected:
         plan.resize(1200, height)
@@ -41,6 +41,7 @@ def test_recognition_cards_use_bounded_height_profiles_without_repolish_storm():
             assert card.icon_label.height() == icon_size
             assert card.role_label.font().pixelSize() == role_size
             assert card.model_label.font().pixelSize() == model_size
+            assert card.description_label.isVisible() == (profile != "compact")
 
     apply_counts = {
         role: card._responsive_apply_count for role, card in plan.cards.items()

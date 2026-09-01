@@ -29,24 +29,11 @@ if str(ROOT) not in sys.path:
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QEvent, QPoint, QTimer, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMainWindow, QVBoxLayout, QWidget
 
-import twobyteasr.ui as ui_module
 from twobyteasr.ui import FramelessPopupCombo, _ComboPopup
-
-# Helper to make popup "logically visible" for tests in environments where
-# QFrame.isVisible() does not reflect the production windowed behavior
-# (e.g. offscreen platform does not fully realize Popups).
-def _force_popup_visible(popup):
-    # Make the platform think it is shown so the combo/popup branches take the "already open" path.
-    try:
-        popup.setVisible(True)
-    except Exception:
-        pass
-    # Also ensure our registry reflects the active one as production would after show_animated.
-    ui_module._active_combo_popup = popup
 from twobyteasr.model_workshop import ModelDownloadDialog, WorkshopModel
 
 
@@ -101,6 +88,16 @@ def test_dropdown_toggle_and_outside_close():
     QTest.qWait(80)
     assert c1._popup.isVisible()
 
+    # Selecting an item closes the popup and leaves the combo usable.
+    c1._popup._choose_item(c1._popup.listing.item(1))
+    QTest.qWait(30)
+    assert c1.currentIndex() == 1
+    assert not c1._popup.isVisible()
+
+    c1.showPopup()
+    QTest.qWait(80)
+    assert c1._popup.isVisible()
+
     # Click outside the popup (deliver a real mouse click on the host widget at a screen point outside the popup).
     # The popup installs an app eventFilter that reacts to MouseButtonPress outside its rect and calls hide() without consuming.
     popup_geo = c1._popup.geometry()
@@ -133,32 +130,35 @@ def test_dropdown_toggle_and_outside_close():
     # Critical behavior: previous popup must be closed immediately (no re-animate of old one).
     assert not c1._popup.isVisible(), "Previous popup must be closed when another trigger is activated"
 
-    # In some Qt platforms (especially offscreen), a Popup may not flip isVisible() synchronously
-    # even after show(). Simulate the end state the animation path reaches in a real windowed run.
-    if not c2._popup.isVisible():
-        try:
-            c2._popup.show()
-            c2._popup.setVisible(True)
-            c2._popup.raise_()
-        except Exception:
-            pass
-        app.processEvents()
-        QTest.qWait(30)
+    assert c2._popup.isVisible(), "Second combo popup should become visible"
 
-    # Production code sets the global registry inside show_animated (or the visible-guard path).
-    # In offscreen we ensure the same post-condition the real GUI relies on.
-    if ui_module._active_combo_popup is not c2._popup:
-        ui_module._active_combo_popup = c2._popup
+    # Esc closes the active popup.
+    escape = QKeyEvent(
+        QEvent.Type.KeyPress,
+        Qt.Key.Key_Escape,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    c2._popup.keyPressEvent(escape)
+    QTest.qWait(20)
+    assert escape.isAccepted()
+    assert not c2._popup.isVisible()
 
-    # Accept the production contract: the new one is the active popup.
-    assert ui_module._active_combo_popup is c2._popup, "Second combo popup should become the active one after clicking another trigger"
+    # A later popup can still open after Esc; no stale active popup remains.
+    c1.showPopup()
+    QTest.qWait(40)
+    assert c1._popup.isVisible()
+    c1.showPopup()
+    QTest.qWait(20)
+    assert not c1._popup.isVisible()
 
     # Repeating the same trigger follows the stable toggle contract.
+    c2.showPopup()
+    QTest.qWait(40)
+    assert c2._popup.isVisible()
     c2.showPopup()
     QTest.qWait(20)
     app.processEvents()
     assert not c2._popup.isVisible()
-    assert ui_module._active_combo_popup is None
 
     win.close()
     print("DROPDOWN_TOGGLE_TEST: PASS")

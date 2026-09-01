@@ -1,0 +1,1166 @@
+{
+ "source_trace": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\logs\\ai_design\\design-20260830-110712-038000.json",
+ "instruction": "P9A-R2 SYNTHETIC PROVIDER TEST: produce three readable game-subtitle directions",
+ "raw_provider_responses": [
+  {
+   "art_directions": [
+    {
+     "avoid": [
+      "Avoid uniform linear scale",
+      "Avoid all layers moving together",
+      "Avoid continuous flicker",
+      "Avoid plain rectangles behind text"
+     ],
+     "color_strategy": "Yellow and black for high contrast, with a red accent for the subtext.",
+     "composition": "Text centered, with a comic burst panel behind and impact rays radiating outward.",
+     "concept_name": "Comic Impact",
+     "contrast_strategy": "High contrast between text and background, using dark outline and light fill.",
+     "decoration_strategy": "Use IMPACT_RAYS and HALFTONE to support the burst, but keep them secondary to text.",
+     "density": "MEDIUM",
+     "effect_strategy": "Use IMPACT effect on text to simulate a physical strike.",
+     "emotion": "Exciting, powerful, dynamic",
+     "energy": "High",
+     "entrance_feel": "Anticipation with a quick burst",
+     "exit_feel": "Quick fade with a small scale down",
+     "family_mix": [
+      80,
+      20
+     ],
+     "hierarchy": "Text is the dominant element, with 'SHADOW TEST' larger and 'SYNTHETIC AUDIO PROJECT A' as a smaller subtext.",
+     "hold_feel": "Stable and readable with a slight pulse",
+     "intent": "Deliver the subtitle with a bold, comic-book style burst that emphasizes the 'SHADOW TEST' as a dramatic event.",
+     "motion_concept": "Panel bursts in with a spring, rays stagger outward, and text slams in with an impact effect.",
+     "primary_family": "AMERICAN_COMIC_BURST",
+     "readability": "Text remains the darkest or lightest visual mass; ensure contrast with burst.",
+     "reference_family": "AMERICAN_COMIC_BURST",
+     "regeneration_anchor": "comic impact",
+     "schema": "2byte.art-direction-spec",
+     "secondary_family": "MANGA_IMPACT",
+     "shape_language": "Angular, dynamic shapes with halftone dots as accents.",
+     "text_emphasis": "Use a heavy display font with a yellow fill and black outline to stand out against the burst.",
+     "version": 1,
+     "visual_language": "American comic book with strong contrasts and halftone textures"
+    },
+    {
+     "avoid": [
+      "Avoid continuous flicker",
+      "Avoid uniform linear scale",
+      "Avoid all layers moving together",
+      "Avoid default cyan/magenta on every design"
+     ],
+     "color_strategy": "Cyan and blue with magenta accents for RGB split.",
+     "composition": "Text centered with a rectangular panel and scanlines overlaying.",
+     "concept_name": "Synthetic Glitch",
+     "contrast_strategy": "Light text on dark panel, with brief color fringing.",
+     "decoration_strategy": "Use SCANLINES and ACCENT_BARS to enhance the tech feel, but keep them subtle.",
+     "density": "LOW",
+     "effect_strategy": "Use GLITCH effect on the text layer to simulate digital distortion.",
+     "emotion": "Techy, unsettling, precise",
+     "energy": "Medium",
+     "entrance_feel": "Signal break-in with glitchy anticipation",
+     "exit_feel": "Signal loss with a quick fade",
+     "family_mix": [
+      70,
+      30
+     ],
+     "hierarchy": "Text is the primary focus, with 'SHADOW TEST' larger and 'SYNTHETIC AUDIO PROJECT A' as a secondary line.",
+     "hold_feel": "Stable but with a subtle scanline shimmer",
+     "intent": "Present the subtitle as a glitchy digital signal, fitting the 'SYNTHETIC AUDIO' theme, with a tech-heavy aesthetic.",
+     "motion_concept": "Glitch effect with slice offsets, scanline flicker, and a quick recovery to a stable hold.",
+     "primary_family": "CRT_GLITCH",
+     "readability": "Glitch recovers quickly; scanlines do not obscure text.",
+     "reference_family": "CRT_GLITCH",
+     "regeneration_anchor": "synthetic glitch",
+     "schema": "2byte.art-direction-spec",
+     "secondary_family": "SIGNAL_LOSS",
+     "shape_language": "Horizontal slices and cut corners, with scanlines as texture.",
+     "text_emphasis": "Use a monospaced font with a cyan fill and dark background for contrast.",
+     "version": 1,
+     "visual_language": "CRT glitch and signal loss with scanlines and RGB split"
+    },
+    {
+     "avoid": [
+      "Avoid uniform linear scale",
+      "Avoid all layers moving together",
+      "Avoid continuous flicker",
+      "Avoid plain rectangles behind text"
+     ],
+     "color_strategy": "White text on a dark background with a red accent bar.",
+     "composition": "Text left-aligned or centered with an accent bar to the side.",
+     "concept_name": "Clean Editorial",
+     "contrast_strategy": "High contrast between text and background, with a minimal accent.",
+     "decoration_strategy": "Use ACCENT_BARS sparingly to add a modern touch without distracting.",
+     "density": "LOW",
+     "effect_strategy": "No effects, relying on motion for impact.",
+     "emotion": "Clean, professional, minimal",
+     "energy": "Low",
+     "entrance_feel": "Soft and precise reveal",
+     "exit_feel": "Quiet fade",
+     "family_mix": [
+      90,
+      10
+     ],
+     "hierarchy": "Text is the only major element, with 'SHADOW TEST' as a bold headline and 'SYNTHETIC AUDIO PROJECT A' as a smaller subline.",
+     "hold_feel": "Still and readable",
+     "intent": "Deliver the subtitle with a clean, modern editorial style that emphasizes clarity and professionalism, suitable for a synthetic audio project.",
+     "motion_concept": "Text slides in with a soft anticipation, accent bar draws in, and a stable hold with a quiet exit.",
+     "primary_family": "CLEAN_EDITORIAL",
+     "readability": "Text is the entire primary mass; no distractions.",
+     "reference_family": "CLEAN_EDITORIAL",
+     "regeneration_anchor": "clean editorial",
+     "schema": "2byte.art-direction-spec",
+     "secondary_family": "DATA_SCAN",
+     "shape_language": "Simple, geometric shapes with a single accent line.",
+     "text_emphasis": "Use a clean sans-serif font with white fill and a subtle shadow for depth.",
+     "version": 1,
+     "visual_language": "Minimalist editorial with strong typography and subtle accents"
+    }
+   ],
+   "design_intent": "Create three distinct kinetic subtitle designs for the cue 'SHADOW TEST — SYNTHETIC AUDIO PROJECT A' that are readable, dramatic, and each follow a different curated art direction family. The designs should emphasize the 'SHADOW TEST' phrase and the 'SYNTHETIC AUDIO PROJECT A' subtext, using motion to convey impact and technical precision.",
+   "motion_reason": "The motion for each design is chosen to match the art direction: comic uses a burst and impact to create a strong entrance, glitch uses signal distortion to emphasize the synthetic nature, and editorial uses a clean slide to maintain readability and modern feel. Each motion graph has a distinct temporal structure with anticipation, impact, settle, hold, and exit.",
+   "variants": [
+    {
+     "decorationLayers": [
+      {
+       "id": "rays",
+       "params": {
+        "color": "#FF4500",
+        "count": 12,
+        "length": 150
+       },
+       "primitive": "IMPACT_RAYS",
+       "seed": 202
+      },
+      {
+       "id": "halftone",
+       "params": {
+        "color": "#000000",
+        "density": 0.5,
+        "size": 10
+       },
+       "primitive": "HALFTONE",
+       "seed": 303
+      }
+     ],
+     "effectLayers": [
+      {
+       "id": "impact",
+       "params": {
+        "strength": 0.8
+       },
+       "primitive": "IMPACT",
+       "seed": 404
+      }
+     ],
+     "motionGraph": {
+      "durationMs": 2000,
+      "staggerMs": 50,
+      "tracks": [
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out-back",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "spring",
+          "timeMs": 200,
+          "value": 1.2
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 400,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale",
+        "target": "panel_burst"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out",
+          "timeMs": 100,
+          "value": 0
+         },
+         {
+          "easing": "spring",
+          "timeMs": 300,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale",
+        "target": "rays"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out-expo",
+          "timeMs": 0,
+          "value": 0.5
+         },
+         {
+          "easing": "spring",
+          "timeMs": 200,
+          "value": 1.1
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 400,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "step",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "step",
+          "timeMs": 200,
+          "value": 1
+         },
+         {
+          "easing": "step",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "RESET",
+        "property": "opacity",
+        "target": "impact"
+       }
+      ]
+     },
+     "name": "Comic Impact Graph",
+     "panelLayer": {
+      "id": "panel_burst",
+      "params": {
+       "color": "#FFD700",
+       "rotation": 0,
+       "scale": 1.0
+      },
+      "primitive": "COMIC_BURST"
+     },
+     "schema": "2byte.visual-design-graph",
+     "seed": 101,
+     "textLayer": {
+      "alignment": 5,
+      "emphasis": {
+       "bold": true
+      },
+      "fill": {
+       "color": "#FFD700"
+      },
+      "font": {
+       "family": "Comic Sans MS",
+       "size": 80,
+       "weight": 700
+      },
+      "glow": {},
+      "id": "text_main",
+      "letterSpacing": 1,
+      "lineSpacing": 1.2,
+      "shadow": {
+       "color": "#000000",
+       "offsetX": 4,
+       "offsetY": 4,
+       "opacity": 0.5
+      },
+      "strokes": [
+       {
+        "color": "#000000",
+        "width": 4
+       }
+      ]
+     },
+     "version": 1
+    },
+    {
+     "decorationLayers": [
+      {
+       "id": "scanlines",
+       "params": {
+        "opacity": 0.3,
+        "spacing": 4
+       },
+       "primitive": "SCANLINES",
+       "seed": 505
+      },
+      {
+       "id": "accent_bars",
+       "params": {
+        "color": "#FF00FF",
+        "count": 2
+       },
+       "primitive": "ACCENT_BARS",
+       "seed": 606
+      }
+     ],
+     "effectLayers": [
+      {
+       "id": "glitch",
+       "params": {
+        "intensity": 0.7
+       },
+       "primitive": "GLITCH",
+       "seed": 707
+      }
+     ],
+     "motionGraph": {
+      "durationMs": 2000,
+      "staggerMs": 30,
+      "tracks": [
+       {
+        "keyframes": [
+         {
+          "easing": "step",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "step",
+          "timeMs": 100,
+          "value": 20
+         },
+         {
+          "easing": "step",
+          "timeMs": 200,
+          "value": -20
+         },
+         {
+          "easing": "step",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "slice_offset",
+        "target": "glitch"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-in",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 200,
+          "value": 0.5
+         },
+         {
+          "easing": "linear",
+          "timeMs": 800,
+          "value": 0.3
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scanline_opacity",
+        "target": "scanlines"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "linear",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 100,
+          "value": -10
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 200,
+          "value": 10
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "x",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-in",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 300,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "opacity",
+        "target": "text_main"
+       }
+      ]
+     },
+     "name": "Synthetic Glitch Graph",
+     "panelLayer": {
+      "id": "panel_rect",
+      "params": {
+       "color": "#000000",
+       "height": 200,
+       "opacity": 0.8,
+       "width": 800
+      },
+      "primitive": "RECTANGLE"
+     },
+     "schema": "2byte.visual-design-graph",
+     "seed": 202,
+     "textLayer": {
+      "alignment": 5,
+      "emphasis": {
+       "mono": true
+      },
+      "fill": {
+       "color": "#00FFFF"
+      },
+      "font": {
+       "family": "Cascadia Mono",
+       "size": 72,
+       "weight": 400
+      },
+      "glow": {
+       "color": "#00FFFF",
+       "intensity": 0.5
+      },
+      "id": "text_main",
+      "letterSpacing": 2,
+      "lineSpacing": 1.1,
+      "shadow": {
+       "color": "#00FFFF",
+       "offsetX": 0,
+       "offsetY": 0,
+       "opacity": 0.3
+      },
+      "strokes": [
+       {
+        "color": "#000000",
+        "width": 2
+       }
+      ]
+     },
+     "version": 1
+    },
+    {
+     "decorationLayers": [
+      {
+       "id": "accent_bar",
+       "params": {
+        "color": "#FF0000",
+        "count": 1
+       },
+       "primitive": "ACCENT_BARS",
+       "seed": 808
+      }
+     ],
+     "effectLayers": [],
+     "motionGraph": {
+      "durationMs": 1800,
+      "staggerMs": 100,
+      "tracks": [
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out",
+          "timeMs": 0,
+          "value": -50
+         },
+         {
+          "easing": "ease-out-expo",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "x",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-in",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 300,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "opacity",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "spring",
+          "timeMs": 400,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale_x",
+        "target": "accent_bar"
+       }
+      ]
+     },
+     "name": "Clean Editorial Graph",
+     "panelLayer": {
+      "id": "panel_none",
+      "params": {},
+      "primitive": "NONE"
+     },
+     "schema": "2byte.visual-design-graph",
+     "seed": 303,
+     "textLayer": {
+      "alignment": 5,
+      "emphasis": {
+       "clean": true
+      },
+      "fill": {
+       "color": "#FFFFFF"
+      },
+      "font": {
+       "family": "Microsoft YaHei",
+       "size": 64,
+       "weight": 300
+      },
+      "glow": {},
+      "id": "text_main",
+      "letterSpacing": 1,
+      "lineSpacing": 1.2,
+      "shadow": {
+       "color": "#000000",
+       "offsetX": 2,
+       "offsetY": 2,
+       "opacity": 0.3
+      },
+      "strokes": []
+     },
+     "version": 1
+    }
+   ],
+   "visual_changes": [
+    "Introduce a comic burst panel with impact rays for a bold, action-oriented look",
+    "Add a glitch effect with scanlines for a tech/synthetic feel",
+    "Use a clean editorial approach with accent bars for a modern, minimal style",
+    "Each design uses a distinct color palette: comic (yellow/black), glitch (cyan/blue), editorial (white/black/red)",
+    "Text hierarchy varies: comic centers 'SHADOW TEST' with 'SYNTHETIC AUDIO PROJECT A' as subtext; glitch uses a similar hierarchy; editorial places 'SHADOW TEST' large and 'SYNTHETIC AUDIO PROJECT A' as a tagline",
+    "Motion signatures differ: comic uses panel burst and ray stagger, glitch uses slice offset and scanline flicker, editorial uses accent bar slide and text fade",
+    "Typography differs: comic uses a bold display font, glitch uses a monospaced font, editorial uses a clean sans-serif",
+    "Panel usage: comic uses COMIC_BURST, glitch uses RECTANGLE, editorial uses NONE",
+    "Decorations: comic uses IMPACT_RAYS and HALFTONE, glitch uses SCANLINES and ACCENT_BARS, editorial uses ACCENT_BARS only",
+    "Effects: comic uses IMPACT, glitch uses GLITCH, editorial uses none"
+   ]
+  },
+  {
+   "art_directions": [
+    {
+     "avoid": [
+      "Avoid uniform linear scale",
+      "Avoid all layers moving together",
+      "Avoid continuous flicker",
+      "Avoid plain rectangles behind text"
+     ],
+     "color_strategy": "Yellow and black for high contrast, with a red accent for the subtext.",
+     "composition": "Text centered, with a comic burst panel behind and impact rays radiating outward.",
+     "concept_name": "Comic Impact",
+     "contrast_strategy": "High contrast between text and background, using dark outline and light fill.",
+     "decoration_strategy": "Use IMPACT_RAYS and HALFTONE to support the burst, but keep them secondary to text.",
+     "density": "MEDIUM",
+     "effect_strategy": "Use IMPACT effect on text to simulate a physical strike.",
+     "emotion": "Exciting, powerful, dynamic",
+     "energy": "High",
+     "entrance_feel": "Anticipation with a quick burst",
+     "exit_feel": "Quick fade with a small scale down",
+     "family_mix": [
+      80,
+      20
+     ],
+     "hierarchy": "Text is the dominant element, with 'SHADOW TEST' larger and 'SYNTHETIC AUDIO PROJECT A' as a smaller subtext.",
+     "hold_feel": "Stable and readable with a slight pulse",
+     "intent": "Deliver the subtitle with a bold, comic-book style burst that emphasizes the 'SHADOW TEST' as a dramatic event.",
+     "motion_concept": "Panel bursts in with a spring, rays stagger outward, and text slams in with an impact effect.",
+     "primary_family": "AMERICAN_COMIC_BURST",
+     "readability": "Text remains the darkest or lightest visual mass; ensure contrast with burst.",
+     "reference_family": "AMERICAN_COMIC_BURST",
+     "regeneration_anchor": "comic impact",
+     "schema": "2byte.art-direction-spec",
+     "secondary_family": "MANGA_IMPACT",
+     "shape_language": "Angular, dynamic shapes with halftone dots as accents.",
+     "text_emphasis": "Use a heavy display font with a yellow fill and black outline to stand out against the burst.",
+     "version": 1,
+     "visual_language": "American comic book with strong contrasts and halftone textures"
+    },
+    {
+     "avoid": [
+      "Avoid continuous flicker",
+      "Avoid uniform linear scale",
+      "Avoid all layers moving together",
+      "Avoid default cyan/magenta on every design"
+     ],
+     "color_strategy": "Cyan and blue with magenta accents for RGB split.",
+     "composition": "Text centered with a rectangular panel and scanlines overlaying.",
+     "concept_name": "Synthetic Glitch",
+     "contrast_strategy": "Light text on dark panel, with brief color fringing.",
+     "decoration_strategy": "Use SCANLINES and ACCENT_BARS to enhance the tech feel, but keep them subtle.",
+     "density": "LOW",
+     "effect_strategy": "Use GLITCH effect on the text layer to simulate digital distortion.",
+     "emotion": "Techy, unsettling, precise",
+     "energy": "Medium",
+     "entrance_feel": "Signal break-in with glitchy anticipation",
+     "exit_feel": "Signal loss with a quick fade",
+     "family_mix": [
+      70,
+      30
+     ],
+     "hierarchy": "Text is the primary focus, with 'SHADOW TEST' larger and 'SYNTHETIC AUDIO PROJECT A' as a secondary line.",
+     "hold_feel": "Stable but with a subtle scanline shimmer",
+     "intent": "Present the subtitle as a glitchy digital signal, fitting the 'SYNTHETIC AUDIO' theme, with a tech-heavy aesthetic.",
+     "motion_concept": "Glitch effect with slice offsets, scanline flicker, and a quick recovery to a stable hold.",
+     "primary_family": "CRT_GLITCH",
+     "readability": "Glitch recovers quickly; scanlines do not obscure text.",
+     "reference_family": "CRT_GLITCH",
+     "regeneration_anchor": "synthetic glitch",
+     "schema": "2byte.art-direction-spec",
+     "secondary_family": "SIGNAL_LOSS",
+     "shape_language": "Horizontal slices and cut corners, with scanlines as texture.",
+     "text_emphasis": "Use a monospaced font with a cyan fill and dark background for contrast.",
+     "version": 1,
+     "visual_language": "CRT glitch and signal loss with scanlines and RGB split"
+    },
+    {
+     "avoid": [
+      "Avoid uniform linear scale",
+      "Avoid all layers moving together",
+      "Avoid continuous flicker",
+      "Avoid plain rectangles behind text"
+     ],
+     "color_strategy": "White text on a dark background with a red accent bar.",
+     "composition": "Text left-aligned or centered with an accent bar to the side.",
+     "concept_name": "Clean Editorial",
+     "contrast_strategy": "High contrast between text and background, with a minimal accent.",
+     "decoration_strategy": "Use ACCENT_BARS sparingly to add a modern touch without distracting.",
+     "density": "LOW",
+     "effect_strategy": "No effects, relying on motion for impact.",
+     "emotion": "Clean, professional, minimal",
+     "energy": "Low",
+     "entrance_feel": "Soft and precise reveal",
+     "exit_feel": "Quiet fade",
+     "family_mix": [
+      90,
+      10
+     ],
+     "hierarchy": "Text is the only major element, with 'SHADOW TEST' as a bold headline and 'SYNTHETIC AUDIO PROJECT A' as a smaller subline.",
+     "hold_feel": "Still and readable",
+     "intent": "Deliver the subtitle with a clean, modern editorial style that emphasizes clarity and professionalism, suitable for a synthetic audio project.",
+     "motion_concept": "Text slides in with a soft anticipation, accent bar draws in, and a stable hold with a quiet exit.",
+     "primary_family": "CLEAN_EDITORIAL",
+     "readability": "Text is the entire primary mass; no distractions.",
+     "reference_family": "CLEAN_EDITORIAL",
+     "regeneration_anchor": "clean editorial",
+     "schema": "2byte.art-direction-spec",
+     "secondary_family": "DATA_SCAN",
+     "shape_language": "Simple, geometric shapes with a single accent line.",
+     "text_emphasis": "Use a clean sans-serif font with white fill and a subtle shadow for depth.",
+     "version": 1,
+     "visual_language": "Minimalist editorial with strong typography and subtle accents"
+    }
+   ],
+   "design_intent": "Create three distinct kinetic subtitle designs for the cue 'SHADOW TEST — SYNTHETIC AUDIO PROJECT A' that are readable, dramatic, and each follow a different curated art direction family. The designs should emphasize the 'SHADOW TEST' phrase and the 'SYNTHETIC AUDIO PROJECT A' subtext, using motion to convey impact and technical precision.",
+   "motion_reason": "The motion for each design is chosen to match the art direction: comic uses a burst and impact to create a strong entrance, glitch uses signal distortion to emphasize the synthetic nature, and editorial uses a clean slide to maintain readability and modern feel. Each motion graph has a distinct temporal structure with anticipation, impact, settle, hold, and exit.",
+   "variants": [
+    {
+     "decorationLayers": [
+      {
+       "id": "rays",
+       "params": {
+        "color": "#FF4500",
+        "count": 12,
+        "length": 150
+       },
+       "primitive": "IMPACT_RAYS",
+       "seed": 202
+      },
+      {
+       "id": "halftone",
+       "params": {
+        "color": "#000000",
+        "density": 0.5,
+        "size": 10
+       },
+       "primitive": "HALFTONE",
+       "seed": 303
+      }
+     ],
+     "effectLayers": [
+      {
+       "id": "impact",
+       "params": {
+        "strength": 0.8
+       },
+       "primitive": "IMPACT",
+       "seed": 404
+      }
+     ],
+     "motionGraph": {
+      "durationMs": 2000,
+      "staggerMs": 50,
+      "tracks": [
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out-back",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "spring",
+          "timeMs": 200,
+          "value": 1.2
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 400,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale",
+        "target": "panel_burst"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out",
+          "timeMs": 100,
+          "value": 0
+         },
+         {
+          "easing": "spring",
+          "timeMs": 300,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale",
+        "target": "rays"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out-expo",
+          "timeMs": 0,
+          "value": 0.5
+         },
+         {
+          "easing": "spring",
+          "timeMs": 200,
+          "value": 1.1
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 400,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "step",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "step",
+          "timeMs": 200,
+          "value": 1
+         },
+         {
+          "easing": "step",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "RESET",
+        "property": "opacity",
+        "target": "impact"
+       }
+      ]
+     },
+     "name": "Comic Impact Graph",
+     "panelLayer": {
+      "id": "panel_burst",
+      "params": {
+       "color": "#FFD700",
+       "rotation": 0,
+       "scale": 1.0
+      },
+      "primitive": "COMIC_BURST"
+     },
+     "schema": "2byte.visual-design-graph",
+     "seed": 101,
+     "textLayer": {
+      "alignment": 5,
+      "emphasis": {
+       "bold": true
+      },
+      "fill": {
+       "color": "#FFD700"
+      },
+      "font": {
+       "family": "Comic Sans MS",
+       "size": 80,
+       "weight": 700
+      },
+      "glow": {},
+      "id": "text_main",
+      "letterSpacing": 1,
+      "lineSpacing": 1.2,
+      "shadow": {
+       "color": "#000000",
+       "offsetX": 4,
+       "offsetY": 4,
+       "opacity": 0.5
+      },
+      "strokes": [
+       {
+        "color": "#000000",
+        "width": 4
+       }
+      ]
+     },
+     "version": 1
+    },
+    {
+     "decorationLayers": [
+      {
+       "id": "scanlines",
+       "params": {
+        "opacity": 0.3,
+        "spacing": 4
+       },
+       "primitive": "SCANLINES",
+       "seed": 505
+      },
+      {
+       "id": "accent_bars",
+       "params": {
+        "color": "#FF00FF",
+        "count": 2
+       },
+       "primitive": "ACCENT_BARS",
+       "seed": 606
+      }
+     ],
+     "effectLayers": [
+      {
+       "id": "glitch",
+       "params": {
+        "intensity": 0.7
+       },
+       "primitive": "GLITCH",
+       "seed": 707
+      }
+     ],
+     "motionGraph": {
+      "durationMs": 2000,
+      "staggerMs": 30,
+      "tracks": [
+       {
+        "keyframes": [
+         {
+          "easing": "step",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "step",
+          "timeMs": 100,
+          "value": 20
+         },
+         {
+          "easing": "step",
+          "timeMs": 200,
+          "value": -20
+         },
+         {
+          "easing": "step",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "slice_offset",
+        "target": "glitch"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-in",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 200,
+          "value": 0.5
+         },
+         {
+          "easing": "linear",
+          "timeMs": 800,
+          "value": 0.3
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scanline_opacity",
+        "target": "scanlines"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "linear",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 100,
+          "value": -10
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 200,
+          "value": 10
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "x",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-in",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 300,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "opacity",
+        "target": "text_main"
+       }
+      ]
+     },
+     "name": "Synthetic Glitch Graph",
+     "panelLayer": {
+      "id": "panel_rect",
+      "params": {
+       "color": "#000000",
+       "height": 200,
+       "opacity": 0.8,
+       "width": 800
+      },
+      "primitive": "RECTANGLE"
+     },
+     "schema": "2byte.visual-design-graph",
+     "seed": 202,
+     "textLayer": {
+      "alignment": 5,
+      "emphasis": {
+       "mono": true
+      },
+      "fill": {
+       "color": "#00FFFF"
+      },
+      "font": {
+       "family": "Cascadia Mono",
+       "size": 72,
+       "weight": 400
+      },
+      "glow": {
+       "color": "#00FFFF",
+       "intensity": 0.5
+      },
+      "id": "text_main",
+      "letterSpacing": 2,
+      "lineSpacing": 1.1,
+      "shadow": {
+       "color": "#00FFFF",
+       "offsetX": 0,
+       "offsetY": 0,
+       "opacity": 0.3
+      },
+      "strokes": [
+       {
+        "color": "#000000",
+        "width": 2
+       }
+      ]
+     },
+     "version": 1
+    },
+    {
+     "decorationLayers": [
+      {
+       "id": "accent_bar",
+       "params": {
+        "color": "#FF0000",
+        "count": 1
+       },
+       "primitive": "ACCENT_BARS",
+       "seed": 808
+      }
+     ],
+     "effectLayers": [],
+     "motionGraph": {
+      "durationMs": 1800,
+      "staggerMs": 100,
+      "tracks": [
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out",
+          "timeMs": 0,
+          "value": -50
+         },
+         {
+          "easing": "ease-out-expo",
+          "timeMs": 300,
+          "value": 0
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "x",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-in",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "ease-out",
+          "timeMs": 300,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "opacity",
+        "target": "text_main"
+       },
+       {
+        "keyframes": [
+         {
+          "easing": "ease-out",
+          "timeMs": 0,
+          "value": 0
+         },
+         {
+          "easing": "spring",
+          "timeMs": 400,
+          "value": 1
+         }
+        ],
+        "postBehavior": "HOLD",
+        "property": "scale_x",
+        "target": "accent_bar"
+       }
+      ]
+     },
+     "name": "Clean Editorial Graph",
+     "panelLayer": {
+      "id": "panel_none",
+      "params": {},
+      "primitive": "NONE"
+     },
+     "schema": "2byte.visual-design-graph",
+     "seed": 303,
+     "textLayer": {
+      "alignment": 5,
+      "emphasis": {
+       "clean": true
+      },
+      "fill": {
+       "color": "#FFFFFF"
+      },
+      "font": {
+       "family": "Microsoft YaHei",
+       "size": 64,
+       "weight": 300
+      },
+      "glow": {},
+      "id": "text_main",
+      "letterSpacing": 1,
+      "lineSpacing": 1.2,
+      "shadow": {
+       "color": "#000000",
+       "offsetX": 2,
+       "offsetY": 2,
+       "opacity": 0.3
+      },
+      "strokes": []
+     },
+     "version": 1
+    }
+   ],
+   "visual_changes": [
+    "Introduce a comic burst panel with impact rays for a bold, action-oriented look",
+    "Add a glitch effect with scanlines for a tech/synthetic feel",
+    "Use a clean editorial approach with accent bars for a modern, minimal style",
+    "Each design uses a distinct color palette: comic (yellow/black), glitch (cyan/blue), editorial (white/black/red)",
+    "Text hierarchy varies: comic centers 'SHADOW TEST' with 'SYNTHETIC AUDIO PROJECT A' as subtext; glitch uses a similar hierarchy; editorial places 'SHADOW TEST' large and 'SYNTHETIC AUDIO PROJECT A' as a tagline",
+    "Motion signatures differ: comic uses panel burst and ray stagger, glitch uses slice offset and scanline flicker, editorial uses accent bar slide and text fade",
+    "Typography differs: comic uses a bold display font, glitch uses a monospaced font, editorial uses a clean sans-serif",
+    "Panel usage: comic uses COMIC_BURST, glitch uses RECTANGLE, editorial uses NONE",
+    "Decorations: comic uses IMPACT_RAYS and HALFTONE, glitch uses SCANLINES and ACCENT_BARS, editorial uses ACCENT_BARS only",
+    "Effects: comic uses IMPACT, glitch uses GLITCH, editorial uses none"
+   ]
+  }
+ ]
+}

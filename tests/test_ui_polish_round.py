@@ -90,8 +90,26 @@ def test_accordion_summary_child_does_not_double_toggle():
 
 # ---------------------------------------------------------------- B2 识别方案（角色卡）
 
-def test_recognition_plan_shows_three_role_cards_and_ready_state():
+def test_recognition_plan_shows_three_role_cards_and_ready_state(monkeypatch):
     _app()
+    import subtitle_core as legacy
+
+    # Pin a fully-ready local environment: the machine's own saved choices
+    # (e.g. review backend off) must not leak into this contract test.
+    ready_models = {
+        "primary_asr_backend": "moss",
+        "qwen_asr_backend": "local",
+        "firered_asr_backend": "local",
+    }
+    for key, value in ready_models.items():
+        monkeypatch.setitem(legacy.RUNTIME_SETTINGS.setdefault("models", {}), key, value)
+    import twobyteasr.ui as ui_mod
+
+    monkeypatch.setattr(
+        ui_mod,
+        "installed_model_keys",
+        lambda _root: {"moss", "firered_vad", "speaker_embedding", "qwen_asr", "firered_aed"},
+    )
     win = _main_window()
     plan = win.recognition_plan
     assert set(plan.cards) == {"primary", "timeline", "review"}
@@ -254,7 +272,7 @@ def test_smart_build_without_api_key_disables_ai_enhancement(monkeypatch):
 
     monkeypatch.setattr("twobyteasr.ui.resolve_api_key", no_key)
     monkeypatch.setattr(
-        "twobyteasr.ui.validate_endpoint",
+        "twobyteasr.main_ui_smart_glossary.validate_endpoint",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("缺少 API 密钥")),
     )
     win = _main_window()
@@ -274,7 +292,7 @@ def test_smart_build_external_ai_prompt_enters_tsv_preview_flow(monkeypatch):
     from twobyteasr.ui import SmartGlossaryDialog
 
     monkeypatch.setattr(
-        "twobyteasr.ui.validate_endpoint",
+        "twobyteasr.main_ui_smart_glossary.validate_endpoint",
         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("缺少 API 密钥")),
     )
     win = _main_window()
