@@ -703,6 +703,132 @@ def post_chat_completion(
     return content
 
 
+def post_chat_completion_stream(
+    messages,
+    *,
+    model,
+    api_key,
+    url,
+    max_tokens,
+    temperature=0.0,
+    timeout=None,
+    response_format=None,
+    provider="custom",
+    base_url="",
+    stage="",
+    key_source="",
+    on_stream_event=None,
+    cancel_check=None,
+):
+    """OpenAI-compatible SSE chat completion with incremental deltas.
+
+    Companion to ``post_chat_completion`` for interactive stages (web theme
+    design): the caller's console shows model output as it arrives and the
+    stall watchdog gets a heartbeat per chunk. Transport/configuration errors
+    raise ``LLMRequestError`` so the provider layer can fall back to the
+    non-streaming request; an empty stream returns "" for the same reason.
+    """
+    import requests
+
+    body = {
+        "model": model,
+        "messages": messages,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
+        "stream": True,
+    }
+    if response_format is not None:
+        body["response_format"] = response_format
+
+    def emit(kind: str, detail: str) -> None:
+        if on_stream_event is not None:
+            try:
+                on_stream_event(kind, detail)
+            except Exception:
+                pass
+
+    started = time.perf_counter()
+    response = None
+    try:
+        response = requests.post(
+            url,
+            headers={
+                "Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json",
+                "Accept": "text/event-stream",
+            },
+            json=body,
+            stream=True,
+            timeout=timeout if timeout is not None else (10, 120),
+        )
+        record_llm_invocation(
+            stage=stage, provider=provider, model=model, base_url=base_url,
+            url=url, request_mode="chat.completions_stream", key_source=key_source,
+            key_present=bool(api_key),
+            status_code=getattr(response, "status_code", None),
+            duration_ms=(time.perf_counter() - started) * 1000.0,
+        )
+        if response.status_code != 200:
+            try:
+                error_body = response.text or ""
+            except Exception:
+                error_body = ""
+            status = response.status_code
+            category = (
+                "auth_error" if status in {401, 403}
+                else "configuration_error" if status in {400, 404}
+                else "rate_limited" if status == 429
+                else "server_error" if status and status >= 500
+                else "transport_error"
+            )
+            raise LLMRequestError(
+                f"HTTP {status or 'unknown'}：{llm_response_preview(_redact(error_body, api_key), head=240, tail=0)}",
+                category=category,
+                response=response,
+            )
+        chunks: list[str] = []
+        content_type = str((response.headers or {}).get("Content-Type") or "")
+        if "event-stream" not in content_type.lower():
+            # Some gateways ignore stream:true and return a plain JSON body.
+            raise LLMRequestError(
+                f"端点未返回事件流（Content-Type: {content_type or 'unknown'}）。",
+                category="configuration_error",
+                response=response,
+            )
+        for raw_line in response.iter_lines(decode_unicode=True):
+            if cancel_check is not None and cancel_check():
+                raise LLMRequestError("流式请求已取消。", category="cancelled")
+            line = str(raw_line or "").strip()
+            if not line or not line.startswith("data:"):
+                continue
+            payload_text = line[5:].strip()
+            if payload_text == "[DONE]":
+                break
+            try:
+                payload = json.loads(payload_text)
+            except (json.JSONDecodeError, ValueError):
+                continue
+            choices = payload.get("choices") or []
+            delta = (choices[0] or {}).get("delta") if choices else {}
+            if not isinstance(delta, dict):
+                delta = {}
+            reasoning = str(delta.get("reasoning_content") or delta.get("reasoning") or "")
+            if reasoning:
+                emit("thinking", reasoning)
+            text = str(delta.get("content") or "")
+            if text:
+                chunks.append(text)
+                emit("delta", text)
+        return "".join(chunks)
+    except requests.RequestException as exc:
+        raise LLMRequestError(
+            f"流式传输失败：{exc}", category="transport_error"
+        ) from exc
+    finally:
+        if response is not None:
+            response.close()
+
+
 def post_responses(
     messages,
     *,

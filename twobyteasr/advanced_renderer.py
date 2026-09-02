@@ -9,6 +9,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from copy import deepcopy
 from dataclasses import dataclass
@@ -191,16 +192,39 @@ def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int
 
 def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
                            on_line: Callable[[str], None] | None = None,
-                           cancelled: Callable[[], bool] | None = None) -> tuple[int, str]:
+                           cancelled: Callable[[], bool] | None = None,
+                           stall_timeout: float | None = None) -> tuple[int, str]:
     process = popen_hidden_subprocess(
         command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace", bufsize=1,
         purpose="advanced preview/render child",
     )
     tail: list[str] = []
+    state = {"last_line": time.monotonic(), "stall_killed": False}
+
+    def stall_watchdog() -> None:
+        # Remotion 正常时每帧都打 "Rendered N/M"（行级心跳）；静默超过
+        # stall_timeout 且进程仍存活 = 真挂死，主动终止让导出给出明确
+        # 报错而不是永远停在"高级字幕渲染"。
+        while process.poll() is None:
+            time.sleep(2.0)
+            if time.monotonic() - state["last_line"] > float(stall_timeout or 0):
+                state["stall_killed"] = True
+                tail.append(f"[2ByteASR] 渲染进程超过 {stall_timeout:.0f}s 无输出，已终止（疑似挂死）。")
+                try:
+                    process.kill()
+                except OSError:
+                    pass
+                return
+
+    if stall_timeout:
+        threading.Thread(
+            target=stall_watchdog, daemon=True, name="advanced-render-stall-watchdog"
+        ).start()
     assert process.stdout is not None
     for raw in iter(process.stdout.readline, ""):
         line = raw.strip()
+        state["last_line"] = time.monotonic()
         if line:
             tail.append(line)
             del tail[:-120]
@@ -210,7 +234,10 @@ def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
             process.terminate()
             process.wait(timeout=10)
             raise InterruptedError("render cancelled")
-    return process.wait(), "\n".join(tail)
+    code = process.wait()
+    if state["stall_killed"]:
+        raise RuntimeError("\n".join(tail[-12:]))
+    return code, "\n".join(tail)
 
 
 def _normalized_recipe(payload: Mapping[str, object]) -> dict[str, object]:
@@ -674,40 +701,95 @@ class AdvancedRendererBackend:
             if chrome.is_file():
                 command.append(f"--browser-executable={chrome}")
             if trace: trace("advanced_overlay_command", command)
+            expected_frames = max(1, round(overlay_duration * fps))
             last_overlay_progress = -1.0
+            last_overlay_trace = -1.0
             remotion_started = time.perf_counter()
+
+            def _eta_text(seconds_text: str) -> str:
+                try:
+                    seconds = int(seconds_text)
+                except (TypeError, ValueError):
+                    return ""
+                if seconds >= 90:
+                    return f"剩约 {seconds // 60} 分 {seconds % 60} 秒"
+                return f"剩约 {seconds} 秒"
+
             def overlay_line(line: str) -> None:
-                nonlocal last_overlay_progress
+                nonlocal last_overlay_progress, last_overlay_trace
                 clean = re.sub(r"\x1b\[[0-9;]*m", "", line)
-                ratio = None
-                fraction = re.search(r"(?<!\d)(\d{1,7})\s*/\s*(\d{1,7})(?!\d)", clean)
+                # Remotion 4 的帧进度行（verbose）：`Rendered 123/4145, time remaining: 42s`
+                rendered = re.search(
+                    r"Rendered\s+(\d+)\s*/\s*(\d+)(?:,\s*time remaining:\s*(\d+)s?)?", clean,
+                )
+                if rendered:
+                    done, total = int(rendered.group(1)), max(1, int(rendered.group(2)))
+                    eta = _eta_text(rendered.group(3) or "")
+                    value = max(0.0, min(100.0, 2.0 + 97.0 * done / total))
+                    if value <= last_overlay_progress + 0.4:
+                        return
+                    last_overlay_progress = value
+                    message = f"正在渲染高级字幕帧 {done}/{total}"
+                    if eta:
+                        message += f" · {eta}"
+                    if progress:
+                        progress(export_progress(
+                            STAGE_ADVANCED_RENDER,
+                            message=message,
+                            percent=value,
+                            indeterminate=False,
+                            speed="Remotion",
+                        ))
+                    if trace and value - last_overlay_trace >= 5.0:
+                        last_overlay_trace = value
+                        trace("advanced_overlay_progress", {
+                            "frame": done, "total": total, "percent": round(value, 1),
+                        })
+                    return
+                bundling = re.search(r"Bundling\s+(\d{1,3}(?:\.\d+)?)\s*%", clean)
+                if bundling:
+                    value = min(2.0, float(bundling.group(1)) / 100.0 * 2.0)
+                    if value <= last_overlay_progress:
+                        return
+                    last_overlay_progress = value
+                    if progress:
+                        progress(export_progress(
+                            STAGE_ADVANCED_RENDER,
+                            message="正在打包渲染工程…",
+                            percent=value,
+                            indeterminate=False,
+                            speed="Remotion",
+                        ))
+                    return
                 percent_match = re.search(r"(?<!\d)(\d{1,3}(?:\.\d+)?)\s*%", clean)
-                if fraction and int(fraction.group(2)) > 0:
-                    ratio = int(fraction.group(1)) / int(fraction.group(2))
-                elif percent_match:
-                    ratio = float(percent_match.group(1)) / 100.0
-                if ratio is None:
-                    return
-                value = max(0.0, min(100.0, ratio * 100.0))
-                if value <= last_overlay_progress + 0.4:
-                    return
-                last_overlay_progress = value
-                if progress:
-                    progress(export_progress(
-                        STAGE_ADVANCED_RENDER,
-                        message=f"正在准备高级字幕渲染… {value:.0f}%",
-                        percent=value,
-                        indeterminate=False,
-                        speed="Remotion",
-                    ))
+                if percent_match:
+                    value = max(0.0, min(2.0, float(percent_match.group(1)) / 100.0 * 2.0))
+                    if value <= last_overlay_progress:
+                        return
+                    last_overlay_progress = value
+                    if progress:
+                        progress(export_progress(
+                            STAGE_ADVANCED_RENDER,
+                            message="正在准备高级字幕渲染…",
+                            percent=value,
+                            indeterminate=False,
+                            speed="Remotion",
+                        ))
             if not cache_hit:
                 if progress:
+                    hint = (
+                        f"首次高级字幕渲染约需 {max(2, round(expected_frames / 8 / 60))} 分钟"
+                        f"（{expected_frames} 帧），进度与剩余时间会实时显示，请勿关闭应用"
+                        if expected_frames >= 2400
+                        else "正在准备高级字幕渲染…"
+                    )
                     progress(export_progress(
                         STAGE_ADVANCED_RENDER,
-                        message="正在准备高级字幕渲染…",
+                        message=hint,
                     ))
                 overlay_code, overlay_log = _run_streaming_process(
                     command, cwd=self.root, on_line=overlay_line, cancelled=cancelled,
+                    stall_timeout=300.0,
                 )
                 if overlay_code != 0 or not overlay.is_file():
                     raise RuntimeError(f"Remotion overlay render failed: {overlay_log[-4000:]}")

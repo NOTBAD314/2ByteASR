@@ -277,12 +277,56 @@ class OpenAICompatibleProvider(AIProvider):
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
                  cancel_check=None, stage="", json_schema=None, on_stream_event=None,
                  **kwargs) -> str:
-        # HTTP transports have no incremental stream here; accept the hook so
-        # callers can pass it uniformly (CLI providers are the streaming ones)
-        # and surface one stage note instead of silently swallowing it.
-        if on_stream_event is not None:
+        # Interactive stages pass on_stream_event; HTTP transports now try a
+        # real SSE stream first (deltas to the console + stall heartbeat) and
+        # fall back to the plain request when the endpoint can't stream.
+        if _cancelled(cancel_check):
+            raise AIProviderError("AI 请求已取消。", category="cancelled")
+        protocol = str(self.endpoint.get("protocol") or "openai_compatible_chat")
+        if on_stream_event is not None and protocol != "responses":
+            from .llm_adapter import LLMRequestError, post_chat_completion_stream
+
             try:
-                on_stream_event("stage", "HTTP 请求进行中（无流式增量）")
+                text = post_chat_completion_stream(
+                    list(messages),
+                    model=self.endpoint["model"],
+                    api_key=self.endpoint["api_key"],
+                    url=self.endpoint["url"],
+                    max_tokens=max_tokens,
+                    temperature=temperature,
+                    timeout=timeout,
+                    response_format=(
+                        {"type": "json_object"} if json_schema is not None
+                        else kwargs.get("response_format")
+                    ),
+                    provider=self.endpoint.get("provider", "custom"),
+                    base_url=self.endpoint.get("base_url", ""),
+                    stage=stage,
+                    key_source=str(self.endpoint.get("key_source") or ""),
+                    on_stream_event=on_stream_event,
+                    cancel_check=cancel_check,
+                )
+                if text:
+                    return text
+                try:
+                    on_stream_event("stage", "流式返回为空，改为整段请求")
+                except Exception:
+                    pass
+            except LLMRequestError as exc:
+                if str(getattr(exc, "category", "")) == "cancelled":
+                    raise AIProviderError("AI 请求已取消。", category="cancelled") from exc
+                try:
+                    on_stream_event("stage", f"流式不可用（{getattr(exc, 'category', 'error')}），改为整段请求")
+                except Exception:
+                    pass
+            except Exception:
+                try:
+                    on_stream_event("stage", "流式不可用，改为整段请求")
+                except Exception:
+                    pass
+        elif on_stream_event is not None:
+            try:
+                on_stream_event("stage", "HTTP 请求进行中")
             except Exception:
                 pass
         if _cancelled(cancel_check):
@@ -518,9 +562,13 @@ class CLIProvider(AIProvider):
                     state["done"] = True
 
         def pump_stderr() -> None:
+            # CLI 的认证/网络错误几乎只走 stderr；丢弃它=用户只看到
+            # "无输出 120 秒"。转成事件让上层进控制台并喂 stall 心跳。
             try:
-                for _line in iter(process.stderr.readline, ""):
-                    pass
+                for line in iter(process.stderr.readline, ""):
+                    clean = line.strip()
+                    if clean:
+                        emit("stderr", clean[-300:])
             except (OSError, ValueError):
                 pass
 
