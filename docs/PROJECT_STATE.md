@@ -3,9 +3,9 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-02（第 6 次更新，Agent CLI 内置化 + Web Visual Theme 第二轮） · 分支 `feature/subtitle-studio`
-· 已入库 HEAD `ccf63b5`（8 提交）+ 工作区两轮未提交变更（被 KI-13 拦，选项见 KNOWN_ISSUES）
-· `dist/2ByteASR/2ByteASR.exe`（0.2.0，ccf63b5）= **旧基线**——新功能须重打包（R8 受阻于应用运行中）
+**快照**：2026-09-02（第 6 次更新，Agent CLI 内置化 + Web Visual Theme 落地入库） · 分支 `feature/subtitle-studio`
+· **HEAD `6db960b`（5 提交：语义裁决收尾 / CLI 内置化+KI-4 根治 / Web 主题管线 / 门禁消毒 / docs）**
+· `dist/2ByteASR/2ByteASR.exe`（0.2.0，git_sha=6db960b **Dirty=False**，364 文件，启动冒烟过）= 当前源码精确冻结
 
 ## 一句话现状
 
@@ -54,12 +54,11 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户侧**：重启新 EXE（dist 已含全部新功能，logo 恢复）；deepseek 需在设置填 deepseek 平台 Key。
-2. **KI-13 收口**：用户在 ZCode 设置停用 Mimosa（或其 Git 门禁）→ Agent 分块提交两轮变更
-   （产品代码侧误报已清零：7 处等价重构，门禁 35→28，剩余全在 vendored/.venv/C#）。
-3. Web theme 残余：ProRes 导出 smoke、LIVE 近似卡、deepseek 真机回归（分节协议已就绪）。
-4. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归
+1. **用户侧**：重启新 EXE（6db960b，logo 已恢复，含全部新功能）；deepseek 需在设置填 deepseek 平台 Key。
+2. Web theme 残余：ProRes 导出 smoke、LIVE 近似卡、deepseek 真机回归（分节协议已就绪）。
+3. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归
    （安装器测试按用户指示延后到功能完善之后）。
+4. KI-13：用户已停用 Mimosa 门禁（提交恢复）；后续可评估重新启用时机。
 
 ## 状态变更日志（倒序，一行一轮）
 
