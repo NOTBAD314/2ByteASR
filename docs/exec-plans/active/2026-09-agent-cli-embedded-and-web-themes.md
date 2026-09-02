@@ -169,6 +169,23 @@
       阶段+流式字符→百分比映射（8/15/18/15-78/82/100），完成 2.5s 后隐藏、失败即隐藏
 - [x] A4 测试：委托存在性 + 进度条映射断言（25 项套件全绿）；提交 9535b3d；EXE 重建对齐
 
+## 第九轮（2026-09-02 深夜 II：AI HTTP 修复 + 阴影 + 合并工具）
+
+- [x] M1 AI 卡住（trace 实证 13:54/13:58）：OpenAICompatibleProvider.complete
+      不接受 on_stream_event → TypeError → fallback 且 UI 停留——修复（签名接受 +
+      stage 事件）；**注意：用户切到 HTTP 服务（deepseek/custom）时走此路径**
+- [x] M3 阴影视频层恒无：_shadow_from_controls 漏传 strength（normalize 判
+      enabled=False/strength=0 → ASS Shadow=0）——修复+控制器套件绿
+- [x] M4 AI 独立进度弹窗移除（只留面板内进度条+控制台）
+- [x] M5 合并工具：timeline merge 模式（与剃刀并排、点击即与下一条合并、
+      连续操作）；剃刀/合并悬停字位提示（近似版）；端到端绿
+- [x] M9 hub 信号 allowlist + 套件 77 项绿
+- [ ] 残余（下一轮优先）：尾部黑屏后视频层永久黑屏（EOF 后帧不恢复——疑似
+      mpv source-dead 变体）；倍速播放时间轴卡顿（播放 tick 节流）；FireRed
+      字级证据缺失（firered_asr_backend=local 时 run_firered_stage
+      allow_failure 静默跳过 → tokens 不持久化 → 字位提示只能近似）；
+      快捷键窗口主题化；字级 tokens 持久化（generation_metadata.word_timeline）
+
 ## 第八轮（2026-09-02 深夜：识别 NameError 根因 + 词语库修复）
 
 - [x] K1 **识别挂死根因**（用户主诉求）：cache.py 使用 Path 但漏 pathlib 导入（第五轮
