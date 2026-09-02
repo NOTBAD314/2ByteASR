@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -23,6 +24,17 @@ from .llm_config import (
     validate_endpoint,
 )
 from .processes import popen_hidden_subprocess, run_hidden_subprocess, stop_process_tree
+
+
+_LOGIN_URL_PATTERN = re.compile(r"https?://[^\s\"'<>\x00-\x1f]+")
+_ANSI_ESCAPE_PATTERN = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+
+
+def extract_login_url(text: str) -> str:
+    """First http(s) URL in CLI login output, ANSI escapes stripped."""
+    clean = _ANSI_ESCAPE_PATTERN.sub("", str(text or ""))
+    match = _LOGIN_URL_PATTERN.search(clean)
+    return match.group(0) if match else ""
 
 
 class AITransport(str, Enum):
@@ -212,10 +224,15 @@ class OpenAICompatibleProvider(AIProvider):
         except Exception as exc:
             category = str(getattr(exc, "category", "transport_error"))
             auth_failure = category in {"auth_config", "auth_error", "authentication_required"}
+            hint = (
+                "Key 无效或不是该服务的 Key（共享的其它平台 Key 不能跨服务使用，"
+                "请在设置中填写该服务自己的 API Key）"
+                if auth_failure else "请求失败"
+            )
             status = ProviderStatus(
                 auth_failure,
                 False,
-                f"API Session 检测失败：{str(exc)[:240]}",
+                f"API Session 检测失败 · {hint}：{str(exc)[:180]}",
             )
         else:
             status = ProviderStatus(
@@ -402,15 +419,29 @@ class CLIProvider(AIProvider):
             "process_start_monotonic": started,
             "first_stdout_seconds": None,
         }
-        while process.poll() is None:
-            if _cancelled(cancel_check):
-                stop_process_tree(process)
-                raise AIProviderError("AI CLI 检测已取消。", category="cancelled")
-            if time.monotonic() - started > float(timeout):
-                stop_process_tree(process)
-                raise subprocess.TimeoutExpired(list(command), timeout)
-            time.sleep(0.05)
-        stdout, stderr = process.communicate()
+        # Chunked communicate: it drains both pipes from reader threads while
+        # waiting. A plain poll()/sleep loop never reads, so CLIs that emit
+        # more than the OS pipe buffer (agy streams progress chatter past 64K)
+        # block on write and the poll never returns — the "Antigravity 150s
+        # timeout" class of deadlocks (KI-4).
+        deadline = started + max(0.1, float(timeout))
+        stdout = stderr = ""
+        try:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    stop_process_tree(process)
+                    raise subprocess.TimeoutExpired(list(command), timeout)
+                try:
+                    stdout, stderr = process.communicate(timeout=min(2.0, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    if _cancelled(cancel_check):
+                        stop_process_tree(process)
+                        raise AIProviderError("AI CLI 检测已取消。", category="cancelled")
+        except subprocess.TimeoutExpired:
+            stop_process_tree(process)
+            raise
         exited = time.monotonic()
         self.last_timings.update({
             "process_seconds": exited - started,
@@ -426,6 +457,155 @@ class CLIProvider(AIProvider):
             stderr=stderr,
         )
         return subprocess.CompletedProcess(list(command), int(process.returncode or 0), stdout, stderr)
+
+    def _run_cli_stream(
+        self,
+        command: Sequence[str],
+        *,
+        purpose: str,
+        timeout: float,
+        cancel_check: Callable[[], bool] | None = None,
+        on_stream_event: Callable[[str, str], None] | None = None,
+    ) -> str:
+        """Run a stream-json CLI request and return the final text.
+
+        Reader threads drain stdout line by line (NDJSON events) and stderr,
+        which both feeds incremental progress and keeps the pipes empty — the
+        same anti-deadlock guarantee as chunked communicate. Event shapes are
+        normalized across the two CLIs: Antigravity emits
+        ``event=step_update`` with ``text_delta`` + ``event=result``; grok
+        emits Anthropic-style ``stream_event`` deltas + ``type=result``.
+        """
+        process = popen_hidden_subprocess(
+            list(command),
+            purpose=purpose,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+        with self._active_process_lock:
+            self._active_process = process
+        state: dict[str, Any] = {"text": "", "thinking": "", "final": None, "done": False}
+        lock = threading.Lock()
+
+        def emit(kind: str, detail: str) -> None:
+            if on_stream_event is not None:
+                try:
+                    on_stream_event(kind, detail)
+                except Exception:
+                    pass
+
+        def pump_stdout() -> None:
+            try:
+                for line in iter(process.stdout.readline, ""):
+                    self._consume_cli_stream_line(line, state, emit)
+            except (OSError, ValueError):
+                pass
+            finally:
+                with lock:
+                    state["done"] = True
+
+        def pump_stderr() -> None:
+            try:
+                for _line in iter(process.stderr.readline, ""):
+                    pass
+            except (OSError, ValueError):
+                pass
+
+        for pump in (pump_stdout, pump_stderr):
+            threading.Thread(target=pump, daemon=True, name=f"{self.provider_id}-stream").start()
+        started = time.monotonic()
+        deadline = started + max(0.1, float(timeout))
+        try:
+            while True:
+                if process.poll() is not None:
+                    with lock:
+                        finished = state["done"]
+                    if finished:
+                        break
+                if _cancelled(cancel_check):
+                    stop_process_tree(process)
+                    raise AIProviderError("AI 请求已取消。", category="cancelled")
+                if time.monotonic() > deadline:
+                    stop_process_tree(process)
+                    raise AIProviderError("AI CLI 请求超时。", category="timeout")
+                time.sleep(0.1)
+        finally:
+            with self._active_process_lock:
+                if self._active_process is process:
+                    self._active_process = None
+        exited = time.monotonic()
+        final = str(state.get("final") or "")
+        text = final if final else str(state.get("text") or "")
+        self.last_timings.update({
+            "process_seconds": exited - started,
+            "return_code": int(process.returncode or 0),
+            "raw_response_length": len(text),
+        })
+        if process.returncode != 0:
+            raise AIProviderError(
+                f"AI CLI 返回 {process.returncode}。", category="nonzero_exit"
+            )
+        if not text:
+            raise AIProviderError("AI CLI 没有返回内容。", category="empty_response")
+        return text
+
+    @staticmethod
+    def _consume_cli_stream_line(
+        line: str,
+        state: dict[str, Any],
+        emit: Callable[[str, str], None],
+    ) -> None:
+        try:
+            payload = json.loads(line)
+        except (json.JSONDecodeError, ValueError):
+            return
+        if not isinstance(payload, dict):
+            return
+        event = str(payload.get("event") or "")
+        if event == "step_update":
+            step = payload.get("step_update")
+            step = step if isinstance(step, dict) else {}
+            delta = str(step.get("text_delta") or "")
+            if delta:
+                state["text"] = str(state.get("text") or "") + delta
+                emit("delta", delta)
+            elif str(step.get("step_type") or ""):
+                emit("stage", str(step.get("step_type")))
+            return
+        if event == "result":
+            result = payload.get("result")
+            result = result if isinstance(result, dict) else {}
+            state["final"] = str(result.get("response") or "")
+            return
+        kind = str(payload.get("type") or "")
+        if kind == "stream_event":
+            inner = payload.get("event")
+            inner = inner if isinstance(inner, dict) else {}
+            delta = inner.get("delta")
+            delta = delta if isinstance(delta, dict) else {}
+            text = str(delta.get("text") or "")
+            thinking = str(delta.get("thinking") or "")
+            if text:
+                state["text"] = str(state.get("text") or "") + text
+                emit("delta", text)
+            if thinking:
+                state["thinking"] = str(state.get("thinking") or "") + thinking
+                emit("thinking", thinking)
+            return
+        if kind == "assistant":
+            message = payload.get("message")
+            message = message if isinstance(message, dict) else {}
+            for block in message.get("content") or []:
+                if isinstance(block, dict) and block.get("type") == "text" and not state.get("text"):
+                    state["text"] = str(block.get("text") or "")
+            return
+        if kind == "result":
+            result = payload.get("result")
+            state["final"] = str(result if isinstance(result, str) else (result or {}).get("response", "") or "")
 
     def _discover_executable(self) -> str:
         for name in self.executable_names:
@@ -443,8 +623,178 @@ class CLIProvider(AIProvider):
     def _login_command(self) -> list[str]:
         return [self.executable, "login"]
 
-    def _request_command(self, prompt: str, schema: Mapping[str, Any] | None) -> list[str]:
+    def _launch_visible_login(self):
+        """Console fallback for login TUIs that cannot render through pipes.
+
+        Providers override this with a literal argv console launch and own the
+        returned process; the generic login flow terminates it automatically
+        once the readiness poll succeeds.
+        """
+        raise NotImplementedError(
+            f"{self.provider_id} does not define a visible login fallback"
+        )
+
+    def _start_hidden_login_stream(self, command: Sequence[str]) -> tuple[Any, dict[str, Any]]:
+        """Launch the login flow hidden with pipes; a reader thread captures the URL.
+
+        stdin stays open (a REPL that sees EOF exits immediately) while
+        stdout/stderr are drained line by line so the first OAuth URL can be
+        surfaced in-app instead of in a console window.
+        """
+        process = popen_hidden_subprocess(
+            list(command),
+            purpose=f"{self.purpose} login stream",
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            bufsize=1,
+        )
+        state: dict[str, Any] = {"url": "", "output": [], "lock": threading.Lock()}
+
+        def pump(stream) -> None:
+            try:
+                for line in iter(stream.readline, ""):
+                    with state["lock"]:
+                        state["output"].append(line)
+                        if not state["url"]:
+                            state["url"] = extract_login_url(line)
+            except (OSError, ValueError):
+                pass
+
+        for stream in (process.stdout, process.stderr):
+            if stream is not None:
+                threading.Thread(
+                    target=pump, args=(stream,), daemon=True,
+                    name=f"{self.provider_id}-login-reader",
+                ).start()
+        return process, state
+
+    def _login_probe(self, *, timeout: float = 15.0) -> ProviderStatus:
+        """Cheap authenticated check: a models listing means OAuth works."""
+        try:
+            completed = self._run_cli_command(
+                self._models_command(),
+                purpose=f"{self.purpose} models",
+                timeout=timeout,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return ProviderStatus(True, False, str(exc))
+        output = "\n".join(filter(None, (completed.stdout, completed.stderr))).strip()
+        models = self._parse_models(completed.stdout)
+        if completed.returncode == 0 and models:
+            return ProviderStatus(True, True, "OAuth Session 可用", models)
+        if self._auth_error(output):
+            return ProviderStatus(True, False, "尚未登录")
+        return ProviderStatus(True, False, output[-200:] or "登录尚未完成")
+
+    def login(
+        self,
+        *,
+        timeout: float = 300.0,
+        url_wait_seconds: float = 15.0,
+        on_progress: Callable[[str], None] | None = None,
+    ) -> ProviderStatus:
+        """Headless OAuth login: no window the user must keep open.
+
+        Flow: already-authenticated short-circuit → hidden login process with
+        URL capture (surfaced through ``on_progress``) → readiness poll →
+        automatic termination of every login process on success.  When the
+        hidden stream stays silent or dies (login TUIs that need a real
+        console), the flow escalates once to the provider's visible console
+        fallback but keeps polling and closes that window automatically too.
+        """
+
+        def progress(message: str) -> None:
+            if on_progress is not None:
+                try:
+                    on_progress(message)
+                except Exception:
+                    pass
+
+        self.invalidate_status_cache()
+        detected = self.detect_installation()
+        if not detected.available:
+            return detected
+        cached = self._cached_status()
+        if cached is not None and cached.authenticated:
+            return cached
+        fresh = self.validate(timeout=20.0, use_cache=False)
+        if fresh.authenticated:
+            progress("已处于登录状态，无需再次登录。")
+            return fresh
+
+        deadline = time.monotonic() + max(60.0, float(timeout))
+        url_deadline = time.monotonic() + max(5.0, float(url_wait_seconds))
+        progress("正在以无窗口方式启动官方登录流程…")
+        try:
+            process, state = self._start_hidden_login_stream(self._login_command())
+        except OSError as exc:
+            return ProviderStatus(True, False, f"无法启动登录流程：{exc}")
+        visible_process = None
+        captured_url = ""
+        tail = ""
+        try:
+            while time.monotonic() < deadline:
+                hidden_alive = process.poll() is None
+                visible_alive = visible_process is not None and visible_process.poll() is None
+                if not captured_url:
+                    with state["lock"]:
+                        captured_url = str(state["url"] or "")
+                    if captured_url:
+                        progress(captured_url)
+                if not hidden_alive and visible_process is None:
+                    with state["lock"]:
+                        tail = "".join(state["output"])[-400:].strip()
+                    progress("无头登录流未输出链接，改为打开官方控制台（登录完成后会自动关闭）…")
+                    try:
+                        visible_process = self._launch_visible_login()
+                    except (NotImplementedError, OSError) as exc:
+                        return ProviderStatus(True, False, tail or f"无法打开官方登录窗口：{exc}")
+                elif not hidden_alive and not visible_alive:
+                    with state["lock"]:
+                        tail = "".join(state["output"])[-400:].strip()
+                    break
+                if not captured_url and visible_process is None and time.monotonic() > url_deadline:
+                    progress("未捕获到登录链接，改为打开官方控制台（登录完成后会自动关闭）…")
+                    stop_process_tree(process)
+                    try:
+                        visible_process = self._launch_visible_login()
+                    except (NotImplementedError, OSError) as exc:
+                        return ProviderStatus(True, False, f"无法打开官方登录窗口：{exc}")
+                probe = self._login_probe()
+                if probe.authenticated:
+                    self.invalidate_status_cache()
+                    message = f"{self.purpose} 登录完成 · Session READY（无需保持任何外部窗口）"
+                    return self._store_status(
+                        ProviderStatus(True, True, message, probe.models)
+                    )
+                time.sleep(3.0)
+        finally:
+            for victim in (process, visible_process):
+                if victim is not None:
+                    stop_process_tree(victim)
+        final = self._login_probe()
+        if final.authenticated:
+            message = f"{self.purpose} 登录完成 · Session READY（无需保持任何外部窗口）"
+            return self._store_status(ProviderStatus(True, True, message, final.models))
+        if captured_url:
+            return ProviderStatus(
+                True, False,
+                f"登录流程尚未完成。请在浏览器完成授权后点击重新检测。\n{captured_url}",
+            )
+        return ProviderStatus(True, False, tail or "登录流程仍未完成，请重试。")
+
+    def _request_command(self, prompt: str, schema: Mapping[str, Any] | None,
+                         stream: bool = False) -> list[str]:
+        del stream
         raise NotImplementedError
+
+    def _stream_output_args(self) -> tuple[str, ...]:
+        """CLI args enabling a streaming output format; empty = unsupported."""
+        return ()
 
     def cancel(self) -> bool:
         with self._active_process_lock:
@@ -486,33 +836,6 @@ class CLIProvider(AIProvider):
         if completed.returncode != 0:
             return ProviderStatus(False, False, output[-300:] or f"CLI 返回 {completed.returncode}")
         return ProviderStatus(True, False, f"CLI 已安装{f' · {output[:120]}' if output else ''}")
-
-    def login(self, *, timeout: float = 300.0) -> ProviderStatus:
-        self.invalidate_status_cache()
-        detected = self.detect_installation()
-        if not detected.available:
-            return detected
-        try:
-            completed = run_hidden_subprocess(
-                self._login_command(),
-                purpose=f"{self.purpose} login",
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=timeout,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            return ProviderStatus(True, False, "登录流程仍未完成，请在官方登录页面完成后重新检测")
-        except OSError as exc:
-            return ProviderStatus(True, False, f"无法启动官方登录流程：{exc}")
-        output = "\n".join(filter(None, (completed.stdout, completed.stderr))).strip()
-        if completed.returncode != 0:
-            return ProviderStatus(True, False, output[-400:] or f"登录命令返回 {completed.returncode}")
-        self.invalidate_status_cache()
-        status = self.validate(timeout=20.0, use_cache=False)
-        return status if status.authenticated else ProviderStatus(True, False, output[-300:] or status.message)
 
     def validate(
         self,
@@ -593,14 +916,34 @@ class CLIProvider(AIProvider):
         return tuple(dict.fromkeys(models))
 
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
-                 cancel_check=None, stage="", json_schema=None, **_kwargs) -> str:
+                 cancel_check=None, stage="", json_schema=None, on_stream_event=None,
+                 **_kwargs) -> str:
         del max_tokens, temperature, stage
         if not self.executable:
             raise AIProviderError("未安装所选 AI CLI。", category="not_installed")
         if _cancelled(cancel_check):
             raise AIProviderError("AI 请求已取消。", category="cancelled")
         seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
-        command = self._request_command(_messages_prompt(messages), json_schema)
+        streaming = on_stream_event is not None and bool(self._stream_output_args())
+        command = self._request_command(
+            _messages_prompt(messages), json_schema, stream=streaming,
+        )
+        if streaming:
+            text = self._run_cli_stream(
+                command,
+                purpose=f"{self.purpose} streaming request",
+                timeout=seconds,
+                cancel_check=cancel_check,
+                on_stream_event=on_stream_event,
+            )
+            self._trace_process(
+                command,
+                purpose=f"{self.purpose} streaming request",
+                return_code=int(self.last_timings.get("return_code") or 0),
+                stdout=text,
+                stderr="",
+            )
+            return text
         redacted_command = list(command)
         if "-p" in redacted_command:
             prompt_index = redacted_command.index("-p") + 1
@@ -620,23 +963,13 @@ class CLIProvider(AIProvider):
             self._active_process = process
         started = time.monotonic()
         self.last_timings = {"timeout_seconds": seconds, "process_start_monotonic": started}
+        # Same chunked-communicate fix as _run_cli_command: draining the pipes
+        # while waiting avoids the write-blocked-child deadlock on chatty CLIs.
+        deadline = started + seconds
         try:
-            while process.poll() is None:
-                if _cancelled(cancel_check):
-                    stop_process_tree(process)
-                    try:
-                        stdout, stderr = process.communicate(timeout=2.0)
-                    except (OSError, subprocess.TimeoutExpired):
-                        stdout, stderr = "", "[2ByteASR cancelled before output collection]"
-                    self._trace_process(
-                        command,
-                        purpose=f"{self.purpose} request",
-                        return_code=process.returncode,
-                        stdout=stdout,
-                        stderr=f"{stderr}\n[2ByteASR cancelled]",
-                    )
-                    raise AIProviderError("AI 请求已取消。", category="cancelled")
-                if time.monotonic() - started > seconds:
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
                     stop_process_tree(process)
                     try:
                         stdout, stderr = process.communicate(timeout=2.0)
@@ -650,8 +983,24 @@ class CLIProvider(AIProvider):
                         stderr=f"{stderr}\n[2ByteASR timeout after {seconds:.1f}s]",
                     )
                     raise AIProviderError("AI CLI 请求超时。", category="timeout")
-                time.sleep(0.1)
-            stdout, stderr = process.communicate()
+                try:
+                    stdout, stderr = process.communicate(timeout=min(2.0, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    if _cancelled(cancel_check):
+                        stop_process_tree(process)
+                        try:
+                            stdout, stderr = process.communicate(timeout=2.0)
+                        except (OSError, subprocess.TimeoutExpired):
+                            stdout, stderr = "", "[2ByteASR cancelled before output collection]"
+                        self._trace_process(
+                            command,
+                            purpose=f"{self.purpose} request",
+                            return_code=process.returncode,
+                            stdout=stdout,
+                            stderr=f"{stderr}\n[2ByteASR cancelled]",
+                        )
+                        raise AIProviderError("AI 请求已取消。", category="cancelled")
         finally:
             with self._active_process_lock:
                 if self._active_process is process:
@@ -710,32 +1059,20 @@ class AntigravityCLIProvider(CLIProvider):
         candidate = Path(local_app_data) / "agy" / "bin" / "agy.exe"
         return str(candidate) if local_app_data and candidate.is_file() else ""
 
-    def _launch_interactive_login(self) -> None:
-        options: dict[str, Any] = {
-            "cwd": str(Path.home()),
-            "close_fds": True,
-        }
-        if os.name == "nt":
-            options["creationflags"] = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
-        subprocess.Popen([self.executable], **options)
-
-    def login(self, *, timeout: float = 300.0) -> ProviderStatus:
-        del timeout
-        self.invalidate_status_cache()
-        detected = self.detect_installation()
-        if not detected.available:
-            return detected
-        try:
-            # agy 1.1.x has no `login` subcommand. Its own help and `models`
-            # recovery text require launching the interactive CLI with no args.
-            self._launch_interactive_login()
-        except OSError as exc:
-            return ProviderStatus(True, False, f"无法打开 Antigravity 登录窗口：{exc}")
-        return ProviderStatus(
-            True,
-            False,
-            "已打开 Antigravity CLI；请在新窗口完成 Google 登录，然后点击重新检测。",
+    def _launch_interactive_login(self):
+        return popen_hidden_subprocess(
+            [self.executable],
+            purpose=f"{self.purpose} interactive login",
+            visible_console=True,
         )
+
+    def _login_command(self) -> list[str]:
+        # agy 1.1.x has no `login` subcommand; the login flow lives in the
+        # interactive CLI launched with no args.
+        return [self.executable]
+
+    def _launch_visible_login(self):
+        return self._launch_interactive_login()
 
     def validate(
         self,
@@ -842,13 +1179,14 @@ class AntigravityCLIProvider(CLIProvider):
         self.last_timings["total_seconds"] = time.monotonic() - started
         return self._store_status(status)
 
-    def _request_command(self, prompt: str, schema: Mapping[str, Any] | None) -> list[str]:
+    def _request_command(self, prompt: str, schema: Mapping[str, Any] | None,
+                         stream: bool = False) -> list[str]:
         command = [
             self.executable,
             "-p",
             prompt,
             "--output-format",
-            "json",
+            "stream-json" if stream else "json",
             "--disable-slash-commands",
         ]
         if self.model:
@@ -856,6 +1194,9 @@ class AntigravityCLIProvider(CLIProvider):
         if schema is not None:
             command.extend(("--json-schema", json.dumps(schema, ensure_ascii=False, separators=(",", ":"))))
         return command
+
+    def _stream_output_args(self) -> tuple[str, ...]:
+        return ("--output-format", "stream-json")
 
 
 class GrokCLIProvider(CLIProvider):
@@ -871,13 +1212,14 @@ class GrokCLIProvider(CLIProvider):
         candidate = Path.home() / ".grok" / "bin" / "grok.exe"
         return str(candidate) if candidate.is_file() else ""
 
-    def _request_command(self, prompt: str, schema: Mapping[str, Any] | None) -> list[str]:
+    def _request_command(self, prompt: str, schema: Mapping[str, Any] | None,
+                         stream: bool = False) -> list[str]:
         completion_cwd = Path(tempfile.gettempdir()) / "2ByteASR-ProviderCLI"
         completion_cwd.mkdir(parents=True, exist_ok=True)
         command = [
             self.executable,
             "-p", prompt,
-            "--output-format", "json",
+            "--output-format", "streaming-messages-json" if stream else "json",
             "--max-turns", "2",
             "--reasoning-effort", "low",
             "--no-subagents",
@@ -903,6 +1245,8 @@ class GrokCLIProvider(CLIProvider):
                 "requested final response immediately."
             ),
         ]
+        if stream:
+            command.extend(("--include-partial-messages",))
         if self.model:
             command.extend(("--model", self.model))
         if schema is not None:
@@ -911,6 +1255,16 @@ class GrokCLIProvider(CLIProvider):
 
     def _login_command(self) -> list[str]:
         return [self.executable, "login", "--oauth"]
+
+    def _stream_output_args(self) -> tuple[str, ...]:
+        return ("--output-format", "streaming-messages-json", "--include-partial-messages")
+
+    def _launch_visible_login(self):
+        return popen_hidden_subprocess(
+            [self.executable, "login", "--oauth"],
+            purpose=f"{self.purpose} interactive login",
+            visible_console=True,
+        )
 
 
 def transport_for_stage(settings: Mapping[str, Any], stage: str) -> AITransport:

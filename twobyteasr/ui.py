@@ -7,6 +7,7 @@ import sys
 import time
 import html
 import json
+import re
 import threading
 import traceback
 from dataclasses import dataclass
@@ -1470,6 +1471,8 @@ class EndpointEditor(QFrame):
         self.test_button.setObjectName("endpointPrimary")
         self.status = QLabel("已配置" if existing else "未配置密钥")
         self.status.setObjectName("statusGood" if existing else "statusWarn")
+        self.status.setOpenExternalLinks(True)
+        self.status.setWordWrap(True)
         key_row = QHBoxLayout()
         key_row.setContentsMargins(0, 0, 0, 0)
         key_row.addWidget(self.key, 1)
@@ -1937,10 +1940,35 @@ class EndpointEditor(QFrame):
 
     def start_login(self) -> None:
         self.login_button.setEnabled(False)
-        self.account_status.setText("Antigravity CLI Session：正在启动官方登录流程…")
+        self.account_status.setText("Antigravity CLI Session：正在以无窗口方式启动官方登录…")
         self._login_worker = ProviderLoginWorker(self._cli_settings(), self.stage)
         self._login_worker.finished_status.connect(self._login_finished)
+        self._login_worker.login_progress.connect(self._login_progress)
         self._login_worker.start()
+
+    @staticmethod
+    def _linkify(message: str) -> str:
+        match = re.search(r"https?://[^\s\"'<]+", str(message or ""))
+        if not match:
+            return html.escape(str(message or ""))
+        url = match.group(0)
+        head, _, tail = str(message).partition(url)
+        return (
+            f"{html.escape(head)}<a href=\"{html.escape(url, quote=True)}\">{html.escape(url)}</a>{html.escape(tail)}"
+        )
+
+    def _login_progress(self, message: str) -> None:
+        text = str(message or "")
+        if text.startswith("http"):
+            self.status.setObjectName("statusInfo")
+            self.status.setText(
+                "在浏览器完成登录即可（窗口会自动收尾，无需保持任何外部窗口）：<br>"
+                + self._linkify(text)
+            )
+        else:
+            self.status.setText(text)
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
 
     def _login_finished(self, ok: bool, message: str) -> None:
         self.login_button.setEnabled(True)
@@ -1954,7 +1982,7 @@ class EndpointEditor(QFrame):
             )
         )
         self.status.setObjectName("statusGood" if ok else "statusWarn")
-        self.status.setText(message)
+        self.status.setText(self._linkify(message))
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
         if ok:
@@ -2289,8 +2317,11 @@ class ProviderConnectionTester(QThread):
         try:
             provider = provider_for_stage(self.settings, self.stage)
             validate_started = time.monotonic()
+            # 45s: an Antigravity cold start alone costs 3-10s per CLI call and
+            # the readiness probe rides on top; 20s reported healthy sessions
+            # as "未登录或不可调用" under load.
             status = provider.validate(
-                timeout=20.0,
+                timeout=45.0,
                 cancel_check=self.isInterruptionRequested,
                 use_cache=not self.force_refresh,
             )
@@ -2336,6 +2367,7 @@ class ProviderConnectionTester(QThread):
 
 class ProviderLoginWorker(QThread):
     finished_status = Signal(bool, str)
+    login_progress = Signal(str)
 
     def __init__(self, settings: dict, stage: str):
         super().__init__()
@@ -2349,7 +2381,11 @@ class ProviderLoginWorker(QThread):
             if not callable(login):
                 self.finished_status.emit(False, "当前服务不支持 OAuth CLI 登录")
                 return
-            status = login(timeout=300.0)
+
+            def emit_progress(message: str) -> None:
+                self.login_progress.emit(str(message))
+
+            status = login(timeout=300.0, on_progress=emit_progress)
             self.finished_status.emit(bool(status.available and status.authenticated), status.message)
         except Exception as exc:
             compact = " ".join(str(exc).split())[:160]

@@ -454,9 +454,17 @@ def popen_hidden_subprocess(
     purpose: str,
     process_factory: Callable[..., Any] | None = None,
     log_command: Iterable[object] | None = None,
+    visible_console: bool = False,
     **kwargs,
 ):
-    """Start a hidden child and instrument it when ``wait``/``poll`` completes."""
+    """Start a hidden child and instrument it when ``wait``/``poll`` completes.
+
+    ``visible_console=True`` is the single sanctioned escape hatch for CLI
+    login TUIs that cannot render through pipes: the child gets its own
+    visible console instead of the hidden-window flags.  The caller owns the
+    process and must terminate it via ``stop_process_tree`` when the flow
+    completes.
+    """
     original_command = list(command)
     recorded_command = list(log_command) if log_command is not None else list(original_command)
     command_list = canonical_subprocess_command(
@@ -469,12 +477,21 @@ def popen_hidden_subprocess(
     )
     if kwargs.get("env") is None:
         kwargs["env"] = sanitized_child_environment()
-    options = hidden_subprocess_kwargs()
-    for key, value in options.items():
-        kwargs.setdefault(key, value)
-    kwargs.setdefault("stdin", subprocess.DEVNULL)
-    kwargs.setdefault("stdout", subprocess.DEVNULL)
-    kwargs.setdefault("stderr", subprocess.DEVNULL)
+    if visible_console:
+        if os.name == "nt":
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = subprocess.SW_SHOWNORMAL
+            kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+            kwargs.setdefault("startupinfo", startupinfo)
+        kwargs.setdefault("cwd", str(Path.home()))
+    else:
+        options = hidden_subprocess_kwargs()
+        for key, value in options.items():
+            kwargs.setdefault(key, value)
+        kwargs.setdefault("stdin", subprocess.DEVNULL)
+        kwargs.setdefault("stdout", subprocess.DEVNULL)
+        kwargs.setdefault("stderr", subprocess.DEVNULL)
     started = time.perf_counter()
     process = (process_factory or subprocess.Popen)(command_list, **kwargs)
     _note_child_start()
@@ -482,7 +499,7 @@ def popen_hidden_subprocess(
         recorded_command_list,
         purpose,
         started=started,
-        hidden=_hidden_launch(kwargs),
+        hidden=(not visible_console and _hidden_launch(kwargs)),
         returncode=None,
         child_pid=getattr(process, "pid", None),
         phase="start",
@@ -495,7 +512,7 @@ def popen_hidden_subprocess(
         recorded_command_list,
         purpose,
         started,
-        _hidden_launch(kwargs),
+        (not visible_console and _hidden_launch(kwargs)),
         creationflags=int(kwargs.get("creationflags") or 0),
         original_command=recorded_command,
         redact_process_details=log_command is not None,

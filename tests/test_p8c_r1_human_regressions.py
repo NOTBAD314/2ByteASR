@@ -115,6 +115,19 @@ def test_antigravity_uses_installed_print_contract_and_never_login_subcommand(mo
     assert "--model" in command
     assert "login" not in command
 
+    class _AliveLoginProcess:
+        pid = 424242
+        _stopped = False
+
+        def poll(self):
+            return 0 if self._stopped else None
+
+        def kill(self):
+            self._stopped = True
+
+        def wait(self, timeout=None):
+            return 0
+
     launched = []
     monkeypatch.setattr(
         provider,
@@ -122,10 +135,28 @@ def test_antigravity_uses_installed_print_contract_and_never_login_subcommand(mo
         lambda **_kwargs: ProviderStatus(True, False, "CLI 已安装"),
     )
     monkeypatch.setattr(provider, "_launch_interactive_login", lambda: launched.append([]))
+    monkeypatch.setattr(
+        provider, "validate", lambda **_kwargs: ProviderStatus(True, False, "CLI 尚未登录")
+    )
+    monkeypatch.setattr(
+        provider,
+        "_start_hidden_login_stream",
+        lambda command: (
+            _AliveLoginProcess(),
+            {"url": "https://accounts.google.com/auth", "output": [], "lock": __import__("threading").Lock()},
+        ),
+    )
+    monkeypatch.setattr(
+        provider,
+        "_login_probe",
+        lambda **_kwargs: ProviderStatus(True, True, "ok", ("gemini-3.7-flash-high",)),
+    )
     status = provider.login()
-    assert launched == [[]]
-    assert status.available and not status.authenticated
-    assert "新窗口" in status.message and "重新检测" in status.message
+    # 新契约（2026-09 无头登录）：登录默认零窗口——隐藏流捕获 URL + 就绪
+    # 轮询收尾，交互控制台只在隐藏流拿不到链接时兜底。
+    assert launched == []
+    assert status.available and status.authenticated
+    assert "无需保持任何外部窗口" in status.message
 
 
 def test_antigravity_successful_models_stdout_wins_over_stale_auth_log(monkeypatch):

@@ -254,9 +254,15 @@ class AIClient(AIProvider):
             raise AIProviderError("AI 服务返回的 JSON 不是对象。", category="structured_output")
         return value
 
-    def login(self, *, timeout: float = 300.0) -> ProviderStatus:
+    def login(
+        self,
+        *,
+        timeout: float = 300.0,
+        on_progress: Callable[[str], None] | None = None,
+    ) -> ProviderStatus:
         return self._service.login(
             self._settings, self._stage, sender=self._sender, timeout=timeout,
+            on_progress=on_progress,
         )
 
     def discover_models(
@@ -489,12 +495,16 @@ class ProviderService:
         *,
         sender: Callable[..., str] | None = None,
         timeout: float = 300.0,
+        on_progress: Callable[[str], None] | None = None,
     ) -> ProviderStatus:
         runtime = self._runtime_for(settings, stage, sender)
         login = getattr(runtime.adapter, "login", None)
         if not callable(login):
             return ProviderStatus(False, False, "当前服务不支持 OAuth CLI 登录")
-        status = login(timeout=timeout)
+        if on_progress is None:
+            status = login(timeout=timeout)
+        else:
+            status = login(timeout=timeout, on_progress=on_progress)
         runtime.health = ProviderHealth(
             ProviderHealthState.READY if status.authenticated else ProviderHealthState.AUTH_REQUIRED,
             status.message,
