@@ -169,6 +169,21 @@
       阶段+流式字符→百分比映射（8/15/18/15-78/82/100），完成 2.5s 后隐藏、失败即隐藏
 - [x] A4 测试：委托存在性 + 进度条映射断言（25 项套件全绿）；提交 9535b3d；EXE 重建对齐
 
+## 第七轮（2026-09-02 晚：双语视频层 + AI 进度独立窗口 + 路线固定 web）
+
+- [x] I1 双语视频层（核心诉求"视频层不显示双语/调大小与位置"）：ASS 编译为开启
+      bilingual_mode 的工程逐 cue 追加翻译第二行（0.66 缩放、主文本上方、lpha 轻降；
+      compile_key 挂 bi/mono 驱动重编译；revision DTO 携带 generation_metadata/studio_state；
+      toggle 即刷新 ASS 预览）；web 主题 {{translation}} 占位符全链路（快照→props→TSX，
+      金样例带 .wt-sub 副行样式）
+- [x] I2 AI 生成独立进度窗口：非模态常显（进度条+已耗时/预计剩余+实时输出尾迹+
+      trace JSON 路径）；生成时面板自动滚动到设计草稿卡；「查看 AI 原始 JSON」常显
+- [x] I3 渲染路线固定网页主题（旧 graph 流程 UI 移除，代码保留不可达——再次卡 15 分钟
+      均为旧路线，trace 12:45 elapsed=None 实证）
+- [x] I4 agy 生成请求默认 --effort medium；翻译批 8→20+prompt 精简（速度≈×2）
+- [x] I5 药丸 accent 亮度自适应对比色；说话人管理按钮文本化；checkbox 间距 6px
+- [x] I6 验证：ASS 双语开/关断言、33+7+10 套件绿、TSX tsc 0 错；提交+EXE 重建
+
 ## 第六轮（2026-09-02 傍晚：列表回归 + AI 翻译 + UI 反馈批处理）
 
 - [x] G1 说话人/状态列空白回归：CueBadgeDelegate 缺 QPen 导入（第五轮遗漏）——NameError
