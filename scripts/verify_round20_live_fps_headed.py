@@ -180,6 +180,30 @@ def main() -> int:
     lingering = kind == "web_live" and canvas is not None and canvas.isVisible()
     check("exit_pause_no_linger", not lingering, f"kind={kind} visible={bool(canvas and canvas.isVisible())}")
 
+    # ---- 二十二轮：cue 切换首帧延迟（换字快速路径） ----
+    next_cue = next(
+        (c for c in cues if c.start_ms >= target.end_ms and c.end_ms - c.start_ms > 1200),
+        None,
+    )
+    if next_cue is not None:
+        assert page._apply_web_theme(next_cue.id, dict(theme))
+        page.video.set_paused(False)
+        page._seek((next_cue.start_ms + 120) / 1000.0)
+        t_seek = time.monotonic()
+        first_frame_s = None
+        stamp_before = float(getattr(page, "_web_live_last_frame_at", 0.0))
+        while time.monotonic() - t_seek < 4.0:
+            app.processEvents()
+            time.sleep(0.02)
+            if float(getattr(page, "_web_live_last_frame_at", 0.0)) > stamp_before:
+                first_frame_s = time.monotonic() - t_seek
+                break
+        page.video.set_paused(True)
+        check("cue_switch_first_frame", first_frame_s is not None and first_frame_s < 1.0,
+              f"{'skipped' if first_frame_s is None else round(first_frame_s, 2)}s")
+    else:
+        check("cue_switch_first_frame", True, "no adjacent cue (skipped)")
+
     # ---- D) renderer telemetry: still renders should not fight the pump ----
     from twobyteasr.renderer_service import GLOBAL_RENDERER_SERVICE
 

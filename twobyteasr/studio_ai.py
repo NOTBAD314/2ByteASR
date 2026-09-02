@@ -2266,8 +2266,12 @@ letterSpacing=1
 4. 逐字入场：{{words}} 的 .wt-w 用 nth-child 阶梯 animation-delay（约每字 +0.04s）；
 5. CONCEPT 点名（含类名标注）的每个物件都有对应 HTML 元素与专属动画——程序逐一核验；
 6. 字幕主体（状态条/卡牌/底板）本身必须有入场与出场动画（如从下缘抬入/侧移甩入），不只是文字动；
-7. **舞台层绝不铺不透明全屏背景**（html/body/.wt-stage 禁止不透明底色）——视频画面必须透出来，
-   质感用低透明度叠加（rgba alpha ≤ 0.25）与边缘渐变实现。
+7. **透明度分治（重要）**：舞台全屏层（html/body/.wt-stage）绝不铺不透明背景——视频画面必须
+   透出来，氛围用 rgba alpha ≤ 0.25 的叠加；但**字幕框/状态条/机柜底板（cue 层物件）必须
+   结实**：底色 rgba alpha ≥ 0.6 或实底——只有用户点名"玻璃/透明框"时才做通透底板。
+8. **场景丰富度硬指标（程序核验）**：CONCEPT 至少承诺 4 个具体场景物件类（排除
+   .wt-w/.tag/.line/.plate 等通用名），其中至少 2 个的 CSS 带 infinite 持续动画
+   （卷轴滚动/灯牌闪烁/机柜灯/跑马灯…）。物件太少=拒收。
 
 强烈建议（形式完全自由，用贴合主题的物件实现，拒绝套路化）：
 - 入场爆点物件（卷轴转动/筹码抛洒/灯串点亮/帽子甩入…）与出场收束动画；
@@ -2490,7 +2494,7 @@ def request_web_theme_design(
                 _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
                 from .web_theme import validate_generated_theme
 
-                validate_generated_theme(_document)
+                validate_generated_theme(_document, instruction=source)
                 theme = _document.to_dict()
                 # 二十轮：成功不清空拒收历史（曾把首版被拒记录抹掉，重试取证
                 # 只能靠数 raw_provider_responses——排障盲区）。
@@ -2762,7 +2766,7 @@ def refine_web_theme_design(
                 _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
                 from .web_theme import validate_generated_theme
 
-                validate_generated_theme(_document)
+                validate_generated_theme(_document, instruction=ask)
                 refined = _document.to_dict()
                 trace["validation_errors"] = []
                 break

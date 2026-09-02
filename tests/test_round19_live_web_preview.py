@@ -95,10 +95,16 @@ def test_live_worker_configure_dedup_and_gate(monkeypatch):
     worker = LiveWebPreviewWorker(loop_seconds=2.4)
     key1 = worker.configure(theme=doom, text="字幕预览ABC123")
     assert worker.html_key == key1
-    # 相同配置不置脏；换文本置脏（新 html key）。
+    # 二十二轮新契约：主题键与文案分离——同主题换文案同 key、走 live_text
+    # 快路径（pending_text）；换主题才换 key（整页重载）。
+    worker._html_dirty = False
+    worker._loaded_text = "字幕预览ABC123"
     assert worker.configure(theme=doom, text="字幕预览ABC123") == key1
-    key2 = worker.configure(theme=doom, text="第二句字幕")
-    assert key2 != key1
+    assert worker._pending_text is None and worker._html_dirty is False
+    assert worker.configure(theme=doom, text="第二句字幕") == key1
+    assert worker._pending_text == ("第二句字幕", "")
+    key2 = worker.configure(theme=dict(doom, notes="changed"), text="第二句字幕")
+    assert key2 != key1 and worker._html_dirty is True
     assert worker.running is False and worker._thread is None
 
 
