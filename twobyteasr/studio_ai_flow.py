@@ -626,12 +626,12 @@ class StudioAIFlowMixin:
         if refine_row is not None:
             refine_row.setVisible(True)
 
-    # 演示时间轴（十六轮用户指定）：一条演示带循环播放 入场→持续→出场，
-    # 0.1s 步长采样 2.4s = 24 帧；渲染仍为 16:9 全帧，显示时裁掉上半空白只留
-    # 字幕带+近旁特效（舞台元素多在中下部），画面更大更聚焦。
+    # 演示时间轴（十七轮用户反馈"太卡/太小"）：30fps 采样 2.4s=72 帧
+    # （worker 8 帧一批渐进产出，首帧到即播）；渲染仍为 16:9 全帧，显示时
+    # 裁掉上部空白只留字幕带+近旁特效，画面更大更聚焦。
     _STORYBOARD_DEMO_SECONDS = 2.4
-    _STORYBOARD_DEMO_STEP = 0.1
-    _STORYBOARD_BAND_KEEP = 0.62  # 保留底部 62%（字幕带+卡牌扫过区）
+    _STORYBOARD_DEMO_FPS = 30.0
+    _STORYBOARD_BAND_KEEP = 0.68  # 保留底部 68%（字幕带+卡牌扫过区）
 
     def _start_web_theme_storyboard(self, theme: dict) -> None:
         """设计草稿的单条大幅动画演示（真实 HTML/CSS 帧循环播放）。"""
@@ -648,11 +648,11 @@ class StudioAIFlowMixin:
 
         self._storyboard_frames: dict[str, list] = {"demo": []}
         self._storyboard_cursor = {"demo": 0}
-        steps = int(round(self._STORYBOARD_DEMO_SECONDS / self._STORYBOARD_DEMO_STEP))
+        step = 1.0 / self._STORYBOARD_DEMO_FPS
+        steps = int(round(self._STORYBOARD_DEMO_SECONDS * self._STORYBOARD_DEMO_FPS))
         jobs = [
-            (f"demo@{index * self._STORYBOARD_DEMO_STEP:.2f}", dict(theme),
-             index * self._STORYBOARD_DEMO_STEP)
-            for index in range(max(8, steps))
+            (f"demo@{index * step:.4f}", dict(theme), index * step)
+            for index in range(steps)
         ]
         worker = _PreviewWorkerThread(
             jobs,
@@ -731,7 +731,7 @@ class StudioAIFlowMixin:
         if timer is None and frames.get("demo"):
             # 首帧到达即开始循环（后续帧到达后自动并入序列）。
             timer = QTimer(self)
-            timer.setInterval(int(self._STORYBOARD_DEMO_STEP * 1000))
+            timer.setInterval(int(1000 / self._STORYBOARD_DEMO_FPS))
             timer.timeout.connect(self._advance_storyboard_animation)
             self._storyboard_timer = timer
         if timer is not None and not timer.isActive():

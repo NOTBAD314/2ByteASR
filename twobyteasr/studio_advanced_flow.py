@@ -837,14 +837,20 @@ class StudioAdvancedFlowMixin:
             self._sync_advanced_cue_overlay()
             self.advanced_style_status.setText("⚡ 实时预览已就绪")
 
-    _WEB_THEME_GRID_STEPS = (0, 120, 240, 360, 480, 640, 820, 1100, 1600, 2400, 3600)
+    # 播放期保真帧网格（十七轮用户反馈"1 秒一帧"太卡）：入场/出场 100ms
+    # 步长（10fps），持住段 200ms（5fps）——旧版尾部 1600/2400/3600 的稀疏
+    # 采样让持住+出场看起来一秒一跳。预热成本：3s cue ≈22 帧。
+    _WEB_THEME_GRID_STEPS = (
+        0, 100, 200, 300, 400, 500, 600,
+        800, 1000, 1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600, 2800,
+    )
 
     @classmethod
     def _web_theme_grid_ms(cls, relative_ms: int, duration_ms: int) -> int:
         """Snap to the entrance-dense grid; the tail maps onto exit samples."""
         duration_ms = max(1, int(duration_ms))
         grid = [step for step in cls._WEB_THEME_GRID_STEPS if step < duration_ms]
-        exit_grid = [duration_ms - offset for offset in (500, 320, 140, 20)]
+        exit_grid = [duration_ms - offset for offset in (600, 400, 250, 120, 40)]
         grid = sorted({max(0, min(duration_ms - 1, step)) for step in grid + exit_grid})
         value = max(0, min(duration_ms - 1, int(relative_ms)))
         return min(grid, key=lambda step: abs(step - value))
@@ -853,7 +859,7 @@ class StudioAdvancedFlowMixin:
     def _web_theme_grid_frames(cls, duration_ms: int) -> list[int]:
         duration_ms = max(1, int(duration_ms))
         grid = [step for step in cls._WEB_THEME_GRID_STEPS if step < duration_ms]
-        exit_grid = [duration_ms - offset for offset in (500, 320, 140, 20)]
+        exit_grid = [duration_ms - offset for offset in (600, 400, 250, 120, 40)]
         return sorted({max(0, min(duration_ms - 1, step)) for step in grid + exit_grid})
 
     def _fidelity_can_replace_live(self, snapshot) -> bool:

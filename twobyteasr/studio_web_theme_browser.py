@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (
 from .web_theme import WebThemeDocument, builtin_web_themes
 
 
-_PREVIEW_TEXT = "小丑牌字幕预览"
+_PREVIEW_TEXT = "字幕预览ABC123"
 _PREVIEW_WIDTH, _PREVIEW_HEIGHT, _PREVIEW_FPS = 1280, 720, 30
 
 
@@ -87,76 +87,81 @@ class _PreviewWorkerThread(threading.Thread):
         try:
             from .renderer_service import GLOBAL_RENDERER_SERVICE, RendererJob
 
-            requests = []
             import tempfile
 
             directory = Path(tempfile.gettempdir()) / "2ByteASR-web-theme-browser"
             directory.mkdir(parents=True, exist_ok=True)
-            for index, job in enumerate(self._jobs):
+            # 十七轮：分块渲染+逐块回传——一次性整批渲染 72 帧演示带时要等
+            # 30s+ 才有首帧；8 帧一批让演示带先动起来、后续帧渐进并入。
+            chunk_size = 8
+            for chunk_start in range(0, len(self._jobs), chunk_size):
                 if self._cancelled:
                     break
-                if len(job) >= 3:
-                    key, theme, frame_seconds = job[0], job[1], float(job[2])
-                else:
-                    key, theme, frame_seconds = job[0], job[1], 1.2
-                payload = dict(theme)
-                payload.pop("debug", None)
-                payload["appearance"] = {
-                    "fontFamily": "Microsoft YaHei UI",
-                    "fontSize": 44,
-                    "bold": True,
-                    "italic": False,
-                    "color": str(dict(payload.get("palette") or {}).get("text") or "#FFFFFF"),
-                    "strokeColor": "#1A0A06",
-                    "strokeWidth": 3.5,
-                    "stroke2Color": "",
-                    "stroke2Width": 0.0,
-                    "letterSpacing": 0.5,
-                }
-                props = {
-                    "schemaVersion": 1,
-                    "width": _PREVIEW_WIDTH,
-                    "height": _PREVIEW_HEIGHT,
-                    "fps": _PREVIEW_FPS,
-                    # 3s window: storyboard exit samples reach 2.3s (frame 69);
-                    # a 2s window made the whole batch fail on the last frames.
-                    "durationInFrames": _PREVIEW_FPS * 3,
-                    "cues": [{
-                        "id": "preview",
-                        "text": _PREVIEW_TEXT,
-                        "speaker": "",
-                        "startMs": 0,
-                        "endMs": 2000,
-                        "styleId": "preview-style",
-                        "visual": {"webTheme": payload},
-                    }],
-                    "recipes": {"preview-style": {"webTheme": payload}},
-                }
-                requests.append(
-                    RendererJob(
-                        str(directory / f"theme-{index}.png"),
-                        props,
-                        max(0, int(round(frame_seconds * _PREVIEW_FPS))),
-                        job_kind="card_preview",
-                        cue_id=f"browser-{index}",
-                        project_id="web-theme-browser",
+                chunk = self._jobs[chunk_start:chunk_start + chunk_size]
+                requests = []
+                for index, job in enumerate(chunk):
+                    if len(job) >= 3:
+                        key, theme, frame_seconds = job[0], job[1], float(job[2])
+                    else:
+                        key, theme, frame_seconds = job[0], job[1], 1.2
+                    payload = dict(theme)
+                    payload.pop("debug", None)
+                    payload["appearance"] = {
+                        "fontFamily": "Microsoft YaHei UI",
+                        "fontSize": 44,
+                        "bold": True,
+                        "italic": False,
+                        "color": str(dict(payload.get("palette") or {}).get("text") or "#FFFFFF"),
+                        "strokeColor": "#1A0A06",
+                        "strokeWidth": 3.5,
+                        "stroke2Color": "",
+                        "stroke2Width": 0.0,
+                        "letterSpacing": 0.5,
+                    }
+                    props = {
+                        "schemaVersion": 1,
+                        "width": _PREVIEW_WIDTH,
+                        "height": _PREVIEW_HEIGHT,
+                        "fps": _PREVIEW_FPS,
+                        # 3s window: storyboard exit samples reach 2.3s (frame 69);
+                        # a 2s window made the whole batch fail on the last frames.
+                        "durationInFrames": _PREVIEW_FPS * 3,
+                        "cues": [{
+                            "id": "preview",
+                            "text": _PREVIEW_TEXT,
+                            "speaker": "",
+                            "startMs": 0,
+                            "endMs": 2000,
+                            "styleId": "preview-style",
+                            "visual": {"webTheme": payload},
+                        }],
+                        "recipes": {"preview-style": {"webTheme": payload}},
+                    }
+                    requests.append(
+                        RendererJob(
+                            str(directory / f"theme-{chunk_start + index}.png"),
+                            props,
+                            max(0, int(round(frame_seconds * _PREVIEW_FPS))),
+                            job_kind="card_preview",
+                            cue_id=f"browser-{chunk_start + index}",
+                            project_id="web-theme-browser",
+                        )
                     )
-                )
-            if requests and not self._cancelled:
-                result = GLOBAL_RENDERER_SERVICE.render(
-                    requests,
-                    render_type="still",
-                    resolution=(_PREVIEW_WIDTH, _PREVIEW_HEIGHT),
-                    batch_group="web-theme-browser",
-                    timeout=180.0,
-                )
-                del result
-            for job, request in zip(self._jobs, requests):
-                if self._cancelled:
-                    break
-                path = Path(request.output)
-                if path.is_file() and path.stat().st_size > 0:
-                    self._on_result(str(job[0]), str(path))
+                if requests and not self._cancelled:
+                    result = GLOBAL_RENDERER_SERVICE.render(
+                        requests,
+                        render_type="still",
+                        resolution=(_PREVIEW_WIDTH, _PREVIEW_HEIGHT),
+                        batch_group="web-theme-browser",
+                        timeout=180.0,
+                    )
+                    del result
+                for job, request in zip(chunk, requests):
+                    if self._cancelled:
+                        break
+                    path = Path(request.output)
+                    if path.is_file() and path.stat().st_size > 0:
+                        self._on_result(str(job[0]), str(path))
         except Exception:
             pass
         finally:

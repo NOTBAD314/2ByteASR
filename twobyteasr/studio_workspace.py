@@ -1626,7 +1626,7 @@ class StudioWorkspaceBuilder:
         storyboard_col.setSpacing(2)
         demo = QLabel("渲染中…")
         demo.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        demo.setMinimumSize(240, 132)
+        demo.setMinimumSize(300, 190)
         demo.setStyleSheet("background:#101018; border-radius:6px; color:#7f8aa0;")
         demo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         storyboard_col.addWidget(demo, 1)
