@@ -156,6 +156,19 @@
       注：上一次 -Clean 因应用运行锁定而半途失败，把 dist assets 删了一半——用户看到的
       "左上角 LOGO 变 CC 占位"即此残缺 dist 所致（图标文件缺失→qta 占位），重建后已恢复。
 
+## 第四轮（2026-09-02 中午：应用链路修复 + 进度条）
+
+- [x] A1 根因修复"生成成功但无法应用到当前字幕"：page 缺 `_apply_web_theme` 单行委托 wrapper
+      （studio_ui 拆分 wrapper 纪律漏配）——AI 回调与特效字幕库均经 `page._apply_web_theme`
+      访问 controller，拿不到即静默失败。用用户真实 grok 主题（Joker Slot Pixel）复现→修复→
+      应用返回 True，style/recipe/webTheme 全落位
+- [x] A2 端到端互通验证（用户核心诉求"HTML/CSS 融入当前字幕 + 改字体/大小/填充"）：
+      应用→fidelity 帧渲出 AI 主题真身（GLM 7/10）；改字体 YaHei→KaiTi/大小→96/填充→粉后
+      重渲 90,662 像素差异——工程外观属性实时驱动主题 token ✓
+- [x] A3 AI 生成进度条（用户点名，像识别/压制那样的进度指示）：ai_progress_bar
+      阶段+流式字符→百分比映射（8/15/18/15-78/82/100），完成 2.5s 后隐藏、失败即隐藏
+- [x] A4 测试：委托存在性 + 进度条映射断言（25 项套件全绿）；提交 9535b3d；EXE 重建对齐
+
 ## 第三轮（2026-09-02 上午：EXE/logo/deepseek/门禁）
 
 - [x] LOGO CC 占位：根因=上次失败构建半删 dist assets；重建后恢复（非代码缺陷）。

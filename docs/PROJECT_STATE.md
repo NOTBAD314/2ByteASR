@@ -3,11 +3,17 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-02（第 6 次更新，Agent CLI 内置化 + Web Visual Theme 落地入库） · 分支 `feature/subtitle-studio`
-· **HEAD `6db960b`（5 提交：语义裁决收尾 / CLI 内置化+KI-4 根治 / Web 主题管线 / 门禁消毒 / docs）**
-· `dist/2ByteASR/2ByteASR.exe`（0.2.0，git_sha=6db960b **Dirty=False**，364 文件，启动冒烟过）= 当前源码精确冻结
+**快照**：2026-09-02（第 7 次更新，应用链路修复 + 进度条） · 分支 `feature/subtitle-studio`
+· **HEAD `9535b3d`**（7 提交；新增：网页主题应用根因修复 + AI 进度条）
+· `dist/2ByteASR/2ByteASR.exe` 重建中（对齐 9535b3d）
 
 ## 一句话现状
+
+第四轮闭环"AI 特效字幕真正落到字幕上"：根因=page 缺 `_apply_web_theme` 单行委托 wrapper
+（生成成功但应用静默失败）——已修复并用用户真实 grok 主题端到端验证：应用→fidelity 帧渲出
+AI 主题真身（GLM 7/10），改字体/大小/填充后 90,662 像素差异（外观属性与 HTML/CSS token
+完全互通，用户核心诉求达成）。AI 生成新增进度条（连接 8%→请求 15%→思考 18%→输出 15-78%
+按字符数→校验 82%→完成 100%）。套件 25 项全绿。
 
 第二轮（用户实测反馈）：定位到**用户实测在旧 EXE 上进行**（新代码未打包）——agy 开窗/无进度/
 十分钟超时/deepseek 结构无效均为旧行为；真实增量问题已修：**R1 应用范围立即生效**（切范围即重套，
