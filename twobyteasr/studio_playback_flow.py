@@ -20,6 +20,28 @@ class StudioPlaybackFlowMixin:
             defer_follow = True
             self._defer_next_video_position_follow = False
         clock = getattr(self.video, "_playback_clock", None)
+        # 2026-09-02（倍速卡顿）：播放中将 UI 级播头更新合并到 ~30Hz——mpv 自身
+        # 仍 60fps 渲染视频，这里只节流 Qt 侧重活（时间轴/滑条/overlay 同步）。
+        # 精确 seek 挂起与暂停态不节流，保证定位精度。
+        if (
+            clock is not None
+            and not getattr(clock, "exact_seek_pending", False)
+            and not bool(getattr(self.video, "_paused", True))
+        ):
+            import time as _time
+
+            now = _time.monotonic()
+            last = getattr(self, "_playhead_ui_last_ts", 0.0)
+            if now - last < 1.0 / 30.0:
+                pending = getattr(self, "_playhead_ui_pending", None)
+                self._playhead_ui_pending = (seconds, defer_follow)
+                if pending is None:
+                    QTimer.singleShot(
+                        33,
+                        lambda: self._flush_pending_playhead(),
+                    )
+                return
+            self._playhead_ui_last_ts = now
         if clock is not None and getattr(clock, "exact_seek_pending", False):
             target = getattr(clock, "_seek_target_ms", None)
             if target is not None:
@@ -41,6 +63,17 @@ class StudioPlaybackFlowMixin:
                 return
             milliseconds = mapped.timeline_ms
         self._apply_project_playhead(milliseconds, defer_follow=defer_follow)
+
+    def _flush_pending_playhead(self) -> None:
+        pending = getattr(self, "_playhead_ui_pending", None)
+        self._playhead_ui_pending = None
+        if pending is None:
+            return
+        import time as _time
+
+        self._playhead_ui_last_ts = _time.monotonic()
+        seconds, defer_follow = pending
+        self._position_changed(seconds, defer_follow=defer_follow)
 
     def _apply_project_playhead(self, milliseconds: int, *, defer_follow: bool = False) -> None:
         milliseconds = max(0, int(milliseconds))

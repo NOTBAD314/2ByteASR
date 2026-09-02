@@ -788,6 +788,7 @@ class SubtitleStudioPage(
             "play_pause": self._toggle_playback,
             "selection_tool": lambda: self._set_timeline_tool("selection"),
             "razor_tool": lambda: self._set_timeline_tool("razor"),
+            "merge_tool": lambda: self._set_timeline_tool("merge"),
             "trim_start": lambda: self._trim_to_playhead("start"),
             "trim_end": lambda: self._trim_to_playhead("end"),
             "mark_in": self._mark_in,

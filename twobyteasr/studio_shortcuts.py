@@ -31,6 +31,7 @@ STUDIO_COMMANDS = {
     "play_pause": ("播放 / 暂停", "Space"),
     "selection_tool": ("选择工具", "V"),
     "razor_tool": ("剃刀工具", "C"),
+    "merge_tool": ("合并工具（点击字幕与下一条合并）", "M"),
     "trim_start": ("字幕开始对齐播放头", "Q"),
     "trim_end": ("字幕结束对齐播放头", "W"),
     "delete": ("删除当前字幕", "Delete"),
@@ -58,7 +59,7 @@ STUDIO_COMMANDS = {
     "find_replace": ("批量替换字幕文字", "Ctrl+H"),
     "mark_in": ("设置入点", "I"),
     "mark_out": ("设置出点", "O"),
-    "add_marker": ("添加时间轴标记", "M"),
+    "add_marker": ("添加时间轴标记", "Shift+M"),
     "add_io_candidate": ("将 I/O 加入剪辑候选", "Shift+I"),
 }
 
@@ -139,10 +140,15 @@ class ShortcutSettingsDialog(QDialog):
         self.setWindowTitle("Studio 快捷键")
         self.resize(620, 620)
         apply_secondary_surface_theme(self)
+        # 2026-09-02：表格样式跟随主题 token（此前硬编码浅色，深色主题下刺眼）。
+        from .ui_theme import theme_definition
+        from .theme_manager import theme_key
+
+        theme = theme_definition(theme_key())
         self.setStyleSheet(
-            build_secondary_surface_qss()
-            + "QTableWidget { background: #fffdf9; border: 1px solid #ddd8ce; gridline-color: #ebe6dd; }"
-            + "QHeaderView::section { background: #eee8dc; color: #303632; border-bottom: 1px solid #d6ccbc; }"
+            build_secondary_surface_qss(theme)
+            + "QTableWidget { background: " + theme.surface + "; border: 1px solid " + theme.border + "; gridline-color: " + theme.border + "; }"
+            + "QHeaderView::section { background: " + theme.selected + "; color: " + theme.text + "; border-bottom: 1px solid " + theme.border_strong + "; }"
         )
         self._editors: dict[str, QKeySequenceEdit] = {}
         layout = QVBoxLayout(self)

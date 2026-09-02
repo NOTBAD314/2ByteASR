@@ -761,7 +761,19 @@ class MpvController:
             actor = self._actor
             if actor is not None:
                 actor.begin_seek(generation, target)
+            # 2026-09-02 修复：EOF 后 mpv 停机（eof-reached），直接 seek 有时
+            # 不出新帧（画面停在最后帧/黑屏）。先清 eof 再 seek，并强制步进
+            # 一帧，保证尾部黑屏后任意 seek 都能恢复画面。
+            eof = False
+            try:
+                eof = bool(actor.properties().get("eof-reached")) if actor is not None else False
+            except Exception:
+                eof = False
+            if eof:
+                self._send(["set", "pause", True])
             result = self._send(command)
+            if eof:
+                self._send(["frame-step"])
             with self._seek_apply_lock:
                 self._seek_applied = {
                     "generation": int(generation),
