@@ -1,6 +1,7 @@
 ﻿"""Local ASR-consensus checks and correction edit safety decisions."""
 
 import re
+import time
 from collections import Counter
 from difflib import SequenceMatcher
 
@@ -80,9 +81,37 @@ def reference_consensus_edits(primary, independent_references):
         return []
 
     support = Counter()
+    # 跨度集合与全句音串按“值”只算一次：此前每个候选跨度都对每个参考重算
+    # _reference_replacement_spans + 全句拼音 + 全句相似度，是 2026-09-03
+    # run eca757 中 242 段共识单核跑 8 分钟的主要来源。投票仍按参考“槽位”
+    # 计数——FireRed 与 Qwen3 文本完全一致时两票都必须计入，不能按值去重。
+    spans_by_reference = {}
     for reference in references:
-        for span in _reference_replacement_spans(primary_content, reference):
+        spans = spans_by_reference.get(reference)
+        if spans is None:
+            spans = spans_by_reference[reference] = (
+                _reference_replacement_spans(primary_content, reference)
+            )
+        for span in spans:
             support[span] += 1
+
+    primary_sound = None
+    full_sound_by_reference = {}
+
+    def _full_sound(reference):
+        nonlocal primary_sound
+        cached = full_sound_by_reference.get(reference)
+        if cached is None:
+            if primary_sound is None:
+                primary_sound = phonetic_text(primary_content)
+            cached = SequenceMatcher(
+                None,
+                primary_sound,
+                phonetic_text(reference),
+                autojunk=False,
+            ).ratio()
+            full_sound_by_reference[reference] = cached
+        return cached
 
     accepted = []
     occupied = set()
@@ -110,15 +139,9 @@ def reference_consensus_edits(primary, independent_references):
             autojunk=False,
         ).ratio()
         full_sound = max(
-            SequenceMatcher(
-                None,
-                phonetic_text(primary_content),
-                phonetic_text(reference),
-                autojunk=False,
-            ).ratio()
+            _full_sound(reference)
             for reference in references
-            if (start, end, source, target)
-            in _reference_replacement_spans(primary_content, reference)
+            if (start, end, source, target) in spans_by_reference[reference]
         )
         # Most corrections are homophones.  A less similar one-character patch is
         # accepted only when both complete independent transcripts remain nearly
@@ -142,7 +165,13 @@ def reference_consensus_edits(primary, independent_references):
 def apply_reference_consensus_corrections(segments):
     """Apply only the local spans jointly supported by FireRed and Qwen3-ASR."""
     changes = []
-    for segment in segments:
+    total = len(segments)
+    started_at = time.perf_counter()
+    if total >= 40:
+        print(f"   [三路仲裁] 本地双模型共识核对 {total} 段（每 40 段报告一次进度）…")
+    for index, segment in enumerate(segments, 1):
+        if total >= 80 and index % 40 == 0 and index < total:
+            print(f"   [三路仲裁] 进度 {index}/{total} 段。")
         primary = content_exact(segment.text)
         edits = reference_consensus_edits(
             primary,
@@ -174,10 +203,19 @@ def apply_reference_consensus_corrections(segments):
         record_run_event(
             "local_reference_consensus_applied",
             count=len(changes),
+            segments_scanned=total,
+            elapsed_seconds=round(time.perf_counter() - started_at, 3),
             edits=[
                 {"cue_id": cue_id, "from": source, "to": target}
                 for cue_id, source, target, _, _ in changes
             ],
+        )
+    else:
+        record_run_event(
+            "local_reference_consensus_skipped",
+            count=0,
+            segments_scanned=total,
+            elapsed_seconds=round(time.perf_counter() - started_at, 3),
         )
     return segments
 
