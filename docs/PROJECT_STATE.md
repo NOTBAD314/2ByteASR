@@ -3,10 +3,22 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-02（第 10 次更新，第七轮：双语视频层 + AI 进度独立窗口） · 分支 `feature/subtitle-studio`
-· HEAD `fd8da9d`；EXE 重建中（对齐 f54f824）
+**快照**：2026-09-02（第 11 次更新，第十五轮：AI 字幕彻底收敛——生成取消/输出流/压制体验/应用范围/动画演示/档案+迭代修改） · 分支 `feature/subtitle-studio`
+· HEAD `2ba3dcf`；EXE 重建中（对齐 2ba3dcf）
 
 ## 一句话现状
+
+第十五轮（AI 字幕六项收敛）：**grok"生成到一半已取消"**=stall 看门狗触发被 provider 的
+"已取消"文案误分类（字符串匹配失败）→ 显式 `stall_triggered` 标志根治：stall 现在归类超时
+并回退内置主题、消息带原因、用户取消也落 trace；CLI stderr（认证错误唯一出口）转事件进
+状态行。**deepseek 无输出流**=HTTP 无流式 → `post_chat_completion_stream`（OpenAI 兼容 SSE，
+失败自动回退整段）。**压制"卡死"**=没有挂死——用户真实工程 4145 帧在 dist renderer 完整
+复跑 462s 成功，两次"卡死"是用户 31-44s 放弃（CLOSE 时序实证）+ 帧渲染期静默无 ETA →
+`Rendered N/M+剩余时间` 解析 + 首渲时长预期提示 + 300s 停滞看门狗 + 进度落 jsonl。
+**功能三项**：AI 面板应用范围（当前/说话人/全部）；草稿三格 storyboard 升级 17 帧真实动画
+循环播放；**特效字幕档案**（`.2byte-theme`：自包含 theme.html 纯浏览器可播动画+JSON，导出/
+导入按钮）+ **AI 迭代修改**（自然语言改字体/颜色/文字，失败保留原主题，修改后自动重应用+
+重启动画）。12 单测+77 回归绿；headed 真项目 16/16。十四轮见下。
 
 第十四轮（web 主题应用链根治+倍速三源修复）：**视频层字幕消失**=第五轮网格量化插在
 `relative_ms` 赋值前，任何 web 主题 cue 进 `_schedule_advanced_preview` 即 UnboundLocalError
@@ -59,18 +71,26 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 ## 正在进行
 
 Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md`](exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md)
-——**两任务已完成**（Agent CLI 内置化 + Web Visual Theme），残余项见 plan；等 KI-13 解除后分块提交。
-0.2.0 Release Readiness plan 并存暂挂（其 T2 已被本轮 KI-4 根治覆盖）。
+——任务 A/B 完成后已连续跑十五轮用户实测反馈闭环（最新：AI 字幕六项收敛），
+残余项见 plan 各轮记录；KI-13 已解除（用户停用门禁，提交恢复）。
+0.2.0 Release Readiness plan 并存暂挂（其 T2 已被 KI-4 根治覆盖）。
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户侧**：重启新 EXE（d133382，含十四轮全部修复：字幕消失/按钮/演示/倍速三源/EOF 拖动）；deepseek 需在设置填 deepseek 平台 Key。
-2. Web theme 残余：ProRes 导出 smoke、LIVE 近似卡、deepseek 真机回归（分节协议已就绪）。
+1. **用户侧（本轮生效动作）**：①重启新 EXE；②agy/grok CLI 会话均已过期（grok 后端 401、
+   agy 需交互重登）——重新登录任一 CLI，或继续用 deepseek（现在有真实流式输出）；③重新压制：
+   高级字幕阶段现在显示帧进度+剩余时间，138s 工程首渲约 7-8 分钟**请勿中途关闭**（overlay
+   缓存成功一次后命中即秒过）；④试试新能力：应用范围下拉、导出/导入 `.2byte-theme` 档案、
+   生成后在修改框里用自然语言继续调整主题。
+2. Web theme 残余：deepseek 真机 SSE 流式回归（本轮单测+回退路径已覆盖，真机待验）；
+   refine 真机 e2e（fake 契约已测）；播放期 LIVE 近似卡。
 3. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归
    （安装器测试按用户指示延后到功能完善之后）。
 4. KI-13：用户已停用 Mimosa 门禁（提交恢复）；后续可评估重新启用时机。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-02(十五) AI 字幕六项收敛：stall 看门狗误分类根治（"已取消"→超时回退+原因保留+取消落 trace）/CLI stderr 转事件/HTTP SSE 流式（deepseek 有真输出流）/压制"卡死"定性（462s 完整复跑成功，用户 31-44s 放弃+静默期无 ETA）→帧进度+剩余时间+首渲预期提示+300s 停滞看门狗+进度落 jsonl/应用范围（当前/说话人/全部）/storyboard 17 帧持续动画（worker 2s→3s 帧界修复）/`.2byte-theme` 档案（纯浏览器可播动画+JSON，导出/导入）/AI 迭代修改（自然语言改主题，失败保留原稿）；12 单测+77 回归绿、headed 真项目 16/16、档案 headless 像素差 21 万实证动画
 
 - 2026-09-02(十四) web 主题应用链+倍速三源：UnboundLocalError 网格量化顺序（字幕消失根因，4ff6bef 起）/pending_web_theme 按钮链/三帧 storyboard/LIVE 离线程渲染（455→32ms）+像素预算/reveal 85%-30% 余量（跳变 35→2）/≥2x 预取降级/轻量跟随选中（暂停补水合）；新增 5 回归测试，单文件全绿（组合崩溃=KI-6 类）；headed 真项目 9/9+GLM 读图确认
 
