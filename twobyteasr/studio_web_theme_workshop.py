@@ -15,7 +15,7 @@ import threading
 from typing import Any, Mapping
 
 from PySide6.QtCore import Qt, QTimer, Signal
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -81,6 +81,7 @@ class WebThemeWorkshopDialog(QDialog):
         self._cursor = 0
         self._timer: QTimer | None = None
         self._worker = None
+        self._live_worker = None
         self._bridge = None
         self._refine_finished.connect(self._on_refine_finished)
         self._stage_changed.connect(self._on_stage_changed)
@@ -219,12 +220,52 @@ class WebThemeWorkshopDialog(QDialog):
     # ------------------------------------------------------------------
 
     def _start_preview(self) -> None:
+        """演示带：十九轮优先实时 HTML 泵（首帧 <2s 循环动画），回退批量 still。"""
         self._stop_preview()
         self._frames = []
         self._cursor = 0
         self._preview.setText("渲染中…")
         self._preview.setPixmap(QPixmap())
+        from .live_web_preview import LiveWebPreviewWorker, live_preview_enabled
 
+        if live_preview_enabled():
+            worker = LiveWebPreviewWorker(
+                loop_seconds=_DEMO_SECONDS, name="web-theme-workshop-live",
+            )
+            worker.frame_ready.connect(self._on_preview_live_frame)
+            worker.failed.connect(self._on_preview_live_failed)
+            try:
+                worker.configure(
+                    theme=self.theme,
+                    text=self.cue_text,
+                    duration_seconds=_DEMO_SECONDS,
+                )
+                worker.start()
+                self._live_worker = worker
+                return
+            except Exception:
+                pass
+        self._start_batch_preview()
+
+    def _on_preview_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
+        image = QImage.fromData(png)
+        if image.isNull():
+            return
+        pixmap = QPixmap.fromImage(image)
+        width, height = pixmap.width(), pixmap.height()
+        band = max(1, int(height * _DEMO_BAND_KEEP))
+        pixmap = pixmap.copy(0, height - band, width, band)
+        self._preview.setPixmap(pixmap.scaled(
+            self._preview.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        ))
+
+    def _on_preview_live_failed(self, message: str) -> None:
+        self._live_worker = None
+        self._start_batch_preview()
+
+    def _start_batch_preview(self) -> None:
         class _Bridge(QWidget):
             frame_ready = Signal(str, str)
 
@@ -252,6 +293,10 @@ class WebThemeWorkshopDialog(QDialog):
         if self._worker is not None:
             self._worker.cancel()
             self._worker = None
+        live = getattr(self, "_live_worker", None)
+        if live is not None:
+            live.stop()
+        self._live_worker = None
 
     def _on_preview_frame(self, key: str, png_path: str) -> None:
         phase, _, seconds_text = key.partition("@")

@@ -364,6 +364,25 @@ class MpvCanvas(QFrame):
             and controller is self._native_subtitle_visibility_controller
         ):
             return
+        if visible and self.ADVANCED_OVERLAY_ID in self._active_compositor_overlays:
+            # 十九轮（消抖）：字幕真身 overlay 仍在显示时，"恢复原生 ASS" 的
+            # 请求极可能是 seek/路由双路径评估的瞬时抖动（mpv.log 实证每次
+            # 切换 sub-visibility true→10-30ms→false，原生 ASS 闪一下又消失）。
+            # 延迟重查：真恢复路径会先经 hideEvent 摘掉 overlay；抖动请求在
+            # 窗口内被压制，用户看不到闪烁。
+            self._native_subtitle_visible = visible
+            timer = getattr(self, "_native_visible_debounce", None)
+            if timer is None:
+                timer = QTimer(self)
+                timer.setSingleShot(True)
+                timer.setInterval(150)
+                timer.timeout.connect(self._apply_deferred_native_visible)
+                self._native_visible_debounce = timer
+            timer.start()
+            return
+        timer = getattr(self, "_native_visible_debounce", None)
+        if timer is not None and timer.isActive():
+            timer.stop()
         self._native_subtitle_visible = visible
         if controller is None or not controller.running:
             self._native_subtitle_visibility_controller = None
@@ -376,6 +395,16 @@ class MpvCanvas(QFrame):
         if callable(setter):
             setter(visible)
             self._native_subtitle_visibility_controller = controller
+
+    def _apply_deferred_native_visible(self) -> None:
+        if not self._native_subtitle_visible:
+            return
+        if self.ADVANCED_OVERLAY_ID in self._active_compositor_overlays:
+            # 真身 overlay 仍在——继续保持压制（后续真正恢复时会重走本入口）。
+            self._native_visible_debounce.start()
+            return
+        self._native_subtitle_visible = False  # 让下方统一路径重新执行
+        self.set_native_subtitle_visible(True)
 
     def load(self, media_path: str, ass_path: str = "", *, start_seconds: float | None = None) -> None:
         self._media_path = media_path

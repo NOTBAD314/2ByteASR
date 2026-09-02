@@ -188,6 +188,19 @@ def sanitize_css(source: str, *, section: str) -> str:
 
 _HEX_COLOR_RE = re.compile(r"^#[0-9a-fA-F]{6}$")
 
+# 十九轮：AI 常把 {{words}} 再包一层 .wt-w——运行时替换后变成嵌套双重渲染
+# （外层+内层都套渐变/描边/逐字动画），文字糊成一团。直接拒收。
+_WORDS_WRAPPER_RE = re.compile(
+    r"<[a-zA-Z]+[^>]*class\s*=\s*[\"'][^\"']*\bwt-w\b[^\"']*[\"'][^>]*>\s*\{\{\s*words\s*\}\}",
+)
+
+
+def _reject_words_wrapper(cue_html: str) -> None:
+    if _WORDS_WRAPPER_RE.search(cue_html or ""):
+        raise WebThemeValidationError(
+            "{{words}} 必须直接放在行容器里，不能再包进 .wt-w span（会嵌套双重渲染糊字）"
+        )
+
 
 def _clean_palette(payload: Mapping[str, Any] | None) -> dict[str, str]:
     data = dict(payload or {})
@@ -316,6 +329,7 @@ class WebThemeDocument:
             raise WebThemeValidationError(
                 "cue_html 必须包含 {{text}} 或 {{words}} 占位符"
             )
+        _reject_words_wrapper(self.cue_html)
         for token in ("var(--wt-font", "var(--wt-color"):
             if token not in self.cue_css:
                 raise WebThemeValidationError(
@@ -1115,13 +1129,43 @@ def substitute_placeholders(
 ARCHIVE_DIR_SUFFIX = ".2byte-theme"
 ARCHIVE_DEMO_SECONDS = 3.4
 
+# Live 预览驱动（十九轮）：seek 到 (cue_ms, stage_ms)。关键纪律与 TSX 运行时
+# 相同——WAAPI pause() 是异步 pending，必须 await ready 再写 currentTime，否则
+# 帧内容会被 pending pause 结算覆盖（全部停在墙钟时刻）。
+_LIVE_DRIVER_SCRIPT = """
+window.__2byteSeek = async function (cueMs, stageMs) {
+  var stage = document.querySelector('.wt-stage');
+  var cue = document.getElementById('wt-cue');
+  async function scrub(root, tMs) {
+    if (!root) return;
+    var anims = root.getAnimations({subtree: true});
+    for (var i = 0; i < anims.length; i++) { try { anims[i].pause(); } catch (e) {} }
+    for (var j = 0; j < anims.length; j++) {
+      try { await anims[j].ready; } catch (e) {}
+      try { anims[j].currentTime = tMs; } catch (e) {}
+    }
+  }
+  await scrub(stage, stageMs);
+  await scrub(cue, cueMs);
+};
+"""
 
-def theme_archive_html(theme: Mapping[str, Any], *, sample_text: str = "这是字幕特效的动画演示", speaker: str = "") -> str:
+
+def theme_archive_html(
+    theme: Mapping[str, Any],
+    *,
+    sample_text: str = "这是字幕特效的动画演示",
+    speaker: str = "",
+    duration_seconds: float = ARCHIVE_DEMO_SECONDS - 1.0,
+    auto_replay: bool = True,
+) -> str:
     """Self-contained HTML archive: theme CSS + sample cue + auto-replay loop.
 
     Any browser plays the real animation on double-click (no Remotion, no
     build). The full theme JSON rides along in a data island so the app (and
-    users) can re-import the exact theme later.
+    users) can re-import the exact theme later. ``auto_replay=False`` plus
+    the embedded ``__2byteSeek`` driver turns the same document into the
+    live preview page (round 19: real-time frame pump for the video layer).
     """
     document = WebThemeDocument.from_dict(dict(theme))
     payload = json.dumps(document.to_dict(), ensure_ascii=False).replace("</", "<\\/")
@@ -1131,19 +1175,26 @@ def theme_archive_html(theme: Mapping[str, Any], *, sample_text: str = "这是�
     # 十八轮：档案演示注入主题自带外观（像素字体栈/主题文字色），
     # 双击浏览器打开就是主题设计本貌，而不是工程默认外观。
     look = effective_appearance(document.to_dict())
+    duration = max(0.2, float(duration_seconds))
+    replay_script = (
+        f"setInterval(replay, {int(ARCHIVE_DEMO_SECONDS * 1000)});\n"
+        "  frame.addEventListener('click', replay);"
+        if auto_replay
+        else ""
+    )
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <title>{html_escape(document.name)} · 2ByteASR 字幕特效档案</title>
 <style>
-  html, body {{ margin: 0; height: 100%; background: #0b0d12; }}
+  html, body {{ margin: 0; height: 100%; background: transparent; overflow: hidden; }}
   .wt-frame {{ position: relative; width: 100%; height: 100%; overflow: hidden; }}
   .wt-scope {{ position: absolute; inset: 0;
     --wt-font: {look["fontFamily"]};
     --wt-size: {float(look["fontSize"]):.0f}px; --wt-weight: {"700" if look["bold"] else "400"}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
     --wt-stroke: {look["strokeColor"]}; --wt-stroke-w: {float(look["strokeWidth"]):.1f}px; --wt-stroke2: {look["stroke2Color"]}; --wt-stroke2-w: {float(look["stroke2Width"]):.1f}px;
-    --wt-spacing: {float(look["letterSpacing"]):.1f}px; --wt-u: 12px; --wt-dur: 2.4s; --wt-t: 0s; --wt-at: 3; --wt-p: 0;
+    --wt-spacing: {float(look["letterSpacing"]):.1f}px; --wt-u: 12px; --wt-dur: {duration:.3f}s; --wt-t: 0s; --wt-at: 3; --wt-p: 0;
     display: flex; align-items: flex-end; justify-content: center;
     padding-bottom: 10vh; box-sizing: border-box;
   }}
@@ -1162,6 +1213,9 @@ def theme_archive_html(theme: Mapping[str, Any], *, sample_text: str = "这是�
 </div>
 <script type="application/json" id="wt-theme-data">{payload}</script>
 <script>
+{_LIVE_DRIVER_SCRIPT}
+</script>
+<script>
 (function () {{
   var frame = document.getElementById('wt-frame');
   var cue = document.getElementById('wt-cue');
@@ -1171,8 +1225,7 @@ def theme_archive_html(theme: Mapping[str, Any], *, sample_text: str = "这是�
     cue.parentNode.replaceChild(clone, cue);
     cue = clone;
   }}
-  setInterval(replay, {int(ARCHIVE_DEMO_SECONDS * 1000)});
-  frame.addEventListener('click', replay);
+  {replay_script}
 }})();
 </script>
 </body>

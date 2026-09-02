@@ -634,7 +634,11 @@ class StudioAIFlowMixin:
     _STORYBOARD_BAND_KEEP = 0.68  # 保留底部 68%（字幕带+卡牌扫过区）
 
     def _start_web_theme_storyboard(self, theme: dict) -> None:
-        """设计草稿的单条大幅动画演示（真实 HTML/CSS 帧循环播放）。"""
+        """设计草稿的单条大幅动画演示（真实 HTML/CSS 帧循环播放）。
+
+        十九轮：优先走实时 HTML 泵（常驻 Chromium 页 wall-clock 循环取帧，
+        首帧 <2s、零批量渲染）；offscreen/服务不可用回退到旧批量 still 网格。
+        """
         wrap = getattr(self, "ai_web_theme_storyboard_wrap", None)
         demo = getattr(self, "ai_web_theme_demo_label", None)
         if wrap is None or demo is None:
@@ -643,6 +647,74 @@ class StudioAIFlowMixin:
         wrap.setVisible(True)
         demo.clear()
         demo.setText("渲染中…")
+        from .live_web_preview import live_preview_enabled
+
+        if live_preview_enabled() and self._start_storyboard_live(dict(theme)):
+            return
+        self._start_web_theme_storyboard_batch(dict(theme))
+
+    # ------------------------------------------------------------------
+    # 十九轮：演示带实时 HTML 泵
+    # ------------------------------------------------------------------
+    _STORYBOARD_LOOP_SECONDS = 2.4
+
+    def _start_storyboard_live(self, theme: dict) -> bool:
+        """Live pump storyboard: wall-clock loop frames straight to the band."""
+        try:
+            from .live_web_preview import LiveWebPreviewWorker
+        except Exception:
+            return False
+        cue_text = self._pending_web_cue_text()
+        self._storyboard_live_theme = theme
+        worker = LiveWebPreviewWorker(
+            loop_seconds=self._STORYBOARD_LOOP_SECONDS,
+            name="web-live-storyboard",
+        )
+        live_bridge = self._ensure_storyboard_live_bridge()
+        worker.frame_ready.connect(
+            live_bridge.frame_ready.emit
+        )
+        worker.failed.connect(self._on_storyboard_live_failed)
+        try:
+            worker.configure(
+                theme=theme, text=cue_text, duration_seconds=self._STORYBOARD_LOOP_SECONDS,
+            )
+        except Exception:
+            return False
+        self._storyboard_live_worker = worker
+        worker.start()
+        return True
+
+    def _on_storyboard_live_failed(self, message: str) -> None:
+        self._storyboard_live_worker = None
+        theme = getattr(self, "_storyboard_live_theme", None)
+        if isinstance(theme, dict):
+            self._start_web_theme_storyboard_batch(dict(theme))
+
+    def _on_storyboard_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage, QPixmap
+
+        demo = getattr(self, "ai_web_theme_demo_label", None)
+        if demo is None:
+            return
+        image = QImage.fromData(png)
+        if image.isNull():
+            return
+        pixmap = QPixmap.fromImage(image)
+        width, height = pixmap.width(), pixmap.height()
+        band = max(1, int(height * self._STORYBOARD_BAND_KEEP))
+        pixmap = pixmap.copy(0, height - band, width, band)
+        demo.setPixmap(pixmap.scaled(
+            demo.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        ))
+
+    def _start_web_theme_storyboard_batch(self, theme: dict) -> None:
+        demo = getattr(self, "ai_web_theme_demo_label", None)
+        if demo is None:
+            return
         bridge = self._ensure_web_theme_storyboard_bridge()
         from .studio_web_theme_browser import _PreviewWorkerThread
 
@@ -662,10 +734,27 @@ class StudioAIFlowMixin:
         self._web_theme_storyboard_worker = worker
         worker.start()
 
+    def _ensure_storyboard_live_bridge(self):
+        bridge = getattr(self, "_storyboard_live_bridge", None)
+        if bridge is None:
+            from PySide6.QtCore import QObject, Signal
+
+            class _StoryboardLiveBridge(QObject):
+                frame_ready = Signal(bytes, float, float)
+
+            bridge = _StoryboardLiveBridge(self)
+            bridge.frame_ready.connect(self._on_storyboard_live_frame)
+            self._storyboard_live_bridge = bridge
+        return bridge
+
     def _stop_storyboard_animation(self) -> None:
         timer = getattr(self, "_storyboard_timer", None)
         if timer is not None:
             timer.stop()
+        live = getattr(self, "_storyboard_live_worker", None)
+        if live is not None:
+            live.stop()
+        self._storyboard_live_worker = None
         self._storyboard_frames = {"demo": []}
         self._storyboard_cursor = {"demo": 0}
 

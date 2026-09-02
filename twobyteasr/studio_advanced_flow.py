@@ -35,8 +35,159 @@ class _LiveRenderBridge(QObject):
     ready = Signal(str, QImage, object, object)
 
 
+class _WebLiveBridge(QObject):
+    """Live web preview signals hop from the pump thread to the GUI thread."""
+
+    frame = Signal(bytes, float, float)
+    configured = Signal(str)
+    failed = Signal(str)
+
+
 class StudioAdvancedFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
+
+    # ------------------------------------------------------------------
+    # Live web preview（十九轮：视频层真身实时渲染）
+    # ------------------------------------------------------------------
+
+    _WEB_LIVE_RETRY_SECONDS = 30.0
+    _WEB_LIVE_FRESH_SECONDS = 2.5
+
+    @staticmethod
+    def _web_live_preview_enabled() -> bool:
+        from .live_web_preview import live_preview_enabled
+
+        return live_preview_enabled()
+
+    def _ensure_web_live_preview(self, cue, snapshot) -> bool:
+        """Own the video layer for a web-theme cue with the live pump.
+
+        Returns True when the worker is (being) configured; the caller must
+        then skip the mirror/grid path entirely. Any failure trips a breaker
+        for ~30s and the legacy mirror/fidelity path takes over unchanged.
+        """
+        if not self._web_live_preview_enabled():
+            return False
+        theme = (
+            snapshot.style_recipe.get("webTheme")
+            if isinstance(snapshot.style_recipe, Mapping)
+            else None
+        )
+        if not isinstance(theme, Mapping) or not theme:
+            self._stop_web_live_preview("not_web")
+            return False
+        failed_at = float(getattr(self, "_web_live_failed_at", 0.0) or 0.0)
+        if failed_at and time.monotonic() - failed_at < self._WEB_LIVE_RETRY_SECONDS:
+            return False
+        if failed_at:
+            self._web_live_failed_at = 0.0
+        duration_seconds = max(0.3, (cue.end_ms - cue.start_ms) / 1000.0)
+        speaker = ""
+        if self.project:
+            for item in self.project.speakers or []:
+                if getattr(item, "id", "") == cue.speaker_id:
+                    speaker = str(getattr(item, "name", "") or "")
+                    break
+        worker = getattr(self, "_web_live_worker", None)
+        bridge = getattr(self, "_web_live_bridge", None)
+        if worker is None or bridge is None or not worker.running:
+            if worker is not None:
+                worker.stop()
+            from .live_web_preview import LiveWebPreviewWorker
+
+            # 测试 harness 可能不是 QObject——bridge 无父对象也能正常收发信号。
+            bridge = _WebLiveBridge(self if isinstance(self, QObject) else None)
+            bridge.frame.connect(self._on_web_live_frame)
+            bridge.failed.connect(self._on_web_live_failed)
+            worker = LiveWebPreviewWorker(
+                time_provider=self._web_live_time_provider(cue),
+                name="web-live-video-layer",
+            )
+            worker.frame_ready.connect(bridge.frame.emit)
+            worker.failed.connect(bridge.failed.emit)
+            self._web_live_bridge = bridge
+            self._web_live_worker = worker
+        self._web_live_snapshot = snapshot
+        self._web_live_cue_id = str(cue.id)
+        self._web_live_last_frame_at = float(
+            getattr(self, "_web_live_last_frame_at", 0.0) or 0.0
+        )
+        worker.configure(
+            theme=theme,
+            text=snapshot.text,
+            speaker=speaker,
+            duration_seconds=duration_seconds,
+        )
+        worker.start()
+        return True
+
+    def _web_live_time_provider(self, cue):
+        def provide():
+            try:
+                playback = self.video.playback_position_snapshot()
+            except Exception:
+                return None
+            position_ms = float(playback.presentation_media_ms)
+            if getattr(self, "_playback_mode", "source") == "mapped" and self.project:
+                mapped = source_to_timeline(sequence_of(self.project), int(position_ms))
+                if mapped is not None:
+                    position_ms = mapped.timeline_ms
+            cue_ms = position_ms - float(cue.start_ms)
+            span = float(cue.end_ms - cue.start_ms)
+            if cue_ms < -400.0 or cue_ms > span + 1500.0:
+                return None  # 出界：worker 自停（下一次 cue 调度重建）
+            return max(0.0, cue_ms), max(0.0, position_ms)
+
+        return provide
+
+    def _web_live_is_fresh(self) -> bool:
+        if str(getattr(self, "_advanced_canvas_source_kind", "")) != "web_live":
+            return False
+        return (
+            time.monotonic() - float(getattr(self, "_web_live_last_frame_at", 0.0) or 0.0)
+            < self._WEB_LIVE_FRESH_SECONDS
+        )
+
+    def _on_web_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
+        snapshot = getattr(self, "_web_live_snapshot", None)
+        overlay = getattr(self, "advanced_cue_overlay", None)
+        if snapshot is None or overlay is None:
+            return
+        image = QImage.fromData(png)
+        if image.isNull():
+            return
+        pixmap = QPixmap.fromImage(image)
+        self._advanced_cue_pixmap = QPixmap(pixmap)
+        try:
+            overlay.set_visual(pixmap, snapshot, animate_graph=False)
+        except Exception:
+            return
+        self._advanced_canvas_source_kind = "web_live"
+        self._web_live_last_frame_at = time.monotonic()
+        self._studio_trace(
+            "WEB_LIVE_FRAME",
+            cue_id=str(getattr(self, "_web_live_cue_id", "") or ""),
+            cue_ms=round(float(cue_ms), 1),
+            stage_ms=round(float(stage_ms), 1),
+        )
+
+    def _on_web_live_failed(self, message: str) -> None:
+        self._web_live_failed_at = time.monotonic()
+        self._stop_web_live_preview(f"failed: {str(message)[:100]}")
+        self._studio_trace("WEB_LIVE_FAILED", reason=str(message)[:200])
+        # 立即回退：旧镜像/网格路径重新接管当前 cue。
+        self.ensure_active_subtitle_renderer(reason="web_live_failed")
+
+    def _stop_web_live_preview(self, reason: str = "") -> None:
+        worker = getattr(self, "_web_live_worker", None)
+        if worker is not None:
+            worker.stop()
+        self._web_live_worker = None
+        if str(getattr(self, "_advanced_canvas_source_kind", "")) == "web_live":
+            # 让后续 LIVE/fidelity 正常接管（不再声明 web_live 归属）。
+            self._advanced_canvas_source_kind = "live"
+        if reason:
+            pass
 
     def _queue_advanced_preview(
         self, payload: Mapping[str, object], *, force: bool = False, delay_ms: int = 220,
@@ -186,6 +337,16 @@ class StudioAdvancedFlowMixin:
                 cue_id=snapshot.cue_id, request_key=identity.request_key,
             )
             return elapsed_ms
+        if self._web_live_is_fresh() and str(
+            getattr(self, "_web_live_cue_id", "")
+        ) == str(snapshot.cue_id):
+            # 十九轮：实时 HTML 泵正在发布真身帧——镜像不得盖回。
+            self._advanced_preview_state.mark_live(identity)
+            self._studio_trace(
+                "LIVE_SKIPPED_WEB_LIVE",
+                cue_id=snapshot.cue_id,
+            )
+            return elapsed_ms
         self._advanced_cue_pixmap = QPixmap(pixmap)
         self.advanced_cue_overlay.set_visual(pixmap, snapshot, animate_graph=True)
         playback = self.video.playback_position_snapshot()
@@ -330,6 +491,21 @@ class StudioAdvancedFlowMixin:
         key = identity.request_key
         self._advanced_preview_expected_key = key
         self._advanced_preview_snapshot = snapshot
+        # 十九轮：web 主题 cue 的视频层由实时 HTML 泵接管（真身含框/特效/
+        # 入场出场动画，播放/暂停/拖动都跟随播头）；镜像与 still 网格全部
+        # 让路。worker 失败时 30s 熔断内走旧路径。
+        if (
+            isinstance(recipe_payload.get("webTheme"), Mapping)
+            and recipe_payload["webTheme"]
+        ):
+            if self._ensure_web_live_preview(cue, snapshot):
+                self._studio_trace(
+                    "WEB_LIVE_TAKEOVER",
+                    cue_id=cue.id, request_key=key,
+                    html_key=getattr(self._web_live_worker, "html_key", ""),
+                )
+                return
+            self._stop_web_live_preview("breaker_open")
         live_gaps = renderer_capability_gaps(
             VisualRenderer.LIVE, snapshot.style_recipe,
         )
@@ -681,6 +857,15 @@ class StudioAdvancedFlowMixin:
         pixmap: QPixmap | None = None,
     ) -> None:
         if not hasattr(self, "advanced_preview_image"):
+            return
+        if self._web_live_is_fresh() and str(
+            getattr(self, "_web_live_cue_id", "")
+        ) == str(identity.cue_id):
+            # 十九轮：实时 HTML 泵正在发布真身——still 帧（网格/单帧预热）
+            # 只进缓存，不上画布（曾把真身盖回镜像观感）。
+            self._advanced_frame_memory[identity.request_key] = QPixmap(
+                pixmap if pixmap is not None else path
+            )
             return
         current_identity = getattr(self._advanced_preview_state, "identity", None)
         if current_identity is None:
