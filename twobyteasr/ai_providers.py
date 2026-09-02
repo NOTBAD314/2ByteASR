@@ -982,8 +982,19 @@ class CLIProvider(AIProvider):
             raise AIProviderError("AI 请求已取消。", category="cancelled")
         seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
         streaming = on_stream_event is not None and bool(self._stream_output_args())
+        prompt = _messages_prompt(messages)
+        # Windows CreateProcess 命令行预算约 32KiB（UTF-16 计），CLI 提示经 -p
+        # 传参；超限时给出可行动错误而不是让 spawn 静默失败（视觉帧先例同源）。
+        if len(prompt) > 30000:
+            raise AIProviderError(
+                f"CLI 单次请求内容过长（{len(prompt)} 字符，上限 30000）。"
+                "请改用 OpenAI 兼容厂商（如 DeepSeek），或减小本批数据量。",
+                category="request_too_large",
+            )
         command = self._request_command(
-            _messages_prompt(messages), json_schema, stream=streaming,
+            prompt,
+            json_schema,
+            stream=streaming,
         )
         if streaming:
             text = self._run_cli_stream(

@@ -205,7 +205,71 @@ def call_correction_api(
         ],
     }
     endpoint = polish_llm_settings()
-    validate_endpoint(endpoint, "字幕校对模型")
+    # 2026-09-03 run eca757：grok_account（Grok 登陆）用户在此被 HTTP 校验
+    # 误杀（“缺少 API 密钥”），30 分钟转写在阶段 8 作废。CLI 传输（Grok/
+    # Antigravity 账号会话）走 provider broker，与断句同构；HTTP 路径保持
+    # 原样（post_chat_completion + validate_endpoint），测试与行为不变。
+    # settings 必须读模块属性：ui 会整体重绑 subtitle_core.RUNTIME_SETTINGS。
+    import subtitle_core as _core
+    from twobyteasr.ai_providers import provider_for_stage, transport_for_stage
+
+    transport = transport_for_stage(_core.RUNTIME_SETTINGS, "polish")
+    cli_transport = str(getattr(transport, "value", transport)) in {
+        "grok_cli",
+        "antigravity_cli",
+    }
+    if cli_transport:
+        provider = provider_for_stage(
+            _core.RUNTIME_SETTINGS, "polish", sender=post_chat_completion
+        )
+        # CLI 传输的模型名来自 provider profile（可为空=CLI 默认模型），
+        # 没有 API 密钥概念；HTTP 分支仍要求完整的端点校验。
+    else:
+        provider = None
+        validate_endpoint(endpoint, "字幕校对模型")
+
+    def _send(working_messages):
+        if cli_transport:
+            return provider.complete(
+                working_messages,
+                stage="polished",
+                batch_index=batch_index,
+                max_tokens=POLISH_OUTPUT_TOKENS,
+                temperature=0.0,
+                timeout=(10, API_TIMEOUT_SECONDS),
+                cancel_check=(
+                    lambda: bool(abort_event is not None and abort_event.is_set())
+                ),
+                enable_thinking=False,
+                response_format={"type": "json_object"},
+                structured_retry_system_prompt=(
+                    '直接输出最终合法 JSON 对象，禁止分析或解释。严格 schema：'
+                    '{"cues":[{"id":1,"edits":[{"from":"错词","to":"正词",'
+                    '"basis":"moss+qwen3"}]}]}。没有修改时 edits 必须是空数组。'
+                ),
+                structured_retry_max_tokens=POLISH_RETRY_OUTPUT_TOKENS,
+            )
+        return post_chat_completion(
+            working_messages,
+            model=endpoint["model"],
+            api_key=endpoint["api_key"],
+            url=endpoint["url"],
+            base_url=endpoint.get("base_url", ""),
+            provider=endpoint.get("provider", "custom"),
+            stage="polished",
+            batch_index=batch_index,
+            max_tokens=POLISH_OUTPUT_TOKENS,
+            temperature=0.0,
+            timeout=(10, API_TIMEOUT_SECONDS),
+            enable_thinking=False,
+            response_format={"type": "json_object"},
+            structured_retry_system_prompt=(
+                '直接输出最终合法 JSON 对象，禁止分析或解释。严格 schema：'
+                '{"cues":[{"id":1,"edits":[{"from":"错词","to":"正词",'
+                '"basis":"moss+qwen3"}]}]}。没有修改时 edits 必须是空数组。'
+            ),
+            structured_retry_max_tokens=POLISH_RETRY_OUTPUT_TOKENS,
+        )
     messages = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
@@ -217,27 +281,7 @@ def call_correction_api(
     for attempt in range(1, API_RETRIES + 1):
         content = ""
         try:
-            content = post_chat_completion(
-                working_messages,
-                model=endpoint["model"],
-                api_key=endpoint["api_key"],
-                url=endpoint["url"],
-                base_url=endpoint.get("base_url", ""),
-                provider=endpoint.get("provider", "custom"),
-                stage="polished",
-                batch_index=batch_index,
-                max_tokens=POLISH_OUTPUT_TOKENS,
-                temperature=0.0,
-                timeout=(10, API_TIMEOUT_SECONDS),
-                enable_thinking=False,
-                response_format={"type": "json_object"},
-                structured_retry_system_prompt=(
-                    '直接输出最终合法 JSON 对象，禁止分析或解释。严格 schema：'
-                    '{"cues":[{"id":1,"edits":[{"from":"错词","to":"正词",'
-                    '"basis":"moss+qwen3"}]}]}。没有修改时 edits 必须是空数组。'
-                ),
-                structured_retry_max_tokens=POLISH_RETRY_OUTPUT_TOKENS,
-            )
+            content = _send(working_messages)
             returned_items = parse_qwen_json(content)
             expected_ids = [segment.segment_id for segment in segment_batch]
             returned_ids = [int(item.get("id")) for item in returned_items]

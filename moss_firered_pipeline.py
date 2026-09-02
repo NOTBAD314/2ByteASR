@@ -766,6 +766,47 @@ def check_runtime(legacy):
     status = getattr(legacy, "host_voiceprint_status_summary", None)
     if callable(status):
         print(f"   [主播声纹] {status()}")
+    _preflight_cloud_stages(legacy)
+
+
+def _preflight_cloud_stages(legacy):
+    """开跑前（t=0）校验云端校对/断句配置，杜绝 30 分钟后才失败。
+
+    2026-09-03 run eca757：grok_account（Grok 登陆）用户在阶段 8 才发现
+    校对无 API 密钥，30 分钟 GPU 转写整轮作废。HTTP 端点缺模型/地址/密钥、
+    CLI 传输未安装/未登录都必须在这里立即抛错，错误信息给出可行动指引。
+    """
+    from twobyteasr.ai_providers import provider_for_stage, transport_for_stage
+    from twobyteasr.llm_config import validate_endpoint
+
+    stages = [("polish", "字幕校对模型", legacy.polish_llm_settings)]
+    if legacy.RUNTIME_SETTINGS.get("switches", {}).get("use_ai_grouping", True):
+        stages.append(("group", "全文断句模型", legacy.group_llm_settings))
+    for stage, label, resolver in stages:
+        endpoint = resolver()
+        transport = transport_for_stage(legacy.RUNTIME_SETTINGS, stage)
+        if str(getattr(transport, "value", transport)) in {
+            "grok_cli",
+            "antigravity_cli",
+        }:
+            # CLI 传输的模型名来自 provider profile（可为空=CLI 默认模型），
+            # 没有 API 密钥概念；只校验会话可用性。
+            provider = provider_for_stage(legacy.RUNTIME_SETTINGS, stage)
+            probe = provider.validate(use_cache=True)
+            if not probe.available or not probe.authenticated:
+                raise RuntimeError(
+                    f"{label}使用账号登陆传输（{getattr(transport, 'value', transport)}），"
+                    f"当前不可用：{probe.message}。"
+                    "请在 AI 模型与密钥中完成登录，或改选 DeepSeek 等 OpenAI 兼容厂商并填写 API 密钥。"
+                )
+            model_hint = str(endpoint.get("model", "")).strip() or "CLI 默认模型"
+            print(f"   [云端预检] {label}：账号会话可用（{model_hint}）。")
+        else:
+            validate_endpoint(endpoint, label)
+            print(
+                f"   [云端预检] {label}：{endpoint.get('provider', 'custom')} "
+                f"端点配置有效。"
+            )
 
 
 def _cancel_requested():
