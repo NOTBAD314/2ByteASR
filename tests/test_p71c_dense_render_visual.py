@@ -217,6 +217,29 @@ def test_advanced_preview_worker_is_serial_and_latest_wins():
     page._advanced_preview_publish_queue = __import__("queue").SimpleQueue()
     page._advanced_preview_state = SimpleNamespace(generation=1)
     page._studio_trace = lambda *_args, **_kwargs: None
+    # P9B 起的 worker 契约：resource governor 租约、runtime cache 记录、
+    # identity.job_kind 前台判定——骨架提供等价假件，不触全局单例。
+    class _RuntimeCache:
+        def get_or_create(self, _key, produce, store_memory=False):
+            return produce(), None
+
+        def register_artifact(self, *_args, **_kwargs):
+            return None
+
+    page._runtime_cache = _RuntimeCache()
+
+    class _Governor:
+        class _Lease:
+            def __enter__(self):
+                return True
+
+            def __exit__(self, *_args):
+                return False
+
+        def lease(self, *_args, **_kwargs):
+            return _Governor._Lease()
+
+    page._resource_governor = _Governor()
 
     first_started = threading.Event()
     release_first = threading.Event()
@@ -248,7 +271,7 @@ def test_advanced_preview_worker_is_serial_and_latest_wins():
             return generation != current
 
     page._advanced_preview_cache = Cache()
-    identity = SimpleNamespace(cue_id="cue", request_key="key")
+    identity = SimpleNamespace(cue_id="cue", request_key="key", job_kind="production")
     page._queue_advanced_preview_job(
         identity, 1, SimpleNamespace(text="first"), False, 300, 640, 360,
         "cue", "first",
@@ -362,6 +385,13 @@ def test_legacy_shadow_alpha_and_gradient_motion_compile_to_explicit_contract():
     assert legacy["opacity"] == pytest.approx(0x80 / 255)
 
     project = _project()
+    # 现行契约：描边层数派生自工程样式（outline2_width>0 才有第二层）；
+    # recipe.outline.layers 是下游快照产物，不反向驱动层数。
+    _style = next(s for s in project.styles if s.id == project.cues[0].style_id)
+    _style.outline_color = "#FFFFFFFF"
+    _style.outline_width = 5.0
+    _style.outline2_color = "#FF101317"
+    _style.outline2_width = 2.0
     project.style_recipes["gradient"] = {
         "name": "Static gradient shadow",
         "engine": "remotion",

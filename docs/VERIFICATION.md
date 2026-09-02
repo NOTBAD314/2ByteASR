@@ -14,25 +14,32 @@
 
 ```bash
 # 每个文件单独进程跑（重要：单进程连跑大量 Qt 测试会 GDI 耗尽崩溃，pytest 127 闪退 / 0xC0000409）
-for f in tests/test_*.py; do python -m pytest "$f" -q || echo "FAIL $f"; done
+export DASHSCOPE_API_KEY=sk-local-test-dummy QT_QPA_PLATFORM=offscreen
+for f in tests/test_*.py; do
+  timeout -k 30 300 .venv-main/Scripts/python.exe -m pytest -q --no-header "$f" || echo "FAIL $f"
+done
 ```
 
-- pytest 配置：`pytest.ini`（`testpaths = tests`），约 180 个测试文件。
-- PySide6 测试文件开头统一 `os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")`（新测试照抄）。
+- pytest 配置：`pytest.ini`（`testpaths = tests`）；**1649 个测试 / 181 个文件**（2026-09-01 实测收集）。
+- 2026-09-01 全量真相（语义裁决轮后）：**164/179 文件全绿**；剩余 15 个文件的分类表见
+  `KNOWN_ISSUES.md` KI-11（GDI 崩溃 7 / 环境超时 1 / live 门控 1 / offscreen 几何 3 /
+  AI Style V4 fixture 待重建 3——后者裁决为契约演进非产品 bug，重建归发布计划 AI 轨道）。
+- 正规入口 `run_tests.bat`（compile 门 + compileall + pytest + 发布卫生门）；发布前必跑。
+- PySide6 测试文件开头统一 `os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")`（新测试照抄）；
+  但 `tests/test_p0_live_*` 两个 live driver 刻意 pop 掉 offscreen 弹真实窗口（其文件头有说明）。
 - 禁止在测试中枚举系统字体（GDI abort 源）；需隔离 QSettings / `LOCALAPPDATA` / secrets
-  （曾发生读取真实 `secrets.dat` 的环境泄漏）。
+  （本机用户环境变量里有真实 DASHSCOPE key——不隔离会被测试读到，见 KI-12）。
 - monkeypatch 目标必须是**拥有该属性的模块**，不是兼容门面（`ui.py` / `studio_ui.py` 拆分后符号已分散）。
-- 已知顺序崩溃：`test_studio_ui.py`（见 KNOWN_ISSUES KI-6），单文件运行通过。
 
-## 重建开发环境（当前本机无 dev venv，2026-09-01 实测）
+## 开发环境（`.venv-main`，2026-09-01 实测可用）
 
-```powershell
-# uv 0.11+；主环境（PySide6 + 业务依赖）
-uv venv .venv-main --python 3.10
-uv pip install -r requirements-main.txt pytest
-# python 解释器依赖锁定见 dependencies.lock.json 的 environments 段
-# （main: py3.10 + tf4.57.6 + hub0.36.2；moss: py3.12 + tf5.14.1 + hub1.24.0；torch 2.11.0 cu126/cu128）
+```text
+.venv-main/Scripts/python.exe   # Python 3.10.11 + PySide6 6.9.2 + pytest 9.1.1 + PyInstaller 6.22.2
 ```
+
+依赖来自 `requirements-main.txt`（刻意不含 ASR 引擎/torch——模型运行时按需另装）。
+若需重建：`uv venv .venv-main --python 3.10 && uv pip install --python .venv-main/Scripts/python.exe -r requirements-main.txt`
+（moss 第二环境按 `scripts/bootstrap_install.ps1`；锁文件 `dependencies.lock.json` environments 段）。
 
 MOSS 第二环境按 `scripts/bootstrap_install.ps1`（或 repair 脚本）建；环境探测/修复逻辑在
 `twobyteasr/environment*.py`，preflight 分 fast/deep 两档。

@@ -79,7 +79,7 @@ def _coverage_fixture(monkeypatch, mode):
         lambda rows, hosts, *args, **kwargs: (hosts, rows),
     )
     monkeypatch.setattr(pipeline, "_rescue_transient_host_segments", lambda *args: 0)
-    payload = {"segments": [
+    payload = {"host_speakers": ["S01"], "segments": [
         {"speaker": "S01", "start": 0.0, "end": 1.0, "text": "主播讲话"},
         {"speaker": "S02", "start": 1.2, "end": 2.2, "text": "角色对白"},
         {"speaker": "S03", "start": 2.4, "end": 3.2, "text": "[音效]"},

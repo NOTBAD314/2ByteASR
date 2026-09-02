@@ -95,7 +95,17 @@ def test_advanced_transform_preserves_style():
     project = _project(True); before = build_visual_cue_snapshot(project, "a")
     project.styles[-1].position_x = 999; project.styles[-1].scale_x = 180
     after = build_visual_cue_snapshot(project, "a")
-    assert after.style_recipe == before.style_recipe
+    # P24B/P25 几何契约：placement（positionX/scaleX）随样式编入 recipe 的
+    # layout/typography，作为双渲染器统一编译事实源；快照层 transform 同步暴露。
+    assert after.style_recipe["layout"]["positionX"] == 999
+    assert after.style_recipe["typography"]["scaleX"] == 180.0
+    # 守卫本意保持：除这两个 placement 字段外，recipe 的其余内容不得漂移。
+    def strip_placement(recipe):
+        recipe = {k: (dict(v) if isinstance(v, dict) else v) for k, v in recipe.items()}
+        recipe["layout"] = {k: v for k, v in recipe["layout"].items() if k != "positionX"}
+        recipe["typography"] = {k: v for k, v in recipe["typography"].items() if k != "scaleX"}
+        return recipe
+    assert strip_placement(after.style_recipe) == strip_placement(before.style_recipe)
     assert (after.position_x, after.scale_x) == (999, 1.8)
 
 

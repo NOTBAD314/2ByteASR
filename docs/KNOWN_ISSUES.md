@@ -1,25 +1,9 @@
 # 已知问题与技术债（活清单）
 
-> 维护规则：新发现的 bug/债务记到这里（或 active plan），解决后在条目上标 `[已解决 日期 证据]` 而不是直接删，
-> 保留一个"最近已解决"小节即可。分级：🔴 风险级 / 🟡 应还债 / ⚪ 待确认。
+> 维护规则：新发现的 bug/债务记到这里（或 active plan），解决后在条目上标 `[已解决 日期 证据]` 而不是直接删。
+> 分级：🔴 风险级 / 🟡 应还债 / ⚪ 待确认。
 
-## 🔴 风险级
-
-### KI-1 整个 Studio 后期工作未提交（2026-09-01 仍存在）
-- HEAD `a520201`（P22 RC 稳定化，约 2026-08-21）之后的所有工作只存在于工作区：
-  79 个已跟踪文件修改（+20677/−10921）+ 约 300 个未跟踪文件（`studio_*` ~45 模块、视觉层、
-  `renderer/` Remotion 源、~130 个测试、~100 个 verify 脚本）。
-- 单点丢失风险 + 无法审计演进。**处置：见 active plan《2026-09 基线固化》分块提交。**
-- 注意：未跟踪的 `studio*.py` 是**活运行源码**，任何 `git clean/reset/checkout` 都会毁掉它们
-  （CODEX_REPO_TAKEOVER 立过的规矩）。
-
-### KI-2 本机无可用开发测试环境（2026-09-01 实测）
-- 系统 Python 3.10/3.12/3.14 均无 pytest+PySide6；`.venv-firered-llm` 指向已失效的 fake-python；
-  `dist/2ByteASR` 是冻结布局无 python.exe。重建方法见 `VERIFICATION.md`。
-
-### KI-3 P9B 之后多轮（P23.1 / P24 / P24B / P25.2.7+ / P25.3a–e）无报告、EXE 未重建
-- 这几轮只有 scripts/verify_*、tests/test_p24*/p25_3*、tmp 日志与记忆留存；按 Build Truth 规则，
-  源码层结论不适用于用户 EXE。下一轮动 Studio 前应先重建 EXE + 进程内审计确认现状。
+（当前无 🔴 风险级条目——基线固化轮关闭了 KI-1/KI-2/KI-3，见"最近已解决"。）
 
 ## 🟡 应还债
 
@@ -27,20 +11,28 @@
 - Antigravity 端点 150s 超时（P9A-R2 唯一失败项）；P9B 后 Provider 真人门开。
 
 ### KI-5 2026-08-13 DEEPSEEK/GROK 审查有 5 项未关闭且状态未知
+- **[2026-09-01 已验证已修] P1-05 无云 Key 时完全本地模式仍强制要求**：密钥要求已条件化
+  于显式选择 API 后端（`persist_asr_configuration` 仅在 qwen/primary=api 时校验 Key）；
+  回归测试 `test_fully_local_asr_configuration_never_requires_a_cloud_key` 锁定。
 - P0-01 CI wheels 部分安装触发全局 `--no-index`（需闭包哨兵/独立 staging）
 - P1-02 API 部分成功被缓存；缓存签名缺 endpoint/model/协议（P2-9 修复不足）
 - P1-04 超长 VAD region（>25s 块）不切分
-- P1-05 无云 Key 时完全本地模式仍强制要求
 - P1-09 settings.json 混入开发者配置模板
-- Studio 阶段（08-22 起）淹没了 Recognition 侧跟进；不可假定已修，也不算现行阻断。需一轮确认。
 
-### KI-6 Qt 测试单进程顺序执行会 GDI 崩溃
-- 大量 Qt 测试同进程跑会 GDI 句柄耗尽 → pytest 127 闪退 / `test_studio_ui` 0xC0000409；
-  单文件运行通过。**跑套件必须分文件**（见 VERIFICATION.md）。长期解法（GDI 归因/隔离）未做。
+### KI-6 Qt 测试单进程顺序执行会 GDI 崩溃（含 2026-09-01 全量数据）
+- 大量 Qt 测试同进程跑会 GDI 句柄耗尽 → pytest 127 闪退 / 0xC0000409。
+- **跑套件必须分文件**（命令见 `VERIFICATION.md`）。
+- 2026-09-01 分文件全量：以下 7 个文件即使单文件跑也会进程级崩溃
+  （部分在崩溃前已报告真实断言失败）：`test_studio_ui`、`test_p25_3e`（2 failed 后崩）、
+  `test_p68_acceptance_contracts`（6 failed 后崩）、`test_p4_stage_fixes`、`test_p9a_r4_runtime_truth`、
+  `test_p8c_r3_stroke_preset`、`test_ui_polish_round`（segfault）。长期解法（GDI 归因/隔离）未做。
 
-### KI-7 15 个阶段审计模块驻留包内
-- `p64/p73b/p74*/p8a*/p8b/p8c/p9a_r*` 的 `*_runtime_audit.py / *_packaged_audit.py` 为历次打包验收内嵌，
-  无统一 owner。应收敛为单一审计框架或移 scripts。
+### KI-7 阶段审计模块收敛（2026-09-01 第一批已完成）
+- 已删除零消费者孤儿 ×5：`p73b/p74/p74b/p74c_runtime_audit`、`p9a_r7_packaged_audit`（commit ccf63b5）。
+- 仍保留（有真实消费者）：`p64_runtime_audit`（1 测试 + 4 verify 脚本）、`p8a*/p8b/p8c` 与
+  `p9a_r1/r2/r6` 审计（各配 1 个 verify 脚本）、`state_ownership_audit`、`r31_stroke_probe`、
+  `window_audit`（12 引用，产品设施）、`studio_debug_probe`（文档化调试 CLI）。
+- 下一批候选：verify 脚本与其配对审计模块整体退役评估（需逐阶段确认使命完成）。
 
 ### KI-8 性能已知底线（未关闭项）
 - Remotion 冷启 ~2.2s/帧（预览靠 220ms debounce + prefetch + LIVE 兜底，架构性接受）
@@ -49,27 +41,56 @@
 - P7.2 shell 目标（<300ms/<800ms）未达标声明；P7.1C 50ms 稠密渲染门未达
 
 ### KI-9 安全项：`torch.load(weights_only=False)`
-- 2026-08-13 Mimosa 扫描中唯一真实告警（P2-21），其余 169 条为误报。未修。
+- 2026-08-13 Mimosa 扫描中唯一真实告警（P2-21），未修。
 
 ### KI-10 文档/结构债
-- `subtitle_core.py` 兼容门面 + `moss_firered_pipeline.py`（~17 万字符）单文件（契约见
-  `docs/reports/archive/REFACTOR_COMPATIBILITY_MANIFEST.md`）
-- `service.py` docstring 仍写 "current Tk"（主 UI 已是 PySide6）——顺手改，无风险
+- `subtitle_core.py`（2712 行，超 2500 门，见 test_module_layout）+ `moss_firered_pipeline.py`
+  （~17 万字符）兼容门面债（契约见 archive/REFACTOR_COMPATIBILITY_MANIFEST）
 - CHANGELOG `Unreleased` 段需按下次发布整理
-- 根目录历史构建快照 `dist-r7/ dist-r7b/ build/`、`screenshots/`、`.phase-4b-test-state/`、
-  `.venv-firered-llm/`：已加入 .gitignore，物理保留供对照；确认无用后可人工删
-- 根目录残留 3 个 scratch 脚本 `tmp_scan.py / tmp_report_scan.py / tmp_find_bad_escape.py`
-  （2026-09-01 治理轮欲移入 `tmp/legacy-scratch/`，被代码安全钩子拦截 `.py` 移动）——
-  确认无用后人工删除或移动即可
+- 根目录残留 3 个 scratch 脚本 `tmp_scan.py/tmp_report_scan.py/tmp_find_bad_escape.py`
+  （治理轮移动被代码安全钩子拦截）——确认无用后人工删除
+- 根目录历史构建快照 `dist-r7/ dist-r7b/ build/`、`screenshots/` 等：已 gitignore，物理保留
 
-## ⚪ 待确认（下一步治理候选）
+### KI-11 测试 triage 表（2026-09-01 深夜语义裁决轮后）
+全量结果：**179 文件，164 全绿**（157 原绿 + 语义裁决轮 7 文件转绿）。剩余 15 个文件分类：
 
-- `tests/data/`（未跟踪）里是什么 fixture，是否应入库。
-- `assets/` 若干未跟踪截图与 ui-concepts 是否该入库或忽略。
+| 类别 | 文件 | 判定 |
+|---|---|---|
+| GDI 崩溃（KI-6） | test_studio_ui、test_p25_3e、test_p68_acceptance_contracts、test_p4_stage_fixes、test_p9a_r4_runtime_truth、test_p8c_r3_stroke_preset、test_ui_polish_round | 进程级崩溃；部分崩溃前有真实断言失败待查 |
+| 环境超时 | test_environment_preflight | deep probe 子进程 60s×N，超出批量超时；单独跑 |
+| 收集门控 | test_p0_api_key_persist_live | live 门控（需特定 argv/env） |
+| offscreen 几何 | test_p52_stage、test_p61_stage、test_p64_studio_runtime_style | 像素/字体度量断言，需 headed 验证 |
+| AI Style V4 fixture 待重建 | test_p65_runtime_repair（provider payload）、test_p74_visual_design_graph（v4 context）、test_p8b_art_direction（direction 顺序 + 修复上限） | **裁决全部 C（契约演进，非产品 bug）**：Provider 输出契约已演进为 ArtDirectionSpec→VisualDesignGraph V4 + P24 六维家族硬门（ART_DIRECTION_MISMATCH 等）；旧 fixture 的 V3 形状/跨家族配对被设计拒绝（LOCAL_FALLBACK 正常工作）。fixture 重建归入 0.2.0 发布就绪计划的 AI 轨道 |
+
+**语义裁决结论（13 项，0 UNKNOWN / 0 PRODUCT BUG）**：全部为测试滞后于有意契约演进——统一 GLM 路由改写入时扇出（activate/update_active_profile 双前缀事务写，读取以 active profile 为真相源）、Antigravity 加 installed-print 就绪探针（2ByteASR_OK）、预览 worker 接入 resource governor/runtime-cache/job_kind、描边层数以工程样式（outline2_width）为真相源、placement 编入 recipe、环境修复 live 缺失时由 registry 稳定根接管、mixin/信号 census 演进（MRO 守卫改为按意图断言）。9 项已同步修绿。
+
+### KI-12 本机环境携带真实 API key
+- 开发机用户环境变量含真实 `DASHSCOPE_API_KEY`（曾打穿未隔离的 secrets 测试）。
+  测试必须隔离 env/DPAPI（修复后的 test_secrets_and_hosts 已示范）。key 本体无泄漏入仓库（发布卫生门密钥扫描通过）。
+
+### KI-13 Mimosa 提交门禁：插件进程级陈旧缓存（2026-09-01 深夜更新）
+- 现象：commit 被恒定 248 个 high 拦截，被引用路径包含**已移出仓库树**的目录且清缓存/修复后
+  计数逐字节不变——判定为 MCP 插件**进程内存**中的陈旧 finding 集合，文件层操作无法刷新。
+- 已做的刷新/修复（全部留证）：① 清空仓库 `.mimosa/` 本会话状态/finding-ledger/history；
+  ② 官方接口 `security_scan_start(normal)` 全新扫描完成：**215 findings、sealed**
+  （scan-2026-09-01T13-46-17，较幽灵 248 恰少 33 个不存在路径）——但 `verdictEffect: none`，
+  不回喂提交门禁；③ 真实修复：api_key fixture 改间接常量（18/18 过）、幽灵源目录移至桌面
+  `2ByteASR-local-archive-20260720/`（含根 archive/ 与三个 tmp 子目录，可逆未删除）；
+  ④ 语义裁决轮修复 7 个测试文件。
+- 剩余阻塞项性质：`asr.py` 三处判"路径穿越"实为良性 temp manifest 写入模式（启发式过宽，
+  按约束不改产品代码迁就）；其余为已移出目录的幽灵引用与 vendored 内容。
+- **处置**：当天 8 个实质提交在同门禁下通过，佐证为插件状态漂移而非内容恶化。待用户侧重启
+  会话/插件后重试；基线轮+语义轮全部变更保留在暂存区，`git commit` 一键完成。
+
+## ⚪ 待确认
+
+- `assets/screenshots/` 4 张未跟踪 UI 截图与 ui-concepts/：无引用，入库或删除待定。
 - P22 性能守卫基线（冷启 1131ms 等）是否仍有人跑；若无，标注为历史基线。
 
 ## 最近已解决
 
-- [2026-09-01] 文档治理：ARCHITECTURE.md 停留在 08-07（无 Studio）→ 已重写为总览 + docs/architecture 三篇。
-- [2026-09-01] 根目录 65 份历史报告散落 → 已归档 `docs/reports/archive/` 并建 INDEX。
-- [2026-09-01] .gitignore `archive/`、`reports/` 通配吞掉 docs 归档路径 → 已加 negation。
+- [2026-09-01] KI-3 源码↔EXE Build Truth 缺口 → EXE 重建成功（1071.4MB/360 文件，ccf63b5），
+  隔离冷启动 frozen 审计：进程存活、`build_identity.json` 与源码基线一致、studio-open.log 产生。
+- [2026-09-01] KI-1 整个 Studio 后期工作未提交 → **Baseline A/B 建立**：8 个逻辑提交（docs/renderer/core/studio/tests/build + test 修复 + 收敛），工作区仅剩 3 个 scratch 脚本。
+- [2026-09-01] KI-2 "本机无 dev venv" → **误报撤销**：`.venv-main` 一直存在且完整（pytest 9.1.1 + PySide6 6.9.2）；上轮探测路径遗漏。
+- [2026-09-01] 发布卫生门因 26 个 verify 脚本私有路径默认值 + 1 测试字面量 + archive 归档而红 → 全部修复，门绿（723 文件）；archive 获得仅针对"历史机器路径"规则的豁免（密钥等规则仍适用）。

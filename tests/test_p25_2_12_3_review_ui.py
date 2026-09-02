@@ -13,6 +13,23 @@ from twobyteasr.studio_ui import SubtitleStudioPage
 
 
 REVIEW_METHODS = (
+    # P25.3 review-convergence round additions
+    "_adopt_model_text",
+    "_adopt_review_candidate",
+    "_advance_review_after_resolution",
+    "_apply_safe_fixes",
+    "_confirm_current_review",
+    "_exit_review",
+    "_mark_review_resolved",
+    "_pause_review_context",
+    "_play_review_context",
+    "_refresh_review_risks",
+    "_refresh_review_summary_strip",
+    "_safe_fix_project_changed",
+    "_set_continuous_review",
+    "_set_review_mode",
+    "_skip_current_review",
+    "_undo_safe_fixes",
     "_set_cue_filter",
     "_toggle_review_dock",
     "_show_filter_menu",
@@ -41,11 +58,19 @@ HUB_METHODS = (
 
 STUDIO_SIGNALS = {
     "return_requested",
+    "recognition_requested",
     "cover_ready_signal",
     "waveform_ready_signal",
     "waveform_failed_signal",
+    "startup_milestone_signal",
+    "media_ingest_ready_signal",
+    "project_media_probe_ready_signal",
     "ai_ready_signal",
     "ai_failed_signal",
+    "ai_stage_signal",
+    "ai_provider_probe_signal",
+    "ai_revision_signal",
+    "ai_revision_failed_signal",
     "reasr_ready_signal",
     "reasr_failed_signal",
     "ass_ready_signal",
@@ -54,15 +79,25 @@ STUDIO_SIGNALS = {
     "autosave_failed_signal",
     "advanced_preview_ready_signal",
     "advanced_preview_failed_signal",
+    "ai_variant_preview_ready_signal",
+    "close_ready_signal",
 }
 
 STUDIO_SIGNAL_SIGNATURES = {
     "return_requested()",
+    "recognition_requested(QString,QString,QString)",
     "cover_ready_signal(QString,QString)",
-    "waveform_ready_signal(int,PyObject)",
-    "waveform_failed_signal(int,QString)",
+    "waveform_ready_signal(int,QString,QString,PyObject)",
+    "waveform_failed_signal(int,QString,QString)",
+    "startup_milestone_signal(QString,PyObject)",
+    "media_ingest_ready_signal(PyObject)",
+    "project_media_probe_ready_signal(int,QString,PyObject)",
     "ai_ready_signal(PyObject)",
     "ai_failed_signal(QString)",
+    "ai_stage_signal(int,QString)",
+    "ai_provider_probe_signal(int,QString,QString,PyObject)",
+    "ai_revision_signal(int,int,PyObject,PyObject,QString)",
+    "ai_revision_failed_signal(int,QString)",
     "reasr_ready_signal(PyObject)",
     "reasr_failed_signal(QString)",
     "ass_ready_signal(int,QString)",
@@ -71,6 +106,8 @@ STUDIO_SIGNAL_SIGNATURES = {
     "autosave_failed_signal(int,QString)",
     "advanced_preview_ready_signal(PyObject,int,QString,bool)",
     "advanced_preview_failed_signal(PyObject,int,QString)",
+    "ai_variant_preview_ready_signal(int,int,QString,bool)",
+    "close_ready_signal(PyObject)",
 }
 
 
@@ -88,14 +125,13 @@ def test_review_behavior_mixin_structure_resolution_and_qobject_contract():
     assert set(REVIEW_METHODS) <= set(StudioReviewMixin.__dict__)
     assert isinstance(StudioReviewMixin.__dict__["_set_check_state"], staticmethod)
 
-    assert SubtitleStudioPage.__mro__[:6] == (
-        SubtitleStudioPage,
-        StudioHubMixin,
-        StudioReviewMixin,
-        QWidget,
-        QObject,
-        QPaintDevice,
-    )
+    # MRO 守卫按意图断言：页面 → 行为 mixin（hub/review 在最前）→ Qt 基类。
+    # 拆分继续插入新 flow mixin 时序列自然变化，不再钉死具体清单。
+    mro_names = [cls.__name__ for cls in SubtitleStudioPage.__mro__]
+    assert mro_names[:3] == ["SubtitleStudioPage", "StudioHubMixin", "StudioReviewMixin"]
+    widget_index = mro_names.index("QWidget")
+    assert widget_index > 3, "behavior mixins must sit between the page and QWidget"
+    assert all(name.endswith("Mixin") for name in mro_names[1:widget_index])
     assert not (set(REVIEW_METHODS) & set(StudioHubMixin.__dict__))
     assert not (set(REVIEW_METHODS) & set(SubtitleStudioPage.__dict__))
     assert not (set(REVIEW_METHODS) & set(dir(QWidget)))

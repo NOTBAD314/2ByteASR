@@ -422,7 +422,11 @@ def test_diagnose_skips_healthy_configuration():
 
 
 def test_staging_paths_are_role_specific_and_inside_root(tmp_path, monkeypatch):
+    # 契约（P8A/P9A 起有意为之）：仓库旁已存在的 live venv 原地修复；live 不存在
+    # （打包安装）时由 runtime registry 的稳定根接管，staging 始终紧邻 live。
     monkeypatch.setattr(repair_module, "project_root", lambda: str(tmp_path))
+    (tmp_path / ".venv-moss").mkdir()
+    (tmp_path / ".venv-main").mkdir()
     moss = repair_module.role_paths("moss")
     main = repair_module.role_paths("main")
     assert moss["live"].endswith(".venv-moss")
@@ -432,6 +436,18 @@ def test_staging_paths_are_role_specific_and_inside_root(tmp_path, monkeypatch):
     assert moss["staging"] != moss["live"]
     for path in moss.values():
         assert os.path.abspath(path).startswith(os.path.abspath(str(tmp_path)))
+
+
+def test_staging_paths_fall_back_to_registry_root_when_no_live_dir(
+    tmp_path, monkeypatch
+):
+    from twobyteasr.runtime_registry import intended_runtime_root
+
+    monkeypatch.setattr(repair_module, "project_root", lambda: str(tmp_path))
+    live = repair_module.role_paths("moss")
+    expected = intended_runtime_root("moss")
+    assert live["live"] == expected
+    assert live["staging"] == expected + ".new"
 
 
 def test_firered_repair_only_swaps_its_runtime_and_preserves_model_weights(

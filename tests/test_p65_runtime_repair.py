@@ -52,12 +52,19 @@ def test_cli_status_cache_skips_repeated_version_and_models(monkeypatch):
 
     def fake_run(command, **_kwargs):
         calls.append(list(command))
-        output = "agy 1.0" if "--version" in command else "gemini-3.7-flash-high\tGemini"
+        # 现行契约：--version 探测、--models 列表、以及须回 2ByteASR_OK 的
+        # installed-print 就绪探针（P9A Antigravity 真实请求门）。
+        if "--version" in command:
+            output = "agy 1.0"
+        elif "-p" in command:
+            output = "2ByteASR_OK"
+        else:
+            output = "gemini-3.7-flash-high\tGemini"
         return subprocess.CompletedProcess(command, 0, output, "")
 
     monkeypatch.setattr(provider, "_run_cli_command", fake_run)
     first = provider.validate(use_cache=False)
-    assert first.authenticated and len(calls) == 2
+    assert first.authenticated and len(calls) == 3
 
     cached = AntigravityCLIProvider(executable=r"C:\tools\agy.exe")
     monkeypatch.setattr(cached, "_run_cli_command", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("cache miss")))

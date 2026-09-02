@@ -55,6 +55,9 @@ STUDIO_SIGNALS = {
     "advanced_preview_ready_signal",
     "advanced_preview_failed_signal",
     "ai_variant_preview_ready_signal",
+    # P25.3 fine-tune revision round additions
+    "ai_revision_signal",
+    "ai_revision_failed_signal",
     "close_ready_signal",
 }
 

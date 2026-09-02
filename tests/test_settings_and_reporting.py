@@ -1,9 +1,12 @@
 ﻿import json
+from types import SimpleNamespace
 
 from twobyteasr import reporting
 from twobyteasr import cache as cache_module
 from twobyteasr.settings import DEFAULT_SETTINGS, load_runtime_settings, save_runtime_settings
-from twobyteasr.llm_config import endpoint_from_settings, resolve_api_key, save_api_keys
+from twobyteasr.llm_config import (
+    endpoint_from_settings, resolve_api_key, save_api_keys, update_active_profile,
+)
 
 
 def test_default_cloud_models_use_qwen37_flash_for_both_stages():
@@ -125,24 +128,51 @@ def test_plaintext_secret_file_is_migrated_to_dpapi(tmp_path, monkeypatch):
 
 
 def test_unified_glm_routes_polish_to_group_endpoint_and_key(tmp_path, monkeypatch):
+    # P8C-R3/P9A-R2 后统一 GLM 的契约：路由发生在写入时——activate/update_active_profile
+    # 以 unified=True 把同一 profile 事务写入 polish 与 group 两组 flat 字段；
+    # 读取时 endpoint_from_settings 以 active profile 为真相源，凭据取 credential_stage=group。
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.delenv("DASHSCOPE_API_KEY", raising=False)
     monkeypatch.setenv("POLISH_LLM_API_KEY", "unused-polish")
     monkeypatch.setenv("GROUP_LLM_API_KEY", "working-glm")
     settings, _, _ = load_runtime_settings(tmp_path)
-    settings["models"].update(
-        {
-            "polish_model": "old-qwen",
-            "polish_base_url": "https://polish.example/v1",
-            "group_model": "glm-5.2",
-            "group_base_url": "https://group.example/v1",
-        }
-    )
     settings["switches"]["unified_glm_processing"] = True
+    update_active_profile(
+        settings,
+        stage="polish",
+        base_url="https://group.example/v1",
+        model="glm-5.2",
+        unified=True,
+    )
+    # 写入时扇出：两组前缀承载同一统一模型
+    assert settings["models"]["polish_model"] == settings["models"]["group_model"] == "glm-5.2"
+    for stage in ("polish", "group"):
+        endpoint = endpoint_from_settings(settings, stage)
+        assert endpoint["model"] == "glm-5.2"
+        assert endpoint["base_url"] == "https://group.example/v1"
     endpoint = endpoint_from_settings(settings, "polish")
-    assert endpoint["model"] == "glm-5.2"
-    assert endpoint["base_url"] == "https://group.example/v1"
     assert endpoint["api_key"] == "working-glm"
     assert "GROUP_LLM_API_KEY" in endpoint["key_source"]
+
+
+def test_fully_local_asr_configuration_never_requires_a_cloud_key(
+    tmp_path, monkeypatch
+):
+    # KI-5 P1-05（2026-08-13 审查遗留）回归锁定：完全本地后端组合下，
+    # 保存/开始任务不得强制要求任何云密钥——密钥要求只条件化于显式选择 API 后端。
+    from twobyteasr.ui import persist_asr_configuration
+
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    for name in ("DASHSCOPE_API_KEY", "QWEN_ASR_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    legacy = SimpleNamespace(configure_runtime_asr=lambda *_a, **_k: None)
+    values = {
+        "primary_asr_backend": "moss",
+        "qwen_asr_backend": "local",
+        "firered_asr_backend": "local",
+    }
+    result = persist_asr_configuration(legacy, values, qwen_key="", require_ready=True)
+    assert result["missing_keys"] == ()
 
 
 def test_separate_model_mode_keeps_polish_endpoint(tmp_path, monkeypatch):
