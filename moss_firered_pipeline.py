@@ -1029,8 +1029,9 @@ def _run_moss_manifest_jobs(jobs, temp_dir, paths, legacy, title, *, force_worke
     def run_partition(worker_index, partition, abort_event=None):
         manifest_path = os.path.join(temp_dir, f"manifest_{worker_index:02d}.json")
         output_path = os.path.join(temp_dir, f"moss_{worker_index:02d}.json")
-        with open(manifest_path, "w", encoding="utf-8") as file:
-            json.dump({"jobs": partition}, file, ensure_ascii=False)
+        Path(manifest_path).write_text(
+            json.dumps({"jobs": partition}, ensure_ascii=False), encoding="utf-8"
+        )
         command = [
             paths["moss_python"],
             "-I",
@@ -3269,8 +3270,9 @@ def review_disputes_with_firered_llm(segments, shared_audio, legacy):
         else:
             manifest_path = os.path.join(temp_dir, "manifest.json")
             output_path = os.path.join(temp_dir, "results.json")
-            with open(manifest_path, "w", encoding="utf-8") as file:
-                json.dump({"jobs": jobs}, file, ensure_ascii=False)
+            Path(manifest_path).write_text(
+                json.dumps({"jobs": jobs}, ensure_ascii=False), encoding="utf-8"
+            )
             process = subprocess.Popen(
                 [paths["firered_llm_python"], "-I", paths["firered_llm_worker"], "--manifest", manifest_path, "--output", output_path, "--model-dir", paths["firered_llm"]],
                 stdout=subprocess.PIPE,

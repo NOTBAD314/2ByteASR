@@ -1234,8 +1234,9 @@ def _run_firered_llm_worker(chunks):
             jobs.append({"segment_id": index, "path": wav_path})
         manifest_path = os.path.join(temp_dir, "manifest.json")
         output_path = os.path.join(temp_dir, "results.json")
-        with open(manifest_path, "w", encoding="utf-8") as stream:
-            json.dump({"jobs": jobs}, stream, ensure_ascii=False)
+        Path(manifest_path).write_text(
+            json.dumps({"jobs": jobs}, ensure_ascii=False), encoding="utf-8"
+        )
 
         environment = os.environ.copy()
         environment["PYTHONUTF8"] = "1"
@@ -1648,8 +1649,9 @@ def _transcribe_firered_worker(audio, audio_seconds, firered_dir):
             offset += FIRERED_CHUNK_STEP_SECONDS
         manifest = os.path.join(temp_dir, "manifest.json")
         output = os.path.join(temp_dir, "results.json")
-        with open(manifest, "w", encoding="utf-8") as stream:
-            json.dump({"jobs": jobs}, stream, ensure_ascii=False)
+        Path(manifest).write_text(
+            json.dumps({"jobs": jobs}, ensure_ascii=False), encoding="utf-8"
+        )
         payload = _run_isolated_asr_worker(
             [runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", firered_dir],
             output, model_id="FIRERED", audio_input="shared_audio", model_path=firered_dir,
@@ -1689,8 +1691,9 @@ def _transcribe_qwen_worker(audio, chunks, model_path):
             jobs.append({"segment_id": index, "path": path, "start": chunk["start"], "end": chunk["end"]})
         manifest = os.path.join(temp_dir, "manifest.json")
         output = os.path.join(temp_dir, "results.json")
-        with open(manifest, "w", encoding="utf-8") as stream:
-            json.dump({"jobs": jobs}, stream, ensure_ascii=False)
+        Path(manifest).write_text(
+            json.dumps({"jobs": jobs}, ensure_ascii=False), encoding="utf-8"
+        )
         payload = _run_isolated_asr_worker(
             [runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", model_path],
             output, model_id="QWEN3-ASR", audio_input="shared_audio", model_path=model_path,

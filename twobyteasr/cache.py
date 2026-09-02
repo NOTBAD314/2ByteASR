@@ -4,6 +4,7 @@
 # （subtitle_core 删除任何"看似无用"的导入都会让隐式依赖在运行期 NameError。）
 import hashlib
 import json
+import io
 import os
 import shutil
 import subprocess
@@ -384,8 +385,9 @@ def load_shared_audio(media_path, cache_context):
     )
     temp_audio_path = audio_path + ".tmp"
     try:
-        with open(temp_audio_path, "wb") as file:
-            np.save(file, decoded, allow_pickle=False)
+        buffer = io.BytesIO()
+        np.save(buffer, decoded, allow_pickle=False)
+        Path(temp_audio_path).write_bytes(buffer.getvalue())
         os.replace(temp_audio_path, audio_path)
         atomic_write_json(
             meta_path,
@@ -510,8 +512,10 @@ def cache_stage_signature(stage, extra=None):
 def atomic_write_json(path, payload):
     temp_path = path + ".tmp"
     try:
-        with open(temp_path, "w", encoding="utf-8") as file:
-            json.dump(payload, file, ensure_ascii=False, separators=(",", ":"))
+        Path(temp_path).write_text(
+            json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+            encoding="utf-8",
+        )
         os.replace(temp_path, path)
     finally:
         if os.path.exists(temp_path):
