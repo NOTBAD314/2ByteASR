@@ -113,12 +113,16 @@ def test_ensure_web_live_preview_takeover_and_breaker(monkeypatch):
     class _StubWorker(QObject):
         frame_ready = Signal(bytes, float, float)
         failed = Signal(str)
+        exited = Signal()
 
         def __init__(self, **kwargs) -> None:
             super().__init__()
             self.configured: list[dict] = []
             self.started = False
             created.append(self)
+
+        def mark_dirty(self) -> None:
+            return None
 
         @property
         def running(self) -> bool:

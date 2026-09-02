@@ -710,6 +710,70 @@
 - offscreen 单测禁 live 泵（`QT_QPA_PLATFORM=offscreen` 自动关，FORCE/DISABLE 覆盖）；
   QImage.save(QBuffer) 在 offscreen 会 abort——测试用 base64 PNG 常量。
 
+## 第二十轮（2026-09-03 凌晨 II：screencast 30fps 管线 + 生成自由度 + 自愈）
+
+> 用户反馈四组：①视频层能显示特效了但非常卡（入场/出场只有一两帧）；②出场完成的
+> 字幕暂停后仍残留显示；③FPS 要到 30 左右；④主题仍缺点名物件（老虎机卷轴/红黑筹码/
+> 小丑帽/卷轴灯/金币光扫）且入场像预设——用户补充：要求是照 Grok 输出流写的，最终
+> HTML 应按模型自己写的完整描述落实，给模型更大发挥空间；⑤重播约十次后主题层脱落
+> 只剩裸文本（图二）。
+
+### 根因（实证）
+
+- **卡顿**：CDP captureScreenshot 单帧 80-135ms（有无 scrub 都一样）——拉取式天花板
+  ~9fps；十九轮泵实际 ~5fps。
+- **重播退化**：泵 2 连败熔断后无人重试（播放中调度器不再周期触发）→ 永久退化为
+  LIVE 镜像；触发源=同浏览器 still 预热渲染与截图抢合成器/浏览器重启致 live 页丢失。
+- **点名物件缺失**：用户读的是 Grok 首版输出流（8263 字符，含老虎机/卷轴/筹码/金币
+  全套）；首版被「cue_css 必须含 var(--wt-color 子串」硬检查拒收（模型用自带金色渐变
+  完全合法）→ 重试提示只说"严格按格式"→ 第2版概念里保留物件词但 CUE_HTML 只 342 字符
+  =物件没进 DOM。且成功时 validation_errors 被清空=重试无痕（排障盲区）。
+- **出场残留**：worker 出界自停只 break 线程，画布保留最后帧无人隐藏；且 provider
+  出界阈值 +1500ms 太宽。
+
+### 修复与功能
+
+- [x] W1 **screencast 推帧管线**：`Page.startScreencast`（合成器主动推帧，实测
+      everyNthFrame=1 达 59.9fps；alpha 经 Emulation 背景透明 override 保留）。
+      驱动加 `__2bytePlay(cue,stage,rate)`（scrub 同步后按 rate 自由播放）；协议
+      `live_play/live_pause/live_latest`（推帧缓冲 latest-only+seq）；**screencast
+      必须先于 scrub 启动**（暂停态 scrub 的唯一一次视觉变化要有观察者在场），且
+      live_pause 响应携带种子帧（scrub 后直接截图）。漂移>180ms/seek/变速重同步；
+      暂停=确定性 scrub。Python 端 Worker v2：poll 15ms 取最新帧，provider 升
+      4 元组（cue_ms/stage_ms/playing/rate）。
+- [x] W2 **live 抢占 still**：live 消息到达即取消活动渲染+丢弃排队 warmers（发
+      STALE）——用户正看视频层，预热随时可重跑；消除饿死（曾 live_set 卡 90s）。
+- [x] W3 **自愈**：泵首败强制 live_set 重载再试（覆盖浏览器重启/页面丢失）；3 连败
+      熔断 + 3s 后看门狗清熔断重排（播放中也能恢复）。web cue 在 live 可用时跳过
+      still 网格预取。
+- [x] W4 **出场不残留**：provider 出界阈值 span+400ms（让"完全消失的出场"空帧落
+      地）；worker `exited` 信号 → 页面停泵+ownership 重判隐藏画布。
+- [x] W5 **生成自由度**（用户点名）：--wt-color 不再强制（theme-first 自带配色合法，
+      字体 token 保留）；重试提示="只修复具体问题，逐字保留全部创意/物件/动画，绝不
+      简化保守化"；拒收历史不清空（validation_history）；prompt 重写——创作自由度
+      第一原则（风格词→物件激进展开）、**CONCEPT=承诺清单（点名物件必须有 DOM+动画，
+      只写不做=未完成）**、体积预算翻倍（HTML 8KB/CSS 16KB）、硬清单收敛为可读性/
+      入场/出场/环境/逐字五条底线+形式自由建议；输入框 placeholder 引导列具体物件。
+- [x] W6 验证：**Grok 曾被拒首版现在直接通过校验**（复现实证）；live v2 e2e 26fps
+      （smoke）/headed **6/6 PASS**（暂停接管种子帧/21fps 稳态/重播 15/15 保持全主题
+      （46k 可见带像素）/出场暂停无残留/服务存活）；回归 91 项绿。
+
+### 第二十轮 Findings
+
+- **CDP 截图天花板与 screencast**：captureScreenshot 是"读回合成器表面"（80-135ms/
+  帧，与格式/分辨率关系不大）；startScreencast 是合成器主动推帧（60fps 级）。实时
+  预览的正确形状=**让动画在页面里自己跑 + 推帧**，确定性 scrub 只用于暂停/seek 同步。
+- **暂停态帧的观察者陷阱**：scrub 只产生一次视觉变化——screencast 必须先启动，否则
+  该帧永远丢失（live_pause 另带种子截图兜底）。
+- **拒收-重试=保守化温床**：模型被"严格按格式重写"拒绝后，会把首版富创意输出简化
+  （概念词保留、DOM 清空）。重试提示必须显式"只修具体问题+保留全部创意"；校验
+  **成功不得清空拒收历史**（本例 errors=0 但 responses=2，靠 raw 数量才还原真相）。
+- **子串式 token 强制检查是创意杀手**：`var(--wt-color` 字面匹配把"主题自带完整
+  配色"（theme-first 下完全合法）当成违规。强制项只保留真正耦合必需的（--wt-font）。
+- Write 工具对个别文件可能不落盘（本轮 live_web_preview.py 两次"成功"后被回滚到
+  旧版）——heredoc 直写兜底；改动后必须 grep 验证关键符号在盘上。
+- 选中 cue 与播头 cue 不一致时（重叠 cue），调度以播头为准——headed 选样注意。
+
 ## Blockers
 
 - 无（KI-13 Mimosa 门禁已由用户停用，提交恢复；当前工作按里程碑分块提交）。

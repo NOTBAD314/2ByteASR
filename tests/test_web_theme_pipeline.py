@@ -96,8 +96,10 @@ def test_sanitizer_rejects_dangerous_constructs():
         variant(cueHtml='<div><script>{{text}}</script></div>'),
         variant(stageCss="@import url(https://evil.example/x.css);"),
         variant(cueCss=".a{background:url(https://evil.example/x.png)}"),
-        variant(cueHtml="<div>{{text}}</div>", cueCss=".a{color:red}"),
-        variant(cueHtml="{{words}}", cueCss=".a{font-family:var(--wt-font)}"),
+            variant(cueHtml="<div>{{text}}</div>", cueCss=".a{color:red}"),
+            # 二十轮：--wt-color 不再强制（theme-first 允许主题自带配色），
+            # 但字体 token 仍然必须消费。
+            variant(cueHtml="{{words}}", cueCss=".a{color:var(--wt-color)}"),
         variant(palette={"primary": "red", "text": "#FFFFFF"}),
     ):
         with pytest.raises(WebThemeValidationError):

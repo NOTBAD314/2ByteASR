@@ -103,8 +103,14 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
     `live_web_preview.LiveWebPreviewWorker` 泵（latest-wins、暂停空转、2 连败熔断、
     offscreen 闸门）。视频层接管：`WEB_LIVE_TAKEOVER` 分支 + LIVE/fidelity 双守卫 +
     30s 熔断回退旧路径；演示带（AI 面板/工坊）同源 live 循环（首帧 <2s）。
-    实测 ~100ms/帧（≈10fps@720p PNG）。sub-visibility 抖动（seek 双路径评估差）
-    由 MpvCanvas 150ms 消抖吞掉（字幕 overlay 在显时原生 True 请求延迟重查）。
+    二十轮升级为 **screencast 推帧**：CDP captureScreenshot 有 80-135ms/帧天花板
+    （读回合成器表面），实时预览的正确形状=让 CSS 动画在页面里自己跑
+    （`__2bytePlay` 同步点后按播放速率自由播放）+ `Page.startScreencast` 主动推帧
+    （实测 59.9fps@720p，alpha 经背景透明 override 保留），Python 泵只 poll 最新帧
+    （21fps 稳态）；seek/暂停/变速=确定性 scrub 重同步（暂停响应携带种子截图——
+    **screencast 必须先于 scrub 启动**，否则暂停态唯一一次视觉变化丢失）。live 消息
+    抢占 still 预热（取消活动渲染+丢弃 warmers）防饿死；泵首败重载+3s 看门狗自愈。
+    sub-visibility 抖动（seek 双路径评估差）由 MpvCanvas 150ms 消抖吞掉。
 
 ## 编辑/导出边界
 
