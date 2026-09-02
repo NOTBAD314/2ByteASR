@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-02（第 11 次更新，第十五轮：AI 字幕彻底收敛——生成取消/输出流/压制体验/应用范围/动画演示/档案+迭代修改） · 分支 `feature/subtitle-studio`
-· HEAD `2ba3dcf`；EXE 重建中（对齐 2ba3dcf）
+· HEAD `f899f57`；EXE 已重建对齐（`f899f57`，Dirty=False，369 文件，frozen 冒烟过）
 
 ## 一句话现状
 
