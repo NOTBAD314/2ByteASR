@@ -35,6 +35,73 @@ let livePage = null;
 let liveGeneration = 0;
 let liveViewport = {width: 1280, height: 720};
 let liveSetSequence = 0;
+let liveScreencastSeq = 0;      // bumps on every pushed compositor frame
+let liveLatest = null;          // {seq, data(base64), ts} — latest only, drop stale
+let liveScreencastAttached = false;
+
+// 二十轮：live 预览（用户正看着视频层）抢占 still 预热——取消活动渲染、
+// 丢弃排队 warmers（发 STALE 让 Python 侧不悬挂）。预热只是缓存加速，
+// 随时可重跑；live 卡 90 秒不可接受。
+const preemptRendersForLive = () => {
+  for (const entry of queue.splice(0, queue.length)) {
+    record('stale_drop', {request_id: entry.request.request_id, phase: 'live_preempt'});
+    send({type: 'result', request_id: entry.request.request_id, status: 'STALE', error: 'live preview preemption'});
+  }
+  if (active && !active.superseded) {
+    active.superseded = true;
+    try { active.cancel(); } catch { /* already gone */ }
+    record('live_preempt', {request_id: active.request.request_id});
+  }
+};
+
+const attachLiveScreencast = (client) => {
+  if (liveScreencastAttached) return;
+  liveScreencastAttached = true;
+  client.on('Page.screencastFrame', async (event) => {
+    liveScreencastSeq += 1;
+    liveLatest = {seq: liveScreencastSeq, data: event.data, ts: now()};
+    try {
+      await client.send('Page.screencastFrameAck', {sessionId: event.sessionId});
+    } catch {
+      // Session rotated — the next live_set reattaches.
+    }
+  });
+};
+
+const ensureLiveScreencast = async (everyNthFrame) => {
+  const client = livePage._client();
+  await client.send('Page.startScreencast', {
+    format: 'png',
+    everyNthFrame: Math.max(1, Number(everyNthFrame) || 2),
+    maxWidth: liveViewport.width,
+    maxHeight: liveViewport.height,
+  });
+};
+
+// Mirror remotion's own screenshotTask param shape exactly — this headless
+// shell rejects Page.captureScreenshot without an explicit clip.
+const captureLivePng = async () => {
+  const client = livePage._client();
+  const target = livePage.target();
+  const viewport = liveViewport;
+  await client.send('Target.activateTarget', {targetId: target._targetId});
+  await client.send('Emulation.setDefaultBackgroundColorOverride', {
+    color: {r: 0, g: 0, b: 0, a: 0},
+  });
+  try {
+    const {value} = await client.send('Page.captureScreenshot', {
+      format: 'png',
+      quality: undefined,
+      clip: {x: 0, y: 0, width: viewport.width, height: viewport.height, scale: 1},
+      captureBeyondViewport: true,
+      optimizeForSpeed: true,
+      fromSurface: true,
+    });
+    return value.data;
+  } finally {
+    await client.send('Emulation.setDefaultBackgroundColorOverride').catch(() => undefined);
+  }
+};
 
 const now = () => Date.now();
 const elapsed = (started) => Math.round((performance.now() - started) * 1000) / 1000;
@@ -55,6 +122,8 @@ const closeBrowser = async (reason) => {
   const current = browser;
   browser = null;
   livePage = null;  // the page died with the browser; live_set will reopen
+  liveLatest = null;
+  liveScreencastAttached = false;  // the old client's listeners died with it
   if (!current) return;
   try {
     await current.close({silent: true});
@@ -355,6 +424,7 @@ const ensureLivePage = async (width, height) => {
 
 const handleLiveSet = async (message) => {
   const started = performance.now();
+  preemptRendersForLive();
   const page = await ensureLivePage(Number(message.width || 1280), Number(message.height || 720));
   // The wrapped page has no setContent — park the HTML in a temp file and
   // navigate to it (file:// keeps CJK + big CSS out of URL encoding limits).
@@ -373,8 +443,69 @@ const handleLiveSet = async (message) => {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
   });
   fsSync.rmSync(htmlPath, {force: true});
+  attachLiveScreencast(page._client());
+  liveLatest = null;
   record('live_set', {total_ms: elapsed(started), live_generation: liveGeneration});
   send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), live_generation: liveGeneration});
+};
+
+const liveScrub = async (cueMs, stageMs) => {
+  await livePage.evaluate(async (cue, stage) => {
+    const driver = window.__2byteSeek;
+    if (typeof driver !== 'function') throw new Error('live driver missing');
+    await driver(cue, stage);
+  }, Math.max(0, Number(cueMs) || 0), Math.max(0, Number(stageMs) || 0));
+};
+
+const handleLivePlay = async (message) => {
+  const started = performance.now();
+  preemptRendersForLive();
+  if (!livePage) throw new Error('live page not configured (live_set first)');
+  const cueMs = Math.max(0, Number(message.cue_ms || 0));
+  const stageMs = Math.max(0, Number(message.stage_ms || cueMs));
+  const rate = Math.min(4.0, Math.max(0.1, Number(message.rate || 1.0)));
+  // Deterministic sync point, then let the compositor run the animations —
+  // screencast pushes frames without any per-frame request round trip. The
+  // screencast must be watching BEFORE the sync point: a paused page that
+  // changes only once (scrub) would otherwise never push that frame.
+  await ensureLiveScreencast(Number(message.every_nth_frame || 2));
+  await livePage.evaluate(async (cue, stage, r) => {
+    const driver = window.__2bytePlay;
+    if (typeof driver !== 'function') throw new Error('live play driver missing');
+    await driver(cue, stage, r);
+  }, cueMs, stageMs, rate);
+  record('live_play', {total_ms: elapsed(started), cue_ms: cueMs, rate});
+  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), cue_ms: cueMs, stage_ms: stageMs, rate});
+};
+
+const handleLivePause = async (message) => {
+  const started = performance.now();
+  preemptRendersForLive();
+  if (!livePage) throw new Error('live page not configured (live_set first)');
+  await ensureLiveScreencast(Number(message.every_nth_frame || 2));
+  await liveScrub(message.cue_ms, message.stage_ms);
+  // 种子帧：scrub 的唯一一次视觉变化可能早于 screencast 完全就绪——直接
+  // 截一帧带回，暂停态不依赖推帧。
+  const seed = await captureLivePng();
+  record('live_pause', {total_ms: elapsed(started)});
+  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), png_base64: seed});
+};
+
+const handleLiveLatest = async (message) => {
+  if (!livePage) throw new Error('live page not configured (live_set first)');
+  const since = Number(message.since_seq || 0);
+  const latest = liveLatest;
+  if (!latest || latest.seq <= since) {
+    send({type: 'result', request_id: message.request_id, status: 'OK', seq: since, unchanged: true});
+    return;
+  }
+  send({
+    type: 'result',
+    request_id: message.request_id,
+    status: 'OK',
+    seq: latest.seq,
+    png_base64: latest.data,
+  });
 };
 
 const handleLiveFrame = async (message) => {
@@ -387,35 +518,7 @@ const handleLiveFrame = async (message) => {
     if (typeof driver !== 'function') throw new Error('live driver missing');
     await driver(cue, stage);
   }, cueMs, stageMs);
-  // Mirror remotion's own screenshotTask param shape exactly — this
-  // headless-shell rejects Page.captureScreenshot without an explicit clip.
-  const client = livePage._client();
-  const target = livePage.target();
-  const viewport = liveViewport;
-  await client.send('Target.activateTarget', {targetId: target._targetId});
-  await client.send('Emulation.setDefaultBackgroundColorOverride', {
-    color: {r: 0, g: 0, b: 0, a: 0},
-  });
-  let png;
-  try {
-    const {value} = await client.send('Page.captureScreenshot', {
-      format: 'png',
-      quality: undefined,
-      clip: {
-        x: 0,
-        y: 0,
-        width: viewport.width,
-        height: viewport.height,
-        scale: 1,
-      },
-      captureBeyondViewport: true,
-      optimizeForSpeed: true,
-      fromSurface: true,
-    });
-    png = value.data;
-  } finally {
-    await client.send('Emulation.setDefaultBackgroundColorOverride').catch(() => undefined);
-  }
+  const png = await captureLivePng();
   record('live_frame', {total_ms: elapsed(started)});
   clearIdleTimer();
   send({
@@ -463,6 +566,18 @@ const handleMessage = async (message) => {
   }
   if (message.type === 'live_frame') {
     await handleLiveFrame(message);
+    return;
+  }
+  if (message.type === 'live_play') {
+    await handleLivePlay(message);
+    return;
+  }
+  if (message.type === 'live_pause') {
+    await handleLivePause(message);
+    return;
+  }
+  if (message.type === 'live_latest') {
+    await handleLiveLatest(message);
     return;
   }
   if (message.type === 'telemetry') {

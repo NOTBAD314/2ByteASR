@@ -452,6 +452,51 @@ class RendererService:
 
         return base64.b64decode(data)
 
+    # --- 二十轮：screencast 推帧模式（~30fps，无逐帧请求往返） ----------
+
+    def live_play(
+        self, *, cue_ms: float, stage_ms: float, rate: float = 1.0,
+        every_nth_frame: int = 2, timeout: float = 8.0,
+    ) -> None:
+        """Scrub-sync once, then let the page run animations at ``rate``."""
+        self._live_request(
+            {
+                "type": "live_play",
+                "cue_ms": float(cue_ms),
+                "stage_ms": float(stage_ms),
+                "rate": float(rate),
+                "every_nth_frame": int(every_nth_frame),
+            },
+            timeout=timeout,
+        )
+
+    def live_pause(self, *, cue_ms: float, stage_ms: float, timeout: float = 8.0) -> bytes | None:
+        """Pause-and-scrub to the exact moment; returns a seed frame if any."""
+        payload = self._live_request(
+            {"type": "live_pause", "cue_ms": float(cue_ms), "stage_ms": float(stage_ms)},
+            timeout=timeout,
+        )
+        data = str(payload.get("png_base64") or "")
+        if not data:
+            return None
+        import base64
+
+        return base64.b64decode(data)
+
+    def live_latest(self, *, since_seq: int = 0, timeout: float = 3.0) -> tuple[int, bytes | None]:
+        """Return (seq, png) of the newest screencast frame, or (since_seq, None)."""
+        payload = self._live_request(
+            {"type": "live_latest", "since_seq": int(since_seq)}, timeout=timeout,
+        )
+        seq = int(payload.get("seq") or 0)
+        data = str(payload.get("png_base64") or "")
+        if payload.get("unchanged") or not data:
+            return seq, None
+        import base64
+
+        return seq, base64.b64decode(data)
+
+
 
     def inject_failure(self, failure: str, *, timeout: float = 5.0) -> None:
         request_id = uuid.uuid4().hex

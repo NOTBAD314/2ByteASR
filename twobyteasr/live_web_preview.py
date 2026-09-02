@@ -1,16 +1,20 @@
 """Live web-theme preview: real-time HTML/CSS frames for the video layer.
 
-Round 19: per-cue Remotion stills cost 0.5-2s each and can never track 1x
-playback, so the video layer was stuck on the LIVE mirror (text+stroke only).
-This worker drives ONE persistent Chromium page (renderer service `live_set`
-/ `live_frame` protocol): every pump cycle scrubs all CSS animations to the
-current playhead and screenshots (~100ms/frame ≈ 10fps at 720p) — the user
-sees the real theme (plate/particles/entrance/exit) while editing.
+Round 19 introduced a per-frame request pump (~10fps ceiling: CDP
+captureScreenshot costs 80-135ms per round trip). Round 20 switches to the
+compositor-push pipeline: ``live_play`` scrubs to a sync point and lets the
+page run its CSS animations at the playback rate while
+``Page.startScreencast`` pushes frames (~30fps with everyNthFrame=2, measured
+59.9fps at everyNthFrame=1); the pump only polls ``live_latest``. Seek/pause/
+rate changes re-sync deterministically; drift beyond ``_RESYNC_DRIFT_MS``
+re-scrubs.
 
 Two modes:
-- ``time_provider`` callable → video layer (provider returns cue-local ms +
-  stage-absolute ms; a static provider naturally idles when paused).
-- ``loop_seconds`` → demo strips (wall-clock loop for AI panel / workshop).
+- ``time_provider`` callable -> video layer. Returns ``None`` when the cue is
+  over (worker emits :attr:`exited` so the page can hide the canvas), or a
+  4-tuple ``(cue_ms, stage_ms, playing, rate)``.
+- ``loop_seconds`` -> demo strips (wall-clock loop; cue animations restart on
+  wrap).
 """
 
 from __future__ import annotations
@@ -23,9 +27,9 @@ from typing import Any, Callable, Mapping
 
 from PySide6.QtCore import QObject, Signal
 
-# 帧头往返 ~100ms（PNG 720p）；泵按"最新时间"取帧，请求本身节流泵速。
-_PUMP_IDLE_SLEEP = 0.03
-_MAX_CONSECUTIVE_FAILURES = 2
+_POLL_SECONDS = 0.015          # pump poll cadence (screencast pushes faster)
+_RESYNC_DRIFT_MS = 180.0       # playback clock vs page clock divergence limit
+_MAX_CONSECUTIVE_FAILURES = 3
 
 
 def live_preview_enabled() -> bool:
@@ -42,12 +46,13 @@ class LiveWebPreviewWorker(QObject):
 
     frame_ready = Signal(bytes, float, float)  # png bytes, cue_ms, stage_ms
     failed = Signal(str)
+    exited = Signal()
     configured = Signal(str)  # html key
 
     def __init__(
         self,
         *,
-        time_provider: Callable[[], tuple[float, float] | None] | None = None,
+        time_provider: Callable[..., Any] | None = None,
         loop_seconds: float | None = None,
         width: int = 1280,
         height: int = 720,
@@ -102,6 +107,11 @@ class LiveWebPreviewWorker(QObject):
             self._html_dirty = True
         return key
 
+    def mark_dirty(self) -> None:
+        """Force a live_set reload on the next pump cycle (recovery path)."""
+        with self._html_lock:
+            self._html_dirty = True
+
     @property
     def html_key(self) -> str:
         with self._html_lock:
@@ -135,7 +145,12 @@ class LiveWebPreviewWorker(QObject):
         from .renderer_service import GLOBAL_RENDERER_SERVICE, RendererServiceError
 
         failures = 0
-        last_key: float | None = None
+        seq = 0
+        mode = ""            # "", "play", "pause"
+        sync_rate = 1.0
+        sync_cue_ms = 0.0
+        sync_wall = 0.0
+        exited_sent = False
         started = time.monotonic()
         while not self._stop.is_set():
             try:
@@ -148,29 +163,60 @@ class LiveWebPreviewWorker(QObject):
                         html, width=self._width, height=self._height, timeout=45.0,
                     )
                     self.configured.emit(key)
-                    last_key = None
-                cue_ms, stage_ms = self._resolve_time(started)
-                if cue_ms is None:
-                    break
-                snapped = round(float(cue_ms), 1)
-                if last_key is not None and snapped == last_key:
-                    # Paused / idle: the frame on canvas is already exact.
-                    time.sleep(_PUMP_IDLE_SLEEP)
-                    continue
-                png = GLOBAL_RENDERER_SERVICE.live_frame(
-                    cue_ms=float(cue_ms),
-                    stage_ms=float(stage_ms),
-                    timeout=4.0,
-                )
+                    seq = 0
+                    mode = ""
+                info = self._resolve_time(started)
+                if info is None:
+                    if not exited_sent:
+                        exited_sent = True
+                        self.exited.emit()
+                    return
+                cue_ms, stage_ms, playing, rate = info
+                cue_ms = float(cue_ms)
+                stage_ms = float(stage_ms)
+                if not playing:
+                    if mode != "pause":
+                        seed = GLOBAL_RENDERER_SERVICE.live_pause(
+                            cue_ms=cue_ms, stage_ms=stage_ms,
+                        )
+                        mode = "pause"
+                        if seed:
+                            # 暂停种子帧：scrub 的唯一一次视觉变化不依赖推帧。
+                            seq = max(seq, 0)
+                            self.frame_ready.emit(seed, cue_ms, stage_ms)
+                else:
+                    drifted = (
+                        mode != "play"
+                        or abs(rate - sync_rate) > 0.01
+                        or abs(
+                            sync_cue_ms + (time.monotonic() - sync_wall) * 1000.0 * sync_rate
+                            - cue_ms
+                        ) > _RESYNC_DRIFT_MS
+                    )
+                    if drifted:
+                        GLOBAL_RENDERER_SERVICE.live_play(
+                            cue_ms=cue_ms, stage_ms=stage_ms, rate=rate,
+                        )
+                        mode = "play"
+                        sync_rate = rate
+                        sync_cue_ms = cue_ms
+                        sync_wall = time.monotonic()
+                new_seq, png = GLOBAL_RENDERER_SERVICE.live_latest(since_seq=seq)
+                if png:
+                    seq = new_seq
+                    self.frame_ready.emit(png, cue_ms, stage_ms)
                 failures = 0
-                last_key = snapped
-                self.frame_ready.emit(png, float(cue_ms), float(stage_ms))
-                time.sleep(0.005)
+                time.sleep(_POLL_SECONDS)
             except RendererServiceError as exc:
                 failures += 1
                 if failures >= _MAX_CONSECUTIVE_FAILURES:
                     self.failed.emit(str(exc))
                     return
+                if failures == 1:
+                    # First failure of a streak: force a full live_set reload
+             
+                    # (covers browser restart / page loss after still renders).
+                    self.mark_dirty()
                 time.sleep(0.12)
             except Exception:  # noqa: BLE001 - pump must never crash the app
                 failures += 1
@@ -178,15 +224,19 @@ class LiveWebPreviewWorker(QObject):
                     self.failed.emit("live preview pump failed")
                     return
                 time.sleep(0.12)
-        return
 
-    def _resolve_time(self, started: float) -> tuple[float | None, float]:
+    def _resolve_time(self, started: float):
+        """None (exit) | (cue_ms, stage_ms, playing, rate)."""
         if self._time_provider is not None:
             value = self._time_provider()
             if value is None:
-                return None, 0.0
-            cue_ms, stage_ms = value
-            return float(cue_ms), float(stage_ms)
+                return None
+            if len(value) == 4:
+                cue_ms, stage_ms, playing, rate = value
+            else:
+                cue_ms, stage_ms = value
+                playing, rate = True, 1.0
+            return float(cue_ms), float(stage_ms), bool(playing), float(rate or 1.0)
         loop_ms = max(0.2, float(self._loop_seconds or 2.4)) * 1000.0
         stage_ms = (time.monotonic() - started) * 1000.0
-        return stage_ms % loop_ms, stage_ms
+        return stage_ms % loop_ms, stage_ms, True, 1.0
