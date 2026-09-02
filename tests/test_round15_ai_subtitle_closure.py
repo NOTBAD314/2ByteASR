@@ -434,18 +434,21 @@ def test_apply_scope_speaker_targets_same_speaker(tmp_path):
 def test_storyboard_timeline_drives_continuous_animation(tmp_path):
     _app()
     page = _page(tmp_path)
-    timeline = page._STORYBOARD_TIMELINE
-    assert [phase for phase, _ in timeline] == ["entrance", "hold", "exit"]
-    assert all(len(frames) >= 5 for _phase, frames in timeline)
-    assert sum(len(frames) for _p, frames in timeline) >= 15
-    # widget contract from round 14 stays intact (3 slots, hidden initially)
-    assert len(page.ai_web_theme_storyboard_labels) == 3
+    # 十六轮起：单条演示带（0.1s 步长 × 2.4s = ≥24 帧循环），裁剪保留底部字幕带。
+    assert page._STORYBOARD_DEMO_SECONDS == pytest.approx(2.4)
+    assert page._STORYBOARD_DEMO_STEP == pytest.approx(0.1)
+    assert 0.5 <= page._STORYBOARD_BAND_KEEP <= 0.8
+    steps = int(round(page._STORYBOARD_DEMO_SECONDS / page._STORYBOARD_DEMO_STEP))
+    assert steps >= 20
+    # widget contract (round 16): single demo band, hidden initially
+    assert page.ai_web_theme_demo_label is not None
+    assert len(page.ai_web_theme_storyboard_labels) == 1
     assert page.ai_web_theme_storyboard_wrap.isHidden()
-    # refine/archive controls exist and start hidden
+    # archive/refine controls exist; refine input now lives in the style panel
     assert page.ai_refine_row.isHidden()
-    assert page.ai_refine_input is not None
     assert page.ai_export_archive_button is not None
     assert page.ai_import_archive_button is not None
+    assert getattr(page, "web_adjust_host", None) is not None
     # cycling with empty frame sets must be a safe no-op
     page._stop_storyboard_animation()
     page._advance_storyboard_animation()

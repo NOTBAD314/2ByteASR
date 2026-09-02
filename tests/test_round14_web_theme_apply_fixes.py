@@ -130,7 +130,9 @@ def test_storyboard_widgets_built_hidden(tmp_path):
     page = SubtitleStudioPage()
     labels = getattr(page, "ai_web_theme_storyboard_labels", None) or []
     wrap = getattr(page, "ai_web_theme_storyboard_wrap", None)
-    assert wrap is not None and len(labels) == 3
+    demo = getattr(page, "ai_web_theme_demo_label", None)
+    # 十六轮起：单条大幅演示带（不再是三格）。labels 保留为兼容引用。
+    assert wrap is not None and demo is not None and len(labels) == 1
     assert wrap.isHidden()
 
 

@@ -467,6 +467,60 @@
 - agy/grok CLI 会话均已过期（agy 需交互重登；grok 后端 401"会自动恢复"但当下不可用）——
   本轮视觉验收回退内置 analyze_image（新文件一次性读取无缓存问题）。
 
+
+## 第十六轮（2026-09-02 夜：特效字幕真身接管 + 演示带 + 样式面板 AI 修改模式）
+
+> 用户反馈六项：①应用后视频层只看到描边颜色（镜像近似），要直接显示 HTML 特效真身；
+> ②三张小演示帧不如一条大的、只保留字幕带+特效、循环更久；③grok 已登录，默认用 grok；
+> ④文字预设对特效字幕应改为"AI 修改意见"模式（不实时改值），修改输入框放到样式面板，
+> 支持全部套用与批量修改；⑤视觉设计要求框太大且不像输入框；⑥MOV 不做。视觉验证用 agy。
+
+### 根因与修复
+
+- [x] W1 **视频层真身接管三连修**（用户日志实证 `FIDELITY_GEOMETRY_DROP
+      reason=bbox_center_delta=0.317` ×cue17/18）：
+      a) webTheme 帧跳过 stroke/geometry parity 门（web 主题自带舞台定位，
+      拿镜像 bbox 校验真身语义错误——真身帧即 ground truth，CANVAS_FRAME_SET 直通）；
+      b) 同键 LIVE 不降级已就绪 fidelity（`_commit_advanced_live` 加
+      `LIVE_SKIPPED_FIDELITY_CURRENT` 守卫——暂停期补水合/学习词提交会连发同键
+      LIVE，曾把刚接管的真身 0.15s 后盖回镜像）；
+      c) fidelity 落位后阶梯重判（350/900/1800/3200ms ensure("fidelity_settle")，
+      迟到 seek 回调在 playhead 瞬时不一致时会藏画布且无人自愈）+
+      `canvas_has_pixels` 对 fidelity_on_canvas 放行（新 identity 排队不得孤儿化
+      在画真身帧的画布）。程序级实证：暂停在 cue 内 kind=fidelity 全程稳定
+      （24/24 秒）、canvas visible=True、has_pixels=True。
+- [x] W2 单条大演示带：三格 storyboard → 单 QLabel（240×132 起，宽高比实测 2.86:1），
+      16:9 渲染后裁底部 62%（字幕带+卡牌扫过区）放大显示；0.1s×2.4s=24 帧循环
+      （首帧到即播、后续并入）。agy 评审：红底字幕条/金字/粒子/筹码清晰可辨。
+- [x] W3 默认 provider：`get_active_service` 无历史选择时缺省 grok_account（已有
+      存储选择的用户不受影响）；AI 探测超时 8→20s（agy 冷启动误报 Timeout）。
+- [x] W4 样式面板「特效字幕调整」卡（复杂视觉效果卡内，web cue 时显示）：
+      目标字体(LazyFontComboBox)/字号/颜色 → 组装"将请求 AI：字体改成X；字号N；
+      颜色#hex；补充…"（永不直接改 recipe——断言测试锁定）；补充要求输入框；
+      修改范围（当前/该说话人/全部特效字幕）；「发送给 AI 修改」批量 refine
+      （一次 AI 调用+范围套用，失败保留原主题）；「把此特效套用到范围内全部字幕」。
+      AI 面板原 refine 输入框移除（只留导出/导入档案）。
+- [x] W5 视觉设计要求框：120-180px → 58-88px 两行输入+引导标签"在下面输入框里描述…"；
+      ai_route 下拉删除（flow 缺省显式 "web"——缺失省回落 graph 是回归陷阱，已断言）。
+- [x] W6 验证：tests/test_round16_web_adjust_and_fidelity.py 8 项 + round14/15 契约
+      更新（单演示带）全绿；13-16 轮+web_theme_pipeline 回归 46 项绿；
+      headed 9/9（fidelity 接管/演示带 24 帧动画/意见组装/套用 55/55）。
+
+### 第十六轮 Findings
+
+- **parity 门对 web 主题是错误语义**：门设计于 native/graph 时代（LIVE 准确、
+  fidelity 可能跑偏）；web 主题 LIVE 只是占位镜像而 fidelity=导出同款渲染，
+  校验方向反了（真身不该被镜像否决）。
+- **同键冗余 LIVE 发布会降级 fidelity**：暂停期补水合/学习词提交连发同 identity
+  的 LIVE，每次 commit 无条件覆盖 owner——需要"更高层已就绪时低层让位"守卫。
+- **迟到 seek 回调的 playhead 瞬时不一致**会造成 CANVAS_HIDE 后无人自愈：
+  阶梯 ensure 定时器是幂等可靠的兜底模式。
+- **headed 验证三坑**：`_seek` 后视频仍在播（0.9s 的 cue 四秒后早出界——画布隐藏
+  是正确行为，验证必须先暂停再 seek）；screen.grabWindow 抓不到半透明 Qt 画布层
+  （DWM 合成伪影，程序级 owner/visible/pixels 断言 + 用户真机是权威）；
+  widget.grab() 在隐藏抽屉里是布局伪影源。
+- LazyFontComboBox setCurrentText 不生效（懒加载）——测试/代码用 lineEdit().setText。
+
 ## Blockers
 
 - KI-13（Mimosa commit 门禁）拦截所有 git commit——本轮全部变更在工作区完整保留，
