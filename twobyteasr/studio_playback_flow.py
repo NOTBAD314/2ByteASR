@@ -33,12 +33,12 @@ class StudioPlaybackFlowMixin:
 
             now = _time.monotonic()
             last = getattr(self, "_playhead_ui_last_ts", 0.0)
-            if now - last < 1.0 / 30.0:
+            if now - last < 1.0 / 50.0:
                 pending = getattr(self, "_playhead_ui_pending", None)
                 self._playhead_ui_pending = (seconds, defer_follow)
                 if pending is None:
                     QTimer.singleShot(
-                        33,
+                        20,
                         lambda: self._flush_pending_playhead(),
                     )
                 return

@@ -1791,6 +1791,9 @@ class WaveformTimeline(QWidget):
                     return
         cue, mode = self._cue_at(point)
         if cue:
+            # Merge tool needs the PRE-click selection as the anchor; capture
+            # it before this click mutates the selection state below.
+            prior_selection = str(self.selected_id or "")
             self.selected_segment_id = ""
             self.selected_segment_ids.clear()
             self.segment_selection_changed.emit(set())
@@ -1819,7 +1822,7 @@ class WaveformTimeline(QWidget):
                 self.update()
                 return
             if self.tool_mode == "merge" and mode != "translation":
-                prior = self.selected_id if self.selected_id != cue.id else ""
+                prior = prior_selection if prior_selection != cue.id else ""
                 self.merge_pair_requested.emit(prior, cue.id)
                 self.update()
                 return

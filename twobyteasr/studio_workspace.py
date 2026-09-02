@@ -1539,6 +1539,7 @@ class StudioWorkspaceBuilder:
         page.ai_model.currentTextChanged.connect(page._ai_design_model_changed)
         page._refresh_ai_design_provider_summary()
         layout.addWidget(provider_card)
+        page.ai_provider_section = provider_card
 
         prompt_card, prompt_layout = page._style_section("视觉设计要求", expanded=True)
         route_row = QHBoxLayout()
@@ -1564,6 +1565,7 @@ class StudioWorkspaceBuilder:
         page.ai_prompt.setMaximumHeight(180)
         prompt_layout.addWidget(page.ai_prompt)
         layout.addWidget(prompt_card)
+        page.ai_prompt_section = prompt_card
 
         actions = QVBoxLayout()
         actions.setSpacing(7)

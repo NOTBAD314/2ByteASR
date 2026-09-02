@@ -851,9 +851,31 @@ class MpvController:
     def post_set_paused(self, paused: bool) -> bool:
         value = bool(paused)
         command = ["set_property", "pause", value]
+
+        def perform() -> dict[str, Any]:
+            # 2026-09-02 修复：EOF 停机态下解除暂停不会重启解码（黑屏无声）。
+            # 播放请求时若已 eof：先回到当前显示位置（或片头）再播放。
+            if not value:
+                actor = self._actor
+                eof = False
+                try:
+                    eof = bool(actor.properties().get("eof-reached")) if actor is not None else False
+                except Exception:
+                    eof = False
+                if eof:
+                    try:
+                        position = float(
+                            (actor.properties().get("time-pos") or 0.0)
+                        )
+                    except Exception:
+                        position = 0.0
+                    self._send(["set", "pause", True])
+                    self._send(["seek", max(0.0, position - 0.05), "absolute+exact"])
+            return self._send(command)
+
         self._remember_desired("pause", command)
         return self._post(
-            lambda: self._send(command),
+            perform,
             coalesce_key="pause",
         )
 

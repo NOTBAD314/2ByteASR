@@ -104,6 +104,7 @@ class StudioAIFlowMixin:
         self.ai_generate.setText("取消生成")
         self.ai_empty_state.hide()
         self._show_ai_progress_bar(True)
+        self._set_ai_input_sections_visible(False)
         self._scroll_ai_panel_into_view()
         # 2026-09-02（用户反馈）：不弹独立窗口——进度只保留 AI 面板内嵌
         # （进度条 + 输出流控制台）。独立窗仅在曾被打开过时复用显示。
@@ -483,6 +484,14 @@ class StudioAIFlowMixin:
             self._ai_generation_window = window
         return window
 
+    def _set_ai_input_sections_visible(self, visible: bool) -> None:
+        """生成期间隐藏"生成服务/视觉设计要求"，只留设计草稿区；
+        取消或完成后恢复，避免长输出流把输入区挤出视野。"""
+        for name in ("ai_provider_section", "ai_prompt_section"):
+            section = getattr(self, name, None)
+            if section is not None:
+                section.setVisible(visible)
+
     def _scroll_ai_panel_into_view(self) -> None:
         """点击生成后把设计草稿卡滚到可见——不用手动下滑找进度。"""
         drawer = getattr(self, "context_drawer", None)
@@ -564,6 +573,7 @@ class StudioAIFlowMixin:
             return
         self._ai_request_active = False
         self._ai_cancel_event = None
+        self._set_ai_input_sections_visible(True)
         self._finish_ai_progress_bar()
         window = getattr(self, "_ai_generation_window", None)
         if window is not None and window.isVisible():
@@ -1295,6 +1305,7 @@ class StudioAIFlowMixin:
     def _ai_failed(self, message: str) -> None:
         self._ai_request_active = False
         self._ai_cancel_event = None
+        self._set_ai_input_sections_visible(True)
         self.ai_generate.setEnabled(True)
         self._show_ai_progress_bar(False)
         cancelled = "取消" in str(message)
