@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-03（第 17 次更新，第二十一轮：透明背景根治+冻帧自愈+承诺清单机械化） · 分支 `feature/subtitle-studio`
-· HEAD `<见变更日志>`；EXE 已重建对齐（见变更日志）
+· HEAD `2c10f0d`；EXE 已重建对齐（`2c10f0d`，Dirty=False，375 文件，frozen 冒烟过）
 
 ## 一句话现状
 
