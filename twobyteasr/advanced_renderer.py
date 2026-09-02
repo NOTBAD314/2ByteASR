@@ -510,23 +510,29 @@ def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]
         ).to_dict()
     web_theme = normalized.get("webTheme")
     if isinstance(web_theme, dict):
-        # Bind the project's live text appearance into the theme so font /
-        # color / outline edits keep working on AI web themes (B3).
+        # Theme-first appearance (十八轮)：主题自带的设计意图（字体栈/文字色/
+        # 描边）逐键优先，工程快照只补缺——否则 AI 主题的字色永远被工程默认
+        # 外观覆盖（"暗底黑字黑边"根因）。旧主题无 appearance 时行为不变。
         snapshot_strokes = [deepcopy(dict(item)) for item in snapshot.strokes]
         primary_stroke = snapshot_strokes[0] if snapshot_strokes else {}
         secondary_stroke = snapshot_strokes[1] if len(snapshot_strokes) > 1 else {}
-        web_theme["appearance"] = {
-            "fontFamily": snapshot.font_family,
-            "fontSize": snapshot.font_size,
-            "bold": snapshot.font_weight >= 700,
-            "italic": snapshot.italic,
-            "color": _css_color(snapshot_fill.color, "#FFFFFF"),
-            "strokeColor": _css_color(primary_stroke.get("color"), "#000000"),
-            "strokeWidth": min(30.0, max(0.0, float(primary_stroke.get("width", 0) or 0))),
-            "stroke2Color": _css_color(secondary_stroke.get("color"), ""),
-            "stroke2Width": min(30.0, max(0.0, float(secondary_stroke.get("width", 0) or 0))),
-            "letterSpacing": snapshot.letter_spacing,
-        }
+        from .web_theme import effective_appearance
+
+        web_theme["appearance"] = effective_appearance(
+            web_theme,
+            {
+                "fontFamily": snapshot.font_family,
+                "fontSize": snapshot.font_size,
+                "bold": snapshot.font_weight >= 700,
+                "italic": snapshot.italic,
+                "color": _css_color(snapshot_fill.color, "#FFFFFF"),
+                "strokeColor": _css_color(primary_stroke.get("color"), "#000000"),
+                "strokeWidth": min(30.0, max(0.0, float(primary_stroke.get("width", 0) or 0))),
+                "stroke2Color": _css_color(secondary_stroke.get("color"), ""),
+                "stroke2Width": min(30.0, max(0.0, float(secondary_stroke.get("width", 0) or 0))),
+                "letterSpacing": snapshot.letter_spacing,
+            },
+        )
     return normalized
 
 

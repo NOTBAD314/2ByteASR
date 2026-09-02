@@ -86,6 +86,7 @@ class _PreviewWorkerThread(threading.Thread):
     def run(self) -> None:
         try:
             from .renderer_service import GLOBAL_RENDERER_SERVICE, RendererJob
+            from .web_theme import effective_appearance
 
             import tempfile
 
@@ -104,20 +105,26 @@ class _PreviewWorkerThread(threading.Thread):
                         key, theme, frame_seconds = job[0], job[1], float(job[2])
                     else:
                         key, theme, frame_seconds = job[0], job[1], 1.2
+                    sample_text = str(job[3]) if len(job) >= 4 else ""
                     payload = dict(theme)
                     payload.pop("debug", None)
-                    payload["appearance"] = {
-                        "fontFamily": "Microsoft YaHei UI",
-                        "fontSize": 44,
-                        "bold": True,
-                        "italic": False,
-                        "color": str(dict(payload.get("palette") or {}).get("text") or "#FFFFFF"),
-                        "strokeColor": "#1A0A06",
-                        "strokeWidth": 3.5,
-                        "stroke2Color": "",
-                        "stroke2Width": 0.0,
-                        "letterSpacing": 0.5,
-                    }
+                    # 十八轮：外观注入改为 theme-first——主题自带字体栈/文字色
+                    # 优先（此前硬编码 YaHei，主题字体永远显示不出来）。
+                    payload["appearance"] = effective_appearance(
+                        payload,
+                        {
+                            "fontFamily": "Microsoft YaHei UI",
+                            "fontSize": 44,
+                            "bold": True,
+                            "italic": False,
+                            "color": str(dict(payload.get("palette") or {}).get("text") or "#FFFFFF"),
+                            "strokeColor": "#1A0A06",
+                            "strokeWidth": 3.5,
+                            "stroke2Color": "",
+                            "stroke2Width": 0.0,
+                            "letterSpacing": 0.5,
+                        },
+                    )
                     props = {
                         "schemaVersion": 1,
                         "width": _PREVIEW_WIDTH,
@@ -128,7 +135,7 @@ class _PreviewWorkerThread(threading.Thread):
                         "durationInFrames": _PREVIEW_FPS * 3,
                         "cues": [{
                             "id": "preview",
-                            "text": _PREVIEW_TEXT,
+                            "text": sample_text or _PREVIEW_TEXT,
                             "speaker": "",
                             "startMs": 0,
                             "endMs": 2000,

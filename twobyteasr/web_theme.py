@@ -204,6 +204,88 @@ def _clean_palette(payload: Mapping[str, Any] | None) -> dict[str, str]:
     return palette
 
 
+# Theme-owned text-appearance design intent (2026-09-02 十八轮)：主题自带
+# 字体栈/文字颜色/描边，优先于工程快照（快照只补缺）。全部键可缺省。
+_DEFAULT_APPEARANCE: dict[str, Any] = {
+    "fontFamily": '"Microsoft YaHei UI", "PingFang SC", sans-serif',
+    "fontSize": 58,
+    "bold": True,
+    "italic": False,
+    "color": "#FFFFFF",
+    "strokeColor": "#000000",
+    "strokeWidth": 3.0,
+    "stroke2Color": "#000000",
+    "stroke2Width": 0.0,
+    "letterSpacing": 0.0,
+}
+_APPEARANCE_FONT_MAX = 160
+
+
+def _clean_appearance(payload: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Validate the optional theme-owned appearance block (all keys optional)."""
+    data = payload if isinstance(payload, Mapping) else {}
+    appearance: dict[str, Any] = {}
+    family = str(data.get("fontFamily") or "").strip()
+    if family:
+        if len(family) > _APPEARANCE_FONT_MAX or any(
+            token in family.casefold()
+            for token in ("javascript:", "url(", "@import", "<", ">")
+        ):
+            raise WebThemeValidationError("appearance.fontFamily 含非法字体栈")
+        appearance["fontFamily"] = family
+    for key, low, high in (
+        ("fontSize", 16.0, 200.0),
+        ("strokeWidth", 0.0, 30.0),
+        ("stroke2Width", 0.0, 30.0),
+        ("letterSpacing", -8.0, 40.0),
+    ):
+        if key not in data:
+            continue
+        try:
+            value = float(data.get(key))
+        except (TypeError, ValueError):
+            raise WebThemeValidationError(f"appearance.{key} 必须是数字")
+        appearance[key] = min(high, max(low, value))
+    for key in ("bold", "italic"):
+        if key in data:
+            appearance[key] = bool(data.get(key))
+    for key in ("color", "strokeColor", "stroke2Color"):
+        raw = str(data.get(key) or "").strip()
+        if not raw:
+            if key in data:
+                appearance[key] = ""
+            continue
+        if not _HEX_COLOR_RE.match(raw):
+            raise WebThemeValidationError(
+                f"appearance.{key} 必须是 #RRGGBB 颜色，收到 {raw[:20]!r}"
+            )
+        appearance[key] = raw
+    return appearance
+
+
+def effective_appearance(
+    theme: Mapping[str, Any] | None,
+    fallback: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Merge appearance tokens theme-first: theme design wins, fallback gaps.
+
+    ``fallback`` is the project text-appearance snapshot (or preview
+    defaults). Keys the theme does not pin keep the fallback value, so
+    pre-appearance themes render exactly as before.
+    """
+    merged: dict[str, Any] = dict(_DEFAULT_APPEARANCE)
+    if fallback is not None:
+        for key in _DEFAULT_APPEARANCE:
+            if key in fallback and fallback.get(key) not in (None, ""):
+                merged[key] = fallback.get(key)
+    own = theme.get("appearance") if isinstance(theme, Mapping) else None
+    own = own if isinstance(own, Mapping) else {}
+    for key in _DEFAULT_APPEARANCE:
+        if key in own and own.get(key) not in (None, ""):
+            merged[key] = own.get(key)
+    return merged
+
+
 @dataclass
 class WebThemeDocument:
     """Validated, sanitized web visual theme."""
@@ -216,6 +298,7 @@ class WebThemeDocument:
     cue_html: str = ""
     cue_css: str = ""
     notes: str = ""
+    appearance: dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> "WebThemeDocument":
         self.name = str(self.name or "").strip()[:80]
@@ -224,6 +307,7 @@ class WebThemeDocument:
         self.concept = str(self.concept or "").strip()[:600]
         self.notes = str(self.notes or "").strip()[:600]
         self.palette = _clean_palette(self.palette)
+        self.appearance = _clean_appearance(self.appearance)
         self.stage_html = sanitize_html(self.stage_html, section="stage")
         self.stage_css = sanitize_css(self.stage_css, section="stage")
         self.cue_html = sanitize_html(self.cue_html, section="cue")
@@ -240,7 +324,7 @@ class WebThemeDocument:
         return self
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "schema": WEB_THEME_SCHEMA,
             "version": WEB_THEME_VERSION,
             "name": self.name,
@@ -252,6 +336,9 @@ class WebThemeDocument:
             "cueCss": self.cue_css,
             "notes": self.notes,
         }
+        if self.appearance:
+            payload["appearance"] = dict(self.appearance)
+        return payload
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "WebThemeDocument":
@@ -273,6 +360,7 @@ class WebThemeDocument:
             cue_html=str(payload.get("cueHtml") or payload.get("cue_html") or ""),
             cue_css=str(payload.get("cueCss") or payload.get("cue_css") or ""),
             notes=str(payload.get("notes") or ""),
+            appearance=dict(payload.get("appearance") or {}),
         ).validate()
 
     def clone(self) -> "WebThemeDocument":
@@ -281,14 +369,39 @@ class WebThemeDocument:
     def native_mirror_style(self) -> dict[str, Any]:
         """Appearance fallback values for mpv ASS / native mirror styles."""
         palette = self.palette
-        return {
-            "primary_color": palette.get("text") or "#FFFFFF",
-            "outline_color": palette.get("primary") or "#000000",
+        own = self.appearance or {}
+        family = str(own.get("fontFamily") or "")
+        # The mirror wants ONE family name (ASS/libass has no stack syntax):
+        # take the first entry of the theme's stack.
+        if family:
+            family = family.split(",")[0].strip().strip('"').strip("'")
+        mirror: dict[str, Any] = {
+            "primary_color": own.get("color") or palette.get("text") or "#FFFFFF",
+            "outline_color": (
+                own.get("strokeColor")
+                or palette.get("primary") or "#000000"
+            ),
             "outline_width": 3,
-            "outline2_color": palette.get("accent") or palette.get("secondary") or "#000000",
+            "outline2_color": own.get("stroke2Color") or palette.get("accent")
+            or palette.get("secondary") or "#000000",
             "outline2_width": 1,
             "back_color": palette.get("background") or "#000000",
         }
+        if own.get("strokeWidth") is not None:
+            try:
+                mirror["outline_width"] = min(
+                    8.0, max(0.5, float(own.get("strokeWidth", 3)))
+                )
+            except (TypeError, ValueError):
+                pass
+        if family:
+            mirror["font_family"] = family
+        if own.get("fontSize") is not None:
+            try:
+                mirror["font_size"] = min(200.0, max(12.0, float(own.get("fontSize"))))
+            except (TypeError, ValueError):
+                pass
+        return mirror
 
 
 # ---------------------------------------------------------------------------
@@ -707,9 +820,138 @@ def _balatro_theme() -> WebThemeDocument:
     )
 
 
+# ---------------------------------------------------------------------------
+# DOOM95 HUD（十八轮用户点名重制）：像素字体（Cubic 11 类）+ 枪灰渐变字 +
+# 红点泼溅（DOOM 标题血溅）+ 绿色 CRT HUD 扫描框 + 硬切白闪入场。
+# ---------------------------------------------------------------------------
+
+_DOOM95_STAGE_HTML = (
+    '<div class="vignette"></div>'
+    '<div class="scanlines"></div>'
+    '<div class="sweep"></div>'
+    '<div class="ember e1"></div>'
+    '<div class="ember e2"></div>'
+    '<div class="ember e3"></div>'
+    '<div class="ember e4"></div>'
+    '<div class="ember e5"></div>'
+    '<div class="ember e6"></div>'
+    '<div class="hudgrid"></div>'
+    '<div class="pulse"></div>'
+)
+
+_DOOM95_STAGE_CSS = """
+.wt-stage .vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 58% 42% at 50% 86%,rgba(46,204,113,.10) 0%,transparent 60%),radial-gradient(ellipse at center,transparent 46%,rgba(0,0,0,.5) 100%)}
+.wt-stage .scanlines{position:absolute;inset:0;opacity:.16;background:repeating-linear-gradient(0deg,rgba(46,204,113,.5) 0 2px,transparent 2px 5px);animation:wt-doom-scan 5s linear infinite}
+.wt-stage .sweep{position:absolute;top:70%;left:0;width:26%;height:16%;pointer-events:none;background:linear-gradient(105deg,transparent 0%,rgba(220,255,230,.16) 48%,transparent 62%);transform:translateX(-130%) skewX(-16deg);animation:wt-doom-sweep 6.4s linear infinite}
+.wt-stage .ember{position:absolute;width:calc(1.6 * var(--wt-u));height:calc(1.6 * var(--wt-u));background:#C22B1E;opacity:.4;animation:wt-doom-flick 4.8s steps(3,end) infinite}
+.wt-stage .e1{left:9%;top:76%;animation-delay:-.5s}
+.wt-stage .e2{left:21%;top:88%;animation-delay:-1.4s;background:#E8A33D;animation-duration:6.2s}
+.wt-stage .e3{left:38%;top:72%;animation-delay:-2.3s;background:#2ECC71;opacity:.32}
+.wt-stage .e4{left:57%;top:84%;animation-delay:-.9s;animation-duration:7s}
+.wt-stage .e5{left:76%;top:74%;animation-delay:-3.1s;background:#E8A33D}
+.wt-stage .e6{left:90%;top:87%;animation-delay:-1.9s;background:#2ECC71;opacity:.3}
+.wt-stage .hudgrid{position:absolute;left:4%;right:4%;bottom:3.4%;height:calc(.9 * var(--wt-u));background:repeating-linear-gradient(90deg,rgba(46,204,113,.4) 0 calc(2.4 * var(--wt-u)),transparent calc(2.4 * var(--wt-u)) calc(5 * var(--wt-u)));opacity:.4;animation:wt-doom-grid 3.2s steps(2,end) infinite}
+.wt-stage .pulse{position:absolute;left:30%;right:30%;bottom:0;height:calc(9 * var(--wt-u));pointer-events:none;background:radial-gradient(ellipse closest-side at 50% 100%,rgba(194,43,30,.22),transparent 78%);animation:wt-doom-pulse 3.6s ease-in-out infinite}
+@keyframes wt-doom-scan{0%{transform:translateY(0)}100%{transform:translateY(calc(3 * var(--wt-u)))}}
+@keyframes wt-doom-sweep{0%{transform:translateX(-130%) skewX(-16deg)}100%{transform:translateX(430%) skewX(-16deg)}}
+@keyframes wt-doom-flick{0%,100%{opacity:.18;transform:translate(0,0)}50%{opacity:.55;transform:translate(calc(1.2 * var(--wt-u)),calc(-2.4 * var(--wt-u)))}}
+@keyframes wt-doom-grid{0%,100%{opacity:.22}50%{opacity:.44}}
+@keyframes wt-doom-pulse{0%,100%{opacity:.5}50%{opacity:1}}
+"""
+
+_DOOM95_CUE_HTML = (
+    '<div class="plate">'
+    '<i class="corner c1"></i><i class="corner c2"></i>'
+    '<i class="corner c3"></i><i class="corner c4"></i>'
+    '<i class="splat s1"></i><i class="splat s2"></i><i class="splat s3"></i>'
+    '<span class="tag">{{speaker}}</span>'
+    '<div class="face"><span class="line">{{words}}</span></div>'
+    '<i class="blood b1"></i><i class="blood b2"></i><i class="blood b3"></i>'
+    '<i class="blood b4"></i><i class="blood b5"></i><i class="blood b6"></i>'
+    '</div>'
+)
+
+_DOOM95_CUE_CSS = """
+.wt-cue{position:absolute;left:8%;right:8%;bottom:8%;top:auto;display:flex;justify-content:center;pointer-events:none}
+.wt-cue .plate{position:relative;max-width:86%;padding:calc(2.4 * var(--wt-u)) calc(3.6 * var(--wt-u)) calc(2.6 * var(--wt-u));background:repeating-linear-gradient(0deg,rgba(46,204,113,.06) 0 2px,transparent 2px 4px),linear-gradient(180deg,#0D1A11 0%,#0A140D 58%,#08100A 100%);border:calc(.42 * var(--wt-u)) solid #2E8B4F;box-shadow:0 0 0 calc(.28 * var(--wt-u)) #071209,0 0 0 calc(.62 * var(--wt-u)) #1E4D31,calc(.66 * var(--wt-u)) calc(.66 * var(--wt-u)) 0 #000,inset 0 0 calc(2.6 * var(--wt-u)) rgba(46,204,113,.16),0 0 calc(12 * var(--wt-u)) rgba(194,43,30,.25);animation:wt-doom-in .4s steps(5,end) both,wt-doom-out .3s steps(3,end) both;animation-delay:0s,calc(var(--wt-dur) - .3s)}
+.wt-cue .corner{position:absolute;width:calc(1.8 * var(--wt-u));height:calc(1.8 * var(--wt-u));border:calc(.34 * var(--wt-u)) solid #58E88C;opacity:.85}
+.wt-cue .c1{left:calc(-.9 * var(--wt-u));top:calc(-.9 * var(--wt-u));border-right:none;border-bottom:none}
+.wt-cue .c2{right:calc(-.9 * var(--wt-u));top:calc(-.9 * var(--wt-u));border-left:none;border-bottom:none}
+.wt-cue .c3{left:calc(-.9 * var(--wt-u));bottom:calc(-.9 * var(--wt-u));border-right:none;border-top:none}
+.wt-cue .c4{right:calc(-.9 * var(--wt-u));bottom:calc(-.9 * var(--wt-u));border-left:none;border-top:none}
+.wt-cue .tag{position:absolute;left:calc(1.4 * var(--wt-u));top:calc(-2.7 * var(--wt-u));padding:0 calc(1.1 * var(--wt-u));font-family:var(--wt-font);font-size:calc(var(--wt-size) * .4);font-weight:700;color:#06120A;background:#58E88C;letter-spacing:var(--wt-spacing,calc(.12 * var(--wt-u)));box-shadow:calc(.28 * var(--wt-u)) calc(.28 * var(--wt-u)) 0 #000}
+.wt-cue .tag:empty{display:none}
+.wt-cue .face{position:relative;z-index:2}
+.wt-cue .line{display:flex;flex-wrap:wrap;justify-content:center;gap:0 .04em}
+.wt-cue .wt-w{display:inline-block;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:var(--wt-weight,700);font-style:var(--wt-slant,normal);letter-spacing:var(--wt-spacing,calc(.1 * var(--wt-u)));background:linear-gradient(180deg,#FBFCFD 0%,var(--wt-color,#C9D1D9) 30%,#9AA4AE 58%,#66717C 90%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;filter:drop-shadow(calc(var(--wt-stroke-w,3px) * .9) 0 0 var(--wt-stroke,#10181E)) drop-shadow(calc(var(--wt-stroke-w,3px) * -.9) 0 0 var(--wt-stroke,#10181E)) drop-shadow(0 calc(var(--wt-stroke-w,3px) * .9) 0 var(--wt-stroke,#10181E)) drop-shadow(0 calc(var(--wt-stroke-w,3px) * -.9) 0 var(--wt-stroke,#10181E)) drop-shadow(calc(.3 * var(--wt-u)) calc(.3 * var(--wt-u)) 0 #04070A) drop-shadow(0 0 calc(.5 * var(--wt-u)) rgba(194,43,30,.4));animation:wt-doom-glyph .15s steps(2,end) both}
+.wt-cue .line .wt-w:nth-child(1){animation-delay:.00s}
+.wt-cue .line .wt-w:nth-child(2){animation-delay:.04s}
+.wt-cue .line .wt-w:nth-child(3){animation-delay:.08s}
+.wt-cue .line .wt-w:nth-child(4){animation-delay:.12s}
+.wt-cue .line .wt-w:nth-child(5){animation-delay:.16s}
+.wt-cue .line .wt-w:nth-child(6){animation-delay:.20s}
+.wt-cue .line .wt-w:nth-child(7){animation-delay:.24s}
+.wt-cue .line .wt-w:nth-child(8){animation-delay:.28s}
+.wt-cue .line .wt-w:nth-child(9){animation-delay:.32s}
+.wt-cue .line .wt-w:nth-child(10){animation-delay:.36s}
+.wt-cue .line .wt-w:nth-child(n+11){animation-delay:.40s}
+.wt-cue .splat{position:absolute;background:#C22B1E;opacity:.62;animation:wt-doom-splat 2.8s steps(3,end) infinite}
+.wt-cue .s1{left:calc(-2.6 * var(--wt-u));top:calc(-1.2 * var(--wt-u));width:calc(2 * var(--wt-u));height:calc(2.6 * var(--wt-u));border-radius:46% 54% 52% 48% / 60% 42% 58% 40%;animation-delay:-.4s}
+.wt-cue .s2{right:calc(-2.2 * var(--wt-u));top:calc(24%);width:calc(1.7 * var(--wt-u));height:calc(1.7 * var(--wt-u));border-radius:58% 42% 46% 54% / 46% 58% 42% 54%;background:#8E1A10;animation-delay:-1.3s}
+.wt-cue .s3{left:calc(12%);bottom:calc(-2 * var(--wt-u));width:calc(1.4 * var(--wt-u));height:calc(1.4 * var(--wt-u));border-radius:52% 48% 58% 42% / 44% 56% 44% 56%;animation-delay:-2.1s}
+.wt-cue .blood{position:absolute;top:42%;left:50%;width:calc(1.5 * var(--wt-u));height:calc(1.5 * var(--wt-u));background:#D44830;box-shadow:calc(.4 * var(--wt-u)) calc(.4 * var(--wt-u)) 0 #8E1A10;animation:wt-doom-burst .5s steps(4,end) both;opacity:0}
+.wt-cue .b1{--bx:calc(-19 * var(--wt-u));--by:calc(-11 * var(--wt-u));animation-delay:.02s}
+.wt-cue .b2{--bx:calc(17 * var(--wt-u));--by:calc(-13 * var(--wt-u));animation-delay:.06s;background:#C22B1E}
+.wt-cue .b3{--bx:calc(-15 * var(--wt-u));--by:calc(9 * var(--wt-u));animation-delay:.10s}
+.wt-cue .b4{--bx:calc(21 * var(--wt-u));--by:calc(7 * var(--wt-u));animation-delay:.14s;background:#8E1A10}
+.wt-cue .b5{--bx:calc(5 * var(--wt-u));--by:calc(-17 * var(--wt-u));animation-delay:.08s}
+.wt-cue .b6{--bx:calc(-7 * var(--wt-u));--by:calc(15 * var(--wt-u));animation-delay:.12s;background:#C22B1E}
+@keyframes wt-doom-in{0%{transform:translateX(calc(-46 * var(--wt-u))) rotate(-7deg);filter:brightness(4)}55%{transform:translateX(calc(1.6 * var(--wt-u))) rotate(1.2deg);filter:brightness(1.7)}100%{transform:translateX(0) rotate(0);filter:brightness(1)}}
+@keyframes wt-doom-out{0%{transform:translateX(0);opacity:1;filter:brightness(1)}60%{filter:brightness(2.4) saturate(2)}100%{transform:translateX(calc(30 * var(--wt-u))) rotate(5deg);opacity:0}}
+@keyframes wt-doom-glyph{0%{transform:translateY(calc(3.4 * var(--wt-u)));filter:brightness(5)}100%{transform:none;filter:none}}
+@keyframes wt-doom-burst{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:0;transform:translate(var(--bx),var(--by)) rotate(90deg)}}
+@keyframes wt-doom-splat{0%,100%{opacity:.5;transform:scale(1)}50%{opacity:.72;transform:scale(1.12)}}
+"""
+
+
+def _doom95_theme() -> WebThemeDocument:
+    return WebThemeDocument(
+        name="DOOM95 HUD",
+        concept=(
+            "1995 DOS FPS 的绿色 CRT HUD：像素字、枪灰金属渐变字、血红泼溅点缀，"
+            "绿色扫描线框+琥珀火花+底部弹药格；字幕像状态条一样硬切甩入，白闪一下。"
+        ),
+        palette={
+            "primary": "#C22B1E",
+            "secondary": "#8A949E",
+            "background": "#0A140D",
+            "accent": "#2ECC71",
+            "text": "#C9D1D9",
+        },
+        stage_html=_DOOM95_STAGE_HTML,
+        stage_css=_DOOM95_STAGE_CSS,
+        cue_html=_DOOM95_CUE_HTML,
+        cue_css=_DOOM95_CUE_CSS,
+        notes="像素字体优先：Cubic 11/俐方体11号 → Cascadia/Consolas 等宽兜底。",
+        appearance={
+            "fontFamily": '"Cubic 11", "俐方体11号", "Cascadia Mono", "Consolas", monospace',
+            "fontSize": 54,
+            "bold": True,
+            "italic": False,
+            "color": "#C9D1D9",
+            "strokeColor": "#10181E",
+            "strokeWidth": 3.4,
+            "stroke2Color": "",
+            "stroke2Width": 0.0,
+            "letterSpacing": 1.2,
+        },
+    )
+
+
 _BUILTIN_THEME_BUILDERS = {
     "balatro-joker": _balatro_theme,
     "clean-glass": lambda: _CLEAN_THEME,
+    "doom95": lambda: _doom95_theme(),
 }
 
 
@@ -723,6 +965,8 @@ def fallback_web_theme(instruction: str = "") -> WebThemeDocument:
     for token, key in (
         ("小丑", "balatro-joker"), ("balatro", "balatro-joker"),
         ("赌", "balatro-joker"), ("卡牌", "balatro-joker"), ("joker", "balatro-joker"),
+        ("doom", "doom95"), ("像素", "doom95"), ("pixel", "doom95"),
+        ("复古", "doom95"), ("retro", "doom95"), ("fps", "doom95"),
     ):
         if token in text:
             return builtin_web_themes()[key]
@@ -734,6 +978,7 @@ _SECTION_KEYS = {
     "NAME": "name",
     "CONCEPT": "concept",
     "PALETTE": "palette",
+    "APPEARANCE": "appearance",
     "STAGE_HTML": "stageHtml",
     "STAGE_CSS": "stageCss",
     "CUE_HTML": "cueHtml",
@@ -768,7 +1013,33 @@ def parse_web_theme_sections(text: str) -> dict[str, Any]:
         payload[current] = _clean_section("\n".join(buffer))
     if "palette" in payload:
         payload["palette"] = _parse_palette_entries(payload["palette"])
+    if "appearance" in payload:
+        payload["appearance"] = _parse_appearance_entries(payload["appearance"])
     return payload
+
+
+def _parse_appearance_entries(body: str) -> dict[str, Any]:
+    """`fontFamily=...` / `fontSize=58` style k=v lines (one key per line)."""
+    appearance: dict[str, Any] = {}
+    for line in str(body or "").splitlines():
+        line = line.strip()
+        if not line or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        raw = value.strip()
+        if key == "fontFamily":
+            appearance["fontFamily"] = raw
+        elif key in ("fontSize", "strokeWidth", "stroke2Width", "letterSpacing"):
+            try:
+                appearance[key] = float(raw)
+            except ValueError:
+                continue
+        elif key in ("bold", "italic"):
+            appearance[key] = raw.strip().lower() not in {"0", "false", "no", "否", "off"}
+        elif key in ("color", "strokeColor", "stroke2Color"):
+            appearance[key] = raw
+    return appearance
 
 
 def _clean_section(body: str) -> str:
@@ -857,6 +1128,9 @@ def theme_archive_html(theme: Mapping[str, Any], *, sample_text: str = "这是�
     cue_html = substitute_placeholders(
         document.cue_html, text=sample_text, speaker=speaker,
     )
+    # 十八轮：档案演示注入主题自带外观（像素字体栈/主题文字色），
+    # 双击浏览器打开就是主题设计本貌，而不是工程默认外观。
+    look = effective_appearance(document.to_dict())
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -866,10 +1140,10 @@ def theme_archive_html(theme: Mapping[str, Any], *, sample_text: str = "这是�
   html, body {{ margin: 0; height: 100%; background: #0b0d12; }}
   .wt-frame {{ position: relative; width: 100%; height: 100%; overflow: hidden; }}
   .wt-scope {{ position: absolute; inset: 0;
-    --wt-font: "Microsoft YaHei UI", "PingFang SC", sans-serif;
-    --wt-size: 58px; --wt-weight: 700; --wt-slant: normal; --wt-color: #FFFFFF;
-    --wt-stroke: #000000; --wt-stroke-w: 3px; --wt-stroke2: #000000; --wt-stroke2-w: 0px;
-    --wt-spacing: 0px; --wt-u: 12px; --wt-dur: 2.4s; --wt-t: 0s; --wt-at: 3; --wt-p: 0;
+    --wt-font: {look["fontFamily"]};
+    --wt-size: {float(look["fontSize"]):.0f}px; --wt-weight: {"700" if look["bold"] else "400"}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
+    --wt-stroke: {look["strokeColor"]}; --wt-stroke-w: {float(look["strokeWidth"]):.1f}px; --wt-stroke2: {look["stroke2Color"]}; --wt-stroke2-w: {float(look["stroke2Width"]):.1f}px;
+    --wt-spacing: {float(look["letterSpacing"]):.1f}px; --wt-u: 12px; --wt-dur: 2.4s; --wt-t: 0s; --wt-at: 3; --wt-p: 0;
     display: flex; align-items: flex-end; justify-content: center;
     padding-bottom: 10vh; box-sizing: border-box;
   }}

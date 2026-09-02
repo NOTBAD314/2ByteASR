@@ -175,6 +175,16 @@ const scopeCss = (css: string, scope: string): string => {
   return out.join('\n');
 };
 
+// Font stack passthrough (十八轮): themes own their font stack — pixel
+// fonts, quoted CJK names and monospace fallbacks must survive verbatim.
+// Only a bare single family name gets quoted; stacks pass as-is.
+const fontStackToken = (family: unknown): string => {
+  const raw = String(family || '').trim();
+  if (!raw) return '"Microsoft YaHei UI", "PingFang SC", sans-serif';
+  if (raw.includes(',') || raw.includes('"') || raw.includes("'")) return raw;
+  return `"${raw.replace(/"/g, '')}", sans-serif`;
+};
+
 const tokenStyle = (
   appearance: WebThemeAppearance,
   width: number,
@@ -182,7 +192,7 @@ const tokenStyle = (
   durationSeconds: number,
   cueSeconds: number,
 ): React.CSSProperties => ({
-  '--wt-font': `"${String(appearance.fontFamily || 'Microsoft YaHei UI').replace(/"/g, '')}", sans-serif`,
+  '--wt-font': fontStackToken(appearance.fontFamily),
   '--wt-size': `${Number(appearance.fontSize || 58).toFixed(2)}px`,
   '--wt-weight': appearance.bold === false ? '400' : '700',
   '--wt-slant': appearance.italic ? 'italic' : 'normal',

@@ -850,7 +850,7 @@ def available_font_shortlist(limit: int = 30) -> dict[str, list[str]]:
         "chinese_sans": ("sans", "hei", "yahei", "等线", "黑体"),
         "serif": ("serif", "song", "simsun", "fangsong", "宋", "仿宋", "明朝"),
         "handwriting": ("kai", "kaiti", "hand", "xing", "楷", "行书", "手写"),
-        "pixel_game": ("pixel", "fusion", "unifont", "terminal", "mono", "像素"),
+        "pixel_game": ("pixel", "fusion", "unifont", "terminal", "mono", "像素", "cubic", "俐方体", "zpix", "崩音"),
         "cartoon": ("comic", "round", "youyuan", "圆", "cartoon"),
     }
     for family in families:
@@ -2216,6 +2216,13 @@ _WEB_THEME_CONTRACT_SYSTEM = """你是顶级的游戏化字幕动效设计师，
 （一段设计概念描述）
 ===PALETTE===
 primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
+===APPEARANCE===
+fontFamily="字体A", "字体B", monospace
+fontSize=58
+color=#RRGGBB
+strokeColor=#RRGGBB
+strokeWidth=3.2
+letterSpacing=1
 ===STAGE_HTML===
 （环境层 HTML 原文，直接写标签）
 ===STAGE_CSS===
@@ -2227,22 +2234,26 @@ primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
 ===NOTES===
 （给用户的一句话说明）
 
-九个分节必须全部出现（顺序不限）；HTML/CSS 直接写原文，无需任何转义。
+十个分节必须全部出现（顺序不限）；HTML/CSS 直接写原文，无需任何转义。
 
 技术契约（违反会被拒收）：
 1. 结构根：环境层写 .wt-stage 的子元素；字幕层写 .wt-cue 的子元素。两层都是绝对定位全屏舞台（1920x1080 基准）。
 2. 占位符：{{text}}=整句文本；{{words}}=逐字 span（推荐，做逐字入场）；{{speaker}}=说话人（为空时用 .tag:empty 隐藏）。
-3. 外观 token（必须消费，工程字体/颜色/描边编辑会实时改这些变量）：
-   文字样式必须写：font-family: var(--wt-font); font-size: var(--wt-size); 并让 var(--wt-color) 参与文字颜色（纯色或渐变锚点）；
+3. 外观 token（必须消费）：文字样式必须写 font-family: var(--wt-font); font-size: var(--wt-size); 并让 var(--wt-color) 参与文字颜色（纯色或渐变锚点）；
    可用：--wt-weight/--wt-slant/--wt-stroke/--wt-stroke-w/--wt-spacing（描边建议 text-shadow 八向或 drop-shadow）。
-4. 尺寸单位：一切 px 尺寸写成 calc(N * var(--wt-u))（1u = 1080p 下 12px），随分辨率缩放；百分比也可。
-5. 动画：正常写 CSS @keyframes + animation（含 infinite 循环、负延迟相位都可以）；运行时会自动暂停并按帧精确驱动，无需顾虑播放机制。
+   token 的值来自 ===APPEARANCE=== 分节（主题自带设计，优先于工程默认外观）：
+   fontFamily 写完整字体栈（可带引号、逗号分隔、generic 兜底），主题的字体气质全靠它表达；
+4. 字体栈指引：像素/复古风首选 "Cubic 11", "俐方体11号", "Cascadia Mono", "Consolas", monospace（本机已装的像素中文字体）；
+   卡片/圆润风可用 "Microsoft YaHei UI", "PingFang SC", sans-serif；书法/国风可用 "KaiTi", "STKaiti", serif。
+   fontSize 建议 48-72；strokeWidth 2.5-4.5（厚描边保证可读）。
+5. 尺寸单位：一切 px 尺寸写成 calc(N * var(--wt-u))（1u = 1080p 下 12px），随分辨率缩放；百分比也可。
+6. 动画：正常写 CSS @keyframes + animation（含 infinite 循环、负延迟相位都可以）；运行时会自动暂停并按帧精确驱动，无需顾虑播放机制。
    入场：0s 开始的 animation；出场：animation-delay: calc(var(--wt-dur) - 0.4s)（--wt-dur 是字幕时长秒数）；两者可逗号并列在同一元素。
    环境层动画=持续氛围（扫描带/漂浮物/呼吸光），字幕层动画=入场/出场/逐字。
-6. 环境层是全程叠加在视频上的：必须低调（低不透明度/边缘化），不得大面积遮挡画面主体；字幕主体设计感放在 cue 层（卡牌/图形框/爆点特效）。
-7. 安全白名单：HTML 只允许结构标签 div/span/br/i/b/em/strong 与 SVG（形状/渐变/滤镜）；禁止 script、禁止事件属性。
+7. 环境层是全程叠加在视频上的：必须低调（低不透明度/边缘化），不得大面积遮挡画面主体；字幕主体设计感放在 cue 层（卡牌/图形框/爆点特效）。
+8. 安全白名单：HTML 只允许结构标签 div/span/br/i/b/em/strong 与 SVG（形状/渐变/滤镜）；禁止 script、禁止事件属性。
    CSS 禁止：@import、url() 外链（url(#内部引用) 允许）、expression、javascript:。所有 @keyframes 名字必须以 wt- 开头。
-8. 体积：每段 HTML ≤ 6KB、每段 CSS ≤ 10KB（宁可精炼也不要冗长）；舞台留出安全边距（四边 ≥ 5%）。
+9. 体积：每段 HTML ≤ 6KB、每段 CSS ≤ 10KB（宁可精炼也不要冗长）；舞台留出安全边距（四边 ≥ 5%）。
 
 速度纪律：开写即产出，不写思考过程、不写备选方案、不复述要求；目标一次成型。
 
@@ -2256,7 +2267,9 @@ primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
 2. cue 层必须有"出场动画"：同一元素上并列第二个 animation，写法示例：
    animation: 入场名 .55s cubic-bezier(.16,1.1,.3,1) both, 出场名 .38s ease-in both;
    animation-delay: 0s, calc(var(--wt-dur) - 0.38s);
-3. cue 层必须有粒子/光效：至少 4 个小元素（金币/火花/碎片）各自有从字幕位置向外飞散并渐隐的动画，用 .p:nth-child(N){ --bx:…; --by:…; animation-delay:…s } 与共享 @keyframes（translate(var(--bx),var(--by)) rotate(…)）实现；
+3. cue 层必须有粒子/光效：至少 4 个小元素（金币/火花/碎片）各自有从字幕位置向外飞散并渐隐的动画，
+   用显式类名（.b1/.b2/…）配 --bx/--by 变量与共享 @keyframes（translate(var(--bx),var(--by)) rotate(…)）实现；
+   注意不要用 .p:nth-child(N)（前面的兄弟节点会让序号永不匹配）；
 4. stage 层必须有至少一个 infinite 循环动画（扫描带/漂浮物/呼吸光），并可用负 delay 做相位差；
 5. 逐字入场：{{words}} 的 .wt-w 用 nth-child 阶梯 animation-delay（约每字 +0.04s）。
 
@@ -2273,8 +2286,10 @@ primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
 - 复古像素/DOOM95/DOS FPS：铁灰+血红+琥珀（#B7B7B7/#D44830/#E8A33D），CRT 扫描线
   （repeating-linear-gradient 2-3px）、像素块边框（box-shadow 阶梯）、dithering 纹理、
   HUD 数字/弹药条式的装饰元素；入场用"啪"的硬切+1-2 帧白闪，不要柔和缓动；
-- motion 编排复杂度参照 GSAP/Three.js 官网 hero 与 Remotion/Shotcraft 案例：
-  多元素错峰（stagger）、深度分层（前后景不同速度）、主角入场后环境仍有持续微动。
+  参照内置金样例 "DOOM95 HUD"：枪灰金属渐变字 + 红点泼溅（标题血溅）+ 绿色 CRT HUD 扫描框；
+- motion 编排复杂度参照 GSAP/Three.js 官网 hero（含 DOOM 模板式的重工业 HUD 氛围）与
+  Remotion/Shotcraft 案例：多元素错峰（stagger）、深度分层（前后景不同速度）、
+  主角入场后环境仍有持续微动。
 """
 
 
@@ -2372,8 +2387,8 @@ def request_web_theme_design(
             f"字幕示例文本：{cue.text[:60]}\n"
             f"说话人：{speaker_name or '（无）'}\n"
             f"舞台：1920x1080，字幕常驻底部约 8%-14% 区域，四边安全边距 ≥5%。\n"
-            f"可用字体（font-family 会注入 var(--wt-font)，主题无需硬编码，但配色要与字体气质匹配）：{', '.join(font_names)}\n\n"
-            "只输出主题 JSON 对象。"
+            f"本机可用字体（===APPEARANCE=== 的 fontFamily 栈从中选并带 generic 兜底）：{', '.join(font_names)}\n\n"
+            "只输出主题十个分节（NAME/CONCEPT/PALETTE/APPEARANCE/STAGE_HTML/STAGE_CSS/CUE_HTML/CUE_CSS/NOTES）。"
         )
         progress("REQUESTING")
         attempt_prompt = user_prompt
@@ -2422,7 +2437,7 @@ def request_web_theme_design(
             if last_error:
                 attempt_prompt = (
                     f"{user_prompt}\n\n上一次输出被拒收，原因：{last_error}\n"
-                    "请严格按九个 ===分节=== 格式重新输出完整主题。"
+                    "请严格按十个 ===分节=== 格式重新输出完整主题（含 ===APPEARANCE===）。"
                 )
             progress("REQUESTING")
             beat()
@@ -2604,10 +2619,16 @@ def refine_web_theme_design(
             f"{key}={value}" for key, value in palette.items()
             if re.fullmatch(r"#[0-9a-fA-F]{6}", str(value))
         )
+        own = payload.get("appearance") if isinstance(payload.get("appearance"), Mapping) else {}
+        appearance_lines = [
+            f"{key}={value}" for key, value in own.items() if str(value).strip()
+        ]
+        appearance_text = "\n".join(appearance_lines)
         return (
             f"===NAME===\n{payload.get('name', '')}\n"
             f"===CONCEPT===\n{payload.get('concept', '')}\n"
             f"===PALETTE===\n{palette_text}\n"
+            f"===APPEARANCE===\n{appearance_text}\n"
             f"===STAGE_HTML===\n{payload.get('stageHtml', '')}\n"
             f"===STAGE_CSS===\n{payload.get('stageCss', '')}\n"
             f"===CUE_HTML===\n{payload.get('cueHtml', '')}\n"
@@ -2639,8 +2660,9 @@ def refine_web_theme_design(
             validate_provider(timeout=8.0, cancel_check=cancel_check, use_cache=True)
         user_prompt = (
             f"下面是当前网页视觉主题的完整原文。请按用户的修改要求编辑它，"
-            f"然后原样输出修改后的完整主题（九个 ===分节=== 全部保留）。\n"
-            f"未被要求修改的部分必须逐字保留原文；只改动与修改要求相关的部分。\n\n"
+            f"然后原样输出修改后的完整主题（十个 ===分节=== 全部保留，含 ===APPEARANCE===）。\n"
+            f"未被要求修改的部分必须逐字保留原文；只改动与修改要求相关的部分。\n"
+            f"用户改字体/字号/颜色时，改 ===APPEARANCE=== 分节对应键即可（不要大改 CSS）。\n\n"
             f"字幕示例文本：{cue_text[:60]}\n说话人：{speaker_name or '（无）'}\n\n"
             f"用户修改要求：{ask}\n\n"
             f"当前主题原文：\n{sections_of(original)}"
@@ -2684,7 +2706,7 @@ def refine_web_theme_design(
             if last_error:
                 attempt_prompt = (
                     f"{user_prompt}\n\n上一次输出被拒收，原因：{last_error}\n"
-                    "请严格按九个 ===分节=== 格式重新输出完整主题。"
+                    "请严格按十个 ===分节=== 格式重新输出完整主题（含 ===APPEARANCE===）。"
                 )
             progress("REQUESTING")
             beat()
