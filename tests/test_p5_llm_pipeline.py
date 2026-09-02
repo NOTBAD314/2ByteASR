@@ -545,7 +545,7 @@ def test_group_batches_are_identical_with_one_or_four_workers(monkeypatch):
         for index in range(1, 13)
     ]
 
-    monkeypatch.setattr(grouping_module, "split_items_for_api", lambda items: [[item] for item in items])
+    monkeypatch.setattr(grouping_module, "split_items_for_api", lambda items, **_kwargs: [[item] for item in items])
     monkeypatch.setattr(grouping_module, "record_run_event", lambda *args, **kwargs: None)
 
     def fake_group(batch, **kwargs):

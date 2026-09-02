@@ -1619,7 +1619,8 @@ CACHE_STAGE_VERSIONS = {
     # Every non-MOSS primary backend shares this cache schema.  The concrete
     # backend and its speech regions are already included in extra_signature.
     "primary_backend": 1,
-    "firered_primary": 10,
+    # 11: 主稿入口新增同说话人部分覆盖去重（2026-09-03 重复段/0.35s 阶梯串修复）。
+    "firered_primary": 11,
     "firered_llm": 2,
     "final_timing": 11,
 }
@@ -1628,8 +1629,8 @@ CACHE_STAGE_VERSIONS = {
 # API 阶段只依赖各自逻辑版本，不再散列整个 6800 行模块。以后修改时间轴、
 # 输出或日志不会无故让全文校对和全文断句缓存失效。
 POLISH_LOGIC_VERSION = "polish-v30-provider-scoped-structured-output"
-GROUP_LOGIC_VERSION = "group-v57-provider-scoped-structured-output"
-TIMING_LOGIC_VERSION = "timing-v9-natural-phrase-limits"
+GROUP_LOGIC_VERSION = "group-v58-reliable-cli-batches"
+TIMING_LOGIC_VERSION = "timing-v10-reading-rate-guard"
 
 
 # 复核清单只打印在运行窗口，不增加第三个输出文件。
@@ -1673,9 +1674,24 @@ API_RETRIES = 2
 GROUPING_API_RETRIES = 2
 
 
-# 正常云端断句批次约 20～30 秒；超过 45 秒后继续等待的收益很低，
-# 直接使用本地安全分段可避免一个云端长尾卡住整条队列两分钟。
-GROUPING_API_TIMEOUT_SECONDS = 45
+# CLI 账号会话传输（grok_cli 等）的单批延迟与 polish 同级：2026-09-03 实测
+# 同传输的 polish 批次最长 136s 仍成功，而断句 45s 上限把正常长尾判成超时，
+# 3 次即连锁熔断（当单 9/13 批次回退）。与 API_TIMEOUT_SECONDS 对齐。
+GROUPING_API_TIMEOUT_SECONDS = 120
+
+
+# 断句批次独立上限：indexed_content 会把每个字编号后随请求发送，5000 字
+# 批次的 CLI 载荷与响应时长都是超时主因。1800 字/10 条让单批回到 20~40s
+# 区间，配合云端并发总墙钟时间不升反降。
+GROUP_API_BATCH_MAX_CHARS = 1800
+
+
+GROUP_API_BATCH_MAX_CUES = 10
+
+
+# normalize 推挤同说话人碰撞时，单条字幕的最短可读时长按字数放宽：
+# 8 字条不再被压到 0.35s（0.35s 阶梯串 = 23~43 字/秒闪现的根因兜底）。
+NORMALIZE_MAX_CHARS_PER_SECOND = 12.0
 
 
 # 首轮云端模型已收到全文、气口和强制边界，随后还有完整的本地词法/语义护栏。

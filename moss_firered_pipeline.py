@@ -9,6 +9,7 @@ import sys
 import tempfile
 import threading
 import time
+from difflib import SequenceMatcher
 from pathlib import Path
 from statistics import median
 
@@ -1672,7 +1673,167 @@ def _drop_redundant_cover_segments(segments, legacy):
             f"   [分块去重] {cover_start:.2f}-{cover_end:.2f}s {cover.get('speaker', 'S00')} "
             f"长段与 {len(pieces)} 个短段重复，保留短段精细边界。"
         )
-    return [item for index, item in enumerate(ordered) if index not in dropped]
+    kept = [item for index, item in enumerate(ordered) if index not in dropped]
+    return _strip_partial_duplicate_covers(kept, legacy)
+
+
+def _content_positions(text, legacy):
+    """把 text 中每个可计数字符的位置映射成 content_only 序列的下标。"""
+    positions = []
+    content = legacy.content_only(text)
+    cursor = 0
+    for index, char in enumerate(text):
+        if cursor < len(content) and legacy.content_only(char) == content[cursor]:
+            positions.append(index)
+            cursor += 1
+    return positions if cursor == len(content) else []
+
+
+def _strip_partial_duplicate_covers(segments, legacy):
+    """剥掉同说话人“长段文本部分包含相邻短段文本”的残留重复。
+
+    现有全有全无去重只处理“多个时间完全包含的短段拼出长段大部分文字”。
+    真实数据里还有三种漏网形态（见 2026-09-03 s4前瞻 取证）：
+    短段在时间上越过长段边界、只有一个短段、或只覆盖长段开头/结尾的一部分。
+    这里按“同说话人 + 时间重叠 + 短段文本是长段文本的连续子串（≥6 字）”
+    逐对剥离长段中被覆盖的字符区间；≥85% 被覆盖时长段整段删除。
+    不剥离会让下游同说话人 cue 相互碰撞，被 normalize 推成 0.35s 阶梯串。
+    """
+    ordered = sorted(segments, key=lambda item: (float(item["start"]), float(item["end"])))
+    if len(ordered) < 2:
+        return segments
+    survivors = [dict(item) for item in ordered]
+    # 时长优先：完全相同的重复对先扫描长的那条并整段删除，短的那条保留。
+    scan_order = sorted(
+        range(len(survivors)),
+        key=lambda index: (
+            -(float(survivors[index]["end"]) - float(survivors[index]["start"])),
+            index,
+        ),
+    )
+    alive = [True] * len(survivors)
+    stripped_logs = []
+    for cover_index in scan_order:
+        cover = survivors[cover_index]
+        if not alive[cover_index]:
+            continue
+        cover_text = str(cover.get("text", ""))
+        cover_content = legacy.content_only(cover_text)
+        if len(cover_content) < 6:
+            continue
+        cover_start = float(cover["start"])
+        cover_end = float(cover["end"])
+        cover_duration = max(0.01, cover_end - cover_start)
+        covered = [False] * len(cover_content)
+        matched_pieces = []  # (content_pos, content_len, piece_start, piece_end)
+        for piece_index, piece in enumerate(survivors):
+            if piece_index == cover_index or not alive[piece_index]:
+                continue
+            if str(piece.get("speaker") or "S00") != str(cover.get("speaker") or "S00"):
+                continue
+            piece_content = legacy.content_only(piece.get("text", ""))
+            if len(piece_content) < 6:
+                continue
+            piece_start = float(piece["start"])
+            piece_end = float(piece["end"])
+            # 允许短段在时间上越过长段边界（S03 案例重叠比仅 0.46）：
+            # 定位由下方“映射时间与短段相邻”校验和 ≥6 连续字重合保证。
+            if _time_overlap(cover_start, cover_end, piece_start, piece_end) < 0.25:
+                continue
+            # 短段文本可能与长段只部分重合（短段=长段子串+额外内容，或反之），
+            # 用最长公共连续子串对齐；≥6 个连续汉字/字母的精确重合已足够强。
+            match = SequenceMatcher(
+                None, cover_content, piece_content, autojunk=False
+            ).find_longest_match(0, len(cover_content), 0, len(piece_content))
+            if match.size < 6:
+                continue
+            pos = match.a
+            # 公共子串可能落在长段里同一句话的另一处；要求映射时间与短段相邻。
+            mapped_start = cover_start + cover_duration * pos / len(cover_content)
+            if abs(mapped_start - piece_start) > 10.0:
+                continue
+            for offset in range(pos, pos + match.size):
+                covered[offset] = True
+            matched_pieces.append((pos, match.size, piece_start, piece_end))
+        covered_count = sum(covered)
+        if covered_count == 0:
+            continue
+        if covered_count / len(cover_content) >= 0.85:
+            alive[cover_index] = False
+            stripped_logs.append(
+                f"{cover_start:.2f}-{cover_end:.2f}s {cover.get('speaker', 'S00')} "
+                f"整段与短段重复（{covered_count}/{len(cover_content)} 字），删除长段"
+            )
+            continue
+        positions = _content_positions(cover_text, legacy)
+        if len(positions) != len(cover_content):
+            continue
+        kept_chars = []
+        content_cursor = 0
+        keep_last_content = True
+        for index, char in enumerate(cover_text):
+            if content_cursor < len(positions) and index == positions[content_cursor]:
+                keep_last_content = not covered[content_cursor]
+                if keep_last_content:
+                    kept_chars.append(char)
+                content_cursor += 1
+            elif keep_last_content:
+                # 标点跟随它前面的正文字符一起保留或删除。
+                kept_chars.append(char)
+        kept_content_count = len(cover_content) - covered_count
+        if kept_content_count < 2 or len(legacy.content_only("".join(kept_chars))) < 2:
+            alive[cover_index] = False
+            stripped_logs.append(
+                f"{cover_start:.2f}-{cover_end:.2f}s {cover.get('speaker', 'S00')} "
+                "剥掉重复文字后已无正文，删除长段"
+            )
+            continue
+        new_start, new_end = cover_start, cover_end
+        prefix_stripped = covered[0]
+        suffix_stripped = covered[-1]
+        minimum = float(getattr(legacy, "MIN_SUBTITLE_SECONDS", 0.35))
+        if suffix_stripped:
+            block_start = len(covered)
+            while block_start > 0 and covered[block_start - 1]:
+                block_start -= 1
+            block_pieces = [
+                (pos, piece_start)
+                for pos, _length, piece_start, _piece_end in matched_pieces
+                if pos >= block_start
+            ]
+            earliest = min((piece_start for _pos, piece_start in block_pieces), default=cover_end)
+            new_end = min(cover_end, max(cover_start + minimum, earliest))
+        if prefix_stripped:
+            block_end = 0
+            while block_end < len(covered) and covered[block_end]:
+                block_end += 1
+            block_pieces = [
+                (pos, piece_end)
+                for pos, length, _piece_start, piece_end in matched_pieces
+                if pos + length <= block_end
+            ]
+            latest = max((piece_end for _pos, piece_end in block_pieces), default=cover_start)
+            new_start = max(cover_start, min(cover_end - minimum, latest))
+        if new_end - new_start < 0.05:
+            alive[cover_index] = False
+            stripped_logs.append(
+                f"{cover_start:.2f}-{cover_end:.2f}s {cover.get('speaker', 'S00')} "
+                "剥掉重复文字后时间跨度不足，删除长段"
+            )
+            continue
+        cover["text"] = "".join(kept_chars)
+        cover["start"] = round(float(new_start), 3)
+        cover["end"] = round(float(new_end), 3)
+        stripped_logs.append(
+            f"{cover_start:.2f}-{cover_end:.2f}s {cover.get('speaker', 'S00')} "
+            f"长段剥掉 {covered_count} 个重复字，保留 {kept_content_count} 字"
+            f"（{cover['start']:.2f}-{cover['end']:.2f}s）"
+        )
+    if stripped_logs:
+        print(f"   [部分去重] 剥掉 {len(stripped_logs)} 个同说话人重复覆盖：")
+        for line in stripped_logs:
+            print(f"     - {line}")
+    return [item for index, item in enumerate(survivors) if alive[index]]
 
 
 def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):

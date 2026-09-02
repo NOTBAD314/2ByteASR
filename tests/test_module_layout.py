@@ -109,7 +109,8 @@ def test_text_rules_are_published_through_compatibility_core():
 def test_compatibility_facades_do_not_regrow_implementation_blocks():
     maximum_lines = {
         "twobyteasr/correction.py": 300,
-        "twobyteasr/segmentation.py": 1850,
+        # 1852: group_subtitles 尾部回写新增 GROUP_API_BATCH_* 两个断句批次上限。
+        "twobyteasr/segmentation.py": 1852,
         "subtitle_core.py": 2500,
     }
     for relative_path, maximum in maximum_lines.items():

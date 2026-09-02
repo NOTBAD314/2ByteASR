@@ -766,6 +766,10 @@ class ProviderService:
         if category not in {
             "cancelled", "authentication_required", "structured_output",
             "structured_json_parse_error", "schema", "quality_validator",
+            # timeout 是延迟信号（CLI 账号会话常见长尾），不是供应商死亡。
+            # 计入熔断会让并行批次的正常慢批连锁击穿（2026-09-03 断句 9/13
+            # 回退取证）；调用方已有自己的重试与本地回退。
+            "timeout",
         }:
             runtime.failure_count += 1
             if runtime.failure_count >= self._circuit_failures:

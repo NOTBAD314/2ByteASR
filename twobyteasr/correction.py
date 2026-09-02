@@ -72,7 +72,7 @@ def split_boundary_cohesion_term(left_text, right_text):
     return ""
 
 
-def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES):
+def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES, max_chars=API_BATCH_MAX_CHARS):
     batches = []
     current = []
     current_chars = 0
@@ -81,7 +81,7 @@ def split_items_for_api(items, max_cues=API_BATCH_MAX_CUES):
         cost = len(item.text) + 32
         if current and (
             len(current) >= max_cues
-            or current_chars + cost > API_BATCH_MAX_CHARS
+            or current_chars + cost > max_chars
         ):
             carry = None
             if (

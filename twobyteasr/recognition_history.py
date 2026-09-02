@@ -437,6 +437,59 @@ QLabel#historyConfigValue {{ color: {INK}; font-size: 12px; font-weight: 600; }}
 """
 
 
+# retheme_qss 的全局字面量表覆盖了标准暖色调；这里补齐识别记录页特有的
+# 状态色/边框色到语义 token，让四种主题下都不残留浅色硬编码。
+_HISTORY_TOKEN_OVERRIDES = {
+    # hover/边框（绿系）
+    "#b9cdb4": "focus",
+    "#d4e1cf": "focus",
+    "#8eaf8e": "accent",
+    "#eef5eb": "accent_soft",
+    "#e1eddd": "accent_soft",
+    "#e5f0e2": "accent_soft",
+    "#47734c": "accent",
+    # 面板/中性的填充与文字
+    "#ebe2d5": "border",
+    "#ebe3d7": "border",
+    "#f4f0e7": "timeline",
+    "#f3f1ec": "panel",
+    "#59574f": "text_muted",
+    "#66645d": "text_muted",
+    # 警示（琥珀系）
+    "#8b612b": "warning",
+    "#8a6125": "warning",
+    "#fbefda": "warning_soft",
+    "#ead3a8": "warning_soft",
+    "#c89543": "warning",
+    "#fffaf0": "surface_elevated",
+    # 危险（珊瑚系）
+    "#f6e5e0": "danger_soft",
+    "#a95447": "danger",
+    "#a85f52": "danger",
+    "#d6a297": "danger",
+    "#fbefeb": "danger_soft",
+    "#bf7d70": "danger",
+    # 原始 JSON 查看器（刻意保持深色代码面）
+    "#202522": "media",
+    "#3f4943": "border_strong",
+    "#d8ddd8": "text_secondary",
+    "#496256": "selected",
+}
+
+
+def build_history_page_qss(theme=None) -> str:
+    from twobyteasr.qss_retheme import retheme_qss
+    from twobyteasr.theme_manager import theme_key
+    from twobyteasr.ui_theme import theme_definition
+
+    # theme_definition() 无参时返回默认主题而非当前主题；必须经 theme_key() 解析。
+    active = theme or theme_definition(theme_key())
+    qss = HISTORY_QSS
+    for literal, token in _HISTORY_TOKEN_OVERRIDES.items():
+        qss = qss.replace(literal, getattr(active, token, literal))
+    return retheme_qss(qss, active)
+
+
 def _duration_label(seconds: float) -> str:
     """Human-readable media/run duration without long decimal-heavy prose."""
     value = max(0.0, float(seconds or 0))
@@ -854,9 +907,12 @@ class RecognitionHistoryPage(QWidget):
         self._errors: list[str] = []
         self._rendered_language = ""
         self.setObjectName("historyRoot")
-        self.setStyleSheet(HISTORY_QSS)
+        self.setStyleSheet(build_history_page_qss())
         self._build()
         self.refresh()
+
+    def refresh_theme_palette(self) -> None:
+        self.setStyleSheet(build_history_page_qss())
 
     def _build(self):
         language = current_language()

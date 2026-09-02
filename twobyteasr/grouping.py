@@ -759,7 +759,13 @@ def group_subtitles(
     batches = []
     for speaker, speaker_segments in speaker_groups.items():
         speaker_segments.sort(key=lambda item: (item.start, item.end, item.segment_id))
-        for batch in split_items_for_api(speaker_segments):
+        # 断句批次用独立小上限：indexed_content 逐字编号让 5000 字批次的 CLI
+        # 载荷/延迟成为超时主因（2026-09-03 连锁熔断取证）。
+        for batch in split_items_for_api(
+            speaker_segments,
+            max_cues=GROUP_API_BATCH_MAX_CUES,
+            max_chars=GROUP_API_BATCH_MAX_CHARS,
+        ):
             batches.append((speaker, batch))
     jobs = []
     grouping_abort_event = threading.Event()

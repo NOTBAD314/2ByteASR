@@ -1833,6 +1833,8 @@ def group_subtitles(
     grouping_module.call_grouping_api = call_grouping_api
     grouping_module.PARALLEL_CLOUD_BATCHES = PARALLEL_CLOUD_BATCHES
     grouping_module.CLOUD_BATCH_WORKERS = CLOUD_BATCH_WORKERS
+    grouping_module.GROUP_API_BATCH_MAX_CUES = GROUP_API_BATCH_MAX_CUES
+    grouping_module.GROUP_API_BATCH_MAX_CHARS = GROUP_API_BATCH_MAX_CHARS
     return _group_subtitles_impl(
         segments,
         firered_tokens=firered_tokens,

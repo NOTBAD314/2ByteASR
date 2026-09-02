@@ -202,10 +202,24 @@ def build_local_source_cues(segments, firered_tokens=()):
 
 def normalize_cue_times(cues, timeline_fps=TIMELINE_FPS):
     minimum_frames = max(1, int(round(MIN_SUBTITLE_SECONDS * timeline_fps)))
+    max_duration_frames = max(1, int(round(MAX_SUBTITLE_SECONDS * timeline_fps)))
+
+    def budgeted_minimum_frames(cue):
+        # 碰撞推挤/量化可能把多条字幕压成 0.35s 阶梯串（23~43 字/秒闪现）。
+        # 每条至少要拿到“字数/阅读率”的时长，上限仍守 5 秒。
+        length = display_length(cue.text)
+        if length <= 0:
+            return minimum_frames
+        reading_frames = int(round(length / NORMALIZE_MAX_CHARS_PER_SECOND * timeline_fps))
+        return max(
+            minimum_frames,
+            min(max_duration_frames, reading_frames),
+        )
+
     for cue in cues:
         start_frame = max(0, int(round(max(0.0, cue.start) * timeline_fps)))
         end_frame = int(round(max(cue.end, cue.start) * timeline_fps))
-        end_frame = max(end_frame, start_frame + minimum_frames)
+        end_frame = max(end_frame, start_frame + budgeted_minimum_frames(cue))
         cue.start = start_frame / timeline_fps
         cue.end = end_frame / timeline_fps
 
@@ -230,12 +244,18 @@ def normalize_cue_times(cues, timeline_fps=TIMELINE_FPS):
                     previous.end = current.start
                 elif previous.timing_locked:
                     current.start = previous.end
-                    current.end = max(current.end, current.start + minimum_seconds)
+                    current.end = max(
+                        current.end,
+                        previous.end + budgeted_minimum_frames(current) / timeline_fps,
+                    )
                 elif current.start - previous.start >= minimum_seconds:
                     previous.end = current.start
                 else:
                     current.start = previous.end
-                    current.end = max(current.end, current.start + minimum_seconds)
+                    current.end = max(
+                        current.end,
+                        previous.end + budgeted_minimum_frames(current) / timeline_fps,
+                    )
 
             gap = current.start - previous.end
             if (
