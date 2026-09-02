@@ -20,29 +20,24 @@ class StudioPlaybackFlowMixin:
             defer_follow = True
             self._defer_next_video_position_follow = False
         clock = getattr(self.video, "_playback_clock", None)
-        # 2026-09-02（倍速卡顿）：播放中将 UI 级播头更新合并到 ~30Hz——mpv 自身
-        # 仍 60fps 渲染视频，这里只节流 Qt 侧重活（时间轴/滑条/overlay 同步）。
-        # 精确 seek 挂起与暂停态不节流，保证定位精度。
+        # 2026-09-02（倍速卡顿二段根治）：播放期 UI 播头更新改为"常驻 20ms
+        # 刷新定时器取最新位置"。此前 singleShot(20)+16ms 信号源形成 10/32ms
+        # 拍频（实测 stdev≈12ms），2~4 倍速下播头步长忽大忽小=一卡一卡。
+        # 定时器在播放期间持续运行，节流分支只写 pending；暂停后某次
+        # flush 发现无新位置即自行停表。精确 seek 挂起与暂停态不节流。
         if (
             not _bypass_throttle
             and clock is not None
             and not getattr(clock, "exact_seek_pending", False)
             and not bool(getattr(self.video, "_paused", True))
         ):
-            import time as _time
-
-            now = _time.monotonic()
-            last = getattr(self, "_playhead_ui_last_ts", 0.0)
-            if now - last < 1.0 / 50.0:
-                pending = getattr(self, "_playhead_ui_pending", None)
-                self._playhead_ui_pending = (seconds, defer_follow)
-                if pending is None:
-                    QTimer.singleShot(
-                        20,
-                        lambda: self._flush_pending_playhead(),
-                    )
-                return
-            self._playhead_ui_last_ts = now
+            self._playhead_ui_pending = (seconds, defer_follow)
+            timer = self._ensure_playhead_flush_timer()
+            if timer is not None and not timer.isActive():
+                timer.start()
+            return
+        # An unthrottled update is always fresher than anything queued.
+        self._playhead_ui_pending = None
         if clock is not None and getattr(clock, "exact_seek_pending", False):
             target = getattr(clock, "_seek_target_ms", None)
             if target is not None:
@@ -65,10 +60,28 @@ class StudioPlaybackFlowMixin:
             milliseconds = mapped.timeline_ms
         self._apply_project_playhead(milliseconds, defer_follow=defer_follow)
 
+    def _ensure_playhead_flush_timer(self):
+        timer = getattr(self, "_playhead_flush_timer", None)
+        if timer is not None:
+            return timer
+        try:
+            timer = QTimer(self)
+            timer.setInterval(20)
+            timer.timeout.connect(lambda: self._flush_pending_playhead())
+            self._playhead_flush_timer = timer
+            return timer
+        except RuntimeError:
+            return None
+
     def _flush_pending_playhead(self) -> None:
         pending = getattr(self, "_playhead_ui_pending", None)
         self._playhead_ui_pending = None
         if pending is None:
+            # No fresh position since the last flush: the producer (visual
+            # tick) stopped — paused or EOF. Disarm until playback resumes.
+            timer = getattr(self, "_playhead_flush_timer", None)
+            if timer is not None and timer.isActive():
+                timer.stop()
             return
         import time as _time
 

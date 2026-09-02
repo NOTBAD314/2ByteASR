@@ -761,19 +761,27 @@ class MpvController:
             actor = self._actor
             if actor is not None:
                 actor.begin_seek(generation, target)
-            # 2026-09-02 修复：EOF 后 mpv 停机（eof-reached），直接 seek 有时
-            # 不出新帧（画面停在最后帧/黑屏）。先清 eof 再 seek，并强制步进
-            # 一帧，保证尾部黑屏后任意 seek 都能恢复画面。
+            # 2026-09-02 修复（EOF 二段）：EOF 后 mpv 停机（eof-reached），直接 seek 有时
+            # 不出新帧（画面停在最后帧/黑屏）。先暂停再 seek，并强制步进一帧。
+            # 注意 ``set`` 命令只接受字符串值（JSON 布尔会被 mpv 拒收并抛
+            # MpvCommandError，把后面的 seek 一起吞掉）——恢复分支必须用
+            # ``set_property`` 且不得让辅助命令的失败中断主 seek。
             eof = False
             try:
                 eof = bool(actor.properties().get("eof-reached")) if actor is not None else False
             except Exception:
                 eof = False
             if eof:
-                self._send(["set", "pause", True])
+                try:
+                    self._send(["set_property", "pause", True])
+                except Exception:
+                    pass
             result = self._send(command)
             if eof:
-                self._send(["frame-step"])
+                try:
+                    self._send(["frame-step"])
+                except Exception:
+                    pass
             with self._seek_apply_lock:
                 self._seek_applied = {
                     "generation": int(generation),
@@ -855,6 +863,8 @@ class MpvController:
         def perform() -> dict[str, Any]:
             # 2026-09-02 修复：EOF 停机态下解除暂停不会重启解码（黑屏无声）。
             # 播放请求时若已 eof：先回到当前显示位置（或片头）再播放。
+            # 恢复命令用 set_property（set 只收字符串值，布尔会抛
+            # MpvCommandError 并连带吞掉真正的主命令）。
             if not value:
                 actor = self._actor
                 eof = False
@@ -869,8 +879,11 @@ class MpvController:
                         )
                     except Exception:
                         position = 0.0
-                    self._send(["set", "pause", True])
-                    self._send(["seek", max(0.0, position - 0.05), "absolute+exact"])
+                    try:
+                        self._send(["set_property", "pause", True])
+                        self._send(["seek", max(0.0, position - 0.05), "absolute+exact"])
+                    except Exception:
+                        pass
             return self._send(command)
 
         self._remember_desired("pause", command)

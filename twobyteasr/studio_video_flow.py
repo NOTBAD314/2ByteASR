@@ -1163,6 +1163,26 @@ class StudioVideoFlowMixin:
                     playhead_ms=int(timeline_ms),
                 )
                 return None
+            # Natural EOF / playhead past the graph tail: the clip lookup is
+            # half-open ([in, out)), so t == timeline_out_ms resolves to "gap"
+            # and used to stop mpv outright — black video, dead audio, and
+            # every later seek hit an idle player (2026-09-02 EOF 黑屏根因).
+            # Keep the transport attached so the last frame stays visible and
+            # seeks keep working; only true mid-timeline gaps suspend.
+            graph_end_ms = (
+                media_graph_duration_ms(self.project) if self.project is not None else 0
+            )
+            if (
+                graph_end_ms > 0
+                and int(timeline_ms) >= graph_end_ms - 1
+                and bool(getattr(self.video, "_media_attached", False))
+            ):
+                self._studio_trace(
+                    "P74C_PREVIEW_TAIL_KEEP_MPV",
+                    graph_end_ms=int(graph_end_ms),
+                    playhead_ms=int(timeline_ms),
+                )
+                return None
             if self._active_video_preview_key != "__gap__":
                 suspend = getattr(self.video, "suspend_media_async", None)
                 if callable(suspend):
@@ -1223,7 +1243,11 @@ class StudioVideoFlowMixin:
                 same_path = Path(current_path).resolve() == Path(source_path).resolve()
             except (OSError, ValueError):
                 same_path = current_path == source_path
-            if not same_path:
+            # Same path is not enough after a gap suspend: mpv was ``stop``-ed
+            # into idle, holds no file, and silently rejects every seek. Rebind
+            # through loadfile whenever the canvas believes no media is
+            # attached, path change or not (EOF/黑屏恢复链).
+            if not same_path or not bool(getattr(self.video, "_media_attached", True)):
                 switch_at = getattr(self.video, "switch_media_at_async", None)
                 if callable(switch_at):
                     switch_seek_posted = bool(switch_at(

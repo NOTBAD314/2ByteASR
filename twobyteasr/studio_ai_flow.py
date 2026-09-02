@@ -421,6 +421,11 @@ class StudioAIFlowMixin:
             AIDesignStage.FAILED.value: "Provider 请求失败",
         }
         self.ai_confidence.setText(labels.get(stage, stage))
+        self._studio_trace(
+            "AI_DESIGN_STAGE",
+            generation=generation,
+            stage=stage,
+        )
         self._update_ai_progress_bar(stage)
         window = getattr(self, "_ai_generation_window", None)
         if window is not None and window.isVisible():
@@ -561,11 +566,6 @@ class StudioAIFlowMixin:
         from PySide6.QtCore import QTimer
 
         QTimer.singleShot(2500, hide_later)
-        self._studio_trace(
-            "AI_DESIGN_STAGE",
-            generation=generation,
-            stage=stage,
-        )
 
     def _ai_web_theme_ready(self, generation: int, cue_id: str, suggestion) -> None:
         """Publish a generated web theme: apply to the cue + summarize."""
