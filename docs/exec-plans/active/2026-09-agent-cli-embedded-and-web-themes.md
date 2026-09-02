@@ -205,7 +205,8 @@
       （真实 mpv：EOF 末帧亮度 83.3 不黑、回拖后 3.0s 落位、播放恢复、audio-pts 存在、
       渲染中亮度 83.6、2x 下 flush timer 常驻）；GLM-5.3-flash 读图确认两帧均为真实
       视频画面（时码 10.97 vs 05.83）且字幕正常叠加。
-- [ ] T5 EXE 重建对齐 + PROJECT_STATE 更新。
+- [x] T5 EXE 重建对齐 + PROJECT_STATE 更新。（f58c02a，Dirty=False，1342.7MB/367 文件，
+      frozen 启动冒烟 10s 存活，build_identity/studio-open.log 正常）
 
 ### 第十三轮 Findings
 

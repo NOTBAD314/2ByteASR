@@ -70,7 +70,7 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户侧**：重启新 EXE（6db960b，logo 已恢复，含全部新功能）；deepseek 需在设置填 deepseek 平台 Key。
+1. **用户侧**：重启新 EXE（f58c02a，含第十三轮三修：草稿卡死/EOF 黑屏/倍速拍频）；deepseek 需在设置填 deepseek 平台 Key。
 2. Web theme 残余：ProRes 导出 smoke、LIVE 近似卡、deepseek 真机回归（分节协议已就绪）。
 3. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归
    （安装器测试按用户指示延后到功能完善之后）。
