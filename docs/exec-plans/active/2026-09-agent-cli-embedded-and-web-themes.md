@@ -204,7 +204,7 @@
       Chromium 残留会饿死它，真值由 headed 脚本把关 p50=20.0ms@4x）；
       scripts/verify_round14_web_theme_headed.py **9/9 PASS**（真项目副本：字幕
       owner=advanced_live 可见、按钮通、storyboard 三帧、4x p50 20ms/跳变 2）。
-- [ ] U7 EXE 重建 + PROJECT_STATE。
+- [x] U7 EXE 重建（d133382，Dirty=False，368 文件，frozen 冒烟 10s 存活，identity 对齐）。
 
 ### 第十四轮 Findings
 
