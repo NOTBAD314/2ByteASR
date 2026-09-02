@@ -327,6 +327,8 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
             return self.payloads.pop(0)
 
     good_theme = builtin_web_themes()["balatro-joker"].to_dict()
+    # 二十一生成闸门：CONCEPT 需类名承诺清单（balatro 的类都在其 HTML 里）。
+    good_theme["concept"] = "赌桌漩涡 .swirl 光扫带 .scan-sweep 金币 .coin"
     provider = FakeProvider([_to_sections(dict(good_theme, name="AI Joker"))])
     monkeypatch.setattr(studio_ai, "provider_for_stage", lambda *_a, **_k: provider)
 

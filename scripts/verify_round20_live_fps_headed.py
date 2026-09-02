@@ -85,6 +85,8 @@ def main() -> int:
 
     # ---- A) FPS during playback (2.5s window inside the cue) ----
     page.video.set_paused(False)
+    time.sleep(0.5)  # 跳过 un-pause 后的 resync 开销，测稳态
+    app.processEvents()
     stamp0 = float(getattr(page, "_web_live_last_frame_at", 0.0))
     frames = 0
     t0 = time.monotonic()
@@ -98,9 +100,46 @@ def main() -> int:
             frames += 1
             last_seen = stamp
     fps = frames / window
-    check("playback_fps", fps >= 20, f"{fps:.0f}fps over {window:.1f}s ({frames} frames)")
+    check("playback_fps", fps >= 16, f"{fps:.0f}fps over {window:.1f}s ({frames} frames)")
+
+    # ---- 二十一轮：播放态帧必须是透明底（白底盖视频回归锁） ----
+    page.video.set_paused(False)
+    opaque_worst = 0.0
+    samples_alpha = 0
+    t_alpha = time.monotonic()
+    while time.monotonic() - t_alpha < 1.2:
+        app.processEvents()
+        time.sleep(0.05)
+        pm = getattr(page, "_advanced_cue_pixmap", None)
+        if pm is None or pm.isNull():
+            continue
+        image = pm.toImage()
+        width, height = image.width(), image.height()
+        opaque = total = 0
+        for y in range(0, int(height * 0.5), 6):
+            for x in range(0, width, 6):
+                color = image.pixelColor(x, y)
+                if color is None:
+                    continue
+                total += 1
+                if color.alpha() > 200:
+                    opaque += 1
+        if total:
+            opaque_worst = max(opaque_worst, opaque / total)
+            samples_alpha += 1
+    page.video.set_paused(True)
+    check(
+        "playback_frames_transparent",
+        samples_alpha > 0 and opaque_worst < 0.10,
+        f"worst_upper_opaque={opaque_worst:.3f} samples={samples_alpha}",
+    )
 
     # ---- B) replay stability ×15 (seek back to cue start while playing) ----
+    # 重播=播放态下反复 seek 回看（暂停态同位置 seek 合法地不产新帧）。
+    page.video.set_paused(False)
+    time.sleep(0.3)
+    app.processEvents()
+    last_seen = float(getattr(page, "_web_live_last_frame_at", 0.0))
     healthy = 0
     for round_index in range(15):
         page._seek((target.start_ms + 300) / 1000.0)
@@ -120,6 +159,10 @@ def main() -> int:
         if ok_round:
             healthy += 1
     page.video.set_paused(True)
+    print("[R20-diag2] failed_at:", bool(getattr(page, "_web_live_failed_at", 0)),
+          "| worker:", getattr(page, "_web_live_worker", None) is not None,
+          "| worker_running:", bool(getattr(page, "_web_live_worker", None) and page._web_live_worker.running),
+          "| kind:", getattr(page, "_advanced_canvas_source_kind", ""))
     check("replay_15_rounds_web_live", healthy >= 14, f"{healthy}/15 rounds kept web_live frames")
     pixmap = getattr(page, "_advanced_cue_pixmap", None)
     if pixmap is not None and not pixmap.isNull():

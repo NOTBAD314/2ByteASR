@@ -3,12 +3,18 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-03（第 16 次更新，第二十轮：screencast 30fps 管线+生成自由度+自愈） · 分支 `feature/subtitle-studio`
-· HEAD `875de9e`；EXE 已重建对齐（`875de9e`，Dirty=False，375 文件，frozen 冒烟过）
+**快照**：2026-09-03（第 17 次更新，第二十一轮：透明背景根治+冻帧自愈+承诺清单机械化） · 分支 `feature/subtitle-studio`
+· HEAD `<见变更日志>`；EXE 已重建对齐（见变更日志）
 
 ## 一句话现状
 
-第二十轮（fps+自由度+自愈）：**卡顿根因=CDP 截图天花板（80-135ms/帧）**→ screencast
+第二十一轮（透明+自愈+机械化）：**白背景三层根因**（screencast 未持久透明 override/
+主题自刷不透明舞台/暂停种子帧与推帧 alpha 不一致=闪烁）→ 持久 override+生成期不透明
+舞台拒收+播放态 alpha 回归锁（worst 0.005）；**冻帧四源**（Animation.ready 永不结算挂
+死/推帧流停滞/暂停拖动不重发/exited 后被 PREPARING 早退拦死不重建）→ ready 60ms 封顶
++1.2s 停滞看门狗+暂停目标变化即重发+接管分支上移（重播 15/15）；**承诺清单机械化**
+（CONCEPT 类名标注→与 HTML 逐一核验，缺一拒收；生成期硬门不追溯存量）。headed 7/7、
+回归 71 项绿。第二十轮（fps+自由度+自愈）：**卡顿根因=CDP 截图天花板（80-135ms/帧）**→ screencast
 推帧管线（合成器主动推帧实测 59.9fps；`__2bytePlay` 同步后自由播放+漂移重同步+暂停
 种子帧）——headed **21fps 稳态（原 5-10）**；**重播退化根因=泵熔断无自愈**→ live 消息
 抢占 still 预热+首败重载重试+3s 看门狗——**重播 15/15 保持全主题**；**出场残留**→
@@ -142,6 +148,7 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-03(二十一) 透明背景根治+冻帧自愈+承诺机械化：白背景三层根因（screencast 未持久 override/主题不透明舞台/两条路径 alpha 不一致）→持久 override+生成期拒收+播放态 alpha 锁 0.005；冻帧四源（ready 挂死/推帧停滞/暂停拖动不重发/早退拦重建）→60ms 封顶+停滞看门狗+目标变化重发+分支上移（重播 15/15）；CONCEPT 类名承诺逐一核验（缺一拒收，不追溯存量）；headed 7/7+回归 71 绿
 - 2026-09-03(二十) screencast 30fps+生成自由度+自愈：CDP 截图天花板→推帧管线（__2bytePlay 自由播放+漂移重同步+暂停种子帧+screencast 先于 scrub）21fps；live 抢占 still+首败重载+3s 看门狗（重播 15/15）；出场 span+400 空帧+exited 隐藏；Grok 首版被 var(--wt-color 子串拒收→保守化（复现实证）→放宽+重试保创意+CONCEPT 承诺清单+预算翻倍+历史不清空；headed 6/6+回归 91 绿
 - 2026-09-03(十九) 视频层真身实时化：稳态=镜像（renderStill 追不上播放）→ Live Web Preview（node live_set/live_frame 常驻页+CDP 截图复刻 remotion 参数形态+Worker 泵 ~10fps）播放/暂停/拖动全程真身（headed 11/11 采样+10 帧实证）；演示带切 live（<2s 首帧零批量）；sub-visibility 抖动（seek 双路径）150ms 消抖；反克隆契约（删金样例参照+方向库+{{words}} 嵌套拒收+粒子不压字）；round19 6+回归 99 绿、headed 10/10、视觉 9/10
 - 2026-09-02(十八) theme-first 外观+DOOM95+AI 字幕工坊：黑字三层根因（快照覆盖 token/TSX 改写字体栈/契约无自带外观+渐变字叠 text-shadow=Chromium 黑字）；theme-first appearance 五路生效（快照/TSX/预览 worker/档案 HTML/镜像）；内置 doom95 重制（俐方体11号像素字+枪灰渐变+红泼溅+绿 CRT HUD 框，agy 9/10）；契约十节+APPEARANCE 必写；AI 字幕工坊（对话式二修+演示带+范围+档案，画布双击/W4 卡/AI 面板三入口，agy 9.5/10）；修 W4 卡从未可见真 bug（挂死卡+isHidden 谓词掩盖）；round18 6+回归 89+17 绿、headed 12/12
