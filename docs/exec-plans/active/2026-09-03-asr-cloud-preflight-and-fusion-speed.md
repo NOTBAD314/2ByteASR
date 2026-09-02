@@ -42,7 +42,10 @@
 - [x] `_retry_failed_items`：失败原因属配置类（密钥/模型/地址/CLI 登陆）时弹框引导打开 AI 配置，
       提供"仍要重试"；其余照旧直接重试。（逻辑单测覆盖；弹框 headed 验证归入冒烟。）
 - [x] torch 探测：超时后 `stop_process_tree` + 有界排空，不再永久阻塞（孙进程持管道回归测试覆盖）。
-- [ ] 相关测试全绿（offscreen）；dist EXE 重建并冒烟。（套件绿；EXE 重建进行中）
+- [x] 相关测试全绿（offscreen）；dist EXE 重建并冒烟。
+      （新套件 13/13+回归绿；EXE 重建至 dist-staging（sha=14625b5，Dirty=False，375 文件，
+      内容级冒烟：polishing/processes/moss_firered_pipeline/text_similarity 四处修复均在包内）。
+      **换入 dist 需用户先退出正在使用的旧实例**：`powershell -ExecutionPolicy Bypass -File scripts\swap_staged_build.ps1`。）
 
 ## Current state
 

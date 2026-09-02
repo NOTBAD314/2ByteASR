@@ -3,10 +3,20 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-03（第 19 次更新，第二十三轮：跨 cue 换绑根治冻结+效果范围双模式+motion 联动） · 分支 `feature/subtitle-studio`
-· HEAD `e0f7e83`；EXE 已重建对齐（`e0f7e83`，Dirty=False，375 文件，frozen 冒烟过）
+**快照**：2026-09-03（第 20 次更新，识别管线轮：云端预检+Grok 登陆校对+仲裁提速+探测防挂死） · 分支 `feature/subtitle-studio`
+· HEAD `14625b5`；EXE 重建至暂存目录（dist-staging，等用户关闭旧实例后换入 dist）
 
 ## 一句话现状
+
+识别管线轮（2026-09-03 深夜，用户 30 分钟转写作废实录驱动）：**Grok 登陆用户必然在
+阶段 8 失败**——polish 只会 HTTP `post_chat_completion`，而 grok_cli 传输从未在管线侧
+接通（断句早已走 `provider_for_stage`）。四修落地：① polish 接入 provider broker
+（CLI/HTTP 分派，与断句同构，HTTP 行为不变）；② `check_runtime` 末尾云端预检——缺密钥/
+未登录 t=0 抛可行动错误（"完成登录或改选 DeepSeek"），不再 30 分钟后作废；③ 三路仲裁
+热点提速——`phonetic_text` LRU + 共识跨度/全句音串按值缓存（投票按槽位不可去重），
+8 分钟静默期→秒级，附进度输出；④ torch 探测防挂死（手动 pump+超时杀树+有界 join，
+根治 communicate 排空永久阻塞）。外加：重试失败项识别配置类失败并引导打开 AI 面板。
+新守护测试 13 项 + 回归套件绿；存量失败 1 项入 KI-11。
 
 第二十三轮（换绑+双模式+motion）：**冻结根因=provider 闭包绑死 cue**——跨 cue 必出界
 自毁→每条 cue 整页重载（间隙无帧）。修为动态换绑（出界先解析播头处新 web cue 换绑；
@@ -164,6 +174,7 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-03(识别管线轮) 云端预检+Grok 登陆校对+仲裁提速+探测防挂死：grok_account 用户 polish 必炸（grok_cli 传输从未接通管线侧，HTTP 密钥校验误杀，30 分钟转写作废）→polish 接入 provider broker（CLI/HTTP 分派，HTTP 不变）；check_runtime 云端预检 t=0 快速失败（缺密钥/未登录可行动指引）；仲裁热点（音串 LRU+按值缓存+按槽位投票）8 分钟静默→秒级+进度输出；torch 探测 communicate 排空永久挂死→手动 pump+杀树+有界 join；重试失败项配置类失败引导打开 AI 面板；守护 13 项+回归绿，KI-11 补存量失败 1 项
 - 2026-09-03(二十三) 跨 cue 换绑根治冻结+效果范围双模式+motion 联动：provider 闭包绑死 cue=跨 cue 自毁每条重载（间隙无帧"预览卡住"根因）→动态换绑（出界先换绑播头新 web cue）；效果范围下拉（特效字幕元素集中字幕带默认/全画面动效大出入场）；motion 联动条款（装置物理联动+反"下弹入左→右弹"套路）；用户真主题实证丰富度门生效；round23 3+回归 65 绿+headed 8/8
 - 2026-09-03(二十二) 换字快速路径+丰富度/框结实度硬门：换 cue 整页重载 1-2s=入场丢帧根因→__2byteSetCue+内嵌模板+live_text（换字 ~50ms，cue 切换首帧 0.56s）；承诺核验管不了写太少→≥4 物件+≥2 infinite 硬门；透明被泛化到框→plate alpha<0.55 拒收（玻璃豁免）+prompt 透明分治；JS 正则 
  被 Python 转义=驱动整块失效坑；headed 8/8+回归 77 绿

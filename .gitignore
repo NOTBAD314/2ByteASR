@@ -8,6 +8,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 dist/
+dist-staging/
 
 # Reproducible Windows build outputs
 2ByteASR.exe
