@@ -24,10 +24,12 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QSpinBox,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
+from .studio_font_combo import LazyFontComboBox
 
 from .effect_dsl import (
     EASING_PRESETS,
@@ -295,6 +297,88 @@ class StudioStyleController:
         page.clear_advanced_button.clicked.connect(page._clear_advanced_style)
         advanced_actions.addWidget(page.clear_advanced_button)
         advanced_layout.addLayout(advanced_actions)
+        # ---- 特效字幕调整（十六轮用户指定）--------------------------------
+        # AI 特效字幕的外观不走实时改值：这里选的字体/字号/颜色会汇总成
+        # 修改意见发给 AI 重绘主题；可按范围批量修改/套用。仅当当前 cue 是
+        # 特效字幕时显示（_update_web_adjust_visibility）。
+        web_host = QWidget()
+        web_layout = QVBoxLayout(web_host)
+        web_layout.setContentsMargins(0, 6, 0, 0)
+        web_layout.setSpacing(6)
+        web_hint = QLabel(
+            "AI 特效字幕调整：下面的选择会作为修改意见发给 AI 重绘，不会直接改字幕；"
+            "补充要求里也可以直接写自然语言。"
+        )
+        web_hint.setObjectName("contextMeta")
+        web_hint.setWordWrap(True)
+        web_layout.addWidget(web_hint)
+        web_row1 = QHBoxLayout()
+        page.web_adjust_font = LazyFontComboBox()
+        page.web_adjust_font.setEditable(True)
+        page.web_adjust_font.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        page.web_adjust_font.setToolTip("目标字体（发给 AI，不直接生效）")
+        page.web_adjust_font.currentTextChanged.connect(
+            lambda _text: page._assemble_web_adjust_opinion()
+        )
+        web_row1.addWidget(page._style_field("目标字体", page.web_adjust_font), 1)
+        page._web_adjust_color_value = "#FFFFFF"
+        page.web_adjust_size = QSpinBox()
+        page.web_adjust_size.setRange(20, 160)
+        page.web_adjust_size.setValue(58)
+        page.web_adjust_size.setToolTip("目标字号（发给 AI，不直接生效）")
+        page.web_adjust_size.valueChanged.connect(
+            lambda _value: page._assemble_web_adjust_opinion()
+        )
+        web_row1.addWidget(page._style_field("目标字号", page.web_adjust_size), 1)
+        page.web_adjust_color = QPushButton("文字颜色 #FFFFFF")
+        page.web_adjust_color.setObjectName("studioButton")
+
+        def _pick_web_color():
+            dialog = page._create_style_color_dialog(page.web_adjust_color)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                color = dialog.selectedColor()
+                if color.isValid():
+                    page._web_adjust_color_value = color.name(
+                        QColor.NameFormat.HexRgb
+                    ).upper()
+                    page.web_adjust_color.setText(
+                        f"文字颜色 {page._web_adjust_color_value}"
+                    )
+                    page._assemble_web_adjust_opinion()
+
+        page.web_adjust_color.clicked.connect(_pick_web_color)
+        web_row1.addWidget(page._style_field("颜色", page.web_adjust_color), 1)
+        web_layout.addLayout(web_row1)
+        page.web_adjust_extra = QLineEdit()
+        page.web_adjust_extra.setPlaceholderText(
+            "补充修改要求（可选）：例如 主色改成红色、背景更透明、入场更快"
+        )
+        page.web_adjust_extra.textChanged.connect(
+            lambda _text: page._assemble_web_adjust_opinion()
+        )
+        web_layout.addWidget(page.web_adjust_extra)
+        page.web_adjust_opinion = QLabel("先在上方选择字体/字号/颜色，或直接输入补充要求")
+        page.web_adjust_opinion.setObjectName("cardMeta")
+        page.web_adjust_opinion.setWordWrap(True)
+        web_layout.addWidget(page.web_adjust_opinion)
+        web_row2 = QHBoxLayout()
+        page.web_adjust_scope = QComboBox()
+        page.web_adjust_scope.addItem("仅当前特效字幕", "current")
+        page.web_adjust_scope.addItem("该说话人的特效字幕", "speaker")
+        page.web_adjust_scope.addItem("全部特效字幕", "all")
+        web_row2.addWidget(page._style_field("修改范围", page.web_adjust_scope), 1)
+        page.web_adjust_send = QPushButton("发送给 AI 修改")
+        page.web_adjust_send.setObjectName("studioPrimary")
+        page.web_adjust_send.clicked.connect(page._send_web_adjust_request)
+        web_row2.addWidget(page.web_adjust_send, 1)
+        web_layout.addLayout(web_row2)
+        page.web_adjust_apply_all = QPushButton("把此特效套用到范围内的全部字幕")
+        page.web_adjust_apply_all.setObjectName("studioButton")
+        page.web_adjust_apply_all.clicked.connect(page._apply_web_theme_to_scope)
+        web_layout.addWidget(page.web_adjust_apply_all)
+        advanced_layout.addWidget(web_host)
+        web_host.hide()
+        page.web_adjust_host = web_host
         layout.addWidget(advanced_card)
         advanced_card.hide()
         page._update_advanced_style_status({})

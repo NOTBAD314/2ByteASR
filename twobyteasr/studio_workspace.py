@@ -1542,27 +1542,20 @@ class StudioWorkspaceBuilder:
         page.ai_provider_section = provider_card
 
         prompt_card, prompt_layout = page._style_section("视觉设计要求", expanded=True)
-        route_row = QHBoxLayout()
-        route_label = QLabel("渲染引擎")
-        route_label.setObjectName("contextMeta")
-        page.ai_route = QComboBox()
-        # 2026-09-02（用户指示）：只保留网页主题路线——旧视觉原语图流程
-        # 无流式进度且易长时间无反馈，UI 不再提供入口。
-        page.ai_route.addItem("网页主题 · HTML/CSS 动效", "web")
-        page.ai_route.setToolTip(
-            "AI 直接编写 HTML+CSS（含渐变/粒子/CRT 等丰富动效），由内置 Chromium 渲染并支持导出；"
-            "字体/颜色/描边等外观编辑仍然生效。"
+        prompt_hint = QLabel(
+            "在下面输入框里描述你想要的字幕风格，然后点「生成字幕设计」："
         )
-        route_row.addWidget(route_label)
-        route_row.addWidget(page.ai_route, 1)
-        prompt_layout.addLayout(route_row)
+        prompt_hint.setObjectName("contextMeta")
+        prompt_hint.setWordWrap(True)
+        prompt_layout.addWidget(prompt_hint)
         page.ai_prompt = QPlainTextEdit()
-        page.ai_prompt.setObjectName("contextText")
+        page.ai_prompt.setObjectName("aiPromptInput")
         page.ai_prompt.setPlaceholderText(
-            "赛博朋克风格，主色青绿色，字幕需要明显黑色描边，适合游戏高动态画面，出现时使用轻微 glitch。"
+            "例如：赛博朋克霓虹描边，主色青绿色，适合游戏高动态画面，入场带轻微 glitch"
         )
-        page.ai_prompt.setMinimumHeight(120)
-        page.ai_prompt.setMaximumHeight(180)
+        # 十六轮用户反馈：原框过高且不像输入框——收敛为两行高的明确输入区。
+        page.ai_prompt.setMinimumHeight(58)
+        page.ai_prompt.setMaximumHeight(88)
         prompt_layout.addWidget(page.ai_prompt)
         layout.addWidget(prompt_card)
         page.ai_prompt_section = prompt_card
@@ -1624,29 +1617,26 @@ class StudioWorkspaceBuilder:
         page.ai_gradient_swatch.setStyleSheet("background:#343a38; border-radius:4px;")
         page.ai_gradient_swatch.hide()
         suggestion_layout.addWidget(page.ai_gradient_swatch)
-        # 2026-09-02（用户点名）：设计草稿里的网页主题三帧演示（入场/持住/出场
-        # 真实 HTML/CSS 仍帧，离线程渲染）。生成期间隐藏。
+        # 2026-09-02（十六轮用户指定）：单条大幅演示带——只保留字幕与近旁特效
+        # （裁掉 16:9 上半空白），入场→持续→出场真实帧循环播放，看得更大更清楚。
         storyboard_wrap = QWidget()
         storyboard_wrap.setObjectName("aiStoryboardWrap")
-        storyboard_row = QHBoxLayout(storyboard_wrap)
-        storyboard_row.setContentsMargins(0, 2, 0, 2)
-        storyboard_row.setSpacing(6)
-        page.ai_web_theme_storyboard_labels: list[QLabel] = []
-        for caption in ("入场", "持住", "出场"):
-            shot_col = QVBoxLayout()
-            shot_col.setSpacing(2)
-            shot = QLabel("…")
-            shot.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            shot.setMinimumSize(120, 68)
-            shot.setStyleSheet("background:#101018; border-radius:6px; color:#7f8aa0;")
-            shot.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-            cap_label = QLabel(caption)
-            cap_label.setObjectName("cardMeta")
-            cap_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            shot_col.addWidget(shot, 1)
-            shot_col.addWidget(cap_label)
-            storyboard_row.addLayout(shot_col, 1)
-            page.ai_web_theme_storyboard_labels.append(shot)
+        storyboard_col = QVBoxLayout(storyboard_wrap)
+        storyboard_col.setContentsMargins(0, 2, 0, 2)
+        storyboard_col.setSpacing(2)
+        demo = QLabel("渲染中…")
+        demo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        demo.setMinimumSize(240, 132)
+        demo.setStyleSheet("background:#101018; border-radius:6px; color:#7f8aa0;")
+        demo.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        storyboard_col.addWidget(demo, 1)
+        demo_caption = QLabel("特效字幕动画演示 · 入场 → 持续 → 出场（循环）")
+        demo_caption.setObjectName("cardMeta")
+        demo_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        storyboard_col.addWidget(demo_caption)
+        page.ai_web_theme_demo_label = demo
+        # 兼容旧 automation 引用：单框语义（十六轮起不再是三格）。
+        page.ai_web_theme_storyboard_labels = [demo]
         storyboard_wrap.hide()
         suggestion_layout.addWidget(storyboard_wrap)
         page.ai_web_theme_storyboard_wrap = storyboard_wrap
@@ -1691,34 +1681,24 @@ class StudioWorkspaceBuilder:
         # 2026-09-02：常显——用户需要每次运行的 JSON 记录来复盘与改进。
         page.ai_raw_response_button.setVisible(True)
         suggestion_layout.addWidget(page.ai_raw_response_button)
-        # AI 迭代修改 + 特效字幕档案（用户点名）：对已生成的网页主题提出
-        # 自然语言修改要求（改字体/颜色/文字等），或导出/导入独立档案文件。
+        # 特效字幕档案（十六轮：自然语言修改框已移入样式面板的「特效字幕调整」，
+        # 这里只保留档案导出/导入）。
         refine_row = QWidget()
         refine_layout = QHBoxLayout(refine_row)
         refine_layout.setContentsMargins(0, 4, 0, 0)
         refine_layout.setSpacing(6)
-        page.ai_refine_input = QLineEdit()
-        page.ai_refine_input.setPlaceholderText(
-            "提出修改要求，例如：字体换成楷体、金色改成红色、字幕背景更透明"
-        )
-        page.ai_refine_input.returnPressed.connect(page._send_ai_refine_request)
-        refine_layout.addWidget(page.ai_refine_input, 1)
-        page.ai_refine_button = QPushButton("发送修改")
-        page.ai_refine_button.setObjectName("studioButton")
-        page.ai_refine_button.clicked.connect(page._send_ai_refine_request)
-        refine_layout.addWidget(page.ai_refine_button)
         page.ai_export_archive_button = QPushButton("导出档案")
         page.ai_export_archive_button.setObjectName("studioButton")
         page.ai_export_archive_button.setToolTip(
             "导出为独立档案（theme.html 双击即可播放动画演示 + theme.json）"
         )
         page.ai_export_archive_button.clicked.connect(page._export_ai_theme_archive)
-        refine_layout.addWidget(page.ai_export_archive_button)
+        refine_layout.addWidget(page.ai_export_archive_button, 1)
         page.ai_import_archive_button = QPushButton("导入档案")
         page.ai_import_archive_button.setObjectName("studioButton")
         page.ai_import_archive_button.setToolTip("从 .2byte-theme 档案（theme.html/theme.json）载入主题")
         page.ai_import_archive_button.clicked.connect(page._import_ai_theme_archive)
-        refine_layout.addWidget(page.ai_import_archive_button)
+        refine_layout.addWidget(page.ai_import_archive_button, 1)
         page.ai_refine_row = refine_row
         refine_row.hide()
         suggestion_layout.addWidget(refine_row)

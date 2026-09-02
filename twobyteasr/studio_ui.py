@@ -222,6 +222,8 @@ class SubtitleStudioPage(
 
     ai_refine_signal = Signal(int, object)
 
+    ai_web_adjust_signal = Signal(int, object, object)
+
     ai_stream_line_signal = Signal(int, str)
 
     ai_failed_signal = Signal(str)
@@ -605,6 +607,7 @@ class SubtitleStudioPage(
         self.ai_stage_signal.connect(self._ai_stage_changed, queued)
         self.ai_web_theme_signal.connect(self._ai_web_theme_ready, queued)
         self.ai_refine_signal.connect(self._ai_refine_ready, queued)
+        self.ai_web_adjust_signal.connect(self._web_adjust_ready, queued)
         self.ai_stream_line_signal.connect(self._ai_stream_line, queued)
         self.ai_provider_probe_signal.connect(self._ai_provider_probe_finished, queued)
         self.ai_revision_signal.connect(self._ai_revision_ready, queued)
@@ -1414,7 +1417,10 @@ class SubtitleStudioPage(
         return self.cue_controller.speaker_structure_changed()
 
     def select_cue(self, cue_id: str, *, hydrate: bool = True) -> None:
-        return self.cue_controller.select_cue(cue_id, hydrate=hydrate)
+        self.cue_controller.select_cue(cue_id, hydrate=hydrate)
+        updater = getattr(self, "_update_web_adjust_visibility", None)
+        if callable(updater):
+            updater()
 
     def _changed(self) -> None:
         return self.cue_controller.changed()
