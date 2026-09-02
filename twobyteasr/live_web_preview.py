@@ -20,6 +20,7 @@ Two modes:
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import threading
 import time
@@ -30,6 +31,13 @@ from PySide6.QtCore import QObject, Signal
 _POLL_SECONDS = 0.015          # pump poll cadence (screencast pushes faster)
 _RESYNC_DRIFT_MS = 180.0       # playback clock vs page clock divergence limit
 _MAX_CONSECUTIVE_FAILURES = 3
+
+
+def document_theme_digest(theme: Mapping[str, Any]) -> dict[str, Any]:
+    """Theme identity without the cue text (drives the reload-vs-swap choice)."""
+    payload = dict(theme)
+    payload.pop("debug", None)
+    return payload
 
 
 def live_preview_enabled() -> bool:
@@ -69,7 +77,11 @@ class LiveWebPreviewWorker(QObject):
         self._thread: threading.Thread | None = None
         self._html: str = ""
         self._html_key: str = ""
+        self._theme_key: str = ""
         self._html_dirty = False
+        self._loaded_text: str = ""
+        self._loaded_speaker: str = ""
+        self._pending_text: tuple[str, str] | None = None
         self._html_lock = threading.Lock()
 
     # ------------------------------------------------------------------
@@ -91,26 +103,42 @@ class LiveWebPreviewWorker(QObject):
             duration_seconds if duration_seconds is not None
             else (self._loop_seconds or 2.4)
         )
+        text = str(text or "字幕预览ABC123")
+        speaker = str(speaker or "")
         html = theme_archive_html(
             dict(theme),
-            sample_text=str(text or "字幕预览ABC123"),
-            speaker=str(speaker or ""),
+            sample_text=text,
+            speaker=speaker,
             duration_seconds=duration,
             auto_replay=False,
         )
-        key = hashlib.sha1(html.encode("utf-8")).hexdigest()[:16]
+        # 二十二轮：主题键与文案分离——主题/说话人/时长变了才整页重载
+        # （1-2s）；只是换文案走 live_text 快速路径（~50ms，cue 切换不再
+        # 丢入场首帧）。
+        theme_key = hashlib.sha1(
+            json.dumps(
+                [document_theme_digest(dict(theme)), speaker, round(duration, 3)],
+                ensure_ascii=False, sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()[:16]
         with self._html_lock:
-            if key == self._html_key:
-                return key
-            self._html = html
-            self._html_key = key
-            self._html_dirty = True
-        return key
+            if theme_key != self._theme_key:
+                self._html = html
+                self._html_key = theme_key
+                self._theme_key = theme_key
+                self._html_dirty = True
+                self._loaded_text = text
+                self._loaded_speaker = speaker
+                self._pending_text = None  # 重建的页面已带新文案
+            elif text != self._loaded_text or speaker != self._loaded_speaker:
+                self._pending_text = (text, speaker)
+        return theme_key
 
     def mark_dirty(self) -> None:
         """Force a live_set reload on the next pump cycle (recovery path)."""
         with self._html_lock:
             self._html_dirty = True
+            self._pending_text = None
 
     @property
     def html_key(self) -> str:
@@ -168,6 +196,17 @@ class LiveWebPreviewWorker(QObject):
                         html, width=self._width, height=self._height, timeout=45.0,
                     )
                     self.configured.emit(key)
+                    seq = 0
+                    mode = ""
+                elif self._pending_text is not None:
+                    # 换字快速路径：同主题新文案——不重载页面，重建 cue DOM 后
+                    # 由 mode="" 触发下一次循环重新同步动画。
+                    text, speaker = self._pending_text
+                    self._pending_text = None
+                    GLOBAL_RENDERER_SERVICE.live_text(text=text, speaker=speaker)
+                    with self._html_lock:
+                        self._loaded_text = text
+                        self._loaded_speaker = speaker
                     seq = 0
                     mode = ""
                 info = self._resolve_time(started)

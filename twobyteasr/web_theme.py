@@ -238,14 +238,82 @@ def _reject_opaque_stage_surface(stage_css: str) -> None:
             )
 
 
-def validate_generated_theme(document: "WebThemeDocument") -> "WebThemeDocument":
-    """生成期硬门（二十一轮）：舞台不透明背景 + 承诺清单核验。
+_GENERIC_PROMISE_CLASSES = {
+    "wt-w", "wt-cue", "wt-stage", "line", "tag", "plate", "card", "box",
+    "text", "face", "wrap",
+}
+_PLATE_HINTS = ("plate", "card", "box", "bar", "board", "case", "cabinet", "hud")
+_GLASS_WORDS = ("玻璃", "glass", "透明框", "半透明框")
+
+
+def _reject_thin_scene(document: "WebThemeDocument") -> None:
+    """二十二轮：承诺核验管"写了的"，管不了"写太少"——最低场景丰富度。
+
+    ≥4 个具体物件类（排除 wt-w/tag/line/plate 等通用名），且其中 ≥2 个
+    的 CSS 规则带 infinite（持续动效：卷轴滚动/灯牌闪烁/机柜灯…）。
+    """
+    concept = str(document.concept or "")
+    promised = [
+        name for name in dict.fromkeys(_CONCEPT_CLASS_RE.findall(concept))
+        if name.lower() not in _GENERIC_PROMISE_CLASSES
+    ]
+    if len(promised) < 4:
+        raise WebThemeValidationError(
+            f"场景物件太少（{len(promised)} 个具体物件，至少 4 个）：CONCEPT 需要"
+            "至少承诺 4 个场景物件类（如 卷轴 .reel / 机柜 .cabinet / 灯牌 .marquee /"
+            " 帽子 .hat），每个都有 DOM 与动画"
+        )
+    css_all = document.stage_css + "\n" + document.cue_css
+    looping = 0
+    for name in promised:
+        # 该类的规则块里是否有 infinite 动画（含选择器本体或后代）
+        for block in re.findall(r"[^{}]*\." + re.escape(name) + r"[^{}]*\{[^}]*\}", css_all):
+            if "infinite" in block:
+                looping += 1
+                break
+    if looping < 2:
+        raise WebThemeValidationError(
+            f"持续动效太少（{looping}/≥2 个物件带 infinite 循环动画）：卷轴滚动/"
+            "灯牌闪烁/机柜灯等物件应有各自的 infinite 动画"
+        )
+
+
+def _reject_washed_out_plate(document: "WebThemeDocument", instruction: str) -> None:
+    """二十二轮：字幕框/状态条要结实——透明规则只针对舞台全屏层。"""
+    context = f"{instruction} {document.concept}"
+    if any(word in context for word in _GLASS_WORDS):
+        return  # 用户点名玻璃/透明框效果
+    for block in re.findall(r"[^{}]*\{[^}]*\}", document.cue_css):
+        selector = block.split("{", 1)[0]
+        if not any(hint in selector.lower() for hint in _PLATE_HINTS):
+            continue
+        for hit in re.finditer(r"background(?:-color)?\s*:\s*rgba?\(([^)]*)\)", block):
+            parts = [part.strip() for part in hit.group(1).split(",")]
+            if len(parts) == 4:
+                try:
+                    alpha = float(parts[3])
+                except ValueError:
+                    continue
+                if alpha < 0.55:
+                    raise WebThemeValidationError(
+                        "字幕框/状态条底板太透（rgba alpha "
+                        f"{alpha:.2f} < 0.55）——透明规则只针对舞台全屏层；"
+                        "字幕框应当结实可读（除非用户点名玻璃效果）"
+                    )
+
+
+def validate_generated_theme(
+    document: "WebThemeDocument", *, instruction: str = "",
+) -> "WebThemeDocument":
+    """生成期硬门（二十一轮+二十二轮）。
 
     只在 AI 生成/修改主题后调用——存量工程与内置金样例不做追溯（否则
     旧主题连重套都会被拒，破坏用户数据）。
     """
     _reject_opaque_stage_surface(document.stage_css)
     _reject_unfulfilled_promises(document)
+    _reject_thin_scene(document)
+    _reject_washed_out_plate(document, instruction)
     return document
 
 
@@ -1240,6 +1308,32 @@ window.__2bytePlay = async function (cueMs, stageMs, rate) {
   play(stage, rate);
   play(cue, rate);
 };
+// 二十二轮（换字快速路径）：同主题换文案不重载页面——用内嵌模板重建 cue 层
+// DOM（Python 侧 substitute_placeholders 的 JS 镜像）；重建后由调用方重新
+// __2bytePlay/__2byteSeek 同步动画（新 DOM = 新动画实例）。换页 1-2s vs 换字
+// ~50ms——cue 切换不再丢入场首帧。
+window.__2byteSetCue = function (text, speaker) {
+  var cue = document.getElementById('wt-cue');
+  var template = window.__2byteCueTemplate;
+  if (!cue || typeof template !== 'string') return false;
+  function esc(s) {
+    return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  }
+  var s = String(text == null ? '' : text);
+  var escaped = esc(s).replace(/\\n/g, '<br>');
+  var words = '';
+  for (var i = 0; i < s.length; i++) {
+    var ch = s[i];
+    words += /\s/.test(ch) ? ' ' : '<span class="wt-w">' + esc(ch) + '</span>';
+  }
+  var html = template
+    .replace(/\{\{\s*text\s*\}\}/g, escaped)
+    .replace(/\{\{\s*words\s*\}\}/g, words)
+    .replace(/\{\{\s*speaker\s*\}\}/g, esc(String(speaker || '')))
+    .replace(/\{\{\s*translation\s*\}\}/g, '');
+  cue.innerHTML = html;
+  return true;
+};
 """
 
 
@@ -1261,6 +1355,8 @@ def theme_archive_html(
     """
     document = WebThemeDocument.from_dict(dict(theme))
     payload = json.dumps(document.to_dict(), ensure_ascii=False).replace("</", "<\\/")
+    # 二十二轮：内嵌原始 cue 模板（含占位符），__2byteSetCue 换字不换页。
+    cue_template_json = json.dumps(document.cue_html, ensure_ascii=False).replace("</", "<\\/")
     cue_html = substitute_placeholders(
         document.cue_html, text=sample_text, speaker=speaker,
     )
@@ -1304,6 +1400,7 @@ def theme_archive_html(
   </div>
 </div>
 <script type="application/json" id="wt-theme-data">{payload}</script>
+<script>window.__2byteCueTemplate = {cue_template_json};</script>
 <script>
 {_LIVE_DRIVER_SCRIPT}
 </script>

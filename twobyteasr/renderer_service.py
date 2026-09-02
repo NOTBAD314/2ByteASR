@@ -483,6 +483,13 @@ class RendererService:
 
         return base64.b64decode(data)
 
+    def live_text(self, *, text: str, speaker: str = "", timeout: float = 5.0) -> None:
+        """Swap the cue text on the loaded page without a reload (~50ms)."""
+        self._live_request(
+            {"type": "live_text", "text": str(text or ""), "speaker": str(speaker or "")},
+            timeout=timeout,
+        )
+
     def live_latest(self, *, since_seq: int = 0, timeout: float = 3.0) -> tuple[int, bytes | None]:
         """Return (seq, png) of the newest screencast frame, or (since_seq, None)."""
         payload = self._live_request(

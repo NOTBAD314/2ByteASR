@@ -492,6 +492,18 @@ const handleLivePause = async (message) => {
   send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), png_base64: seed});
 };
 
+const handleLiveText = async (message) => {
+  const started = performance.now();
+  if (!livePage) throw new Error('live page not configured (live_set first)');
+  await livePage.evaluate((text, speaker) => {
+    const fn = window.__2byteSetCue;
+    if (typeof fn !== 'function') throw new Error('set-cue driver missing');
+    if (!fn(text, speaker)) throw new Error('cue template missing');
+  }, String(message.text || ''), String(message.speaker || ''));
+  record('live_text', {total_ms: elapsed(started)});
+  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started)});
+};
+
 const handleLiveLatest = async (message) => {
   if (!livePage) throw new Error('live page not configured (live_set first)');
   const since = Number(message.since_seq || 0);
@@ -575,6 +587,10 @@ const handleMessage = async (message) => {
   }
   if (message.type === 'live_pause') {
     await handleLivePause(message);
+    return;
+  }
+  if (message.type === 'live_text') {
+    await handleLiveText(message);
     return;
   }
   if (message.type === 'live_latest') {
