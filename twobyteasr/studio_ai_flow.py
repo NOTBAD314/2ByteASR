@@ -104,6 +104,8 @@ class StudioAIFlowMixin:
         self.ai_generate.setText("取消生成")
         self.ai_empty_state.hide()
         self._show_ai_progress_bar(True)
+        self._scroll_ai_panel_into_view()
+        self._ai_progress_window().begin()
         if hasattr(self, "ai_suggestion_card"):
             self.ai_suggestion_card.show()
         self.ai_suggestion_title.setText("正在生成视觉方案")
@@ -416,6 +418,13 @@ class StudioAIFlowMixin:
         }
         self.ai_confidence.setText(labels.get(stage, stage))
         self._update_ai_progress_bar(stage)
+        window = getattr(self, "_ai_generation_window", None)
+        if window is not None and window.isVisible():
+            window.update_stage(labels.get(stage, stage))
+            window.update_progress(
+                getattr(self, "ai_progress_bar", None).value()
+                if getattr(self, "ai_progress_bar", None) is not None else 0
+            )
 
     def _update_ai_progress_bar(self, stage: str) -> None:
         """Map pipeline stages / streaming deltas onto the progress bar.
@@ -462,11 +471,37 @@ class StudioAIFlowMixin:
         )
         dialog.exec()
 
+    def _ai_progress_window(self):
+        window = getattr(self, "_ai_generation_window", None)
+        if window is None:
+            from .studio_ai_progress_window import AIGenerationProgressWindow
+
+            window = AIGenerationProgressWindow(self.window() or self)
+            self._ai_generation_window = window
+        return window
+
+    def _scroll_ai_panel_into_view(self) -> None:
+        """点击生成后把设计草稿卡滚到可见——不用手动下滑找进度。"""
+        card = getattr(self, "ai_suggestion_card", None)
+        if card is None:
+            return
+        from PySide6.QtWidgets import QScrollArea
+
+        parent = card.parentWidget()
+        while parent is not None:
+            if isinstance(parent, QScrollArea):
+                parent.ensureWidgetVisible(card)
+                return
+            parent = parent.parentWidget()
+
     def _ai_stream_line(self, generation: int, chunk: str) -> None:
         """Append raw AI output to the in-panel code console (user feature:
         a CMD-style window above the progress bar, like ASR's built-in CMD)."""
         if generation != getattr(self, "_ai_request_generation", -1):
             return
+        window = getattr(self, "_ai_generation_window", None)
+        if window is not None:
+            window.append_tail(chunk)
         console = getattr(self, "ai_stream_console", None)
         if console is None:
             return
@@ -516,6 +551,13 @@ class StudioAIFlowMixin:
         self._ai_request_active = False
         self._ai_cancel_event = None
         self._finish_ai_progress_bar()
+        window = getattr(self, "_ai_generation_window", None)
+        if window is not None and window.isVisible():
+            window.finish(
+                suggestion.source == "ai",
+                f"{suggestion.message}（{suggestion.elapsed_seconds:.0f}s）",
+                getattr(suggestion, "trace_path", "") or "",
+            )
         self.ai_generate.setEnabled(True)
         self.ai_generate.setText("重新生成" if suggestion.source == "ai" else "重试 Provider")
         fallback_button = getattr(self, "ai_use_local_fallback", None)

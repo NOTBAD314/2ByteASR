@@ -49,16 +49,19 @@ const substitutePlaceholders = (
   html: string,
   text: string,
   speaker: string,
+  translation = '',
 ): string => {
   const escapedText = escapeHtml(text).replace(/\n/g, '<br>');
   const words = Array.from(text)
     .map((char) => (/\s/.test(char) ? ' ' : `<span class="wt-w">${escapeHtml(char)}</span>`))
     .join('');
   const escapedSpeaker = escapeHtml(speaker);
+  const escapedTranslation = escapeHtml(translation);
   return html
     .replace(/\{\{\s*text\s*\}\}/g, escapedText)
     .replace(/\{\{\s*words\s*\}\}/g, words)
-    .replace(/\{\{\s*speaker\s*\}\}/g, escapedSpeaker);
+    .replace(/\{\{\s*speaker\s*\}\}/g, escapedSpeaker)
+    .replace(/\{\{\s*translation\s*\}\}/g, escapedTranslation);
 };
 
 /**
@@ -230,6 +233,7 @@ export type WebThemeCueProps = {
   theme: WebTheme;
   text: string;
   speaker?: string;
+  translation?: string;
   localMs: number;
   durationMs: number;
   width: number;
@@ -242,6 +246,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   theme,
   text,
   speaker = '',
+  translation = '',
   localMs,
   durationMs,
   width,
@@ -286,7 +291,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
     [theme.appearance, width, height, durationMs, localMs],
   );
   const html = useMemo(
-    () => substitutePlaceholders(String(theme.cueHtml || ''), text, speaker),
+    () => substitutePlaceholders(String(theme.cueHtml || ''), text, speaker, translation),
     [theme.cueHtml, text, speaker],
   );
   return (

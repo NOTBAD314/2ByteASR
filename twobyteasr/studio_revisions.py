@@ -199,14 +199,23 @@ class SubtitleRenderRevision:
     effects: FrozenJSON
     style_recipes: FrozenJSON
     preview_key: str = ""
+    generation_metadata: FrozenJSON = ""
+    studio_state: FrozenJSON = ""
 
     @property
     def compile_key(self) -> tuple[str, int, int, str]:
+        # The bilingual flag rides inside preview_key so toggling the mode
+        # produces a new key (and thus a fresh ASS compile) without changing
+        # the tuple arity consumers compare.
+        from .studio_revisions import thaw_json
+
+        state = thaw_json(self.studio_state) if self.studio_state else {}
+        flag = "bi" if isinstance(state, Mapping) and state.get("bilingual_mode") else "mono"
         return (
             self.project_id,
             self.mapping_revision,
             self.visual_revision,
-            self.preview_key,
+            f"{self.preview_key}|{flag}",
         )
 
 
@@ -310,6 +319,8 @@ class StudioRevisionStore:
             speakers=self._speakers,
             effects=self._effects,
             style_recipes=self._recipes,
+            generation_metadata=freeze_json(self.project.generation_metadata or {}),
+            studio_state=freeze_json(self.project.studio_state or {}),
         )
 
     def _capture_persistence(self, generation: int) -> PersistenceRevision:

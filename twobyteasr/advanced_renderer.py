@@ -531,6 +531,7 @@ def compile_composition_data(
         cues.append({
             "id": cue.id,
             "text": cue.text,
+            "translation": getattr(snapshot, "translation", ""),
             "startMs": max(0, cue.start_ms - start_ms),
             "endMs": min(round(duration_seconds * 1000), cue.end_ms - start_ms),
             "styleId": cue.style_id,

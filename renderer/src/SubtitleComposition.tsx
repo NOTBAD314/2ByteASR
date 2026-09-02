@@ -4,7 +4,7 @@ import {TrustedSubtitle} from './components/TrustedSubtitle';
 import {VisualDesignGraphSubtitle} from './components/VisualDesignGraphSubtitle';
 import {WebThemeCue, WebThemeStage} from './components/WebThemeSubtitle';
 
-export type Cue = {id: string; text: string; speaker?: string; startMs: number; endMs: number; styleId: string; visual?: Recipe; snapshotHash?: string};
+export type Cue = {id: string; text: string; speaker?: string; translation?: string; startMs: number; endMs: number; styleId: string; visual?: Recipe; snapshotHash?: string};
 export type Recipe = {
   name: string;
   components: string[];
@@ -58,6 +58,7 @@ export const SubtitleComposition: React.FC<SubtitleProps> = ({cues, recipes}) =>
           theme={recipe.webTheme}
           text={cue.text}
           speaker={cue.speaker || ''}
+          translation={cue.translation || ''}
           localMs={localFrame / fps * 1000}
           durationMs={durationFrames / fps * 1000}
           width={width}

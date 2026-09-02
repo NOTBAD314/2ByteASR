@@ -181,6 +181,10 @@ def compile_ass(project: SubtitleProject) -> str:
     project.validate()
     play_res_x = max(1, int(project.render_settings.get("play_res_x", 1920)))
     play_res_y = max(1, int(project.render_settings.get("play_res_y", 1080)))
+    metadata = getattr(project, "generation_metadata", None)
+    translations = metadata.get("translations") if isinstance(metadata, Mapping) else None
+    state = getattr(project, "studio_state", None)
+    bilingual = bool(state.get("bilingual_mode")) if isinstance(state, Mapping) else False
     return _compile_ass_records(
         cues=project.cues,
         styles=project.styles,
@@ -189,6 +193,7 @@ def compile_ass(project: SubtitleProject) -> str:
         style_recipes=project.style_recipes,
         play_res_x=play_res_x,
         play_res_y=play_res_y,
+        translations=translations if (bilingual and isinstance(translations, Mapping)) else None,
     )
 
 
@@ -199,6 +204,10 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
 
     effects = thaw_json(revision.effects)
     recipes = thaw_json(revision.style_recipes)
+    state = thaw_json(revision.studio_state) if getattr(revision, "studio_state", "") else {}
+    bilingual = bool(state.get("bilingual_mode")) if isinstance(state, Mapping) else False
+    metadata = thaw_json(revision.generation_metadata) if getattr(revision, "generation_metadata", "") else {}
+    translations = metadata.get("translations") if isinstance(metadata, Mapping) else None
     return _compile_ass_records(
         cues=revision.cues,
         styles=revision.styles,
@@ -207,6 +216,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
         style_recipes=recipes if isinstance(recipes, Mapping) else {},
         play_res_x=revision.play_res_x,
         play_res_y=revision.play_res_y,
+        translations=translations if (bilingual and isinstance(translations, Mapping)) else None,
     )
 
 
@@ -219,6 +229,7 @@ def _compile_ass_records(
     style_recipes: Mapping[str, Any],
     play_res_x: int,
     play_res_y: int,
+    translations: Mapping[str, str] | None = None,
 ) -> str:
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
     known_styles = {style.id for style in styles}
@@ -331,6 +342,28 @@ def _compile_ass_records(
                 text=text,
             )
         )
+        if translations:
+            translation = str(translations.get(cue.id, "") or "").strip()
+            if translation:
+                # 双语第二行：主文本上方、约 0.66 缩放、轻微降透明度，
+                # 与主行同起止时间（跟随 bilingual_mode 开关）。
+                sub_size = max(8.0, float(resolved_style.font_size) * 0.66)
+                offset = float(resolved_style.font_size) * 1.06
+                pos_x, pos_y = target_position
+                sub_override = (
+                    f"\\fs{sub_size:g}"
+                    f"\\pos({pos_x:g},{max(4.0, pos_y - offset):g})"
+                    "\\alpha&H48&"
+                )
+                lines.append(
+                    _dialogue_line(
+                        start_ms=cue.start_ms,
+                        end_ms=cue.end_ms,
+                        style_id=style_id,
+                        speaker=speaker,
+                        text="{" + sub_override + "}" + escape_ass_text(translation),
+                    )
+                )
     return "\n".join(lines) + "\n"
 
 

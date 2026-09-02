@@ -2167,6 +2167,9 @@ class SubtitleStudioPage(
         self.bilingual_display_action.blockSignals(False)
         if self.project:
             self.project.studio_state["bilingual_mode"] = enabled
+            refresh_ass = getattr(self, "_refresh_ass_preview", None)
+            if callable(refresh_ass):
+                refresh_ass()
 
     def _refresh_checks(self) -> None:
         if not self.project:

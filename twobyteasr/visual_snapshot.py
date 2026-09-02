@@ -61,6 +61,7 @@ class VisualCueSnapshot:
     fps: float
     appearance_generation: int
     project_id: str = ""
+    translation: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         return copy.deepcopy(asdict(self))
@@ -83,6 +84,7 @@ class VisualCueSnapshot:
         background = self.style_recipe.get("background", {}) if isinstance(self.style_recipe, Mapping) else {}
         payload = {
             "text": self.text,
+            "translation": getattr(self, "translation", ""),
             "font_family": self.font_family,
             "font_size": self.font_size,
             "font_weight": self.font_weight,
@@ -267,6 +269,17 @@ def _anchor(style: SubtitleStyle, playres_x: int, playres_y: int) -> tuple[float
     return x, y, (0.0, 0.5, 1.0)[column], (1.0, 0.5, 0.0)[row]
 
 
+def _cue_translation(project: SubtitleProject, cue_id: str) -> str:
+    """Second-language text for the cue (bilingual video layer)."""
+    metadata = getattr(project, "generation_metadata", None)
+    if not isinstance(metadata, Mapping):
+        return ""
+    translations = metadata.get("translations")
+    if not isinstance(translations, Mapping):
+        return ""
+    return str(translations.get(cue_id, "") or "")
+
+
 def build_visual_cue_snapshot(
     project: SubtitleProject,
     cue_id: str,
@@ -393,4 +406,5 @@ def build_visual_cue_snapshot(
         speaker=cue.speaker_id, resolution=(output_width, output_height), fps=float(fps),
         appearance_generation=max(0, int(cue.appearance_generation)),
         project_id=str(project.project_id),
+        translation=_cue_translation(project, cue.id),
     )

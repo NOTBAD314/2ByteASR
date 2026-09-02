@@ -223,9 +223,13 @@ class StudioWorkspaceBuilder:
         page.review_mode_button.toggled.connect(page._set_review_mode)
         bar.addWidget(page.review_mode_button)
         bar.addWidget(page._toolbar_divider())
-        page.speaker_manager_button = page._tool_button(
-            "fa5s.users", "Speaker Manager", page._open_speaker_manager
-        )
+        # 2026-09-02（用户指示）：说话人管理改为与其它工具一致的
+        # 文本按钮 + 同色图标，不再是无文字的白色纯图标。
+        page.speaker_manager_button = QPushButton("说话人管理")
+        page.speaker_manager_button.setObjectName("studioButton")
+        page.speaker_manager_button.setIcon(_icon("fa5s.users", GREEN))
+        page.speaker_manager_button.setToolTip("打开 Speaker Manager")
+        page.speaker_manager_button.clicked.connect(page._open_speaker_manager)
         bar.addWidget(page.speaker_manager_button)
         page.bilingual_toggle_button = QPushButton("双语")
         page.bilingual_toggle_button.setObjectName("studioButton")
@@ -1534,14 +1538,15 @@ class StudioWorkspaceBuilder:
 
         prompt_card, prompt_layout = page._style_section("视觉设计要求", expanded=True)
         route_row = QHBoxLayout()
-        route_label = QLabel("渲染路线")
+        route_label = QLabel("渲染引擎")
         route_label.setObjectName("contextMeta")
         page.ai_route = QComboBox()
-        page.ai_route.addItem("网页主题 · HTML/CSS 动效（推荐）", "web")
-        page.ai_route.addItem("视觉原语图 · 结构化配方（旧流程）", "graph")
+        # 2026-09-02（用户指示）：只保留网页主题路线——旧视觉原语图流程
+        # 无流式进度且易长时间无反馈，UI 不再提供入口。
+        page.ai_route.addItem("网页主题 · HTML/CSS 动效", "web")
         page.ai_route.setToolTip(
-            "网页主题：AI 直接编写 HTML+CSS（含渐变/粒子/CRT 等丰富动效），"
-            "由内置 Chromium 渲染并支持导出；字体/颜色/描边等外观编辑仍然生效。"
+            "AI 直接编写 HTML+CSS（含渐变/粒子/CRT 等丰富动效），由内置 Chromium 渲染并支持导出；"
+            "字体/颜色/描边等外观编辑仍然生效。"
         )
         route_row.addWidget(route_label)
         route_row.addWidget(page.ai_route, 1)
@@ -1644,7 +1649,8 @@ class StudioWorkspaceBuilder:
         page.ai_raw_response_button.setObjectName("studioButton")
         page.ai_raw_response_button.setCursor(Qt.CursorShape.PointingHandCursor)
         page.ai_raw_response_button.clicked.connect(page._show_ai_raw_response)
-        page.ai_raw_response_button.setVisible(os.environ.get("TWOBYTEASR_DEBUG_AI") == "1")
+        # 2026-09-02：常显——用户需要每次运行的 JSON 记录来复盘与改进。
+        page.ai_raw_response_button.setVisible(True)
         suggestion_layout.addWidget(page.ai_raw_response_button)
         suggestion_card.hide()
         layout.addWidget(suggestion_card)

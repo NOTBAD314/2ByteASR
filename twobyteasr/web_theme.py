@@ -45,7 +45,7 @@ WEB_THEME_VERSION = 1
 _MAX_HTML_CHARS = 8192
 _MAX_CSS_CHARS = 32768
 _MAX_HTML_NODES = 400
-_PLACEHOLDER_RE = re.compile(r"\{\{\s*(text|words|speaker)\s*\}\}")
+_PLACEHOLDER_RE = re.compile(r"\{\{\s*(text|words|speaker|translation)\s*\}\}")
 
 # Structural tags only; styling lives in the CSS sections.  SVG gives the AI
 # gradients, shapes and filters without scripting or external references.
@@ -313,9 +313,18 @@ _CLEAN_STAGE_CSS = """
 }
 """
 
-_CLEAN_CUE_HTML = '<div class="wt-card"><div class="wt-text">{{words}}</div></div>'
+_CLEAN_CUE_HTML = (
+    '<div class="wt-sub">{{translation}}</div>'
+    '<div class="wt-card"><div class="wt-text">{{words}}</div></div>'
+)
 
 _CLEAN_CUE_CSS = """
+.wt-sub:empty { display: none; }
+.wt-sub {
+  font-family: var(--wt-font); font-size: calc(var(--wt-size) * 0.6);
+  color: var(--wt-stroke); opacity: 0.92; text-align: center;
+  margin-bottom: calc(0.5 * var(--wt-u)); letter-spacing: 0.02em;
+}
 .wt-cue {
   position: absolute; left: 50%; bottom: 8.5%;
   transform: translateX(-50%);
@@ -502,6 +511,7 @@ def _balatro_theme() -> WebThemeDocument:
 }
 """
     cue_html = (
+        '<div class="wt-sub">{{translation}}</div>'
         '<div class="flash"></div>'
         '<div class="card">'
         '<div class="card-face">'
@@ -517,6 +527,15 @@ def _balatro_theme() -> WebThemeDocument:
         '</div>'
     )
     cue_css = """
+.wt-sub:empty { display: none; }
+.wt-sub {
+  position: relative; z-index: 2;
+  font-family: var(--wt-font); font-size: calc(var(--wt-size) * 0.58);
+  color: color-mix(in srgb, var(--wt-color) 72%, #ffffff);
+  text-align: center; margin-bottom: calc(0.8 * var(--wt-u));
+  text-shadow: 0 0 calc(0.35 * var(--wt-u)) rgba(10, 4, 2, 0.8);
+  letter-spacing: 0.04em;
+}
 .wt-cue {
   position: absolute; left: 50%; bottom: 9%;
   width: max-content; max-width: 82%;
@@ -775,6 +794,7 @@ def substitute_placeholders(
     *,
     text: str,
     speaker: str = "",
+    translation: str = "",
 ) -> str:
     """Fill the v1 placeholders (Python side mirrors the TSX runtime)."""
     escaped = (
@@ -795,9 +815,18 @@ def substitute_placeholders(
         .replace("<", "&lt;")
         .replace(">", "&gt;")
     )
+    translation_escaped = (
+        str(translation or "")
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
     html = _PLACEHOLDER_RE.sub(
         lambda match: {
-            "text": escaped, "words": words, "speaker": speaker_escaped,
+            "text": escaped,
+            "words": words,
+            "speaker": speaker_escaped,
+            "translation": translation_escaped,
         }[match.group(1)],
         str(cue_html or ""),
     )

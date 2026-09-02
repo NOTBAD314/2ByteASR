@@ -34,7 +34,7 @@ _TARGET_LANGUAGES = (
     ("法语", "French"),
 )
 
-_BATCH_SIZE = 8
+_BATCH_SIZE = 20
 
 
 class TranslationWorker(threading.Thread):

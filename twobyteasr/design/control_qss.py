@@ -258,6 +258,12 @@ QRadioButton::indicator {{
 QCheckBox::indicator:hover, QRadioButton::indicator:hover {{
     border-color: {focus};
 }}
+QCheckBox, QRadioButton {{
+    spacing: 6px;
+}}
+QCheckBox::indicator, QRadioButton::indicator {{
+    margin-right: 2px;
+}}
 QCheckBox::indicator:checked {{
     background: {accent};
     border-color: {accent};

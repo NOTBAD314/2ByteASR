@@ -1188,6 +1188,9 @@ class AntigravityCLIProvider(CLIProvider):
             "--output-format",
             "stream-json" if stream else "json",
             "--disable-slash-commands",
+            # 2026-09-02（用户指示）：生成类请求默认中等思考强度——high 档
+            # 的长思考在无进度反馈时等同卡死，medium 兼顾质量与速度。
+            "--effort", "medium",
         ]
         if self.model:
             command.extend(("--model", self.model))

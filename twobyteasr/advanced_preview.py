@@ -355,7 +355,8 @@ class AdvancedPreviewCache:
         props: dict[str, object] = {
             "schemaVersion": 1, "width": width, "height": height, "fps": snapshot.fps,
             "durationInFrames": max(1, round(duration_seconds * snapshot.fps)),
-            "cues": [{"id": snapshot.cue_id, "text": snapshot.text, "startMs": 0,
+            "cues": [{"id": snapshot.cue_id, "text": snapshot.text,
+                      "translation": getattr(snapshot, "translation", ""), "startMs": 0,
                       "endMs": round(duration_seconds * 1000), "styleId": "cue-style",
                       "visual": visual, "snapshotHash": snapshot.stable_hash()}],
             "recipes": {"cue-style": visual},
