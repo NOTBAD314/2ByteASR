@@ -64,10 +64,12 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
    ├─ 存储：StyleRecipe.webTheme（engine 强制 remotion；schema_version 不变，旧工程不受影响）
    ├─ 渲染：renderer/src/components/WebThemeSubtitle.tsx（固定运行时，唯一可执行代码）
    │    ├─ 占位符替换 {{text}}/{{words}}/{{speaker}}（文字内容/说话人随工程走）
-   │    ├─ 外观 token 注入（--wt-font/-size/-color/-stroke…）→ 工程字体/颜色/描边编辑实时生效
+   │    ├─ 外观 token 注入（--wt-font/-size/-color/-stroke…）→ **theme-first**（十八轮）：
+   │    │     主题自带 appearance 逐键优先，工程快照只补缺（旧主题无 appearance 时回退快照值）
    │    └─ 动画确定性：pause() → await ready → currentTime=帧时间（stage 层用绝对时间、
    │         cue 层用 cue 相对时间），配合 Remotion delayRender——CSS keyframes 可精确逐帧渲染
-   └─ 播放回退：native mirror 样式（palette 派生）走 mpv ASS 近似；fidelity 帧显示真身
+   └─ 播放回退：native mirror 样式（appearance/palette 派生，含主题栈内第一个已装字体）走
+        mpv ASS 近似；fidelity 帧显示真身
 ```
 
 关键约束与坑（均有实证）：
@@ -77,9 +79,19 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
 3. `--wt-u` = height/1080×12px（设计单位）；主题所有 px 尺寸写 `calc(N * var(--wt-u))` 随分辨率缩放。
 4. stage 层全程叠加在视频上（alpha 导出）——必须低存在感；主体设计感放 cue 层。
 5. 出场动画模式：`animation-delay: calc(var(--wt-dur) - 0.4s)`（--wt-dur = cue 时长秒）。
-6. 内置金样例 `balatro-joker`（赌桌/CRT/卡牌扫入/金币爆散）是质量基准与失败回退；AI 契约含
-   硬性动效清单（入场位移/出场/粒子/nth-child 逐字）。headed 验证：`scripts/verify_web_theme_headed.py`。
+6. 内置金样例 `balatro-joker`（赌桌/CRT/卡牌扫入/金币爆散）与 `doom95`（十八轮：俐方体11号
+   像素字+枪灰渐变+红点泼溅+绿 CRT HUD 框）是质量基准与失败回退；AI 契约含硬性动效清单
+   （入场位移/出场/粒子/逐字阶梯）+ 十节格式（含 ===APPEARANCE=== 外观意图，字体栈指引
+   像素字体 "Cubic 11"/"俐方体11号"）。headed 验证：`scripts/verify_web_theme_headed.py`、
+   `scripts/verify_round18_theme_first_headed.py`。
 7. AI 视觉验收可用本机 agy（GLM）无头读图评审（用户指定通路；见记忆 agy-glm-vision-qa-loop）。
+8. **渐变字描边只能用四向 drop-shadow filter**：background-clip:text 透明填充上叠 text-shadow
+   在 Chromium 会黑字（十八轮实证，旧生成主题集体中坑）。
+9. **AI 字幕工坊**（`studio_web_theme_workshop.py`，十八轮）：对话式二修 UI——真实演示带
+   循环 + 自然语言 refine + 范围套用 + 恢复原始 + 档案；入口=视频画布双击
+   （MpvCanvas.workshop_requested，播头 cue 优先）/「AI 特效字幕调整」卡 / AI 面板。
+   该卡现为独立样式分区卡（原先挂在 I3 后整卡隐藏无 reveal 的"复杂视觉效果"卡内，
+   真机从未可见——可见性断言必须用 isVisible 而非 isHidden）。
 
 ## 编辑/导出边界
 

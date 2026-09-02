@@ -47,12 +47,39 @@ def _web_recipe() -> StyleRecipe:
 
 def test_builtin_themes_validate_and_carry_contract_markers():
     themes = builtin_web_themes()
-    assert set(themes) == {"balatro-joker", "clean-glass"}
+    assert set(themes) == {"balatro-joker", "clean-glass", "doom95"}
     balatro = themes["balatro-joker"]
     assert "小丑牌" in balatro.concept or "小丑" in balatro.concept
     assert "{{words}}" in balatro.cue_html
     for required in ("var(--wt-font", "var(--wt-color", "wt-card-in", "wt-scan-move"):
         assert required in balatro.cue_css or required in balatro.stage_css
+
+
+def test_builtin_doom95_pins_own_appearance():
+    """十八轮：主题自带 appearance（theme-first），DOOM95 钉死像素字体栈。"""
+    from twobyteasr.web_theme import effective_appearance
+
+    doom = builtin_web_themes()["doom95"]
+    own = doom.appearance
+    assert "Cubic 11" in str(own.get("fontFamily"))
+    assert "俐方体11号" in str(own.get("fontFamily"))
+    assert own.get("color") == "#C9D1D9"  # 枪灰
+    # theme-first：主题 appearance 压过工程快照（黑字根因回归锁）
+    merged = effective_appearance(
+        doom.to_dict(),
+        {"fontFamily": "SimHei", "color": "#000000", "fontSize": 40},
+    )
+    assert merged["fontFamily"] == own["fontFamily"]
+    assert merged["color"] == "#C9D1D9"
+    assert merged["fontSize"] == 54
+    # 镜像也贴主题：颜色+栈内第一个字体
+    mirror = doom.native_mirror_style()
+    assert mirror["primary_color"] == "#C9D1D9"
+    assert mirror["font_family"] == "Cubic 11"
+    # 绿色 HUD 框 + 红点泼溅 + 渐变字设计要素
+    assert "#2E8B4F" in doom.cue_css  # 绿框
+    assert ".splat" in doom.cue_css  # 红泼溅常驻
+    assert ".blood" in doom.cue_css  # 入场血溅粒子
 
 
 def test_sanitizer_rejects_dangerous_constructs():

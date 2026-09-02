@@ -561,7 +561,90 @@
 - Remotion `--frames=a-b` 渲染包含端点（b-a+1 帧），输出 mov 从 0 起——偏移= a/fps。
 - 段缓存 key = (props, a, b) 哈希——工程任何 cue 变化会整体失效（与整窗缓存一致语义）。
 
+## 第十八轮（2026-09-02 深夜 II：AI 字幕真身视觉 + 主题自带外观 + AI 字幕工坊）
+
+> 用户反馈三组：①AI 特效字幕（HTML）暗底黑字黑边完全看不清，字体与渐变从没生效过
+> ——Doom95 应是像素字体（Cubic 类）+ 枪灰渐变字 + 四周红点泼溅 + 绿色 HUD 扫描框
+> （参照 three.js DOOM 模板气质）；②视频层要直接显示 HTML 特效真身随时间轴播放，
+> 应用字幕应从 ASS 类格式变成 HTML/CSS 图像层；③要一个与「文字工具」（字体/字号/颜色
+> 下拉那套）完全不同的 UI：点进去后用对话方式和 AI 沟通做二修。
+
+### 根因（实证）
+
+- **主题设计永远出不来**（字体/渐变"没有变"的三层链条）：
+  a) `normalized_visual_snapshot` 把工程文字外观**无条件**绑进 `webTheme["appearance"]`
+     （用户工程的黑填充/黑描边/雅黑直接覆盖主题设计——"暗底黑字黑边"即此）；
+  b) TSX `tokenStyle()` 把 fontFamily 剥引号并强拼 `, sans-serif`，字体栈无法表达；
+  c) 契约校验强制主题消费 `var(--wt-font)/var(--wt-color)` 且**没有**主题自带外观的
+     通道——AI 就算想指定像素字体也无处可写；浏览器/演示带 `_PreviewWorkerThread`
+     更是硬编码注入 YaHei+palette 色。
+- 本机字体环境：用户装有 `俐方体11号`（Cubic 11，Cubic.ttf）与 `纳挼崩音黑`
+  （%LOCALAPPDATA%\Microsoft\Windows\Fonts），CSS 栈需中英文名都写。
+- 视频层 HTML 真身链路（十六轮 W1 三连修 + 十七轮 X3 网格加密）已在，黑字是 token
+  覆盖问题而非显示通道问题；LIVE 镜像（预热期 ASS 近似）走 palette 已非黑。
+
+### 任务
+
+- [x] Y1 契约改造（theme-first appearance）：`WebThemeDocument.appearance` 设计意图字段
+      （fontFamily 栈/fontSize/color/strokeColor/strokeWidth/letterSpacing 等，可全缺省）；
+      `effective_appearance(theme, fallback)` 主题逐键优先、工程快照补缺；
+      `normalized_visual_snapshot`/预览 worker/档案 HTML/`native_mirror_style`（镜像
+      颜色+栈内第一个已装字体）全部改走 effective；TSX fontFamily 原样透传
+      （fontStackToken：栈/引号原样，仅裸名单体名包引号）。
+- [x] Y2 Doom95 主题重制（内置 `doom95`）：像素字体栈（"Cubic 11","俐方体11号",
+      "Cascadia Mono","Consolas",monospace）+ 枪灰渐变字 + 红点泼溅（cue 入场血溅
+      粒子×6 + 常驻 splat×3 + stage 余烬）+ 绿色 CRT HUD 扫描框（四角括角/绿色刻度条/
+      扫描线/红脉冲）+ 硬切白闪入场；fallback 关键词（doom/像素/pixel/复古/fps）；
+      桌面 `DOOM95_HUD.2byte-theme` 档案重导出（注入主题外观，双击即像素字演示）。
+      **agy 读图评审：可读性 9/10、DOOM95 氛围 9/10（像素字/枪灰渐变/绿框/泼溅全过）**。
+- [x] Y3 AI prompt 升级：===APPEARANCE=== 分节（十个分节）必写 + 像素字体栈指引
+      （含本机像素字体名）+ refine sections_of 往返携带 + 用户改字体/字号/颜色 → 改
+      APPEARANCE 键不大改 CSS + shortlist pixel_game 识别词补 cubic/俐方体/zpix/崩音。
+- [x] Y4 AI 字幕工坊（新 UI）：`studio_web_theme_workshop.py` ——大幅演示带（当前 cue
+      真实文本 30fps 72 帧循环、68% 裁带）+ 对话历史（QTextBrowser 气泡）+ 输入+发送
+      + 6 个快捷意见 chips + 范围（当前/说话人/全部特效字幕）套用 + 恢复原始主题 +
+      档案导出/导入；入口三：视频画布双击（MpvCanvas.workshop_requested，播头 cue
+      优先）/ W4 卡顶部「打开 AI 字幕工坊…」/ AI 面板档案行「AI 字幕工坊…」。
+      **agy 评审 9.5/10（功能齐全、左右双栏+底部控制台布局清晰）**。
+- [x] Y5 验证：单测 round18 6 项 + pipeline 15 项（含 doom95 appearance/镜像/黑字
+      回归锁）+ 回归 89+17 项绿（p25_3e 两项既有失败经 HEAD 对照 worktree 确认与本轮
+      无关）；tsc 0 错；headed `scripts/verify_round18_theme_first_headed.py`
+      **12/12 PASS**（doom95 真身接管 source_kind=fidelity + 画布像素分析
+      green=22%/亮字/红溅 + 工坊全控 + 双入口按钮）；agy 读图两轮（迭代前后对比
+      定位 text-shadow 黑字坑）。
+
+### 第十八轮 Findings
+
+- **Chromium 渐变字 + text-shadow = 黑字**：`background-clip:text` + 透明填充的
+  文字上叠 text-shadow，Chromium 绘制顺序会让描边影压过渐变填充（旧 Doom95 与
+  十七轮生成的主题都中此坑，用户"黑字看不清"的一半根因）。可读描边的正确姿势
+  = Balatro 金样例的四向 `drop-shadow()` filter 叠加（首轮 agy 评审 4/10 → 修后 9/10）。
+- **W4 卡从未在真机可见（真 bug）**：「特效字幕调整」卡挂在「复杂视觉效果」卡内，
+  而那张卡自 I3（渲染路线固定 web，旧 graph UI 移除）后 `hide()` 且**全库无任何
+  reveal 路径**——round16 的 `not isHidden()` 谓词（显式隐藏≠可见）+ 隐藏 widget
+  `grab()` 截图（伪影）双重掩盖。本轮把 W4 卡迁出为独立样式分区卡修复。
+  **教训：可见性断言一律用 `isVisible()`（含父链），且必须在抽屉/父卡翻到位后断言。**
+- **`isHidden()` vs `isVisible()`**：Qt 里"未显式隐藏"≠"用户看得见"——父级未展示时
+  isHidden() 仍为 False。headed 脚本切抽屉页的谓词同样要 isVisible。
+- headless chrome-headless-shell 能看到 per-user 字体（%LOCALAPPDATA%），中英文
+  家族名（"Cubic 11"/"俐方体11号"）都可直接 CSS 匹配；字体栈必须原样透传，
+  任何剥引号/强拼 sans-serif 都会破坏表达。
+- 旧 Doom95 主题的 `.p:nth-child(1)` 永不匹配（p 前有 tag/face 兄弟）——粒子动画
+  全部 0 延迟同拍；契约已改为显式类名（.b1/.b2/…）并写进 prompt 反面示例。
+- 沙箱 shell 里字体枚举（system_font_inventory→GDI）会 127 闪退（KI 既有类），
+  shortlist 验证只能留到 headed 真机；逻辑用 needle 匹配单测锁。
+- 工坊 refine 的 cancel_check 用 `not self.isVisible()`（对话框关掉即取消）。
+
+### Decisions（本轮）
+
+- **D7 theme-first 外观**：十六轮 W4 已把 web cue 的样式面板改为"AI 意见模式"（不直改
+  recipe），工程外观直改入口对 web cue 已不存在——快照压过主题设计的产品语义随之
+  作废。新语义：主题 appearance 逐键优先，快照只补缺（旧主题/无 appearance 时行为
+  与旧版一致）。B3"外观互通"由 AI refine 循环承担（用户通过自然语言改外观）。
+- **D8 像素字体不内嵌**：Cubic 11 为 OFL 开源但内嵌进主题 JSON 会撑爆 6KB/10KB 限制；
+  以 CSS 字体栈引用本机已装字体 + monospace 兜底（Cascadia/Consolas），prompt 指引
+  AI 写常用像素栈。
+
 ## Blockers
 
-- KI-13（Mimosa commit 门禁）拦截所有 git commit——本轮全部变更在工作区完整保留，
-  处置选项见 KNOWN_ISSUES KI-13（2026-09-02 更新：隔离后 248→35，残余为冻结核心误报）。
+- 无（KI-13 Mimosa 门禁已由用户停用，提交恢复；当前工作按里程碑分块提交）。
