@@ -1561,6 +1561,14 @@ class StudioWorkspaceBuilder:
         page.ai_prompt.setMinimumHeight(58)
         page.ai_prompt.setMaximumHeight(88)
         prompt_layout.addWidget(page.ai_prompt)
+        # 二十三轮：效果范围双模式——特效字幕（元素集中字幕带，不碍画面）/
+        # 全画面动效（大出入场+元素遍布画面）。默认特效字幕。
+        scope_row = QHBoxLayout()
+        page.ai_effect_scope = QComboBox()
+        page.ai_effect_scope.addItem("效果范围：特效字幕（元素集中在字幕附近）", "subtitle")
+        page.ai_effect_scope.addItem("效果范围：动效丰富视频画面（全画面大动效）", "fullscreen")
+        scope_row.addWidget(page.ai_effect_scope, 1)
+        prompt_layout.addLayout(scope_row)
         layout.addWidget(prompt_card)
         page.ai_prompt_section = prompt_card
 

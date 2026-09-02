@@ -102,7 +102,7 @@ class StudioAdvancedFlowMixin:
             bridge.failed.connect(self._on_web_live_failed)
             bridge.exited.connect(self._on_web_live_exited)
             worker = LiveWebPreviewWorker(
-                time_provider=self._web_live_time_provider(cue),
+                time_provider=self._web_live_time_provider(),
                 name="web-live-video-layer",
             )
             worker.frame_ready.connect(bridge.frame.emit)
@@ -124,8 +124,26 @@ class StudioAdvancedFlowMixin:
         worker.start()
         return True
 
-    def _web_live_time_provider(self, cue):
+    def _web_live_time_provider(self):
+        """二十三轮：provider 动态解析当前 web cue——worker 跨 cue 存活。
+
+        此前 provider 闭包绑定创建时的 cue，跨 cue 必算出出界→worker 自毁
+        →每条 cue 整页重载（间隙无帧="预览卡住"根因）。现在按 _web_live_cue_id
+        /播头解析当前 cue 并换绑；无 web cue 在播头才真正退出。
+        """
         def provide():
+            cue = None
+            if getattr(self, "_cue_lookup", None):
+                cue = self._cue_lookup.get(str(getattr(self, "_web_live_cue_id", "") or ""))
+            if cue is None:
+                candidate = self._renderer_cue_at_playhead()
+                if candidate is not None and self.project:
+                    payload = self.project.style_recipes.get(candidate.style_id, {}) or {}
+                    if isinstance(payload.get("webTheme"), Mapping) and payload["webTheme"]:
+                        cue = candidate
+                        self._web_live_cue_id = candidate.id  # 换绑（同 worker 服务新 cue）
+            if cue is None:
+                return None
             try:
                 playback = self.video.playback_position_snapshot()
             except Exception:
@@ -135,12 +153,39 @@ class StudioAdvancedFlowMixin:
                 mapped = source_to_timeline(sequence_of(self.project), int(position_ms))
                 if mapped is not None:
                     position_ms = mapped.timeline_ms
-            cue_ms = position_ms - float(cue.start_ms)
-            span = float(cue.end_ms - cue.start_ms)
-            # 出场尾巴保留 +400ms：让"完全消失的出场"空帧真正落到画布上；
-            # 超界即 None → worker emitted → 页面隐藏画布（不再残留最后帧）。
-            if cue_ms < -400.0 or cue_ms > span + 400.0:
-                return None
+
+            def _resolve(candidate_cue):
+                local_ms = position_ms - float(candidate_cue.start_ms)
+                span = float(candidate_cue.end_ms - candidate_cue.start_ms)
+                # 出场尾巴保留 +400ms：让"完全消失的出场"空帧真正落到画布上。
+                if local_ms < -400.0 or local_ms > span + 400.0:
+                    return None
+                return candidate_cue, local_ms, span
+
+            resolved = _resolve(cue)
+            if resolved is None:
+                # 绑定的 cue 出界——先尝试换绑播头处的新 web cue（跨 cue 不
+                # 自毁，换字快路径全程生效）；没有才真正退出（worker exited）。
+                candidate = self._renderer_cue_at_playhead()
+                if (
+                    candidate is not None
+                    and candidate.id != cue.id
+                    and self.project
+                    and isinstance(
+                        (self.project.style_recipes.get(candidate.style_id, {}) or {}).get("webTheme"),
+                        Mapping,
+                    )
+                ):
+                    rebind = _resolve(candidate)
+                    if rebind is not None:
+                        self._web_live_cue_id = candidate.id
+                        cue, cue_ms, span = rebind
+                    else:
+                        return None
+                else:
+                    return None
+            else:
+                cue, cue_ms, span = resolved
             playing = not bool(getattr(playback, "paused", True))
             rate = float(
                 getattr(playback, "playback_rate", 0.0)

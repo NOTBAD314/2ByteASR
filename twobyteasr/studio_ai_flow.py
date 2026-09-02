@@ -90,6 +90,17 @@ class StudioAIFlowMixin:
         self._commit_ai_design_provider_selection(persist=True)
         cue_id = self.selected_cue_id
         instruction = self.ai_prompt.toPlainText().strip() or "柔和清晰的对白字幕"
+        scope = "fullscreen"
+        combo = getattr(self, "ai_effect_scope", None)
+        if combo is not None:
+            scope = str(combo.currentData() or "subtitle")
+        if scope == "fullscreen":
+            instruction += "；【效果范围：动效丰富视频画面】场景元素可分布整个画面，"
+            "入场出场可以做全屏级的大动效（全屏扫过/物件飞越/装置占满一侧），"
+            "元素位置不局限在字幕附近"
+        else:
+            instruction += "；【效果范围：特效字幕】所有场景元素集中在字幕附近的"
+            "底部区域（画面下方约 1/4），画面左右与上方保持干净不遮挡视频"
         self._ai_last_instruction = instruction
         # A fresh generate replaces the triple; old per-slot revisions no
         # longer map to anything.
