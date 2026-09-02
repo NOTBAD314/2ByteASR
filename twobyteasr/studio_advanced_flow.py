@@ -172,6 +172,20 @@ class StudioAdvancedFlowMixin:
         self, pixmap: QPixmap, snapshot, identity, live_key: str,
         memory_hit: bool, elapsed_ms: float,
     ) -> float:
+        if (
+            str(getattr(self, "_advanced_canvas_source_kind", "")) == "fidelity"
+            and str(getattr(self, "_advanced_fidelity_request_key", ""))
+            == str(identity.request_key)
+        ):
+            # 2026-09-02（十六轮）：同一请求的真身帧已在画布上时，冗余的
+            # LIVE 发布不得把它降级回镜像近似（暂停期补水合/学习词提交会
+            # 连发同键 LIVE，曾把刚接管的 fidelity 在 0.15s 后盖回 live）。
+            self._advanced_preview_state.mark_live(identity)
+            self._studio_trace(
+                "LIVE_SKIPPED_FIDELITY_CURRENT",
+                cue_id=snapshot.cue_id, request_key=identity.request_key,
+            )
+            return elapsed_ms
         self._advanced_cue_pixmap = QPixmap(pixmap)
         self.advanced_cue_overlay.set_visual(pixmap, snapshot, animate_graph=True)
         playback = self.video.playback_position_snapshot()
@@ -761,11 +775,26 @@ class StudioAdvancedFlowMixin:
             and snapshot.cue_id == getattr(self._renderer_cue_at_playhead(), "id", "")
             and snapshot.stable_hash() == identity.snapshot_hash
         ):
-            can_replace_live = (
-                self._fidelity_can_replace_live(snapshot)
-                and self._fidelity_stroke_parity_ok(pixmap, snapshot)
-                and self._fidelity_geometry_ok(pixmap, snapshot)
+            recipe_payload = (
+                snapshot.style_recipe
+                if isinstance(snapshot.style_recipe, Mapping) else {}
             )
+            is_web_theme = isinstance(recipe_payload.get("webTheme"), Mapping) and bool(
+                recipe_payload["webTheme"]
+            )
+            if is_web_theme:
+                # Web themes own their stage geometry (cards/sweeps position
+                # text themselves); comparing them against the native-mirror
+                # LIVE bbox always fails (real-world bbox_center_delta≈0.32)
+                # and kept the real render in the background forever — the
+                # fidelity frame IS the ground truth for web cues.
+                can_replace_live = self._fidelity_can_replace_live(snapshot)
+            else:
+                can_replace_live = (
+                    self._fidelity_can_replace_live(snapshot)
+                    and self._fidelity_stroke_parity_ok(pixmap, snapshot)
+                    and self._fidelity_geometry_ok(pixmap, snapshot)
+                )
             if not can_replace_live:
                 self._studio_trace(
                     "FIDELITY_BACKGROUND_READY",
@@ -786,6 +815,14 @@ class StudioAdvancedFlowMixin:
                 pixmap, snapshot, animate_graph=False
             )
             self._advanced_canvas_source_kind = "fidelity"
+            self._advanced_fidelity_request_key = str(identity.request_key)
+            # 2026-09-02（十六轮）：迟到的 seek 回调可能在 playhead 瞬时不
+            # 一致时把刚显示的画布藏掉且无人再触发 ensure——阶梯重判兜底。
+            for delay in (350, 900, 1800, 3200):
+                QTimer.singleShot(
+                    delay,
+                    lambda: self.ensure_active_subtitle_renderer(reason="fidelity_settle"),
+                )
             self._studio_trace(
                 "CANVAS_FRAME_SET",
                 cue_id=snapshot.cue_id,
@@ -1262,10 +1299,19 @@ class StudioAdvancedFlowMixin:
         live_snapshot = getattr(canvas, "_snapshot", None) if canvas is not None else None
         source = getattr(canvas, "_source", QPixmap()) if canvas is not None else QPixmap()
         identity = self._advanced_preview_state.identity
+        # 2026-09-02（十六轮）：已发布的 fidelity 帧通过了 generation 校验，
+        # 不能因为后台又排了一个新 identity（学习词提交/补水合会改快照
+        # hash）就把仍在画布上的真身帧判成"无像素"而隐藏——旧帧继续显示，
+        # 新帧就绪后自然替换。
+        fidelity_on_canvas = (
+            getattr(self, "_advanced_canvas_source_kind", "") == "fidelity"
+            and str(getattr(self, "_advanced_fidelity_request_key", "")) != ""
+        )
         current_snapshot = bool(
             live_snapshot is not None
             and (
                 identity is None
+                or fidelity_on_canvas
                 or live_snapshot.stable_hash() == identity.snapshot_hash
             )
         )

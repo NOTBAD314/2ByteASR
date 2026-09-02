@@ -131,7 +131,9 @@ class StudioAIFlowMixin:
             self.ai_stage_signal.emit(generation, str(stage))
 
         route_combo = getattr(self, "ai_route", None)
-        route = str(route_combo.currentData() or "graph") if route_combo is not None else "graph"
+        # 十六轮：渲染路线选择器已从 UI 移除（唯一路线=网页主题）；combo
+        # 缺失时缺省必须是 "web"——回落 "graph" 会走回旧原语图路线。
+        route = str(route_combo.currentData() or "web") if route_combo is not None else "web"
         if route == "web":
             self.ai_confidence.setText("AI 正在编写 HTML/CSS 网页主题（无约束解码，通常数十秒内）")
             self.ai_preview.setPlainText("正在生成网页视觉主题...")
@@ -274,7 +276,9 @@ class StudioAIFlowMixin:
             discovered: tuple[str, ...] = ()
             try:
                 provider = provider_for_stage(settings, "polish")
-                status = provider.validate(timeout=8.0, use_cache=False)
+                # CLI 冷启动（agy 3-10s/次）在 8s 下高频误报 Timeout——
+                # 放宽到 20s，且失败时保留上次探测结果。
+                status = provider.validate(timeout=20.0, use_cache=False)
                 if status.authenticated:
                     state = "SESSION READY"
                 elif status.available:
@@ -622,34 +626,34 @@ class StudioAIFlowMixin:
         if refine_row is not None:
             refine_row.setVisible(True)
 
-    # 演示时间轴（秒）：入场 0-0.6 / 持住 0.65-1.45 / 出场 1.55-2.35。
-    # 每阶段一组真实 HTML/CSS 仍帧，三格同时循环播放=持续动画演示。
-    _STORYBOARD_TIMELINE: tuple[tuple[str, tuple[float, ...]], ...] = (
-        ("entrance", (0.00, 0.10, 0.20, 0.30, 0.40, 0.50)),
-        ("hold", (0.65, 0.85, 1.05, 1.25, 1.45)),
-        ("exit", (1.55, 1.70, 1.85, 2.00, 2.15, 2.30)),
-    )
+    # 演示时间轴（十六轮用户指定）：一条演示带循环播放 入场→持续→出场，
+    # 0.1s 步长采样 2.4s = 24 帧；渲染仍为 16:9 全帧，显示时裁掉上半空白只留
+    # 字幕带+近旁特效（舞台元素多在中下部），画面更大更聚焦。
+    _STORYBOARD_DEMO_SECONDS = 2.4
+    _STORYBOARD_DEMO_STEP = 0.1
+    _STORYBOARD_BAND_KEEP = 0.62  # 保留底部 62%（字幕带+卡牌扫过区）
 
     def _start_web_theme_storyboard(self, theme: dict) -> None:
-        """设计草稿的持续动画演示：三阶段各一组真实帧，同步循环播放。"""
-        labels = getattr(self, "ai_web_theme_storyboard_labels", None) or []
+        """设计草稿的单条大幅动画演示（真实 HTML/CSS 帧循环播放）。"""
         wrap = getattr(self, "ai_web_theme_storyboard_wrap", None)
-        if wrap is None or not labels:
+        demo = getattr(self, "ai_web_theme_demo_label", None)
+        if wrap is None or demo is None:
             return
         self._stop_storyboard_animation()
         wrap.setVisible(True)
-        for label in labels:
-            label.clear()
-            label.setText("渲染中…")
+        demo.clear()
+        demo.setText("渲染中…")
         bridge = self._ensure_web_theme_storyboard_bridge()
         from .studio_web_theme_browser import _PreviewWorkerThread
 
-        self._storyboard_frames: dict[str, list] = {"entrance": [], "hold": [], "exit": []}
-        self._storyboard_cursor = {"entrance": 0, "hold": 0, "exit": 0}
-        jobs = []
-        for phase, seconds in self._STORYBOARD_TIMELINE:
-            for second in seconds:
-                jobs.append((f"{phase}@{second}", dict(theme), second))
+        self._storyboard_frames: dict[str, list] = {"demo": []}
+        self._storyboard_cursor = {"demo": 0}
+        steps = int(round(self._STORYBOARD_DEMO_SECONDS / self._STORYBOARD_DEMO_STEP))
+        jobs = [
+            (f"demo@{index * self._STORYBOARD_DEMO_STEP:.2f}", dict(theme),
+             index * self._STORYBOARD_DEMO_STEP)
+            for index in range(max(8, steps))
+        ]
         worker = _PreviewWorkerThread(
             jobs,
             on_result=lambda key, path: bridge.frame_ready.emit(str(key), str(path)),
@@ -662,30 +666,26 @@ class StudioAIFlowMixin:
         timer = getattr(self, "_storyboard_timer", None)
         if timer is not None:
             timer.stop()
-        self._storyboard_frames = {"entrance": [], "hold": [], "exit": []}
-        self._storyboard_cursor = {"entrance": 0, "hold": 0, "exit": 0}
+        self._storyboard_frames = {"demo": []}
+        self._storyboard_cursor = {"demo": 0}
 
     def _advance_storyboard_animation(self) -> None:
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QPixmap
 
-        labels = getattr(self, "ai_web_theme_storyboard_labels", None) or []
+        demo = getattr(self, "ai_web_theme_demo_label", None)
         frames = getattr(self, "_storyboard_frames", None)
         cursor = getattr(self, "_storyboard_cursor", None)
-        if not frames or not cursor or not labels:
+        sequence = (frames or {}).get("demo") or []
+        if demo is None or not sequence:
             return
-        for index, phase in enumerate(("entrance", "hold", "exit")):
-            sequence = frames.get(phase) or []
-            if not sequence or index >= len(labels):
-                continue
-            cursor[phase] = (cursor[phase] + 1) % len(sequence)
-            pixmap = sequence[cursor[phase]][1]
-            label = labels[index]
-            label.setPixmap(pixmap.scaled(
-                label.size(),
-                Qt.AspectRatioMode.KeepAspectRatio,
-                Qt.TransformationMode.SmoothTransformation,
-            ))
+        cursor["demo"] = (cursor["demo"] + 1) % len(sequence)
+        pixmap = sequence[cursor["demo"]][1]
+        demo.setPixmap(pixmap.scaled(
+            demo.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        ))
 
     def _ensure_web_theme_storyboard_bridge(self):
         bridge = getattr(self, "_web_theme_storyboard_bridge", None)
@@ -713,23 +713,25 @@ class StudioAIFlowMixin:
 
         phase, _, seconds_text = str(key).partition("@")
         frames = getattr(self, "_storyboard_frames", None)
-        if frames is None or phase not in frames:
+        if frames is None or phase != "demo":
             return
         pixmap = QPixmap(png_path)
         if not pixmap.isNull():
-            # 统一存 (order, pixmap) 元组并按时间排序（完成顺序可能乱序）；
-            # 播放时取 item[1]。
             try:
                 order = float(seconds_text)
             except ValueError:
                 order = 0.0
-            frames[phase].append((order, pixmap))
-            frames[phase].sort(key=lambda item: item[0])
+            # 裁掉上半空白：只保留字幕带+近旁特效，演示带更大更聚焦。
+            width, height = pixmap.width(), pixmap.height()
+            band = max(1, int(height * self._STORYBOARD_BAND_KEEP))
+            pixmap = pixmap.copy(0, height - band, width, band)
+            frames["demo"].append((order, pixmap))
+            frames["demo"].sort(key=lambda item: item[0])
         timer = getattr(self, "_storyboard_timer", None)
-        if timer is None and all(frames.get(p) for p in ("entrance", "hold", "exit")):
-            # 三个阶段都有首帧后开始循环播放（后续帧到达后自动并入）。
+        if timer is None and frames.get("demo"):
+            # 首帧到达即开始循环（后续帧到达后自动并入序列）。
             timer = QTimer(self)
-            timer.setInterval(140)
+            timer.setInterval(int(self._STORYBOARD_DEMO_STEP * 1000))
             timer.timeout.connect(self._advance_storyboard_animation)
             self._storyboard_timer = timer
         if timer is not None and not timer.isActive():
@@ -744,76 +746,192 @@ class StudioAIFlowMixin:
         except Exception:
             return "这是字幕特效的动画演示"
 
-    def _send_ai_refine_request(self) -> None:
-        """AI 迭代修改：对当前草稿主题提出自然语言修改要求。"""
-        pending = getattr(self, "_pending_web_theme", None)
-        if pending is None:
-            self._show_studio_hint("请先生成或导入一个网页主题")
+    def _current_web_theme_recipe(self) -> dict | None:
+        """webTheme recipe dict for the currently selected cue, if any."""
+        cue = self._cue_lookup.get(str(self.selected_cue_id or "")) if getattr(self, "_cue_lookup", None) else None
+        if cue is None:
+            return None
+        payload = self.project.style_recipes.get(cue.style_id, {})
+        theme = payload.get("webTheme") if isinstance(payload, Mapping) else None
+        return dict(theme) if isinstance(theme, Mapping) and theme else None
+
+    def _update_web_adjust_visibility(self) -> None:
+        """样式面板「特效字幕调整」卡：仅当前 cue 是 AI 特效字幕时显示。"""
+        block = getattr(self, "web_adjust_host", None)
+        if block is None:
+            return
+        theme = self._current_web_theme_recipe()
+        block.setVisible(theme is not None)
+        if theme is None:
+            return
+        # 从主题的 appearance/镜像同步默认字号与颜色（仅展示初值， guarded）。
+        if getattr(self, "_web_adjust_syncing", False):
+            return
+        self._web_adjust_syncing = True
+        try:
+            size = getattr(self, "web_adjust_size", None)
+            if size is not None:
+                from .style_recipe import StyleRecipe
+
+                try:
+                    recipe = StyleRecipe.from_dict(
+                        self.project.style_recipes.get(
+                            self._cue_lookup.get(str(self.selected_cue_id or "")).style_id, {}
+                        )
+                    )
+                    size.setValue(int(float(recipe.typography.get("fontSize", 58) or 58)))
+                except Exception:
+                    size.setValue(58)
+            color_button = getattr(self, "web_adjust_color", None)
+            if color_button is not None:
+                palette = theme.get("palette") or {}
+                self._web_adjust_color_value = str(palette.get("text") or "#FFFFFF")
+                color_button.setText(f"文字颜色 {self._web_adjust_color_value}")
+            self._assemble_web_adjust_opinion()
+        finally:
+            self._web_adjust_syncing = False
+
+    def _assemble_web_adjust_opinion(self) -> str:
+        """把字体/字号/颜色选择汇总成一句发给 AI 的修改意见。"""
+        parts: list[str] = []
+        font = getattr(self, "web_adjust_font", None)
+        if font is not None:
+            family = str(font.currentText() or "").strip()
+            if family:
+                parts.append(f"字幕字体改成 {family}")
+        size = getattr(self, "web_adjust_size", None)
+        if size is not None:
+            parts.append(f"字号改成 {int(size.value())}")
+        color = str(getattr(self, "_web_adjust_color_value", "") or "")
+        if color:
+            parts.append(f"文字颜色改成 {color}")
+        extra = getattr(self, "web_adjust_extra", None)
+        extra_text = str(extra.text() or "").strip() if extra is not None else ""
+        if extra_text:
+            parts.append(extra_text)
+        opinion = "；".join(parts)
+        label = getattr(self, "web_adjust_opinion", None)
+        if label is not None:
+            label.setText(
+                f"将请求 AI：{opinion}" if opinion else "先在上方选择字体/字号/颜色，或直接输入补充要求"
+            )
+        return opinion
+
+    def _web_adjust_target_cue_ids(self) -> list[str]:
+        """Resolve the web-adjust scope to cue ids that carry a web theme."""
+        scope_combo = getattr(self, "web_adjust_scope", None)
+        scope = str(scope_combo.currentData() or "current") if scope_combo is not None else "current"
+        project = self.project
+        if project is None:
+            return []
+        selected_id = str(self.selected_cue_id or "")
+        current = self._cue_lookup.get(selected_id) if getattr(self, "_cue_lookup", None) else None
+        if scope == "all":
+            candidates = list(project.cues)
+        elif scope == "speaker" and current is not None:
+            candidates = [cue for cue in project.cues if cue.speaker_id == current.speaker_id]
+        else:
+            candidates = [current] if current is not None else []
+        return [
+            cue.id for cue in candidates
+            if isinstance(
+                (project.style_recipes.get(cue.style_id, {}) or {}).get("webTheme"), Mapping
+            )
+        ]
+
+    def _send_web_adjust_request(self) -> None:
+        """把「特效字幕调整」的意见发给 AI 批量修改范围内的特效字幕。"""
+        theme = self._current_web_theme_recipe()
+        if theme is None:
+            self._show_studio_hint("当前字幕不是 AI 特效字幕")
             return
         if getattr(self, "_ai_refine_active", False):
             return
-        instruction = str(getattr(self, "ai_refine_input", None) and self.ai_refine_input.text() or "").strip()
-        if not instruction:
-            self._show_studio_hint("请先输入修改要求（例如：字体换成楷体，主色改成红色）")
+        opinion = self._assemble_web_adjust_opinion()
+        if not opinion:
+            self._show_studio_hint("请先选择字体/字号/颜色，或在补充要求里输入修改意见")
             return
+        targets = self._web_adjust_target_cue_ids()
+        if not targets:
+            self._show_studio_hint("所选范围内没有 AI 特效字幕")
+            return
+        request = opinion
+        if len(targets) > 1:
+            request += (
+                f"（该主题同时用于 {len(targets)} 条字幕，请保持整体风格统一）"
+            )
         self._ai_refine_active = True
-        button = getattr(self, "ai_refine_button", None)
+        button = getattr(self, "web_adjust_send", None)
         if button is not None:
             button.setEnabled(False)
-            button.setText("修改中…")
+            button.setText("AI 修改中…")
         self._show_ai_progress_bar(True)
-        self._ai_stage_changed(self._ai_request_generation, "正在按修改要求编辑主题…")
         generation = int(getattr(self, "_ai_request_generation", 0))
-        cue_text = self._pending_web_cue_text()
-        theme = copy.deepcopy(dict(pending.theme))
+        cue = self._cue_lookup.get(str(self.selected_cue_id or ""))
+        cue_text = cue.text if cue is not None else "这是字幕特效的动画演示"
+        theme_copy = copy.deepcopy(dict(theme))
 
-        def refine_work():
+        def adjust_work():
             from .studio_ai import refine_web_theme_design
 
             try:
                 suggestion = refine_web_theme_design(
-                    theme,
-                    instruction,
+                    theme_copy,
+                    request,
                     cue_text=cue_text,
                     runtime_settings=GLOBAL_PROVIDER_REGISTRY.settings(),
                     cancel_check=lambda: getattr(self, "_close_requested", False),
                     stage_callback=lambda stage: self.ai_stage_signal.emit(generation, str(stage)),
                     on_stream_text=lambda chunk: self.ai_stream_line_signal.emit(generation, str(chunk)),
                 )
-                self.ai_refine_signal.emit(generation, suggestion)
-            except Exception as exc:  # cancelled 等：恢复按钮即可
-                self.ai_refine_signal.emit(generation, exc)
+                self.ai_web_adjust_signal.emit(generation, suggestion, list(targets))
+            except Exception as exc:
+                self.ai_web_adjust_signal.emit(generation, exc, list(targets))
 
-        threading.Thread(target=refine_work, daemon=True, name="studio-ai-refine").start()
+        threading.Thread(target=adjust_work, daemon=True, name="studio-ai-web-adjust").start()
+
+    def _apply_web_theme_to_scope(self) -> None:
+        """把当前特效字幕的主题套用到所选范围的全部字幕。"""
+        theme = self._current_web_theme_recipe()
+        if theme is None:
+            self._show_studio_hint("当前字幕不是 AI 特效字幕")
+            return
+        scope_combo = getattr(self, "web_adjust_scope", None)
+        scope = str(scope_combo.currentData() or "all") if scope_combo is not None else "all"
+        project = self.project
+        selected_id = str(self.selected_cue_id or "")
+        current = self._cue_lookup.get(selected_id) if getattr(self, "_cue_lookup", None) else None
+        if scope == "all" or current is None:
+            targets = [cue.id for cue in project.cues]
+        elif scope == "speaker":
+            targets = [cue.id for cue in project.cues if cue.speaker_id == current.speaker_id]
+        else:
+            targets = [selected_id] if selected_id else []
+        apply_web = getattr(self, "_apply_web_theme", None)
+        applied = sum(
+            1 for cue_id in targets
+            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(dict(theme)))
+        )
+        self._show_studio_hint(
+            f"已把特效主题套用到 {applied} 条字幕" if applied else "没有可套用的字幕"
+        )
 
     def _ai_refine_ready(self, generation: int, payload) -> None:
-        button = getattr(self, "ai_refine_button", None)
-        if button is not None:
-            button.setEnabled(True)
-            button.setText("发送修改")
-        self._ai_refine_active = False
+        self._finish_ai_progress_bar()
         if isinstance(payload, Exception):
-            self._finish_ai_progress_bar()
             self._show_studio_hint(f"主题修改未完成：{payload}")
             return
         suggestion = payload
-        self._finish_ai_progress_bar()
         self.ai_confidence.setText(
             f"{suggestion.message}（{suggestion.elapsed_seconds:.0f}s）"
         )
         if suggestion.source != "refined":
             return  # 保留原主题；用户可调整要求重试
-        pending = getattr(self, "_pending_web_theme", None)
-        cue_id = str(getattr(pending, "cue_id", "") or self.selected_cue_id or "")
-        from types import SimpleNamespace
-
+        cue_id = str(self.selected_cue_id or "")
         apply_web = getattr(self, "_apply_web_theme", None)
-        recipe_holder = SimpleNamespace(recipe=None)
         if callable(apply_web):
-            # 重新走一遍应用链拿到新 recipe（含 native mirror），失败也不丢草稿。
             try:
-                if apply_web(cue_id, dict(suggestion.theme)):
-                    recipe_holder = getattr(self, "_pending_web_theme", pending)
+                apply_web(cue_id, dict(suggestion.theme))
             except Exception:
                 pass
         self._ai_refine_rounds = int(getattr(self, "_ai_refine_rounds", 0)) + 1
@@ -823,8 +941,36 @@ class StudioAIFlowMixin:
             title.setText(
                 f"网页主题 · {suggestion.theme.get('name', '')} · 第 {self._ai_refine_rounds} 轮修改"
             )
+        self._show_studio_hint("已按修改要求更新主题；不满意可继续提修改要求")
+
+    def _web_adjust_ready(self, generation: int, payload, target_ids) -> None:
+        """样式面板批量修改完成：套用到范围内所有特效字幕。"""
+        button = getattr(self, "web_adjust_send", None)
+        if button is not None:
+            button.setEnabled(True)
+            button.setText("发送给 AI 修改")
+        self._ai_refine_active = False
+        self._finish_ai_progress_bar()
+        if isinstance(payload, Exception):
+            self._show_studio_hint(f"AI 修改未完成：{payload}")
+            return
+        suggestion = payload
+        if suggestion.source != "refined":
+            self._show_studio_hint(suggestion.message or "AI 修改失败，已保留原主题")
+            return
+        apply_web = getattr(self, "_apply_web_theme", None)
+        applied = 0
+        for cue_id in list(target_ids or []):
+            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(dict(suggestion.theme))):
+                applied += 1
+        self._ai_refine_rounds = int(getattr(self, "_ai_refine_rounds", 0)) + 1
+        refine_row = getattr(self, "ai_refine_row", None)
+        if refine_row is not None:
+            refine_row.setVisible(True)
+        self._start_web_theme_storyboard(dict(suggestion.theme))
         self._show_studio_hint(
-            f"已按「{self.ai_refine_input.text()[:40]}」更新主题；不满意可继续提修改要求"
+            f"已按修改意见更新 {applied} 条特效字幕"
+            f"（{suggestion.elapsed_seconds:.0f}s）；不满意可继续调整再发"
         )
 
     def _export_ai_theme_archive(self) -> None:
@@ -1650,6 +1796,9 @@ class StudioAIFlowMixin:
     def _update_advanced_style_status(self, payload: Mapping[str, object]) -> None:
         if not hasattr(self, "advanced_style_status"):
             return
+        web_updater = getattr(self, "_update_web_adjust_visibility", None)
+        if callable(web_updater):
+            web_updater()
         status = AdvancedRendererBackend().status()
         self.advanced_style_status.setText("渲染环境就绪" if status.available else f"未安装 · {status.reason}")
         if payload:

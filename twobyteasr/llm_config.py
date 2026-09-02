@@ -441,7 +441,9 @@ def get_active_service(settings: dict) -> str:
         str(models.get("polish_provider", "") or ""),
         str(models.get("polish_transport", "") or ""),
     )
-    return migrated or "custom"
+    # 2026-09-02（用户指定）：无任何历史选择时的默认服务用 Grok 账号
+    # （登录后即用；agy CLI 冷启动慢、探测易超时）。已有存储选择的用户不受影响。
+    return migrated or "grok_account"
 
 
 def get_provider_profiles(settings: dict) -> dict:
