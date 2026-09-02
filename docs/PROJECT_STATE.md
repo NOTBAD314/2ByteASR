@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-03（第 19 次更新，第二十三轮：跨 cue 换绑根治冻结+效果范围双模式+motion 联动） · 分支 `feature/subtitle-studio`
-· HEAD `<见变更日志>`；EXE 已重建对齐（见变更日志）
+· HEAD `e0f7e83`；EXE 已重建对齐（`e0f7e83`，Dirty=False，375 文件，frozen 冒烟过）
 
 ## 一句话现状
 
