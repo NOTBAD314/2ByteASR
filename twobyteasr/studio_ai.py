@@ -2259,6 +2259,22 @@ primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
 3. cue 层必须有粒子/光效：至少 4 个小元素（金币/火花/碎片）各自有从字幕位置向外飞散并渐隐的动画，用 .p:nth-child(N){ --bx:…; --by:…; animation-delay:…s } 与共享 @keyframes（translate(var(--bx),var(--by)) rotate(…)）实现；
 4. stage 层必须有至少一个 infinite 循环动画（扫描带/漂浮物/呼吸光），并可用负 delay 做相位差；
 5. 逐字入场：{{words}} 的 .wt-w 用 nth-child 阶梯 animation-delay（约每字 +0.04s）。
+
+视觉丰富度硬性清单（2026-09-02 十七轮用户反馈"输出俗、和 HTML 原稿差距大"）：
+6. stage 层必须有"背景粒子/氛围层"：至少 6 个持续漂浮/闪烁的小元素（尘埃/火花/像素点），
+   各自独立动画与相位——空背景直接拒收；
+7. stage 层必须有"光扫/高光扫过"：一条斜向高光带（linear-gradient 半透明白）以 4-8s 循环
+   扫过字幕区（translateX -120%→120%），营造金属/玻璃质感；
+8. cue 文字层必须用"渐变填充或双层色彩"：background:linear-gradient + background-clip:text，
+   或明暗双 text-shadow 分层——纯色平涂直接拒收；
+9. 至少一处 radial-gradient 光晕或 vignette 聚焦字幕。
+
+审美参照（按用户指定风格就位，未指定时选最贴合内容的一种）：
+- 复古像素/DOOM95/DOS FPS：铁灰+血红+琥珀（#B7B7B7/#D44830/#E8A33D），CRT 扫描线
+  （repeating-linear-gradient 2-3px）、像素块边框（box-shadow 阶梯）、dithering 纹理、
+  HUD 数字/弹药条式的装饰元素；入场用"啪"的硬切+1-2 帧白闪，不要柔和缓动；
+- motion 编排复杂度参照 GSAP/Three.js 官网 hero 与 Remotion/Shotcraft 案例：
+  多元素错峰（stagger）、深度分层（前后景不同速度）、主角入场后环境仍有持续微动。
 """
 
 

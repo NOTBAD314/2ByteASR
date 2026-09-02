@@ -219,3 +219,45 @@ def test_prompt_box_compact_and_labeled(tmp_path):
     page = _page(tmp_path)
     assert page.ai_prompt.maximumHeight() <= 96
     assert page.ai_prompt.placeholderText()
+
+
+# ---------------------------------------------------------------------------
+# round 17: segmented parallel export + densified playback grid
+# ---------------------------------------------------------------------------
+
+def test_overlay_active_windows_merge_and_pad():
+    from twobyteasr.advanced_renderer import _overlay_active_windows
+
+    props = {"fps": 30.0, "durationInFrames": 300, "cues": [
+        {"startMs": 0, "endMs": 2000},
+        {"startMs": 8000, "endMs": 9500},
+        {"startMs": 9600, "endMs": 10000},  # merges with previous (gap < 1.5s)
+    ]}
+    assert _overlay_active_windows(props, 300) == [(0, 68), (232, 299)]
+    full = _overlay_active_windows(
+        {"fps": 30.0, "durationInFrames": 300, "cues": [{"startMs": 0, "endMs": 10000}]},
+        300,
+    )
+    assert full == [(0, 299)]
+    assert _overlay_active_windows({"fps": 30.0, "durationInFrames": 300, "cues": []}, 300) == []
+
+
+def test_segment_cache_path_is_stable_and_scoped():
+    from twobyteasr.advanced_renderer import _segment_cache_path
+
+    props = {"fps": 30.0, "cues": [1]}
+    a = _segment_cache_path(props, 10, 99)
+    b = _segment_cache_path(props, 10, 99)
+    c = _segment_cache_path(props, 10, 100)
+    assert a == b and a != c and a.suffix == ".mov" and a.stem.endswith("-seg")
+
+
+def test_playback_grid_is_dense(tmp_path):
+    """十七轮：持住段不再 1 秒一跳——步长 ≤ 200ms，首秒加密。"""
+    _app()
+    page = _page(tmp_path)
+    frames = page._web_theme_grid_frames(3000)
+    assert len(frames) >= 18
+    steps = [b - a for a, b in zip(frames, frames[1:])]
+    assert max(steps) <= 250, f"hold steps too coarse: {steps}"
+    assert sum(1 for s in steps if s <= 120) >= 5

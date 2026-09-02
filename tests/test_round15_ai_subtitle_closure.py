@@ -434,12 +434,12 @@ def test_apply_scope_speaker_targets_same_speaker(tmp_path):
 def test_storyboard_timeline_drives_continuous_animation(tmp_path):
     _app()
     page = _page(tmp_path)
-    # 十六轮起：单条演示带（0.1s 步长 × 2.4s = ≥24 帧循环），裁剪保留底部字幕带。
+    # 十七轮：30fps × 2.4s = 72 帧循环（0.1s 步长曾让演示一卡一卡）。
     assert page._STORYBOARD_DEMO_SECONDS == pytest.approx(2.4)
-    assert page._STORYBOARD_DEMO_STEP == pytest.approx(0.1)
+    assert page._STORYBOARD_DEMO_FPS == pytest.approx(30.0)
     assert 0.5 <= page._STORYBOARD_BAND_KEEP <= 0.8
-    steps = int(round(page._STORYBOARD_DEMO_SECONDS / page._STORYBOARD_DEMO_STEP))
-    assert steps >= 20
+    steps = int(round(page._STORYBOARD_DEMO_SECONDS * page._STORYBOARD_DEMO_FPS))
+    assert steps >= 60
     # widget contract (round 16): single demo band, hidden initially
     assert page.ai_web_theme_demo_label is not None
     assert len(page.ai_web_theme_storyboard_labels) == 1
