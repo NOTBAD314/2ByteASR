@@ -2262,6 +2262,9 @@ primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
 """
 
 
+_WEB_THEME_STALL_SECONDS = 120.0
+
+
 def request_web_theme_design(
     project: SubtitleProject,
     cue_id: str,
@@ -2322,6 +2325,11 @@ def request_web_theme_design(
     provider_name = ""
     theme: dict[str, Any] | None = None
     message = ""
+    # Stall watchdog: any CLI/HTTP hang without streaming progress for this
+    # long must fall back instead of freezing the panel. Defined BEFORE try:
+    # the except handler references both even for early auth/cancel failures.
+    stall_deadline_seconds = _WEB_THEME_STALL_SECONDS
+    flow_state = {"last_beat": time.monotonic(), "stall_triggered": False}
     try:
         progress("CONNECTING_PROVIDER")
         provider = provider_for_stage(settings, "polish")
@@ -2354,11 +2362,6 @@ def request_web_theme_design(
         progress("REQUESTING")
         attempt_prompt = user_prompt
         last_error = ""
-        # Stall watchdog: any CLI/HTTP hang without streaming progress for
-        # this long must fall back instead of freezing the panel for minutes
-        # (real-world grok hang observed as 10+ minutes of "正在生成").
-        stall_deadline_seconds = 120.0
-        flow_state = {"last_beat": time.monotonic()}
 
         def beat() -> None:
             flow_state["last_beat"] = time.monotonic()
@@ -2370,6 +2373,9 @@ def request_web_theme_design(
             if cancel_check is not None and cancel_check():
                 return True
             if stalled():
+                # 标记 stall 触发：provider 的取消分支只会抛"AI 请求已取消。"，
+                # 异常文本无法区分 stall 与用户取消——靠此标志分类。
+                flow_state["stall_triggered"] = True
                 progress("STALL_TIMEOUT")
                 return True
             return False
@@ -2441,6 +2447,12 @@ def request_web_theme_design(
                     return
                 if kind == "stage":
                     progress(f"CLI 阶段：{detail}")
+                elif kind == "stderr":
+                    # CLI 报错（认证/网络）几乎只走 stderr；节流透传到状态行，
+                    # 否则用户只看到"无输出 120 秒已自动中止"却不知道原因。
+                    if now - output_stats["last_note"] > 2.0:
+                        output_stats["last_note"] = now
+                        progress(f"CLI 输出：{detail[-120:]}")
 
             response_text = provider.complete(
                 [
@@ -2473,15 +2485,34 @@ def request_web_theme_design(
         trace["web_theme_source"] = "ai"
     except BaseException as exc:  # noqa: BLE001 - fallback must never raise
         category = str(getattr(exc, "category", "")) or ""
-        stall_aborted = "已自动中止" in str(exc)
+        stall_aborted = bool(flow_state.get("stall_triggered")) or "已自动中止" in str(exc)
         if category == "cancelled" and not stall_aborted:
+            # 用户主动取消：也要留 trace（此前 re-raise 在持久化之前，
+            # 取消的运行在 ai_design 目录里完全不可见，排障只能瞎猜）。
+            trace["web_theme_source"] = "cancelled"
+            trace["fallback_reason"] = f"{type(exc).__name__}: {exc}"[:400]
+            _persist_ai_design_trace(trace)
             raise
+        if stall_aborted and category == "cancelled":
+            exc = AIProviderError(
+                "Provider 超过 "
+                f"{stall_deadline_seconds:.0f} 秒无输出（疑似挂起或认证失败），已自动中止。",
+                category="timeout",
+            )
         fallback = fallback_web_theme(source)
         theme = fallback.to_dict()
         headline, _detail, hint, _action = _provider_failure_message(exc)
-        message = (
-            f"{headline or 'AI 生成失败'}，已使用内置主题（{fallback.name}）。{hint}".strip()
-        )
+        if stall_aborted:
+            # 保留 stall 的具体原因：通用 timeout 模板会把它吞掉，
+            # 用户需要知道"无输出 N 秒"而不是笼统的"设计请求超时"。
+            message = (
+                f"Provider 超过 {stall_deadline_seconds:.0f} 秒无输出（疑似挂起或认证失败），"
+                f"已自动中止并使用内置主题（{fallback.name}）。"
+            )
+        else:
+            message = (
+                f"{headline or 'AI 生成失败'}，已使用内置主题（{fallback.name}）。{hint}".strip()
+            )
         trace["web_theme_source"] = "fallback"
         trace["fallback_reason"] = f"{type(exc).__name__}: {exc}"[:400]
     trace["provider"] = {
@@ -2493,6 +2524,249 @@ def request_web_theme_design(
     return AIWebThemeSuggestion(
         theme=theme,
         source=str(trace.get("web_theme_source") or "ai"),
+        message=message,
+        trace_path=trace_path,
+        provider=provider_name,
+        elapsed_seconds=round(time.monotonic() - started, 3),
+    )
+
+
+def refine_web_theme_design(
+    theme: Mapping[str, Any],
+    instruction: str,
+    *,
+    cue_text: str = "",
+    speaker_name: str = "",
+    runtime_settings: dict | None = None,
+    deadline_seconds: float | None = None,
+    cancel_check: Callable[[], bool] | None = None,
+    stage_callback: Callable[[str], None] | None = None,
+    on_stream_text: Callable[[str], None] | None = None,
+) -> AIWebThemeSuggestion:
+    """Iteratively refine an EXISTING web theme from a natural-language ask.
+
+    Much lighter than full generation: the current theme rides along as
+    sections and the model edits it. On any failure the ORIGINAL theme is
+    returned (source="refine_failed") — never an unrelated built-in.
+    """
+    from .web_theme import WebThemeDocument, WebThemeValidationError, parse_web_theme_sections
+
+    def progress(stage: str) -> None:
+        if stage_callback is not None:
+            stage_callback(stage)
+
+    started = time.monotonic()
+    original = WebThemeDocument.from_dict(dict(theme)).to_dict()
+    ask = str(instruction or "").strip()
+    if not ask:
+        return AIWebThemeSuggestion(
+            theme=original, source="refine_failed",
+            message="请先输入修改要求（例如：字体换成楷体，主色改成红色）。",
+            trace_path="", provider="", elapsed_seconds=0.0,
+        )
+    settings = runtime_settings if isinstance(runtime_settings, dict) else {}
+    if not settings.get("models"):
+        settings = GLOBAL_PROVIDER_REGISTRY.settings()
+    else:
+        GLOBAL_PROVIDER_REGISTRY.bind(settings)
+    models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
+    try:
+        budget = float(
+            deadline_seconds if deadline_seconds is not None
+            else models.get("ai_design_cli_timeout_seconds", models.get("ai_design_timeout_seconds"))
+            or 180.0
+        )
+    except (TypeError, ValueError):
+        budget = 180.0
+    # 提前定义：异常可能发生在 try 内任何位置（凭据/validate 阶段早于生成循环）。
+    flow_state = {"last_beat": time.monotonic(), "stall_triggered": False}
+    stall_deadline_seconds = _WEB_THEME_STALL_SECONDS
+
+    def sections_of(payload: Mapping[str, Any]) -> str:
+        palette = payload.get("palette") or {}
+        palette_text = " ".join(
+            f"{key}={value}" for key, value in palette.items()
+            if re.fullmatch(r"#[0-9a-fA-F]{6}", str(value))
+        )
+        return (
+            f"===NAME===\n{payload.get('name', '')}\n"
+            f"===CONCEPT===\n{payload.get('concept', '')}\n"
+            f"===PALETTE===\n{palette_text}\n"
+            f"===STAGE_HTML===\n{payload.get('stageHtml', '')}\n"
+            f"===STAGE_CSS===\n{payload.get('stageCss', '')}\n"
+            f"===CUE_HTML===\n{payload.get('cueHtml', '')}\n"
+            f"===CUE_CSS===\n{payload.get('cueCss', '')}\n"
+            f"===NOTES===\n{payload.get('notes', '')}"
+        )
+
+    trace: dict[str, Any] = {
+        "schema_version": 1,
+        "stage": "studio_web_theme_refine",
+        "instruction": ask,
+        "provider": {},
+        "raw_provider_responses": [],
+        "validation_errors": [],
+        "web_theme_source": "",
+    }
+    provider_name = ""
+    refined: dict[str, Any] | None = None
+    message = ""
+    try:
+        progress("CONNECTING_PROVIDER")
+        provider = provider_for_stage(settings, "polish")
+        provider_name = str(getattr(provider, "provider_id", "") or "")
+        selection = GLOBAL_PROVIDER_REGISTRY.selection(settings, stage="polish")
+        if not selection.credential_ready:
+            raise AIProviderError("当前 Provider 尚未配置凭据。", category="authentication_required")
+        validate_provider = getattr(provider, "validate", None)
+        if callable(validate_provider):
+            validate_provider(timeout=8.0, cancel_check=cancel_check, use_cache=True)
+        user_prompt = (
+            f"下面是当前网页视觉主题的完整原文。请按用户的修改要求编辑它，"
+            f"然后原样输出修改后的完整主题（九个 ===分节=== 全部保留）。\n"
+            f"未被要求修改的部分必须逐字保留原文；只改动与修改要求相关的部分。\n\n"
+            f"字幕示例文本：{cue_text[:60]}\n说话人：{speaker_name or '（无）'}\n\n"
+            f"用户修改要求：{ask}\n\n"
+            f"当前主题原文：\n{sections_of(original)}"
+        )
+
+        def beat() -> None:
+            flow_state["last_beat"] = time.monotonic()
+
+        def guarded_cancel() -> bool:
+            if cancel_check is not None and cancel_check():
+                return True
+            if time.monotonic() - flow_state["last_beat"] > stall_deadline_seconds:
+                flow_state["stall_triggered"] = True
+                progress("STALL_TIMEOUT")
+                return True
+            return False
+
+        def parse_theme_payload(text: str) -> dict[str, Any]:
+            stripped = str(text or "").strip()
+            if stripped.startswith("{"):
+                try:
+                    return dict(json.loads(stripped))
+                except json.JSONDecodeError:
+                    pass
+            sections = parse_web_theme_sections(stripped)
+            if sections:
+                return sections
+            raise WebThemeValidationError("输出既不是分节格式也不是 JSON 对象。")
+
+        attempt_prompt = user_prompt
+        last_error = ""
+        for _attempt in (1, 2):
+            if guarded_cancel():
+                if flow_state["stall_triggered"]:
+                    raise AIProviderError(
+                        "Provider 超过 "
+                        f"{stall_deadline_seconds:.0f} 秒无输出（疑似挂起），已自动中止。",
+                        category="timeout",
+                    )
+                raise AIProviderError("主题修改已取消。", category="cancelled")
+            if last_error:
+                attempt_prompt = (
+                    f"{user_prompt}\n\n上一次输出被拒收，原因：{last_error}\n"
+                    "请严格按九个 ===分节=== 格式重新输出完整主题。"
+                )
+            progress("REQUESTING")
+            beat()
+            output_stats = {"chars": 0, "buffer": [], "last_flush": 0.0, "last_note": 0.0}
+
+            def flush_stream_buffer(force: bool = False) -> None:
+                if on_stream_text is None:
+                    return
+                now = time.monotonic()
+                if not force and now - output_stats["last_flush"] < 0.25:
+                    return
+                if output_stats["buffer"]:
+                    chunk = "".join(output_stats["buffer"])
+                    output_stats["buffer"] = []
+                    output_stats["last_flush"] = now
+                    try:
+                        on_stream_text(chunk)
+                    except Exception:
+                        pass
+
+            def on_stream_event(kind: str, detail: str) -> None:
+                now = time.monotonic()
+                beat()
+                if kind == "thinking":
+                    if now - output_stats["last_note"] > 1.2:
+                        output_stats["last_note"] = now
+                        progress("模型思考修改方案…")
+                    return
+                if kind == "delta":
+                    output_stats["chars"] += len(detail)
+                    output_stats["buffer"].append(detail)
+                    flush_stream_buffer()
+                    if now - output_stats["last_note"] > 1.0:
+                        output_stats["last_note"] = now
+                        progress(f"正在输出修改后的主题（{output_stats['chars'] // 100} 百字）…")
+                    return
+                if kind == "stderr":
+                    if now - output_stats["last_note"] > 2.0:
+                        output_stats["last_note"] = now
+                        progress(f"CLI 输出：{detail[-120:]}")
+
+            response_text = provider.complete(
+                [
+                    {"role": "system", "content": _WEB_THEME_CONTRACT_SYSTEM},
+                    {"role": "user", "content": attempt_prompt},
+                ],
+                max_tokens=8192,
+                temperature=0.4,
+                timeout=min(budget, 300.0),
+                cancel_check=guarded_cancel,
+                stage="studio_web_theme_refine",
+                on_stream_event=on_stream_event,
+            )
+            flush_stream_buffer(force=True)
+            trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
+            progress("VALIDATING")
+            try:
+                refined = WebThemeDocument.from_dict(parse_theme_payload(response_text)).to_dict()
+                trace["validation_errors"] = []
+                break
+            except (WebThemeValidationError, ValueError) as exc:
+                last_error = str(exc)
+                trace["validation_errors"].append(last_error)
+                refined = None
+        if refined is None:
+            raise AIProviderError(
+                f"修改后的主题两次未通过契约校验：{last_error[:200]}",
+                category="schema_validation",
+            )
+        message = "主题已按修改要求更新。"
+        trace["web_theme_source"] = "refined"
+    except BaseException as exc:  # noqa: BLE001 - refine must never destroy the draft
+        category = str(getattr(exc, "category", "")) or ""
+        if category == "cancelled" and not flow_state.get("stall_triggered"):
+            trace["web_theme_source"] = "cancelled"
+            trace["fallback_reason"] = f"{type(exc).__name__}: {exc}"[:400]
+            _persist_ai_design_trace(trace)
+            raise
+        refined = original
+        headline, _detail, hint, _action = _provider_failure_message(exc)
+        if flow_state.get("stall_triggered"):
+            message = (
+                f"Provider 超过 {stall_deadline_seconds:.0f} 秒无输出（疑似挂起或认证失败），"
+                "已自动中止并保留原主题。"
+            )
+        else:
+            message = f"{headline or 'AI 修改失败'}，已保留原主题。{hint}".strip()
+        trace["web_theme_source"] = "refine_failed"
+        trace["fallback_reason"] = f"{type(exc).__name__}: {exc}"[:400]
+    trace["provider"] = {
+        "provider": provider_name,
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+    }
+    trace["theme_name"] = str((refined or {}).get("name") or "")
+    trace_path = _persist_ai_design_trace(trace)
+    return AIWebThemeSuggestion(
+        theme=refined or original,
+        source=str(trace.get("web_theme_source") or "refined"),
         message=message,
         trace_path=trace_path,
         provider=provider_name,

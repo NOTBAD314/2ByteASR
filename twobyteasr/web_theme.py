@@ -33,9 +33,13 @@ both still previews and ProRes export.
 from __future__ import annotations
 
 import copy
+import json
+import os
 import re
 from dataclasses import dataclass, field
+from html import escape as html_escape
 from html.parser import HTMLParser
+from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 
@@ -833,9 +837,135 @@ def substitute_placeholders(
     return html
 
 
+# ---------------------------------------------------------------------------
+# Theme archives — standalone, drag-anywhere asset files (2026-09-02)
+# ---------------------------------------------------------------------------
+
+ARCHIVE_DIR_SUFFIX = ".2byte-theme"
+ARCHIVE_DEMO_SECONDS = 3.4
+
+
+def theme_archive_html(theme: Mapping[str, Any], *, sample_text: str = "这是字幕特效的动画演示", speaker: str = "") -> str:
+    """Self-contained HTML archive: theme CSS + sample cue + auto-replay loop.
+
+    Any browser plays the real animation on double-click (no Remotion, no
+    build). The full theme JSON rides along in a data island so the app (and
+    users) can re-import the exact theme later.
+    """
+    document = WebThemeDocument.from_dict(dict(theme))
+    payload = json.dumps(document.to_dict(), ensure_ascii=False).replace("</", "<\\/")
+    cue_html = substitute_placeholders(
+        document.cue_html, text=sample_text, speaker=speaker,
+    )
+    return f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>{html_escape(document.name)} · 2ByteASR 字幕特效档案</title>
+<style>
+  html, body {{ margin: 0; height: 100%; background: #0b0d12; }}
+  .wt-frame {{ position: relative; width: 100%; height: 100%; overflow: hidden; }}
+  .wt-scope {{ position: absolute; inset: 0;
+    --wt-font: "Microsoft YaHei UI", "PingFang SC", sans-serif;
+    --wt-size: 58px; --wt-weight: 700; --wt-slant: normal; --wt-color: #FFFFFF;
+    --wt-stroke: #000000; --wt-stroke-w: 3px; --wt-stroke2: #000000; --wt-stroke2-w: 0px;
+    --wt-spacing: 0px; --wt-u: 12px; --wt-dur: 2.4s; --wt-t: 0s; --wt-at: 3; --wt-p: 0;
+    display: flex; align-items: flex-end; justify-content: center;
+    padding-bottom: 10vh; box-sizing: border-box;
+  }}
+  .wt-stage {{ position: absolute; inset: 0; }}
+  .wt-cue {{ position: relative; }}
+{document.stage_css}
+{document.cue_css}
+</style>
+</head>
+<body>
+<div class="wt-frame" id="wt-frame">
+  <div class="wt-scope">
+    <div class="wt-stage">{document.stage_html}</div>
+    <div class="wt-cue" id="wt-cue">{cue_html}</div>
+  </div>
+</div>
+<script type="application/json" id="wt-theme-data">{payload}</script>
+<script>
+(function () {{
+  var frame = document.getElementById('wt-frame');
+  var cue = document.getElementById('wt-cue');
+  if (!frame || !cue) return;
+  function replay() {{
+    var clone = cue.cloneNode(true);
+    cue.parentNode.replaceChild(clone, cue);
+    cue = clone;
+  }}
+  setInterval(replay, {int(ARCHIVE_DEMO_SECONDS * 1000)});
+  frame.addEventListener('click', replay);
+}})();
+</script>
+</body>
+</html>
+"""
+
+
+def export_theme_archive(
+    theme: Mapping[str, Any],
+    dest_dir: str | os.PathLike[str],
+    *,
+    sample_text: str = "这是字幕特效的动画演示",
+    speaker: str = "",
+) -> Path:
+    """Write `<name>.2byte-theme/` with theme.html (animated) + theme.json."""
+    document = WebThemeDocument.from_dict(dict(theme))
+    safe = re.sub(r"[^0-9A-Za-z_-]+", "_", document.name).strip("_") or "theme"
+    folder = Path(dest_dir) / f"{safe}{ARCHIVE_DIR_SUFFIX}"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "theme.json").write_text(
+        json.dumps(document.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8",
+    )
+    page = folder / "theme.html"
+    page.write_text(
+        theme_archive_html(document.to_dict(), sample_text=sample_text, speaker=speaker),
+        encoding="utf-8",
+    )
+    return folder
+
+
+def import_theme_archive(source: str | os.PathLike[str]) -> dict[str, Any]:
+    """Load a theme back from an archive folder / theme.html / theme.json.
+
+    Returns the validated theme dict; raises WebThemeValidationError on
+    anything that is not a 2ByteASR web theme archive.
+    """
+    path = Path(source)
+    candidates: list[Path] = []
+    if path.is_dir():
+        candidates.extend([path / "theme.json", path / "theme.html"])
+    else:
+        candidates.append(path)
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        text = candidate.read_text(encoding="utf-8", errors="replace")
+        if candidate.suffix.lower() == ".html":
+            match = re.search(
+                r'<script[^>]*id="wt-theme-data"[^>]*>(.*?)</script>',
+                text, flags=re.DOTALL,
+            )
+            if not match:
+                raise WebThemeValidationError(
+                    f"{candidate.name} 里没有 wt-theme-data 数据岛，不是 2ByteASR 字幕特效档案。"
+                )
+            text = match.group(1).replace("<\\/", "</")
+        payload = json.loads(text)
+        if not isinstance(payload, Mapping):
+            raise WebThemeValidationError("档案数据不是 JSON 对象。")
+        return WebThemeDocument.from_dict(dict(payload)).to_dict()
+    raise WebThemeValidationError(f"找不到可导入的档案文件：{path}")
+
+
 __all__ = [
     "WEB_THEME_SCHEMA",
     "WEB_THEME_VERSION",
+    "ARCHIVE_DIR_SUFFIX",
     "WebThemeDocument",
     "WebThemeValidationError",
     "builtin_web_themes",
@@ -844,4 +974,7 @@ __all__ = [
     "sanitize_css",
     "sanitize_html",
     "substitute_placeholders",
+    "export_theme_archive",
+    "import_theme_archive",
+    "theme_archive_html",
 ]

@@ -220,6 +220,8 @@ class SubtitleStudioPage(
 
     ai_web_theme_signal = Signal(int, str, object)
 
+    ai_refine_signal = Signal(int, object)
+
     ai_stream_line_signal = Signal(int, str)
 
     ai_failed_signal = Signal(str)
@@ -602,6 +604,7 @@ class SubtitleStudioPage(
         queued = Qt.ConnectionType.QueuedConnection
         self.ai_stage_signal.connect(self._ai_stage_changed, queued)
         self.ai_web_theme_signal.connect(self._ai_web_theme_ready, queued)
+        self.ai_refine_signal.connect(self._ai_refine_ready, queued)
         self.ai_stream_line_signal.connect(self._ai_stream_line, queued)
         self.ai_provider_probe_signal.connect(self._ai_provider_probe_finished, queued)
         self.ai_revision_signal.connect(self._ai_revision_ready, queued)
@@ -2215,6 +2218,12 @@ class SubtitleStudioPage(
         storyboard = getattr(self, "ai_web_theme_storyboard_wrap", None)
         if storyboard is not None:
             storyboard.setVisible(False)
+        stop_animation = getattr(self, "_stop_storyboard_animation", None)
+        if callable(stop_animation):
+            stop_animation()
+        refine_row = getattr(self, "ai_refine_row", None)
+        if refine_row is not None:
+            refine_row.setVisible(False)
         self.ai_preview.clear()
         self.ai_suggestion_title.setText("尚未生成当前视觉方案")
         self.ai_confidence.setText("建议已忽略")

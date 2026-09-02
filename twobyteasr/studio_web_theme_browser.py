@@ -118,7 +118,9 @@ class _PreviewWorkerThread(threading.Thread):
                     "width": _PREVIEW_WIDTH,
                     "height": _PREVIEW_HEIGHT,
                     "fps": _PREVIEW_FPS,
-                    "durationInFrames": _PREVIEW_FPS * 2,
+                    # 3s window: storyboard exit samples reach 2.3s (frame 69);
+                    # a 2s window made the whole batch fail on the last frames.
+                    "durationInFrames": _PREVIEW_FPS * 3,
                     "cues": [{
                         "id": "preview",
                         "text": _PREVIEW_TEXT,

@@ -1630,10 +1630,20 @@ class StudioStyleController:
             and self.session.selected_cue_id
         ):
             theme = copy.deepcopy(dict(pending_web.theme))
-            if self._apply_web_theme(self.session.selected_cue_id, theme):
-                page._show_studio_hint(
-                    f"网页主题「{pending_web.name}」已应用到当前字幕"
+            target_ids = self._ai_apply_scope_cue_ids()
+            if not target_ids:
+                return
+            applied = 0
+            for cue_id in target_ids:
+                if self._apply_web_theme(cue_id, copy.deepcopy(theme)):
+                    applied += 1
+            if applied:
+                scope_label = {
+                    1: f"网页主题「{pending_web.name}」已应用到当前字幕",
+                }.get(applied) or (
+                    f"网页主题「{pending_web.name}」已应用到 {applied} 条字幕"
                 )
+                page._show_studio_hint(scope_label)
                 return
         suggestion = page._pending_suggestion
         if (
@@ -1645,6 +1655,29 @@ class StudioStyleController:
         if not page._apply_style_recipe(suggestion.cue_id, suggestion.recipe):
             return
         page._pending_suggestion = None
+
+    def _ai_apply_scope_cue_ids(self) -> list[str]:
+        """Resolve the AI panel's apply-scope combo to target cue ids."""
+        page = self.page
+        project = self.session.project
+        if project is None or not project.cues:
+            return []
+        combo = getattr(page, "ai_apply_scope", None)
+        scope = str(combo.currentData() or "current") if combo is not None else "current"
+        selected_id = str(self.session.selected_cue_id or "")
+        if scope == "all":
+            return [cue.id for cue in project.cues]
+        if scope == "speaker":
+            current = next(
+                (cue for cue in project.cues if cue.id == selected_id), None
+            )
+            if current is None:
+                return [selected_id] if selected_id else []
+            return [
+                cue.id for cue in project.cues
+                if cue.speaker_id == current.speaker_id
+            ]
+        return [selected_id] if selected_id else []
 
     def _apply_web_theme(self, cue_id: str, theme: dict) -> bool:
         """Apply a web visual theme (HTML+CSS) as an Advanced StyleRecipe.

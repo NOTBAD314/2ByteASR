@@ -1592,6 +1592,13 @@ class StudioWorkspaceBuilder:
         actions.addLayout(probe_row)
         result_row = QHBoxLayout()
         result_row.setSpacing(7)
+        apply_scope = QComboBox()
+        apply_scope.setObjectName("studioCombo")
+        apply_scope.addItem("应用到当前字幕", "current")
+        apply_scope.addItem("应用到该说话人", "speaker")
+        apply_scope.addItem("应用到全部字幕", "all")
+        page.ai_apply_scope = apply_scope
+        result_row.addWidget(apply_scope, 1)
         apply_button = QPushButton("应用")
         apply_button.setObjectName("studioButton")
         apply_button.clicked.connect(page._apply_ai_preview)
@@ -1684,6 +1691,37 @@ class StudioWorkspaceBuilder:
         # 2026-09-02：常显——用户需要每次运行的 JSON 记录来复盘与改进。
         page.ai_raw_response_button.setVisible(True)
         suggestion_layout.addWidget(page.ai_raw_response_button)
+        # AI 迭代修改 + 特效字幕档案（用户点名）：对已生成的网页主题提出
+        # 自然语言修改要求（改字体/颜色/文字等），或导出/导入独立档案文件。
+        refine_row = QWidget()
+        refine_layout = QHBoxLayout(refine_row)
+        refine_layout.setContentsMargins(0, 4, 0, 0)
+        refine_layout.setSpacing(6)
+        page.ai_refine_input = QLineEdit()
+        page.ai_refine_input.setPlaceholderText(
+            "提出修改要求，例如：字体换成楷体、金色改成红色、字幕背景更透明"
+        )
+        page.ai_refine_input.returnPressed.connect(page._send_ai_refine_request)
+        refine_layout.addWidget(page.ai_refine_input, 1)
+        page.ai_refine_button = QPushButton("发送修改")
+        page.ai_refine_button.setObjectName("studioButton")
+        page.ai_refine_button.clicked.connect(page._send_ai_refine_request)
+        refine_layout.addWidget(page.ai_refine_button)
+        page.ai_export_archive_button = QPushButton("导出档案")
+        page.ai_export_archive_button.setObjectName("studioButton")
+        page.ai_export_archive_button.setToolTip(
+            "导出为独立档案（theme.html 双击即可播放动画演示 + theme.json）"
+        )
+        page.ai_export_archive_button.clicked.connect(page._export_ai_theme_archive)
+        refine_layout.addWidget(page.ai_export_archive_button)
+        page.ai_import_archive_button = QPushButton("导入档案")
+        page.ai_import_archive_button.setObjectName("studioButton")
+        page.ai_import_archive_button.setToolTip("从 .2byte-theme 档案（theme.html/theme.json）载入主题")
+        page.ai_import_archive_button.clicked.connect(page._import_ai_theme_archive)
+        refine_layout.addWidget(page.ai_import_archive_button)
+        page.ai_refine_row = refine_row
+        refine_row.hide()
+        suggestion_layout.addWidget(refine_row)
         suggestion_card.hide()
         layout.addWidget(suggestion_card)
         # Compatibility fields remain for old automation hooks, but the
