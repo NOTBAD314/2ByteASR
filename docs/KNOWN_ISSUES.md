@@ -67,6 +67,7 @@
 | 收集门控 | test_p0_api_key_persist_live | live 门控（需特定 argv/env） |
 | offscreen 几何 | test_p52_stage、test_p61_stage、test_p64_studio_runtime_style | 像素/字体度量断言，需 headed 验证 |
 | AI Style V4 fixture 待重建 | test_p65_runtime_repair（provider payload）、test_p74_visual_design_graph（v4 context）、test_p8b_art_direction（direction 顺序 + 修复上限） | **裁决全部 C（契约演进，非产品 bug）**：Provider 输出契约已演进为 ArtDirectionSpec→VisualDesignGraph V4 + P24 六维家族硬门（ART_DIRECTION_MISMATCH 等）；旧 fixture 的 V3 形状/跨家族配对被设计拒绝（LOCAL_FALLBACK 正常工作）。fixture 重建归入 0.2.0 发布就绪计划的 AI 轨道 |
+| 存量断言失败（2026-09-03 确认） | test_provider_transport_unification::test_custom_service_keeps_flat_transport_authority | 2026-09-02“无历史选择默认服务=Grok 账号”（用户指定）与旧期望 `custom` 冲突；产品行为符合设计，测试期望待更新（与 2026-09-03 云端预检轮无关，HEAD 复现） |
 
 **语义裁决结论（13 项，0 UNKNOWN / 0 PRODUCT BUG）**：全部为测试滞后于有意契约演进——统一 GLM 路由改写入时扇出（activate/update_active_profile 双前缀事务写，读取以 active profile 为真相源）、Antigravity 加 installed-print 就绪探针（2ByteASR_OK）、预览 worker 接入 resource governor/runtime-cache/job_kind、描边层数以工程样式（outline2_width）为真相源、placement 编入 recipe、环境修复 live 缺失时由 registry 稳定根接管、mixin/信号 census 演进（MRO 守卫改为按意图断言）。9 项已同步修绿。
 
