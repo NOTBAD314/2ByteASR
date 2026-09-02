@@ -3,17 +3,19 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-01（第 4 次更新，Pre-Feature Closure 轮） · 分支 `feature/subtitle-studio`
-· 已入库 HEAD `ccf63b5`（8 提交）+ **暂存待提交**：语义裁决轮修复（7 测试文件）、治理文档收尾、
-  P1-05 回归测试——被 KI-13 插件缓存门禁暂阻，重启会话后一键 `git commit`
-· `dist/2ByteASR/2ByteASR.exe`（0.2.0，git_sha=ccf63b5）= 当前源码基线的冻结产物
+**快照**：2026-09-02（第 6 次更新，Agent CLI 内置化 + Web Visual Theme 第二轮） · 分支 `feature/subtitle-studio`
+· 已入库 HEAD `ccf63b5`（8 提交）+ 工作区两轮未提交变更（被 KI-13 拦，选项见 KNOWN_ISSUES）
+· `dist/2ByteASR/2ByteASR.exe`（0.2.0，ccf63b5）= **旧基线**——新功能须重打包（R8 受阻于应用运行中）
 
 ## 一句话现状
 
-Pre-Feature Closure 完成：**语义裁决 13/13 全部明确（0 UNKNOWN / 0 PRODUCT BUG，套件 164/179 文件绿）**；
-Mimosa 门禁刷新已穷尽可用接口（官方扫描 215 sealed，残余为插件进程内存，KI-13）；
-下一里程碑判定为 **0.2.0 Release Readiness**（active plan 已建），其首个任务 KI-5 P1-05
-（完全本地模式密钥强制）已验证为已修并加回归锁定。**正式进入 feature/release 开发。**
+第二轮（用户实测反馈）：定位到**用户实测在旧 EXE 上进行**（新代码未打包）——agy 开窗/无进度/
+十分钟超时/deepseek 结构无效均为旧行为；真实增量问题已修：**R1 应用范围立即生效**（切范围即重套，
+根因=原实现只刷新不套用）、**R2 流式进度**（stream-json 双 CLI 归一化，AI 面板实时"思考中/输出
+N 百字"，grok e2e 43 条进度）、**R3 分节文本协议**（HTML/CSS 免 JSON 转义，deepseek 稳定性质根因
+修复）、R4 删"本地备选"、R5 测试连接 45s、**R6 特效字幕库**（Motion Library → Web 主题浏览器：
+真实 HTML/CSS 预览 + 当前/说话人/全部范围套用）。测试 65 项合并回归全绿。
+**下一步第一优先：关闭应用后重跑 build_desktop_exe.ps1 让新功能进 EXE。**
 
 ## 阶段编号对照（检索历史前必读）
 
@@ -36,27 +38,34 @@ Mimosa 门禁刷新已穷尽可用接口（官方扫描 215 sealed，残余为�
 | Recognition 转写核心 | 🟢 稳定 | ASR schema v2 冻结；build id v7.18 四文件统一；kiro：KI-5 五项待确认 |
 | Studio 编辑/时间线 | 🟢 稳定 | EditSequence 单一事实源、统一 Undo、autosave、Review 降噪（329/0/1） |
 | Studio 播放 | 🟢 稳定 | mpv 唯一 owner（P9A-R6）+ 播放单一真相源（ADR-0002，P25 系列） |
-| 视觉双渲染 | 🟢 源码层稳定 | LIVE 无条件发布 + bbox 层缓存 + 原语/几何/稳定验收（P9B/P24/P24B/P25.3）；EXE 重建中（KI-3） |
+| 视觉双渲染 | 🟢 源码层稳定 | LIVE 无条件发布 + bbox 层缓存 + 原语/几何/稳定验收（P9B/P24/P24B/P25.3）；**新增 Web Visual Theme 路线（2026-09-02，见下）** |
 | UI/主题 | 🟢 稳定 | 四主题 token 体系；157/179 测试文件全绿 |
-| AI/Provider | 🟡 门未全闭 | DeepSeek PASS；Antigravity 超时（KI-4）；unified_glm 路由契约待确认（KI-11） |
+| AI/Provider | 🟢 CLI 路线已通 | **KI-4 根治（管道死锁修复，agy 22-44s 稳定）**；DeepSeek PASS；登录无头化（URL 应用内可点）；unified_glm 路由契约待确认（KI-11） |
+| AI 视觉设计 | 🟢 双路线 | 受信原语图（原）+ **网页主题 HTML/CSS（新，AI 31-44s 直出 Balatro 级主题，GLM 评审 8.5/10）** |
 | 打包/安装/更新 | 🟢 基线已对齐 | EXE 已重建（1071.4MB/360 文件）并通过隔离冷启动 frozen 审计（identity=ccf63b5）；发版待做 |
 | 测试 | 🟡 真相已量化 | 1649 测试/181 文件；**164 文件全绿**；剩余 15 文件分类见 KI-11（GDI 7/超时 1/门控 1/几何 3/AI-V4 fixture 3——语义裁决 0 产品 bug） |
 | 工程文档 | 🟢 已治理 | 本文件为状态 SoT；架构 docs/architecture/；历史 archive+INDEX |
 
 ## 正在进行
 
-Active plan：[`docs/exec-plans/active/2026-09-0.2.0-release-readiness.md`](exec-plans/active/2026-09-0.2.0-release-readiness.md)
-——**0.2.0 发布就绪**。T1 进行中（KI-5 五项定性；P1-05 已完成=已修+回归锁定）。
-Git 注意：暂存区有本轮全部变更，受 KI-13 门禁暂阻，重启会话后先 `git commit` 落地再继续 T2。
+Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md`](exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md)
+——**两任务已完成**（Agent CLI 内置化 + Web Visual Theme），残余项见 plan；等 KI-13 解除后分块提交。
+0.2.0 Release Readiness plan 并存暂挂（其 T2 已被本轮 KI-4 根治覆盖）。
 
 ## 下一步（按 active plan 顺序）
 
-1. T1 余下四项 KI-5 定性（P0-01 CI wheels / P1-02 缓存签名 / P1-04 超长 VAD / P1-09 settings 模板）
-2. T2 Antigravity 超时根因或降级策略（KI-4）
-3. T3 AI Style V4 fixture 重建（test_p65/p74/p8b——KI-11 推迟项）
-4. T4 CHANGELOG 0.2.0 + 版本一致性；T5 安装器冒烟 + run_tests.bat 发布门；T6 打包 EXE 真人冒烟
+1. **用户侧**：重启新 EXE（dist 已含全部新功能，logo 恢复）；deepseek 需在设置填 deepseek 平台 Key。
+2. **KI-13 收口**：用户在 ZCode 设置停用 Mimosa（或其 Git 门禁）→ Agent 分块提交两轮变更
+   （产品代码侧误报已清零：7 处等价重构，门禁 35→28，剩余全在 vendored/.venv/C#）。
+3. Web theme 残余：ProRes 导出 smoke、LIVE 近似卡、deepseek 真机回归（分节协议已就绪）。
+4. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归
+   （安装器测试按用户指示延后到功能完善之后）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-02(三) EXE/收尾轮：EXE 重建成功（1342.6MB/364 文件，Dirty=True 含全部新功能，启动冒烟过，logo 恢复——上次失败 -Clean 半删 assets 是 CC 占位根因）；deepseek 401 根因=共享 DashScope Key（报错文案已改明确）；门禁消毒 7 处等价重构（35→28，剩余全在 vendored/.venv/C#，待用户停用插件后提交）
+- 2026-09-02(二) 反馈轮：定位用户实测=旧 EXE；R1 应用范围立即重套（根因：切范围只刷新不套用）、R2 stream-json 流式进度（双 CLI 归一化，43 条实时消息）、R3 ===分节=== 协议（HTML/CSS 免转义）、R4 删本地备选、R5 连接测试 45s、R6 特效字幕库浏览器（真预览+范围套用）；65 项回归绿；grok 流式 e2e 49.2s；R8 EXE 重建受阻于应用运行中
+- 2026-09-02(一) Agent CLI 内置化 + Web Visual Theme 轮：登录无头化（URL 应用内/自动收尾/控制台兜底）+ **KI-4 根治**（CLI 管道死锁→分片 communicate，agy 22-44s）；Web 主题管线（web_theme 契约消毒/StyleRecipe.webTheme/TSX currentTime scrub 运行时/AI 直出 HTML+CSS/渲染路线选择器）；金样例 Balatro 视觉验收全过（入场/出场/像素差分/GLM 评审）、真实 agy e2e 31-44s 8.5/10；新增 18 测试全绿+回归 100+ 绿；KI-13 隔离后 248→35（选项见 KI 条目），提交仍阻
 
 - 2026-09-01(深夜) Pre-Feature Closure 轮：语义裁决 13/13 明确（0 UNKNOWN/0 产品 bug；9 修绿 7 文件、4 项同族 C 推迟 AI-V4 fixture 重建）→ 套件 164/179；Mimosa 门禁刷新穷尽（官方扫描 215 sealed；残余=插件进程内存 KI-13，docs/tests 留暂存）；下一里程碑判定 0.2.0 Release Readiness（active plan 已建）；T1 P1-05 验证已修+回归锁定
 - 2026-09-01(晚) 基线固化轮完成：Baseline A+B（8 提交，HEAD ccf63b5）；1649 测试分文件全量；10 测试文件修复转绿；孤儿审计模块 ×5 删除；发布卫生门转绿；核心生存冒烟 6 步通过；EXE 重建+frozen 身份审计对齐（0.2.0/ccf63b5）

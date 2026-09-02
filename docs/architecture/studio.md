@@ -54,6 +54,33 @@ AI/样式应用 → VisualStyleRecipe + MotionRecipe（参数化，单一事实�
 6. Overlay 几何：Qt 侧集合 ≠ mpv 渲染集合；改样式不允许层回调把全画布位图重锚到 bbox 偏移出屏
    （`test_p24b_overlay_geometry.py`；像素差分 probe 见 `scripts/overlay_diff_probe.py`）。
 
+## 视觉：Web Visual Theme 路线（2026-09-02 新增，与原语图并行）
+
+AI 视觉设计的第二条路线：AI 直接产出**HTML+CSS 网页主题**（其舒适区），不经受信原语词表。
+
+```text
+AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme v1）
+   ├─ Python 侧消毒/契约校验（twobyteasr/web_theme.py：标签白名单/禁外链/占位符/必需 token）
+   ├─ 存储：StyleRecipe.webTheme（engine 强制 remotion；schema_version 不变，旧工程不受影响）
+   ├─ 渲染：renderer/src/components/WebThemeSubtitle.tsx（固定运行时，唯一可执行代码）
+   │    ├─ 占位符替换 {{text}}/{{words}}/{{speaker}}（文字内容/说话人随工程走）
+   │    ├─ 外观 token 注入（--wt-font/-size/-color/-stroke…）→ 工程字体/颜色/描边编辑实时生效
+   │    └─ 动画确定性：pause() → await ready → currentTime=帧时间（stage 层用绝对时间、
+   │         cue 层用 cue 相对时间），配合 Remotion delayRender——CSS keyframes 可精确逐帧渲染
+   └─ 播放回退：native mirror 样式（palette 派生）走 mpv ASS 近似；fidelity 帧显示真身
+```
+
+关键约束与坑（均有实证）：
+
+1. **CSS 嵌套在捆绑 headless Chromium 不生效** → 运行时用字符串前缀化 scoping（scopeCss），主题 CSS 零依赖新特性。
+2. **WAAPI pause() 是异步 pending**，紧随的 `currentTime=` 会被 pending pause 覆盖 → 必须等 `ready` 再 seek。
+3. `--wt-u` = height/1080×12px（设计单位）；主题所有 px 尺寸写 `calc(N * var(--wt-u))` 随分辨率缩放。
+4. stage 层全程叠加在视频上（alpha 导出）——必须低存在感；主体设计感放 cue 层。
+5. 出场动画模式：`animation-delay: calc(var(--wt-dur) - 0.4s)`（--wt-dur = cue 时长秒）。
+6. 内置金样例 `balatro-joker`（赌桌/CRT/卡牌扫入/金币爆散）是质量基准与失败回退；AI 契约含
+   硬性动效清单（入场位移/出场/粒子/nth-child 逐字）。headed 验证：`scripts/verify_web_theme_headed.py`。
+7. AI 视觉验收可用本机 agy（GLM）无头读图评审（用户指定通路；见记忆 agy-glm-vision-qa-loop）。
+
 ## 编辑/导出边界
 
 - **`EditSequence` 是时间线唯一事实源**：Timeline 绘制/播放/导出/保存共用；运行态经 `EditSequenceRuntime`，

@@ -8,7 +8,13 @@
 ## 🟡 应还债
 
 ### KI-4 Provider 真人验收门未全闭
-- Antigravity 端点 150s 超时（P9A-R2 唯一失败项）；P9B 后 Provider 真人门开。
+- **[2026-09-02 已根治] Antigravity 150s 超时**：根因为 CLI 传输层 poll-then-communicate 管道
+  死锁——等待循环不读 stdout/stderr，agy 输出超过 OS 管道缓冲后阻塞在写、`poll()` 永不返回。
+  修复：`CLIProvider._run_cli_command`/`complete` 改为分片 `communicate(timeout≤2s)` 边等边读
+  （twobyteasr/ai_providers.py）。实测 agy 完整契约 prompt 生成 22-44s 稳定返回（此前必超时）；
+  同时解释并缓解"AI 视觉设计等十分钟"（另一半耗时源 `--json-schema` 约束解码已被
+  网页主题路线的 TEXT_JSON 方案绕开，见 2026-09 plan）。grok 路径同修复受益。
+- P9B 后 Provider 真人门开。
 
 ### KI-5 2026-08-13 DEEPSEEK/GROK 审查有 5 项未关闭且状态未知
 - **[2026-09-01 已验证已修] P1-05 无云 Key 时完全本地模式仍强制要求**：密钥要求已条件化
@@ -79,8 +85,15 @@
   ④ 语义裁决轮修复 7 个测试文件。
 - 剩余阻塞项性质：`asr.py` 三处判"路径穿越"实为良性 temp manifest 写入模式（启发式过宽，
   按约束不改产品代码迁就）；其余为已移出目录的幽灵引用与 vendored 内容。
-- **处置**：当天 8 个实质提交在同门禁下通过，佐证为插件状态漂移而非内容恶化。待用户侧重启
-  会话/插件后重试；基线轮+语义轮全部变更保留在暂存区，`git commit` 一键完成。
+- **[2026-09-02 更新]** 新会话下门禁恢复**逐命令实时全树扫描**（非陈旧缓存）。已把本地快照目录
+  隔离到桌面 `2byteasr-quarantine/`（`tmp/p8a-r1|p8b|p9a-r6|baseline|各 checkpoint|p63|p71c|p7-audit|pre-stage-audit|p22.9|.hf_modules_cache`、
+  `dist-r7/`、`dist-r7b/`、`backups/`——全部 gitignored，可逆）：248 → 35 high。
+  剩余 35 = 真实跟踪源码的静态误报（`asr.py`×3 temp-manifest 写入、`cache.py`×2、
+  `moss_firered_pipeline.py`×2、`launcher/2ByteASRConfigure.cs`×3 命令注入模式、
+  `third_party/FireRedASR2S` vendored ×2 等）+ `.venv-*` 枚举噪声——均为冻结代码、非新引入。
+  **处置选项（需用户选择）**：① 在 ZCode 设置中为本项目停用 Mimosa 插件或其 Git 门禁后由
+  Agent 分块提交；② 授权对上述 ~12 处误报做"消毒式改写"（不推荐：为迁就扫描器改冻结核心）；
+  ③ 维持工作区不提交直到插件支持 gitignore 感知/封存回喂。所有本轮变更在工作区完整保留。
 
 ## ⚪ 待确认
 
