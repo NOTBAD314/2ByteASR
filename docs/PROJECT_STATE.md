@@ -8,6 +8,15 @@
 
 ## 一句话现状
 
+第十三轮（三根因三修）：**AI 草稿卡死**=第四轮起 `_finish_ai_progress_bar` 混入异作用域
+trace 块，每次生成完成必 NameError 中断 slot（卡片不更新、主题不应用）——trace 归位修复；
+**EOF 黑屏真根因**=片尾播头落在半开区间外被判 gap → 应用主动 `stop` mpv → idle 拒收一切
+seek（mpv.log 实证时序），且 EOF 恢复分支的 `["set","pause",True]` 被 mpv 拒收连吞主 seek
+——尾部 keep + 同路径重挂 + `set_property` 三层修复，headed 真机 14/14 PASS（末帧亮度 83
+不黑/回拖落位/播放恢复有声/GLM 读图确认）；**倍速卡顿二段根因**=节流拍频（16ms 源×20ms
+门槛×singleShot → 10/32ms 交替，stdev 12ms）——常驻 20ms 刷新定时器，实测 50.0Hz/stdev
+0.9ms。新增 7 回归测试+118 项相关套件绿。
+
 第七轮：**双语视频层**落地（ASS 第二行：0.66 缩放/主文上方/随 bilingual_mode 开关；
 web 主题 {{translation}} 全链路+金样例副行）；**AI 生成独立进度窗口**（非模态常显：
 进度条+耗时/ETA+实时尾迹+trace JSON 路径；面板自动滚动；原始 JSON 按钮常显）；
@@ -69,6 +78,7 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-02(十三) 三根因三修：草稿卡死（NameError 吞 slot，自四轮 9535b3d 起 100% 复现）/EOF 黑屏（片尾半开区间误判 gap→应用主动 stop mpv→idle 拒收 seek；恢复分支 `set` 布尔被拒连吞主命令——尾部 keep+同路径重挂+set_property 三层修，headed 真机 14/14+GLM 读图）/倍速拍频（10/32ms 交替→常驻 20ms 定时器，50.0Hz/stdev 0.9ms）；+7 回归测试、118 项套件绿；既有失败两项 HEAD 复核确认与本轮无关
 - 2026-09-02(三) EXE/收尾轮：EXE 重建成功（1342.6MB/364 文件，Dirty=True 含全部新功能，启动冒烟过，logo 恢复——上次失败 -Clean 半删 assets 是 CC 占位根因）；deepseek 401 根因=共享 DashScope Key（报错文案已改明确）；门禁消毒 7 处等价重构（35→28，剩余全在 vendored/.venv/C#，待用户停用插件后提交）
 - 2026-09-02(二) 反馈轮：定位用户实测=旧 EXE；R1 应用范围立即重套（根因：切范围只刷新不套用）、R2 stream-json 流式进度（双 CLI 归一化，43 条实时消息）、R3 ===分节=== 协议（HTML/CSS 免转义）、R4 删本地备选、R5 连接测试 45s、R6 特效字幕库浏览器（真预览+范围套用）；65 项回归绿；grok 流式 e2e 49.2s；R8 EXE 重建受阻于应用运行中
 - 2026-09-02(一) Agent CLI 内置化 + Web Visual Theme 轮：登录无头化（URL 应用内/自动收尾/控制台兜底）+ **KI-4 根治**（CLI 管道死锁→分片 communicate，agy 22-44s）；Web 主题管线（web_theme 契约消毒/StyleRecipe.webTheme/TSX currentTime scrub 运行时/AI 直出 HTML+CSS/渲染路线选择器）；金样例 Balatro 视觉验收全过（入场/出场/像素差分/GLM 评审）、真实 agy e2e 31-44s 8.5/10；新增 18 测试全绿+回归 100+ 绿；KI-13 隔离后 248→35（选项见 KI 条目），提交仍阻

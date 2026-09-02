@@ -169,6 +169,62 @@
       阶段+流式字符→百分比映射（8/15/18/15-78/82/100），完成 2.5s 后隐藏、失败即隐藏
 - [x] A4 测试：委托存在性 + 进度条映射断言（25 项套件全绿）；提交 9535b3d；EXE 重建对齐
 
+## 第十三轮（2026-09-02 下午 II：三根因三修——草稿卡死/EOF 黑屏根治/倍速拍频）
+
+> 用户反馈三项：①AI 生成时方案流正常但设计草稿卡「正在生成网页视觉主题」；
+> ②播放到结尾黑屏后任意拖时间轴视频层全黑无声；③2~4 倍速时间轴一卡一卡。
+> 前两项的第十/十二轮修复为什么没生效是本轮的核心问题——答案是：修错了层。
+
+- [x] T1 草稿卡死根因（100% 复现，自第四轮 9535b3d 起）：`_finish_ai_progress_bar`
+      尾部混入 `self._studio_trace("AI_DESIGN_STAGE", generation=…, stage=…)`——
+      两个名字在该作用域不存在 → 每次生成完成必 NameError 中断 `_ai_web_theme_ready`
+      slot（Qt 吞异常仅打印）→ 卡片标题/预览/按钮更新与 **主题应用** 全部被跳过。
+      侧证：用户 15:42 trace（grok 49.1s 成功、Joker Slot、0 校验错误）而 UI 卡死。
+      修复：trace 块归位 `_ai_stage_changed`（其原主）。
+- [x] T2 EOF 黑屏真正根因（mpv.log 实证，非 source-dead 变体）：
+      播放到达片尾时播头 == 最后片段 out（半开区间 [in,out)）→
+      `_activate_multitrack_preview` 判为 gap → `suspend_media_async` → mpv `stop`
+      → idle（force-window 黑屏+无声）；此后同路径回片内 `same_path=True` 走不到
+      loadfile → idle mpv 拒收一切 seek → 永久黑。日志时序完全吻合：
+      `stop@248.069`（EOF code 4 后 0ms）→ speed 复位 1.0 → pause=true+seek 被拒。
+      修复三层：a) 尾部 keep（playhead ≥ graph_end-1 且已挂媒体时不 suspend，
+      trace P74C_PREVIEW_TAIL_KEEP_MPV）；b) same_path 但 `_media_attached=False`
+      时强制 `switch_media_at_async` 重挂（真 gap 往返也自愈）；c) 第十/十二轮的
+      EOF 恢复分支本身有 bug——`["set","pause",True]` 被 mpv 拒收
+      （`set` 只收字符串值；日志 `Command set: argument value has incompatible type`）
+      且异常把主 seek/unpause 一起吞掉 → 改 `set_property` + 辅助命令独立 try/except。
+- [x] T3 倍速卡顿二段根因（量化实证）：节流设计拍频。16ms 信号源 × 20ms 门槛 ×
+      singleShot(20) 实测 10/32ms 交替（54Hz 均值但 stdev≈12ms）——4x 时播头步长
+      在 40/130ms 间跳变=一卡一卡；11/12 轮只调了 Hz 没动拍频结构。
+      修复：常驻 20ms 重复 QTimer 拉取最新位置（播放期持续运行，flush 见空自停表）；
+      实测 50.0Hz / stdev 0.9ms（三档速度一致）。
+- [x] T4 回归与验证：新增 tests/test_round13_playback_fixes.py 7 项（NameError 回归、
+      trace 归位、尾部 keep、真 gap 仍 suspend、gap 回片重挂、定时器结构、50Hz 稳态）；
+      相关套件 118+ 项绿（studio_mpv/playback_clock/lifecycle/p8a×2/p74×2/studio_ai/
+      web_theme/media_ingest）；scripts/verify_eof_recovery_headed.py 14/14 PASS
+      （真实 mpv：EOF 末帧亮度 83.3 不黑、回拖后 3.0s 落位、播放恢复、audio-pts 存在、
+      渲染中亮度 83.6、2x 下 flush timer 常驻）；GLM-5.3-flash 读图确认两帧均为真实
+      视频画面（时码 10.97 vs 05.83）且字幕正常叠加。
+- [ ] T5 EXE 重建对齐 + PROJECT_STATE 更新。
+
+### 第十三轮 Findings
+
+- **Qt slot 异常静默**：PySide6 slot 内 NameError 只打印不弹窗，UI 表现为"卡在中间态"。
+  后续任何"完成回调没生效"类问题优先查 stderr/给 slot 加防御性拆分。
+- **mpv IPC `set` vs `set_property`**：`set` 的 value 只接受字符串（JSON 布尔被拒收且
+  返回 error）——`_send` 抛 MpvCommandError 会中断同函数内后续命令；恢复类辅助
+  命令必须独立 try/except。用户 frozen 版 mpv 与 dev 版对 `set` 容忍度不同
+  （用户会话日志显示 set pause 曾成功），跨版本一律用 `set_property`。
+- **"gap" 语义边界**：`active_video_clips` 半开区间使 t==out 是 gap——片尾与真空洞
+  不可混判；graph_end 判据（`media_graph_duration_ms`）+ `_media_attached` 组合
+  可区分。degenerate（0→0 迁移残留）keep 先例（P74C）同型。
+- 既有失败（非本轮引入，HEAD 复核确认）：`test_p4_stage_fixes::test_p51_ai_design_uses_user_endpoint`
+  （graph 路线 fixture，KI-11 C 类轨道）；`test_studio_ui::test_selected_style_scope_isolated_from_unselected_cues`
+  （KI-6 文件内真实断言失败，待查）。
+- `video-frame-info` 在 EOF 转换后可能持续为空（dev mpv 实测），seek-trace 的
+  `actual-target` 回退路径正是为此存在；像素亮度门（grabWindow 裁剪画布）才是
+  "视频层在渲染"的权威证据。
+
 ## 第十二轮（2026-09-02 夜 V：EOF 播放恢复 + 合并锚点 + 50Hz + 聚焦草稿）
 
 - [x] S1 EOF 黑屏无声补充根治：解除暂停（post_set_paused False）时检测
