@@ -401,6 +401,72 @@
       launcher C#（标准 ProcessStartInfo 用法，无等价改写）。
       **提交仍被拦——需用户在 ZCode 设置中为本项目停用 Mimosa 插件（或其 Git 门禁）后由 Agent 分块提交。**
 
+## 第十五轮（2026-09-02 晚 II：AI 字幕彻底收敛——生成取消/输出流/压制卡死/应用范围/动画演示/档案+迭代修改）
+
+> 用户实测反馈六项：①grok 生成到一半总显示"已取消"且输出流空白；②deepseek 成功但同样无输出流；
+> ③草稿只有入场/持住/出场三张静帧，不是持续动画演示；④应用后视频层字幕无变动，且只能套单条字幕；
+> ⑤压制一直卡在"高级字幕渲染"进不了下一阶段；⑥希望 AI 字幕做成独立档案（可拖拽/预览/压制）+
+> 生成后能用自然语言继续提修改要求，特效字幕与普通字幕编辑分离。
+
+### 根因（全部实证）
+
+- **①grok"已取消"**：stall 看门狗（120s 无流式 beat）触发后，`guarded_cancel()` 返回 True →
+  provider 的取消分支抛"AI 请求已取消。"（category=cancelled）→ studio_ai 的
+  `stall_aborted = "已自动中止" in str(exc)` 字符串匹配失败 → 被当成用户取消向上抛 →
+  UI 显示"生成已取消"。且取消路径 re-raise 在 trace 持久化**之前**——取消的运行在
+  ai_design 目录零痕迹（排障盲区）。用户截图时段 grok CLI 后端本身 401（lingsuan.org
+  INVALID_API_KEY，实测复现），CLI 在认证墙后无任何 stdout → 无 beat → 120s 必触发。
+- **②deepseek 无输出流**：OpenAICompatibleProvider 只发一条 stage 事件，无真实增量。
+- **⑤压制"卡死"**：**没有挂死**。用用户真实工程（55 graph cue + 注入 1 web cue，4145 帧）
+  在 dist 冻结 renderer 完整复跑：462s 成功、exit=0、12.15GB ProRes。两次"卡死"运行
+  （13:59/19:31）用户分别在 **31s/44s** 关掉了应用（studio-open.log CLOSE 时序实证）；
+  overlay cache 未写入 → 每次重来。体验问题=帧渲染阶段静默 + 无 ETA + 无预期提示。
+- **③④** 为功能缺口（非回归）：storyboard 是三张静帧；AI 面板应用只套当前 cue。
+
+### 修复与功能
+
+- [x] V1 stall 分类根治：`flow_state["stall_triggered"]` 显式标志（不再字符串匹配）；
+      stall→timeout 分类→回退内置主题，消息保留"超过 N 秒无输出（疑似挂起或认证失败），已自动中止"；
+      用户取消也落 trace（web_theme_source=cancelled）；死线提为模块常量 `_WEB_THEME_STALL_SECONDS`。
+- [x] V2 CLI stderr→事件：`_run_cli_stream.pump_stderr` 转发 stderr 行（认证/网络错误的唯一出口），
+      节流进 AI 状态行 + 喂 beat。
+- [x] V3 HTTP SSE 流式：`llm_adapter.post_chat_completion_stream`（OpenAI 兼容 SSE，
+      delta/reasoning_content 增量），provider 流式优先、失败/空流自动回退整段请求——
+      deepseek 输出流有真增量、看门狗有心跳。
+- [x] V4 压制体验：`Rendered N/M[, time remaining]` 解析（消息含帧数+剩余时间，进度轴
+      bundling 0-2% + 帧渲染 2-99% 单调）；首次渲染帧数≥2400 时提示"约需 N 分钟，请勿关闭应用"；
+      `_run_streaming_process` 加 stall 看门狗（300s 无输出杀进程+明确报错）；
+      overlay 进度每 5% 落 jsonl trace。
+- [x] V5 应用范围：AI 面板应用行加范围下拉（当前/该说话人/全部），`_apply_ai_preview`
+      按范围循环（同特效字幕库语义），提示"已应用到 N 条字幕"。
+- [x] V6 草稿持续动画：storyboard 升级为三阶段真实帧序列（入场 6 帧/持住 5 帧/出场 6 帧，
+      17 个 renderStill 逐任务帧秒），140ms QTimer 三格同步循环播放；worker 预览合成 2s→3s
+      （出场采样 2.3s=69 帧越界曾致整批拒绝——worker 静默吞异常 0 帧，已修）。
+- [x] V7 特效字幕档案：`web_theme.export_theme_archive/import_theme_archive`——
+      `<名>.2byte-theme/` 文件夹（theme.html 自包含动画演示：主题 CSS+示例字幕+3.4s 自动重播+
+      JSON 数据岛；theme.json 原文）。AI 面板"导出档案/导入档案"按钮；headless Chrome
+      t0 vs t2.6s 像素差 213,492 实证纯浏览器可播。
+- [x] V8 AI 迭代修改：`refine_web_theme_design()`（当前主题分节原文+修改要求 → 完整主题输出，
+      失败保留原主题绝不回退无关内置）+ AI 面板修改要求输入框/发送修改按钮/轮次计数，
+      修改后自动重应用+重启动画演示。
+- [x] V9 验证：tests/test_round15_ai_subtitle_closure.py 12 项全绿；相关回归
+      web_theme_pipeline/round13/round14/cli_login/provider×3 = 77 项全绿；
+      scripts/verify_round15_ai_subtitle_headed.py **16/16 PASS**（真项目 55 cue：
+      动画帧 6/5/6 收齐+timer 运行+三格像素变化、scope=all 55/55、refine 链、档案往返）；
+      读图确认三格小丑牌真实画面+控件齐全。
+
+### 第十五轮 Findings
+
+- **"已取消"类 UI 状态优先查分类链**：跨层抛出的同 category 异常文本不可靠
+  （provider 只会说"已取消"），跨层语义必须走显式标志而非字符串匹配。
+- **remotion 4.0.513 verbose 的进度协议**：`Rendered N/M, time remaining: Ns` 每帧一行
+  （帧渲染期=行级心跳）；但 bundling(0-100%) 与帧数若共用同一进度轴会来回跳——分段映射。
+- **_PreviewWorkerThread 静默吞异常是排障黑洞**：批量里任一请求非法（帧号≥时长）整批
+  RendererServiceError → 0 帧 → UI 只见"渲染中…"。批渲染前应校验帧界（已在 3s 修复中解决）。
+- 用户杀进程的"卡死"结论需要 CLOSE 时序实证（studio-open.log）再定性——本轮两次都是 <45s 放弃。
+- agy/grok CLI 会话均已过期（agy 需交互重登；grok 后端 401"会自动恢复"但当下不可用）——
+  本轮视觉验收回退内置 analyze_image（新文件一次性读取无缓存问题）。
+
 ## Blockers
 
 - KI-13（Mimosa commit 门禁）拦截所有 git commit——本轮全部变更在工作区完整保留，
