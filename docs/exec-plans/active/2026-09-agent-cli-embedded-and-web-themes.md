@@ -521,6 +521,46 @@
   widget.grab() 在隐藏抽屉里是布局伪影源。
 - LazyFontComboBox setCurrentText 不生效（懒加载）——测试/代码用 lineEdit().setText。
 
+
+## 第十七轮（2026-09-02 深夜：压制分段并行提速 + 演示带 30fps + 审美硬清单）
+
+> 用户反馈四组：①预览字幕太模糊太小、帧率需 ~30fps、占位字改「字幕预览ABC123」；
+> ②压制太慢（"剩余2秒"显示十分钟才完=Remotion 自报 ETA 失真）、希望并行/同时编码；
+> ③播放期保真帧"1 秒一帧"；④设计俗（要求 Doom95 复古像素；参照 GSAP/Three.js
+> 审美、Remotion/Shotcraft motion；渲染结果和 HTML 原稿差距大——缺背景粒子/
+> 渐变/光扫）。
+
+- [x] X1 **压制分段并行**（真实工程 e2e 实证）：`_overlay_active_windows` 合并
+      cue 活动窗（±8 帧垫片、<1.5s 并入）——138s 工程 4145 帧只渲 3060（78%）；
+      `_render_overlay_segments` 每段独立 remotion 进程（--frames、段级缓存
+      *-seg.mov、≤4 路并行、per-proc --concurrency CPU 均分、300s 看门狗）；
+      合成多段 setpts+enable between() overlay 链（段外透底图）；**剩余时间改为
+      实测吞吐自算**（Remotion time remaining 会停在 2s 数分钟=假 ETA 根因）。
+      e2e：并行渲染 3060 帧 → 全链 36.2s（段缓存命中后）；cue 帧有字幕/gap 帧
+      无残留（agy 读图确认）。
+- [x] X2 演示带 30fps 高清：72 帧（原 10fps 一卡一卡）、worker 8 帧一批渐进
+      （首帧 4.3s/全量 24s 实测）、min 300×190、裁切 68%（2.62:1）；
+      占位文案→「字幕预览ABC123」。
+- [x] X3 播放保真网格加密：入场/出场 100ms + 持住 200ms（原尾部 1600/2400/3600
+      稀疏采样="1 秒一帧"根因）；3s cue ≈22 帧。
+- [x] X4 审美硬清单：契约 prompt 新增四项拒收条款（背景粒子≥6/光扫高光带/
+      渐变填充文字/径向光晕）+ Doom95 复古像素参照（铁灰血红琥珀/CRT/像素边框/
+      dithering/硬切白闪入场）+ GSAP/Three.js/Shotcraft 编排参照。
+- [x] X5 验证：11 项（round16 文件）+12 项（round15）+ 46 项跨轮回归全绿；
+      headed 9/9；e2e 分段导出成片 agy 读图；worker 72 帧基准。
+
+### 第十七轮 Findings
+
+- **生成器解包变量笔误**：`sum(b - a + 1 for _a, b, _p in xs)` 里表达式用了外层
+  残留的 `a`——total 直接变 -19619、percent 爆 45786。写生成器时解包名必须与
+  表达式一致（或干脆同名）。
+- **ffmpeg filter label 规范**：链上 label 一律裸名、使用处统一 `[label]` 包裹；
+  拼接式构造出现 `[[m0]]`/`enable=...m0` 都是 label 带括号/不带括号不一致。
+- **Remotion 的 time remaining 不可信**：会长期停在 2s（内部估计算法缺陷）；
+  ETA 一律自算（完成帧/耗时吞吐外推）。
+- Remotion `--frames=a-b` 渲染包含端点（b-a+1 帧），输出 mov 从 0 起——偏移= a/fps。
+- 段缓存 key = (props, a, b) 哈希——工程任何 cue 变化会整体失效（与整窗缓存一致语义）。
+
 ## Blockers
 
 - KI-13（Mimosa commit 门禁）拦截所有 git commit——本轮全部变更在工作区完整保留，
