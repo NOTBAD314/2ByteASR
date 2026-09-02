@@ -3,11 +3,23 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-02（第 11 次更新，第十五轮：AI 字幕彻底收敛——生成取消/输出流/压制体验/应用范围/动画演示/档案+迭代修改） · 分支 `feature/subtitle-studio`
-· HEAD `f899f57`；EXE 已重建对齐（`f899f57`，Dirty=False，369 文件，frozen 冒烟过）
+**快照**：2026-09-02（第 12 次更新，第十六轮：特效字幕真身接管+演示带+样式面板 AI 修改模式） · 分支 `feature/subtitle-studio`
+· HEAD `9e63b53`；EXE 已重建对齐（`9e63b53`，Dirty=False，370 文件，frozen 冒烟过）
 
 ## 一句话现状
 
+第十六轮（特效字幕真身接管）：**应用后视频层只看到描边颜色**的根因=web 主题真身帧被
+native-mirror 的几何 parity 门拒收（用户日志 bbox_center_delta=0.317 ×cue17/18）——
+web 主题 LIVE 只是占位镜像而 fidelity=导出同款渲染，校验方向反了。三连修：parity 旁路 +
+同键 LIVE 不降级已就绪真身（LIVE_SKIPPED_FIDELITY_CURRENT）+ 迟到 seek 回调阶梯自愈；
+程序级实证暂停在 cue 内 kind=fidelity 全程稳定、画布可见有像素（最后一环 mpv 合成需用户
+真机确认）。**演示带**：三格 storyboard → 单条宽幅条带（16:9 裁底部 62%，24 帧循环，
+2.86:1，agy 评审字幕/粒子/筹码清晰）。**样式面板「特效字幕调整」**：字体/字号/颜色
+→"将请求 AI：…"修改意见（永不直改 recipe）+补充要求+范围（当前/说话人/全部特效字幕）
++批量 refine+套用全部。**默认 provider= grok_account**（无历史选择时），探测 8→20s。
+视觉要求框收敛为两行输入；ai_route 删除（缺省显式 web）。8 单测+46 回归绿、headed 9/9。
+
+第十五轮（AI 字幕六项收敛）：**grok"生成到一半已取消"**=stall 看门狗触发被 provider 的
 第十五轮（AI 字幕六项收敛）：**grok"生成到一半已取消"**=stall 看门狗触发被 provider 的
 "已取消"文案误分类（字符串匹配失败）→ 显式 `stall_triggered` 标志根治：stall 现在归类超时
 并回退内置主题、消息带原因、用户取消也落 trace；CLI stderr（认证错误唯一出口）转事件进
@@ -77,11 +89,12 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户侧（本轮生效动作）**：①重启新 EXE；②agy/grok CLI 会话均已过期（grok 后端 401、
-   agy 需交互重登）——重新登录任一 CLI，或继续用 deepseek（现在有真实流式输出）；③重新压制：
-   高级字幕阶段现在显示帧进度+剩余时间，138s 工程首渲约 7-8 分钟**请勿中途关闭**（overlay
-   缓存成功一次后命中即秒过）；④试试新能力：应用范围下拉、导出/导入 `.2byte-theme` 档案、
-   生成后在修改框里用自然语言继续调整主题。
+1. **用户侧（本轮生效动作）**：①重启新 EXE；②AI 面板 provider 切到 Grok Account（已登录
+   即用；agy CLI 冷启动慢探测易超时已放宽）；③**核心确认项**：应用特效字幕后暂停在字幕上
+   ——视频层应显示 HTML 特效真身（不再只是描边变色）；若仍只有描边请截图反馈（显示链最后
+   一环 mpv 合成需真机确认）；④样式面板（调色板页）选中特效字幕后用「特效字幕调整」卡：
+   选字体/字号/颜色→发送给 AI 修改（可批量全部特效字幕）；⑤压制首渲约 7-8 分钟请勿中途
+   关闭（有帧进度+剩余时间）；⑥`.2byte-theme` 档案导出双击即播。
 2. Web theme 残余：deepseek 真机 SSE 流式回归（本轮单测+回退路径已覆盖，真机待验）；
    refine 真机 e2e（fake 契约已测）；播放期 LIVE 近似卡。
 3. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归
@@ -90,6 +103,7 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-02(十六) 特效字幕真身接管+演示带+样式面板 AI 修改：parity 门对 web 主题语义反了（镜像否决真身，bbox_center_delta 0.317 实证）三连修（旁路+同键 LIVE 不降级+阶梯自愈）；storyboard→单条 62% 裁切演示带 24 帧循环；样式面板特效字幕调整卡（意见模式+范围批量 refine+套用全部）；默认 grok_account+探测 20s；要求框两行+route 显式 web；8 单测+46 回归+headed 9/9+agy 读图（演示带/样式卡/视频层）
 - 2026-09-02(十五) AI 字幕六项收敛：stall 看门狗误分类根治（"已取消"→超时回退+原因保留+取消落 trace）/CLI stderr 转事件/HTTP SSE 流式（deepseek 有真输出流）/压制"卡死"定性（462s 完整复跑成功，用户 31-44s 放弃+静默期无 ETA）→帧进度+剩余时间+首渲预期提示+300s 停滞看门狗+进度落 jsonl/应用范围（当前/说话人/全部）/storyboard 17 帧持续动画（worker 2s→3s 帧界修复）/`.2byte-theme` 档案（纯浏览器可播动画+JSON，导出/导入）/AI 迭代修改（自然语言改主题，失败保留原稿）；12 单测+77 回归绿、headed 真项目 16/16、档案 headless 像素差 21 万实证动画
 
 - 2026-09-02(十四) web 主题应用链+倍速三源：UnboundLocalError 网格量化顺序（字幕消失根因，4ff6bef 起）/pending_web_theme 按钮链/三帧 storyboard/LIVE 离线程渲染（455→32ms）+像素预算/reveal 85%-30% 余量（跳变 35→2）/≥2x 预取降级/轻量跟随选中（暂停补水合）；新增 5 回归测试，单文件全绿（组合崩溃=KI-6 类）；headed 真项目 9/9+GLM 读图确认
