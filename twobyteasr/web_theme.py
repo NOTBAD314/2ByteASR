@@ -202,6 +202,73 @@ def _reject_words_wrapper(cue_html: str) -> None:
         )
 
 
+# 二十一轮：CONCEPT=承诺清单的机械化——概念里每个 `.classname` 标注都必须
+# 真的出现在 stage/cue HTML 里（"只写不做=未完成"从口号变成校验）。
+_CONCEPT_CLASS_RE = re.compile(r"\.([a-zA-Z][a-zA-Z0-9_-]{1,40})")
+
+# 二十一轮：舞台层不得有不透明全屏背景——视频可见性优先。只查全幅表面
+# （.wt-stage/html/body/:root）的 background 声明，启发式覆盖最常见的翻车形态
+# （模型给舞台刷白灰渐变=整个视频被盖住）。
+_STAGE_SURFACE_RE = re.compile(
+    r"(?:^|\})\s*(\.wt-stage|html|body|:root)\s*\{[^}]*\}",
+    re.DOTALL,
+)
+_OPAQUE_BG_RE = re.compile(
+    r"background(?:-color)?\s*:\s*[^;]*?(?:"
+    r"#[0-9a-fA-F]{6}(?![0-9a-fA-F]{2})"       # #RRGGBB（无 alpha=不透明）
+    r"|#[0-9a-fA-F]{8}"                          # #RRGGBBAA 后面再判 alpha
+    r"|rgb\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)"    # rgb() 无 alpha
+    r")",
+)
+
+
+def _reject_opaque_stage_surface(stage_css: str) -> None:
+    for block in _STAGE_SURFACE_RE.finditer(stage_css or ""):
+        body = block.group(0)
+        for hit in _OPAQUE_BG_RE.finditer(body):
+            value = hit.group(0)
+            hex8 = re.search(r"#[0-9a-fA-F]{8}", value)
+            if hex8 is not None:
+                alpha = int(hex8.group(0)[7:9], 16) / 255.0
+                if alpha < 0.35:
+                    continue
+            raise WebThemeValidationError(
+                "舞台层（.wt-stage/html/body）不得有不透明全屏背景——视频画面必须可见；"
+                f"纹理/氛围请用低透明度叠加（当前：{value[:60]}）"
+            )
+
+
+def validate_generated_theme(document: "WebThemeDocument") -> "WebThemeDocument":
+    """生成期硬门（二十一轮）：舞台不透明背景 + 承诺清单核验。
+
+    只在 AI 生成/修改主题后调用——存量工程与内置金样例不做追溯（否则
+    旧主题连重套都会被拒，破坏用户数据）。
+    """
+    _reject_opaque_stage_surface(document.stage_css)
+    _reject_unfulfilled_promises(document)
+    return document
+
+
+def _reject_unfulfilled_promises(document: "WebThemeDocument") -> None:
+    concept = str(document.concept or "")
+    promised = _CONCEPT_CLASS_RE.findall(concept)
+    if not promised:
+        raise WebThemeValidationError(
+            "CONCEPT 必须给每个点名物件标注实现它的类名（例：老虎机三格卷轴 .reel；"
+            "红黑筹码堆 .chips）——类名会与 HTML 对照核验"
+        )
+    html_all = f"{document.stage_html} {document.cue_html}"
+    css_all = f"{document.stage_css} {document.cue_css}"
+    missing = [
+        name for name in dict.fromkeys(promised)
+        if name not in html_all and name not in css_all
+    ]
+    if missing:
+        raise WebThemeValidationError(
+            "CONCEPT 点名的物件未实现（承诺清单核验失败）：" + ", ".join(f".{n}" for n in missing[:6])
+        )
+
+
 def _clean_palette(payload: Mapping[str, Any] | None) -> dict[str, str]:
     data = dict(payload or {})
     palette: dict[str, str] = {}
@@ -1137,6 +1204,12 @@ ARCHIVE_DEMO_SECONDS = 3.4
 # 帧内容会被 pending pause 结算覆盖（全部停在墙钟时刻）。
 _LIVE_DRIVER_SCRIPT = """
 window.__2byteSeek = async function (cueMs, stageMs) {
+  // 二十一轮：ready 等待 60ms 封顶——Animation.ready 在动画被取消/替换时
+  // 可能永不结算，整页 evaluate 挂死=播放冻成静止帧（用户实测重播十几次
+  // 后卡死）。scrub 精度损失可忽略（后续帧会覆盖）。
+  var capped = function (p) {
+    return Promise.race([p, new Promise(function (res) { setTimeout(res, 60); })]);
+  };
   var stage = document.querySelector('.wt-stage');
   var cue = document.getElementById('wt-cue');
   async function scrub(root, tMs) {
@@ -1144,7 +1217,7 @@ window.__2byteSeek = async function (cueMs, stageMs) {
     var anims = root.getAnimations({subtree: true});
     for (var i = 0; i < anims.length; i++) { try { anims[i].pause(); } catch (e) {} }
     for (var j = 0; j < anims.length; j++) {
-      try { await anims[j].ready; } catch (e) {}
+      try { await capped(anims[j].ready); } catch (e) {}
       try { anims[j].currentTime = tMs; } catch (e) {}
     }
   }

@@ -482,6 +482,17 @@ class StudioAdvancedFlowMixin:
             relative_ms = self._web_theme_grid_ms(
                 relative_ms, max(1, cue.end_ms - cue.start_ms)
             )
+            # 二十轮接管分支上移（二十一轮修复）：必须先于 state/identity
+            # 簿记与 PREPARING 同键早退——worker exited 后重播 seek 若撞上
+            # 早退条件，泵永远不重建（重播 0/15 根因）。
+            if self._ensure_web_live_preview(cue, snapshot):
+                self._studio_trace(
+                    "WEB_LIVE_TAKEOVER",
+                    cue_id=cue.id,
+                    html_key=getattr(self._web_live_worker, "html_key", ""),
+                )
+                return
+            self._stop_web_live_preview("breaker_open")
         diagnostic_mode = os.environ.get("TWOBYTEASR_R31_STROKE_PROBE", "") == "1"
         identity = self._advanced_preview_cache.identity(
             snapshot,
@@ -525,21 +536,6 @@ class StudioAdvancedFlowMixin:
         key = identity.request_key
         self._advanced_preview_expected_key = key
         self._advanced_preview_snapshot = snapshot
-        # 十九轮：web 主题 cue 的视频层由实时 HTML 泵接管（真身含框/特效/
-        # 入场出场动画，播放/暂停/拖动都跟随播头）；镜像与 still 网格全部
-        # 让路。worker 失败时 30s 熔断内走旧路径。
-        if (
-            isinstance(recipe_payload.get("webTheme"), Mapping)
-            and recipe_payload["webTheme"]
-        ):
-            if self._ensure_web_live_preview(cue, snapshot):
-                self._studio_trace(
-                    "WEB_LIVE_TAKEOVER",
-                    cue_id=cue.id, request_key=key,
-                    html_key=getattr(self._web_live_worker, "html_key", ""),
-                )
-                return
-            self._stop_web_live_preview("breaker_open")
         live_gaps = renderer_capability_gaps(
             VisualRenderer.LIVE, snapshot.style_recipe,
         )

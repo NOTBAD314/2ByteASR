@@ -88,19 +88,15 @@ const captureLivePng = async () => {
   await client.send('Emulation.setDefaultBackgroundColorOverride', {
     color: {r: 0, g: 0, b: 0, a: 0},
   });
-  try {
-    const {value} = await client.send('Page.captureScreenshot', {
-      format: 'png',
-      quality: undefined,
-      clip: {x: 0, y: 0, width: viewport.width, height: viewport.height, scale: 1},
-      captureBeyondViewport: true,
-      optimizeForSpeed: true,
-      fromSurface: true,
-    });
-    return value.data;
-  } finally {
-    await client.send('Emulation.setDefaultBackgroundColorOverride').catch(() => undefined);
-  }
+  const {value} = await client.send('Page.captureScreenshot', {
+    format: 'png',
+    quality: undefined,
+    clip: {x: 0, y: 0, width: viewport.width, height: viewport.height, scale: 1},
+    captureBeyondViewport: true,
+    optimizeForSpeed: true,
+    fromSurface: true,
+  });
+  return value.data;
 };
 
 const now = () => Date.now();
@@ -437,6 +433,11 @@ const handleLiveSet = async (message) => {
   const htmlPath = pathMod.join(liveDir, `live-${++liveSetSequence}.html`);
   fsSync.writeFileSync(htmlPath, String(message.html || ''), 'utf-8');
   await page.goto({url: urlMod.pathToFileURL(htmlPath).href, timeout: 15000});
+  // 二十一轮：持久透明背景——screencast 推帧与截图共用；不设则推帧是
+  // 页面默认白底，整个视频被白背景盖住（暂停种子帧透明→播放全白=闪烁）。
+  await page._client().send('Emulation.setDefaultBackgroundColorOverride', {
+    color: {r: 0, g: 0, b: 0, a: 0},
+  });
   // Fonts must resolve before the first frame or pixel-font spans render in
   // the fallback face and get baked into screenshots.
   await page.evaluate(async () => {

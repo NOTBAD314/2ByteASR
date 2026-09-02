@@ -152,6 +152,11 @@ class LiveWebPreviewWorker(QObject):
         sync_wall = 0.0
         exited_sent = False
         started = time.monotonic()
+        last_new_frame_at = time.monotonic()
+        last_cue_seen = 0.0
+        last_pause_ms = -1.0
+        stall_resyncs = 0
+        last_stall_resync_at = 0.0
         while not self._stop.is_set():
             try:
                 with self._html_lock:
@@ -175,11 +180,15 @@ class LiveWebPreviewWorker(QObject):
                 cue_ms = float(cue_ms)
                 stage_ms = float(stage_ms)
                 if not playing:
-                    if mode != "pause":
+                    # 二十一轮修复：暂停态下目标时间变化（拖动时间轴）也要
+                    # 重发 live_pause——此前只在 play→pause 切换时发一次，
+                    # 暂停拖动/重播 seek 全部冻在旧帧。
+                    if mode != "pause" or abs(cue_ms - last_pause_ms) > 40.0:
                         seed = GLOBAL_RENDERER_SERVICE.live_pause(
                             cue_ms=cue_ms, stage_ms=stage_ms,
                         )
                         mode = "pause"
+                        last_pause_ms = cue_ms
                         if seed:
                             # 暂停种子帧：scrub 的唯一一次视觉变化不依赖推帧。
                             seq = max(seq, 0)
@@ -201,9 +210,30 @@ class LiveWebPreviewWorker(QObject):
                         sync_rate = rate
                         sync_cue_ms = cue_ms
                         sync_wall = time.monotonic()
+                if mode == "play" and abs(cue_ms - last_cue_seen) > 30.0 and (
+                    time.monotonic() - last_new_frame_at > 1.2
+                ):
+                    # 二十一轮停滞看门狗：播放中且播头在走，但 screencast 超过
+                    # 1.2s 没有推新帧（页面动画冻住/推帧流断）——强制重同步；
+                    # 短时间内二次停滞则整页重载（用户实测重播十几次后静止帧）。
+                    if time.monotonic() - last_stall_resync_at < 6.0:
+                        self.mark_dirty()
+                    stall_resyncs += 1
+                    last_stall_resync_at = time.monotonic()
+                    GLOBAL_RENDERER_SERVICE.live_play(
+                        cue_ms=cue_ms, stage_ms=stage_ms, rate=rate,
+                    )
+                    mode = "play"
+                    sync_rate = rate
+                    sync_cue_ms = cue_ms
+                    sync_wall = time.monotonic()
+                    last_new_frame_at = time.monotonic()
                 new_seq, png = GLOBAL_RENDERER_SERVICE.live_latest(since_seq=seq)
                 if png:
                     seq = new_seq
+                    last_new_frame_at = time.monotonic()
+                    last_cue_seen = cue_ms
+                    stall_resyncs = 0
                     self.frame_ready.emit(png, cue_ms, stage_ms)
                 failures = 0
                 time.sleep(_POLL_SECONDS)
