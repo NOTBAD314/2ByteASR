@@ -1623,6 +1623,18 @@ class StudioStyleController:
 
     def _apply_ai_preview(self) -> None:
         page = self.page
+        pending_web = getattr(page, "_pending_web_theme", None)
+        if (
+            pending_web is not None
+            and self.session.project
+            and self.session.selected_cue_id
+        ):
+            theme = copy.deepcopy(dict(pending_web.theme))
+            if self._apply_web_theme(self.session.selected_cue_id, theme):
+                page._show_studio_hint(
+                    f"网页主题「{pending_web.name}」已应用到当前字幕"
+                )
+                return
         suggestion = page._pending_suggestion
         if (
             not self.session.project
@@ -1681,7 +1693,20 @@ class StudioStyleController:
             },
             web_theme=document.to_dict(),
         )
-        return self._apply_style_recipe(cue_id, recipe)
+        applied = self._apply_style_recipe(cue_id, recipe)
+        if applied:
+            # 2026-09-02：保存最近应用的 web 主题，让 AI 面板的「应用/保存样式」
+            # 按钮对网页主题路线可用（应用=套到当前选中 cue；保存=入样式库，
+            # 特效字幕库会渲染真实预览卡）。
+            from types import SimpleNamespace
+
+            page._pending_web_theme = SimpleNamespace(
+                cue_id=str(cue_id),
+                theme=document.to_dict(),
+                name=str(document.name),
+                recipe=copy.deepcopy(recipe),
+            )
+        return applied
 
     def _apply_style_recipe(self, cue_id: str, recipe) -> bool:
         page = self.page

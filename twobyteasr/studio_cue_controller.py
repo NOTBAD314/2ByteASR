@@ -230,12 +230,14 @@ class StudioCueController:
         self.changed()
         self.page._refresh_checks()
 
-    def select_cue(self, cue_id: str, *, refresh_advanced: bool = False) -> None:
+    def select_cue(
+        self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
+    ) -> None:
         project = self.session.project
         cue_id = str(cue_id or "")
         previous_id = self.session.selected_cue_id
         if project is None or previous_id == cue_id:
-            self._select_cue_ui(cue_id, refresh_advanced=refresh_advanced)
+            self._select_cue_ui(cue_id, refresh_advanced=refresh_advanced, hydrate=hydrate)
             return
         runtime = state_for(project)
         with runtime.transaction(
@@ -250,9 +252,11 @@ class StudioCueController:
             selection_before=previous_id,
             selection_after=cue_id,
         ):
-            self._select_cue_ui(cue_id, refresh_advanced=refresh_advanced)
+            self._select_cue_ui(cue_id, refresh_advanced=refresh_advanced, hydrate=hydrate)
 
-    def _select_cue_ui(self, cue_id: str, *, refresh_advanced: bool = False) -> None:
+    def _select_cue_ui(
+        self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
+    ) -> None:
         page = self.page
         project = self.session.project
         previous_id = self.session.selected_cue_id
@@ -274,7 +278,10 @@ class StudioCueController:
             hydration_phases[phase] = round((now - hydration_mark) * 1000.0, 3)
             hydration_mark = now
 
-        if previous_id and previous_id != cue_id:
+        if previous_id and previous_id != cue_id and hydrate:
+            # Lightweight (playback-follow) selections never touch the
+            # editor, so its content belongs to an older cue; committing it
+            # here would attribute one cue's text to another.
             self.commit_manual_term_learning(previous_id)
         self.session.selected_cue_id = cue_id
         if cue_id:
@@ -302,8 +309,9 @@ class StudioCueController:
                     f"选中字幕（{page.selection_model.selected_count()}）",
                 )
         mark("selection_scope_timeline")
-        cursor_position = page.cue_text.textCursor().position()
-        editor_had_focus = page.cue_text.hasFocus()
+        playing_follow = not hydrate
+        cursor_position = page.cue_text.textCursor().position() if not playing_follow else 0
+        editor_had_focus = page.cue_text.hasFocus() if not playing_follow else False
         page._updating_editor = True
         try:
             if not project or not cue_id:
@@ -314,89 +322,93 @@ class StudioCueController:
             cue = self.session._cue_lookup.get(cue_id)
             if cue is None:
                 return
-            page._manual_text_baselines.setdefault(cue.id, cue.text)
-            if page.cue_text.toPlainText() != cue.text:
-                page.cue_text.setPlainText(cue.text)
-            if hasattr(page, "subtitle_edit_input") and getattr(page, "_canvas_editor", None) is not page.subtitle_edit_input:
-                if page.subtitle_edit_input.toPlainText() != cue.text:
-                    page.subtitle_edit_input.blockSignals(True)
-                    page.subtitle_edit_input.setPlainText(cue.text)
-                    page.subtitle_edit_input.blockSignals(False)
-            translations = project.generation_metadata.get("translations", {})
-            translation = (
-                str(translations.get(cue.id, "") or "")
-                if isinstance(translations, dict)
-                else ""
-            )
-            if page.translation_text.toPlainText() != translation:
-                page.translation_text.setPlainText(translation)
-            if editor_had_focus:
-                cursor = page.cue_text.textCursor()
-                cursor.setPosition(min(cursor_position, len(cue.text)))
-                page.cue_text.setTextCursor(cursor)
-            page.start_ms.setValue(cue.start_ms)
-            page.end_ms.setValue(cue.end_ms)
-            page.duration_ms.setValue(cue.end_ms - cue.start_ms)
-            speaker_index = page.speaker.findData(cue.speaker_id)
-            page.speaker.setCurrentIndex(max(0, speaker_index))
-            if hasattr(page, "style_preset"):
-                # Preset identity is explicit domain state. A derived style id
-                # created by an appearance/Transform transaction must never be
-                # parsed back into a preset choice.
-                preset_index = page.style_preset.findData(cue.base_preset_id)
-                if preset_index < 0:
-                    preset_index = page.style_preset.findData(cue.style_id)
-                page.style_preset.blockSignals(True)
-                try:
-                    if preset_index >= 0:
-                        page.style_preset.setCurrentIndex(preset_index)
-                finally:
-                    page.style_preset.blockSignals(False)
-                recipe_payload = (
-                    project.style_recipes.get(cue.style_id, {})
-                    if project is not None else {}
+            if not playing_follow:
+                # 2026-09-02（倍速顺滑）：播放期跟随选中只更新选择域/时间轴/
+                # 表格行——编辑器与样式检查器水合（实测单次 280ms）推迟到暂停
+                # 时补做（见 _playback_state_changed 的全量重选）。
+                page._manual_text_baselines.setdefault(cue.id, cue.text)
+                if page.cue_text.toPlainText() != cue.text:
+                    page.cue_text.setPlainText(cue.text)
+                if hasattr(page, "subtitle_edit_input") and getattr(page, "_canvas_editor", None) is not page.subtitle_edit_input:
+                    if page.subtitle_edit_input.toPlainText() != cue.text:
+                        page.subtitle_edit_input.blockSignals(True)
+                        page.subtitle_edit_input.setPlainText(cue.text)
+                        page.subtitle_edit_input.blockSignals(False)
+                translations = project.generation_metadata.get("translations", {})
+                translation = (
+                    str(translations.get(cue.id, "") or "")
+                    if isinstance(translations, dict)
+                    else ""
                 )
-                from .style_recipe import MOTION_SOURCE_VISUAL_GRAPH, motion_source
+                if page.translation_text.toPlainText() != translation:
+                    page.translation_text.setPlainText(translation)
+                if editor_had_focus:
+                    cursor = page.cue_text.textCursor()
+                    cursor.setPosition(min(cursor_position, len(cue.text)))
+                    page.cue_text.setTextCursor(cursor)
+                page.start_ms.setValue(cue.start_ms)
+                page.end_ms.setValue(cue.end_ms)
+                page.duration_ms.setValue(cue.end_ms - cue.start_ms)
+                speaker_index = page.speaker.findData(cue.speaker_id)
+                page.speaker.setCurrentIndex(max(0, speaker_index))
+                if hasattr(page, "style_preset"):
+                    # Preset identity is explicit domain state. A derived style id
+                    # created by an appearance/Transform transaction must never be
+                    # parsed back into a preset choice.
+                    preset_index = page.style_preset.findData(cue.base_preset_id)
+                    if preset_index < 0:
+                        preset_index = page.style_preset.findData(cue.style_id)
+                    page.style_preset.blockSignals(True)
+                    try:
+                        if preset_index >= 0:
+                            page.style_preset.setCurrentIndex(preset_index)
+                    finally:
+                        page.style_preset.blockSignals(False)
+                    recipe_payload = (
+                        project.style_recipes.get(cue.style_id, {})
+                        if project is not None else {}
+                    )
+                    from .style_recipe import MOTION_SOURCE_VISUAL_GRAPH, motion_source
 
-                graph_payload = (
-                    recipe_payload.get("visualGraph")
-                    if isinstance(recipe_payload, Mapping) else {}
-                )
-                graph_motion = (
-                    motion_source(
-                        recipe_payload.get("motion") if isinstance(recipe_payload, Mapping) else {},
-                        visual_graph=graph_payload if isinstance(graph_payload, Mapping) else {},
-                    ) == MOTION_SOURCE_VISUAL_GRAPH
-                )
-                if not graph_motion:
-                    effect_index = page.effect_preset.findData(cue.effect_id)
-                    if effect_index >= 0:
-                        page.effect_preset.blockSignals(True)
-                        page.effect_preset.setCurrentIndex(effect_index)
-                        page.effect_preset.blockSignals(False)
-                        page._load_motion_controls(cue.effect_id)
-                mark("motion_controls")
-                page._load_style_inspector()
-                mark("style_inspector")
-            page._refresh_selected_cue_properties(cue)
-            mark("cue_properties")
-            if hasattr(page, "position_overlay"):
-                page.position_overlay.set_text(cue.text)
-                page.position_overlay.sync_to_video(page.video)
-                if (
-                    getattr(page, "position_edit_button", None) is not None
-                    and page.position_edit_button.isChecked()
-                    and page.isVisible()
-                ):
-                    page.position_overlay.show()
-                    page.position_overlay.raise_()
-                page._overlay_cue_id = cue.id
-                page._sync_transform_visual_overlay()
-            mark("transform_sync")
-            if refresh_advanced:
-                page._sync_selected_cue_advanced(project.style_recipes.get(cue.style_id))
-            page._refresh_current_review_context(cue)
-            mark("review_context")
+                    graph_payload = (
+                        recipe_payload.get("visualGraph")
+                        if isinstance(recipe_payload, Mapping) else {}
+                    )
+                    graph_motion = (
+                        motion_source(
+                            recipe_payload.get("motion") if isinstance(recipe_payload, Mapping) else {},
+                            visual_graph=graph_payload if isinstance(graph_payload, Mapping) else {},
+                        ) == MOTION_SOURCE_VISUAL_GRAPH
+                    )
+                    if not graph_motion:
+                        effect_index = page.effect_preset.findData(cue.effect_id)
+                        if effect_index >= 0:
+                            page.effect_preset.blockSignals(True)
+                            page.effect_preset.setCurrentIndex(effect_index)
+                            page.effect_preset.blockSignals(False)
+                            page._load_motion_controls(cue.effect_id)
+                    mark("motion_controls")
+                    page._load_style_inspector()
+                    mark("style_inspector")
+                page._refresh_selected_cue_properties(cue)
+                mark("cue_properties")
+                if hasattr(page, "position_overlay"):
+                    page.position_overlay.set_text(cue.text)
+                    page.position_overlay.sync_to_video(page.video)
+                    if (
+                        getattr(page, "position_edit_button", None) is not None
+                        and page.position_edit_button.isChecked()
+                        and page.isVisible()
+                    ):
+                        page.position_overlay.show()
+                        page.position_overlay.raise_()
+                    page._overlay_cue_id = cue.id
+                    page._sync_transform_visual_overlay()
+                mark("transform_sync")
+                if refresh_advanced:
+                    page._sync_selected_cue_advanced(project.style_recipes.get(cue.style_id))
+                page._refresh_current_review_context(cue)
+                mark("review_context")
         finally:
             page._updating_editor = False
         recipe_payload = project.style_recipes.get(cue.style_id) if project and cue_id else None

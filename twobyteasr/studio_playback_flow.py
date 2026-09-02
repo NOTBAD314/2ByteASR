@@ -195,7 +195,8 @@ class StudioPlaybackFlowMixin:
                 ),
             )
         if active and active.id != self.selected_cue_id:
-            self.select_cue(active.id)
+            playing = not bool(getattr(self.video, "_paused", True))
+            self.select_cue(active.id, hydrate=not playing)
 
     def _timeline_cue_clicked(self, cue_id: str) -> None:
         """Manual cue click: lock follow-out until re-aligned with playback."""
@@ -450,6 +451,10 @@ class StudioPlaybackFlowMixin:
     def _playback_state_changed(self, paused: bool) -> None:
         self._sync_play_button(paused)
         self._resource_governor.set_playback(not paused)
+        if paused and self.selected_cue_id:
+            # Playback-follow selections run hydration-free; restore the full
+            # editor/inspector state for the cue under the playhead on pause.
+            self.select_cue(self.selected_cue_id)
         if self.project and hasattr(self, "timeline"):
             self._sync_video_compositor(int(self.timeline.playhead_ms))
         cue = self._renderer_cue_at_playhead() if self.project else None

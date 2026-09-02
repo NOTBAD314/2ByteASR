@@ -94,6 +94,10 @@ class StudioAIFlowMixin:
         # A fresh generate replaces the triple; old per-slot revisions no
         # longer map to anything.
         self._ai_variant_revisions.clear()
+        self._pending_web_theme = None
+        wrap = getattr(self, "ai_web_theme_storyboard_wrap", None)
+        if wrap is not None:
+            wrap.setVisible(False)
         project = self.project
         self._ai_request_generation += 1
         generation = self._ai_request_generation
@@ -604,10 +608,75 @@ class StudioAIFlowMixin:
         self.ai_preview.setPlainText(
             "\n".join(part for part in (concept, notes, f"字幕：{cue_text}") if part)
         )
+        self._start_web_theme_storyboard(dict(theme or {}))
         apply_web = getattr(self, "_apply_web_theme", None)
         applied = bool(callable(apply_web) and apply_web(cue_id, theme))
         if not applied:
             self.ai_preview.appendPlainText("\n⚠ 网页主题未能应用到当前字幕（详见状态提示）。")
+
+    def _start_web_theme_storyboard(self, theme: dict) -> None:
+        """设计草稿的三帧真实演示（入场/持住/出场，离线程渲染）。"""
+        labels = getattr(self, "ai_web_theme_storyboard_labels", None) or []
+        wrap = getattr(self, "ai_web_theme_storyboard_wrap", None)
+        if wrap is None or not labels:
+            return
+        wrap.setVisible(True)
+        for label in labels:
+            label.clear()
+            label.setText("渲染中…")
+        bridge = self._ensure_web_theme_storyboard_bridge()
+        from .studio_web_theme_browser import _PreviewWorkerThread
+
+        jobs = [
+            ("entrance", dict(theme), 0.3),
+            ("hold", dict(theme), 1.2),
+            ("exit", dict(theme), 1.85),
+        ]
+        worker = _PreviewWorkerThread(
+            jobs,
+            on_result=lambda key, path: bridge.frame_ready.emit(str(key), str(path)),
+            on_done=lambda: None,
+        )
+        self._web_theme_storyboard_worker = worker
+        worker.start()
+
+    def _ensure_web_theme_storyboard_bridge(self):
+        bridge = getattr(self, "_web_theme_storyboard_bridge", None)
+        if bridge is None:
+            from PySide6.QtCore import QObject, Signal
+
+            class _StoryboardBridge(QObject):
+                frame_ready = Signal(str, str)
+
+            bridge = _StoryboardBridge(self)
+            bridge.frame_ready.connect(self._on_web_theme_storyboard_frame)
+            self._web_theme_storyboard_bridge = bridge
+        self._web_theme_storyboard_generation = int(
+            getattr(self, "_ai_request_generation", 0)
+        )
+        return bridge
+
+    def _on_web_theme_storyboard_frame(self, key: str, png_path: str) -> None:
+        if int(getattr(self, "_web_theme_storyboard_generation", -1)) != int(
+            getattr(self, "_ai_request_generation", -2)
+        ):
+            return  # a newer generation replaced this draft
+        index = {"entrance": 0, "hold": 1, "exit": 2}.get(key, -1)
+        labels = getattr(self, "ai_web_theme_storyboard_labels", None) or []
+        if not (0 <= index < len(labels)):
+            return
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPixmap
+
+        pixmap = QPixmap(png_path)
+        if pixmap.isNull():
+            return
+        label = labels[index]
+        label.setPixmap(pixmap.scaled(
+            label.size(),
+            Qt.AspectRatioMode.KeepAspectRatio,
+            Qt.TransformationMode.SmoothTransformation,
+        ))
 
     def _ai_ready(self, suggestion: AIDesignSuggestion) -> None:
         self._ai_request_active = False
@@ -1323,6 +1392,19 @@ class StudioAIFlowMixin:
         return self.style_controller._apply_ai_preview()
 
     def _save_ai_design_presets(self) -> None:
+        pending_web = getattr(self, "_pending_web_theme", None)
+        if pending_web is not None:
+            # 网页主题路线：recipe 已带 webTheme，入库后特效字幕库可渲染
+            # 真实 HTML/CSS 预览卡。
+            from types import SimpleNamespace
+
+            self.style_controller._persist_ai_design(
+                SimpleNamespace(recipe=pending_web.recipe)
+            )
+            self._show_studio_hint(
+                f"网页主题「{pending_web.name}」已保存到样式库；可在「特效字幕库」查看真实预览"
+            )
+            return
         suggestion = getattr(self, "_pending_suggestion", None)
         if suggestion is None:
             self._show_studio_hint("请先生成视觉方案")

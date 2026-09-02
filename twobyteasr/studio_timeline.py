@@ -608,10 +608,14 @@ class WaveformTimeline(QWidget):
     def reveal_playhead(self, milliseconds: int, *, force: bool = False) -> bool:
         left = self.visible_start_ms
         right = left + self.visible_duration_ms
-        threshold = left + round(self.visible_duration_ms * 0.76)
+        # 2026-09-02 修复（倍速跳变风暴）：旧参数把跳变后的播头放在窗口 72%
+        # 处，而触发阈值是 76%——只剩 4% 余量，4x/缩放窗口下每零点几秒就
+        # 跳一次（真机实测 10s 内 35 次视窗跳变=「一跳一跳的闪烁」）。
+        # 阈值后移到 85%、落位 30%，跳一次留 55% 窗口的跑道。
+        threshold = left + round(self.visible_duration_ms * 0.85)
         if not force and left <= milliseconds <= threshold:
             return False
-        target = milliseconds - round(self.visible_duration_ms * (0.18 if milliseconds < left else 0.72))
+        target = milliseconds - round(self.visible_duration_ms * (0.18 if milliseconds < left else 0.30))
         self.set_visible_window(target, self.visible_duration_ms)
         return True
 

@@ -1410,8 +1410,8 @@ class SubtitleStudioPage(
     def _speaker_structure_changed(self) -> None:
         return self.cue_controller.speaker_structure_changed()
 
-    def select_cue(self, cue_id: str) -> None:
-        return self.cue_controller.select_cue(cue_id)
+    def select_cue(self, cue_id: str, *, hydrate: bool = True) -> None:
+        return self.cue_controller.select_cue(cue_id, hydrate=hydrate)
 
     def _changed(self) -> None:
         return self.cue_controller.changed()
@@ -2211,6 +2211,10 @@ class SubtitleStudioPage(
 
     def _ignore_ai_preview(self) -> None:
         self._pending_suggestion = None
+        self._pending_web_theme = None
+        storyboard = getattr(self, "ai_web_theme_storyboard_wrap", None)
+        if storyboard is not None:
+            storyboard.setVisible(False)
         self.ai_preview.clear()
         self.ai_suggestion_title.setText("尚未生成当前视觉方案")
         self.ai_confidence.setText("建议已忽略")

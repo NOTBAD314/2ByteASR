@@ -13,8 +13,8 @@ from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 from time import perf_counter
-from PySide6.QtCore import (QRect, QSize, QTimer, Qt)
-from PySide6.QtGui import (QPixmap)
+from PySide6.QtCore import (QObject, QRect, QSize, QTimer, Qt, Signal)
+from PySide6.QtGui import (QImage, QPixmap)
 from PySide6.QtWidgets import (QApplication)
 from .advanced_live_renderer import (LIVE_RENDERER_VERSION, render_live_layers, render_live_snapshot)
 from .live_layer_cache import GLOBAL_LIVE_LAYER_CACHE, live_layer_cache_key
@@ -28,6 +28,12 @@ from .studio_sequence_mapper import source_to_timeline
 from .style_recipe import (MOTION_MODE_NONE, motion_mode, recipe_payload_for_style, route_recipe)
 from .visual_runtime import (VisualOwner, VisualRenderer, renderer_capability_gaps)
 from .visual_snapshot import build_visual_cue_snapshot
+
+class _LiveRenderBridge(QObject):
+    """Deliver worker-rendered LIVE images to the GUI thread (queued)."""
+
+    ready = Signal(str, QImage, object, object)
+
 
 class StudioAdvancedFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
@@ -81,6 +87,19 @@ class StudioAdvancedFlowMixin:
             max(1, overlay_rect.width()),
             max(1, overlay_rect.height()),
         ) if not overlay_rect.isEmpty() else identity.resolution
+        # 2026-09-02 修复（倍速卡顿）：LIVE 只是近似层，fidelity 数秒内接管。
+        # 4K 画布（1501×844 逻辑 × 1.75 DPR ≈ 390 万设备像素）同步光栅化曾让
+        # 单次发布高达 444ms、GUI 线程整段冻结——按像素预算降采样渲染，
+        # 画布端放大显示（实测真机 2x 段 1.24s/10s 的 GUI 阻塞源）。
+        max_live_device_pixels = 1_200_000
+        dpr_for_budget = max(1.0, dpr)
+        device_pixels = live_resolution[0] * live_resolution[1] * dpr_for_budget * dpr_for_budget
+        if device_pixels > max_live_device_pixels:
+            factor = (max_live_device_pixels / device_pixels) ** 0.5
+            live_resolution = (
+                max(1, round(live_resolution[0] * factor)),
+                max(1, round(live_resolution[1] * factor)),
+            )
         live_key = snapshot.pixel_hash(
             renderer_version=LIVE_RENDERER_VERSION,
             resolution=live_resolution,
@@ -89,23 +108,70 @@ class StudioAdvancedFlowMixin:
         pixmap = self._advanced_live_memory.get(live_key)
         memory_hit = pixmap is not None and not pixmap.isNull()
         if not memory_hit:
-            image = render_live_snapshot(
-                snapshot,
-                width=live_resolution[0],
-                height=live_resolution[1],
-                device_pixel_ratio=dpr,
-            )
-            pixmap = QPixmap.fromImage(image)
-            self._advanced_live_memory[live_key] = QPixmap(pixmap)
-            while len(self._advanced_live_memory) > self._advanced_live_memory_limit:
-                oldest = next(iter(self._advanced_live_memory))
-                if oldest == live_key and len(self._advanced_live_memory) > 1:
-                    oldest = next(key for key in self._advanced_live_memory if key != live_key)
-                self._advanced_live_memory.pop(oldest, None)
+            # 2026-09-02 修复（倍速卡顿）：LIVE 光栅化曾在 GUI 线程同步执行，
+            # 全 advanced 工程里每个 cue 入场冻结 90-450ms（真机实测）。
+            # QImage 离屏渲染是本库既有模式（live layer pipeline 同款）；
+            # QPixmap 转换与发布回 GUI。旧请求由 key 失配自然作废。
+            inflight = getattr(self, "_advanced_live_inflight_key", "")
+            if inflight == live_key:
+                return 0.0
+            self._advanced_live_inflight_key = live_key
+            bridge = self._ensure_advanced_live_bridge()
+            render_w, render_h = live_resolution
+            render_dpr = float(dpr)
+
+            def render_off_gui() -> None:
+                try:
+                    image = render_live_snapshot(
+                        snapshot,
+                        width=render_w,
+                        height=render_h,
+                        device_pixel_ratio=render_dpr,
+                    )
+                except Exception:
+                    self._advanced_live_inflight_key = ""
+                    return
+                bridge.ready.emit(live_key, image, snapshot, identity)
+
+            threading.Thread(
+                target=render_off_gui, daemon=True, name="advanced-live-render",
+            ).start()
+            return 0.0
         else:
             self._advanced_live_memory.pop(live_key, None)
             self._advanced_live_memory[live_key] = pixmap
         elapsed_ms = (perf_counter() - started) * 1000.0
+        return self._commit_advanced_live(pixmap, snapshot, identity, live_key, memory_hit, elapsed_ms)
+
+    def _ensure_advanced_live_bridge(self) -> _LiveRenderBridge:
+        bridge = getattr(self, "_advanced_live_bridge", None)
+        if bridge is None:
+            bridge = _LiveRenderBridge(self)
+            bridge.ready.connect(self._on_advanced_live_render_ready)
+            self._advanced_live_bridge = bridge
+        return bridge
+
+    def _on_advanced_live_render_ready(
+        self, live_key: str, image: QImage, snapshot, identity,
+    ) -> None:
+        if getattr(self, "_advanced_live_inflight_key", "") != live_key:
+            return  # a newer publish superseded this render
+        self._advanced_live_inflight_key = ""
+        if image.isNull():
+            return
+        pixmap = QPixmap.fromImage(image)
+        self._advanced_live_memory[live_key] = QPixmap(pixmap)
+        while len(self._advanced_live_memory) > self._advanced_live_memory_limit:
+            oldest = next(iter(self._advanced_live_memory))
+            if oldest == live_key and len(self._advanced_live_memory) > 1:
+                oldest = next(key for key in self._advanced_live_memory if key != live_key)
+            self._advanced_live_memory.pop(oldest, None)
+        self._commit_advanced_live(pixmap, snapshot, identity, live_key, False, 0.0)
+
+    def _commit_advanced_live(
+        self, pixmap: QPixmap, snapshot, identity, live_key: str,
+        memory_hit: bool, elapsed_ms: float,
+    ) -> float:
         self._advanced_cue_pixmap = QPixmap(pixmap)
         self.advanced_cue_overlay.set_visual(pixmap, snapshot, animate_graph=True)
         playback = self.video.playback_position_snapshot()
@@ -138,6 +204,12 @@ class StudioAdvancedFlowMixin:
             residency=self._advanced_preview_state.residency.value,
         )
         self._sync_advanced_cue_overlay()
+        # The pixels just landed; re-commit foreground ownership immediately.
+        # During playback the next position tick does this anyway, but a
+        # paused seek (or the async render path) has no tick to rely on.
+        ensure = getattr(self, "ensure_active_subtitle_renderer", None)
+        if callable(ensure):
+            ensure(reason="live_ready")
         return elapsed_ms
 
     def _schedule_advanced_preview(
@@ -182,15 +254,14 @@ class StudioAdvancedFlowMixin:
         # playback ticks hit warm cache entries: the grid frames act as a
         # prerendered sprite sequence for entrance/hold/exit (each still is
         # exact — only the sampling instant snaps to the nearest grid point).
+        # 2026-09-02 修复：量化必须放在 relative_ms 求值之后——此前引用先于
+        # 赋值，任何 web 主题 cue 进入本函数即 UnboundLocalError（被 Qt slot
+        # 静默吞掉），LIVE 永不发布而原生字幕已被压制=字幕完全消失。
         recipe_payload = (
             snapshot.style_recipe
             if isinstance(snapshot.style_recipe, Mapping)
             else {}
         )
-        if isinstance(recipe_payload.get("webTheme"), Mapping) and recipe_payload["webTheme"]:
-            relative_ms = self._web_theme_grid_ms(
-                relative_ms, max(1, cue.end_ms - cue.start_ms)
-            )
         # Fidelity samples the current project-time frame. LIVE remains driven
         # exclusively by PlaybackClock while video is running.
         playhead_ms = int(getattr(self.timeline, "playhead_ms", cue.start_ms) or 0)
@@ -198,6 +269,10 @@ class StudioAdvancedFlowMixin:
             0,
             min(cue.end_ms - cue.start_ms - 1, playhead_ms - cue.start_ms),
         )
+        if isinstance(recipe_payload.get("webTheme"), Mapping) and recipe_payload["webTheme"]:
+            relative_ms = self._web_theme_grid_ms(
+                relative_ms, max(1, cue.end_ms - cue.start_ms)
+            )
         diagnostic_mode = os.environ.get("TWOBYTEASR_R31_STROKE_PROBE", "") == "1"
         identity = self._advanced_preview_cache.identity(
             snapshot,
@@ -471,10 +546,19 @@ class StudioAdvancedFlowMixin:
             )
             if isinstance(web_theme, Mapping) and web_theme:
                 # Warm the whole quantized grid so playback snaps through a
-                # prerendered entrance/hold/exit sequence.
-                sample_moments = self._web_theme_grid_frames(
-                    max(1, cue.end_ms - cue.start_ms)
-                )
+                # prerendered entrance/hold/exit sequence. At review speeds
+                # (>=2x) the grid cannot warm faster than playback crosses
+                # cues, and the per-frame Chromium stills starve the very
+                # pipeline meant to benefit — thin to a single hold frame.
+                playback_rate = float(getattr(self.video, "_playback_rate", 1.0) or 1.0)
+                if playback_rate >= 2.0:
+                    sample_moments = [
+                        max(0, min(cue.end_ms - cue.start_ms - 1, 300))
+                    ]
+                else:
+                    sample_moments = self._web_theme_grid_frames(
+                        max(1, cue.end_ms - cue.start_ms)
+                    )
             else:
                 sample_moments = [
                     max(0, min(cue.end_ms - cue.start_ms - 1, 300))

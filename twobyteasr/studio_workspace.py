@@ -1617,6 +1617,32 @@ class StudioWorkspaceBuilder:
         page.ai_gradient_swatch.setStyleSheet("background:#343a38; border-radius:4px;")
         page.ai_gradient_swatch.hide()
         suggestion_layout.addWidget(page.ai_gradient_swatch)
+        # 2026-09-02（用户点名）：设计草稿里的网页主题三帧演示（入场/持住/出场
+        # 真实 HTML/CSS 仍帧，离线程渲染）。生成期间隐藏。
+        storyboard_wrap = QWidget()
+        storyboard_wrap.setObjectName("aiStoryboardWrap")
+        storyboard_row = QHBoxLayout(storyboard_wrap)
+        storyboard_row.setContentsMargins(0, 2, 0, 2)
+        storyboard_row.setSpacing(6)
+        page.ai_web_theme_storyboard_labels: list[QLabel] = []
+        for caption in ("入场", "持住", "出场"):
+            shot_col = QVBoxLayout()
+            shot_col.setSpacing(2)
+            shot = QLabel("…")
+            shot.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            shot.setMinimumSize(120, 68)
+            shot.setStyleSheet("background:#101018; border-radius:6px; color:#7f8aa0;")
+            shot.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+            cap_label = QLabel(caption)
+            cap_label.setObjectName("cardMeta")
+            cap_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            shot_col.addWidget(shot, 1)
+            shot_col.addWidget(cap_label)
+            storyboard_row.addLayout(shot_col, 1)
+            page.ai_web_theme_storyboard_labels.append(shot)
+        storyboard_wrap.hide()
+        suggestion_layout.addWidget(storyboard_wrap)
+        page.ai_web_theme_storyboard_wrap = storyboard_wrap
         page.ai_variant_row = QVBoxLayout()
         page.ai_variant_buttons: list[QPushButton] = []
         suggestion_layout.addLayout(page.ai_variant_row)

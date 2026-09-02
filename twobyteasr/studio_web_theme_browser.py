@@ -92,9 +92,13 @@ class _PreviewWorkerThread(threading.Thread):
 
             directory = Path(tempfile.gettempdir()) / "2ByteASR-web-theme-browser"
             directory.mkdir(parents=True, exist_ok=True)
-            for index, (key, theme) in enumerate(self._jobs):
+            for index, job in enumerate(self._jobs):
                 if self._cancelled:
                     break
+                if len(job) >= 3:
+                    key, theme, frame_seconds = job[0], job[1], float(job[2])
+                else:
+                    key, theme, frame_seconds = job[0], job[1], 1.2
                 payload = dict(theme)
                 payload.pop("debug", None)
                 payload["appearance"] = {
@@ -130,7 +134,7 @@ class _PreviewWorkerThread(threading.Thread):
                     RendererJob(
                         str(directory / f"theme-{index}.png"),
                         props,
-                        int(1.2 * _PREVIEW_FPS),
+                        max(0, int(round(frame_seconds * _PREVIEW_FPS))),
                         job_kind="card_preview",
                         cue_id=f"browser-{index}",
                         project_id="web-theme-browser",
@@ -145,12 +149,12 @@ class _PreviewWorkerThread(threading.Thread):
                     timeout=180.0,
                 )
                 del result
-            for (key, _theme), request in zip(self._jobs, requests):
+            for job, request in zip(self._jobs, requests):
                 if self._cancelled:
                     break
                 path = Path(request.output)
                 if path.is_file() and path.stat().st_size > 0:
-                    self._on_result(key, str(path))
+                    self._on_result(str(job[0]), str(path))
         except Exception:
             pass
         finally:
