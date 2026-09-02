@@ -169,6 +169,18 @@
       阶段+流式字符→百分比映射（8/15/18/15-78/82/100），完成 2.5s 后隐藏、失败即隐藏
 - [x] A4 测试：委托存在性 + 进度条映射断言（25 项套件全绿）；提交 9535b3d；EXE 重建对齐
 
+## 第十轮（2026-09-02 夜 III：M 快捷键 + EOF 黑屏 + 倍速节流 + 快捷键窗主题）
+
+- [x] O1 M=合并工具（时间轴标记避让至 Shift+M；快捷键表新增 merge_tool）
+- [x] O2 快捷键窗口主题化（硬编码浅色 → ui_theme token，四主题跟随）
+- [x] O3 尾部黑屏永久黑屏：post_seek 检测 eof-reached → pause→seek→frame-step
+      强制刷新（EOF 后 mpv 停机态 seek 不出新帧的已知行为）
+- [x] O4 倍速播放时间轴卡顿：播放中 UI 播头合并 ~30Hz（视频 60fps 不受影响；
+      精确 seek/暂停态不节流）
+- [x] O5 验证 34 项套件绿 + 提交 + EXE 重建
+- [ ] 残余：字级 tokens 持久化（CueDelta 加 word_timeline 字段 + pipeline
+      firered_tokens 提取 + 悬停精确字位替换近似版）
+
 ## 第九轮（2026-09-02 深夜 II：AI HTTP 修复 + 阴影 + 合并工具）
 
 - [x] M1 AI 卡住（trace 实证 13:54/13:58）：OpenAICompatibleProvider.complete
