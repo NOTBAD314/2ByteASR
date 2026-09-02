@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-02（第 14 次更新，第十八轮：theme-first 外观+DOOM95 重制+AI 字幕工坊） · 分支 `feature/subtitle-studio`
-· HEAD `<本轮提交>`；EXE 已重建对齐（见变更日志）
+· HEAD `ffae40a`；EXE 已重建对齐（`ffae40a`，Dirty=False，372 文件，frozen 冒烟 12s 存活过）
 
 ## 一句话现状
 
