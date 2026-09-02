@@ -345,6 +345,11 @@ def _normalized_recipe(payload: Mapping[str, object]) -> dict[str, object]:
     }
     if recipe.visual_graph:
         normalized["visualGraph"] = deepcopy(recipe.visual_graph)
+    if recipe.web_theme:
+        # Web themes carry their own stage sizing; only the text-appearance
+        # tokens ride along and are re-bound to the snapshot in
+        # normalized_visual_snapshot.
+        normalized["webTheme"] = deepcopy(recipe.web_theme)
     return normalized
 
 
@@ -371,6 +376,18 @@ def scale_visual_for_composition(visual: dict[str, object], composition_width: i
         typography["fontSize"] = max(6.0, float(typography["fontSize"]) * scale)
     if "spacing" in typography:
         typography["spacing"] = float(typography["spacing"]) * scale
+    web_theme = scaled.get("webTheme")
+    if isinstance(web_theme, dict):
+        appearance = web_theme.get("appearance")
+        if isinstance(appearance, Mapping):
+            if "fontSize" in appearance:
+                appearance["fontSize"] = max(6.0, float(appearance["fontSize"]) * scale)
+            if "strokeWidth" in appearance:
+                appearance["strokeWidth"] = max(0.0, float(appearance["strokeWidth"]) * scale)
+            if "stroke2Width" in appearance:
+                appearance["stroke2Width"] = max(0.0, float(appearance["stroke2Width"]) * scale)
+            if "letterSpacing" in appearance:
+                appearance["letterSpacing"] = float(appearance["letterSpacing"]) * scale
     strokes = scaled.get("strokes")
     if isinstance(strokes, list):
         for stroke in strokes:
@@ -464,6 +481,25 @@ def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]
         normalized["visualGraph"] = normalize_motion_graph_to_cue(
             graph, max(1, int(snapshot.end_ms) - int(snapshot.start_ms))
         ).to_dict()
+    web_theme = normalized.get("webTheme")
+    if isinstance(web_theme, dict):
+        # Bind the project's live text appearance into the theme so font /
+        # color / outline edits keep working on AI web themes (B3).
+        snapshot_strokes = [deepcopy(dict(item)) for item in snapshot.strokes]
+        primary_stroke = snapshot_strokes[0] if snapshot_strokes else {}
+        secondary_stroke = snapshot_strokes[1] if len(snapshot_strokes) > 1 else {}
+        web_theme["appearance"] = {
+            "fontFamily": snapshot.font_family,
+            "fontSize": snapshot.font_size,
+            "bold": snapshot.font_weight >= 700,
+            "italic": snapshot.italic,
+            "color": _css_color(snapshot_fill.color, "#FFFFFF"),
+            "strokeColor": _css_color(primary_stroke.get("color"), "#000000"),
+            "strokeWidth": min(30.0, max(0.0, float(primary_stroke.get("width", 0) or 0))),
+            "stroke2Color": _css_color(secondary_stroke.get("color"), ""),
+            "stroke2Width": min(30.0, max(0.0, float(secondary_stroke.get("width", 0) or 0))),
+            "letterSpacing": snapshot.letter_spacing,
+        }
     return normalized
 
 

@@ -218,6 +218,8 @@ class SubtitleStudioPage(
 
     ai_ready_signal = Signal(object)
 
+    ai_web_theme_signal = Signal(int, str, object)
+
     ai_failed_signal = Signal(str)
 
     ai_stage_signal = Signal(int, str)
@@ -597,6 +599,7 @@ class SubtitleStudioPage(
         # canvas in some headed Windows sessions.
         queued = Qt.ConnectionType.QueuedConnection
         self.ai_stage_signal.connect(self._ai_stage_changed, queued)
+        self.ai_web_theme_signal.connect(self._ai_web_theme_ready, queued)
         self.ai_provider_probe_signal.connect(self._ai_provider_probe_finished, queued)
         self.ai_revision_signal.connect(self._ai_revision_ready, queued)
         self.ai_revision_failed_signal.connect(self._ai_revision_failed, queued)

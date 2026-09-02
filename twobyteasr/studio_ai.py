@@ -2189,3 +2189,263 @@ def visual_design_variants(prompt: str, primary: VisualStyleRecipe | None = None
         soft.validate()
         variants.append(soft)
     return variants[:3]
+
+
+# ---------------------------------------------------------------------------
+# Web visual themes (2byte.web-visual-theme v1)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class AIWebThemeSuggestion:
+    """One validated web theme plus its provenance and diagnostics."""
+
+    theme: dict[str, Any]
+    source: str = "ai"
+    message: str = ""
+    trace_path: str = ""
+    provider: str = ""
+    elapsed_seconds: float = 0.0
+
+
+_WEB_THEME_CONTRACT_SYSTEM = """你是顶级的游戏化字幕动效设计师，擅长 HTML+CSS 动效（Balatro、弹幕、卡牌、复古 CRT 等）。
+任务：为视频字幕设计一个"网页视觉主题"。直接按下方分节格式输出，不要 JSON、不要把整个输出包进代码围栏、不要任何解释或前后缀。
+
+===NAME===
+（主题短名）
+===CONCEPT===
+（一段设计概念描述）
+===PALETTE===
+primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
+===STAGE_HTML===
+（环境层 HTML 原文，直接写标签）
+===STAGE_CSS===
+（环境层 CSS 原文）
+===CUE_HTML===
+（字幕层 HTML 模板原文，必须包含 {{words}} 或 {{text}} 占位符，可含 {{speaker}}）
+===CUE_CSS===
+（字幕层 CSS 原文）
+===NOTES===
+（给用户的一句话说明）
+
+九个分节必须全部出现（顺序不限）；HTML/CSS 直接写原文，无需任何转义。
+
+技术契约（违反会被拒收）：
+1. 结构根：环境层写 .wt-stage 的子元素；字幕层写 .wt-cue 的子元素。两层都是绝对定位全屏舞台（1920x1080 基准）。
+2. 占位符：{{text}}=整句文本；{{words}}=逐字 span（推荐，做逐字入场）；{{speaker}}=说话人（为空时用 .tag:empty 隐藏）。
+3. 外观 token（必须消费，工程字体/颜色/描边编辑会实时改这些变量）：
+   文字样式必须写：font-family: var(--wt-font); font-size: var(--wt-size); 并让 var(--wt-color) 参与文字颜色（纯色或渐变锚点）；
+   可用：--wt-weight/--wt-slant/--wt-stroke/--wt-stroke-w/--wt-spacing（描边建议 text-shadow 八向或 drop-shadow）。
+4. 尺寸单位：一切 px 尺寸写成 calc(N * var(--wt-u))（1u = 1080p 下 12px），随分辨率缩放；百分比也可。
+5. 动画：正常写 CSS @keyframes + animation（含 infinite 循环、负延迟相位都可以）；运行时会自动暂停并按帧精确驱动，无需顾虑播放机制。
+   入场：0s 开始的 animation；出场：animation-delay: calc(var(--wt-dur) - 0.4s)（--wt-dur 是字幕时长秒数）；两者可逗号并列在同一元素。
+   环境层动画=持续氛围（扫描带/漂浮物/呼吸光），字幕层动画=入场/出场/逐字。
+6. 环境层是全程叠加在视频上的：必须低调（低不透明度/边缘化），不得大面积遮挡画面主体；字幕主体设计感放在 cue 层（卡牌/图形框/爆点特效）。
+7. 安全白名单：HTML 只允许结构标签 div/span/br/i/b/em/strong 与 SVG（形状/渐变/滤镜）；禁止 script、禁止事件属性。
+   CSS 禁止：@import、url() 外链（url(#内部引用) 允许）、expression、javascript:。所有 @keyframes 名字必须以 wt- 开头。
+8. 体积：每段 HTML ≤ 6KB、每段 CSS ≤ 10KB（宁可精炼也不要冗长）；舞台留出安全边距（四边 ≥ 5%）。
+
+速度纪律：开写即产出，不写思考过程、不写备选方案、不复述要求；目标一次成型。
+
+质量标准（金样例"Balatro Joker"的水准）：
+- 有整体一致的视觉隐喻（如赌桌/卡牌/复古电视），不是零散装饰；
+- 文字永远是主角：对比强、可读、有厚重描边或投影；渐变文字用 background-clip:text（逐字 span 场景把渐变写在 .wt-w 上）；
+- 动效和谐但有节制：入场 0.3-0.6s、出场 0.3-0.45s、环境循环 3-8s。
+
+硬性动效清单（缺任何一项会被拒收重写）：
+1. cue 层必须有"入场位移动画"：字幕主体（卡牌/框）带 transform 位移+旋转的入场（如从左外侧甩入带回弹），不只是淡入；
+2. cue 层必须有"出场动画"：同一元素上并列第二个 animation，写法示例：
+   animation: 入场名 .55s cubic-bezier(.16,1.1,.3,1) both, 出场名 .38s ease-in both;
+   animation-delay: 0s, calc(var(--wt-dur) - 0.38s);
+3. cue 层必须有粒子/光效：至少 4 个小元素（金币/火花/碎片）各自有从字幕位置向外飞散并渐隐的动画，用 .p:nth-child(N){ --bx:…; --by:…; animation-delay:…s } 与共享 @keyframes（translate(var(--bx),var(--by)) rotate(…)）实现；
+4. stage 层必须有至少一个 infinite 循环动画（扫描带/漂浮物/呼吸光），并可用负 delay 做相位差；
+5. 逐字入场：{{words}} 的 .wt-w 用 nth-child 阶梯 animation-delay（约每字 +0.04s）。
+"""
+
+
+def request_web_theme_design(
+    project: SubtitleProject,
+    cue_id: str,
+    instruction: str,
+    runtime_settings: dict | None = None,
+    *,
+    deadline_seconds: float | None = None,
+    cancel_check: Callable[[], bool] | None = None,
+    stage_callback: Callable[[str], None] | None = None,
+) -> AIWebThemeSuggestion:
+    """Generate ONE web visual theme (HTML+CSS) for the given cue.
+
+    Deliberately single-shot + TEXT_JSON: the constrained-decoder route is
+    what made CLI visual design take minutes; here the model drafts freely
+    and the local contract validator enforces safety and structure.
+    """
+    from .web_theme import WebThemeDocument, WebThemeValidationError, fallback_web_theme
+
+    def progress(stage: str) -> None:
+        if stage_callback is not None:
+            stage_callback(stage)
+
+    started = time.monotonic()
+    settings = runtime_settings if isinstance(runtime_settings, dict) else {}
+    if not settings.get("models"):
+        settings = GLOBAL_PROVIDER_REGISTRY.settings()
+    else:
+        GLOBAL_PROVIDER_REGISTRY.bind(settings)
+    cue = cue_by_id(project, cue_id)
+    speaker_name = ""
+    for speaker in project.speakers or []:
+        if getattr(speaker, "id", "") == getattr(cue, "speaker_id", ""):
+            speaker_name = str(getattr(speaker, "name", "") or "")
+            break
+    source = str(instruction or "").strip() or "柔和清晰的对话字幕，带和谐的持续氛围特效"
+    models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
+    try:
+        budget = float(
+            deadline_seconds if deadline_seconds is not None
+            else models.get("ai_design_cli_timeout_seconds", models.get("ai_design_timeout_seconds"))
+            or 180.0
+        )
+    except (TypeError, ValueError):
+        budget = 180.0
+    trace: dict[str, Any] = {
+        "schema_version": 1,
+        "stage": "studio_web_theme_design",
+        "cue_id": str(cue_id),
+        "instruction": source,
+        "provider": {},
+        "raw_provider_responses": [],
+        "validation_errors": [],
+        "web_theme_source": "",
+    }
+    provider_name = ""
+    theme: dict[str, Any] | None = None
+    message = ""
+    try:
+        progress("CONNECTING_PROVIDER")
+        provider = provider_for_stage(settings, "polish")
+        provider_name = str(getattr(provider, "provider_id", "") or "")
+        selection = GLOBAL_PROVIDER_REGISTRY.selection(settings, stage="polish")
+        if not selection.credential_ready:
+            raise AIProviderError("当前 Provider 尚未配置凭据。", category="authentication_required")
+        validate_provider = getattr(provider, "validate", None)
+        if callable(validate_provider):
+            validate_provider(
+                timeout=8.0, cancel_check=cancel_check, use_cache=True,
+            )
+        if cancel_check is not None and cancel_check():
+            raise AIProviderError("网页主题生成已取消。", category="cancelled")
+
+        fonts = available_font_shortlist(limit=10)
+        font_names = sorted({
+            str(name)
+            for group in fonts.values()
+            for name in list(group)[:4]
+        }) or ["Microsoft YaHei UI", "KaiTi", "SimHei"]
+        user_prompt = (
+            f"用户设计要求：{source}\n\n"
+            f"字幕示例文本：{cue.text[:60]}\n"
+            f"说话人：{speaker_name or '（无）'}\n"
+            f"舞台：1920x1080，字幕常驻底部约 8%-14% 区域，四边安全边距 ≥5%。\n"
+            f"可用字体（font-family 会注入 var(--wt-font)，主题无需硬编码，但配色要与字体气质匹配）：{', '.join(font_names)}\n\n"
+            "只输出主题 JSON 对象。"
+        )
+        progress("REQUESTING")
+        attempt_prompt = user_prompt
+        last_error = ""
+
+        def parse_theme_payload(text: str) -> dict[str, Any]:
+            from .web_theme import parse_web_theme_sections
+
+            stripped = str(text or "").strip()
+            if stripped.startswith("{"):
+                try:
+                    return dict(json.loads(stripped))
+                except json.JSONDecodeError:
+                    pass
+            sections = parse_web_theme_sections(stripped)
+            if sections:
+                return sections
+            raise WebThemeValidationError("输出既不是分节格式也不是 JSON 对象。")
+
+        for _attempt in (1, 2):
+            if cancel_check is not None and cancel_check():
+                raise AIProviderError("网页主题生成已取消。", category="cancelled")
+            if last_error:
+                attempt_prompt = (
+                    f"{user_prompt}\n\n上一次输出被拒收，原因：{last_error}\n"
+                    "请严格按九个 ===分节=== 格式重新输出完整主题。"
+                )
+            progress("REQUESTING")
+            output_stats = {"chars": 0, "thinking": 0, "last_note": 0.0}
+
+            def on_stream_event(kind: str, detail: str) -> None:
+                now = time.monotonic()
+                if kind == "thinking":
+                    output_stats["thinking"] += len(detail)
+                    if now - output_stats["last_note"] > 1.2:
+                        output_stats["last_note"] = now
+                        progress(f"模型思考中…（{output_stats['thinking'] // 100} 百字）")
+                    return
+                if kind == "delta":
+                    output_stats["chars"] += len(detail)
+                    if now - output_stats["last_note"] > 1.0:
+                        output_stats["last_note"] = now
+                        tail = re.sub(r"\s+", " ", detail)[-40:]
+                        progress(f"正在输出主题（{output_stats['chars'] // 100} 百字）… {tail}")
+                    return
+                if kind == "stage":
+                    progress(f"CLI 阶段：{detail}")
+
+            response_text = provider.complete(
+                [
+                    {"role": "system", "content": _WEB_THEME_CONTRACT_SYSTEM},
+                    {"role": "user", "content": attempt_prompt},
+                ],
+                max_tokens=8192,
+                temperature=0.85,
+                timeout=min(budget, 300.0),
+                cancel_check=cancel_check,
+                stage="studio_web_theme_design",
+                on_stream_event=on_stream_event,
+            )
+            trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
+            progress("VALIDATING")
+            try:
+                theme = WebThemeDocument.from_dict(parse_theme_payload(response_text)).to_dict()
+                trace["validation_errors"] = []
+                break
+            except (WebThemeValidationError, ValueError) as exc:
+                last_error = str(exc)
+                trace["validation_errors"].append(last_error)
+                theme = None
+        if theme is None:
+            raise AIProviderError(
+                f"AI 主题两次未通过契约校验：{last_error[:200]}", category="schema_validation",
+            )
+        message = "AI 网页主题已生成并通过契约校验。"
+        trace["web_theme_source"] = "ai"
+    except BaseException as exc:  # noqa: BLE001 - fallback must never raise
+        category = str(getattr(exc, "category", "")) or ""
+        if category == "cancelled":
+            raise
+        fallback = fallback_web_theme(source)
+        theme = fallback.to_dict()
+        headline, _detail, hint, _action = _provider_failure_message(exc)
+        message = (
+            f"{headline or 'AI 生成失败'}，已使用内置主题（{fallback.name}）。{hint}".strip()
+        )
+        trace["web_theme_source"] = "fallback"
+        trace["fallback_reason"] = f"{type(exc).__name__}: {exc}"[:400]
+    trace["provider"] = {
+        "provider": provider_name,
+        "elapsed_seconds": round(time.monotonic() - started, 3),
+    }
+    trace["theme_name"] = str(theme.get("name") or "")
+    trace_path = _persist_ai_design_trace(trace)
+    return AIWebThemeSuggestion(
+        theme=theme,
+        source=str(trace.get("web_theme_source") or "ai"),
+        message=message,
+        trace_path=trace_path,
+        provider=provider_name,
+        elapsed_seconds=round(time.monotonic() - started, 3),
+    )

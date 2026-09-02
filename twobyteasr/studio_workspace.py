@@ -1512,6 +1512,19 @@ class StudioWorkspaceBuilder:
         layout.addWidget(provider_card)
 
         prompt_card, prompt_layout = page._style_section("视觉设计要求", expanded=True)
+        route_row = QHBoxLayout()
+        route_label = QLabel("渲染路线")
+        route_label.setObjectName("contextMeta")
+        page.ai_route = QComboBox()
+        page.ai_route.addItem("网页主题 · HTML/CSS 动效（推荐）", "web")
+        page.ai_route.addItem("视觉原语图 · 结构化配方（旧流程）", "graph")
+        page.ai_route.setToolTip(
+            "网页主题：AI 直接编写 HTML+CSS（含渐变/粒子/CRT 等丰富动效），"
+            "由内置 Chromium 渲染并支持导出；字体/颜色/描边等外观编辑仍然生效。"
+        )
+        route_row.addWidget(route_label)
+        route_row.addWidget(page.ai_route, 1)
+        prompt_layout.addLayout(route_row)
         page.ai_prompt = QPlainTextEdit()
         page.ai_prompt.setObjectName("contextText")
         page.ai_prompt.setPlaceholderText(
@@ -1538,11 +1551,12 @@ class StudioWorkspaceBuilder:
             )
         )
         probe_row.addWidget(page.ai_test_connection, 1)
+        # 2026-09-02: 「本地备选」按钮移除——旧 ASS 动效回退已被内置网页主题
+        # 兜底取代（生成失败时自动套 fallback_web_theme）。保留兼容属性，
+        # flow 侧的 getattr(...) 引用照常工作但永不显示。
         page.ai_use_local_fallback = QPushButton("本地备选")
         page.ai_use_local_fallback.setObjectName("studioButton")
         page.ai_use_local_fallback.hide()
-        page.ai_use_local_fallback.clicked.connect(page._apply_ai_preview)
-        probe_row.addWidget(page.ai_use_local_fallback, 1)
         actions.addLayout(probe_row)
         result_row = QHBoxLayout()
         result_row.setSpacing(7)

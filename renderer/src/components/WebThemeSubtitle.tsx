@@ -1,0 +1,308 @@
+import React, {useEffect, useMemo, useRef} from 'react';
+import {AbsoluteFill, continueRender, delayRender} from 'remotion';
+
+/**
+ * Web visual theme runtime (2byte.web-visual-theme v1).
+ *
+ * Themes are declarative HTML+CSS documents authored by the AI and sanitized
+ * on the Python side (tag/attribute whitelist, no external CSS references,
+ * no scripts). This runtime is the ONLY executable involved:
+ *
+ *  - substitutes {{text}} / {{words}} / {{speaker}} placeholders,
+ *  - injects the project's text-appearance tokens as CSS variables,
+ *  - pauses every CSS animation in the theme subtree and drives it through
+ *    Web Animations `currentTime`, mapping stage animations to absolute
+ *    composition time and cue animations to cue-relative time. That makes
+ *    plain CSS keyframes — including infinite loops and negative delays —
+ *    deterministic for still previews and ProRes export alike.
+ */
+
+export type WebThemeAppearance = {
+  fontFamily?: string;
+  fontSize?: number;
+  bold?: boolean;
+  italic?: boolean;
+  color?: string;
+  strokeColor?: string;
+  strokeWidth?: number;
+  stroke2Color?: string;
+  stroke2Width?: number;
+  letterSpacing?: number;
+};
+
+export type WebTheme = {
+  name?: string;
+  stageHtml?: string;
+  stageCss?: string;
+  cueHtml?: string;
+  cueCss?: string;
+  appearance?: WebThemeAppearance;
+};
+
+const escapeHtml = (value: string): string =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
+const substitutePlaceholders = (
+  html: string,
+  text: string,
+  speaker: string,
+): string => {
+  const escapedText = escapeHtml(text).replace(/\n/g, '<br>');
+  const words = Array.from(text)
+    .map((char) => (/\s/.test(char) ? ' ' : `<span class="wt-w">${escapeHtml(char)}</span>`))
+    .join('');
+  const escapedSpeaker = escapeHtml(speaker);
+  return html
+    .replace(/\{\{\s*text\s*\}\}/g, escapedText)
+    .replace(/\{\{\s*words\s*\}\}/g, words)
+    .replace(/\{\{\s*speaker\s*\}\}/g, escapedSpeaker);
+};
+
+/**
+ * Pause every CSS animation in the subtree, wait for the pause to commit
+ * (`ready`), then seek to the exact frame time. Waiting matters: assigning
+ * `currentTime` while the pause is still pending races with the pending-pause
+ * task, which overwrites the seek with its own hold time.
+ */
+const driveAnimations = async (root: HTMLElement | null, timeMs: number): Promise<number> => {
+  if (!root || typeof root.getAnimations !== 'function') return -1;
+  const animations = root.getAnimations({subtree: true});
+  await Promise.all(
+    animations.map((animation) =>
+      Promise.resolve()
+        .then(() => {
+          if (animation.playState !== 'paused') animation.pause();
+          return animation.ready;
+        })
+        .then(() => {
+          animation.currentTime = Math.max(0, timeMs);
+        })
+        .catch(() => undefined),
+    ),
+  );
+  return animations.length;
+};
+
+const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number) => {
+  useEffect(() => {
+    // Remotion must not screenshot before the seek lands.
+    const handle = delayRender('web-theme-animation-scrub');
+    let cancelled = false;
+    driveAnimations(ref.current, timeMs).finally(() => {
+      if (!cancelled) continueRender(handle);
+    });
+    return () => {
+      cancelled = true;
+      continueRender(handle);
+    };
+  }, [ref, timeMs]);
+};
+
+/**
+ * Prefix every top-level selector with the runtime scope class so theme CSS
+ * can never leak into other components. Uses plain string processing — no CSS
+ * nesting / @scope dependency (the bundled headless Chromium must stay old).
+ * @keyframes blocks are emitted untouched (names are namespaced by contract).
+ */
+const scopeCss = (css: string, scope: string): string => {
+  const out: string[] = [];
+  let index = 0;
+  const isAtRule = (prelude: string) => prelude.trim().startsWith('@');
+  const readChunks = (depth: number): string => {
+    // Collect raw text for one rule/prelude region at the given brace depth.
+    let start = index;
+    while (index < css.length) {
+      const char = css[index];
+      if (char === '{') {
+        const prelude = css.slice(start, index);
+        index += 1;
+        if (isAtRule(prelude) && /@(media|supports|container|layer)\b/.test(prelude)) {
+          const inner = readChunks(depth + 1);
+          out.push(`${prelude}{${inner}}`);
+          skipWhitespace();
+          start = index;
+          continue;
+        }
+        // Consume the balanced block body verbatim (keyframes, font-face, or a
+        // normal declaration block we keep for selector prefixing).
+        let balance = 1;
+        const bodyStart = index;
+        while (index < css.length && balance > 0) {
+          if (css[index] === '{') balance += 1;
+          else if (css[index] === '}') balance -= 1;
+          index += 1;
+        }
+        const body = css.slice(bodyStart, index - 1);
+        if (isAtRule(prelude)) {
+          out.push(`${prelude}{${body}}`);
+        } else {
+          const scoped = prelude
+            .split(',')
+            .map((part) => part.trim())
+            .filter(Boolean)
+            .map((part) => (part === ':root' || part === 'to' || part === 'from' || /^%/.test(part) || /^\d+(\.\d+)?%$/.test(part) ? part : `${scope} ${part}`))
+            .join(', ');
+          out.push(scoped ? `${scoped}{${body}}` : body);
+        }
+        skipWhitespace();
+        start = index;
+        continue;
+      }
+      if (char === '}') {
+        if (depth > 0) {
+          const tail = css.slice(start, index);
+          index += 1;
+          return tail;
+        }
+        index += 1;
+        start = index;
+        continue;
+      }
+      index += 1;
+    }
+    return css.slice(start, index);
+  };
+  const skipWhitespace = () => {
+    while (index < css.length && /\s/.test(css[index])) index += 1;
+  };
+  readChunks(0);
+  return out.join('\n');
+};
+
+const tokenStyle = (
+  appearance: WebThemeAppearance,
+  width: number,
+  height: number,
+  durationSeconds: number,
+  cueSeconds: number,
+): React.CSSProperties => ({
+  '--wt-font': `"${String(appearance.fontFamily || 'Microsoft YaHei UI').replace(/"/g, '')}", sans-serif`,
+  '--wt-size': `${Number(appearance.fontSize || 58).toFixed(2)}px`,
+  '--wt-weight': appearance.bold === false ? '400' : '700',
+  '--wt-slant': appearance.italic ? 'italic' : 'normal',
+  '--wt-color': String(appearance.color || '#FFFFFF'),
+  '--wt-stroke': String(appearance.strokeColor || '#000000'),
+  '--wt-stroke-w': `${Number(appearance.strokeWidth || 3).toFixed(2)}px`,
+  '--wt-stroke2': String(appearance.stroke2Color || appearance.strokeColor || '#000000'),
+  '--wt-stroke2-w': `${Number(appearance.stroke2Width || 0).toFixed(2)}px`,
+  '--wt-spacing': `${Number(appearance.letterSpacing || 0).toFixed(2)}px`,
+  '--wt-w': `${Math.round(width)}px`,
+  '--wt-h': `${Math.round(height)}px`,
+  // One design unit: 12px at the 1080p reference, scaled with stage height.
+  '--wt-u': `${((height / 1080) * 12).toFixed(3)}px`,
+  '--wt-dur': `${Math.max(0.05, durationSeconds).toFixed(3)}s`,
+  '--wt-t': `${cueSeconds.toFixed(3)}s`,
+  '--wt-at': `${Math.max(0, durationSeconds).toFixed(0)}`,
+  '--wt-p': durationSeconds > 0 ? Math.min(1, cueSeconds / durationSeconds).toFixed(4) : '0',
+}) as React.CSSProperties;
+
+export type WebThemeStageProps = {
+  theme: WebTheme;
+  nowMs: number;
+  width: number;
+  height: number;
+};
+
+/** Ambient layer — persists across the whole composition. */
+export const WebThemeStage: React.FC<WebThemeStageProps> = ({theme, nowMs, width, height}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  useAnimationClock(ref, nowMs);
+  const css = useMemo(() => scopeCss(String(theme.stageCss || ''), '.wt-scope'), [theme.stageCss]);
+  const tokens = useMemo(
+    () =>
+      tokenStyle(theme.appearance || {}, width, height, nowMs / 1000, nowMs / 1000),
+    [theme.appearance, width, height, nowMs],
+  );
+  return (
+    <div className="wt-scope" style={{position: 'absolute', inset: 0, ...tokens}}>
+      <style>{css}</style>
+      <div ref={ref} className="wt-stage" style={{position: 'absolute', inset: 0}}>
+        <div dangerouslySetInnerHTML={{__html: String(theme.stageHtml || '')}} />
+      </div>
+    </div>
+  );
+};
+
+export type WebThemeCueProps = {
+  theme: WebTheme;
+  text: string;
+  speaker?: string;
+  localMs: number;
+  durationMs: number;
+  width: number;
+  height: number;
+  debug?: boolean;
+};
+
+/** Per-cue layer — animations scrub with cue-relative time. */
+export const WebThemeCue: React.FC<WebThemeCueProps> = ({
+  theme,
+  text,
+  speaker = '',
+  localMs,
+  durationMs,
+  width,
+  height,
+  debug = false,
+}) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [state, setState] = React.useState({animations: -1, time: -1, cardAnim: -1, scopeOk: -1});
+  useAnimationClock(ref, Math.max(0, localMs));
+  useEffect(() => {
+    if (!debug) return;
+    let cancelled = false;
+    driveAnimations(ref.current, Math.max(0, localMs)).then((found) => {
+      if (cancelled) return;
+      const spans = ref.current?.querySelectorAll('.wt-w');
+      const first = spans && spans.length ? (spans[0] as HTMLElement) : null;
+      let fontSize = -1;
+      let rectSum = -1;
+      if (first) {
+        const computed = getComputedStyle(first);
+        const size = parseFloat(computed.fontSize);
+        fontSize = Number.isFinite(size) ? Math.min(250, Math.round(size)) : -2;
+        const rect = first.getBoundingClientRect();
+        rectSum = Math.min(250, Math.round(rect.width + rect.height));
+      }
+      setState({animations: found, time: Math.max(0, localMs), cardAnim: fontSize, scopeOk: rectSum});
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [ref, localMs, debug]);
+  const css = useMemo(() => scopeCss(String(theme.cueCss || ''), '.wt-scope'), [theme.cueCss]);
+  const tokens = useMemo(
+    () =>
+      tokenStyle(
+        theme.appearance || {},
+        width,
+        height,
+        Math.max(0.05, durationMs / 1000),
+        Math.max(0, localMs) / 1000,
+      ),
+    [theme.appearance, width, height, durationMs, localMs],
+  );
+  const html = useMemo(
+    () => substitutePlaceholders(String(theme.cueHtml || ''), text, speaker),
+    [theme.cueHtml, text, speaker],
+  );
+  return (
+    <AbsoluteFill className="wt-scope" style={tokens}>
+      <style>{css}</style>
+      <div ref={ref} className="wt-cue">
+        <div dangerouslySetInnerHTML={{__html: html}} />
+      </div>
+      {debug
+        ? <React.Fragment>
+            <div style={{position: 'absolute', left: 0, top: 0, width: 30, height: 30,
+              background: `rgb(${Math.max(0, state.animations) & 255}, ${Math.max(0, state.time) & 255}, 0)`}} />
+            <div style={{position: 'absolute', left: 40, top: 0, width: 30, height: 30,
+              background: `rgb(${Math.max(0, state.cardAnim) & 255}, ${Math.max(0, state.scopeOk) & 255}, 0)`}} />
+          </React.Fragment>
+        : null}
+    </AbsoluteFill>
+  );
+};

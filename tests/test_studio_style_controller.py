@@ -376,3 +376,24 @@ def test_multi_scope_and_copy_paste_preserve_non_style_fields(tmp_path, monkeypa
     page.undo_stack.undo()
     assert page.session._cue_lookup["a"].style_id == target_before.style_id
     _finish(page)
+
+
+def test_scope_switch_to_speaker_reapplies_current_preset(tmp_path, monkeypatch):
+    """切到"当前说话人"必须立即把预设套到该说话人全部 cue（2026-09-02 R1）。"""
+    app, page = _page(tmp_path, monkeypatch)
+    try:
+        page.select_cue("a")
+        index = page.style_preset.findData("game")
+        assert index >= 0
+        page.style_preset.setCurrentIndex(index)
+        app.processEvents()
+        # scope 仍是 current：只有 a 换成 game
+        assert str(page.session._cue_lookup["a"].style_id).startswith("game")
+        assert page.session._cue_lookup["c"].style_id == "default"
+        # 切范围到 speaker：立即重套 → a 与 c（同为 S01）都变 game
+        page.style_scope.setCurrentIndex(page.style_scope.findData("speaker"))
+        app.processEvents()
+        assert str(page.session._cue_lookup["c"].style_id).startswith("game")
+        assert str(page.session._cue_lookup["a"].style_id).startswith("game")
+    finally:
+        _finish(page)

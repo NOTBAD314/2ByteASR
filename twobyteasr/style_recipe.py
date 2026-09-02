@@ -19,6 +19,7 @@ from .visual_runtime import VisualRenderer, renderer_capability_gaps
 RECIPE_FIELDS = (
     "name", "engine", "typography", "layout", "colors", "outline",
     "background", "motion", "wordHighlight", "effects", "ass", "visualGraph",
+    "webTheme",
 )
 # Gradient / advanced visual fields are intentionally not in NATIVE_SECTION_KEYS.
 # When present they force engine=remotion (advanced).
@@ -480,6 +481,7 @@ class StyleRecipe:
     effects: dict[str, Any] = field(default_factory=dict)
     ass: ASSRecipe = field(default_factory=ASSRecipe)
     visual_graph: dict[str, Any] = field(default_factory=dict)
+    web_theme: dict[str, Any] = field(default_factory=dict)
 
     def fill_spec(self) -> FillSpec:
         return FillSpec.from_value(self.colors.get("fill", "#FFFFFFFF"))
@@ -521,6 +523,16 @@ class StyleRecipe:
                 self.visual_graph = VisualDesignGraph.from_dict(self.visual_graph).to_dict()
             except VisualDesignGraphValidationError as exc:
                 raise StyleRecipeValidationError(f"visualGraph invalid: {exc}") from exc
+        self.web_theme = _section(self.web_theme, "webTheme")
+        if self.web_theme:
+            from .web_theme import WebThemeDocument, WebThemeValidationError
+
+            try:
+                self.web_theme = WebThemeDocument.from_dict(self.web_theme).to_dict()
+            except WebThemeValidationError as exc:
+                raise StyleRecipeValidationError(f"webTheme invalid: {exc}") from exc
+            # Web themes render through the Remotion/Chromium pipeline only.
+            self.engine = "remotion"
         if "fill" in self.colors:
             FillSpec.from_value(self.colors.get("fill"))
         _safe_json(self.to_dict(validate=False))
@@ -543,6 +555,8 @@ class StyleRecipe:
         }
         if self.visual_graph:
             payload["visualGraph"] = copy.deepcopy(self.visual_graph)
+        if self.web_theme:
+            payload["webTheme"] = copy.deepcopy(self.web_theme)
         return payload
 
     @classmethod
@@ -565,6 +579,7 @@ class StyleRecipe:
             effects=_section(payload.get("effects"), "effects"),
             ass=ASSRecipe.from_value(payload.get("ass")),
             visual_graph=_section(payload.get("visualGraph"), "visualGraph"),
+            web_theme=_section(payload.get("webTheme"), "webTheme"),
         )
         recipe.validate()
         return recipe

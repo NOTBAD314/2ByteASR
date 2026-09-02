@@ -24,6 +24,7 @@ from .studio_ai import (
     AIDesignSuggestion,
     request_style_design,
     request_style_revision,
+    request_web_theme_design,
     style_recipe_for_prompt,
 )
 from .studio_cards import AIDesignVariantCard
@@ -113,6 +114,31 @@ class StudioAIFlowMixin:
 
         def report_stage(stage: str) -> None:
             self.ai_stage_signal.emit(generation, str(stage))
+
+        route_combo = getattr(self, "ai_route", None)
+        route = str(route_combo.currentData() or "graph") if route_combo is not None else "graph"
+        if route == "web":
+            self.ai_confidence.setText("AI 正在编写 HTML/CSS 网页主题（无约束解码，通常数十秒内）")
+            self.ai_preview.setPlainText("正在生成网页视觉主题...")
+
+            def web_work():
+                try:
+                    suggestion = request_web_theme_design(
+                        project,
+                        cue_id,
+                        instruction,
+                        GLOBAL_PROVIDER_REGISTRY.settings(),
+                        cancel_check=lambda: cancel_event.is_set() or self._close_requested,
+                        stage_callback=report_stage,
+                    )
+                    if generation == self._ai_request_generation and not cancel_event.is_set():
+                        self.ai_web_theme_signal.emit(generation, cue_id, suggestion)
+                except Exception as exc:
+                    if generation == self._ai_request_generation:
+                        self.ai_failed_signal.emit(str(exc))
+
+            threading.Thread(target=web_work, daemon=True, name="studio-ai-web").start()
+            return
 
         def work():
             try:
@@ -378,6 +404,39 @@ class StudioAIFlowMixin:
             generation=generation,
             stage=stage,
         )
+
+    def _ai_web_theme_ready(self, generation: int, cue_id: str, suggestion) -> None:
+        """Publish a generated web theme: apply to the cue + summarize."""
+        if generation != getattr(self, "_ai_request_generation", -1):
+            return
+        self._ai_request_active = False
+        self._ai_cancel_event = None
+        self.ai_generate.setEnabled(True)
+        self.ai_generate.setText("重新生成" if suggestion.source == "ai" else "重试 Provider")
+        fallback_button = getattr(self, "ai_use_local_fallback", None)
+        if fallback_button is not None:
+            fallback_button.setVisible(suggestion.source != "ai")
+        if hasattr(self, "ai_suggestion_card"):
+            self.ai_suggestion_card.show()
+        theme = dict(suggestion.theme or {})
+        self.ai_suggestion_title.setText(f"网页主题 · {theme.get('name', '')}")
+        self.ai_confidence.setText(
+            f"{suggestion.message}（{suggestion.elapsed_seconds:.0f}s · {suggestion.provider or '本地回退'}）"
+        )
+        concept = str(theme.get("concept") or "").strip()
+        notes = str(theme.get("notes") or "").strip()
+        cue_text = ""
+        try:
+            cue_text = cue_by_id(self.project, cue_id).text
+        except Exception:
+            cue_text = ""
+        self.ai_preview.setPlainText(
+            "\n".join(part for part in (concept, notes, f"字幕：{cue_text}") if part)
+        )
+        apply_web = getattr(self, "_apply_web_theme", None)
+        applied = bool(callable(apply_web) and apply_web(cue_id, theme))
+        if not applied:
+            self.ai_preview.appendPlainText("\n⚠ 网页主题未能应用到当前字幕（详见状态提示）。")
 
     def _ai_ready(self, suggestion: AIDesignSuggestion) -> None:
         self._ai_request_active = False

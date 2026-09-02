@@ -919,18 +919,16 @@ class StudioStyleController:
         page._style_control_changed()
 
     def _open_motion_browser(self) -> None:
+        # 2026-09-02: Motion Library 入口改为 Web 主题特效字幕库——旧 graph
+        # 动效卡（Qt 自绘近似）不再展示；真实 HTML/CSS 预览 + 范围套用。
         page = self.page
-        source = page._selected_style_source(use_cue_style=True)
-        if source is None:
-            return
-        motion, preview_effect_id = page._current_motion_for_library()
-        dialog = page._new_motion_browser_dialog(
-            source,
-            page,
-            current_motion=motion,
-            current_preview_effect_id=preview_effect_id,
+        from .studio_web_theme_browser import WebThemeBrowserDialog
+
+        dialog = WebThemeBrowserDialog(page, self.window() or page)
+        dialog.theme_applied.connect(
+            lambda name, _theme: page.ai_confidence.setText(f"特效字幕已应用：{name}")
+            if hasattr(page, "ai_confidence") else None
         )
-        dialog.motion_selected.connect(page._apply_motion_library_preset)
         dialog.exec()
 
     def _current_motion_for_library(self) -> tuple[dict[str, object], str]:
@@ -1587,12 +1585,60 @@ class StudioStyleController:
             return
         page._pending_suggestion = None
 
+    def _apply_web_theme(self, cue_id: str, theme: dict) -> bool:
+        """Apply a web visual theme (HTML+CSS) as an Advanced StyleRecipe.
+
+        The recipe carries the sanitized theme document; the native mirror
+        style keeps project interchange working (mpv fallback, old builds)
+        using the theme palette while the real rendering goes through the
+        Remotion/Chromium pipeline.
+        """
+        from .web_theme import WebThemeDocument, WebThemeValidationError
+
+        page = self.page
+        if not self.session.project:
+            return False
+        try:
+            document = WebThemeDocument.from_dict(dict(theme))
+        except (WebThemeValidationError, TypeError, ValueError) as exc:
+            if hasattr(page, "advanced_font_status"):
+                page.advanced_font_status.setText(f"⚠ 网页主题无效，未应用：{exc}")
+            return False
+        mirror = document.native_mirror_style()
+        base = (
+            page._selected_style_source(use_cue_style=True)
+            or self.session.project.styles[0]
+        )
+        recipe = StyleRecipe(
+            name=document.name,
+            engine="remotion",
+            typography={
+                "fontFamily": base.font_family,
+                "fontSize": base.font_size,
+                "bold": True,
+            },
+            colors={
+                "fill": mirror["primary_color"],
+                "outline": mirror["outline_color"],
+                "background": mirror["back_color"],
+            },
+            outline={
+                "color": mirror["outline_color"],
+                "width": float(mirror["outline_width"]),
+                "layers": [
+                    {"color": mirror["outline_color"], "width": float(mirror["outline_width"])},
+                    {"color": mirror["outline2_color"], "width": float(mirror["outline2_width"])},
+                ],
+            },
+            web_theme=document.to_dict(),
+        )
+        return self._apply_style_recipe(cue_id, recipe)
+
     def _apply_style_recipe(self, cue_id: str, recipe) -> bool:
         page = self.page
         if not self.session.project:
             return False
         from .visual_design_graph import VisualDesignGraph
-
         graph = recipe.visual_graph if isinstance(recipe.visual_graph, Mapping) else {}
         graph_motion = graph.get("motionGraph", {}) if isinstance(graph, Mapping) else {}
         graph_tracks = (
@@ -2373,6 +2419,17 @@ class StudioStyleController:
         if page._updating_style_ui:
             return
         page._load_style_inspector()
+        # "选预设 → 点应用范围" 必须立即生效：范围本身是一个应用动作，
+        # 不是"后续编辑的作用域提示"。切到 speaker/all/selected 时把当前
+        # 预设按新范围整体重套（replace_preset 语义）。
+        scope = str(page.style_scope.currentData() or "current")
+        if scope == "current":
+            return
+        if not self.session.project or not self.session.project.cues:
+            return
+        if str(page.style_preset.currentData() or "") == "":
+            return
+        self._apply_style(replace_preset=True)
 
     def _sync_outline2_controls(self, enabled: bool) -> None:
         page = self.page
