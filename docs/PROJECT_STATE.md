@@ -4,8 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-02（第 7 次更新，应用链路修复 + 进度条） · 分支 `feature/subtitle-studio`
-· **HEAD `9535b3d`**（7 提交；新增：网页主题应用根因修复 + AI 进度条）
-· `dist/2ByteASR/2ByteASR.exe` 重建中（对齐 9535b3d）
+· **HEAD `2384d29`**（8 提交；第四轮：网页主题应用根因修复 + AI 进度条 + docs）
+· `dist/2ByteASR/2ByteASR.exe`（0.2.0，git_sha=9535b3d **Dirty=False**，364 文件，启动冒烟过；2384d29 为纯 docs 差异）
 
 ## 一句话现状
 
