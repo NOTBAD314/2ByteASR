@@ -645,6 +645,71 @@
   以 CSS 字体栈引用本机已装字体 + monospace 兜底（Cascadia/Consolas），prompt 指引
   AI 写常用像素栈。
 
+## 第十九轮（2026-09-03 凌晨：实时 Web 预览接管视频层 + 反克隆 + 阴影闪烁根治）
+
+> 用户反馈四组：①普通字幕不显示阴影、播放时阴影闪烁出现即消失；②特效字幕视频层
+> 依旧只有字体/颜色/描边（=镜像），无背景框/特效/入场出场动画——"编辑视频时就要
+> 直接看到"；③设计草稿很俗、像预设特效（不符合给 Grok 的描述）；④演示带
+> 「字幕预览ABC123」首字彻底糊了。
+
+### 根因（全部实证）
+
+- **视频层稳态=LIVE 镜像**：解码 mpv-overlays 位图=米白字+黑描边+投影、无框无特效；
+  renderStill 0.5-2s/帧根本追不上 1x 播放（mpv.log 整场 overlay-add id=0 个位数次，
+  全在暂停/seek 落位瞬间）——fidelity 网格只在暂停出现=「阴影/特效闪一下就消失」。
+- **阴影闪烁**：每次 seek/cue 切换 sub-visibility true→10-30ms→false（mpv.log 六组
+  实证）——原生 ASS（带阴影描边）闪现后被压掉；稳态 LIVE 镜像其实有阴影（像素探针
+  42% 暗低α；headed dark=0.2586），但与 ASS 观感不同被感知为"无阴影"。
+- **草稿像预设**：AI 真生成（trace source=ai ×3，grok 46-60s）但十八轮 prompt 加的
+  「参照内置金样例 DOOM95 HUD」被照抄——三连"DOOM95 复古像素风"生成出同一个
+  DOOM95 克隆（弹药条/枪灰板/绿标签全同）。
+- **首字糊**：AI 把 {{words}} 包进 `<span class="wt-w">` → 运行时嵌套双重渲染
+  （外层+内层都套渐变/描边/逐字动画）；琥珀粒子 .b2 起点压在首字上=黄色方块。
+
+### 修复与功能
+
+- [x] Z1 **Live Web Preview（本轮核心）**：node service 新增 `live_set/live_frame`
+      协议——常驻 Chromium 页面（theme_archive_html live 驱动版：注入
+      `__2byteSeek(cue_ms, stage_ms)`，pause→await ready→currentTime 与 TSX 运行时
+      同款纪律）+ CDP 截图（**必须复刻 remotion screenshotTask 参数形态**：clip+
+      captureBeyondViewport+optimizeForSpeed+fromSurface，无 clip 直接 Invalid
+      parameters；remotion HeadlessBrowser 包装 newPage 要 context 参数袋、无
+      setContent/screenshot——goto({url}) + _client().send）。Python `LiveWebPreviewWorker`
+      泵（latest-wins、暂停即空转、2 连败熔断）：**视频层接管**（web cue 调度分支
+      WEB_LIVE_TAKEOVER，LIVE/fidelity 双守卫不得盖回，offscreen 闸门+30s 熔断回退
+      旧路径）+ **演示带**（AI 面板/工坊 live 循环替代 72 帧批量，回退批量路径）。
+      实测：live_set 1.6s、单帧 ~100ms（≈10fps@720p）、暂停 2.2s 首帧、播放期连续供帧。
+- [x] Z2 **sub-visibility 消抖**：字幕真身 overlay（id 0）在显时，原生 True 请求延迟
+      150ms 重查（真恢复会先经 hideEvent 摘 overlay；抖动请求被吞）——闪烁类
+      true→false 窗口对用户不可见。
+- [x] Z3 **反克隆契约**：删「参照内置金样例 DOOM95 HUD」；新增"用户描述是唯一蓝图/
+      先拆可视元素清单/禁止复刻标准答案/连续生成长得一样=失败"+风格词方向库；
+      `{{words}}` 必须直接放行容器（**校验拒收嵌套 .wt-w**）；粒子起点放框外/
+      文字行外且初始 opacity:0（不得压字）。
+- [x] Z4 验证：round19 单测 6 项 + 回归 65 项绿；headed
+      `scripts/verify_round19_live_web_headed.py` **10/10 PASS**（暂停接管 green=0.227
+      /播放期 web_live 11/11 采样全真身+10 帧/拖动即变/graph cue LIVE 阴影 0.259/
+      演示带 live 即起即动）；tsc 0 错。
+
+### 第十九轮 Findings
+
+- **remotion openBrowser 返回的是自家 HeadlessBrowser 包装**（非 puppeteer Browser）：
+  newPage 需要 `{context, logLevel, indent, pageIndex}` 参数袋；页面只有
+  setViewport/goto({url})/evaluate/evaluateHandle/close——无 setContent/screenshot；
+  截图必须 `page._client().send('Page.captureScreenshot', {format, clip:{x,y,width,
+  height,scale}, captureBeyondViewport:true, optimizeForSpeed:true, fromSurface:true})`
+  （无 clip 报 Invalid parameters；透明底需 Emulation.setDefaultBackgroundColorOverride
+  前后置位）——参数形态照抄 remotion dist 里 screenshotTask 即可。
+- **seek 双路径评估差**（playback `_prepare_visual_route_for_time` vs advanced
+  `ensure_active_subtitle_renderer`）造成 sub-visibility 抖动——消抖比统一两处
+  评估更便宜且不引入回归面。
+- **prompt 里的正面参照会被 LLM 当标准答案**：写「参照金样例 X」的第二天所有同风格
+  生成都是 X 的克隆。参照要写成"水准描述+方向库+反克隆条款"，不要给可复刻的具体配方。
+- CJK 大 HTML 用 file:// goto 而不是 data: URL（编码膨胀+长度风险）；截图前
+  `document.fonts.ready`（否则像素字体首帧 fallback 体被烘焙进截图）。
+- offscreen 单测禁 live 泵（`QT_QPA_PLATFORM=offscreen` 自动关，FORCE/DISABLE 覆盖）；
+  QImage.save(QBuffer) 在 offscreen 会 abort——测试用 base64 PNG 常量。
+
 ## Blockers
 
 - 无（KI-13 Mimosa 门禁已由用户停用，提交恢复；当前工作按里程碑分块提交）。
