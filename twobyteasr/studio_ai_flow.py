@@ -746,6 +746,53 @@ class StudioAIFlowMixin:
         except Exception:
             return "这是字幕特效的动画演示"
 
+    def _open_web_theme_workshop(self, cue_id: str | None = None) -> None:
+        """AI 字幕工坊：对话式精修当前/指定 cue 的特效字幕主题（十八轮）。
+
+        与样式面板参数式「文字工具」互补：入口=视频画布双击 / 特效字幕调整卡 /
+        AI 面板按钮。目标 cue 优先级：显式 cue_id > 播头所在 cue > 选中 cue。
+        """
+        project = self.project
+        if project is None:
+            return
+        cue = None
+        target_id = str(cue_id or "")
+        if target_id and getattr(self, "_cue_lookup", None):
+            cue = self._cue_lookup.get(target_id)
+        if cue is None:
+            resolver = getattr(self, "_renderer_cue_at_playhead", None)
+            try:
+                cue = resolver() if callable(resolver) else None
+            except Exception:
+                cue = None
+        if cue is None and getattr(self, "_cue_lookup", None):
+            cue = self._cue_lookup.get(str(self.selected_cue_id or ""))
+        if cue is None:
+            self._show_studio_hint("没有可编辑的字幕")
+            return
+        theme = (project.style_recipes.get(cue.style_id, {}) or {}).get("webTheme")
+        if not isinstance(theme, Mapping) or not theme:
+            self._show_studio_hint(
+                "当前字幕不是 AI 特效字幕——先在 AI 面板生成或从特效字幕库套用"
+            )
+            return
+        speaker_name = ""
+        for speaker in project.speakers or []:
+            if getattr(speaker, "id", "") == getattr(cue, "speaker_id", ""):
+                speaker_name = str(getattr(speaker, "name", "") or "")
+                break
+        from .studio_web_theme_workshop import WebThemeWorkshopDialog
+
+        self._web_theme_workshop = WebThemeWorkshopDialog(
+            self,
+            cue_id=cue.id,
+            theme=dict(theme),
+            cue_text=cue.text,
+            speaker_name=speaker_name,
+            parent=self,
+        )
+        self._web_theme_workshop.show()
+
     def _current_web_theme_recipe(self) -> dict | None:
         """webTheme recipe dict for the currently selected cue, if any."""
         cue = self._cue_lookup.get(str(self.selected_cue_id or "")) if getattr(self, "_cue_lookup", None) else None

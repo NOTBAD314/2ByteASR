@@ -358,6 +358,8 @@ class StudioWorkspaceBuilder:
         page.video.error.connect(page._show_video_error)
         page.video.position_changed.connect(page._position_changed)
         page.video.playback_state_changed.connect(page._playback_state_changed)
+        # 十八轮：双击视频层 → AI 字幕工坊（对话式二修特效字幕）。
+        page.video.workshop_requested.connect(page._open_web_theme_workshop)
         video_stack.addWidget(page.video, 0, 0)
         from .video_compositor import VideoCompositionScene
         from .audio_engine import StudioAudioEngine
@@ -1699,6 +1701,13 @@ class StudioWorkspaceBuilder:
         page.ai_import_archive_button.setToolTip("从 .2byte-theme 档案（theme.html/theme.json）载入主题")
         page.ai_import_archive_button.clicked.connect(page._import_ai_theme_archive)
         refine_layout.addWidget(page.ai_import_archive_button, 1)
+        page.ai_workshop_button = QPushButton("AI 字幕工坊…")
+        page.ai_workshop_button.setObjectName("studioButton")
+        page.ai_workshop_button.setToolTip(
+            "对话式精修已应用的特效字幕：预览真实动画 + 自然语言修改（也可双击视频画面）"
+        )
+        page.ai_workshop_button.clicked.connect(page._open_web_theme_workshop)
+        refine_layout.addWidget(page.ai_workshop_button, 1)
         page.ai_refine_row = refine_row
         refine_row.hide()
         suggestion_layout.addWidget(refine_row)

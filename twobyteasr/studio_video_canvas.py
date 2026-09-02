@@ -32,6 +32,7 @@ class MpvCanvas(QFrame):
     playback_state_changed = Signal(bool)
     video_display_size_changed = Signal(int, int)
     error = Signal(str)
+    workshop_requested = Signal(str)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -108,6 +109,11 @@ class MpvCanvas(QFrame):
     def mousePressEvent(self, event: QMouseEvent) -> None:
         self.setFocus(Qt.FocusReason.MouseFocusReason)
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event: QMouseEvent) -> None:
+        # 十八轮：双击视频层 = 打开 AI 字幕工坊（播头处是特效字幕时）。
+        self.workshop_requested.emit("")
+        super().mouseDoubleClickEvent(event)
 
     @property
     def playback_source_dead(self) -> bool:

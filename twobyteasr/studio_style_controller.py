@@ -301,10 +301,11 @@ class StudioStyleController:
         # AI 特效字幕的外观不走实时改值：这里选的字体/字号/颜色会汇总成
         # 修改意见发给 AI 重绘主题；可按范围批量修改/套用。仅当当前 cue 是
         # 特效字幕时显示（_update_web_adjust_visibility）。
-        web_host = QWidget()
-        web_layout = QVBoxLayout(web_host)
-        web_layout.setContentsMargins(0, 6, 0, 0)
-        web_layout.setSpacing(6)
+        # 十八轮修复：原先挂在「复杂视觉效果」卡里——那张卡自 I3（渲染路线
+        # 固定 web）后整卡隐藏且无 reveal 路径，W4 卡在真机 UI 里从未可见
+        # （round16 的 isHidden() 谓词 + 隐藏 grab 掩盖了这点）。改为独立
+        # 样式分区卡，不再依赖死卡。
+        web_card, web_layout = page._style_section("AI 特效字幕调整")
         web_hint = QLabel(
             "AI 特效字幕调整：下面的选择会作为修改意见发给 AI 重绘，不会直接改字幕；"
             "补充要求里也可以直接写自然语言。"
@@ -312,6 +313,16 @@ class StudioStyleController:
         web_hint.setObjectName("contextMeta")
         web_hint.setWordWrap(True)
         web_layout.addWidget(web_hint)
+        # 十八轮：对话式精修入口——与下方参数式控件（字体/字号/颜色）不同的
+        # 编辑面：预览 + 自然语言对话，进对话框后由 AI 执行修改。
+        page.web_adjust_workshop = QPushButton("打开 AI 字幕工坊…（对话式精修）")
+        page.web_adjust_workshop.setObjectName("studioPrimary")
+        page.web_adjust_workshop.setToolTip(
+            "预览当前字幕的真实特效动画，用自然语言和 AI 对话式修改；"
+            "也可双击视频画面直接进入"
+        )
+        page.web_adjust_workshop.clicked.connect(page._open_web_theme_workshop)
+        web_layout.addWidget(page.web_adjust_workshop)
         web_row1 = QHBoxLayout()
         page.web_adjust_font = LazyFontComboBox()
         page.web_adjust_font.setEditable(True)
@@ -376,11 +387,11 @@ class StudioStyleController:
         page.web_adjust_apply_all.setObjectName("studioButton")
         page.web_adjust_apply_all.clicked.connect(page._apply_web_theme_to_scope)
         web_layout.addWidget(page.web_adjust_apply_all)
-        advanced_layout.addWidget(web_host)
-        web_host.hide()
-        page.web_adjust_host = web_host
+        web_card.hide()
+        page.web_adjust_host = web_card
         layout.addWidget(advanced_card)
         advanced_card.hide()
+        layout.addWidget(web_card)
         page._update_advanced_style_status({})
         page._refresh_saved_ai_styles()
 
@@ -1787,12 +1798,27 @@ class StudioStyleController:
             page._selected_style_source(use_cue_style=True)
             or self.session.project.styles[0]
         )
+        # 十八轮：镜像（mpv 预热近似）字体跟随主题外观——取主题字体栈里
+        # 第一个本机已安装的字体名；没有可用的才回退工程当前字体。
+        stack = [
+            entry.strip().strip('"').strip("'")
+            for entry in str(
+                (document.appearance or {}).get("fontFamily")
+                or mirror.get("font_family") or ""
+            ).split(",")
+            if entry.strip() and entry.strip().casefold() not in {"monospace", "sans-serif", "serif"}
+        ]
+        installed_fonts = {family.casefold(): family for family in QFontDatabase.families()}
+        theme_font = next(
+            (installed_fonts[entry.casefold()] for entry in stack if entry.casefold() in installed_fonts),
+            "",
+        )
         recipe = StyleRecipe(
             name=document.name,
             engine="remotion",
             typography={
-                "fontFamily": base.font_family,
-                "fontSize": base.font_size,
+                "fontFamily": theme_font or base.font_family,
+                "fontSize": float(mirror.get("font_size", base.font_size)),
                 "bold": True,
             },
             colors={
