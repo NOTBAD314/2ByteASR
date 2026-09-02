@@ -330,10 +330,13 @@ class WebThemeDocument:
                 "cue_html 必须包含 {{text}} 或 {{words}} 占位符"
             )
         _reject_words_wrapper(self.cue_html)
-        for token in ("var(--wt-font", "var(--wt-color"):
+        for token in ("var(--wt-font",):
+            # 二十轮：--wt-color 不再强制（theme-first 下主题可自带完整配色；
+            # 曾把 Grok 富创意首版拒掉——模型用自带金色渐变+var(--wt-stroke)
+            # 完全合法）。字体耦合仍必须：外观调整入口靠它。
             if token not in self.cue_css:
                 raise WebThemeValidationError(
-                    f"cue_css 必须通过 {token}…) 消费工程文字外观 token"
+                    f"cue_css 必须通过 {token}…) 消费字体 token（颜色 token 可选：主题可自带配色）"
                 )
         return self
 
@@ -1147,6 +1150,22 @@ window.__2byteSeek = async function (cueMs, stageMs) {
   }
   await scrub(stage, stageMs);
   await scrub(cue, cueMs);
+};
+// 二十轮：播放模式——先确定性 scrub 到同步点，再按 rate 自由播放（screencast
+// 持续推帧，无逐帧请求往返；漂移由调用方检测后重新 __2bytePlay）。
+window.__2bytePlay = async function (cueMs, stageMs, rate) {
+  await window.__2byteSeek(cueMs, stageMs);
+  var stage = document.querySelector('.wt-stage');
+  var cue = document.getElementById('wt-cue');
+  function play(root, r) {
+    if (!root) return;
+    var anims = root.getAnimations({subtree: true});
+    for (var i = 0; i < anims.length; i++) {
+      try { anims[i].playbackRate = r; anims[i].play(); } catch (e) {}
+    }
+  }
+  play(stage, rate);
+  play(cue, rate);
 };
 """
 

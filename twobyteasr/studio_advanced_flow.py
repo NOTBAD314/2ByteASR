@@ -41,6 +41,7 @@ class _WebLiveBridge(QObject):
     frame = Signal(bytes, float, float)
     configured = Signal(str)
     failed = Signal(str)
+    exited = Signal()
 
 
 class StudioAdvancedFlowMixin:
@@ -99,12 +100,14 @@ class StudioAdvancedFlowMixin:
             bridge = _WebLiveBridge(self if isinstance(self, QObject) else None)
             bridge.frame.connect(self._on_web_live_frame)
             bridge.failed.connect(self._on_web_live_failed)
+            bridge.exited.connect(self._on_web_live_exited)
             worker = LiveWebPreviewWorker(
                 time_provider=self._web_live_time_provider(cue),
                 name="web-live-video-layer",
             )
             worker.frame_ready.connect(bridge.frame.emit)
             worker.failed.connect(bridge.failed.emit)
+            worker.exited.connect(bridge.exited.emit)
             self._web_live_bridge = bridge
             self._web_live_worker = worker
         self._web_live_snapshot = snapshot
@@ -134,9 +137,22 @@ class StudioAdvancedFlowMixin:
                     position_ms = mapped.timeline_ms
             cue_ms = position_ms - float(cue.start_ms)
             span = float(cue.end_ms - cue.start_ms)
-            if cue_ms < -400.0 or cue_ms > span + 1500.0:
-                return None  # 出界：worker 自停（下一次 cue 调度重建）
-            return max(0.0, cue_ms), max(0.0, position_ms)
+            # 出场尾巴保留 +400ms：让"完全消失的出场"空帧真正落到画布上；
+            # 超界即 None → worker emitted → 页面隐藏画布（不再残留最后帧）。
+            if cue_ms < -400.0 or cue_ms > span + 400.0:
+                return None
+            playing = not bool(getattr(playback, "paused", True))
+            rate = float(
+                getattr(playback, "playback_rate", 0.0)
+                or getattr(self.video, "_project_playback_rate", 0.0)
+                or 1.0
+            )
+            return (
+                max(0.0, min(cue_ms, span + 400.0)),
+                max(0.0, position_ms),
+                playing,
+                rate,
+            )
 
         return provide
 
@@ -177,6 +193,24 @@ class StudioAdvancedFlowMixin:
         self._studio_trace("WEB_LIVE_FAILED", reason=str(message)[:200])
         # 立即回退：旧镜像/网格路径重新接管当前 cue。
         self.ensure_active_subtitle_renderer(reason="web_live_failed")
+        # 二十轮自愈：3 秒后清熔断重试 live 泵（播放中调度器不再周期触发，
+        # 曾导致重播十次后永久退化为镜像——用户实测"图二"状态）。
+        def retry() -> None:
+            self._web_live_failed_at = 0.0
+            cue = self._renderer_cue_at_playhead()
+            if cue is None:
+                return
+            payload = recipe_payload_for_style(self.project.style_recipes, cue.style_id) if self.project else {}
+            if isinstance(payload, Mapping) and isinstance(payload.get("webTheme"), Mapping):
+                self._schedule_advanced_preview(payload, force=True)
+
+        QTimer.singleShot(3000, retry)
+
+    def _on_web_live_exited(self) -> None:
+        """Cue 结束（播头出界）：worker 自停，画布按 ownership 重判隐藏。"""
+        self._stop_web_live_preview("cue_exited")
+        self._studio_trace("WEB_LIVE_EXITED", cue_id=str(getattr(self, "_web_live_cue_id", "") or ""))
+        self.ensure_active_subtitle_renderer(reason="web_live_exited")
 
     def _stop_web_live_preview(self, reason: str = "") -> None:
         worker = getattr(self, "_web_live_worker", None)
@@ -735,6 +769,11 @@ class StudioAdvancedFlowMixin:
                 else None
             )
             if isinstance(web_theme, Mapping) and web_theme:
+                # 二十轮：live 泵可用时 web cue 完全跳过 still 预取——同浏览器
+                # 里的 renderStill 会与 screencast 抢合成器（重播多次后浏览器
+                # 重启→live 页丢失→泵熔断退化为镜像，用户实测"图二"退化）。
+                if self._web_live_preview_enabled():
+                    continue
                 # Warm the whole quantized grid so playback snaps through a
                 # prerendered entrance/hold/exit sequence. At review speeds
                 # (>=2x) the grid cannot warm faster than playback crosses
