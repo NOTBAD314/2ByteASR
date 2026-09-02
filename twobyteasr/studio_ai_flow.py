@@ -145,13 +145,25 @@ class StudioAIFlowMixin:
             return
 
         def work():
+            # 旧原语图路线没有流式进度；给它一个总时长硬顶（两阶段 CLI 各
+            # 最多几分钟，超时即取消并回退），避免"15 分钟无反馈"的卡死观感。
+            graph_deadline = time.monotonic() + 480.0
+
+            def graph_cancel() -> bool:
+                if cancel_event.is_set() or self._close_requested:
+                    return True
+                if time.monotonic() > graph_deadline:
+                    report_stage("STALL_TIMEOUT")
+                    return True
+                return False
+
             try:
                 suggestion = request_style_design(
                     project,
                     cue_id,
                     instruction,
                     GLOBAL_PROVIDER_REGISTRY.settings(),
-                    cancel_check=lambda: cancel_event.is_set() or self._close_requested,
+                    cancel_check=graph_cancel,
                     stage_callback=report_stage,
                     vision_frame_supplier=lambda: self._capture_ai_vision_frame(
                         generation, cancel_event
@@ -438,6 +450,17 @@ class StudioAIFlowMixin:
             bar.setValue(90)
         elif text == "COMPLETE":
             bar.setValue(100)
+
+    def _open_translation_dialog(self) -> None:
+        """Open the AI subtitle translation dialog (bilingual workflow)."""
+        from .studio_translation_dialog import SubtitleTranslationDialog
+
+        dialog = SubtitleTranslationDialog(self, self.window() or self)
+        dialog.translation_finished.connect(
+            lambda ok, _results: self._set_bilingual_mode(True)
+            if ok else None
+        )
+        dialog.exec()
 
     def _ai_stream_line(self, generation: int, chunk: str) -> None:
         """Append raw AI output to the in-panel code console (user feature:

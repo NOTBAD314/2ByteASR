@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
 from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionViewItem, QStyledItemDelegate
 
 from .studio_helpers import _format_ms
@@ -284,13 +284,14 @@ class CueBadgeDelegate(QStyledItemDelegate):
         if index.column() == 2:
             cue = index.model().cue_at(index.row())
             color = _speaker_color(index.model().project, cue.speaker_id)
-            # 主题色描边药丸（2026-09-02）：accent 直接提亮 172% 得到刺眼白底；
-            # 改为彩色细边框 + 极淡彩底 + 深色字，与橘框黑字主题协调。
+            # 主题色描边药丸：彩色细边框 + 极淡彩底 + 主题前景色文字
+            # （跨明暗主题都可读；上版深字在暗主题上不可见）。
             fill = QColor(color)
-            fill.setAlpha(38)
-            foreground = QColor("#1F1B14")
+            fill.setAlpha(46)
+            theme_text = QApplication.palette().color(QApplication.palette().ColorRole.Text)
+            foreground = QColor(theme_text)
             border = QColor(color)
-            border.setAlpha(210)
+            border.setAlpha(215)
             width = min(option.rect.width() - 8, max(52, QFontMetrics(option.font).horizontalAdvance(text) + 22))
         else:
             cue = index.model().cue_at(index.row())

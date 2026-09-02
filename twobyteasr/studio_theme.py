@@ -370,6 +370,12 @@ QLabel#styleSectionHint, QLabel#stylePanelHeaderMeta, QLabel#fieldLabel,
 QLabel#cardMeta, QLabel#projectLibrarySubtitle {{ color: {theme.text_muted}; }}
 QToolButton#studioTool, QPushButton#studioButton {{ color: {theme.text}; border-color: transparent; }}
 QToolButton#studioTool:hover, QPushButton#studioButton:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
+QPlainTextEdit#aiStreamConsole {{
+    background: {theme.app_background}; color: {theme.accent};
+    border: 1px solid {theme.border_strong}; border-radius: 6px;
+    font-family: 'Cascadia Mono', 'Consolas', monospace; font-size: 11px;
+    padding: 6px;
+}}
 QPushButton#studioPrimary {{ background: {theme.accent}; border-color: {theme.accent}; color: {theme.text_on_accent}; }}
 QPushButton#studioPrimary:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}
 QPushButton#studioPrimary:pressed {{ background: {theme.accent_pressed}; border-color: {theme.accent_pressed}; }}
@@ -631,7 +637,7 @@ QLabel#studioFilename {{ font-size: 15px; font-weight: 700; }}
 QLabel#studioSaveState {{ color: {STUDIO_MUTED}; font-size: 12px; }}
 QFrame#toolbarDivider {{ background: {BORDER}; min-width: 1px; max-width: 1px; min-height: 22px; max-height: 22px; }}
 QToolButton#studioTool, QPushButton#studioButton {{
-    background: transparent; border: 1px solid transparent; border-radius: {STUDIO_RADIUS}px;
+    background: {GREEN_SUBTLE}; border: 1px solid {BORDER}; border-radius: {STUDIO_RADIUS}px;
     min-height: 34px; padding: 1px 9px; color: {INK}; font-weight: 600;
 }}
 QToolButton#studioTool:hover, QPushButton#studioButton:hover {{ background: {GREEN_SUBTLE}; border-color: {BORDER_ACTIVE}; }}
