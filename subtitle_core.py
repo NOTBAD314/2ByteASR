@@ -1629,7 +1629,7 @@ CACHE_STAGE_VERSIONS = {
 # API 阶段只依赖各自逻辑版本，不再散列整个 6800 行模块。以后修改时间轴、
 # 输出或日志不会无故让全文校对和全文断句缓存失效。
 POLISH_LOGIC_VERSION = "polish-v30-provider-scoped-structured-output"
-GROUP_LOGIC_VERSION = "group-v58-reliable-cli-batches"
+GROUP_LOGIC_VERSION = "group-v59-word-safe-comfort-length"
 TIMING_LOGIC_VERSION = "timing-v10-reading-rate-guard"
 
 
@@ -1687,6 +1687,17 @@ GROUP_API_BATCH_MAX_CHARS = 1800
 
 
 GROUP_API_BATCH_MAX_CUES = 10
+
+
+# 词中切点“挪字修复”（不合并两条）允许跨过的最大间隙：换气级。跨长静音
+# 或说话人重叠锁定段不挪，防止破坏时间冻结契约。
+MID_WORD_MOVE_MAX_GAP_SECONDS = 2.0
+
+
+# 本地回退（云端断句不可用/关闭）时保留 MOSS 原句的舒适长度上限：
+# 13-16 字的段走词感知 DP 重切到 ~8-12 字，避免单行放不下被播放器折行。
+# 云端模型自己返回的 13-16 字完整成分不受此限制（语义优先）。
+FALLBACK_COMFORT_MAX_CHARS = 12
 
 
 # normalize 推挤同说话人碰撞时，单条字幕的最短可读时长按字数放宽：

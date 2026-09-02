@@ -75,6 +75,7 @@ def cues_from_resegmented_texts(
     proposed_texts,
     firered_tokens=(),
     speech_regions=(),
+    comfort_max_chars=None,
 ):
     source_exact = content_exact("".join(segment.text for segment in segment_batch))
     output_exact = content_exact("".join(proposed_texts))
@@ -155,6 +156,9 @@ def cues_from_resegmented_texts(
         repair_reasons = []
         if length > COMPLETE_PHRASE_SOFT_MAX_CHARS:
             repair_reasons.append(f"{length} 字")
+        elif comfort_max_chars is not None and length > comfort_max_chars:
+            # 仅本地回退路径使用：13-16 字的段重切到舒适长度，防止单行折行。
+            repair_reasons.append(f"{length} 字（回退舒适长度）")
         # 10 字只是观看舒适目标，不是本地硬切条件。11-16 字若 Qwen 判断语义
         # 尚未说完就保持完整，避免用均匀字时长伪造断点并造成时间轴漂移。
         if end - start > MAX_SUBTITLE_SECONDS + 0.05:
@@ -168,6 +172,7 @@ def cues_from_resegmented_texts(
                 units,
                 forced_boundaries=forced_inside,
                 preferred_boundaries=preferred_inside,
+                comfort_max_chars=comfort_max_chars,
             )
             summary = "/".join(
                 f"{display_length(cue.text)}字 {cue.end - cue.start:.2f}秒"
@@ -235,9 +240,10 @@ def fallback_group(segment_batch, firered_tokens=(), speech_regions=()):
     # A rejected/unavailable cloud model must not make the local result worse.
     # MOSS already emits phrase-level utterances close to the supplied human
     # manuscript; keep them verbatim whenever they satisfy the real hard limits.
+    # 13-16 字的段重切到舒适长度：单行放不下会被播放器折行（2026-09-03 用户反馈）。
     source_cues = [individual_cue(segment) for segment in segment_batch]
     if all(
-        display_length(cue.text) <= COMPLETE_PHRASE_SOFT_MAX_CHARS
+        display_length(cue.text) <= FALLBACK_COMFORT_MAX_CHARS
         and cue.end - cue.start <= MAX_SUBTITLE_SECONDS + 0.05
         and cue.end > cue.start
         for cue in source_cues
@@ -249,6 +255,7 @@ def fallback_group(segment_batch, firered_tokens=(), speech_regions=()):
             [segment.text for segment in segment_batch],
             firered_tokens,
             speech_regions,
+            comfort_max_chars=FALLBACK_COMFORT_MAX_CHARS,
         )
     except Exception:
         return [individual_cue(segment) for segment in segment_batch]
@@ -338,8 +345,8 @@ def call_grouping_api(
 2. 先按口语含义和真实气口断句，再考虑长度。pause_hints 是 FireRed 字级气口，非常有价值，应优先参考；source_gap_hints 是原语音段之间的停顿，同样优先。但 pause 若落在完整词内部（例如“估|计”“眼|皮”“为什|么”），不得只因 pause 切开，必须改到该词前或后的完整边界。绝不能为了平均字数拆开专名或普通完整词。
 3. 一条必须是听起来已经说完的完整成分。禁止让上一条停在“这、那、他、我、我们、其实、因为、所以、然后、但是、如果、可能、要、再、的、地、得、呢、把、被、给、对、从、向、和、跟、与、而、且、就、都、也、还、又”等悬空位置；也禁止让下一条以“了、着、过、的、地、得、吗、呢、吧、啊”等粘附成分单独开头。
 4. 一个字幕表达一个操作、判断或反应。转折、因果、条件、操作转评价时优先换句；但主语与谓语、动词与宾语、修饰语与中心词必须留在一起。特别禁止切开：进入、藏品、接受、能力、估计、眼皮、睫毛、鸡皮疙瘩、一瞬间、生理不适、我的X我的Y 这类内部结构；也不要切成“其实我的|后文”“我对于…的接|受能力”。
-5. 观看舒适度：中位数约 {PREFERRED_MAX_SUBTITLE_CHARS} 字，常见 6-10 字；单条硬上限为 {MAX_SUBTITLE_CHARS} 字和 {MAX_SUBTITLE_SECONDS} 秒，完整短语也不得超过。不要为了贴近 8 字而切开完整词或专名；接近上限且包含两个动作、判断、反应或重复重点时，应在自然语义处拆开。特别禁止：“那我们就直接进入一个｜珊瑚场啊”——应切成“那我们就直接进入｜一个珊瑚场啊”。上条不能停在“的/地/得/一个/这个/那个”后只把短中心语甩到下条。任何单字都不要单独成条；不要留下依附后文的残尾。同一条若同时出现中文口语数量和阿拉伯界面数值，优先在自然停顿或分句处拆开，避免混用。
-6. hard_break_offsets 和 protected_source_offsets 是必须保留的原边界。pause_hints 与 source_gap_hints 权重高，应积极利用；仅当该气口会切开完整词、或左右都不是完整口语成分时，才改到邻近合法边界（轻度让步，不是忽略气口）。约 180-2999ms 的停顿若位于“因为、所以、应该、可能、的、要、再”等未完成成分后，可以跨过去重组；3 秒以上才必须断开，source_segment_offsets 只是参考。
+5. 观看舒适度（观众必须单行读完，不许折行）：中位数约 8 字，常见 5-10 字；单条软上限 12 字——只有 12 字内确实说不完一个完整成分时才允许 13-14 字；{MAX_SUBTITLE_CHARS} 字和 {MAX_SUBTITLE_SECONDS} 秒是绝对上限，完整短语也不得超过，禁止为凑完整成分输出 15-16 字长条。不要为了贴近 8 字而切开完整词或专名；接近上限且包含两个动作、判断、反应或重复重点时，应在自然语义处拆开。特别禁止：“那我们就直接进入一个｜珊瑚场啊”——应切成“那我们就直接进入｜一个珊瑚场啊”。上条不能停在“的/地/得/一个/这个/那个”后只把短中心语甩到下条。任何单字都不要单独成条；不要留下依附后文的残尾。同一条若同时出现中文口语数量和阿拉伯界面数值，优先在自然停顿或分句处拆开，避免混用。
+6. 切点永远落在完整词的边缘，绝不许把一个词左右切开、把下一句的开头字留在上一条末尾。例：“这个抵抗面对对你必须同时抵抗”切成“这个抵抗面｜对对你必须”是错的（“面对”被切开），应为“这个抵抗面对｜对对你必须”。hard_break_offsets 和 protected_source_offsets 是必须保留的原边界。pause_hints 与 source_gap_hints 权重高，应积极利用；仅当该气口会切开完整词、或左右都不是完整口语成分时，才改到邻近合法边界（轻度让步，不是忽略气口）。约 180-2999ms 的停顿若位于“因为、所以、应该、可能、的、要、再”等未完成成分后，可以跨过去重组；3 秒以上才必须断开，source_segment_offsets 只是参考。
 7. 示例：“名次倒是不要紧现在名次都是虚的”应为“名次倒是不要紧|现在名次都是虚的”；“他这个队应该应该是首领化队”应为“他这个队|应该应该是首领化队”，不能切成“应该应|该是”；“哦耶还没到保底我就抽到了哈哈”应为“哦耶还没到保底|我就抽到了哈哈”，不能切成“我就抽到|了哈哈”；“好来就看这把ELO能不能发点力给我们排到一位小众变态阵容”应为“好来|就看这把|ELO能不能发点力|给我们排到一位|小众变态阵容”，英文缩写若与后面的“能不能/会不会/怎么/可以”等谓语连读，应放在后一条，不能提前挂在上一条末尾；“啊我我会给你这个把商城里边的这个这次的所有的衣服啊”应为“啊我我会给你这个|把商城里边的这个|这次的所有的衣服啊”，不能切开“商城”或“所有”；“所以你那边怎么突然你能想到我们能听到我们这边的BGM了”应为“所以你那边怎么突然|你能想到我们能听到|我们这边的BGM了”，不能切成“你能想到|我们能听到”；“我们血量保一下保一下后面好打一点”应为“我们血量保一下|保一下后面好打一点”；“那我们这个炮米花的血量又回上来了”应为“那我们这个|炮米花的血量|又回上来了”，所有示例都必须逐字保留。
 8. 只返回 JSON 对象，不要解释、不要 Markdown、不要复述原文：{{"boundaries":[8,17,全文总字符数]}}。boundaries 必须严格递增，最后一个数字必须等于 total_length。"""
     request_body = {

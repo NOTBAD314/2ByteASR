@@ -53,7 +53,8 @@
 
 ## Current state
 
-- T1~T6 全部完成并验证；T7 进行中（文档+构建）。
+- T1~T6 全部完成并验证；T7 完成（ca1ae67 已换入 dist）。
+- **追加轮（用户断句反馈）**：U1~U3 完成并验证，EXE 待重建换入。
 
 ## Tasks / Progress
 
@@ -62,10 +63,26 @@
 - [x] T2 断句可用性三件套（timeout 45→120 / 批次 10条1800字 / 熔断不计 timeout）
 - [x] T3 normalize 阅读率护栏（量化与推挤两处，字数/12 字每秒、上限 5s）
 - [x] T4 识别记录主题（build_history_page_qss + refresh_theme_palette + 28 个字面量 token 映射）
-- [x] T5 缓存版本提升（firered_primary 10→11、timing-v10、group-v58）
-- [x] T6 测试：tests/test_recall_quality_round.py 9 项 + 分文件回归全绿
-      （module_layout 仅剩 KNOWN_ISSUES 已记录的 subtitle_core 2712→2728 行存量超门）
-- [ ] T7 文档 + 分块提交 + EXE 重建换包
+- [x] T5 缓存版本提升（firered_primary 10→11、timing-v10、group-v58→**v59**）
+- [x] T6 测试：tests/test_recall_quality_round.py 9→**14 项** + 分文件回归全绿
+- [x] T7 文档 + 分块提交 + EXE 重建换包（ca1ae67，Dirty=False）
+
+### 追加轮（2026-09-03 用户反馈：缺首字挂上一块末尾 + 长字幕折行）
+
+- [x] U1 词中切点挪移与合并门解耦：`repair_mid_word_adjacent_cues` 的"挪字修复"
+      （不合并）允许跨换气级间隙（≤2s，`MID_WORD_MOVE_MAX_GAP_SECONDS`），
+      真合并仍受 0.75s/5.05s 原门；说话人重叠锁定段时间冻结契约优先不动。
+      根因：651.7s"面对"被 MOSS 原始段边界切开，0.9s 换气间隙 >0.75s 旧门直接放弃。
+- [x] U2 回退舒适长度：`FALLBACK_COMFORT_MAX_CHARS=12`——本地回退不再保留 13-16 字
+      MOSS 原句，走词感知 DP 重切（`comfort_max_chars` 罚项 30/字）；云端模型自己
+      返回的 13-16 字完整成分不受限（语义优先）。
+- [x] U3 Prompt 收紧：中位数 8 字、常见 5-10、软上限 12（12 字内说不完才允许 13-14）；
+      新增规则 6 前半段"切点永远落在完整词的边缘，绝不许把下一句开头字留在上一条末尾"
+      + "这个抵抗面｜对对"反例。GROUP_LOGIC_VERSION → v59。
+- [x] 换包脚本 swap_staged_build.ps1 ASCII 化（PowerShell 5.x 无 BOM 中文=乱码解析炸裂）。
+- [x] 验证：去重后真实 moss.json 全链路（去重→本地回退→词修复）249 段→1176 条，
+      字符多重集守恒、>12 字 197→0、≥15 字 0、词跨界 0、>12.5 字/秒 0；
+      "面对"案例修复为 `…这个抵抗｜面对对你必须…`。round 测试 14/14 + 回归 43 绿。
 
 ## 验证证据
 

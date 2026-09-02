@@ -3,10 +3,25 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-03（第 20 次更新，识别管线轮：云端预检+Grok 登陆校对+仲裁提速+探测防挂死） · 分支 `feature/subtitle-studio`
-· HEAD `14625b5`；EXE 重建至暂存目录（dist-staging，等用户关闭旧实例后换入 dist）
+**快照**：2026-09-03（第 21 次更新，识别召回质量轮：重复段剥除+断句熔断+阶梯串+识别记录主题） · 分支 `feature/subtitle-studio`
+· HEAD `ca1ae67`；EXE 重建至暂存目录（dist-staging，等用户关闭旧实例后换入 dist）
 
 ## 一句话现状
+
+识别召回质量轮（2026-09-03，s4前瞻 31 分钟三人对话实录驱动）。用户四大不满全部落到
+可证实根因并修复：① **断句不符合自然语句**——断句批次 5000 字/45s 超时在 CLI 账号会话
+传输下连环超时（同传输 polish 实测 136s 仍成功），3 次即熔断 30s，4 路并发连锁击穿
+→ **9/13 批次回退本地**。修：批次 10 条/1800 字 + timeout 45→120s + timeout 不再计入
+熔断。② **"1 秒几十字"与时间轴错乱**——MOSS 同说话人"长段文本部分包含相邻短段"的
+重复段（当单 7 对）逃过全有全无去重 → 下游同说话人 cue 碰撞被 normalize 推成 0.35s
+阶梯串（最高 42.9 字/秒、整段文字出现两次）。修：`_strip_partial_duplicate_covers`
+（LCS≥6 连续字+时间邻近校验，真实数据重复对 7→0、唯一文字守恒）+ normalize 阅读率
+护栏（字数/12 字每秒最短时长）。③ **识别记录页不跟随主题**——静态 HISTORY_QSS 无
+retheme；修：build_history_page_qss + 28 字面量 token 映射 + refresh_theme_palette
+（slate 像素实测 41,52,58）。④ 速度：断句雪崩浪费消除（超时重试+回退 ~90-150s），
+重跑不再作废。缓存版本 firered_primary 11 / timing-v10 / group-v58（旧缓存不带病命中）。
+新守护测试 9 项（真实形态三案例）+ 分文件回归绿；module_layout 仅剩 KI-11 已记录的
+subtitle_core 行数存量超门（2712→2728）。
 
 识别管线轮（2026-09-03 深夜，用户 30 分钟转写作废实录驱动）：**Grok 登陆用户必然在
 阶段 8 失败**——polish 只会 HTTP `post_chat_completion`，而 grok_cli 传输从未在管线侧
@@ -156,24 +171,31 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
-Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md`](exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md)
-——任务 A/B 完成后已连续跑十五轮用户实测反馈闭环（最新：AI 字幕六项收敛），
-残余项见 plan 各轮记录；KI-13 已解除（用户停用门禁，提交恢复）。
+Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliability.md`](exec-plans/active/2026-09-03-recall-quality-grouping-reliability.md)
+——识别召回质量轮：T1~T6 完成（重复段剥除/断句熔断/阶梯串/识别记录主题/缓存版本/
+守护测试），T7 收尾中（EXE 已构建至 dist-staging 待换入）。
+[`2026-09-agent-cli-embedded-and-web-themes.md`](exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md)
+——任务 A/B 完成后已连续跑二十三轮用户实测反馈闭环，残余项见 plan 各轮记录。
 0.2.0 Release Readiness plan 并存暂挂（其 T2 已被 KI-4 根治覆盖）。
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户侧（本轮生效动作）**：①重启新 EXE；②播放特效字幕——fps 应 ~20-30、
-   入场/出场动画连贯；③反复重播同一段——主题层不再脱落；④播过出场后暂停——字幕
-   应消失；⑤重新生成一次老虎机风——CONCEPT 点名的物件应逐件出现（输入框里列具体
-   物件效果最稳）。
-2. 性能观察：30fps 泵与 mpv 同机 CPU；不理想可降 everyNthFrame/分辨率。
-3. Web theme 残余：deepseek 真机 SSE 回归；refine/工坊真机 e2e（会话过期需重登）。
-4. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归。
-5. 可演进：工坊对话历史持久化；graph 旧 cue 一键转 web 主题；演示带分辨率自适应。
+1. **用户侧（本轮生效动作）**：①退出旧 2ByteASR 后执行
+   `powershell -ExecutionPolicy Bypass -File scripts\swap_staged_build.ps1` 换入新 EXE
+   （或由 Agent 代跑）；②用 s4前瞻.wav 重跑识别——断句应走云端（批次更小、不再熔断
+   雪崩），1620s/181s 等重叠区不再出现 0.35s 闪现串与重复段落；③切换主题验证识别记录页
+   跟随。
+2. 断句质量主观校准：重跑后如仍有个别批次回退，看报告 `断句回退` 条目的 error 类别；
+   provider 探针已验证通道健康（validate READY + 真实补全成功）。词中切点/折行问题
+   已由追加轮修复（词界挪移+回退 12 字上限+prompt 收紧），等待用户重跑实测。
+3. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
+   polish 批次并行度受 CLI 账号会话串行约束。
+4. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归）。
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-03(断句质量追加轮) 缺首字挂上一块末尾+长字幕折行：词中切点挪移与合并门解耦（651.7s"面对"被 MOSS 段边界切开、0.9s 换气>0.75s 旧门放弃→挪字修复允许≤2s 间隙，真合并仍受原门，锁定段不动）；回退舒适长度 FALLBACK_COMFORT_MAX_CHARS=12（13-16 字 MOSS 原句走词感知 DP 重切，云端语义 13-16 字不受限）；prompt 中位 8/软上限 12/切点必须落词边缘+反例；GROUP v59；真实数据全链路：>12字 197→0、词跨界 0、守恒✓；换包脚本 ASCII 化（PS5 无 BOM 中文乱码解析炸裂）并换入 ca1ae67
+- 2026-09-03(识别召回质量轮) 重复段剥除+断句熔断+阶梯串+识别记录主题：断句 9/13 批次回退=45s 超时×熔断连锁（同传输 polish 136s 仍成功实证）→批次 10条/1800字+timeout 120s+timeout 不计熔断；"1秒几十字"=MOSS 同说话人长段部分包含短段（7 对，全有全无去重漏网）→cue 碰撞 0.35s 阶梯串（42.9 字/秒+整段重复）→_strip_partial_duplicate_covers（LCS≥6+时间邻近，真实数据 7→0 重复对、守恒验证）+normalize 阅读率护栏（真实数据重建 0 条 >12.5cps，修复前 30 条）；识别记录页接 retheme+token 映射（slate 像素 41,52,58）；缓存 firered_primary 11/timing-v10/group-v58；守护 9 项+回归绿（module_layout 剩 KI-11 存量）
 - 2026-09-03(识别管线轮) 云端预检+Grok 登陆校对+仲裁提速+探测防挂死：grok_account 用户 polish 必炸（grok_cli 传输从未接通管线侧，HTTP 密钥校验误杀，30 分钟转写作废）→polish 接入 provider broker（CLI/HTTP 分派，HTTP 不变）；check_runtime 云端预检 t=0 快速失败（缺密钥/未登录可行动指引）；仲裁热点（音串 LRU+按值缓存+按槽位投票）8 分钟静默→秒级+进度输出；torch 探测 communicate 排空永久挂死→手动 pump+杀树+有界 join；重试失败项配置类失败引导打开 AI 面板；守护 13 项+回归绿，KI-11 补存量失败 1 项
 - 2026-09-03(二十三) 跨 cue 换绑根治冻结+效果范围双模式+motion 联动：provider 闭包绑死 cue=跨 cue 自毁每条重载（间隙无帧"预览卡住"根因）→动态换绑（出界先换绑播头新 web cue）；效果范围下拉（特效字幕元素集中字幕带默认/全画面动效大出入场）；motion 联动条款（装置物理联动+反"下弹入左→右弹"套路）；用户真主题实证丰富度门生效；round23 3+回归 65 绿+headed 8/8
 - 2026-09-03(二十二) 换字快速路径+丰富度/框结实度硬门：换 cue 整页重载 1-2s=入场丢帧根因→__2byteSetCue+内嵌模板+live_text（换字 ~50ms，cue 切换首帧 0.56s）；承诺核验管不了写太少→≥4 物件+≥2 infinite 硬门；透明被泛化到框→plate alpha<0.55 拒收（玻璃豁免）+prompt 透明分治；JS 正则 

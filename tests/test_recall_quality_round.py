@@ -209,6 +209,73 @@ def test_grouping_stage_uses_dedicated_smaller_batches():
         assert sum(len(item.text) + 32 for item in batch) <= GROUP_API_BATCH_MAX_CHARS
 
 
+def test_mid_word_repair_moves_cut_across_breath_gap():
+    # 2026-09-03 用户反馈“缺首字挂在上一块末尾”：651.7s 真实案例。
+    # 两段间有 0.9s 换气间隙（旧门 >0.75s 直接放弃），词“面对”被 MOSS 原始
+    # 段边界切开。挪切点不合并字幕，必须跨换气级间隙修复。
+    from twobyteasr.segmentation import repair_mid_word_adjacent_cues
+
+    left = SubtitleCue(1, 651.68, 654.60, "就是封住更多的这个你的这个抵抗面", speaker="S02")
+    right = SubtitleCue(2, 655.50, 657.40, "对对你必须同时抵抗他俩", speaker="S02")
+    repaired = repair_mid_word_adjacent_cues([left, right])
+
+    assert len(repaired) == 2
+    joined = legacy.content_only(repaired[0].text) + legacy.content_only(repaired[1].text)
+    assert joined == legacy.content_only(
+        "就是封住更多的这个你的这个抵抗面对对你必须同时抵抗他俩"
+    )
+    # “面对”必须完整落在同一条里。
+    assert "面对" in legacy.content_only(repaired[0].text) or "面对" in legacy.content_only(
+        repaired[1].text
+    )
+    for cue in repaired:
+        assert cue.end - cue.start <= 5.05
+        assert cue.end > cue.start
+
+
+def test_mid_word_repair_untouched_across_long_silence():
+    from twobyteasr.segmentation import repair_mid_word_adjacent_cues
+
+    left = SubtitleCue(1, 100.0, 103.0, "我这边已经讲完了抵抗面", speaker="S01")
+    right = SubtitleCue(2, 108.0, 110.0, "对对你必须同时抵抗", speaker="S01")
+    repaired = repair_mid_word_adjacent_cues([left, right])
+    assert [cue.text for cue in repaired] == [left.text, right.text]
+
+
+def test_mid_word_repair_respects_timing_lock():
+    from twobyteasr.segmentation import repair_mid_word_adjacent_cues
+
+    left = SubtitleCue(
+        1, 651.68, 654.60, "就是封住更多的这个你的这个抵抗面",
+        timing_locked=True, speaker="S02",
+    )
+    right = SubtitleCue(2, 654.70, 656.60, "对对你必须同时抵抗他俩", speaker="S02")
+    repaired = repair_mid_word_adjacent_cues([left, right])
+    assert [cue.text for cue in repaired] == [left.text, right.text]
+
+
+def test_fallback_group_resplits_long_segments_for_comfort():
+    # 本地回退不再保留 13-16 字的 MOSS 原句：单行放不下会被播放器折行。
+    from twobyteasr.grouping import fallback_group
+
+    text = "然后北极熊教练组的阵容组建部分"
+    segment = legacy.SpeechSegment(1, 30.0, 33.2, text, 0.9, [], speaker="S01")
+    cues = fallback_group([segment])
+    assert len(cues) >= 2
+    assert all(legacy.display_length(cue.text) <= 12 for cue in cues)
+    assert "".join(legacy.content_only(cue.text) for cue in cues) == legacy.content_only(text)
+    for cue in cues:
+        assert cue.end > cue.start
+
+
+def test_fallback_group_keeps_short_utterances_verbatim():
+    from twobyteasr.grouping import fallback_group
+
+    segment = legacy.SpeechSegment(1, 10.0, 12.0, "到底有哪些值得关注的地方", 0.9, [], speaker="S01")
+    cues = fallback_group([segment])
+    assert [cue.text for cue in cues] == ["到底有哪些值得关注的地方"]
+
+
 def test_provider_timeout_does_not_open_circuit(monkeypatch):
     import threading
     import time

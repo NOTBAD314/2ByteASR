@@ -1526,7 +1526,12 @@ def segmenter_forbidden_boundary_offsets(text):
 
 
 def repair_mid_word_adjacent_cues(cues):
-    """最后兜底：相邻字幕把一个词左右切开时，挪切点或合并。"""
+    """最后兜底：相邻字幕把一个词左右切开时，挪切点或合并。
+
+    挪切点（把跨界词整体归左或归右）不合并两条字幕，因此允许跨换气级
+    间隙（≤ MID_WORD_MOVE_MAX_GAP_SECONDS）；真正把两条并成一条的兜底
+    仍受“近乎连读”原门约束，防止跨长静音/插话合并出超长字幕。
+    """
     if not cues or len(cues) < 2:
         return cues
     rows = sorted(
@@ -1543,16 +1548,13 @@ def repair_mid_word_adjacent_cues(cues):
             continue
         gap = right.start - left.end
         combined_duration = max(left.end, right.end) - min(left.start, right.start)
-        # 这里只能修复真正相邻、近乎连读的词内切点。过去仅检查说话人和
-        # 文字，会把同一主播跨过十几秒静音及另一主播插话的两句重新合并，
-        # 最终制造出超过 5 秒的字幕并让整批任务失败。
-        if (
-            gap < -0.20
-            or gap > PROTECTED_SOURCE_GAP_SECONDS
-            or combined_duration > MAX_SUBTITLE_SECONDS + 0.05
-        ):
-            index += 1
-            continue
+        # 只有“真正相邻、近乎连读”的词内切点才允许合并两条；挪切点走下面的
+        # 放宽门。过去仅检查说话人和文字，会把同一主播跨过十几秒静音及另一
+        # 主播插话的两句重新合并，最终制造出超过 5 秒的字幕并让整批任务失败。
+        contiguous = (
+            -0.20 <= gap <= PROTECTED_SOURCE_GAP_SECONDS
+            and combined_duration <= MAX_SUBTITLE_SECONDS + 0.05
+        )
         left_text = clean_subtitle_text(left.text)
         right_text = clean_subtitle_text(right.text)
         if not left_text or not right_text:
@@ -1609,6 +1611,9 @@ def repair_mid_word_adjacent_cues(cues):
                 )
             )
         if not options:
+            if not contiguous:
+                index += 1
+                continue
             merged_text = clean_subtitle_text(left_text + right_text)
             if display_length(merged_text) <= MAX_SUBTITLE_CHARS + 2:
                 left.text = merged_text
@@ -1619,27 +1624,45 @@ def repair_mid_word_adjacent_cues(cues):
                 continue
             index += 1
             continue
+        # 挪切点放宽门：跨换气级间隙也修（不合并、只挪字），但说话人重叠
+        # 锁定段的时间冻结契约优先，超窗的长静音也不动。
+        if (
+            gap > MID_WORD_MOVE_MAX_GAP_SECONDS
+            or getattr(left, "timing_locked", False)
+            or getattr(right, "timing_locked", False)
+        ):
+            index += 1
+            continue
         options.sort()
-        _, _, _, _, target, new_left, new_right = options[0]
-        left_len = max(1, display_length(new_left))
-        right_len = max(1, display_length(new_right))
-        total_len = left_len + right_len
+        applied = False
         window_start = min(left.start, right.start)
         window_end = max(left.end, right.end)
         span = max(MIN_SUBTITLE_SECONDS, window_end - window_start)
-        split_at = window_start + span * left_len / total_len
-        # 保持两句都有最小时长。
-        split_at = min(
-            max(split_at, window_start + MIN_SUBTITLE_SECONDS * 0.5),
-            window_end - MIN_SUBTITLE_SECONDS * 0.5,
-        )
-        left.text = clean_subtitle_text(new_left)
-        right.text = clean_subtitle_text(new_right)
-        left.start = window_start
-        left.end = split_at
-        right.start = split_at
-        right.end = window_end
-        changed += 1
+        for _rank, _balance, _pref, _neg, target, new_left, new_right in options:
+            left_len = max(1, display_length(new_left))
+            right_len = max(1, display_length(new_right))
+            total_len = left_len + right_len
+            split_at = window_start + span * left_len / total_len
+            # 保持两句都有最小时长，且任一侧都不得超过成片 5 秒上限。
+            split_at = min(
+                max(split_at, window_start + MIN_SUBTITLE_SECONDS * 0.5),
+                window_end - MIN_SUBTITLE_SECONDS * 0.5,
+            )
+            if (
+                split_at - window_start > MAX_SUBTITLE_SECONDS + 0.05
+                or window_end - split_at > MAX_SUBTITLE_SECONDS + 0.05
+            ):
+                continue
+            left.text = clean_subtitle_text(new_left)
+            right.text = clean_subtitle_text(new_right)
+            left.start = window_start
+            left.end = split_at
+            right.start = split_at
+            right.end = window_end
+            applied = True
+            break
+        if applied:
+            changed += 1
         index += 1
     if changed:
         print(f"   [词边界兜底] 修正 {changed} 处相邻字幕词中切开。")
@@ -1651,6 +1674,7 @@ def locally_repair_resegmented_cue(
     units,
     forced_boundaries=None,
     preferred_boundaries=None,
+    comfort_max_chars=None,
 ):
     """只修复 Qwen 输出中过长/跨停顿的单条，不丢弃同批其他有效断句。"""
     # 词内强制切点（如 进|入）先贴到词边界；否则 DP 只能在词中切开。
@@ -1704,6 +1728,9 @@ def locally_repair_resegmented_cue(
             # 超过常规 12 的完整短语略罚，但仍优于残尾两刀。
             if length > MAX_SUBTITLE_CHARS:
                 cost += 6.0 * (length - MAX_SUBTITLE_CHARS) ** 2
+            # 回退舒适模式：超舒适长度的整段重罚，逼 DP 落到 ~8-12 字两刀。
+            if comfort_max_chars is not None and length > comfort_max_chars:
+                cost += 30.0 * (length - comfort_max_chars)
             if end_index < count:
                 gap = max(0.0, units[end_index].start - units[end_index - 1].end)
                 cost -= min(10.0, gap * 20.0)

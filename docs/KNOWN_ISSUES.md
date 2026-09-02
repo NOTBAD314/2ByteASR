@@ -50,7 +50,8 @@
 - 2026-08-13 Mimosa 扫描中唯一真实告警（P2-21），未修。
 
 ### KI-10 文档/结构债
-- `subtitle_core.py`（2712 行，超 2500 门，见 test_module_layout）+ `moss_firered_pipeline.py`
+- `subtitle_core.py`（2739 行，超 2500 门，见 test_module_layout；2026-09-03 两轮 +27 行为
+  断句批次/阅读率/舒适长度常量与缓存版本）+ `moss_firered_pipeline.py`
   （~17 万字符）兼容门面债（契约见 archive/REFACTOR_COMPATIBILITY_MANIFEST）
 - CHANGELOG `Unreleased` 段需按下次发布整理
 - 根目录残留 3 个 scratch 脚本 `tmp_scan.py/tmp_report_scan.py/tmp_find_bad_escape.py`

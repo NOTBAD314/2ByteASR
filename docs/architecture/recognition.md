@@ -67,6 +67,30 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
 - `RuntimeContext` 是每队列唯一事实源；`subtitle_core.py` 的 `RUNTIME_*` 同名属性仅为旧入口兼容镜像，
   新代码不得从门面复制这些可变值。
 
+## 主稿去重与断句可用性不变量（2026-09-03 召回质量轮起）
+
+- **同说话人重复段必须在主稿入口剥除**：`_drop_redundant_cover_segments` 的全有全无
+  分块去重之后，`_strip_partial_duplicate_covers` 再按“同说话人 + 时间重叠 ≥0.25s +
+  LCS≥6 连续字 + 映射时间与短段相邻（≤10s）”逐对剥掉长段被短段覆盖的字符区间；
+  ≥85% 被覆盖时长段整段删除。漏剥会让下游同说话人 cue 碰撞被 `normalize_cue_times`
+  推成 0.35s 阶梯串（当单实测 42.9 字/秒）。新增去重形态必须补
+  `tests/test_recall_quality_round.py` 的真实形状案例。
+- **断句批次上限与超时是 CLI 传输契约**：`GROUP_API_BATCH_MAX_CUES=10` /
+  `GROUP_API_BATCH_MAX_CHARS=1800` / `GROUPING_API_TIMEOUT_SECONDS=120`。
+  indexed_content 逐字编号使载荷随字数线性膨胀；同传输的 polish 单批实测最长 136s。
+  provider 熔断不计 `timeout`（延迟≠供应商死亡，调用方自有重试回退）。
+- **断句长度的双轨制（2026-09-03 追加轮起）**：云端模型返回的 13-16 字完整成分
+  语义优先、本地不硬切；本地回退路径 `FALLBACK_COMFORT_MAX_CHARS=12`——13-16 字的
+  MOSS 原句走词感知 DP 重切（`comfort_max_chars` 罚项），保证单行不折行。
+  prompt 目标：中位 8 字、常见 5-10、软上限 12。
+- **词中切点"挪字修复"跨换气间隙也要做**：`repair_mid_word_adjacent_cues` 把
+  挪切点（词整体归左或归右，不合并）与真合并解耦——前者允许 ≤
+  `MID_WORD_MOVE_MAX_GAP_SECONDS`（2s）间隙，后者仍受 0.75s/5.05s 原门；
+  说话人重叠锁定段不动。漏修症状=下一句首字挂在上一条末尾（"…抵抗面｜对对…"）。
+- **normalize 的最短可读时长按字数放宽**：量化与碰撞推挤两处均取
+  `max(0.35s, min(5s, 字数/12字每秒))`，防阶梯串兜底；改动需过
+  `test_normalize_push_respects_reading_rate`。
+
 ## 已知技术债（摘录，全表见 `docs/KNOWN_ISSUES.md`）
 
 - `subtitle_core.py` 仍是兼容门面；阶段模块经它共享只读常量，目标是最终移除剩余 `import *`。
