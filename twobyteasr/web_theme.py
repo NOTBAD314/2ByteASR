@@ -50,7 +50,7 @@ _PLACEHOLDER_RE = re.compile(r"\{\{\s*(text|words|speaker|translation)\s*\}\}")
 # Structural tags only; styling lives in the CSS sections.  SVG gives the AI
 # gradients, shapes and filters without scripting or external references.
 _ALLOWED_TAGS: frozenset[str] = frozenset({
-    "div", "span", "br", "i", "b", "em", "strong",
+    "div", "span", "p", "br", "i", "b", "em", "strong",
     "svg", "g", "defs", "mask", "clipPath", "pattern", "linearGradient",
     "radialGradient", "stop", "filter", "feGaussianBlur", "feColorMatrix",
     "feOffset", "feBlend", "feTurbulence", "feDisplacementMap", "feFlood",
@@ -110,7 +110,7 @@ def sanitize_html(source: str, *, section: str) -> str:
             self._emit(tag, attrs, self_closing=True)
 
         def _emit(self, tag: str, attrs: list[tuple[str, str | None]], *, self_closing: bool) -> None:
-            if tag not in _ALLOWED_TAGS:
+            if tag not in _ALLOWED_TAGS and tag not in {name.casefold() for name in _ALLOWED_TAGS}:
                 raise WebThemeValidationError(
                     f"{section} HTML 含不允许的标签 <{tag}>（白名单：结构与 SVG）"
                 )

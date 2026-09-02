@@ -811,7 +811,7 @@ class StudioWorkspaceBuilder:
         page.timeline.speaker_changed.connect(page._timeline_speaker_changed)
         page.timeline.context_menu_requested.connect(page._show_timeline_menu)
         page.timeline.razor_split_requested.connect(page._split_at)
-        page.timeline.merge_requested.connect(page._merge_clicked_cue)
+        page.timeline.merge_pair_requested.connect(page._merge_pair_clicked)
         page.timeline.video_razor_requested.connect(page._razor_video_at)
         page.timeline.video_lock_toggled.connect(page._toggle_video_lock)
         page.timeline.video_track_action_requested.connect(page._video_track_action)

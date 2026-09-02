@@ -927,6 +927,19 @@ class StudioCueController:
             return
         self.merge_with_next(cue_id)
 
+    def merge_pair(self, first_id: str, second_id: str) -> None:
+        """Merge two explicitly chosen cues (merge tool two-click flow)."""
+        project = self.session.project
+        if not project:
+            return
+        if not any(cue.id == first_id for cue in project.cues) or not any(
+            cue.id == second_id for cue in project.cues
+        ):
+            return
+        self.session.undo_stack.push(
+            merge_cues_command(project, [first_id, second_id], self.model_changed)
+        )
+
     def merge_with_next(self, cue_id: str) -> None:
         """Merge the given cue with its next neighbour (merge tool entry)."""
         project = self.session.project

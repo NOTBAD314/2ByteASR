@@ -485,17 +485,28 @@ class StudioAIFlowMixin:
 
     def _scroll_ai_panel_into_view(self) -> None:
         """点击生成后把设计草稿卡滚到可见——不用手动下滑找进度。"""
-        card = getattr(self, "ai_suggestion_card", None)
-        if card is None:
+        drawer = getattr(self, "context_drawer", None)
+        if drawer is not None:
+            try:
+                drawer.setCurrentIndex(0)
+            except Exception:
+                pass
+        target = getattr(self, "ai_stream_console", None) or getattr(
+            self, "ai_suggestion_card", None
+        )
+        if target is None:
             return
         from PySide6.QtWidgets import QScrollArea
 
-        parent = card.parentWidget()
+        parent = target.parentWidget()
         while parent is not None:
             if isinstance(parent, QScrollArea):
-                parent.ensureWidgetVisible(card)
+                parent.ensureWidgetVisible(target)
                 return
             parent = parent.parentWidget()
+        # No scroll area ancestor: at least raise the card so stacked layouts
+        # surface it.
+        target.raise_()
 
     def _ai_stream_line(self, generation: int, chunk: str) -> None:
         """Append raw AI output to the in-panel code console (user feature:

@@ -134,7 +134,7 @@ class WaveformTimeline(QWidget):
     timing_changed = Signal(str, int, int)
     context_menu_requested = Signal(str, object)
     razor_split_requested = Signal(str, int)
-    merge_requested = Signal(str)
+    merge_pair_requested = Signal(str, str)
     video_razor_requested = Signal(int)
     video_lock_toggled = Signal()
     video_track_action_requested = Signal(str, str)
@@ -1819,7 +1819,8 @@ class WaveformTimeline(QWidget):
                 self.update()
                 return
             if self.tool_mode == "merge" and mode != "translation":
-                self.merge_requested.emit(cue.id)
+                prior = self.selected_id if self.selected_id != cue.id else ""
+                self.merge_pair_requested.emit(prior, cue.id)
                 self.update()
                 return
             if mode != "translation" and cue.speaker_id not in self.locked_speakers:

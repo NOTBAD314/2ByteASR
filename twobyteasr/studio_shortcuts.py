@@ -149,7 +149,10 @@ class ShortcutSettingsDialog(QDialog):
             build_secondary_surface_qss(theme)
             + "QTableWidget { background: " + theme.surface + "; border: 1px solid " + theme.border + "; gridline-color: " + theme.border + "; }"
             + "QHeaderView::section { background: " + theme.selected + "; color: " + theme.text + "; border-bottom: 1px solid " + theme.border_strong + "; }"
+            + "QTableWidget::item { padding: 4px 8px; }"
+            + "QKeySequenceEdit { min-height: 30px; padding: 2px 6px; }"
         )
+        self.table.verticalHeader().setDefaultSectionSize(40)
         self._editors: dict[str, QKeySequenceEdit] = {}
         layout = QVBoxLayout(self)
         search = QLineEdit()

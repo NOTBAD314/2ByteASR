@@ -15,7 +15,7 @@ from .visual_runtime import VisualOwner
 class StudioPlaybackFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
-    def _position_changed(self, seconds: float, *, defer_follow: bool = False) -> None:
+    def _position_changed(self, seconds: float, *, defer_follow: bool = False, _bypass_throttle: bool = False) -> None:
         if getattr(self, "_defer_next_video_position_follow", False):
             defer_follow = True
             self._defer_next_video_position_follow = False
@@ -24,7 +24,8 @@ class StudioPlaybackFlowMixin:
         # 仍 60fps 渲染视频，这里只节流 Qt 侧重活（时间轴/滑条/overlay 同步）。
         # 精确 seek 挂起与暂停态不节流，保证定位精度。
         if (
-            clock is not None
+            not _bypass_throttle
+            and clock is not None
             and not getattr(clock, "exact_seek_pending", False)
             and not bool(getattr(self.video, "_paused", True))
         ):
@@ -73,7 +74,7 @@ class StudioPlaybackFlowMixin:
 
         self._playhead_ui_last_ts = _time.monotonic()
         seconds, defer_follow = pending
-        self._position_changed(seconds, defer_follow=defer_follow)
+        self._position_changed(seconds, defer_follow=defer_follow, _bypass_throttle=True)
 
     def _apply_project_playhead(self, milliseconds: int, *, defer_follow: bool = False) -> None:
         milliseconds = max(0, int(milliseconds))

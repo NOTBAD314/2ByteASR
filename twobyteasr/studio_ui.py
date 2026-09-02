@@ -1642,9 +1642,12 @@ class SubtitleStudioPage(
         if mode == "razor":
             self._show_teach_hint("razor")
 
-    def _merge_clicked_cue(self, cue_id: str) -> None:
-        """Merge tool: clicked cue merges with its next neighbour."""
-        return self.cue_controller.merge_with_next(cue_id)
+    def _merge_pair_clicked(self, prior_cue_id: str, clicked_cue_id: str) -> None:
+        """Merge tool two-click semantics: first click selects the anchor,
+        second click on another cue merges the pair (adjacent in time order)."""
+        if not prior_cue_id or prior_cue_id == clicked_cue_id:
+            return
+        return self.cue_controller.merge_pair(prior_cue_id, clicked_cue_id)
 
     def _trim_to_playhead(self, edge: str) -> None:
         return self.cue_controller.trim_to_playhead(edge)
