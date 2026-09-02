@@ -169,6 +169,54 @@
       阶段+流式字符→百分比映射（8/15/18/15-78/82/100），完成 2.5s 后隐藏、失败即隐藏
 - [x] A4 测试：委托存在性 + 进度条映射断言（25 项套件全绿）；提交 9535b3d；EXE 重建对齐
 
+## 第十四轮（2026-09-02 晚：web 主题应用链根治 + 倍速跳变三源修复）
+
+> 用户实测新 EXE 反馈：①草稿只有纯文本、无样式演示、应用/保存失效、**视频层字幕完全消失**；
+> ②2~4 倍速时间轴依旧一跳一跳；③EOF 后可随意拖动 ✓（十三轮修复生效）。
+> ①的根因被十三轮修复"揭开"——第四轮起 NameError 让应用链尾部从未真正执行过。
+
+- [x] U1 **字幕消失根因**（用户日志实证 cue26 `native_cue_suppressed=True` 但
+      `foreground_owner=none`，同会话旧 graph 样式 cue24 正常）：第五轮 4ff6bef 在
+      `_schedule_advanced_preview` 里把 webTheme 网格量化插在了 `relative_ms` 赋值
+      **之前** → 任何 web 主题 cue 进入即 UnboundLocalError（Qt slot 静默吞）→
+      ADVANCED_SELECT/LIVE 全不发、原生又被压制=字幕彻底隐形。修复=量化移到赋值后。
+- [x] U2 应用/保存按钮死：web 路线从不设 `_pending_suggestion`。修复：`_apply_web_theme`
+      成功后 stash `page._pending_web_theme`；「应用」=重套当前选中 cue；「保存样式」=
+      `_persist_ai_design(recipe)` 入库（特效字幕库渲染真实预览卡）；「清除」/新一轮生成清理。
+- [x] U3 草稿无演示：新增三帧 storyboard（入场 0.3s/持住 1.2s/出场 1.85s 真实 HTML/CSS
+      仍帧，`_PreviewWorkerThread` 扩展逐任务帧秒，离线程渲染经 bridge 信号回 GUI）；
+      headed 实测三帧全部落地，GLM-5.3-flash 读图确认金色双层描边+小丑牌风格。
+- [x] U4 LIVE 落地后无人重提交所有权（暂停态 seek 无 tick 兜底）：`_commit_advanced_live`
+      尾部补 `ensure_active_subtitle_renderer(reason="live_ready")`。
+- [x] U5 **倍速跳变三源**（真机实测真项目 55 cue 全 remotion 路线）：
+      a) `reveal_playhead` 落位算术 bug——跳变后播头放 72% 而阈值 76%，仅 4% 余量
+      → 4x 缩放窗 10s 内 35 次视窗跳变（=「一跳一跳的闪烁」）；改阈值 85%/落位 30%
+      （55% 余量），实测 35→2-8 次。
+      b) `_publish_advanced_live` 在 GUI 线程同步光栅化 LIVE（2627×1477 设备像素）
+      单次 90-455ms——LIVE 只是近似层，改像素预算上限 1.2M + **QImage 离线程渲染**
+      （bridge 信号回传，stale key 作废），实测 455ms→32ms。
+      c) 倍速≥2 时 web 主题 15 帧网格预取追不上播放还抢 Chromium——降级为单帧预热。
+      另：播放期跟随选中改轻量路径（hydrate=False 跳过编辑器/检查器水合+跳过手学词
+      提交防跨 cue 文本错配；暂停时 `_playback_state_changed` 全量重选补水合）。
+- [x] U6 验证：新增 test_round14_web_theme_apply_fixes 5 项（UnboundLocalError 回归/
+      按钮链/storyboard 控件/reveal 余量/轻量选中）+ round13 套件更新；相关文件单跑
+      全绿（组合进程崩溃=KI-6 累积类，非本轮引入；节拍墙钟 e2e 移除——同进程
+      Chromium 残留会饿死它，真值由 headed 脚本把关 p50=20.0ms@4x）；
+      scripts/verify_round14_web_theme_headed.py **9/9 PASS**（真项目副本：字幕
+      owner=advanced_live 可见、按钮通、storyboard 三帧、4x p50 20ms/跳变 2）。
+- [ ] U7 EXE 重建 + PROJECT_STATE。
+
+### 第十四轮 Findings
+
+- **十三轮修 NameError 反而揭出更深的坑**：被静默异常掩盖的应用链从未在真机上走过——
+  修完"入口"异常后必须立刻真机走一遍完整链路（本轮字幕消失即为此类）。
+- 全 advanced 工程（每个 cue 都是 remotion 路线）是倍速卡顿的放大器：每 cue 入场一次
+  LIVE 发布；任何 GUI 线程同步渲染都是卡顿源。QImage 离线程渲染是本库既定安全模式。
+- `reveal_playhead` 类"跳变后落位"参数必须自检余量=阈值-落位；0.72/0.76 只有 4%。
+- 测量坑：4x 从 130s 起播 10s 的"更新率塌缩到 2Hz"其实是视频 138.2s 到尾 EOF（伪影）；
+  墙钟类测试不能与渲染型测试同进程（Chromium 残留线程饿死定时器）。
+- `_PreviewWorkerThread` 现支持 (key, theme, frame_seconds) 三元任务。
+
 ## 第十三轮（2026-09-02 下午 II：三根因三修——草稿卡死/EOF 黑屏根治/倍速拍频）
 
 > 用户反馈三项：①AI 生成时方案流正常但设计草稿卡「正在生成网页视觉主题」；

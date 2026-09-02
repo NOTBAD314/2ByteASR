@@ -8,30 +8,24 @@
 
 ## 一句话现状
 
+第十四轮（web 主题应用链根治+倍速三源修复）：**视频层字幕消失**=第五轮网格量化插在
+`relative_ms` 赋值前，任何 web 主题 cue 进 `_schedule_advanced_preview` 即 UnboundLocalError
+（被 Qt slot 静默吞）→ LIVE 不发布+原生被压制=彻底隐形——十三轮 NameError 修复首次放行了
+应用链尾部，揭开此坑（用户日志 cue26 owner=none 而 cue24 正常实证）。**应用/保存按钮**：
+web 路线 stash `_pending_web_theme`，应用=重套当前 cue、保存=入库进特效字幕库；**草稿演示**：
+三帧 storyboard（入场/持住/出场真实 HTML/CSS 仍帧）。**倍速跳变**三源齐修：reveal 落位
+72%@阈值 76%（4% 余量跳变风暴）→85%/30%；LIVE GUI 线程同步光栅 455ms→离线程+像素预算→32ms；
+≥2x 网格预取降级单帧。headed 真项目 9/9（4x p50 20ms、跳变 35→2）。EOF 拖动已恢复（用户确认 ✓）。
+
 第十三轮（三根因三修）：**AI 草稿卡死**=第四轮起 `_finish_ai_progress_bar` 混入异作用域
 trace 块，每次生成完成必 NameError 中断 slot（卡片不更新、主题不应用）——trace 归位修复；
 **EOF 黑屏真根因**=片尾播头落在半开区间外被判 gap → 应用主动 `stop` mpv → idle 拒收一切
 seek（mpv.log 实证时序），且 EOF 恢复分支的 `["set","pause",True]` 被 mpv 拒收连吞主 seek
-——尾部 keep + 同路径重挂 + `set_property` 三层修复，headed 真机 14/14 PASS（末帧亮度 83
-不黑/回拖落位/播放恢复有声/GLM 读图确认）；**倍速卡顿二段根因**=节流拍频（16ms 源×20ms
-门槛×singleShot → 10/32ms 交替，stdev 12ms）——常驻 20ms 刷新定时器，实测 50.0Hz/stdev
-0.9ms。新增 7 回归测试+118 项相关套件绿。
+——尾部 keep + 同路径重挂 + `set_property` 三层修复，headed 真机 14/14 PASS；**倍速卡顿二段根因**=节流拍频（16ms 源×20ms 门槛×singleShot → 10/32ms 交替，stdev 12ms）——常驻 20ms 刷新定时器，实测 50.0Hz/stdev 0.9ms。
 
 第七轮：**双语视频层**落地（ASS 第二行：0.66 缩放/主文上方/随 bilingual_mode 开关；
-web 主题 {{translation}} 全链路+金样例副行）；**AI 生成独立进度窗口**（非模态常显：
-进度条+耗时/ETA+实时尾迹+trace JSON 路径；面板自动滚动；原始 JSON 按钮常显）；
-渲染路线固定网页主题（旧流程 UI 移除）；agy 默认 --effort medium；翻译批 20（速度×2）；
-药丸对比色/说话人按钮文本化/checkbox 间距。ASS 双语开/关断言+50 项套件绿。
-
-第四轮（应用链路修复）：page 缺 `_apply_web_theme` 委托 wrapper（生成成功但应用静默失败）已修，
-用户真实 grok 主题端到端验证（应用→fidelity 真身渲染 GLM 7/10；改字体/大小/填充 90,662 像素差
-——外观与 HTML/CSS token 完全互通）；AI 生成进度条（8%→15%→18%→15-78%→82%→100%）。
-
-历史轮（第二轮，用户实测反馈）：定位用户实测在旧 EXE——agy 开窗/无进度/十分钟超时/deepseek
-结构无效均为旧行为；真实增量已修：R1 应用范围立即重套（根因=切范围只刷新不套用）、R2 stream-json
-流式进度（双 CLI 归一化）、R3 ===分节=== 协议（HTML/CSS 免 JSON 转义）、R4 删本地备选、
-R5 测试连接 45s、R6 特效字幕库浏览器（真预览+范围套用）。测试 65 项合并回归全绿。
-**下一步第一优先：关闭应用后重跑 build_desktop_exe.ps1 让新功能进 EXE。**
+web 主题 {{translation}} 全链路+金样例副行）；**AI 生成独立进度窗口**；渲染路线固定网页主题；
+agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断言+50 项套件绿。
 
 ## 阶段编号对照（检索历史前必读）
 
@@ -77,6 +71,8 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 4. KI-13：用户已停用 Mimosa 门禁（提交恢复）；后续可评估重新启用时机。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-02(十四) web 主题应用链+倍速三源：UnboundLocalError 网格量化顺序（字幕消失根因，4ff6bef 起）/pending_web_theme 按钮链/三帧 storyboard/LIVE 离线程渲染（455→32ms）+像素预算/reveal 85%-30% 余量（跳变 35→2）/≥2x 预取降级/轻量跟随选中（暂停补水合）；新增 5 回归测试，单文件全绿（组合崩溃=KI-6 类）；headed 真项目 9/9+GLM 读图确认
 
 - 2026-09-02(十三) 三根因三修：草稿卡死（NameError 吞 slot，自四轮 9535b3d 起 100% 复现）/EOF 黑屏（片尾半开区间误判 gap→应用主动 stop mpv→idle 拒收 seek；恢复分支 `set` 布尔被拒连吞主命令——尾部 keep+同路径重挂+set_property 三层修，headed 真机 14/14+GLM 读图）/倍速拍频（10/32ms 交替→常驻 20ms 定时器，50.0Hz/stdev 0.9ms）；+7 回归测试、118 项套件绿；既有失败两项 HEAD 复核确认与本轮无关
 - 2026-09-02(三) EXE/收尾轮：EXE 重建成功（1342.6MB/364 文件，Dirty=True 含全部新功能，启动冒烟过，logo 恢复——上次失败 -Clean 半删 assets 是 CC 占位根因）；deepseek 401 根因=共享 DashScope Key（报错文案已改明确）；门禁消毒 7 处等价重构（35→28，剩余全在 vendored/.venv/C#，待用户停用插件后提交）
