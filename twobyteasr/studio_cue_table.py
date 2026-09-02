@@ -284,8 +284,13 @@ class CueBadgeDelegate(QStyledItemDelegate):
         if index.column() == 2:
             cue = index.model().cue_at(index.row())
             color = _speaker_color(index.model().project, cue.speaker_id)
-            fill = color.lighter(172)
-            foreground = color.darker(145)
+            # 主题色描边药丸（2026-09-02）：accent 直接提亮 172% 得到刺眼白底；
+            # 改为彩色细边框 + 极淡彩底 + 深色字，与橘框黑字主题协调。
+            fill = QColor(color)
+            fill.setAlpha(38)
+            foreground = QColor("#1F1B14")
+            border = QColor(color)
+            border.setAlpha(210)
             width = min(option.rect.width() - 8, max(52, QFontMetrics(option.font).horizontalAdvance(text) + 22))
         else:
             cue = index.model().cue_at(index.row())
@@ -307,7 +312,12 @@ class CueBadgeDelegate(QStyledItemDelegate):
         )
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.setPen(Qt.PenStyle.NoPen)
+        badge_pen = (
+            QPen(border, 1.4)
+            if index.column() == 2
+            else Qt.PenStyle.NoPen
+        )
+        painter.setPen(badge_pen)
         painter.setBrush(fill)
         painter.drawRoundedRect(badge, 5, 5)
         painter.setPen(foreground)

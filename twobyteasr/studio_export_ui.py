@@ -12,6 +12,10 @@ from datetime import datetime
 from pathlib import Path
 import os
 
+_ASSETS_ROOT = Path(__file__).resolve().parent / "assets"
+_EXPORT_CHECK_ICON = (_ASSETS_ROOT / "check-dark.png").as_posix()
+_EXPORT_DOT_ICON = (_ASSETS_ROOT / "dot-dark.png").as_posix()
+
 from PySide6.QtCore import QSettings, QUrl, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QMouseEvent, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
@@ -148,6 +152,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         }}
         QWidget#subtitleExportDialog QCheckBox::indicator:checked, QWidget#exportSetupPage QCheckBox::indicator:checked {{
             background: {theme.accent}; border-color: {theme.accent};
+            image: url({_EXPORT_CHECK_ICON});
         }}
         QWidget#subtitleExportDialog QRadioButton, QWidget#exportSetupPage QRadioButton {{
             spacing: 7px; padding: 3px 5px; color: {theme.text};
@@ -158,6 +163,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         }}
         QWidget#subtitleExportDialog QRadioButton::indicator:checked, QWidget#exportSetupPage QRadioButton::indicator:checked {{
             background: {theme.accent}; border: 1px solid {theme.accent};
+            image: url({_EXPORT_DOT_ICON});
         }}
         QLabel#exportSuccessIcon {{ color: {theme.success}; }}
         QLabel#exportSuccessMeta {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}

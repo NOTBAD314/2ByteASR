@@ -131,6 +131,9 @@ class StudioAIFlowMixin:
                         GLOBAL_PROVIDER_REGISTRY.settings(),
                         cancel_check=lambda: cancel_event.is_set() or self._close_requested,
                         stage_callback=report_stage,
+                        on_stream_text=lambda chunk: self.ai_stream_line_signal.emit(
+                            generation, str(chunk)
+                        ),
                     )
                     if generation == self._ai_request_generation and not cancel_event.is_set():
                         self.ai_web_theme_signal.emit(generation, cue_id, suggestion)
@@ -436,6 +439,23 @@ class StudioAIFlowMixin:
         elif text == "COMPLETE":
             bar.setValue(100)
 
+    def _ai_stream_line(self, generation: int, chunk: str) -> None:
+        """Append raw AI output to the in-panel code console (user feature:
+        a CMD-style window above the progress bar, like ASR's built-in CMD)."""
+        if generation != getattr(self, "_ai_request_generation", -1):
+            return
+        console = getattr(self, "ai_stream_console", None)
+        if console is None:
+            return
+        console.setVisible(True)
+        bar = getattr(console, "verticalScrollBar", lambda: None)()
+        cursor = console.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        cursor.insertText(str(chunk or ""))
+        console.setTextCursor(cursor)
+        if bar is not None:
+            bar.setValue(bar.maximum())
+
     def _show_ai_progress_bar(self, visible: bool) -> None:
         bar = getattr(self, "ai_progress_bar", None)
         if bar is None:
@@ -443,6 +463,10 @@ class StudioAIFlowMixin:
         bar.setVisible(visible)
         if visible:
             bar.setValue(0)
+        console = getattr(self, "ai_stream_console", None)
+        if console is not None and visible:
+            console.clear()
+            console.setVisible(True)
 
     def _finish_ai_progress_bar(self) -> None:
         bar = getattr(self, "ai_progress_bar", None)

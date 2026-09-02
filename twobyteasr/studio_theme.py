@@ -404,11 +404,11 @@ QToolButton#projectViewButton {{ color: {theme.text_muted}; }}
 QToolButton#projectViewButton:hover, QToolButton#projectViewButton:checked {{
     background: {theme.selected}; color: {theme.text}; border-color: {theme.accent};
 }}
-QPushButton#hubPrimary, QPushButton#projectCardOpen {{ color: #ffffff; }}
+QPushButton#hubPrimary, QPushButton#projectCardOpen {{ color: #1F1408; font-weight: 700; }}
 QPushButton#hubPrimary {{ background: {theme.accent}; border-color: {theme.accent}; }}
 QPushButton#hubPrimary:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}
-QPushButton#projectCardOpen {{ background: {theme.accent}; border-color: {theme.accent}; color: #ffffff; }}
-QPushButton#projectCardOpen:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; color: #ffffff; }}
+QPushButton#projectCardOpen {{ background: {theme.accent}; border-color: {theme.accent}; color: #1F1408; }}
+QPushButton#projectCardOpen:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; color: #1F1408; }}
 QPushButton#hubSecondary {{ color: {theme.accent}; border-color: {theme.border}; }}
 QPushButton#hubSecondary:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
 QLabel#projectCardStatus {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border}; }}

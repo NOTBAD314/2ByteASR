@@ -76,6 +76,33 @@ from .design.controls import (
 )
 
 
+def _sync_background_enable(page, enabled: bool) -> None:
+    """Keep the hidden enable checkbox in step with the 透明 toggle."""
+    checkbox = getattr(page, "style_background", None)
+    if checkbox is None:
+        return
+    checkbox.blockSignals(True)
+    checkbox.setChecked(bool(enabled))
+    checkbox.blockSignals(False)
+
+
+def _restore_background_from_color(page) -> None:
+    """Picking a background color re-enables the box (drops 透明)."""
+    from PySide6.QtGui import QColor
+
+    if getattr(page, "_updating_style_ui", False):
+        return
+    text = str(getattr(page, "style_back_color", None) and page.style_back_color.text() or "")
+    if not QColor(text).isValid():
+        return
+    toggle = getattr(page, "style_background_transparent", None)
+    if toggle is not None and toggle.isChecked():
+        toggle.blockSignals(True)
+        toggle.setChecked(False)
+        toggle.blockSignals(False)
+    _sync_background_enable(page, True)
+
+
 def _refresh_appearance_summaries(page) -> None:
     """Keep the five Appearance property-row summaries scannable."""
     rows = getattr(page, "_appearance_rows", None)
@@ -463,7 +490,18 @@ class StudioStyleController:
         background_editor.setContentsMargins(0, 0, 0, 0)
         background_editor.setSpacing(4)
         background_editor.addWidget(page.style_back_swatch, 1)
-        background_editor.addWidget(page.style_background)
+        # 2026-09-02：启用勾选改为"透明"切换——点色即生效，透明即无背景。
+        page.style_background_transparent = QPushButton("透明")
+        page.style_background_transparent.setObjectName("studioButton")
+        page.style_background_transparent.setCheckable(True)
+        page.style_background_transparent.setToolTip(
+            "开启后字幕无背景框；点选任意背景色即恢复"
+        )
+        page.style_background_transparent.toggled.connect(
+            lambda checked: _sync_background_enable(page, not checked)
+        )
+        background_editor.addWidget(page.style_background_transparent)
+        page.style_background.hide()
         background_row.content_layout().addLayout(background_editor)
         appearance_layout.addWidget(background_row)
 
@@ -562,6 +600,10 @@ class StudioStyleController:
             lambda checked, _page=page: _page.style_outline2_fields.setVisible(bool(checked))
         )
         page._refresh_appearance_row_summaries = lambda: _refresh_appearance_summaries(page)
+        # 点选背景色即恢复背景框（取消"透明"）——颜色即开关。
+        page.style_back_color.textChanged.connect(
+            lambda _text, _page=page: _restore_background_from_color(_page)
+        )
         for control, signal in (
             (page.style_outline_width, "valueChanged"),
             (page.style_shadow, "valueChanged"),
@@ -2230,6 +2272,11 @@ class StudioStyleController:
             page.style_shadow_blur.setValue(float(shadow_payload.get("blur_radius", style.shadow * 1.5) or 0))
             page.style_shadow_spread.setValue(float(shadow_payload.get("spread", 0) or 0))
             page.style_background.setChecked(style.border_style == 3)
+            transparent_toggle = getattr(page, "style_background_transparent", None)
+            if transparent_toggle is not None:
+                transparent_toggle.blockSignals(True)
+                transparent_toggle.setChecked(style.border_style != 3)
+                transparent_toggle.blockSignals(False)
             page.style_back_color.setText(style.back_color)
             if _index >= 0 and not recipe:
                 # Dropdown-driven preset load: gradient/glow presets ship with a

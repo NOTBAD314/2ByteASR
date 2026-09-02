@@ -178,6 +178,19 @@ class StudioAdvancedFlowMixin:
                 changes["font_size"] = value
                 typography["fontSize"] = value
             snapshot = replace(snapshot, **changes)
+        # Web-theme cues quantize the sampled moment onto a fixed grid so
+        # playback ticks hit warm cache entries: the grid frames act as a
+        # prerendered sprite sequence for entrance/hold/exit (each still is
+        # exact — only the sampling instant snaps to the nearest grid point).
+        recipe_payload = (
+            snapshot.style_recipe
+            if isinstance(snapshot.style_recipe, Mapping)
+            else {}
+        )
+        if isinstance(recipe_payload.get("webTheme"), Mapping) and recipe_payload["webTheme"]:
+            relative_ms = self._web_theme_grid_ms(
+                relative_ms, max(1, cue.end_ms - cue.start_ms)
+            )
         # Fidelity samples the current project-time frame. LIVE remains driven
         # exclusively by PlaybackClock while video is running.
         playhead_ms = int(getattr(self.timeline, "playhead_ms", cue.start_ms) or 0)
@@ -451,17 +464,32 @@ class StudioAdvancedFlowMixin:
             snapshot = build_visual_cue_snapshot(
                 project, cue.id, width=width, height=height, fps=30.0,
             )
-            relative_ms = max(0, min(cue.end_ms - cue.start_ms - 1, 300))
-            identity = self._advanced_preview_cache.identity(
-                snapshot, relative_ms=relative_ms, width=width, height=height,
-                job_kind="thumbnail",
+            web_theme = (
+                payload.get("webTheme")
+                if isinstance(payload, Mapping)
+                else None
             )
-            if identity.request_key in queued_keys:
-                continue
-            queued_keys.add(identity.request_key)
-            self._advanced_prefetch_queue.append(
-                (cue.id, identity, snapshot, relative_ms, width, height)
-            )
+            if isinstance(web_theme, Mapping) and web_theme:
+                # Warm the whole quantized grid so playback snaps through a
+                # prerendered entrance/hold/exit sequence.
+                sample_moments = self._web_theme_grid_frames(
+                    max(1, cue.end_ms - cue.start_ms)
+                )
+            else:
+                sample_moments = [
+                    max(0, min(cue.end_ms - cue.start_ms - 1, 300))
+                ]
+            for relative_ms in sample_moments:
+                identity = self._advanced_preview_cache.identity(
+                    snapshot, relative_ms=relative_ms, width=width, height=height,
+                    job_kind="thumbnail",
+                )
+                if identity.request_key in queued_keys:
+                    continue
+                queued_keys.add(identity.request_key)
+                self._advanced_prefetch_queue.append(
+                    (cue.id, identity, snapshot, relative_ms, width, height)
+                )
         if self._advanced_prefetch_running or not self._advanced_prefetch_queue:
             return
         self._advanced_prefetch_running = True
@@ -688,10 +716,33 @@ class StudioAdvancedFlowMixin:
             self._sync_advanced_cue_overlay()
             self.advanced_style_status.setText("⚡ 实时预览已就绪")
 
+    _WEB_THEME_GRID_STEPS = (0, 120, 240, 360, 480, 640, 820, 1100, 1600, 2400, 3600)
+
+    @classmethod
+    def _web_theme_grid_ms(cls, relative_ms: int, duration_ms: int) -> int:
+        """Snap to the entrance-dense grid; the tail maps onto exit samples."""
+        duration_ms = max(1, int(duration_ms))
+        grid = [step for step in cls._WEB_THEME_GRID_STEPS if step < duration_ms]
+        exit_grid = [duration_ms - offset for offset in (500, 320, 140, 20)]
+        grid = sorted({max(0, min(duration_ms - 1, step)) for step in grid + exit_grid})
+        value = max(0, min(duration_ms - 1, int(relative_ms)))
+        return min(grid, key=lambda step: abs(step - value))
+
+    @classmethod
+    def _web_theme_grid_frames(cls, duration_ms: int) -> list[int]:
+        duration_ms = max(1, int(duration_ms))
+        grid = [step for step in cls._WEB_THEME_GRID_STEPS if step < duration_ms]
+        exit_grid = [duration_ms - offset for offset in (500, 320, 140, 20)]
+        return sorted({max(0, min(duration_ms - 1, step)) for step in grid + exit_grid})
+
     def _fidelity_can_replace_live(self, snapshot) -> bool:
         from .style_recipe import MOTION_SOURCE_VISUAL_GRAPH, motion_source
 
         recipe = snapshot.style_recipe if isinstance(snapshot.style_recipe, Mapping) else {}
+        if isinstance(recipe.get("webTheme"), Mapping) and recipe["webTheme"]:
+            # Web themes have no Qt LIVE approximation worth keeping; the
+            # quantized grid frames play like a sprite sequence once warm.
+            return not getattr(self, "_subtitle_transform_interactive", False)
         graph = recipe.get("visualGraph") if isinstance(recipe, Mapping) else {}
         source = motion_source(snapshot.motion_recipe, visual_graph=graph if isinstance(graph, Mapping) else {})
         if source == MOTION_SOURCE_VISUAL_GRAPH:

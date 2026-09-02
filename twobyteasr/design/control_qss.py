@@ -6,10 +6,14 @@ warm-authored STUDIO_QSS cannot collapse SURFACE_3 back into the panel.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ..ui_theme import ThemeDefinition
+
+_CHECK_ICON = (Path(__file__).resolve().parents[1] / "assets" / "check-dark.png").as_posix()
+_DOT_ICON = (Path(__file__).resolve().parents[1] / "assets" / "dot-dark.png").as_posix()
 
 
 def build_control_qss(theme: ThemeDefinition) -> str:
@@ -257,10 +261,14 @@ QCheckBox::indicator:hover, QRadioButton::indicator:hover {{
 QCheckBox::indicator:checked {{
     background: {accent};
     border-color: {accent};
+    image: url({_CHECK_ICON});
+    image-position: center;
 }}
 QRadioButton::indicator:checked {{
     background: {accent};
     border: 1px solid {accent};
+    image: url({_DOT_ICON});
+    image-position: center;
 }}
 QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{
     background: {bg1};

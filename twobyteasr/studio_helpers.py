@@ -139,10 +139,30 @@ def render_style_sample(
     painter.setOpacity(max(0.0, min(1.0, float(opacity))))
     if isinstance(glow, Mapping) and glow.get("enabled"):
         glow_color = _preview_color(glow.get("color", "#FFFF0000"), "#FFFF0000")
-        glow_opacity = max(0.08, min(0.9, float(glow.get("opacity", 1.0)) * 0.72))
-        glow_color.setAlphaF(glow_opacity)
-        glow_width = max(2.0, min(24.0, float(glow.get("blur", 8.0)) * 1.6))
-        painter.strokePath(path, QPen(glow_color, glow_width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin))
+        base_opacity = max(0.15, min(0.95, float(glow.get("opacity", 1.0)) * 0.8))
+        blur = max(0.0, float(glow.get("blur", glow.get("radius", 8.0)) or 0.0))
+        # Two halo rings: a wide faint outer bloom plus a brighter inner ring.
+        # Half of a single centered stroke hides under the outline/fill, which
+        # made glow visually disappear on typical white-text/black-outline
+        # styles — hence the wider radii and the second pass.
+        outer_color = QColor(glow_color)
+        outer_color.setAlphaF(base_opacity * 0.28)
+        painter.strokePath(path, QPen(
+            outer_color, max(5.0, min(60.0, blur * 4.4)),
+            Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin,
+        ))
+        mid_color = QColor(glow_color)
+        mid_color.setAlphaF(base_opacity * 0.5)
+        painter.strokePath(path, QPen(
+            mid_color, max(4.0, min(48.0, blur * 3.2)),
+            Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin,
+        ))
+        inner_color = QColor(glow_color)
+        inner_color.setAlphaF(base_opacity)
+        painter.strokePath(path, QPen(
+            inner_color, max(2.5, min(28.0, blur * 1.7)),
+            Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin,
+        ))
     if strokes:
         for stroke in strokes:
             stroke_color = _preview_color(stroke.get("color"), "#FF000000")

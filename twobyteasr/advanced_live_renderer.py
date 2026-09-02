@@ -853,10 +853,10 @@ def render_live_snapshot(
                 glow.get("color"), "#FFFFFFFF",
                 opacity=_number(glow, "opacity", default=0.45),
             ),
-            radius=max(0.6, _number(glow, "radius", "blur", "strength", default=4.0) * type_scale),
+            radius=max(0.6, _number(glow, "radius", "blur", "strength", default=4.0) * type_scale * 2.2),
             spread=_number(glow, "spread", default=0.0) * type_scale,
             fill_core=False,
-            intensity=_number(glow, "intensity", default=1.0),
+            intensity=max(1.0, _number(glow, "intensity", default=1.0)),
         )
 
     shadow = snapshot.shadow if isinstance(snapshot.shadow, Mapping) else {}

@@ -2271,12 +2271,15 @@ def request_web_theme_design(
     deadline_seconds: float | None = None,
     cancel_check: Callable[[], bool] | None = None,
     stage_callback: Callable[[str], None] | None = None,
+    on_stream_text: Callable[[str], None] | None = None,
 ) -> AIWebThemeSuggestion:
     """Generate ONE web visual theme (HTML+CSS) for the given cue.
 
     Deliberately single-shot + TEXT_JSON: the constrained-decoder route is
     what made CLI visual design take minutes; here the model drafts freely
     and the local contract validator enforces safety and structure.
+    ``on_stream_text`` receives the raw model output verbatim (throttled
+    chunks) for the in-panel code console.
     """
     from .web_theme import WebThemeDocument, WebThemeValidationError, fallback_web_theme
 
@@ -2351,6 +2354,25 @@ def request_web_theme_design(
         progress("REQUESTING")
         attempt_prompt = user_prompt
         last_error = ""
+        # Stall watchdog: any CLI/HTTP hang without streaming progress for
+        # this long must fall back instead of freezing the panel for minutes
+        # (real-world grok hang observed as 10+ minutes of "正在生成").
+        stall_deadline_seconds = 120.0
+        flow_state = {"last_beat": time.monotonic()}
+
+        def beat() -> None:
+            flow_state["last_beat"] = time.monotonic()
+
+        def stalled() -> bool:
+            return time.monotonic() - flow_state["last_beat"] > stall_deadline_seconds
+
+        def guarded_cancel() -> bool:
+            if cancel_check is not None and cancel_check():
+                return True
+            if stalled():
+                progress("STALL_TIMEOUT")
+                return True
+            return False
 
         def parse_theme_payload(text: str) -> dict[str, Any]:
             from .web_theme import parse_web_theme_sections
@@ -2367,7 +2389,13 @@ def request_web_theme_design(
             raise WebThemeValidationError("输出既不是分节格式也不是 JSON 对象。")
 
         for _attempt in (1, 2):
-            if cancel_check is not None and cancel_check():
+            if guarded_cancel():
+                if stalled():
+                    raise AIProviderError(
+                        "Provider 超过 "
+                        f"{stall_deadline_seconds:.0f} 秒无输出（疑似挂起），已自动中止。",
+                        category="timeout",
+                    )
                 raise AIProviderError("网页主题生成已取消。", category="cancelled")
             if last_error:
                 attempt_prompt = (
@@ -2375,10 +2403,27 @@ def request_web_theme_design(
                     "请严格按九个 ===分节=== 格式重新输出完整主题。"
                 )
             progress("REQUESTING")
-            output_stats = {"chars": 0, "thinking": 0, "last_note": 0.0}
+            beat()
+            output_stats = {"chars": 0, "thinking": 0, "last_note": 0.0, "buffer": [], "last_flush": 0.0}
+
+            def flush_stream_buffer(force: bool = False) -> None:
+                if on_stream_text is None:
+                    return
+                now = time.monotonic()
+                if not force and now - output_stats["last_flush"] < 0.25:
+                    return
+                if output_stats["buffer"]:
+                    chunk = "".join(output_stats["buffer"])
+                    output_stats["buffer"] = []
+                    output_stats["last_flush"] = now
+                    try:
+                        on_stream_text(chunk)
+                    except Exception:
+                        pass
 
             def on_stream_event(kind: str, detail: str) -> None:
                 now = time.monotonic()
+                beat()
                 if kind == "thinking":
                     output_stats["thinking"] += len(detail)
                     if now - output_stats["last_note"] > 1.2:
@@ -2387,6 +2432,8 @@ def request_web_theme_design(
                     return
                 if kind == "delta":
                     output_stats["chars"] += len(detail)
+                    output_stats["buffer"].append(detail)
+                    flush_stream_buffer()
                     if now - output_stats["last_note"] > 1.0:
                         output_stats["last_note"] = now
                         tail = re.sub(r"\s+", " ", detail)[-40:]
@@ -2403,10 +2450,11 @@ def request_web_theme_design(
                 max_tokens=8192,
                 temperature=0.85,
                 timeout=min(budget, 300.0),
-                cancel_check=cancel_check,
+                cancel_check=guarded_cancel,
                 stage="studio_web_theme_design",
                 on_stream_event=on_stream_event,
             )
+            flush_stream_buffer(force=True)
             trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
             progress("VALIDATING")
             try:
@@ -2425,7 +2473,8 @@ def request_web_theme_design(
         trace["web_theme_source"] = "ai"
     except BaseException as exc:  # noqa: BLE001 - fallback must never raise
         category = str(getattr(exc, "category", "")) or ""
-        if category == "cancelled":
+        stall_aborted = "已自动中止" in str(exc)
+        if category == "cancelled" and not stall_aborted:
             raise
         fallback = fallback_web_theme(source)
         theme = fallback.to_dict()

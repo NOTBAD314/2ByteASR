@@ -220,6 +220,8 @@ class SubtitleStudioPage(
 
     ai_web_theme_signal = Signal(int, str, object)
 
+    ai_stream_line_signal = Signal(int, str)
+
     ai_failed_signal = Signal(str)
 
     ai_stage_signal = Signal(int, str)
@@ -600,6 +602,7 @@ class SubtitleStudioPage(
         queued = Qt.ConnectionType.QueuedConnection
         self.ai_stage_signal.connect(self._ai_stage_changed, queued)
         self.ai_web_theme_signal.connect(self._ai_web_theme_ready, queued)
+        self.ai_stream_line_signal.connect(self._ai_stream_line, queued)
         self.ai_provider_probe_signal.connect(self._ai_provider_probe_finished, queued)
         self.ai_revision_signal.connect(self._ai_revision_ready, queued)
         self.ai_revision_failed_signal.connect(self._ai_revision_failed, queued)
@@ -2149,6 +2152,11 @@ class SubtitleStudioPage(
         enabled = bool(enabled)
         self.mono_button.setChecked(not enabled)
         self.bilingual_button.setChecked(enabled)
+        toggle = getattr(self, "bilingual_toggle_button", None)
+        if toggle is not None:
+            toggle.blockSignals(True)
+            toggle.setChecked(enabled)
+            toggle.blockSignals(False)
         self.translation_text.setVisible(enabled)
         self.timeline.set_bilingual(enabled)
         self.mono_display_action.blockSignals(True)

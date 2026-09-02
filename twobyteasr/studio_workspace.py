@@ -227,6 +227,15 @@ class StudioWorkspaceBuilder:
             "fa5s.users", "Speaker Manager", page._open_speaker_manager
         )
         bar.addWidget(page.speaker_manager_button)
+        page.bilingual_toggle_button = QPushButton("双语")
+        page.bilingual_toggle_button.setObjectName("studioButton")
+        page.bilingual_toggle_button.setIcon(_icon("fa5s.language", GREEN))
+        page.bilingual_toggle_button.setCheckable(True)
+        page.bilingual_toggle_button.setToolTip("切换单语 / 双语显示模式")
+        page.bilingual_toggle_button.clicked.connect(
+            lambda checked: page._set_bilingual_mode(bool(checked))
+        )
+        bar.addWidget(page.bilingual_toggle_button)
         find_replace = QPushButton("批量替换")
         page.studio_find_replace_button = find_replace
         find_replace.setObjectName("studioButton")
@@ -1605,6 +1614,20 @@ class StudioWorkspaceBuilder:
         page.ai_progress_bar.setValue(0)
         page.ai_progress_bar.setVisible(False)
         suggestion_layout.addWidget(page.ai_progress_bar)
+        page.ai_stream_console = QPlainTextEdit()
+        page.ai_stream_console.setReadOnly(True)
+        page.ai_stream_console.setMaximumHeight(150)
+        page.ai_stream_console.setMaximumBlockCount(800)
+        page.ai_stream_console.setVisible(False)
+        page.ai_stream_console.setPlaceholderText(
+            "AI 输出流（HTML/CSS 代码将实时显示在这里）"
+        )
+        page.ai_stream_console.setStyleSheet(
+            "QPlainTextEdit { background: #0B0E14; color: #9FE8B8; "
+            "border: 1px solid #2A3244; border-radius: 6px; "
+            "font-family: 'Cascadia Mono', 'Consolas', monospace; font-size: 11px; }"
+        )
+        suggestion_layout.addWidget(page.ai_stream_console)
         page.ai_raw_response_button = QPushButton("查看 AI 原始 JSON")
         page.ai_raw_response_button.setObjectName("studioButton")
         page.ai_raw_response_button.setCursor(Qt.CursorShape.PointingHandCursor)
