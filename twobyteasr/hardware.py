@@ -14,6 +14,7 @@ from pathlib import Path
 from twobyteasr.processes import (
     main_python_executable,
     run_hidden_subprocess,
+    run_subprocess_with_tree_kill,
     sanitized_child_environment,
 )
 
@@ -52,7 +53,7 @@ def _visible_nvidia_gpu() -> tuple[str, int]:
                 "--format=csv,noheader,nounits",
             ],
             purpose="nvidia-smi GPU inventory",
-            runner=subprocess.run,
+            runner=run_subprocess_with_tree_kill,
             capture_output=True,
             text=True,
             timeout=8,
@@ -78,7 +79,7 @@ def _nvidia_driver_version() -> str:
                 "--format=csv,noheader",
             ],
             purpose="nvidia-smi driver version",
-            runner=subprocess.run,
+            runner=run_subprocess_with_tree_kill,
             capture_output=True,
             text=True,
             timeout=8,
@@ -215,7 +216,7 @@ print(marker + json.dumps(result, ensure_ascii=False))
         completed = run_hidden_subprocess(
             [interpreter, "-I", "-c", script],
             purpose="PyTorch runtime probe",
-            runner=subprocess.run,
+            runner=run_subprocess_with_tree_kill,
             capture_output=True,
             text=True,
             encoding="utf-8",

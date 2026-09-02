@@ -548,6 +548,54 @@ def stop_process_tree(process) -> None:
         process.wait(timeout=3)
 
 
+def run_subprocess_with_tree_kill(command, *, timeout, **kwargs):
+    """subprocess.run 的防挂死变体：超时杀整棵进程树 + 有界排空。
+
+    Windows 上 ``Popen.communicate`` 在子进程已退出、但孙进程继承管道写端
+    时会在 join reader 线程上永久阻塞（2026-09-03 run eaa7a3 实录：torch
+    探测超时后的排空让队列线程卡死）。这里手动 pump + 有界 join，最坏情况
+    丢弃输出并抛 TimeoutExpired，绝不无限等待。
+    """
+    kwargs.pop("capture_output", None)
+    kwargs.pop("check", None)
+    kwargs.setdefault("stdout", subprocess.PIPE)
+    kwargs.setdefault("stderr", subprocess.PIPE)
+    kwargs.setdefault("stdin", subprocess.DEVNULL)
+    process = subprocess.Popen(command, **kwargs)
+    chunks = {"stdout": [], "stderr": []}
+
+    def _pump(stream, sink):
+        try:
+            sink.append(stream.read())
+        except (OSError, ValueError):
+            pass
+
+    pumps = [
+        threading.Thread(target=_pump, args=(process.stdout, chunks["stdout"]), daemon=True),
+        threading.Thread(target=_pump, args=(process.stderr, chunks["stderr"]), daemon=True),
+    ]
+    for pump in pumps:
+        pump.start()
+    timed_out = False
+    try:
+        returncode = process.wait(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        stop_process_tree(process)
+        try:
+            returncode = process.wait(timeout=5.0)
+        except subprocess.TimeoutExpired:
+            returncode = None
+    # 有界 join：孙进程握住管道写端时放弃读取（daemon 线程随进程退出回收）。
+    for pump in pumps:
+        pump.join(timeout=5.0)
+    stdout = chunks["stdout"][0] if chunks["stdout"] else ""
+    stderr = chunks["stderr"][0] if chunks["stderr"] else ""
+    if timed_out or returncode is None:
+        raise subprocess.TimeoutExpired(command, timeout, output=stdout, stderr=stderr)
+    return subprocess.CompletedProcess(command, returncode, stdout, stderr)
+
+
 __all__ = [
     "canonical_subprocess_command",
     "child_process_start_count",
@@ -556,5 +604,6 @@ __all__ = [
     "popen_hidden_subprocess",
     "process_action_scope",
     "run_hidden_subprocess",
+    "run_subprocess_with_tree_kill",
     "stop_process_tree",
 ]
