@@ -105,7 +105,10 @@ class StudioAIFlowMixin:
         self.ai_empty_state.hide()
         self._show_ai_progress_bar(True)
         self._scroll_ai_panel_into_view()
-        self._ai_progress_window().begin()
+        # 2026-09-02（用户反馈）：不弹独立窗口——进度只保留 AI 面板内嵌
+        # （进度条 + 输出流控制台）。独立窗仅在曾被打开过时复用显示。
+        if getattr(self, "_ai_generation_window", None) is not None and self._ai_generation_window.isVisible():
+            self._ai_generation_window.begin()
         if hasattr(self, "ai_suggestion_card"):
             self.ai_suggestion_card.show()
         self.ai_suggestion_title.setText("正在生成视觉方案")

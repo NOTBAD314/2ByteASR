@@ -925,6 +925,13 @@ class StudioCueController:
         cue_id = self.session.selected_cue_id
         if not project or not cue_id:
             return
+        self.merge_with_next(cue_id)
+
+    def merge_with_next(self, cue_id: str) -> None:
+        """Merge the given cue with its next neighbour (merge tool entry)."""
+        project = self.session.project
+        if not project or not cue_id:
+            return
         index = next((i for i, cue in enumerate(project.cues) if cue.id == cue_id), -1)
         if index < 0 or index + 1 >= len(project.cues):
             return

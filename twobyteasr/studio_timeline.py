@@ -134,6 +134,7 @@ class WaveformTimeline(QWidget):
     timing_changed = Signal(str, int, int)
     context_menu_requested = Signal(str, object)
     razor_split_requested = Signal(str, int)
+    merge_requested = Signal(str)
     video_razor_requested = Signal(int)
     video_lock_toggled = Signal()
     video_track_action_requested = Signal(str, str)
@@ -615,11 +616,16 @@ class WaveformTimeline(QWidget):
         return True
 
     def set_tool_mode(self, mode: str) -> None:
-        normalized = "razor" if mode == "razor" else "selection"
+        normalized = mode if mode in {"razor", "merge"} else "selection"
         if normalized == self.tool_mode:
             return
         self.tool_mode = normalized
-        self.setCursor(Qt.CursorShape.CrossCursor if self.tool_mode == "razor" else Qt.CursorShape.ArrowCursor)
+        cursor = (
+            Qt.CursorShape.CrossCursor if normalized == "razor"
+            else Qt.CursorShape.PointingHandCursor if normalized == "merge"
+            else Qt.CursorShape.ArrowCursor
+        )
+        self.setCursor(cursor)
 
     def set_project(self, project: SubtitleProject | None) -> None:
         if project is not self.project:
@@ -1812,6 +1818,10 @@ class WaveformTimeline(QWidget):
                 self.razor_split_requested.emit(cue.id, self._x_to_time(event.position().x()))
                 self.update()
                 return
+            if self.tool_mode == "merge" and mode != "translation":
+                self.merge_requested.emit(cue.id)
+                self.update()
+                return
             if mode != "translation" and cue.speaker_id not in self.locked_speakers:
                 self._drag = (cue.id, mode, event.position().x(), cue.start_ms, cue.end_ms)
                 self._drag_speaker_preview = cue.speaker_id
@@ -1942,6 +1952,24 @@ class WaveformTimeline(QWidget):
             editor.deleteLater()
 
     def mouseMoveEvent(self, event: QMouseEvent):
+        if self.tool_mode in {"razor", "merge"}:
+            hover_ms = self._x_to_time(event.position().x())
+            cue = next(
+                (item for item in self._cues_by_start if item.start_ms <= hover_ms < item.end_ms),
+                None,
+            )
+            if cue is not None:
+                progress = (hover_ms - cue.start_ms) / max(1, cue.end_ms - cue.start_ms)
+                char_index = max(1, min(len(cue.text), int(progress * len(cue.text)) + 1))
+                front = cue.text[:char_index]
+                if self.tool_mode == "razor":
+                    self.setToolTip(
+                        f"切分点 {int(hover_ms - cue.start_ms)}ms · 第 {char_index} 字后（{front[-6:]}｜{cue.text[char_index:char_index + 6]}）"
+                    )
+                else:
+                    self.setToolTip(f"合并：『{cue.text[:10]}…』 + 下一条")
+            else:
+                self.setToolTip("")
         if self._clip_drag:
             drag = self._clip_drag
             content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)

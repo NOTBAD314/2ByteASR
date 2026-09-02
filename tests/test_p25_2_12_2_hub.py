@@ -45,6 +45,8 @@ STUDIO_SIGNALS = {
     "ai_ready_signal",
     "ai_failed_signal",
     "ai_stage_signal",
+    "ai_web_theme_signal",
+    "ai_stream_line_signal",
     "ai_provider_probe_signal",
     "reasr_ready_signal",
     "reasr_failed_signal",

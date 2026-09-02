@@ -732,7 +732,10 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addWidget(page.add_video_track_button)
         page.selection_tool_button = page._tool_button("fa5s.mouse-pointer", "选择工具 (V)", lambda: page._set_timeline_tool("selection"))
         page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)", lambda: page._set_timeline_tool("razor"))
-        for button in (page.selection_tool_button, page.razor_tool_button):
+        # 2026-09-02（用户需求）：合并工具——剃刀切句、这个并句；点击任一字幕
+        # 即与相邻下一条合并，可连续操作。
+        page.merge_tool_button = page._tool_button("fa5s.link", "合并工具 (M)——点击字幕与下一条合并", lambda: page._set_timeline_tool("merge"))
+        for button in (page.selection_tool_button, page.razor_tool_button, page.merge_tool_button):
             button.setCheckable(True)
             timeline_toolbar.addWidget(button)
         page.selection_tool_button.setChecked(True)
@@ -808,6 +811,7 @@ class StudioWorkspaceBuilder:
         page.timeline.speaker_changed.connect(page._timeline_speaker_changed)
         page.timeline.context_menu_requested.connect(page._show_timeline_menu)
         page.timeline.razor_split_requested.connect(page._split_at)
+        page.timeline.merge_requested.connect(page._merge_clicked_cue)
         page.timeline.video_razor_requested.connect(page._razor_video_at)
         page.timeline.video_lock_toggled.connect(page._toggle_video_lock)
         page.timeline.video_track_action_requested.connect(page._video_track_action)

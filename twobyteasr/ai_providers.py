@@ -275,7 +275,16 @@ class OpenAICompatibleProvider(AIProvider):
         return tuple(models)
 
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
-                 cancel_check=None, stage="", json_schema=None, **kwargs) -> str:
+                 cancel_check=None, stage="", json_schema=None, on_stream_event=None,
+                 **kwargs) -> str:
+        # HTTP transports have no incremental stream here; accept the hook so
+        # callers can pass it uniformly (CLI providers are the streaming ones)
+        # and surface one stage note instead of silently swallowing it.
+        if on_stream_event is not None:
+            try:
+                on_stream_event("stage", "HTTP 请求进行中（无流式增量）")
+            except Exception:
+                pass
         if _cancelled(cancel_check):
             raise AIProviderError("AI 请求已取消。", category="cancelled")
         protocol = str(self.endpoint.get("protocol") or "openai_compatible_chat")

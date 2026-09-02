@@ -1419,8 +1419,15 @@ class StudioStyleController:
         blur = float(page.style_shadow_blur.value())
         spread = float(page.style_shadow_spread.value())
         color = str(page.style_shadow_color.text() if hasattr(page, "style_shadow_color") else "#FF000000")
+        # 2026-09-02 修复：必须携带 strength（距离主滑条）。此前只传形状字段，
+        # 用户仅拉距离时 normalize 判 enabled=False 且 strength=0 →
+        # style.shadow=0，ASS Shadow 恒 0（视频层无阴影）。
+        strength = float(page.style_shadow.value())
+        if strength > 0 and not (offset_x or offset_y):
+            offset_x = offset_y = strength
         return normalize_shadow_contract({
-            "enabled": opacity > 0 and bool(offset_x or offset_y or blur or spread),
+            "strength": strength,
+            "enabled": strength > 0 or (opacity > 0 and bool(offset_x or offset_y or blur or spread)),
             "color": color or "#FF000000",
             "opacity": opacity,
             "offset_x": offset_x,

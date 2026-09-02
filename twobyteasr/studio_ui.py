@@ -1631,12 +1631,19 @@ class SubtitleStudioPage(
         return self.cue_controller.nudge(delta)
 
     def _set_timeline_tool(self, mode: str) -> None:
-        mode = "razor" if mode == "razor" else "selection"
+        mode = mode if mode in {"razor", "merge"} else "selection"
         self.timeline.set_tool_mode(mode)
         self.selection_tool_button.setChecked(mode == "selection")
         self.razor_tool_button.setChecked(mode == "razor")
+        merge_button = getattr(self, "merge_tool_button", None)
+        if merge_button is not None:
+            merge_button.setChecked(mode == "merge")
         if mode == "razor":
             self._show_teach_hint("razor")
+
+    def _merge_clicked_cue(self, cue_id: str) -> None:
+        """Merge tool: clicked cue merges with its next neighbour."""
+        return self.cue_controller.merge_with_next(cue_id)
 
     def _trim_to_playhead(self, edge: str) -> None:
         return self.cue_controller.trim_to_playhead(edge)
