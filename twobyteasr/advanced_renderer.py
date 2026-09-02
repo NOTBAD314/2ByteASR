@@ -630,6 +630,58 @@ def _store_overlay_cache(props: Mapping[str, object], overlay: Path) -> None:
         pass
 
 
+def _segment_cache_path(props: Mapping[str, object], frame_start: int, frame_end: int) -> Path:
+    encoded = json.dumps(
+        [props, int(frame_start), int(frame_end)],
+        ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8")
+    return _overlay_cache_dir() / f"{hashlib.sha1(encoded).hexdigest()}-seg.mov"
+
+
+def _segment_cache_store(props: Mapping[str, object], frame_start: int, frame_end: int, segment: Path) -> None:
+    if not segment.is_file() or segment.stat().st_size <= 0:
+        return
+    try:
+        shutil.copy2(segment, _segment_cache_path(props, frame_start, frame_end))
+    except OSError:
+        pass
+
+
+def _overlay_active_windows(
+    props: Mapping[str, object], total_frames: int,
+) -> list[tuple[int, int]]:
+    """Merged cue-active frame windows (inclusive) of the overlay composition.
+
+    Rendering only these windows skips the blank stretches between subtitles
+    (a 138s timeline with 55 cues still has long gaps) and allows parallel
+    segment processes.
+    """
+    spans: list[tuple[int, int]] = []
+    fps = float(props.get("fps") or 30.0)
+    for cue in props.get("cues") or []:
+        if not isinstance(cue, Mapping):
+            continue
+        try:
+            start_ms, end_ms = int(cue.get("startMs", 0)), int(cue.get("endMs", 0))
+        except (TypeError, ValueError):
+            continue
+        a = max(0, int(start_ms * fps / 1000.0) - 8)
+        b = min(total_frames - 1, int(end_ms * fps / 1000.0 + 0.999) + 8)
+        if b >= a:
+            spans.append((a, b))
+    if not spans:
+        return []
+    spans.sort()
+    merged: list[list[int]] = []
+    merge_gap = int(1.5 * fps)
+    for a, b in spans:
+        if merged and a - merged[-1][1] <= merge_gap:
+            merged[-1][1] = max(merged[-1][1], b)
+        else:
+            merged.append([a, b])
+    return [(a, b) for a, b in merged]
+
+
 class AdvancedRendererBackend:
     def __init__(self, renderer_root: str | os.PathLike[str] | None = None):
         self.root = Path(renderer_root or Path(__file__).resolve().parents[1] / "renderer").resolve()
@@ -648,6 +700,171 @@ class AdvancedRendererBackend:
             raise AdvancedRendererUnavailable(
                 f"高级字幕渲染环境尚未安装：{status.reason}\n请使用“安装渲染环境”后重试。"
             )
+
+    def _render_overlay_segments(
+        self, *, props, props_path: Path, temp: Path, windows, cli: Path,
+        chrome: Path, fps: float, progress, cancelled, trace, timings: dict,
+    ) -> list[tuple[int, int, Path]]:
+        """Render cue-active windows as parallel remotion segments.
+
+        Each segment renders only `--frames=a-b` into its own ProRes mov
+        (segment-cached), skipping blank stretches and multiplying
+        throughput across processes. Progress aggregates global frames and
+        computes ETA from measured throughput — Remotion's own
+        "time remaining" is unreliable (stuck at 2s for minutes).
+        """
+        segment_specs: list[tuple[int, int, Path]] = []
+        for index, (a, b) in enumerate(windows):
+            seg_path = temp / f"overlay-seg{index}-{a}-{b}.mov"
+            cached = _segment_cache_path(props, a, b)
+            if cached.is_file() and cached.stat().st_size > 0:
+                shutil.copy2(cached, seg_path)
+                if trace:
+                    trace("advanced_overlay_segment_cache", {"start": a, "end": b})
+            else:
+                seg_path = seg_path  # rendered below
+            segment_specs.append((a, b, seg_path))
+        missing = [
+            (a, b, path) for a, b, path in segment_specs
+            if not path.is_file() or path.stat().st_size <= 0
+        ]
+        if missing:
+            parallel = min(4, len(missing))
+            cpu_count = os.cpu_count() or 8
+            per_process = max(2, min(8, cpu_count // max(1, parallel)))
+            total_missing = sum(b - a + 1 for a, b, _path in missing)
+            done_all = {"frames": 0}
+            per_tag_done: dict[Path, int] = {}
+            state_lock = threading.Lock()
+            failure: dict[str, str] = {}
+            render_started = time.perf_counter()
+            last_reported = {"percent": -1.0, "trace": -1.0}
+
+            def report() -> None:
+                if progress is None:
+                    return
+                done = done_all["frames"]
+                percent = 2.0 + 97.0 * done / max(1, total_missing)
+                if percent <= last_reported["percent"] + 0.4:
+                    return
+                last_reported["percent"] = percent
+                elapsed = max(0.5, time.perf_counter() - render_started)
+                remaining = max(0, total_missing - done)
+                eta_seconds = int(remaining * elapsed / max(1.0, done))
+                eta = (
+                    f"剩约 {eta_seconds // 60} 分 {eta_seconds % 60} 秒"
+                    if eta_seconds >= 90 else f"剩约 {eta_seconds} 秒"
+                )
+                progress(export_progress(
+                    STAGE_ADVANCED_RENDER,
+                    message=(
+                        f"{parallel} 路并行渲染高级字幕帧 {done}/{total_missing} · {eta}"
+                    ),
+                    percent=percent,
+                    indeterminate=False,
+                    speed="Remotion×并行",
+                ))
+                if trace is not None and percent - last_reported["trace"] >= 5.0:
+                    last_reported["trace"] = percent
+                    trace("advanced_overlay_progress", {
+                        "frame": done, "total": total_missing,
+                        "percent": round(percent, 1), "parallel": parallel,
+                    })
+
+            def segment_worker(a: int, b: int, seg_path: Path) -> None:
+                seg_command = [
+                    str(cli), "render", "src/index.ts", "SubtitleOverlay", str(seg_path),
+                    f"--props={props_path}", "--codec=prores", "--prores-profile=4444",
+                    "--pixel-format=yuva444p10le", "--image-format=png", "--log=verbose",
+                    f"--frames={a}-{b}", f"--concurrency={per_process}",
+                ]
+                if chrome.is_file():
+                    seg_command.append(f"--browser-executable={chrome}")
+                if trace:
+                    trace("advanced_overlay_segment_command",
+                          {"start": a, "end": b, "frames": b - a + 1,
+                           "concurrency": per_process})
+
+                def on_line(line: str) -> None:
+                    clean = re.sub(r"\x1b\[[0-9;]*m", "", line)
+                    match = re.search(r"Rendered\s+(\d+)\s*/\s*(\d+)", clean)
+                    if not match:
+                        return
+                    with state_lock:
+                        previous = per_tag_done.get(seg_path, 0)
+                        current = int(match.group(1))
+                        if current > previous:
+                            per_tag_done[seg_path] = current
+                            done_all["frames"] += current - previous
+                        report()
+
+                def cancelled_or_failed() -> bool:
+                    return bool(failure) or bool(cancelled and cancelled())
+
+                try:
+                    code, log = _run_streaming_process(
+                        seg_command, cwd=self.root, on_line=on_line,
+                        cancelled=cancelled_or_failed, stall_timeout=300.0,
+                    )
+                    if code != 0 or not seg_path.is_file() or seg_path.stat().st_size <= 0:
+                        raise RuntimeError(
+                            f"segment {a}-{b} render failed: {log[-2000:]}"
+                        )
+                    _segment_cache_store(props, a, b, seg_path)
+                except BaseException as exc:  # noqa: BLE001 - first failure wins
+                    with state_lock:
+                        if not failure:
+                            failure[f"{a}-{b}"] = f"{type(exc).__name__}: {exc}"[:500]
+
+            if progress:
+                estimate_minutes = max(
+                    1, round(total_missing / 9.0 / 60.0 / parallel * 1.4),
+                )
+                progress(export_progress(
+                    STAGE_ADVANCED_RENDER,
+                    message=(
+                        f"{parallel} 路并行渲染 {len(missing)} 段高级字幕"
+                        f"（约 {total_missing} 帧，估 {estimate_minutes} 分钟）——"
+                        "只渲染字幕出现的区间，请勿关闭应用"
+                    ),
+                ))
+            threads = [
+                threading.Thread(
+                    target=segment_worker, args=(a, b, path),
+                    daemon=True, name=f"remotion-seg-{a}",
+                )
+                for a, b, path in missing
+            ]
+            # bounded start: at most `parallel` concurrent render processes
+            started_threads: list[threading.Thread] = []
+            queue = list(threads)
+            while queue or any(t.is_alive() for t in started_threads):
+                if failure or (cancelled and cancelled()):
+                    break
+                while queue and len([t for t in started_threads if t.is_alive()]) < parallel:
+                    thread = queue.pop(0)
+                    thread.start()
+                    started_threads.append(thread)
+                time.sleep(0.2)
+            for thread in started_threads:
+                thread.join(timeout=5.0)
+            if failure:
+                raise RuntimeError(f"Remotion 并行分段渲染失败：{list(failure.values())[0]}")
+            timings["remotion"] = time.perf_counter() - render_started
+            timings["overlay_segments"] = len(missing)
+            timings["overlay_cache"] = "segments"
+            if progress:
+                progress(export_progress(
+                    STAGE_ADVANCED_RENDER,
+                    message="高级字幕分段渲染完成，正在合成…",
+                    percent=99,
+                    indeterminate=False,
+                    speed="Remotion",
+                ))
+        else:
+            timings["remotion"] = 0.0
+            timings["overlay_cache"] = "segments-hit"
+        return sorted(segment_specs, key=lambda item: item[0])
 
     def render(
         self,
@@ -775,7 +992,38 @@ class AdvancedRendererBackend:
                             indeterminate=False,
                             speed="Remotion",
                         ))
-            if not cache_hit:
+            # ---- 十七轮提速：只渲染字幕活动窗口、多进程并行 ----
+            # 旧版把整个 overlay 窗口逐帧渲染（含字幕间的长空白段），
+            # 且 Remotion 自己的 "time remaining" 会长时间停在 2s。
+            total_frames = int(props.get("durationInFrames") or expected_frames)
+            windows = _overlay_active_windows(props, total_frames)
+            covered = sum(b - a + 1 for a, b in windows) if windows else 0
+            use_segments = bool(windows) and (
+                len(windows) >= 2
+                or covered < total_frames - max(30, int(total_frames * 0.05))
+            )
+            segment_overlays: list[tuple[int, int, Path]] = []
+            if cache_hit:
+                timings["remotion"] = 0.0
+                timings["overlay_cache"] = "hit"
+                if progress:
+                    progress(export_progress(
+                        STAGE_ADVANCED_RENDER,
+                        message="已命中高级字幕 overlay 缓存",
+                        percent=100,
+                        indeterminate=False,
+                        speed="cache",
+                    ))
+            elif use_segments:
+                # 分段并行：每段一个 remotion 进程（--frames=a-b），段级缓存，
+                # 进度按全局完成帧数聚合、剩余时间按实测吞吐自算。
+                segment_overlays = self._render_overlay_segments(
+                    props=props, props_path=props_path, temp=temp, windows=windows,
+                    cli=cli, chrome=chrome, fps=fps,
+                    progress=progress, cancelled=cancelled, trace=trace,
+                    timings=timings,
+                )
+            else:
                 if progress:
                     hint = (
                         f"首次高级字幕渲染约需 {max(2, round(expected_frames / 8 / 60))} 分钟"
@@ -796,17 +1044,6 @@ class AdvancedRendererBackend:
                 _store_overlay_cache(props, overlay)
                 timings["remotion"] = time.perf_counter() - remotion_started
                 timings["overlay_cache"] = "miss"
-            else:
-                timings["remotion"] = 0.0
-                timings["overlay_cache"] = "hit"
-                if progress:
-                    progress(export_progress(
-                        STAGE_ADVANCED_RENDER,
-                        message="已命中高级字幕 overlay 缓存",
-                        percent=100,
-                        indeterminate=False,
-                        speed="cache",
-                    ))
             if cancelled and cancelled():
                 raise InterruptedError("render cancelled")
             start_ms, end_ms = round(start * 1000), round((start + duration) * 1000)
@@ -828,33 +1065,53 @@ class AdvancedRendererBackend:
                     slices, scale_chain, has_audio=has_audio, scale="", ass_origin=start,
                 )
                 graph = graph.rsplit("[vout]", 1)[0] + "[base]"
-                if delay > 0.001:
-                    filter_graph = (
-                        graph + f";[1:v]setpts=PTS+{delay:.3f}/TB[ov];"
-                        "[base][ov]overlay=0:0:format=auto:eof_action=pass[v]"
-                    )
-                else:
-                    filter_graph = graph + ";[base][1:v]overlay=0:0:format=auto[v]"
+                filter_graph = graph
                 if audio_label:
                     audio_map = audio_label
             else:
                 if start > 0:
                     composite.extend(["-ss", f"{start:.3f}"])
-                scale = f"[0:v]{scale_chain}"
-                if delay > 0.001:
-                    filter_graph = (
-                        scale + f"[base];[1:v]setpts=PTS+{delay:.3f}/TB[ov];"
-                        f"[base][ov]overlay=0:0:format=auto:eof_action=pass[v]"
-                    )
-                else:
-                    filter_graph = scale + "[base];[base][1:v]overlay=0:0:format=auto[v]"
+                filter_graph = f"[0:v]{scale_chain}[base]"
+            # ---- overlay chain: 单段（整窗 mov）走旧路径；分段则逐段 setpts
+            # 偏移 + enable 时间窗叠加（段外透出底图，段间空隙自然留白）。
+            overlay_inputs: list[tuple[float, float, Path]] = []
+            if segment_overlays:
+                for seg_a, seg_b, seg_path in segment_overlays:
+                    seg_start_sec = seg_a / fps
+                    seg_end_sec = (seg_b + 1) / fps
+                    overlay_inputs.append((seg_start_sec, seg_end_sec, seg_path))
+            elif overlay.is_file() and overlay.stat().st_size > 0:
+                overlay_inputs.append((delay, duration + 1.0, overlay))
+            prev_label = "base"
+            parts = [filter_graph]
+            for input_index, (window_start, window_end, overlay_path) in enumerate(overlay_inputs):
+                input_id = input_index + 1
+                stream_label = f"ov{input_index}"
+                next_label = "v" if input_index == len(overlay_inputs) - 1 else f"m{input_index}"
+                parts.append(
+                    f";[{input_id}:v]setpts=PTS+{max(0.0, window_start):.5f}/TB[{stream_label}]"
+                )
+                enable = (
+                    f"enable='between(t,{max(0.0, window_start):.5f},{window_end:.5f})'"
+                    if segment_overlays else ""
+                )
+                overlay_filter = (
+                    f"[{prev_label}][{stream_label}]overlay=0:0:format=auto:"
+                    f"eof_action=pass{':' + enable if enable else ''}[{next_label}]"
+                )
+                parts.append(";" + overlay_filter)
+                prev_label = next_label
+            filter_graph = "".join(parts)
             try:
                 encoder = select_encoder(ffmpeg_path, job.settings)
             except RuntimeError:
                 encoder = "libx264"
             quality = _quality_arguments(encoder, job.settings)
             pix = job.settings.pixel_format or "yuv420p"
-            composite.extend(["-i", str(Path(job.media_path).resolve()), "-i", str(overlay), "-t", f"{duration:.3f}",
+            composite.extend(["-i", str(Path(job.media_path).resolve())])
+            for _window_start, _window_end, overlay_path in overlay_inputs:
+                composite.extend(["-i", str(overlay_path)])
+            composite.extend(["-t", f"{duration:.3f}",
                               "-filter_complex", filter_graph, "-map", "[v]", "-map", audio_map,
                               "-c:v", encoder, *quality, "-pix_fmt", pix])
             if job.settings.preset and encoder.startswith("lib"):
