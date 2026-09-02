@@ -3,10 +3,22 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-02（第 14 次更新，第十八轮：theme-first 外观+DOOM95 重制+AI 字幕工坊） · 分支 `feature/subtitle-studio`
-· HEAD `ffae40a`；EXE 已重建对齐（`ffae40a`，Dirty=False，372 文件，frozen 冒烟 12s 存活过）
+**快照**：2026-09-03（第 15 次更新，第十九轮：实时 Web 预览接管视频层+反克隆+闪烁根治） · 分支 `feature/subtitle-studio`
+· HEAD `04a5a32`；EXE 已重建对齐（`04a5a32`，Dirty=False，374 文件，frozen 冒烟 12s 存活过）
 
 ## 一句话现状
+
+第十九轮（视频层真身实时化）：**"特效字幕只有字体颜色描边"根因=视频层稳态是 LIVE
+镜像**——renderStill 0.5-2s/帧追不上播放，fidelity 只在暂停落位瞬间闪现（mpv.log
+overlay-add 个位数次+位图解码实证）。**Live Web Preview**：node service 常驻
+Chromium 页面（live_set/live_frame 协议，CDP 截图复刻 remotion 参数形态），
+LiveWebPreviewWorker 泵按播头取帧（~100ms/帧≈10fps）——**播放/暂停/拖动全程显示
+HTML 真身**（含背景框/粒子/入场出场动画），headed 实证播放期 11/11 采样全真身；
+演示带（AI 面板+工坊）同步切 live（首帧 <2s、零批量渲染）。**阴影闪烁根治**：
+sub-visibility true→30ms→false 抖动（seek 双路径评估差）→ 画布层 150ms 消抖吞掉。
+**反克隆契约**：删"参照 DOOM95 金样例"（三连生成被照抄实证）→ 用户描述唯一蓝图+
+方向库+连续相同=失败；`{{words}}` 嵌套 .wt-w 直接拒收（糊字根因）+粒子起点不压字
+（黄方块根因）。round19 单测 6+回归 99 项绿、headed 10/10、视觉终审 9/10。
 
 第十八轮（AI 字幕真身视觉+工坊）：**"暗底黑字/字体渐变从没生效"三层根因**——工程外观
 无条件覆盖主题 token + TSX 剥引号强拼 sans-serif + 契约无主题自带外观通道（且渐变字叠
@@ -110,19 +122,19 @@ Active plan：[`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户侧（本轮生效动作）**：①重启新 EXE；②特效字幕库选 **DOOM95 HUD** 套用（或在
-   AI 面板生成时写"DOOM95 复古像素风"）——视频层应显示像素字+枪灰渐变+绿 HUD 框，
-   不再黑字；③**双击视频画面**或 W4 卡「打开 AI 字幕工坊…」进入对话式二修，试试
-   快捷意见 chips；④不满意的旧主题可在工坊里说"换成像素字体/枪灰渐变"由 AI 重绘。
-2. 播放期真机确认项（十六轮起遗留）：mpv compositor overlay 最后一环需用户真机看
-   （程序级 fidelity 帧像素证据已 12/12）。
-3. Web theme 残余：deepseek 真机 SSE 流式回归；生成主题的 APPEARANCE 节真机 e2e
-   （fake 契约已测，真实 provider 输出待用户跑一轮）。
+1. **用户侧（本轮生效动作）**：①重启新 EXE；②**播放/暂停/拖动**到特效字幕——视频层
+   应直接显示 HTML 真身（背景框/粒子/入场出场动画随播头动，≈10fps）；③AI 面板演示带
+   应即起即动（首帧 <2s）；④重新生成两次同风格主题验证反克隆（应明显不同）；
+   ⑤普通字幕切换时不应再看到阴影/描边闪现。
+2. 真机性能观察：live 泵与 mpv/Chromium 同机的 CPU 占用；如卡可把预览降到 960×540。
+3. Web theme 残余：deepseek 真机 SSE 回归；refine/工坊真机 e2e（会话已过期需重登）。
 4. 回到 0.2.0 plan：T1 余下四项 KI-5 定性 → T3 AI-V4 fixture 重建 → T4-T6 发布物回归。
-5. 工坊可演进：对话历史持久化（跨会话）、多主题对比、演示带逐帧拖动。
+5. 可演进：live 泵帧率（JPEG/缩分辨率/双页流水线）；工坊对话历史持久化；graph 旧
+   cue 一键转 web 主题（53 条旧 graph cue 的迁移入口）。
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-03(十九) 视频层真身实时化：稳态=镜像（renderStill 追不上播放）→ Live Web Preview（node live_set/live_frame 常驻页+CDP 截图复刻 remotion 参数形态+Worker 泵 ~10fps）播放/暂停/拖动全程真身（headed 11/11 采样+10 帧实证）；演示带切 live（<2s 首帧零批量）；sub-visibility 抖动（seek 双路径）150ms 消抖；反克隆契约（删金样例参照+方向库+{{words}} 嵌套拒收+粒子不压字）；round19 6+回归 99 绿、headed 10/10、视觉 9/10
 - 2026-09-02(十八) theme-first 外观+DOOM95+AI 字幕工坊：黑字三层根因（快照覆盖 token/TSX 改写字体栈/契约无自带外观+渐变字叠 text-shadow=Chromium 黑字）；theme-first appearance 五路生效（快照/TSX/预览 worker/档案 HTML/镜像）；内置 doom95 重制（俐方体11号像素字+枪灰渐变+红泼溅+绿 CRT HUD 框，agy 9/10）；契约十节+APPEARANCE 必写；AI 字幕工坊（对话式二修+演示带+范围+档案，画布双击/W4 卡/AI 面板三入口，agy 9.5/10）；修 W4 卡从未可见真 bug（挂死卡+isHidden 谓词掩盖）；round18 6+回归 89+17 绿、headed 12/12
 - 2026-09-02(十七) 压制分段并行+演示带30fps+审美：假"剩2秒"=Remotion ETA 失真→自算；分段活动窗（4145→3060 帧）+≤4 路并行+段缓存+多段 overlay 链（e2e 36.2s 缓存命中/agy 验帧）；演示带 72 帧渐进（首帧 4.3s）+占位文改 ABC123；播放网格 10/5fps（"1秒一帧"根因=尾部稀疏）；契约四项丰富度拒收条款+Doom95/GSAP 参照；生成器解包笔误（_a vs a）教训
 - 2026-09-02(十六) 特效字幕真身接管+演示带+样式面板 AI 修改：parity 门对 web 主题语义反了（镜像否决真身，bbox_center_delta 0.317 实证）三连修（旁路+同键 LIVE 不降级+阶梯自愈）；storyboard→单条 62% 裁切演示带 24 帧循环；样式面板特效字幕调整卡（意见模式+范围批量 refine+套用全部）；默认 grok_account+探测 20s；要求框两行+route 显式 web；8 单测+46 回归+headed 9/9+agy 读图（演示带/样式卡/视频层）

@@ -92,6 +92,19 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
    （MpvCanvas.workshop_requested，播头 cue 优先）/「AI 特效字幕调整」卡 / AI 面板。
    该卡现为独立样式分区卡（原先挂在 I3 后整卡隐藏无 reveal 的"复杂视觉效果"卡内，
    真机从未可见——可见性断言必须用 isVisible 而非 isHidden）。
+10. **Live Web Preview（十九轮，web cue 视频层显示通道）**：per-cue renderStill
+    （0.5-2s/帧）追不上 1x 播放——视频层稳态曾长期停留在 LIVE 镜像（真身只在暂停
+    落位闪现）。现由常驻 Chromium 页面按播头取帧：`renderer/service.mjs`
+    `live_set/live_frame` 协议（页面=theme_archive_html live 驱动版，内嵌
+    `__2byteSeek`；截图走 CDP `Page.captureScreenshot`，**参数形态必须复刻 remotion
+    screenshotTask**：clip+captureBeyondViewport+optimizeForSpeed+fromSurface，无 clip
+    报 Invalid parameters；remotion openBrowser 返回自家 HeadlessBrowser 包装——
+    newPage 要 context 参数袋、无 setContent/screenshot，goto({url})+临时文件）；
+    `live_web_preview.LiveWebPreviewWorker` 泵（latest-wins、暂停空转、2 连败熔断、
+    offscreen 闸门）。视频层接管：`WEB_LIVE_TAKEOVER` 分支 + LIVE/fidelity 双守卫 +
+    30s 熔断回退旧路径；演示带（AI 面板/工坊）同源 live 循环（首帧 <2s）。
+    实测 ~100ms/帧（≈10fps@720p PNG）。sub-visibility 抖动（seek 双路径评估差）
+    由 MpvCanvas 150ms 消抖吞掉（字幕 overlay 在显时原生 True 请求延迟重查）。
 
 ## 编辑/导出边界
 
