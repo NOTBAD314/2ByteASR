@@ -3,17 +3,16 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-02（第 9 次更新，第六轮：列表回归修复 + AI 字幕翻译） · 分支 `feature/subtitle-studio`
-· HEAD 第六轮提交；EXE 重建中
-· 历史里程碑：Agent CLI 内置化+KI-4 根治 / Web Visual Theme 管线（AI 直出 HTML/CSS）/ 应用链路
-  修复+进度条 / 第五轮 UI 批处理（看门狗/输出流控制台/播放特效网格/发光/主题统一）
+**快照**：2026-09-02（第 10 次更新，第七轮：双语视频层 + AI 进度独立窗口） · 分支 `feature/subtitle-studio`
+· HEAD `fd8da9d`；EXE 重建中（对齐 f54f824）
 
 ## 一句话现状
 
-第六轮：修复第五轮引入的**说话人/状态列空白回归**（QPen 未导入中断 delegate paint——药丸改主题
-文本色跨明暗可读，像素验证）；**"等 15 分钟"定位**为用户走旧原语图路线（trace 实证）→ 旧路线加
-480s 硬超时；**AI 字幕翻译**落地（双语按钮菜单化→对话框选语言+AI 服务→批量翻译写入 translations
-→自动双语对照，fake 端到端绿）；输出流控制台主题化+占满空隙；studioButton 全部常显圆角底框。
+第七轮：**双语视频层**落地（ASS 第二行：0.66 缩放/主文上方/随 bilingual_mode 开关；
+web 主题 {{translation}} 全链路+金样例副行）；**AI 生成独立进度窗口**（非模态常显：
+进度条+耗时/ETA+实时尾迹+trace JSON 路径；面板自动滚动；原始 JSON 按钮常显）；
+渲染路线固定网页主题（旧流程 UI 移除）；agy 默认 --effort medium；翻译批 20（速度×2）；
+药丸对比色/说话人按钮文本化/checkbox 间距。ASS 双语开/关断言+50 项套件绿。
 
 第四轮（应用链路修复）：page 缺 `_apply_web_theme` 委托 wrapper（生成成功但应用静默失败）已修，
 用户真实 grok 主题端到端验证（应用→fidelity 真身渲染 GLM 7/10；改字体/大小/填充 90,662 像素差
