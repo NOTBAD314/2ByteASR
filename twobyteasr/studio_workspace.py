@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -1598,6 +1599,12 @@ class StudioWorkspaceBuilder:
         page.ai_confidence = QLabel("设计草稿是 AI 输出，不是输入框。")
         page.ai_confidence.setObjectName("cardMeta")
         suggestion_layout.addWidget(page.ai_confidence)
+        page.ai_progress_bar = QProgressBar()
+        page.ai_progress_bar.setTextVisible(False)
+        page.ai_progress_bar.setRange(0, 100)
+        page.ai_progress_bar.setValue(0)
+        page.ai_progress_bar.setVisible(False)
+        suggestion_layout.addWidget(page.ai_progress_bar)
         page.ai_raw_response_button = QPushButton("查看 AI 原始 JSON")
         page.ai_raw_response_button.setObjectName("studioButton")
         page.ai_raw_response_button.setCursor(Qt.CursorShape.PointingHandCursor)

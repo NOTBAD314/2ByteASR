@@ -103,6 +103,7 @@ class StudioAIFlowMixin:
         self.ai_generate.setEnabled(True)
         self.ai_generate.setText("取消生成")
         self.ai_empty_state.hide()
+        self._show_ai_progress_bar(True)
         if hasattr(self, "ai_suggestion_card"):
             self.ai_suggestion_card.show()
         self.ai_suggestion_title.setText("正在生成视觉方案")
@@ -399,6 +400,62 @@ class StudioAIFlowMixin:
             AIDesignStage.FAILED.value: "Provider 请求失败",
         }
         self.ai_confidence.setText(labels.get(stage, stage))
+        self._update_ai_progress_bar(stage)
+
+    def _update_ai_progress_bar(self, stage: str) -> None:
+        """Map pipeline stages / streaming deltas onto the progress bar.
+
+        Users judge "is it still working" from the bar alone, so even
+        unfamiliar internal stage names must move it visibly.
+        """
+        bar = getattr(self, "ai_progress_bar", None)
+        if bar is None:
+            return
+        text = str(stage or "")
+        if text == "CONNECTING_PROVIDER":
+            bar.setValue(8)
+        elif text == "PREPARING_CONTEXT":
+            bar.setValue(4)
+        elif text == "REQUESTING":
+            bar.setValue(max(bar.value(), 15))
+        elif text.startswith("模型思考中"):
+            bar.setValue(max(bar.value(), 18))
+        elif text.startswith("正在输出主题"):
+            # 15% + 60% scaled by emitted characters (~18k chars typical).
+            try:
+                chars = int(text.split("（")[1].split(" 百字")[0]) * 100
+            except (IndexError, ValueError):
+                chars = 0
+            bar.setValue(min(78, 15 + int(60 * min(1.0, chars / 18000))))
+        elif text == "VALIDATING":
+            bar.setValue(82)
+        elif text == "PARSING":
+            bar.setValue(80)
+        elif text in {"BUILDING_LIVE", "RENDERING_FIDELITY"}:
+            bar.setValue(90)
+        elif text == "COMPLETE":
+            bar.setValue(100)
+
+    def _show_ai_progress_bar(self, visible: bool) -> None:
+        bar = getattr(self, "ai_progress_bar", None)
+        if bar is None:
+            return
+        bar.setVisible(visible)
+        if visible:
+            bar.setValue(0)
+
+    def _finish_ai_progress_bar(self) -> None:
+        bar = getattr(self, "ai_progress_bar", None)
+        if bar is None or not bar.isVisible():
+            return
+        bar.setValue(100)
+
+        def hide_later() -> None:
+            bar.setVisible(False)
+
+        from PySide6.QtCore import QTimer
+
+        QTimer.singleShot(2500, hide_later)
         self._studio_trace(
             "AI_DESIGN_STAGE",
             generation=generation,
@@ -411,6 +468,7 @@ class StudioAIFlowMixin:
             return
         self._ai_request_active = False
         self._ai_cancel_event = None
+        self._finish_ai_progress_bar()
         self.ai_generate.setEnabled(True)
         self.ai_generate.setText("重新生成" if suggestion.source == "ai" else "重试 Provider")
         fallback_button = getattr(self, "ai_use_local_fallback", None)
@@ -441,6 +499,7 @@ class StudioAIFlowMixin:
     def _ai_ready(self, suggestion: AIDesignSuggestion) -> None:
         self._ai_request_active = False
         self._ai_cancel_event = None
+        self._finish_ai_progress_bar()
         self.ai_generate.setEnabled(True)
         self.ai_generate.setText(
             "重新生成" if suggestion.provider_succeeded else "重试 Provider"
@@ -1134,6 +1193,7 @@ class StudioAIFlowMixin:
         self._ai_request_active = False
         self._ai_cancel_event = None
         self.ai_generate.setEnabled(True)
+        self._show_ai_progress_bar(False)
         cancelled = "取消" in str(message)
         self.ai_generate.setText("重新生成")
         self._pending_suggestion = None
@@ -1167,6 +1227,11 @@ class StudioAIFlowMixin:
 
     def _apply_style_recipe(self, cue_id: str, recipe) -> bool:
         return self.style_controller._apply_style_recipe(cue_id, recipe)
+
+    def _apply_web_theme(self, cue_id: str, theme) -> bool:
+        # 单行委托（studio_ui 拆分后的 wrapper 纪律）：AI 面板回调与特效字幕库
+        # 都通过 page._apply_web_theme 访问 controller。
+        return self.style_controller._apply_web_theme(cue_id, theme)
 
     def _update_advanced_style_status(self, payload: Mapping[str, object]) -> None:
         if not hasattr(self, "advanced_style_status"):

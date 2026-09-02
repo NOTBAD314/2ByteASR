@@ -187,6 +187,46 @@ def test_parse_web_theme_sections_tolerant_forms():
     assert "var(--wt-font)" in payload["cueCss"]
 
 
+def test_page_exposes_apply_web_theme_wrapper():
+    """AI 面板回调与特效字幕库都通过 page._apply_web_theme 访问 controller
+    （2026-09-02 第三轮：漏掉这个单行委托就是'生成成功但应用不到字幕'的根因）。"""
+    from twobyteasr.studio_ai_flow import StudioAIFlowMixin
+    from twobyteasr.studio_style_controller import StudioStyleController
+
+    assert callable(getattr(StudioAIFlowMixin, "_apply_web_theme", None))
+    assert callable(getattr(StudioStyleController, "_apply_web_theme", None))
+
+
+def test_ai_progress_bar_stage_mapping():
+    """阶段/流式字符消息必须推进进度条（用户需要'知道大概到哪了'）。"""
+    import os
+
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication(["bar"])
+    from twobyteasr.studio_ai_flow import StudioAIFlowMixin
+
+    class _Fake:
+        pass
+
+    holder = _Fake()
+    holder._update_ai_progress_bar = StudioAIFlowMixin._update_ai_progress_bar.__get__(holder)
+    from PySide6.QtWidgets import QProgressBar
+
+    holder.ai_progress_bar = QProgressBar()
+    for stage, expected in (
+        ("CONNECTING_PROVIDER", 8),
+        ("REQUESTING", 15),
+        ("正在输出主题（5 百字）… xxx", 16),
+        ("正在输出主题（90 百字）… xxx", 45),
+        ("VALIDATING", 82),
+        ("COMPLETE", 100),
+    ):
+        holder._update_ai_progress_bar(stage)
+        assert holder.ai_progress_bar.value() == expected, (stage, holder.ai_progress_bar.value())
+
+
 def test_cli_stream_line_normalization_covers_both_clis():
     from twobyteasr.ai_providers import AntigravityCLIProvider
 
