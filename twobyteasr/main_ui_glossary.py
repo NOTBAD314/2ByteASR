@@ -1654,9 +1654,15 @@ class TermLibraryDialog(QWidget):
         self._del_game_cleanup = _cleanup
 
     def add_single_term(self):
-        game_name = self.state["game"]
+        # 2026-09-02：未选择游戏/内容时不再静默返回（表现为"没办法添加词语"）——
+        # 落到「通用词库」并提示；输入为空也给 toast 反馈。
+        game_name = str(self.state.get("game") or "").strip()
+        if not game_name:
+            game_name = "通用词库"
+            self._show_toast("未选择游戏/内容，已添加到「通用词库」")
         value = self.term_editor.text().strip()
-        if not game_name or not value:
+        if not value:
+            self._show_toast("请先输入术语内容（原文或 原文=译名）")
             return
         source, target = self.parse_term(value)
         category = str(self.term_category.currentData() or "其他")
@@ -1668,6 +1674,9 @@ class TermLibraryDialog(QWidget):
             origin="手动",
         ):
             self.term_editor.clear()
+            if not self.state.get("game"):
+                self.state["game"] = game_name
+                self.add_game_item(game_name, select=True)
             self.refresh_current_game()
             self.owner.term_hint.setText(
                 f"Added term: {target} ({game_name})"
