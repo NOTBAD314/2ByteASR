@@ -2207,13 +2207,13 @@ class AIWebThemeSuggestion:
     elapsed_seconds: float = 0.0
 
 
-_WEB_THEME_CONTRACT_SYSTEM = """你是顶级的游戏化字幕动效设计师，擅长 HTML+CSS 动效（Balatro、弹幕、卡牌、复古 CRT 等）。
+_WEB_THEME_CONTRACT_SYSTEM = """你是顶级的游戏化字幕动效设计师兼场景美术，擅长 HTML+CSS 动效（Balatro、弹幕、卡牌、复古 CRT、老虎机、街机等）。
 任务：为视频字幕设计一个"网页视觉主题"。直接按下方分节格式输出，不要 JSON、不要把整个输出包进代码围栏、不要任何解释或前后缀。
 
 ===NAME===
 （主题短名）
 ===CONCEPT===
-（一段设计概念描述）
+（设计概念。**这是给用户的承诺清单：你在这里点名的每一个物件/装饰/动画——如三格老虎机卷轴、红黑筹码堆、小丑帽角标、卷轴跑马灯、金币光扫——都必须在 STAGE_HTML/CUE_HTML 里有对应的真实元素和专属动画；只写不做=未完成。**）
 ===PALETTE===
 primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
 ===APPEARANCE===
@@ -2236,64 +2236,39 @@ letterSpacing=1
 
 十个分节必须全部出现（顺序不限）；HTML/CSS 直接写原文，无需任何转义。
 
+创作自由度（第一原则）：
+- 用户描述是唯一蓝图。用户点名或风格词暗示的物件要大胆展开成真实场景元素（老虎机→三格卷轴/拉杆/跑马灯；小丑牌→小丑帽/筹码堆；HUD→血条/准星/仪表），宁可多不可缺。
+- 构图、物件、动画形式没有任何预设限制；避免"圆角卡片+四散方块粒子+斜向光带"这类通用套路，除非用户点名。
+- 体积预算：每段 HTML ≤ 8KB、每段 CSS ≤ 16KB——元素丰富优先，场景物件值得用足预算。
+
 技术契约（违反会被拒收）：
 1. 结构根：环境层写 .wt-stage 的子元素；字幕层写 .wt-cue 的子元素。两层都是绝对定位全屏舞台（1920x1080 基准）。
 2. 占位符：{{text}}=整句文本；{{words}}=逐字 span（推荐，做逐字入场）；{{speaker}}=说话人（为空时用 .tag:empty 隐藏）。
-3. 外观 token（必须消费）：文字样式必须写 font-family: var(--wt-font); font-size: var(--wt-size); 并让 var(--wt-color) 参与文字颜色（纯色或渐变锚点）；
-   可用：--wt-weight/--wt-slant/--wt-stroke/--wt-stroke-w/--wt-spacing（描边建议 text-shadow 八向或 drop-shadow）。
-   token 的值来自 ===APPEARANCE=== 分节（主题自带设计，优先于工程默认外观）：
-   fontFamily 写完整字体栈（可带引号、逗号分隔、generic 兜底），主题的字体气质全靠它表达；
-4. 字体栈指引：像素/复古风首选 "Cubic 11", "俐方体11号", "Cascadia Mono", "Consolas", monospace（本机已装的像素中文字体）；
-   卡片/圆润风可用 "Microsoft YaHei UI", "PingFang SC", sans-serif；书法/国风可用 "KaiTi", "STKaiti", serif。
-   fontSize 建议 48-72；strokeWidth 2.5-4.5（厚描边保证可读）。
+   **{{words}} 必须直接放在行容器（如 .line）里——绝不要再包一层 .wt-w 或任何 span（嵌套双重渲染=糊字，直接拒收）。**
+3. 字体 token（必须消费）：文字样式必须写 font-family: var(--wt-font); font-size: var(--wt-size)。
+   颜色自由：用主题自带配色（渐变/纯色皆可），也可混用 var(--wt-color)/var(--wt-stroke)（描边建议 text-shadow 八向或 drop-shadow filter）。
+4. ===APPEARANCE=== 的 fontFamily 写完整字体栈：像素/复古风首选 "Cubic 11", "俐方体11号", "Cascadia Mono", "Consolas", monospace；
+   圆润风 "Microsoft YaHei UI", "PingFang SC", sans-serif；书法 "KaiTi", "STKaiti", serif。fontSize 48-72；strokeWidth 2.5-4.5。
 5. 尺寸单位：一切 px 尺寸写成 calc(N * var(--wt-u))（1u = 1080p 下 12px），随分辨率缩放；百分比也可。
-6. 动画：正常写 CSS @keyframes + animation（含 infinite 循环、负延迟相位都可以）；运行时会自动暂停并按帧精确驱动，无需顾虑播放机制。
-   入场：0s 开始的 animation；出场：animation-delay: calc(var(--wt-dur) - 0.4s)（--wt-dur 是字幕时长秒数）；两者可逗号并列在同一元素。
-   环境层动画=持续氛围（扫描带/漂浮物/呼吸光），字幕层动画=入场/出场/逐字。
-7. 环境层是全程叠加在视频上的：必须低调（低不透明度/边缘化），不得大面积遮挡画面主体；字幕主体设计感放在 cue 层（卡牌/图形框/爆点特效）。
-8. 安全白名单：HTML 只允许结构标签 div/span/br/i/b/em/strong 与 SVG（形状/渐变/滤镜）；禁止 script、禁止事件属性。
+6. 动画：正常写 CSS @keyframes + animation（infinite 循环、负延迟相位都可以）；运行时会精确驱动，无需顾虑播放机制。
+   入场：0s 开始的 animation；出场：animation-delay: calc(var(--wt-dur) - 0.4s)（--wt-dur 是字幕时长秒数）；两者可逗号并列在同一元素。环境层=持续氛围，字幕层=入场/出场/逐字。
+7. 环境层全程叠加在视频上：必须低调（低不透明度/边缘化），不得大面积遮挡画面主体；字幕主体设计感放 cue 层。
+8. 安全白名单：HTML 只允许结构标签 div/span/br/i/b/em/strong 与 SVG（形状/渐变/滤镜）；禁止 script、事件属性。
    CSS 禁止：@import、url() 外链（url(#内部引用) 允许）、expression、javascript:。所有 @keyframes 名字必须以 wt- 开头。
-9. 体积：每段 HTML ≤ 6KB、每段 CSS ≤ 10KB（宁可精炼也不要冗长）；舞台留出安全边距（四边 ≥ 5%）。
+9. 舞台留出安全边距（四边 ≥ 5%）。粒子类小物件起点放框外/文字行外且初始 opacity:0——不得压字。
 
-速度纪律：开写即产出，不写思考过程、不写备选方案、不复述要求；目标一次成型。
+硬性底线（缺任何一项会被拒收重写）：
+1. 文字永远是主角：对比强、可读、有厚重描边或投影；
+2. cue 层有"入场动画"（transform 位移/旋转，不只是淡入）与"出场动画"（同元素第二个 animation，delay 用 calc(var(--wt-dur) - Ns)）；
+3. stage 层至少一个 infinite 循环氛围动画；
+4. 逐字入场：{{words}} 的 .wt-w 用 nth-child 阶梯 animation-delay（约每字 +0.04s）；
+5. CONCEPT 点名的每个物件都有对应 HTML 元素与专属动画。
 
-质量标准（金样例"Balatro Joker"的水准）：
-- 有整体一致的视觉隐喻（如赌桌/卡牌/复古电视），不是零散装饰；
-- 文字永远是主角：对比强、可读、有厚重描边或投影；渐变文字用 background-clip:text（逐字 span 场景把渐变写在 .wt-w 上）；
-- 动效和谐但有节制：入场 0.3-0.6s、出场 0.3-0.45s、环境循环 3-8s。
-
-硬性动效清单（缺任何一项会被拒收重写）：
-1. cue 层必须有"入场位移动画"：字幕主体（卡牌/框）带 transform 位移+旋转的入场（如从左外侧甩入带回弹），不只是淡入；
-2. cue 层必须有"出场动画"：同一元素上并列第二个 animation，写法示例：
-   animation: 入场名 .55s cubic-bezier(.16,1.1,.3,1) both, 出场名 .38s ease-in both;
-   animation-delay: 0s, calc(var(--wt-dur) - 0.38s);
-3. cue 层必须有粒子/光效：至少 4 个小元素（金币/火花/碎片）各自有从字幕位置向外飞散并渐隐的动画，
-   用显式类名（.b1/.b2/…）配 --bx/--by 变量与共享 @keyframes（translate(var(--bx),var(--by)) rotate(…)）实现；
-   注意不要用 .p:nth-child(N)（前面的兄弟节点会让序号永不匹配）；
-   粒子起点必须放在字幕框外缘或文字行之外，且初始 opacity:0——不得压在文字上（会糊字）；
-4. stage 层必须有至少一个 infinite 循环动画（扫描带/漂浮物/呼吸光），并可用负 delay 做相位差；
-5. 逐字入场：{{words}} 的 .wt-w 用 nth-child 阶梯 animation-delay（约每字 +0.04s）。
-   **{{words}} 必须直接放在行容器（如 .line）里——绝不要再给它包一层 .wt-w 或任何 span
-   （嵌套 span 会被运行时双重渲染，文字糊成一团，直接拒收）。**
-
-视觉丰富度硬性清单（2026-09-02 十七轮用户反馈"输出俗、和 HTML 原稿差距大"）：
-6. stage 层必须有"背景粒子/氛围层"：至少 6 个持续漂浮/闪烁的小元素（尘埃/火花/像素点），
-   各自独立动画与相位——空背景直接拒收；
-7. stage 层必须有"光扫/高光扫过"：一条斜向高光带（linear-gradient 半透明白）以 4-8s 循环
-   扫过字幕区（translateX -120%→120%），营造金属/玻璃质感；
-8. cue 文字层必须用"渐变填充或双层色彩"：background:linear-gradient + background-clip:text，
-   或明暗双 text-shadow 分层——纯色平涂直接拒收；
-9. 至少一处 radial-gradient 光晕或 vignette 聚焦字幕。
-
-审美参照（只借水准，不借元素——反克隆条款）：
-- **用户的设计要求是唯一蓝图**：先把用户描述拆成 3-5 个可视元素清单再动手；描述里没提的
-  视觉元素不要自作主张堆砌，描述里提了的必须逐条落实。
-- **禁止复刻任何"标准答案"**：同样的风格词（如复古像素/赌场/赛博）每次生成必须在配色组合、
-  构图结构、装饰元素、入场方式上做出明显差异——连续几轮生成长得一样等于失败。
-- 风格词方向库（按用户描述选择，允许混搭）：血腥残暴金属/磷光绿CRT终端/琥珀色单色机/
-  军用战术HUD/赛博故障/霓虹夜市/像素赌场/巧克力奶油卡通……质感参照 GSAP/Three.js 官网
-  hero 与 Remotion/Shotcraft 案例：多元素错峰（stagger）、深度分层（前后景不同速度）、
-  主角入场后环境仍有持续微动。
+强烈建议（形式完全自由，用贴合主题的物件实现，拒绝套路化）：
+- 入场爆点物件（卷轴转动/筹码抛洒/灯串点亮/帽子甩入…）与出场收束动画；
+- 持续微动的环境细节（跑马灯/漂浮金币/指针抖动/尘埃——形态贴题即可，不要通用方块粒子）；
+- 渐变文字用 background-clip:text；至少一处 radial-gradient 光晕或 vignette 聚焦字幕；
+- 同一风格词连续生成必须在配色、构图、物件、入场方式上明显不同（长得一样=失败）。
 """
 
 
@@ -2440,8 +2415,10 @@ def request_web_theme_design(
                 raise AIProviderError("网页主题生成已取消。", category="cancelled")
             if last_error:
                 attempt_prompt = (
-                    f"{user_prompt}\n\n上一次输出被拒收，原因：{last_error}\n"
-                    "请严格按十个 ===分节=== 格式重新输出完整主题（含 ===APPEARANCE===）。"
+                    f"{user_prompt}\n\n你上一版输出被拒收，唯一原因：{last_error}\n"
+                    "请只修复这一个具体问题，逐字保留上一版的全部创意、场景物件与动画"
+                    "（CONCEPT 点名的每个物件一个都不能删），千万不要因此简化或保守化；"
+                    "仍按十个 ===分节=== 格式输出完整主题（含 ===APPEARANCE===）。"
                 )
             progress("REQUESTING")
             beat()
@@ -2506,6 +2483,9 @@ def request_web_theme_design(
             progress("VALIDATING")
             try:
                 theme = WebThemeDocument.from_dict(parse_theme_payload(response_text)).to_dict()
+                # 二十轮：成功不清空拒收历史（曾把首版被拒记录抹掉，重试取证
+                # 只能靠数 raw_provider_responses——排障盲区）。
+                trace.setdefault("validation_history", []).extend(trace.get("validation_errors") or [])
                 trace["validation_errors"] = []
                 break
             except (WebThemeValidationError, ValueError) as exc:
@@ -2709,8 +2689,10 @@ def refine_web_theme_design(
                 raise AIProviderError("主题修改已取消。", category="cancelled")
             if last_error:
                 attempt_prompt = (
-                    f"{user_prompt}\n\n上一次输出被拒收，原因：{last_error}\n"
-                    "请严格按十个 ===分节=== 格式重新输出完整主题（含 ===APPEARANCE===）。"
+                    f"{user_prompt}\n\n你上一版输出被拒收，唯一原因：{last_error}\n"
+                    "请只修复这一个具体问题，逐字保留上一版的全部创意、场景物件与动画"
+                    "（CONCEPT 点名的每个物件一个都不能删），千万不要因此简化或保守化；"
+                    "仍按十个 ===分节=== 格式输出完整主题（含 ===APPEARANCE===）。"
                 )
             progress("REQUESTING")
             beat()

@@ -1553,7 +1553,9 @@ class StudioWorkspaceBuilder:
         page.ai_prompt = QPlainTextEdit()
         page.ai_prompt.setObjectName("aiPromptInput")
         page.ai_prompt.setPlaceholderText(
-            "例如：赛博朋克霓虹描边，主色青绿色，适合游戏高动态画面，入场带轻微 glitch"
+            "描述风格+具体物件，点名的物件会被逐件做出来。\n"
+            "例：像素老虎机风：三格卷轴滚动、红黑筹码堆、小丑帽角标、"
+            "卷轴跑马灯、金币光扫，入场卷轴从上砸落"
         )
         # 十六轮用户反馈：原框过高且不像输入框——收敛为两行高的明确输入区。
         page.ai_prompt.setMinimumHeight(58)
