@@ -2213,7 +2213,9 @@ _WEB_THEME_CONTRACT_SYSTEM = """你是顶级的游戏化字幕动效设计师兼
 ===NAME===
 （主题短名）
 ===CONCEPT===
-（设计概念。**这是给用户的承诺清单：你在这里点名的每一个物件/装饰/动画——如三格老虎机卷轴、红黑筹码堆、小丑帽角标、卷轴跑马灯、金币光扫——都必须在 STAGE_HTML/CUE_HTML 里有对应的真实元素和专属动画；只写不做=未完成。**）
+（设计概念+实现承诺清单。**每个点名物件后必须标注实现它的类名，格式如：
+"三格老虎机卷轴 .reel；红黑筹码堆 .chips；小丑帽角标 .hat；金币光扫 .coin-sweep"。
+类名会被程序与 HTML/CSS 逐一对照——缺一个直接拒收重写。**）
 ===PALETTE===
 primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
 ===APPEARANCE===
@@ -2262,7 +2264,10 @@ letterSpacing=1
 2. cue 层有"入场动画"（transform 位移/旋转，不只是淡入）与"出场动画"（同元素第二个 animation，delay 用 calc(var(--wt-dur) - Ns)）；
 3. stage 层至少一个 infinite 循环氛围动画；
 4. 逐字入场：{{words}} 的 .wt-w 用 nth-child 阶梯 animation-delay（约每字 +0.04s）；
-5. CONCEPT 点名的每个物件都有对应 HTML 元素与专属动画。
+5. CONCEPT 点名（含类名标注）的每个物件都有对应 HTML 元素与专属动画——程序逐一核验；
+6. 字幕主体（状态条/卡牌/底板）本身必须有入场与出场动画（如从下缘抬入/侧移甩入），不只是文字动；
+7. **舞台层绝不铺不透明全屏背景**（html/body/.wt-stage 禁止不透明底色）——视频画面必须透出来，
+   质感用低透明度叠加（rgba alpha ≤ 0.25）与边缘渐变实现。
 
 强烈建议（形式完全自由，用贴合主题的物件实现，拒绝套路化）：
 - 入场爆点物件（卷轴转动/筹码抛洒/灯串点亮/帽子甩入…）与出场收束动画；
@@ -2482,7 +2487,11 @@ def request_web_theme_design(
             trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
             progress("VALIDATING")
             try:
-                theme = WebThemeDocument.from_dict(parse_theme_payload(response_text)).to_dict()
+                _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
+                from .web_theme import validate_generated_theme
+
+                validate_generated_theme(_document)
+                theme = _document.to_dict()
                 # 二十轮：成功不清空拒收历史（曾把首版被拒记录抹掉，重试取证
                 # 只能靠数 raw_provider_responses——排障盲区）。
                 trace.setdefault("validation_history", []).extend(trace.get("validation_errors") or [])
@@ -2750,7 +2759,11 @@ def refine_web_theme_design(
             trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
             progress("VALIDATING")
             try:
-                refined = WebThemeDocument.from_dict(parse_theme_payload(response_text)).to_dict()
+                _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
+                from .web_theme import validate_generated_theme
+
+                validate_generated_theme(_document)
+                refined = _document.to_dict()
                 trace["validation_errors"] = []
                 break
             except (WebThemeValidationError, ValueError) as exc:
