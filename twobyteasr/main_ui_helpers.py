@@ -23,6 +23,24 @@ SUPPORTED_MEDIA_SUFFIXES = frozenset(
 )
 GUI_PROFILE_ENABLED = os.environ.get("TWOBYTEASR_GUI_PROFILE") == "1"
 
+# 云端模型“配置类失败”特征：与本地模型损坏（模型工坊修复路径）不同，
+# 这类失败重试前必须先到「AI 模型与密钥」补配置，否则只会原样再失败。
+AI_CONFIG_FAILURE_MARKERS = (
+    "缺少 API 密钥",
+    "缺少模型名称",
+    "API 地址无效",
+    "尚未登录",
+    "请展开 AI 模型与密钥",
+    "完成登录",
+    "账号登陆传输",
+)
+
+
+def _is_ai_config_failure(error_text) -> bool:
+    text = str(error_text or "")
+    return any(marker in text for marker in AI_CONFIG_FAILURE_MARKERS)
+
+
 def _merge_media_paths(existing, incoming):
     """Append incoming media paths, de-duplicated by normalized absolute path."""
     merged = []

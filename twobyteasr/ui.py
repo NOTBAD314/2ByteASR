@@ -187,7 +187,7 @@ from twobyteasr.main_ui_helpers import (
     APP_ROOT, APP_ICON_SOURCE_PATH, APP_ICON_FALLBACK_PATH, APP_ICON_PATH,
     LAST_MEDIA_DIRECTORY_KEY, SUPPORTED_MEDIA_SUFFIXES, GUI_PROFILE_ENABLED,
     _media_dialog_initial_directory, _remember_media_directory,
-    _select_media_paths, _merge_media_paths,
+    _select_media_paths, _merge_media_paths, _is_ai_config_failure,
 )
 from twobyteasr.main_ui_theme import APP_QSS
 from twobyteasr.theme_manager import apply_application_theme, apply_theme, theme_key
@@ -5258,10 +5258,49 @@ class MainWindow(QWidget):
         target = getattr(self, "_last_srt_dir", "") or str(Path(self.legacy.SCRIPT_DIR))
         os.startfile(target)
 
+    def _open_ai_provider_config(self) -> None:
+        """跳到设置页并展开 AI 模型与密钥面板（重试失败项引导）。"""
+        try:
+            self._switch_page(self.settings_scroll)
+        except Exception:
+            return
+        panel = getattr(self, "ai_panel", None)
+        if panel is not None:
+            try:
+                panel.set_expanded(True)
+                self._schedule_ai_panel_visibility(True)
+            except Exception:
+                pass
+
     def _retry_failed_items(self):
         failed = getattr(self, "_last_failed_items", [])
         if not failed:
             return
+        # 配置类失败（缺密钥/缺模型/未登录）盲目重排只会再失败一次；
+        # 先引导用户打开 AI 模型与密钥（2026-09-03 用户实录：30 分钟转写
+        # 因校对缺密钥作废后，重试入口无法选择厂商，只能反复失败）。
+        config_failures = [
+            item for item in failed
+            if _is_ai_config_failure(getattr(item, "error", ""))
+        ]
+        if config_failures:
+            box = QMessageBox(self)
+            box.setIcon(QMessageBox.Icon.Warning)
+            box.setWindowTitle("AI 模型配置缺失")
+            box.setText(
+                "上次失败与 AI 模型配置有关（示例："
+                f"{str(config_failures[0].error)[:160]}）。\n\n"
+                "请先在「AI 模型与密钥」中选择厂商并填写 API 密钥，"
+                "或使用 Grok 账号登陆；完成后再回本页重试失败项。"
+            )
+            open_button = box.addButton(
+                "打开 AI 模型与密钥", QMessageBox.ButtonRole.AcceptRole
+            )
+            box.addButton("仍要重试", QMessageBox.ButtonRole.RejectRole)
+            box.exec()
+            if box.clickedButton() is open_button:
+                self._open_ai_provider_config()
+                return
         self.media_paths = _merge_media_paths(
             self.media_paths, [f.media_path for f in failed])
         self._switch_page(0)
