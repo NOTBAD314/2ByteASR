@@ -27,6 +27,14 @@ let idleTimer = null;
 const queue = [];
 const telemetry = [];
 const compositionCache = new Map();
+// --- Live web preview (round 19) -------------------------------------
+// One persistent page rendering the ACTIVE web-theme cue at the current
+// playhead. Python pumps `live_frame` (~20Hz); each call scrubs every CSS
+// animation to (cue_ms, stage_ms) deterministically, then screenshots.
+let livePage = null;
+let liveGeneration = 0;
+let liveViewport = {width: 1280, height: 720};
+let liveSetSequence = 0;
 
 const now = () => Date.now();
 const elapsed = (started) => Math.round((performance.now() - started) * 1000) / 1000;
@@ -46,6 +54,7 @@ const send = (payload) => {
 const closeBrowser = async (reason) => {
   const current = browser;
   browser = null;
+  livePage = null;  // the page died with the browser; live_set will reopen
   if (!current) return;
   try {
     await current.close({silent: true});
@@ -326,6 +335,102 @@ const enqueue = (raw) => {
   void pump();
 };
 
+const ensureLivePage = async (width, height) => {
+  await ensureWarm();
+  if (!livePage) {
+    // remotion's HeadlessBrowser wrapper: newPage needs its own option bag.
+    livePage = await browser.newPage({context: undefined, logLevel: 'error', indent: false, pageIndex: 0});
+    livePage.setDefaultTimeout(8000);
+    liveViewport = {width: 1280, height: 720};
+    liveGeneration += 1;
+    record('live_page_open', {renderer_generation: rendererGeneration, live_generation: liveGeneration});
+  }
+  liveViewport = {
+    width: Math.max(1, Number(width) || 1280),
+    height: Math.max(1, Number(height) || 720),
+  };
+  await livePage.setViewport({width: liveViewport.width, height: liveViewport.height, deviceScaleFactor: 1});
+  return livePage;
+};
+
+const handleLiveSet = async (message) => {
+  const started = performance.now();
+  const page = await ensureLivePage(Number(message.width || 1280), Number(message.height || 720));
+  // The wrapped page has no setContent — park the HTML in a temp file and
+  // navigate to it (file:// keeps CJK + big CSS out of URL encoding limits).
+  const os = await import('node:os');
+  const pathMod = await import('node:path');
+  const urlMod = await import('node:url');
+  const fsSync = await import('node:fs');
+  const liveDir = pathMod.join(os.tmpdir(), '2ByteASR-live-preview');
+  fsSync.mkdirSync(liveDir, {recursive: true});
+  const htmlPath = pathMod.join(liveDir, `live-${++liveSetSequence}.html`);
+  fsSync.writeFileSync(htmlPath, String(message.html || ''), 'utf-8');
+  await page.goto({url: urlMod.pathToFileURL(htmlPath).href, timeout: 15000});
+  // Fonts must resolve before the first frame or pixel-font spans render in
+  // the fallback face and get baked into screenshots.
+  await page.evaluate(async () => {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  });
+  fsSync.rmSync(htmlPath, {force: true});
+  record('live_set', {total_ms: elapsed(started), live_generation: liveGeneration});
+  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), live_generation: liveGeneration});
+};
+
+const handleLiveFrame = async (message) => {
+  const started = performance.now();
+  if (!livePage) throw new Error('live page not configured (live_set first)');
+  const cueMs = Math.max(0, Number(message.cue_ms || 0));
+  const stageMs = Math.max(0, Number(message.stage_ms || cueMs));
+  await livePage.evaluate(async (cue, stage) => {
+    const driver = window.__2byteSeek;
+    if (typeof driver !== 'function') throw new Error('live driver missing');
+    await driver(cue, stage);
+  }, cueMs, stageMs);
+  // Mirror remotion's own screenshotTask param shape exactly — this
+  // headless-shell rejects Page.captureScreenshot without an explicit clip.
+  const client = livePage._client();
+  const target = livePage.target();
+  const viewport = liveViewport;
+  await client.send('Target.activateTarget', {targetId: target._targetId});
+  await client.send('Emulation.setDefaultBackgroundColorOverride', {
+    color: {r: 0, g: 0, b: 0, a: 0},
+  });
+  let png;
+  try {
+    const {value} = await client.send('Page.captureScreenshot', {
+      format: 'png',
+      quality: undefined,
+      clip: {
+        x: 0,
+        y: 0,
+        width: viewport.width,
+        height: viewport.height,
+        scale: 1,
+      },
+      captureBeyondViewport: true,
+      optimizeForSpeed: true,
+      fromSurface: true,
+    });
+    png = value.data;
+  } finally {
+    await client.send('Emulation.setDefaultBackgroundColorOverride').catch(() => undefined);
+  }
+  record('live_frame', {total_ms: elapsed(started)});
+  clearIdleTimer();
+  send({
+    type: 'result',
+    request_id: message.request_id,
+    status: 'OK',
+    total_ms: elapsed(started),
+    live_generation: liveGeneration,
+    cue_ms: cueMs,
+    stage_ms: stageMs,
+    png_base64: png,
+  });
+  armIdleShutdown();
+};
+
 const handleMessage = async (message) => {
   if (message.type === 'render') {
     enqueue(message);
@@ -350,6 +455,14 @@ const handleMessage = async (message) => {
     const events = await ensureWarm();
     send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), telemetry: events});
     armIdleShutdown();
+    return;
+  }
+  if (message.type === 'live_set') {
+    await handleLiveSet(message);
+    return;
+  }
+  if (message.type === 'live_frame') {
+    await handleLiveFrame(message);
     return;
   }
   if (message.type === 'telemetry') {

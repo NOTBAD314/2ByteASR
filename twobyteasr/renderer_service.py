@@ -404,6 +404,55 @@ class RendererService:
         self._send({"version": PROTOCOL_VERSION, "type": "warm", "request_id": request_id})
         return handle.result(timeout)
 
+    # ------------------------------------------------------------------
+    # Live web preview (round 19): a persistent page rendering the ACTIVE
+    # web-theme cue at the playhead; ~20Hz frame pump from the UI side.
+    # ------------------------------------------------------------------
+
+    def _live_request(self, message: Mapping[str, Any], *, timeout: float) -> dict[str, Any]:
+        request_id = uuid.uuid4().hex
+        handle = RendererRequestHandle(self, request_id, 0)
+        with self._lock:
+            self._pending[request_id] = handle
+        self._send({
+            "version": PROTOCOL_VERSION,
+            **dict(message),
+            "request_id": request_id,
+        })
+        if not handle._event.wait(timeout):
+            with self._lock:
+                self._pending.pop(request_id, None)
+            raise RendererServiceError(f"renderer live request timed out: {message.get('type')}")
+        if handle._error is not None:
+            raise RendererServiceError(str(handle._error)) from handle._error
+        payload = handle._response or {}
+        if str(payload.get("status") or "ERROR") != "OK":
+            raise RendererServiceError(
+                str(payload.get("error") or f"renderer live {message.get('type')} failed")
+            )
+        return payload
+
+    def live_set(self, html: str, *, width: int, height: int, timeout: float = 45.0) -> None:
+        """(Re)load the live preview page (theme HTML + seek driver)."""
+        self._live_request(
+            {"type": "live_set", "html": str(html), "width": int(width), "height": int(height)},
+            timeout=timeout,
+        )
+
+    def live_frame(self, *, cue_ms: float, stage_ms: float, timeout: float = 5.0) -> bytes:
+        """Scrub the live page to (cue_ms, stage_ms) and return PNG bytes."""
+        payload = self._live_request(
+            {"type": "live_frame", "cue_ms": float(cue_ms), "stage_ms": float(stage_ms)},
+            timeout=timeout,
+        )
+        data = str(payload.get("png_base64") or "")
+        if not data:
+            raise RendererServiceError("renderer live frame returned no image")
+        import base64
+
+        return base64.b64decode(data)
+
+
     def inject_failure(self, failure: str, *, timeout: float = 5.0) -> None:
         request_id = uuid.uuid4().hex
         handle = RendererRequestHandle(self, request_id, 0)
