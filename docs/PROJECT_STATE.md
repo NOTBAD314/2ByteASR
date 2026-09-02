@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-03（第 16 次更新，第二十轮：screencast 30fps 管线+生成自由度+自愈） · 分支 `feature/subtitle-studio`
-· HEAD `<见变更日志>`；EXE 已重建对齐（见变更日志）
+· HEAD `875de9e`；EXE 已重建对齐（`875de9e`，Dirty=False，375 文件，frozen 冒烟过）
 
 ## 一句话现状
 
