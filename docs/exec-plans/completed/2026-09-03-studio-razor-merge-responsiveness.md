@@ -98,3 +98,35 @@
 - 2026-09-03 plan 建立 → 基准锁定根因 → QC 三层修复 + splice 命令 + resolve_split
   共享解析 → 剃刀/合并交互 + Shift+Q/W → 测试 14 项 + 回归 + headed 16/16 + agy 9/10
   → 文档收尾。全部完成，移入 completed。
+
+## 追加轮（2026-09-03 用户实测反馈六项）
+
+用户实测首轮 EXE 后反馈：①切到剃刀工具未按住也出现预览 ②不要"看起来已切开"的
+半块演示（且短字幕会整块消失）③希望按住后松开在空白处也能切 ④快捷键设置窗口
+打不开 ⑤想把合并工具 M 改成 B ⑥预览与实际切割差一个字。
+
+根因与修复：
+
+- ①悬停预览是上轮主动加的（hover tooltip 升级），与用户"按住才预览"预期相反——
+  移除 `_tool_hover` 状态与悬停分支，预览只在 `_razor_drag` 活跃时绘制。
+- ②半块重绘（含防重影的目标 cue 跳过）整个移除：原字幕块保持原样，拖动期间只画
+  全高切线+标尺三角+预览卡；切开后再显示真实两条字幕（短字幕消失 bug 随之消失）。
+- ③剃刀按下放宽到字幕轨道空白处（`_nearest_cue_for_razor` 锚定时间最近 cue）；
+  拖动时切线落到别的字幕会动态重锚到该字幕；松开一律在最后预览位置执行。
+- ④快捷键对话框打不开=存量 bug（非本轮引入）：`ShortcutSettingsDialog.__init__`
+  在 `self.table` 创建前调用 `self.table.verticalHeader().setDefaultSectionSize(40)`
+  （2026-09-02 主题轮引入的顺序错误）——移到创建之后修复。
+- ⑤合并工具默认键 M→B（用户指定，与 V/C 相邻）；`_load_shortcut_values` 对存量值
+  "M"（旧默认、对话框坏期间无法自定义）做一次性迁移到 B。
+- ⑥差一字根因：release 在 `moved==False`（拖动距离 < startDragDistance）时用
+  `pressed_ms`，而预览卡显示的是最后 move 位置——亚阈值微调即出现预览/提交差一字。
+  修复：release 无条件用最后 `split_ms`（与预览同一值），并补回归测试。
+
+验证：`tests/test_studio_timeline_tool_interaction.py` 18 项全绿（新增悬停不预览/
+亚阈值一致/空白锚定+跨字幕重锚/对话框+B 默认+M 迁移）；headed
+`verify_razor_merge_headed.py` **23/23**（悬停无切线、切线像素探针**改乘
+devicePixelRatio**——grab 是物理像素图，此前探针全在错误列；亚阈值提交=预览卡、
+空白松开仍切、对话框构造+B）；agy 复查剃刀预览 **9.5/10**（块完整、切线清晰、
+卡明确）；相关回归绿，test_studio_ui 与 HEAD 基线一致（57 过+1 存量+已知截断）。
+
+Progress（追加轮）：全部完成，plan 重新移入 completed。
