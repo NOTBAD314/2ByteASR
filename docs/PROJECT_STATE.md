@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-03（第 22 次更新，Studio 剃刀/合并响应性与交互重做轮） · 分支 `feature/subtitle-studio`
-· HEAD 见状态变更日志最新一条；EXE 未重建（本轮源码级交付，换包待用户验证后统一重建）
+· HEAD `c2006c5`；EXE 已重建至 `dist/2ByteASR`（1342.7MB/377 文件，identity=c2006c5 Dirty=False，
+冷启动冒烟通过，应用未运行期间直接换入，无需 swap 脚本）
 
 ## 一句话现状
 
@@ -199,17 +200,14 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 下一步（按 active plan 顺序）
 
-1. **EXE 重建换入（两轮合并交付）**：剃刀/合并轮 + 识别召回轮源码都已就绪但 staged EXE
-   已过期——用 `scripts\build_desktop_exe.ps1` 重建到 dist-staging，再由用户退出旧实例后
-   执行 `powershell -ExecutionPolicy Bypass -File scripts\swap_staged_build.ps1` 换入。
-2. **用户实测（本轮验收动作）**：打开任一现有工程，①剃刀按住拖动——应看到全高切线+大预览
-   卡实时跟随，松开即切，全程无冻结；②合并点选字幕拖方向即合，单击不再误合并播放头处字幕；
-   ③Shift+Q/W 波纹合并连按；④Ctrl+Z 立即回退。如仍有可感知卡顿，跑
-   `scripts\verify_razor_merge_headed.py` 采集延迟数字回报。
-3. 识别召回轮遗留实测：s4前瞻.wav 重跑断句走云端验证；主题切换验证识别记录页跟随。
-4. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
+1. **用户实测（本轮验收动作，EXE 已就位 dist/2ByteASR=c2006c5）**：打开任一现有工程，
+   ①剃刀按住拖动——应看到全高切线+大预览卡实时跟随，松开即切，全程无冻结；
+   ②合并点选字幕拖方向即合，单击不再误合并播放头处字幕；③Shift+Q/W 波纹合并连按；
+   ④Ctrl+Z 立即回退。如仍有可感知卡顿，跑 `scripts\verify_razor_merge_headed.py` 采集延迟数字回报。
+2. 识别召回轮遗留实测：s4前瞻.wav 重跑断句走云端验证；主题切换验证识别记录页跟随。
+3. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
    polish 批次并行度受 CLI 账号会话串行约束。
-5. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归；
+4. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归；
    KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
 
 ## 状态变更日志（倒序，一行一轮）
