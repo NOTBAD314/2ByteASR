@@ -3,13 +3,26 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-03（第 24 次更新，剃刀/合并轮·追加轮 2：预览=提交单一源+长句完整换行） · 分支 `feature/subtitle-studio`
-· HEAD `0db3987`；EXE 已重建至 `dist/2ByteASR`（1342.7MB/377 文件，identity=0db3987 Dirty=False，
-冷启动冒烟通过，应用未运行期间直接换入）
+**快照**：2026-09-04（第 25 次更新，特效字幕条带预渲染轮：record-once→replay+时间轴铁律+Balatro 重建） · 分支 `feature/subtitle-studio`
+· HEAD `0c4a0ef`（EXE 待重建——需用户停应用后构建换入）
 
 ## 一句话现状
 
-剃刀/合并追加轮 2（用户二轮实测两项反馈）：①**预览切点≠实际切点的残留根因=预览与提交各自
+特效字幕条带预渲染轮（2026-09-04，用户六项实测反馈全闭环）：播放模型从"页面自由播放+漂移
+重同步"改为**条带预渲染回放**——主题+文案+时长确定后录制线程用 live 页（everyNthFrame=1、
+1x 速率）把完整动画录成帧序列（`WebStripStore` 512MB LRU），此后一切播放都从条带按播头
+bisect 取帧：**暂停=精确冻结、seek/倒放/任意倍速即查即得、每次播放逐帧一致、条带完成后
+完全不依赖 Chromium 存活**。六项根因：①暂停仍播=自由播放模型+单 live 页被演示带泵互踩
+（页战争）；②1s 动画重复 3 次=WAAPI `play()` 对 finished 动画回卷到 0 重播（endTime 钳制
+修复）+生成期无时间轴硬门（新三硬门：文字层禁 infinite/.wt-cue 慢周期≥2.5s/CUE_CSS 必须
+锚定 var(--wt-dur)）；③长播静止帧=node idle 定时器不被 live 流量续期 300s 自杀+页战争；
+④应用范围后消失=冷 cue 预热空窗（现 LIVE 镜像垫底+范围套用即触发条带预热+迟到 exited
+防御）；⑤卡顿=漂移重同步+跨 cue 整页重载（条带后 cue 切换即查即得）；⑥Balatro 金样例按
+用户 Grok 草稿重建八物件+全套入出场编排（agy 复审 8.7/10、出场清空 0 残留像素、可读性
+9/10）。headed **R24 19/19+R19 10/10**、新测试 14 项+相关回归 100+ 全绿、p25 hub 存量
+失败顺手修（round15 信号白名单）。
+
+剃刀/合并追加轮 2（2026-09-03，用户二轮实测两项反馈）：①**预览切点≠实际切点的残留根因=预览与提交各自
 独立推导**——release 重新 `_snap_time` 一次、controller `split_at` 再 snap 一次，snap（尤其波形
 静音吸附）不幂等，两遍可差几 ms，跨过 `round(len×ratio)` 字符舍入边界即多一字/少一字；根治为
 **预览是唯一提交源**：release 直接发射 `_razor_preview()` 的 split_ms（与屏幕所见同值同刻），
@@ -231,6 +244,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-04(特效字幕条带预渲染轮) record-once→replay+时间轴铁律+Balatro 重建：播放模型改条带（recorder 唯一碰页 1x everyNth=1 录满 span+400、回放泵零页调用按播头取帧、512MB LRU、GLOBAL_PAGE_LOCK 串行录制、演示带条带化）；暂停=冻结/确定性回放/node 崩溃免疫/任意倍速即查即得；六根因闭环（play() 回卷 endTime 钳制、node idle 续期、页战争、冷 cue 镜像垫底+范围套用即预热+迟到 exited 防御、发布 30fps 门控、生成期三硬门）；Balatro 八物件重建（甩入摊开/筹码两排底板/花形灯珠/全息卡面/合拢翻面吸回，agy 8.7→镭射微调后复审过）；headed R24 19/19+R19 10/10、round24 单测 14+回归全绿、hub 白名单存量修；EXE 待重建
 
 - 2026-09-03(剃刀/合并·追加轮2) 预览=提交单一源+长句完整换行：预览切点仍差一字的残留根因=release 重 snap+controller 再 snap 两遍独立推导（snap 不幂等，差几 ms 跨字符舍入边界）→release 直接发射 _razor_preview() 的 split_ms+split_at 删二次 snap（不变量测试锁定）；预览卡长文本省略号截断→卡随最长行增长（520~面板宽-24）超宽 TextWordWrap 完整多行显示（行=芯片+meta/整宽换行文本），合并卡同受益；headed 25/25、agy 9.5/10、测试 20 全绿、回归=基线
 

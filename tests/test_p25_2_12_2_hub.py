@@ -46,6 +46,10 @@ STUDIO_SIGNALS = {
     "ai_failed_signal",
     "ai_stage_signal",
     "ai_web_theme_signal",
+    # 十五轮新增的 AI 修改信号（存量失败：信号进了页面，此白名单漏更新——
+    # 二十四轮顺手补齐，HEAD stash 对照确认非本轮引入）。
+    "ai_refine_signal",
+    "ai_web_adjust_signal",
     "ai_stream_line_signal",
     "ai_provider_probe_signal",
     "reasr_ready_signal",

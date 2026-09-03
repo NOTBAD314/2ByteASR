@@ -111,6 +111,23 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
     **screencast 必须先于 scrub 启动**，否则暂停态唯一一次视觉变化丢失）。live 消息
     抢占 still 预热（取消活动渲染+丢弃 warmers）防饿死；泵首败重载+3s 看门狗自愈。
     sub-visibility 抖动（seek 双路径评估差）由 MpvCanvas 150ms 消抖吞掉。
+    **二十四轮换范式：条带预渲染（record-once → replay）**——自由播放+漂移重同步
+    的模型被废弃（WAAPI `play()` 会把 finished 动画回卷到 0 重播=入场重复根因；
+    暂停只发一次 pause 后任何 live_play 都恢复自走=暂停仍播根因；node idle 定时器
+    不被 live 流量续期=300s 后自杀=长播静止帧根因；单 live 页被视频层泵与演示带泵
+    互踩=页战争）。现在：`live_web_preview.WebStripStore`（strip=主题+文案+时长的
+    完整帧序列，字节预算 LRU，默认 512MB）+ Worker 双线程（**recorder** 唯一触碰
+    live 页——live_set/live_text 换字快路径 → 种子帧 live_pause → `live_play`
+    everyNthFrame=1 按 1.0x（播放加速时 2x）录满 0→span+400ms，断点可续录、活跃
+    条带优先抢占 warm；**回放泵**只按播头 bisect 查帧，零页调用）。暂停=精确冻结、
+    seek/倒放/任意倍速=即查即得、每次播放逐帧一致、条带完成后**不依赖 Chromium
+    存活**（node 崩溃回放继续）；模块级 `GLOBAL_PAGE_LOCK` 串行化所有录制，演示带
+    首圈录制后墙钟循环回放（不再持续占页）。预热链：`_queue_web_strip_warm`（播放
+    预取 + 范围套用后触发）→ cue 切换即查即得；冷 cue 预热窗口（live_set 1-2s）由
+    LIVE 镜像垫底（每条带键一次，防与 ownership 重判互触发）；`_on_web_live_exited`
+    有迟到 exited 防御（跨间隙快速往返不误杀活 worker）；GUI 侧发布门控 30fps 上限。
+    生成期硬门（时间轴铁律）：`.wt-text/.wt-w` 禁 infinite、`.wt-cue` 直挂 infinite
+    须 ≥2.5s 慢周期、CUE_CSS 必须引用 `var(--wt-dur)`（出场锚定字幕时长）。
 
 ## 编辑/导出边界
 
