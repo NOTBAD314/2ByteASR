@@ -12,7 +12,7 @@ from PySide6.QtWidgets import QApplication, QLabel, QToolButton
 from .studio_cards import ReviewCandidateCard
 from .studio_commands import AdoptReviewCandidateCommand, ApplySafeFixesCommand
 from .studio_project import StudioCue
-from .studio_qc import QCSeverity, build_safe_fix_plan, review_candidates
+from .studio_qc import QCResult, QCSeverity, build_safe_fix_plan, review_candidates
 from .studio_review import (
     ReviewEvidenceAggregator,
     cached_qc_result,
@@ -441,20 +441,49 @@ class StudioReviewMixin:
             return
         if cue_ids and hasattr(self.project, "_qc_result"):
             result = cached_qc_result(self.project)
-            for cue_id in cue_ids:
+            # analyze_incremental() falls back to a full analyze when given a
+            # cue that no longer exists (undo of split, delete). Filter those
+            # out and drop their stale issues instead, then rescan survivors.
+            present = {
+                cue_id for cue_id in cue_ids
+                if cue_id in self._cue_lookup
+            }
+            stale = set(cue_ids) - present
+            if stale:
+                result = QCResult(
+                    {
+                        key: value
+                        for key, value in result.issues_by_cue.items()
+                        if key not in stale
+                    }
+                )
+            for cue_id in present:
                 result = self._qc_engine.analyze_incremental(
                     self.project,
                     cue_id,
                     result,
                     terminology=self._qc_terminology,
                 )
-            risks = review_risks_from_qc(result)
-            setattr(self.project, "_qc_result", result)
-            setattr(
-                self.project,
-                "_review_risks_cache",
-                {cue_id: risk.to_dict() for cue_id, risk in risks.items()},
+            # Risks derive purely from each cue's own issues, so recompute
+            # exactly the edited window instead of rebuilding the cached
+            # dict for every cue in the project (measured ~150ms at 1k cues).
+            changed_ids = set(cue_ids)
+            delta_risks = review_risks_from_qc(
+                QCResult(
+                    {
+                        cue_id: result.issues_by_cue.get(cue_id, ())
+                        for cue_id in changed_ids
+                    }
+                )
             )
+            risks_cache = dict(getattr(self.project, "_review_risks_cache", {}) or {})
+            for cue_id in changed_ids:
+                risks_cache.pop(cue_id, None)
+            risks_cache.update(
+                {cue_id: risk.to_dict() for cue_id, risk in delta_risks.items()}
+            )
+            setattr(self.project, "_qc_result", result)
+            setattr(self.project, "_review_risks_cache", risks_cache)
         else:
             result = self._qc_engine.analyze(
                 self.project,

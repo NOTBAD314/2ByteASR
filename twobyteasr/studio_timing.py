@@ -179,6 +179,57 @@ def loop_region(cue: StudioCue, *, pre_roll_ms: int = 250, post_roll_ms: int = 3
     return start, max(start + 1, end)
 
 
+# Mirrors studio_theme.MIN_CUE_DURATION_MS without importing the Qt-facing
+# theme module into this UI-independent helper.
+SPLIT_MIN_CUE_DURATION_MS = 50
+
+
+@dataclass(frozen=True)
+class SplitPreview:
+    """One resolved razor cut: exact split time plus both resulting cues."""
+
+    split_ms: int
+    left_text: str
+    right_text: str
+    left_start_ms: int
+    left_end_ms: int
+    right_start_ms: int
+    right_end_ms: int
+
+
+def resolve_split(
+    cue: StudioCue,
+    split_ms: int,
+    *,
+    min_duration_ms: int = SPLIT_MIN_CUE_DURATION_MS,
+) -> SplitPreview | None:
+    """Resolve a razor cut exactly the way the split command commits it.
+
+    The timeline drag preview and the cue controller both call this, so what
+    the user sees while sliding is by construction what the split produces.
+    """
+    if len(cue.text) < 2:
+        return None
+    duration = max(1, cue.end_ms - cue.start_ms)
+    clamped = min(
+        cue.end_ms - min_duration_ms,
+        max(cue.start_ms + min_duration_ms, int(split_ms)),
+    )
+    if not (cue.start_ms < clamped < cue.end_ms):
+        return None
+    ratio = (clamped - cue.start_ms) / duration
+    position = min(len(cue.text) - 1, max(1, round(len(cue.text) * ratio)))
+    return SplitPreview(
+        split_ms=clamped,
+        left_text=cue.text[:position],
+        right_text=cue.text[position:],
+        left_start_ms=cue.start_ms,
+        left_end_ms=clamped,
+        right_start_ms=clamped,
+        right_end_ms=cue.end_ms,
+    )
+
+
 def snap_candidates(project: SubtitleProject, cue: StudioCue, value_ms: int, *, edge: str = "start", playhead_ms: int | None = None, threshold_ms: int = 100) -> list[tuple[int, str]]:
     values: list[tuple[int, str]] = []
     for other in project.cues:

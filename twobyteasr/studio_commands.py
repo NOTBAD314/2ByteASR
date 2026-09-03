@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import bisect
 import copy
 import uuid
 from enum import Enum
@@ -58,6 +59,7 @@ def _commit_mutation(
     mutate: Callable[[], None],
     changed: ChangedCallback | None,
     selection_after: str | None = None,
+    snapshot_cues: bool = True,
 ) -> None:
     state = state_for(project)
     target_ids = tuple(str(item) for item in cue_ids if str(item))
@@ -73,6 +75,7 @@ def _commit_mutation(
         dirty=dirty,
         affected_cue_ids=target_ids,
         selection_after=selection_after,
+        snapshot_cues=snapshot_cues,
     ) as transaction:
         mutate()
         after_ranges = {
@@ -364,6 +367,208 @@ class ReplaceCuesCommand(QUndoCommand):
 
     def undo(self) -> None:
         self._apply(self.before)
+
+
+class SpliceCuesCommand(QUndoCommand):
+    """O(affected) structural cue edit that splices a contiguous list range.
+
+    The ReplaceCuesCommand path deep-copies the entire cue list three times
+    (helper replacement, ``__init__`` before/after, ``_apply``) plus a fourth
+    full-list snapshot inside the state transaction — measured 60-110ms of
+    GUI-thread time per razor/merge click on a ~1000-cue project. This command
+    stores private copies of only the removed and inserted cues. Snapshot
+    isolation still holds: the project never shares cue objects with command
+    storage, and every inserted cue is validated (id uniqueness + timing)
+    before the splice so the no-snapshot transaction cannot fail after the
+    list has been mutated.
+    """
+
+    def __init__(
+        self,
+        project: SubtitleProject,
+        index: int,
+        removed_count: int,
+        inserted: Iterable[StudioCue],
+        text: str,
+        changed: ChangedCallback | None = None,
+        origin: MutationOrigin = MutationOrigin.SYSTEM,
+    ) -> None:
+        super().__init__(text)
+        self.project = project
+        self.index = int(index)
+        self.removed_count = int(removed_count)
+        self._before_cues = [
+            copy.deepcopy(cue)
+            for cue in project.cues[self.index:self.index + self.removed_count]
+        ]
+        self._after_cues = [copy.deepcopy(cue) for cue in inserted]
+        self.changed = changed
+        self.origin = MutationOrigin(origin)
+        for cue in self._before_cues + self._after_cues:
+            cue.validate()
+        surviving_ids = {
+            cue.id for position, cue in enumerate(project.cues)
+            if not self.index <= position < self.index + self.removed_count
+        }
+        inserted_ids = [cue.id for cue in self._after_cues]
+        duplicates = surviving_ids.intersection(inserted_ids)
+        if len(inserted_ids) != len(set(inserted_ids)):
+            duplicates.update(
+                {cue_id for cue_id in inserted_ids if inserted_ids.count(cue_id) > 1}
+            )
+        if duplicates:
+            raise ValueError(f"duplicate cue id in splice: {', '.join(sorted(duplicates))}")
+
+    def _apply(self, replacing_count: int, inserted_source: list[StudioCue]) -> None:
+        start = self.index
+        inserted = [copy.deepcopy(cue) for cue in inserted_source]
+        after_ids = {cue.id for cue in inserted}
+        removed_ids = {cue.id for cue in self._before_cues}
+        affected = removed_ids | after_ids
+        state = state_for(self.project)
+        selection_after = state.selected_cue_id
+        if selection_after and selection_after not in after_ids:
+            if selection_after in removed_ids and inserted:
+                # The selected cue was split/merged away: keep the user on
+                # the new result so ripple merges and repeated razors keep
+                # their working context.
+                selection_after = inserted[0].id
+            else:
+                before_order = [cue.id for cue in self.project.cues]
+                if selection_after in before_order:
+                    old_index = before_order.index(selection_after)
+                    following = [
+                        cue.id for position, cue in enumerate(self.project.cues)
+                        if not start <= position < start + replacing_count
+                    ]
+                    following[start:start] = [cue.id for cue in inserted]
+                    selection_after = (
+                        following[min(old_index, len(following) - 1)]
+                        if following
+                        else ""
+                    )
+                else:
+                    selection_after = next(iter(after_ids), "")
+
+        def mutate() -> None:
+            self.project.cues[start:start + replacing_count] = inserted
+
+        _commit_mutation(
+            self.project,
+            action_id=self.text(),
+            dirty=(
+                DirtyDomain.CUE_MODEL
+                | DirtyDomain.CUE_CONTENT
+                | DirtyDomain.CUE_TIMING
+                | DirtyDomain.TIMELINE_INDEX
+                | DirtyDomain.TIMELINE_PIXELS
+                | DirtyDomain.NATIVE_SUBTITLE
+                | DirtyDomain.QC
+                | DirtyDomain.AUTOSAVE
+            ),
+            cue_ids=affected,
+            mutate=mutate,
+            changed=self.changed,
+            selection_after=selection_after,
+            snapshot_cues=False,
+        )
+
+    def redo(self) -> None:
+        self._apply(self.removed_count, self._after_cues)
+
+    def undo(self) -> None:
+        self._apply(len(self._after_cues), self._before_cues)
+
+
+def _splice_split(
+    project: SubtitleProject,
+    cue: StudioCue,
+    split_ms: int,
+    left_text: str,
+    right_text: str,
+    changed: ChangedCallback | None,
+) -> SpliceCuesCommand:
+    left = copy.deepcopy(cue)
+    right = copy.deepcopy(cue)
+    left.end_ms = int(split_ms)
+    left.text = str(left_text)
+    right.id = f"{cue.id}-split-{uuid.uuid4().hex[:8]}"
+    right.start_ms = int(split_ms)
+    right.text = str(right_text)
+    index = next(
+        position for position, item in enumerate(project.cues) if item.id == cue.id
+    )
+    return SpliceCuesCommand(
+        project, index, 1, (left, right), "Split subtitle", changed
+    )
+
+
+def _splice_merge_adjacent(
+    project: SubtitleProject,
+    first: StudioCue,
+    second: StudioCue,
+    changed: ChangedCallback | None,
+) -> SpliceCuesCommand | None:
+    """Merge two cues adjacent in the list; ``None`` falls back to full replace."""
+    positions = {
+        cue.id: position for position, cue in enumerate(project.cues)
+    }
+    first_index = positions.get(first.id)
+    second_index = positions.get(second.id)
+    if first_index is None or second_index is None:
+        return None
+    low, high = sorted((first_index, second_index))
+    if high - low != 1:
+        return None
+    if (first.start_ms, first.end_ms, first.id) <= (second.start_ms, second.end_ms, second.id):
+        earlier, later = first, second
+    else:
+        earlier, later = second, first
+    merged = copy.deepcopy(earlier)
+    merged.start_ms = min(first.start_ms, second.start_ms)
+    merged.end_ms = max(first.end_ms, second.end_ms)
+    merged.text = earlier.text + later.text
+    merged.original_text = earlier.original_text + later.original_text
+    merged.evidence_refs = list(
+        dict.fromkeys([*first.evidence_refs, *second.evidence_refs])
+    )
+    return SpliceCuesCommand(
+        project, low, 2, (merged,), "Merge subtitles", changed
+    )
+
+
+def _splice_delete(
+    project: SubtitleProject,
+    cue_ids: Iterable[str],
+    changed: ChangedCallback | None,
+) -> SpliceCuesCommand | None:
+    """Delete a contiguous run of cues; ``None`` falls back to full replace."""
+    targets = set(str(item) for item in cue_ids)
+    positions = sorted(
+        position for position, cue in enumerate(project.cues) if cue.id in targets
+    )
+    if not positions or positions[-1] - positions[0] + 1 != len(positions):
+        return None
+    return SpliceCuesCommand(
+        project, positions[0], len(positions), (), "Delete subtitles", changed
+    )
+
+
+def _splice_add(
+    project: SubtitleProject,
+    cue: StudioCue,
+    changed: ChangedCallback | None,
+) -> SpliceCuesCommand | None:
+    """Insert one cue keeping the list chronologically sorted; ``None`` falls back."""
+
+    def key(item: StudioCue) -> tuple[int, int, str]:
+        return (item.start_ms, item.end_ms, item.id)
+
+    existing_keys = [key(item) for item in project.cues]
+    if existing_keys != sorted(existing_keys):
+        return None
+    index = bisect.bisect_right(existing_keys, key(cue))
+    return SpliceCuesCommand(project, index, 0, (cue,), "Add subtitle", changed)
 
 
 class ApplySafeFixesCommand(ReplaceCuesCommand):
@@ -729,37 +934,27 @@ def split_cue_command(
     left_text: str,
     right_text: str,
     changed: ChangedCallback | None = None,
-) -> ReplaceCuesCommand:
+) -> QUndoCommand:
     cue = cue_by_id(project, cue_id)
     split_ms = int(split_ms)
     if split_ms <= cue.start_ms or split_ms >= cue.end_ms:
         raise ValueError("split position must be inside the cue")
-    left = copy.deepcopy(cue)
-    right = copy.deepcopy(cue)
-    left.end_ms = split_ms
-    left.text = str(left_text)
-    right.id = f"{cue.id}-split-{uuid.uuid4().hex[:8]}"
-    right.start_ms = split_ms
-    right.text = str(right_text)
-    replacement: list[StudioCue] = []
-    for item in project.cues:
-        if item.id == cue_id:
-            replacement.extend((left, right))
-        else:
-            replacement.append(copy.deepcopy(item))
-    return ReplaceCuesCommand(project, replacement, "Split subtitle", changed)
+    return _splice_split(project, cue, split_ms, left_text, right_text, changed)
 
 
 def merge_cues_command(
     project: SubtitleProject,
     cue_ids: Iterable[str],
     changed: ChangedCallback | None = None,
-) -> ReplaceCuesCommand:
+) -> QUndoCommand:
     selected = set(str(item) for item in cue_ids)
     matches = [cue for cue in project.cues if cue.id in selected]
     if len(matches) < 2:
         raise ValueError("at least two cues are required for merge")
     matches.sort(key=lambda item: (item.start_ms, item.end_ms, item.id))
+    spliced = _splice_merge_adjacent(project, matches[0], matches[1], changed)
+    if spliced is not None:
+        return spliced
     merged = copy.deepcopy(matches[0])
     merged.start_ms = min(item.start_ms for item in matches)
     merged.end_ms = max(item.end_ms for item in matches)
@@ -778,8 +973,11 @@ def delete_cues_command(
     project: SubtitleProject,
     cue_ids: Iterable[str],
     changed: ChangedCallback | None = None,
-) -> ReplaceCuesCommand:
+) -> QUndoCommand:
     selected = set(str(item) for item in cue_ids)
+    spliced = _splice_delete(project, selected, changed)
+    if spliced is not None:
+        return spliced
     replacement = [copy.deepcopy(item) for item in project.cues if item.id not in selected]
     if len(replacement) == len(project.cues):
         raise ValueError("no matching cues to delete")
@@ -790,9 +988,12 @@ def add_cue_command(
     project: SubtitleProject,
     cue: StudioCue,
     changed: ChangedCallback | None = None,
-) -> ReplaceCuesCommand:
+) -> QUndoCommand:
     if any(item.id == cue.id for item in project.cues):
         raise ValueError(f"duplicate cue id {cue.id}")
+    spliced = _splice_add(project, cue, changed)
+    if spliced is not None:
+        return spliced
     replacement = [*copy.deepcopy(project.cues), copy.deepcopy(cue)]
     replacement.sort(key=lambda item: (item.start_ms, item.end_ms, item.id))
     return ReplaceCuesCommand(project, replacement, "Add subtitle", changed)

@@ -251,6 +251,7 @@ class ProjectStateRuntime:
         affected_ranges: Iterable[tuple[int, int]] = (),
         selection_before: str | None = None,
         selection_after: str | None = None,
+        snapshot_cues: bool = True,
     ) -> "StateTransaction":
         return StateTransaction(
             self,
@@ -262,6 +263,7 @@ class ProjectStateRuntime:
             affected_ranges=affected_ranges,
             selection_before=selection_before,
             selection_after=selection_after,
+            snapshot_cues=snapshot_cues,
         )
 
     def _emit(self, delta: StateDelta) -> None:
@@ -294,11 +296,13 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
         affected_ranges: Iterable[tuple[int, int]],
         selection_before: str | None,
         selection_after: str | None,
+        snapshot_cues: bool = True,
     ) -> None:
         self.state = state
         self.project = project
         self.action_id = action_id
         self.dirty = DirtyDomain(dirty)
+        self.snapshot_cues = bool(snapshot_cues)
         self.affected_cue_ids = {str(item) for item in affected_cue_ids if str(item)}
         self.affected_sequence_ids = {
             str(item) for item in affected_sequence_ids if str(item)
@@ -368,30 +372,37 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             self._sequence_snapshot = copy.deepcopy(current)
             self._sequence_before = SequenceState.capture(current)
         if domains & CUE_DOMAINS:
+            # snapshot_cues=False is the splice-command contract: the caller
+            # pre-validates every cue it inserts (timing + unique ids) so the
+            # post-mutation validation in _validate_and_commit cannot fail,
+            # and it owns rollback semantics for its own splice. Skipping the
+            # full-list deepcopy here is what keeps O(affected) commands from
+            # paying an O(all cues) snapshot on every apply.
             wants_full = bool(domains & DirtyDomain.CUE_MODEL) or not self.affected_cue_ids
-            if self._cues_snapshot is None and wants_full:
-                self._cues_snapshot = copy.deepcopy(self.project.cues)
-                self._cues_snapshot_is_full = True
-            elif self._cues_snapshot is None:
-                self._cues_snapshot = {
-                    cue.id: copy.deepcopy(cue)
-                    for cue in self.project.cues
-                    if cue.id in self.affected_cue_ids
-                }
-            elif not self._cues_snapshot_is_full:
-                for cue in self.project.cues:
-                    if (
-                        cue.id in self.affected_cue_ids
-                        and cue.id not in self._cues_snapshot
-                    ):
-                        self._cues_snapshot[cue.id] = copy.deepcopy(cue)
-            if wants_full and not self._cues_snapshot_is_full:
-                partial = self._cues_snapshot
-                self._cues_snapshot = [
-                    copy.deepcopy(partial.get(cue.id, cue))
-                    for cue in self.project.cues
-                ]
-                self._cues_snapshot_is_full = True
+            if self.snapshot_cues:
+                if self._cues_snapshot is None and wants_full:
+                    self._cues_snapshot = copy.deepcopy(self.project.cues)
+                    self._cues_snapshot_is_full = True
+                elif self._cues_snapshot is None:
+                    self._cues_snapshot = {
+                        cue.id: copy.deepcopy(cue)
+                        for cue in self.project.cues
+                        if cue.id in self.affected_cue_ids
+                    }
+                elif not self._cues_snapshot_is_full:
+                    for cue in self.project.cues:
+                        if (
+                            cue.id in self.affected_cue_ids
+                            and cue.id not in self._cues_snapshot
+                        ):
+                            self._cues_snapshot[cue.id] = copy.deepcopy(cue)
+                if wants_full and not self._cues_snapshot_is_full:
+                    partial = self._cues_snapshot
+                    self._cues_snapshot = [
+                        copy.deepcopy(partial.get(cue.id, cue))
+                        for cue in self.project.cues
+                    ]
+                    self._cues_snapshot_is_full = True
         if domains & STYLE_DOMAINS and self._styles_snapshot is None:
             self._styles_snapshot = copy.deepcopy(self.project.styles)
             self._effects_snapshot = copy.deepcopy(self.project.effects)

@@ -152,12 +152,59 @@ class _QCContext:
     evidence_by_cue: dict[str, tuple[QCEvidence, ...]] = field(
         default_factory=dict, compare=False
     )
+    evidence_index: "_EvidenceTimeIndex | None" = None
 
     def neighbors(self, cue: StudioCue) -> tuple[StudioCue | None, StudioCue | None]:
         index = self.positions[cue.id]
         previous = self.ordered[index - 1] if index > 0 else None
         following = self.ordered[index + 1] if index + 1 < len(self.ordered) else None
         return previous, following
+
+
+class _EvidenceTimeIndex:
+    """Second-granularity buckets over ``asr_evidence`` rows.
+
+    ``model_evidence`` used to walk the whole evidence mapping once per cue
+    (O(cues x evidence)), which measured ~1.3s of GUI-thread time for a real
+    976-cue project inside the post-edit deferred QC flush.  The bucket scan
+    only visits rows whose start time can possibly overlap the queried cue.
+    """
+
+    __slots__ = ("_buckets", "_max_duration_ms")
+
+    _BUCKET_MS = 1_000
+
+    def __init__(self, evidence: Mapping[str, Any]):
+        self._buckets: dict[int, list[tuple[int, str, Mapping[str, Any]]]] = defaultdict(list)
+        self._max_duration_ms = 0
+        for reference, row in evidence.items():
+            if not isinstance(row, Mapping):
+                continue
+            start = int(row.get("start_ms", 0) or 0)
+            end = int(row.get("end_ms", start) or start)
+            if not (start or end):
+                continue
+            self._max_duration_ms = max(self._max_duration_ms, max(0, end - start))
+            self._buckets[start // self._BUCKET_MS].append((start, reference, row))
+
+    def overlapping(
+        self, start_ms: int, end_ms: int, tolerance_ms: int
+    ) -> tuple[tuple[int, str, Mapping[str, Any]], ...]:
+        bucket = self._BUCKET_MS
+        # A row can only satisfy ``row_end >= start_ms - tolerance`` when its
+        # start is at most one max-duration away below the window.
+        first = (start_ms - tolerance_ms - self._max_duration_ms) // bucket
+        last = (end_ms + tolerance_ms) // bucket
+        matched: list[tuple[int, str, Mapping[str, Any]]] = []
+        for index in range(first, last + 1):
+            entries = self._buckets.get(index)
+            if not entries:
+                continue
+            for row_start, _reference, row in entries:
+                row_end = int(row.get("end_ms", row_start) or row_start)
+                if row_end >= start_ms - tolerance_ms and row_start <= end_ms + tolerance_ms:
+                    matched.append((row_start, _reference, row))
+        return tuple(matched)
 
 
 class QCRule(Protocol):
@@ -349,26 +396,51 @@ def _model_name(row: Mapping[str, Any], key: str) -> str:
     return key.removesuffix("_text").replace("_", " ").title()
 
 
-def model_evidence(project: SubtitleProject, cue: StudioCue) -> tuple[QCEvidence, ...]:
+def model_evidence(
+    project: SubtitleProject,
+    cue: StudioCue,
+    *,
+    index: _EvidenceTimeIndex | None = None,
+) -> tuple[QCEvidence, ...]:
     """Return useful model text once per model, joined in evidence time order."""
     rows: list[tuple[int, Mapping[str, Any]]] = []
     confidences: dict[str, list[float]] = defaultdict(list)
     references = set(cue.evidence_refs)
     tolerance_ms = 300
-    for reference, candidate in project.asr_evidence.items():
-        row = candidate
-        if isinstance(row, Mapping):
+    if references:
+        seen: set[str] = set()
+        for reference in cue.evidence_refs:
+            if reference in seen:
+                continue
+            seen.add(reference)
+            row = project.asr_evidence.get(reference)
+            if not isinstance(row, Mapping):
+                continue
             start = int(row.get("start_ms", 0) or 0)
             end = int(row.get("end_ms", start) or start)
-            timed_overlap = end >= cue.start_ms - tolerance_ms and start <= cue.end_ms + tolerance_ms
-            matches = reference in references if references else bool((start or end) and timed_overlap)
-            if matches and references and (start or end):
+            if start or end:
                 # Recognition-to-cue rounding can leave a neighboring segment
                 # with a 3-7 ms overlap. It is not evidence for this cue.
                 overlap = max(0, min(cue.end_ms, end) - max(cue.start_ms, start))
                 cue_duration = max(1, int(cue.end_ms) - int(cue.start_ms))
-                matches = overlap >= max(50, round(cue_duration * 0.20))
-            if matches:
+                if overlap < max(50, round(cue_duration * 0.20)):
+                    continue
+            rows.append((start, row))
+    elif index is not None:
+        rows = [
+            (start, row)
+            for start, _reference, row in index.overlapping(
+                cue.start_ms, cue.end_ms, tolerance_ms
+            )
+        ]
+    else:
+        for reference, row in project.asr_evidence.items():
+            if not isinstance(row, Mapping):
+                continue
+            start = int(row.get("start_ms", 0) or 0)
+            end = int(row.get("end_ms", start) or start)
+            timed_overlap = end >= cue.start_ms - tolerance_ms and start <= cue.end_ms + tolerance_ms
+            if (start or end) and timed_overlap:
                 rows.append((start, row))
     rows.sort(key=lambda item: item[0])
     texts: dict[str, list[str]] = defaultdict(list)
@@ -455,6 +527,7 @@ def _confidence_values(project: SubtitleProject, cue: StudioCue) -> list[float]:
 
 def _spanning_evidence_matches_current(
     project: SubtitleProject, cue: StudioCue, evidence: QCEvidence,
+    *, index: _EvidenceTimeIndex | None = None,
 ) -> bool:
     """Recognize a model row that spans cue boundaries without false conflict."""
     current = normalize_spoken_text(cue.text)
@@ -462,9 +535,19 @@ def _spanning_evidence_matches_current(
         return False
     label = str(evidence.label or "").casefold()
     references = set(cue.evidence_refs)
-    for reference, row in project.asr_evidence.items():
-        if references and reference not in references:
-            continue
+    if references:
+        candidate_rows: Iterable[tuple[str, Any]] = (
+            (reference, project.asr_evidence.get(reference))
+            for reference in cue.evidence_refs
+        )
+    elif index is not None:
+        candidate_rows = (
+            (_reference, row)
+            for _start, _reference, row in index.overlapping(cue.start_ms, cue.end_ms, 0)
+        )
+    else:
+        candidate_rows = project.asr_evidence.items()
+    for reference, row in candidate_rows:
         if not isinstance(row, Mapping):
             continue
         start = int(row.get("start_ms", 0) or 0)
@@ -491,7 +574,7 @@ class ASREvidenceRule:
     def evaluate(self, cue: StudioCue, context: _QCContext) -> Iterable[QCIssue]:
         evidence = context.evidence_by_cue.get(cue.id)
         if evidence is None:
-            evidence = model_evidence(context.project, cue)
+            evidence = model_evidence(context.project, cue, index=context.evidence_index)
             context.evidence_by_cue[cue.id] = evidence
         distinct: dict[str, QCEvidence] = {_compact(cue.text): QCEvidence("Current", cue.text, "project")}
         segmentation_rows: list[QCEvidence] = []
@@ -501,7 +584,9 @@ class ASREvidenceRule:
             if normalized:
                 equivalent = (
                     segmentation_equivalent(cue.text, item.text)
-                    or _spanning_evidence_matches_current(context.project, cue, item)
+                    or _spanning_evidence_matches_current(
+                        context.project, cue, item, index=context.evidence_index
+                    )
                 )
                 equivalent_to_current[item] = equivalent
                 if equivalent:
@@ -674,7 +759,10 @@ class TextQualityRule:
 class TerminologyRule:
     def evaluate(self, cue: StudioCue, context: _QCContext) -> Iterable[QCIssue]:
         text = _visible_text(cue.text)
-        evidence = model_evidence(context.project, cue)
+        evidence = context.evidence_by_cue.get(cue.id)
+        if evidence is None:
+            evidence = model_evidence(context.project, cue, index=context.evidence_index)
+            context.evidence_by_cue[cue.id] = evidence
         for entry in context.terminology:
             canonical = entry.canonical.strip()
             if not canonical:
@@ -685,7 +773,9 @@ class TerminologyRule:
                 if canonical in item.text
                 and not (
                     canonical not in text
-                    and _spanning_evidence_matches_current(context.project, cue, item)
+                    and _spanning_evidence_matches_current(
+                        context.project, cue, item, index=context.evidence_index
+                    )
                 )
             )
             if wrong:
@@ -924,12 +1014,18 @@ class SubtitleQCEngine:
         terminology: Iterable[TerminologyEntry] = (),
     ) -> _QCContext:
         ordered = tuple(sorted(project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)))
+        evidence_index = (
+            _EvidenceTimeIndex(project.asr_evidence)
+            if getattr(project, "asr_evidence", None)
+            else None
+        )
         return _QCContext(
             project,
             ordered,
             {cue.id: index for index, cue in enumerate(ordered)},
             self.config,
             tuple(terminology),
+            evidence_index=evidence_index,
         )
 
     def analyze(

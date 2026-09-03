@@ -29,7 +29,7 @@ from .studio_edit_sequence import sequence_of
 from .studio_project import StudioCue
 from .studio_runtime_state import DirtyDomain, StateDelta, state_for
 from .studio_theme import MIN_CUE_DURATION_MS
-from .studio_timing import recommend_many
+from .studio_timing import recommend_many, resolve_split
 from .selection_scope import SelectionMode, SelectionScope
 from .style_recipe import route_recipe
 
@@ -497,7 +497,21 @@ class StudioCueController:
                 page.timeline.update()
 
         if dirty & DirtyDomain.QC:
-            if dirty & (DirtyDomain.CUE_MODEL | DirtyDomain.SEQUENCE_STRUCTURE):
+            # Interactive razor/merge/delete/add edits touch a handful of cues.
+            # The full QC rescan measured ~0.8-1.3s of GUI-thread time on a
+            # real 976-cue project, which is exactly the post-edit freeze.
+            # analyze_incremental recomputes the +/-2 neighbour window per
+            # affected cue, so route small structural edits there and keep
+            # full scans for bulk operations and first-time analysis.
+            small_structural_edit = (
+                dirty & DirtyDomain.CUE_MODEL
+                and not dirty & DirtyDomain.SEQUENCE_STRUCTURE
+                and len(affected) <= 64
+                and hasattr(project, "_qc_result")
+            )
+            if small_structural_edit:
+                page._pending_qc_cue_ids.update(affected)
+            elif dirty & (DirtyDomain.CUE_MODEL | DirtyDomain.SEQUENCE_STRUCTURE):
                 page._qc_full_scan_pending = True
                 page._pending_qc_cue_ids.clear()
             else:
@@ -893,21 +907,16 @@ class StudioCueController:
             return
         cue = cue_by_id(project, cue_id)
         split_ms = self.page.timeline._snap_time(split_ms, cue.id)
-        split_ms = min(
-            cue.end_ms - MIN_CUE_DURATION_MS,
-            max(cue.start_ms + MIN_CUE_DURATION_MS, split_ms),
-        )
-        if len(cue.text) < 2 or not (cue.start_ms < split_ms < cue.end_ms):
+        preview = resolve_split(cue, split_ms)
+        if preview is None:
             return
-        ratio = (split_ms - cue.start_ms) / max(1, cue.end_ms - cue.start_ms)
-        position = min(len(cue.text) - 1, max(1, round(len(cue.text) * ratio)))
         self.session.undo_stack.push(
             split_cue_command(
                 project,
                 cue.id,
-                split_ms,
-                cue.text[:position],
-                cue.text[position:],
+                preview.split_ms,
+                preview.left_text,
+                preview.right_text,
                 self.model_changed,
             )
         )
@@ -937,7 +946,31 @@ class StudioCueController:
         cue_id = self.session.selected_cue_id
         if not project or not cue_id:
             return
-        self.merge_with_next(cue_id)
+        self.merge_with_neighbor(1)
+
+    def merge_with_neighbor(self, direction: int) -> None:
+        """Ripple merge: selected cue absorbs its previous/next neighbour.
+
+        The merged cue keeps the earlier cue's id, so the selection lands on
+        the merge result and repeated presses keep absorbing in direction.
+        """
+        project = self.session.project
+        cue_id = self.session.selected_cue_id
+        if not project or not cue_id:
+            return
+        ordered = sorted(
+            project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)
+        )
+        index = next(
+            (position for position, cue in enumerate(ordered) if cue.id == cue_id),
+            -1,
+        )
+        if index < 0:
+            return
+        target = index + (1 if direction > 0 else -1)
+        if not 0 <= target < len(ordered):
+            return
+        self.merge_pair(cue_id, ordered[target].id)
 
     def merge_pair(self, first_id: str, second_id: str) -> None:
         """Merge two explicitly chosen cues (merge tool two-click flow)."""
