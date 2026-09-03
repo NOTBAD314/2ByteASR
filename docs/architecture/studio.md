@@ -118,6 +118,18 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
   仅在保存/autosave 边界序列化；`edl://` 协议可播，磁盘 `.edl` 文件 mpv 0.41 不识别（只走协议）。
   编辑导出 = 单次 FFmpeg `trim/setpts/concat`。
 - 说话人/样式/工程结构变更共享统一 Undo 栈，并原子刷新时间轴、列表与已存工程。
+- **交互编辑命令走稀疏 splice（2026-09-03）**：拆分/合并/删除/新增 cue 由 `SpliceCuesCommand`
+  （`studio_commands.py`）只存受影响 cue 的私有拷贝并对 `project.cues` 做连续段替换，配合
+  `StateTransaction(snapshot_cues=False)`（调用方预校验 id/时序）跳过事务的全量 cue 快照——
+  真实 976 cue 工程单次操作从 60-113ms 全量 deepcopy 链降到 ~13ms；非相邻/乱序等退化形态自动
+  回退 `ReplaceCuesCommand` 全量路径。剃刀切分位置由 `studio_timing.resolve_split` 统一解析，
+  时间轴拖拽预览与提交结果按构造一致。剃刀=按住拖动实时大预览（全高切线+双句浮卡）松开提交；
+  合并=点选锚点后拖动方向合并/二次点击配对（不再吸收播放头处旧选中）；Shift+Q/W 波纹合并。
+- **QC 刷新分域（2026-09-03）**：小受集结构编辑（拆分/合并等 ≤64 cue）走
+  `analyze_incremental`（±2 邻域窗口）+ 风险缓存按 cue 增量更新，不再触发全量重扫
+  （真实工程全量 ~1.3s GUI 阻塞曾是切分后卡死根因）；全量扫描保留给打开工程/切筛选/批量操作。
+  `studio_qc` 的证据查找按秒级时间桶索引（`_EvidenceTimeIndex`），规则经 `context.evidence_by_cue`
+  统一缓存（TerminologyRule 也接入，不再每 cue 重复扫 asr_evidence）。
 - AI 改写（`studio_ai`）产出 style_recipe / 文本建议；修辞 token 门控；AI 来源编辑不进入术语学习候选。
   AI Provider 只允许输出语义方向 + 结构化 graph（`visualGraph` 为唯一视觉事实源，禁 JSX/JS/ASS/可执行码）。
 - 压制导出（成片）链路 = `ExportWorkspace`（`studio_render_queue` + Remotion/ffmpeg），与预览渲染共用 recipe 事实源。

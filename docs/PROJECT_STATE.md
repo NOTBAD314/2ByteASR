@@ -3,10 +3,25 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-03（第 21 次更新，识别召回质量轮：重复段剥除+断句熔断+阶梯串+识别记录主题） · 分支 `feature/subtitle-studio`
-· HEAD `ca1ae67`；EXE 重建至暂存目录（dist-staging，等用户关闭旧实例后换入 dist）
+**快照**：2026-09-03（第 22 次更新，Studio 剃刀/合并响应性与交互重做轮） · 分支 `feature/subtitle-studio`
+· HEAD 见状态变更日志最新一条；EXE 未重建（本轮源码级交付，换包待用户验证后统一重建）
 
 ## 一句话现状
+
+Studio 剃刀/合并响应性轮（2026-09-03，用户"切分/合并/撤销 1-2 秒全界面冻结+未响应"实录驱动）。
+基准锁定双根因（真实工程 s4前瞻 976 cue 实测）：**主根因=编辑后 350ms 定时器的 QC 全量重扫
+1311-1342ms/次**（每 cue 5 路×129 字证据的 difflib 窗口对比；合成数据 38ms 所以此前基准低估）；
+**次根因=ReplaceCuesCommand 命令链 4-6 次全量 cue deepcopy**（同步 60-113ms，undo 同价）。
+四层修复：① QC 证据时间桶索引 + TerminologyRule 接缓存 + ≤64 受集小编辑路由
+`analyze_incremental`（±2 邻域）+ 风险缓存按 cue 增量更新（延迟链 1300→~15ms）；
+② `SpliceCuesCommand` 稀疏命令（只拷贝受影响 cue，`snapshot_cues=False` 预校验事务），
+split/merge/delete/add 退化形态自动回退全量路径（同步 60-113→~13ms，undo 同）；③ 剃刀改
+**按住拖动实时大预览**：全高橙色切线+轨道双半块（防重影）+大号预览卡（前段/后段文本/字数/
+时长），松开提交，`studio_timing.resolve_split` 保证预览=结果；④ 合并改**点选锚点+拖动定向**，
+去掉"默认吸收播放头处旧选中"误合并（回归锁定），Shift+Q/W 波纹合并（选区落合并结果可连按）。
+最终 headed 实测 split 25/2ms、merge 22/2ms、undo 30/2ms（原 1.3s+）；`verify_razor_merge_headed.py`
+16/16、agy 视觉 9/10（重影修复后）、新测试 14 项+相关回归绿；4 项失败为 HEAD 存量（stash
+对照实证，KI-11 补录）。用户"可给 10GB"的内存预算未动用——冗余拷贝消除后 undo 栈反而瘦身。
 
 识别召回质量轮（2026-09-03，s4前瞻 31 分钟三人对话实录驱动）。用户四大不满全部落到
 可证实根因并修复：① **断句不符合自然语句**——断句批次 5000 字/45s 超时在 CLI 账号会话
@@ -159,7 +174,7 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 | 子系统 | 状态 | 依据与遗留 |
 |---|---|---|
 | Recognition 转写核心 | 🟢 稳定 | ASR schema v2 冻结；build id v7.18 四文件统一；kiro：KI-5 五项待确认 |
-| Studio 编辑/时间线 | 🟢 稳定 | EditSequence 单一事实源、统一 Undo、autosave、Review 降噪（329/0/1） |
+| Studio 编辑/时间线 | 🟢 稳定 | EditSequence 单一事实源、统一 Undo、autosave、Review 降噪（329/0/1）；交互编辑走稀疏 splice + QC 增量刷新（2026-09-03，剃刀/合并/撤销 ~13-30ms） |
 | Studio 播放 | 🟢 稳定 | mpv 唯一 owner（P9A-R6）+ 播放单一真相源（ADR-0002，P25 系列） |
 | 视觉双渲染 | 🟢 源码层稳定 | LIVE 无条件发布 + bbox 层缓存 + 原语/几何/稳定验收（P9B/P24/P24B/P25.3）；**新增 Web Visual Theme 路线（2026-09-02，见下）** |
 | UI/主题 | 🟢 稳定 | 四主题 token 体系；157/179 测试文件全绿 |
@@ -171,29 +186,35 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+Studio 剃刀/合并响应性轮（2026-09-03）**已完成**（plan 已移入 completed/
+`2026-09-03-studio-razor-merge-responsiveness.md`）：性能+交互+测试+headed 验证全绿；
+EXE 待重建换入（见下一步）。
 Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliability.md`](exec-plans/active/2026-09-03-recall-quality-grouping-reliability.md)
 ——识别召回质量轮：T1~T6 完成（重复段剥除/断句熔断/阶梯串/识别记录主题/缓存版本/
-守护测试），T7 收尾中（EXE 已构建至 dist-staging 待换入）。
+守护测试），T7 收尾中（EXE 已构建至 dist-staging 待换入，**已被本轮源码更新超越，
+需与剃刀/合并轮一起重建**）。
 [`2026-09-agent-cli-embedded-and-web-themes.md`](exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md)
 ——任务 A/B 完成后已连续跑二十三轮用户实测反馈闭环，残余项见 plan 各轮记录。
 0.2.0 Release Readiness plan 并存暂挂（其 T2 已被 KI-4 根治覆盖）。
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户侧（本轮生效动作）**：①退出旧 2ByteASR 后执行
-   `powershell -ExecutionPolicy Bypass -File scripts\swap_staged_build.ps1` 换入新 EXE
-   （或由 Agent 代跑）；②用 s4前瞻.wav 重跑识别——断句应走云端（批次更小、不再熔断
-   雪崩），1620s/181s 等重叠区不再出现 0.35s 闪现串与重复段落；③切换主题验证识别记录页
-   跟随。
-2. 断句质量主观校准：重跑后如仍有个别批次回退，看报告 `断句回退` 条目的 error 类别；
-   provider 探针已验证通道健康（validate READY + 真实补全成功）。词中切点/折行问题
-   已由追加轮修复（词界挪移+回退 12 字上限+prompt 收紧），等待用户重跑实测。
-3. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
+1. **EXE 重建换入（两轮合并交付）**：剃刀/合并轮 + 识别召回轮源码都已就绪但 staged EXE
+   已过期——用 `scripts\build_desktop_exe.ps1` 重建到 dist-staging，再由用户退出旧实例后
+   执行 `powershell -ExecutionPolicy Bypass -File scripts\swap_staged_build.ps1` 换入。
+2. **用户实测（本轮验收动作）**：打开任一现有工程，①剃刀按住拖动——应看到全高切线+大预览
+   卡实时跟随，松开即切，全程无冻结；②合并点选字幕拖方向即合，单击不再误合并播放头处字幕；
+   ③Shift+Q/W 波纹合并连按；④Ctrl+Z 立即回退。如仍有可感知卡顿，跑
+   `scripts\verify_razor_merge_headed.py` 采集延迟数字回报。
+3. 识别召回轮遗留实测：s4前瞻.wav 重跑断句走云端验证；主题切换验证识别记录页跟随。
+4. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
    polish 批次并行度受 CLI 账号会话串行约束。
-4. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归）。
+5. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归；
+   KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-03(剃刀/合并响应性轮) 切分/合并/撤销 1-2s 冻结根治+交互重做：主根因=编辑后 350ms QC 全量重扫 1.3s（真实 976 cue 工程 5 路证据 difflib 对比，合成数据 38ms 掩盖）+次根因=ReplaceCuesCommand 4-6 次全量 deepcopy（60-113ms）→QC 时间桶索引+TerminologyRule 缓存+≤64 受集增量路由+风险缓存按 cue 增量；SpliceCuesCommand 稀疏命令（snapshot_cues=False 预校验事务，选择重映射"被移除→新结果"）；resolve_split 共享解析；剃刀按住拖动全高切线+双半块+大预览卡（防重影跳过原块）；合并锚点+拖动定向+两点配对（去除播放头误选回归锁定）；Shift+Q/W 波纹合并；headed 16/16（split 25/2ms、merge 22/2ms、undo 30/2ms）、agy 9/10、新测试 14+回归绿、4 失败=HEAD 存量（KI-11 补录）
 - 2026-09-03(断句质量追加轮) 缺首字挂上一块末尾+长字幕折行：词中切点挪移与合并门解耦（651.7s"面对"被 MOSS 段边界切开、0.9s 换气>0.75s 旧门放弃→挪字修复允许≤2s 间隙，真合并仍受原门，锁定段不动）；回退舒适长度 FALLBACK_COMFORT_MAX_CHARS=12（13-16 字 MOSS 原句走词感知 DP 重切，云端语义 13-16 字不受限）；prompt 中位 8/软上限 12/切点必须落词边缘+反例；GROUP v59；真实数据全链路：>12字 197→0、词跨界 0、守恒✓；换包脚本 ASCII 化（PS5 无 BOM 中文乱码解析炸裂）并换入 ca1ae67
 - 2026-09-03(识别召回质量轮) 重复段剥除+断句熔断+阶梯串+识别记录主题：断句 9/13 批次回退=45s 超时×熔断连锁（同传输 polish 136s 仍成功实证）→批次 10条/1800字+timeout 120s+timeout 不计熔断；"1秒几十字"=MOSS 同说话人长段部分包含短段（7 对，全有全无去重漏网）→cue 碰撞 0.35s 阶梯串（42.9 字/秒+整段重复）→_strip_partial_duplicate_covers（LCS≥6+时间邻近，真实数据 7→0 重复对、守恒验证）+normalize 阅读率护栏（真实数据重建 0 条 >12.5cps，修复前 30 条）；识别记录页接 retheme+token 映射（slate 像素 41,52,58）；缓存 firered_primary 11/timing-v10/group-v58；守护 9 项+回归绿（module_layout 剩 KI-11 存量）
 - 2026-09-03(识别管线轮) 云端预检+Grok 登陆校对+仲裁提速+探测防挂死：grok_account 用户 polish 必炸（grok_cli 传输从未接通管线侧，HTTP 密钥校验误杀，30 分钟转写作废）→polish 接入 provider broker（CLI/HTTP 分派，HTTP 不变）；check_runtime 云端预检 t=0 快速失败（缺密钥/未登录可行动指引）；仲裁热点（音串 LRU+按值缓存+按槽位投票）8 分钟静默→秒级+进度输出；torch 探测 communicate 排空永久挂死→手动 pump+杀树+有界 join；重试失败项配置类失败引导打开 AI 面板；守护 13 项+回归绿，KI-11 补存量失败 1 项
