@@ -196,11 +196,12 @@ class WaveformTimeline(QWidget):
         self.tool_mode = "selection"
         # Razor/merge drag interaction state. The razor preview must show the
         # exact split the controller would commit, so both go through
-        # resolve_split(); see _razor_preview / _merge_preview.
+        # resolve_split(); see _razor_preview / _merge_state. Hovering alone
+        # never paints a preview (user feedback 2026-09-03: it reads as if the
+        # cue had already been cut).
         self._razor_drag: dict[str, object] | None = None
         self._merge_anchor_id = ""
         self._merge_drag: dict[str, object] | None = None
-        self._tool_hover: tuple[str, int] | None = None
         self.horizontal_scrollbar = QScrollBar(Qt.Orientation.Horizontal, self)
         self.horizontal_scrollbar.setObjectName("timelineHorizontalScroll")
         self.horizontal_scrollbar.valueChanged.connect(self._horizontal_scrolled)
@@ -634,13 +635,11 @@ class WaveformTimeline(QWidget):
             self._razor_drag is not None
             or self._merge_drag is not None
             or bool(self._merge_anchor_id)
-            or self._tool_hover is not None
         )
         self.tool_mode = normalized
         self._razor_drag = None
         self._merge_drag = None
         self._merge_anchor_id = ""
-        self._tool_hover = None
         cursor = (
             Qt.CursorShape.CrossCursor if normalized == "razor"
             else Qt.CursorShape.PointingHandCursor if normalized == "merge"
@@ -904,6 +903,29 @@ class WaveformTimeline(QWidget):
         if not 0 <= target < len(self._cues_by_start):
             return None
         return self._cues_by_start[target]
+
+    def _nearest_cue_for_razor(self, milliseconds: int) -> StudioCue | None:
+        """Cue under the play position, else the chronologically nearest one."""
+        value = int(milliseconds)
+        for cue in self._cues_by_start:
+            if cue.start_ms <= value < cue.end_ms:
+                return cue
+        return min(
+            self._cues_by_start,
+            key=lambda cue: min(abs(value - cue.start_ms), abs(value - cue.end_ms)),
+            default=None,
+        )
+
+    def _start_razor_drag(self, cue_id: str, x: float) -> None:
+        self._razor_drag = {
+            "cue_id": cue_id,
+            "origin_x": x,
+            "pressed_ms": self._x_to_time(x),
+            "split_ms": self._x_to_time(x),
+            "moved": False,
+        }
+        self.interaction_changed.emit(True)
+        self.update()
 
     def _snap_time(self, value: int, moving_id: str) -> int:
         threshold_ms = max(25, round(8 * self.visible_duration_ms / max(1, self.width())))
@@ -1546,15 +1568,7 @@ class WaveformTimeline(QWidget):
                         )
                     )
                 continue
-            razor_target = (
-                self._razor_preview_target_id() if self.tool_mode == "razor" else ""
-            )
             for cue in visible_by_speaker.get(speaker_id, ()):
-                if cue.id == razor_target:
-                    # The razor overlay paints this cue as its two split
-                    # halves; painting the original block underneath would
-                    # double-render the text (verified in headed preview).
-                    continue
                 left = self._time_to_x(cue.start_ms)
                 right = self._time_to_x(cue.end_ms)
                 if right < self.TRACK_HEADER_WIDTH or left > self._content_right():
@@ -1681,31 +1695,16 @@ class WaveformTimeline(QWidget):
     TOOL_ACCENT = "#FF7A1A"
     TOOL_ACCENT_DIM = "#FFB25C"
 
-    def _razor_preview_target_id(self) -> str:
-        if self._razor_drag is not None:
-            return str(self._razor_drag["cue_id"])
-        if self._tool_hover is not None:
-            return str(self._tool_hover[0])
-        return ""
-
     def _razor_preview(self) -> tuple[object, StudioCue] | None:
-        """Resolve the razor cut for the active drag (or hover) position."""
-        if self._razor_drag is not None:
-            cue = self._timeline_cue_by_id.get(str(self._razor_drag["cue_id"]))
-            if cue is None:
-                return None
-            split_ms = self._snap_time(int(self._razor_drag["split_ms"]), cue.id)
-            preview = resolve_split(cue, split_ms)
-            return (preview, cue) if preview is not None else None
-        if self._tool_hover is not None:
-            cue_id, hover_ms = self._tool_hover
-            cue = self._timeline_cue_by_id.get(cue_id)
-            if cue is None:
-                return None
-            split_ms = self._snap_time(int(hover_ms), cue.id)
-            preview = resolve_split(cue, split_ms)
-            return (preview, cue) if preview is not None else None
-        return None
+        """Resolve the razor cut for the active drag (drag-only; no hover)."""
+        if self._razor_drag is None:
+            return None
+        cue = self._timeline_cue_by_id.get(str(self._razor_drag["cue_id"]))
+        if cue is None:
+            return None
+        split_ms = self._snap_time(int(self._razor_drag["split_ms"]), cue.id)
+        preview = resolve_split(cue, split_ms)
+        return (preview, cue) if preview is not None else None
 
     def _merge_state(self) -> tuple[StudioCue | None, StudioCue | None, int]:
         """Return (anchor, neighbour, direction) for the merge tool painting."""
@@ -1823,6 +1822,9 @@ class WaveformTimeline(QWidget):
         x = self._time_to_x(preview.split_ms)
         painter.save()
         # Full-height cut line so the split point reads anywhere on the panel.
+        # The cue block itself stays untouched while dragging (2026-09-03 user
+        # feedback): painting "already split" halves before the cut happens
+        # was misread as a completed split and made short cues vanish.
         painter.setPen(QPen(accent, 2.6))
         painter.drawLine(round(x), 0, round(x), round(self._canvas_bottom()))
         painter.setPen(Qt.PenStyle.NoPen)
@@ -1832,49 +1834,11 @@ class WaveformTimeline(QWidget):
         marker.lineTo(QPointF(x, 11))
         marker.closeSubpath()
         painter.drawPath(marker)
+        painter.restore()
         speaker_rects, _translation, _waveform = self._track_layout()
         track = speaker_rects.get(cue.speaker_id)
         if track is None:
-            painter.restore()
             return
-        # Paint the two halves the cue would become directly on its track.
-        left_x = max(self.TRACK_HEADER_WIDTH, self._time_to_x(cue.start_ms))
-        right_x = min(self._content_right(), self._time_to_x(cue.end_ms))
-        cut = min(max(x, left_x + 6.0), right_x - 6.0)
-        halves = (
-            (left_x, cut - 2.0, preview.left_text, preview.left_start_ms, preview.left_end_ms),
-            (cut + 2.0, right_x, preview.right_text, preview.right_start_ms, preview.right_end_ms),
-        )
-        base_fill = QColor(palette.track_background)
-        fill = QColor(self.TOOL_ACCENT)
-        fill.setAlpha(52)
-        half_font = QFont()
-        half_font.setPointSize(12)
-        half_font.setBold(True)
-        half_metrics = QFontMetrics(half_font)
-        for half_left, half_right, text, half_start, half_end in halves:
-            if half_right - half_left < 3:
-                continue
-            block = QRectF(
-                half_left, track.top() + 7, half_right - half_left, track.height() - 14
-            )
-            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-            painter.setPen(QPen(accent, 2.0))
-            painter.setBrush(base_fill)
-            painter.drawRoundedRect(block, 5, 5)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(fill)
-            painter.drawRoundedRect(block, 5, 5)
-            painter.setFont(half_font)
-            painter.setPen(QColor(palette.clip_text))
-            painter.drawText(
-                block.adjusted(6, 0, -6, 0),
-                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                half_metrics.elidedText(
-                    text or "(空)", Qt.TextElideMode.ElideRight, max(10, int(block.width()) - 12)
-                ),
-            )
-        painter.restore()
         self._paint_tool_card(
             painter,
             palette,
@@ -2180,15 +2144,7 @@ class WaveformTimeline(QWidget):
             if self.tool_mode == "razor" and mode != "translation":
                 # Press-and-slide shows a full-height cut line plus a large
                 # two-sentence preview card; release commits the split.
-                self._razor_drag = {
-                    "cue_id": cue.id,
-                    "origin_x": event.position().x(),
-                    "pressed_ms": self._x_to_time(event.position().x()),
-                    "split_ms": self._x_to_time(event.position().x()),
-                    "moved": False,
-                }
-                self.interaction_changed.emit(True)
-                self.update()
+                self._start_razor_drag(cue.id, event.position().x())
                 return
             if self.tool_mode == "merge" and mode != "translation":
                 # Click anchors this cue; slide left/right picks the merge
@@ -2212,7 +2168,20 @@ class WaveformTimeline(QWidget):
         else:
             # Empty track starts a marquee candidate; a click without movement
             # still resolves to the familiar seek behavior on release.
+            # Razor is the exception (2026-09-03 user feedback): pressing on
+            # empty track space also starts a cut anchored to the nearest cue,
+            # so releasing anywhere commits the cut under the cut line.
             self._merge_anchor_id = ""
+            if (
+                self.tool_mode == "razor"
+                and point.x() >= self.TRACK_HEADER_WIDTH
+                and self._track_viewport().contains(point)
+            ):
+                nearest = self._nearest_cue_for_razor(self._x_to_time(point.x()))
+                if nearest is not None:
+                    self._start_razor_drag(nearest.id, event.position().x())
+                    self.update()
+                    return
             self._marquee_origin = point
             self._marquee_rect = QRectF(point, point)
             self.interaction_changed.emit(True)
@@ -2341,6 +2310,17 @@ class WaveformTimeline(QWidget):
             if abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance():
                 drag["moved"] = True
             drag["split_ms"] = self._x_to_time(event.position().x())
+            # The cut line follows the pointer: sliding it over a different
+            # cue retargets the cut to that cue (clamped when over a gap).
+            over = next(
+                (
+                    item for item in self._cues_by_start
+                    if item.start_ms <= int(drag["split_ms"]) < item.end_ms
+                ),
+                None,
+            )
+            if over is not None and over.id != str(drag["cue_id"]):
+                drag["cue_id"] = over.id
             self.update()
             event.accept()
             return
@@ -2355,16 +2335,6 @@ class WaveformTimeline(QWidget):
             self.update()
             event.accept()
             return
-        if self.tool_mode in {"razor", "merge"} and self._merge_drag is None:
-            hover_ms = self._x_to_time(event.position().x())
-            cue = next(
-                (item for item in self._cues_by_start if item.start_ms <= hover_ms < item.end_ms),
-                None,
-            )
-            hover = (cue.id, hover_ms) if cue is not None else None
-            if hover != self._tool_hover:
-                self._tool_hover = hover
-                self.update()
         if self._clip_drag:
             drag = self._clip_drag
             content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
@@ -2496,9 +2466,6 @@ class WaveformTimeline(QWidget):
         self._hover_header_action = None
         self.setToolTip("")
         QToolTip.hideText()
-        if self._tool_hover is not None:
-            self._tool_hover = None
-            self.update()
         self._update_header_hover(previous_hover, None)
         super().leaveEvent(event)
 
@@ -2509,7 +2476,11 @@ class WaveformTimeline(QWidget):
             self.interaction_changed.emit(False)
             cue = self._timeline_cue_by_id.get(str(drag["cue_id"]))
             if cue is not None:
-                split_ms = int(drag["split_ms"] if drag["moved"] else drag["pressed_ms"])
+                # Always commit at the last previewed position. Sub-threshold
+                # wiggles (< startDragDistance) still move the preview; using
+                # the press position here produced off-by-one-character splits
+                # that differed from what the preview card showed.
+                split_ms = int(drag["split_ms"])
                 split_ms = self._snap_time(split_ms, cue.id)
                 self.razor_split_requested.emit(cue.id, split_ms)
             self.update()

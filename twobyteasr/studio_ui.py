@@ -677,6 +677,11 @@ class SubtitleStudioPage(
             command_id: str(values.get(command_id) or default)
             for command_id, (_label, default) in STUDIO_COMMANDS.items()
         }
+        # 2026-09-03：合并工具默认键 M→B（用户指定，B 与 V/C 相邻）。设置对话框
+        # 在修复前无法打开，因此任何等于旧默认 "M" 的存量值都来自旧默认而非用户
+        # 自定义，一律迁移；用户此后可在设置里自行改回。
+        if str(loaded.get("merge_tool") or "").strip().upper() == "M":
+            loaded["merge_tool"] = STUDIO_COMMANDS["merge_tool"][1]
         # Letter shortcuts are dispatched only outside text editors, so Review
         # can use its compact R / Shift+R pair without stealing typed text.
         if str(values.get("reasr_review") or "").strip().upper() == "R":

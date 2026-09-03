@@ -68,6 +68,12 @@ def accent_pixels(image, region=None):
     return hit
 
 
+def to_device(image, logical_x: float) -> int:
+    # grab() returns a physical-pixel image; scale logical widget coordinates.
+    ratio = image.devicePixelRatio() or 1.0
+    return round(logical_x * ratio)
+
+
 def fire_deferred(page, app) -> float:
     total = 0.0
     for _ in range(4):
@@ -108,6 +114,7 @@ def main() -> int:
     timeline = page.timeline
     timeline.set_visible_window(0, 8000)
     app.processEvents()
+    baseline_accent = accent_pixels(timeline.grab().toImage())
 
     track = timeline._track_layout()[0]["S01"]
     cue_y = track.center().y()
@@ -115,6 +122,15 @@ def main() -> int:
     # ---- razor drag preview -------------------------------------------------
     timeline.set_tool_mode("razor")
     app.processEvents()
+    # Hover alone must not paint a cut (2026-03 feedback: it read as if the
+    # cue had already been split). The playhead capsule is orange by theme, so
+    # compare against a baseline grabbed before the tool switch is exercised.
+    hover_shot = timeline.grab().toImage()
+    hover_shot.save(str(OUT / "razor_hover_none.png"))
+    hover_accent = accent_pixels(hover_shot)
+    check("razor hover alone paints no cut", hover_accent - baseline_accent < 25,
+          f"accent px {hover_accent} vs baseline {baseline_accent}")
+
     x_press = timeline._time_to_x(900)
     x_slide = timeline._time_to_x(1900)
     mouse(timeline, QMouseEvent.Type.MouseButtonPress, x_press, cue_y)
@@ -125,14 +141,11 @@ def main() -> int:
     preview_state = timeline._razor_preview()
     check("razor preview resolves while dragging", preview_state is not None)
     resolved, _cue = preview_state
-    cut_x = round(timeline._time_to_x(resolved.split_ms))
-    column = accent_pixels(razor_shot, (cut_x - 3, 0, cut_x + 3, razor_shot.height()))
+    cut_x = to_device(razor_shot, timeline._time_to_x(resolved.split_ms))
+    column = accent_pixels(razor_shot, (cut_x - 4, 0, cut_x + 4, razor_shot.height()))
     check("razor full-height cut line painted", column > 20, f"accent px in column: {column}")
-    card_zone = accent_pixels(
-        razor_shot,
-        (0, 0, razor_shot.width(), max(40, round(track.top()) - 4)),
-    )
-    check("razor preview card painted above track", card_zone > 150, f"accent px: {card_zone}")
+    card_accent = accent_pixels(razor_shot) - baseline_accent - column
+    check("razor preview card painted", card_accent > 150, f"accent px: {card_accent}")
     check(
         "razor preview texts cover the cue",
         resolved.left_text + resolved.right_text == project.cues[0].text,
@@ -157,6 +170,40 @@ def main() -> int:
     check("undo restores 3 cues", len(page.project.cues) == 3)
     check("undo latency responsive", undo_ms < 150 and undo_deferred < 150,
           f"sync {undo_ms:.1f}ms deferred {undo_deferred:.1f}ms")
+
+    # ---- razor: sub-drag wiggle commits the previewed position --------------
+    wiggle_x = timeline._time_to_x(1250)
+    mouse(timeline, QMouseEvent.Type.MouseButtonPress, timeline._time_to_x(1200), cue_y)
+    mouse(timeline, QMouseEvent.Type.MouseMove, wiggle_x, cue_y)
+    preview_state = timeline._razor_preview()
+    mouse(timeline, QMouseEvent.Type.MouseButtonRelease, wiggle_x, cue_y)
+    app.processEvents()
+    fire_deferred(page, app)
+    check("sub-drag wiggle still splits", len(page.project.cues) == 4)
+    if preview_state is not None:
+        resolved_preview, _target = preview_state
+        by_text = {cue.text: cue for cue in page.project.cues}
+        check(
+            "committed split matches preview card",
+            resolved_preview.left_text in by_text
+            and by_text[resolved_preview.left_text].end_ms == resolved_preview.split_ms,
+            f"preview split at {resolved_preview.split_ms}",
+        )
+    page.undo_stack.undo()
+    app.processEvents()
+    fire_deferred(page, app)
+
+    # ---- razor: press/release over empty track space -------------------------
+    gap_x = timeline._time_to_x(7500)  # past cue c (4800-7000), inside media
+    mouse(timeline, QMouseEvent.Type.MouseButtonPress, gap_x, cue_y)
+    check("empty-space press anchors nearest cue", timeline._razor_drag is not None)
+    mouse(timeline, QMouseEvent.Type.MouseButtonRelease, gap_x, cue_y)
+    app.processEvents()
+    fire_deferred(page, app)
+    check("release over empty space still cuts", len(page.project.cues) == 4)
+    page.undo_stack.undo()
+    app.processEvents()
+    fire_deferred(page, app)
 
     # ---- merge drag preview -------------------------------------------------
     timeline.set_tool_mode("merge")
@@ -203,6 +250,16 @@ def main() -> int:
     check("Shift+Q ripple merges with previous",
           [cue.text for cue in page.project.cues][:1] == ["我今天好想要吃肯德基麦当劳全家桶第二句我们一起去吃点东西"])
     check("ripple selection lands on merged cue", page.selected_cue_id == "a")
+
+    # ---- shortcut settings dialog opens and merge tool is B ------------------
+    from twobyteasr.studio_shortcuts import ShortcutSettingsDialog
+
+    dialog = ShortcutSettingsDialog(page._shortcut_values, page)
+    check("shortcut dialog constructs", dialog.table.rowCount() > 0)
+    check("merge tool default is B",
+          dialog._editors["merge_tool"].keySequence().toString().upper() == "B")
+    dialog.deleteLater()
+    app.processEvents()
 
     page.close_page()
     page.deleteLater()

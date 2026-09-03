@@ -736,7 +736,7 @@ class StudioWorkspaceBuilder:
         page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)——按住拖动选切分点，松开切开", lambda: page._set_timeline_tool("razor"))
         # 2026-09-03（用户需求重做）：合并工具点选字幕后按住向左/右拖动即定向
         # 合并；再点击另一条字幕则两点配对。不再拿播放头处的旧选中当合并对象。
-        page.merge_tool_button = page._tool_button("fa5s.link", "合并工具 (M)——点选字幕后拖动方向合并", lambda: page._set_timeline_tool("merge"))
+        page.merge_tool_button = page._tool_button("fa5s.link", "合并工具 (B)——点选字幕后拖动方向合并", lambda: page._set_timeline_tool("merge"))
         for button in (page.selection_tool_button, page.razor_tool_button, page.merge_tool_button):
             button.setCheckable(True)
             timeline_toolbar.addWidget(button)

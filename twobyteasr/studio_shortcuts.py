@@ -31,7 +31,7 @@ STUDIO_COMMANDS = {
     "play_pause": ("播放 / 暂停", "Space"),
     "selection_tool": ("选择工具", "V"),
     "razor_tool": ("剃刀工具（按住拖动选切分点）", "C"),
-    "merge_tool": ("合并工具（点选字幕后拖动方向合并）", "M"),
+    "merge_tool": ("合并工具（点选字幕后拖动方向合并）", "B"),
     "merge_previous": ("波纹向前合并（与上一条合并）", "Shift+Q"),
     "merge_next": ("波纹向后合并（与下一条合并）", "Shift+W"),
     "trim_start": ("字幕开始对齐播放头", "Q"),
@@ -154,7 +154,6 @@ class ShortcutSettingsDialog(QDialog):
             + "QTableWidget::item { padding: 4px 8px; }"
             + "QKeySequenceEdit { min-height: 30px; padding: 2px 6px; }"
         )
-        self.table.verticalHeader().setDefaultSectionSize(40)
         self._editors: dict[str, QKeySequenceEdit] = {}
         layout = QVBoxLayout(self)
         search = QLineEdit()
@@ -165,6 +164,9 @@ class ShortcutSettingsDialog(QDialog):
         self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.table.verticalHeader().hide()
+        # 2026-09-03 修复：此行原写在 self.table 创建之前，AttributeError 使
+        # 快捷键设置窗口一打开即崩溃（用户实测"点开不了"）。
+        self.table.verticalHeader().setDefaultSectionSize(40)
         for row, (command_id, (label, default)) in enumerate(STUDIO_COMMANDS.items()):
             item = QTableWidgetItem(label)
             item.setData(Qt.ItemDataRole.UserRole, command_id)

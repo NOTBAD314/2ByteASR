@@ -169,6 +169,83 @@ def test_razor_click_without_drag_splits_at_press_position():
     assert abs(emitted[0][1] - timeline._x_to_time(x)) <= 30
 
 
+def test_razor_subdrag_move_still_commits_previewed_position():
+    """Regression: sub-threshold wiggles moved the preview but the release
+    used to commit the press position — off by one character vs the card."""
+    _app()
+    timeline, project = _timeline_with_project()
+    timeline.set_tool_mode("razor")
+    emitted = []
+    timeline.razor_split_requested.connect(lambda cue_id, ms: emitted.append((cue_id, ms)))
+    cue = project.cues[0]
+    x, y = _cue_point(timeline, cue, 0.3)
+    _mouse(timeline, QMouseEvent.Type.MouseButtonPress, x, y)
+    _mouse(timeline, QMouseEvent.Type.MouseMove, x + 5, y)  # below startDragDistance
+    assert timeline._razor_preview() is not None
+    _mouse(timeline, QMouseEvent.Type.MouseButtonRelease, x + 5, y)
+    assert len(emitted) == 1
+    assert abs(emitted[0][1] - timeline._x_to_time(x + 5)) <= 30
+
+
+def test_razor_hover_alone_never_previews():
+    _app()
+    timeline, project = _timeline_with_project()
+    timeline.set_tool_mode("razor")
+    x, y = _cue_point(timeline, project.cues[0], 0.5)
+    _mouse(timeline, QMouseEvent.Type.MouseMove, x, y)
+    assert timeline._razor_drag is None
+    assert timeline._razor_preview() is None
+
+
+def test_razor_press_on_empty_space_anchors_nearest_and_release_anywhere_cuts():
+    _app()
+    timeline, project = _timeline_with_project()
+    timeline.set_tool_mode("razor")
+    emitted = []
+    timeline.razor_split_requested.connect(lambda cue_id, ms: emitted.append((cue_id, ms)))
+    track = timeline._track_layout()[0]["S01"]
+    y = track.center().y()
+    # Gap between a (0-1200) and b (1500-3000); 1300 is nearest to a.
+    gap_x = timeline._time_to_x(1300)
+    _mouse(timeline, QMouseEvent.Type.MouseButtonPress, gap_x, y)
+    assert timeline._razor_drag is not None
+    assert str(timeline._razor_drag["cue_id"]) == "a"
+    _mouse(timeline, QMouseEvent.Type.MouseButtonRelease, gap_x, y)
+    assert emitted and emitted[0][0] == "a"
+
+    # Slide from cue a across the gap onto cue b: retarget and cut b.
+    _mouse(timeline, QMouseEvent.Type.MouseButtonPress, timeline._time_to_x(600), y)
+    _mouse(timeline, QMouseEvent.Type.MouseMove, timeline._time_to_x(2000), y)
+    assert str(timeline._razor_drag["cue_id"]) == "b"
+    _mouse(timeline, QMouseEvent.Type.MouseButtonRelease, timeline._time_to_x(2000), y)
+    assert emitted[-1][0] == "b"
+
+
+def test_shortcut_dialog_opens_and_merge_tool_defaults_to_b(tmp_path, monkeypatch):
+    app = _app()
+    from twobyteasr.studio_shortcuts import ShortcutSettingsDialog, STUDIO_COMMANDS
+
+    assert STUDIO_COMMANDS["merge_tool"][1] == "B"
+    dialog = ShortcutSettingsDialog({"merge_tool": "B"}, None)
+    assert dialog.table.rowCount() == len(STUDIO_COMMANDS)
+    assert dialog._editors["merge_tool"].keySequence().toString().upper() == "B"
+    dialog.deleteLater()
+    app.processEvents()
+
+    # Legacy stored value "M" (old default, dialog was unopenable) migrates to B.
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+    from twobyteasr.studio_project import studio_settings_path
+
+    settings_file = studio_settings_path()
+    settings_file.parent.mkdir(parents=True, exist_ok=True)
+    settings_file.write_text('{"shortcuts": {"merge_tool": "M"}}', encoding="utf-8")
+    page = SubtitleStudioPage()
+    monkeypatch.setattr(page.video, "load", lambda *a, **k: None)
+    assert page._shortcut_values["merge_tool"] == "B"
+    page.deleteLater()
+    app.processEvents()
+
+
 def test_razor_preview_matches_committed_split_end_to_end(tmp_path, monkeypatch):
     app = _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
