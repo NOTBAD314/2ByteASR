@@ -209,11 +209,55 @@ class StudioAdvancedFlowMixin:
             < self._WEB_LIVE_FRESH_SECONDS
         )
 
+    def _queue_web_strip_warm(self, cue_ids: list[str]) -> None:
+        """二十四轮：为指定 web cue 排队条带预热（record-once→replay 的后台录）。
+
+        应用于范围（当前/说话人/全部）与播放预取都会走这里——预热过的 cue
+        切换即查即得，且录制完成后播放完全不依赖 Chromium 存活。
+        """
+        worker = getattr(self, "_web_live_worker", None)
+        if worker is None or not getattr(worker, "running", False):
+            return
+        if self.project is None:
+            return
+        for cue_id in list(cue_ids)[:8]:
+            cue = (getattr(self, "_cue_lookup", None) or {}).get(str(cue_id))
+            if cue is None:
+                continue
+            payload = self.project.style_recipes.get(cue.style_id, {}) or {}
+            theme = (
+                payload.get("webTheme")
+                if isinstance(payload, Mapping)
+                else None
+            )
+            if not isinstance(theme, Mapping) or not theme:
+                continue
+            speaker = ""
+            for item in self.project.speakers or []:
+                if getattr(item, "id", "") == cue.speaker_id:
+                    speaker = str(getattr(item, "name", "") or "")
+                    break
+            try:
+                worker.warm(
+                    theme=theme,
+                    text=str(cue.text or ""),
+                    speaker=speaker,
+                    duration_seconds=max(0.3, (cue.end_ms - cue.start_ms) / 1000.0),
+                )
+            except Exception:
+                continue
+
     def _on_web_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
         snapshot = getattr(self, "_web_live_snapshot", None)
         overlay = getattr(self, "advanced_cue_overlay", None)
         if snapshot is None or overlay is None:
             return
+        # 二十四轮发布门控（~30fps 上限）：录制期回放泵与录制线程都会发帧，
+        # 不设上限时 GUI 线程 QImage 解码被推满（像素 publishes 饱和=掉帧）。
+        now = time.monotonic()
+        if now - float(getattr(self, "_web_live_publish_gate", 0.0)) < 0.033:
+            return
+        self._web_live_publish_gate = now
         image = QImage.fromData(png)
         if image.isNull():
             return
@@ -253,6 +297,20 @@ class StudioAdvancedFlowMixin:
 
     def _on_web_live_exited(self) -> None:
         """Cue 结束（播头出界）：worker 自停，画布按 ownership 重判隐藏。"""
+        # 迟到 exited 防御（二十四轮）：exited 是跨线程排队信号，送达时播头
+        # 可能已经回到 web cue 且 worker 还在服务（跨间隙快速往返 seek）。
+        # 此时忽略，否则 worker 被误杀、暂停态没有调度 tick 无人重建——
+        # 用户实测"应用/seek 后字幕消失"的一类根因。
+        worker = getattr(self, "_web_live_worker", None)
+        if worker is not None and worker.running and self.project:
+            cue = self._renderer_cue_at_playhead()
+            if cue is not None:
+                payload = self.project.style_recipes.get(cue.style_id, {}) or {}
+                if isinstance(payload.get("webTheme"), Mapping) and payload["webTheme"]:
+                    self._studio_trace(
+                        "WEB_LIVE_EXITED_STALE_IGNORED", cue_id=str(cue.id),
+                    )
+                    return
         self._stop_web_live_preview("cue_exited")
         self._studio_trace("WEB_LIVE_EXITED", cue_id=str(getattr(self, "_web_live_cue_id", "") or ""))
         self.ensure_active_subtitle_renderer(reason="web_live_exited")
@@ -536,6 +594,28 @@ class StudioAdvancedFlowMixin:
                     cue_id=cue.id,
                     html_key=getattr(self._web_live_worker, "html_key", ""),
                 )
+                # 二十四轮：冷 cue 预热期（live_set 重载 1-2s + 条带录制）先发
+                # LIVE 镜像垫底——原生 ASS 已被压制，什么都不发就是"应用/seek 后
+                # 字幕消失"的空白窗口；条带种子帧一到 web_live 自然接管。
+                # 每个条带键只垫一次（逐 tick 重发会与 ownership 重判互相触发）。
+                worker = getattr(self, "_web_live_worker", None)
+                if worker is not None:
+                    from .live_web_preview import GLOBAL_WEB_STRIP_STORE as _strip_store
+
+                    if (
+                        not _strip_store.is_complete(worker.strip_key)
+                        and getattr(self, "_web_live_mirror_key", "") != worker.strip_key
+                    ):
+                        self._web_live_mirror_key = worker.strip_key
+                        try:
+                            mirror_identity = self._advanced_preview_cache.identity(
+                                snapshot, relative_ms=relative_ms,
+                                width=preview_width, height=preview_height,
+                                job_kind="production",
+                            )
+                            self._publish_advanced_live(snapshot, mirror_identity)
+                        except Exception:
+                            pass
                 return
             self._stop_web_live_preview("breaker_open")
         diagnostic_mode = os.environ.get("TWOBYTEASR_R31_STROKE_PROBE", "") == "1"
@@ -810,10 +890,12 @@ class StudioAdvancedFlowMixin:
                 else None
             )
             if isinstance(web_theme, Mapping) and web_theme:
-                # 二十轮：live 泵可用时 web cue 完全跳过 still 预取——同浏览器
-                # 里的 renderStill 会与 screencast 抢合成器（重播多次后浏览器
-                # 重启→live 页丢失→泵熔断退化为镜像，用户实测"图二"退化）。
+                # 二十四轮：live/条带可用时 web cue 不做 still 网格预取
+                # （renderStill 与 live 页抢同一浏览器，二十轮教训），改为
+                # **条带预热**——空闲时把后续 web cue 的完整动画录成帧序列，
+                # cue 切换即查即得（应用范围后逐条有帧，不再消失）。
                 if self._web_live_preview_enabled():
+                    self._queue_web_strip_warm([cue_id])
                     continue
                 # Warm the whole quantized grid so playback snaps through a
                 # prerendered entrance/hold/exit sequence. At review speeds

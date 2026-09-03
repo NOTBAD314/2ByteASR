@@ -134,6 +134,15 @@ const clearIdleTimer = () => {
   idleTimer = null;
 };
 
+// 二十四轮：live 页流量也必须续期 idle 定时器——此前只有 render/warm/
+// live_frame 触碰它，纯 live 会话 300s 后 closeBrowser+process.exit(0)，
+// 播放中的条带录制/种子帧全灭（用户实测"连续播放一段时间后完全静止帧"）。
+// live_latest 是 10-15ms 高频轮询，不在这里续期（set/play/pause 足够密集）。
+const touchLiveIdle = () => {
+  clearIdleTimer();
+  armIdleShutdown();
+};
+
 const armIdleShutdown = () => {
   clearIdleTimer();
   idleTimer = setTimeout(async () => {
@@ -420,6 +429,7 @@ const ensureLivePage = async (width, height) => {
 
 const handleLiveSet = async (message) => {
   const started = performance.now();
+  touchLiveIdle();
   preemptRendersForLive();
   const page = await ensureLivePage(Number(message.width || 1280), Number(message.height || 720));
   // The wrapped page has no setContent — park the HTML in a temp file and
@@ -460,6 +470,7 @@ const liveScrub = async (cueMs, stageMs) => {
 
 const handleLivePlay = async (message) => {
   const started = performance.now();
+  touchLiveIdle();
   preemptRendersForLive();
   if (!livePage) throw new Error('live page not configured (live_set first)');
   const cueMs = Math.max(0, Number(message.cue_ms || 0));
@@ -481,6 +492,7 @@ const handleLivePlay = async (message) => {
 
 const handleLivePause = async (message) => {
   const started = performance.now();
+  touchLiveIdle();
   preemptRendersForLive();
   if (!livePage) throw new Error('live page not configured (live_set first)');
   await ensureLiveScreencast(Number(message.every_nth_frame || 2));
