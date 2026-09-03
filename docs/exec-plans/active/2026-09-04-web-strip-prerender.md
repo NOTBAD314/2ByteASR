@@ -123,4 +123,4 @@ Chromium/node 存活**。同时修 driver 的 play() 回退缺陷、node idle �
 
 ## Blockers
 
-- 无。EXE 未重建（需用户停应用后重建换入）。
+- 无。EXE 已重建入位 dist（a16c01e，1342.8MB/15627 文件，冷启动冒烟通过）。

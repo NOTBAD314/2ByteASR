@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-04（第 25 次更新，特效字幕条带预渲染轮：record-once→replay+时间轴铁律+Balatro 重建） · 分支 `feature/subtitle-studio`
-· HEAD `0c4a0ef`（EXE 待重建——需用户停应用后构建换入）
+· HEAD `a16c01e`；EXE 已重建入位 `dist/2ByteASR`（1342.8MB/15627 文件，identity=a16c01e Dirty=False，
+冷启动冒烟通过：14s 存活+窗口标题正常，staging→swap 流程）
 
 ## 一句话现状
 
@@ -244,6 +245,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-04(条带预渲染轮·EXE) EXE 重建入位 dist：staging PyInstaller（增量 70s）→冷启动冒烟（14s 存活+窗口标题正常+干净退出）→swap_staged_build.ps1 换入；identity=a16c01e Dirty=False、1342.8MB/15627 文件、dist-staging 清空
 
 - 2026-09-04(特效字幕条带预渲染轮) record-once→replay+时间轴铁律+Balatro 重建：播放模型改条带（recorder 唯一碰页 1x everyNth=1 录满 span+400、回放泵零页调用按播头取帧、512MB LRU、GLOBAL_PAGE_LOCK 串行录制、演示带条带化）；暂停=冻结/确定性回放/node 崩溃免疫/任意倍速即查即得；六根因闭环（play() 回卷 endTime 钳制、node idle 续期、页战争、冷 cue 镜像垫底+范围套用即预热+迟到 exited 防御、发布 30fps 门控、生成期三硬门）；Balatro 八物件重建（甩入摊开/筹码两排底板/花形灯珠/全息卡面/合拢翻面吸回，agy 8.7→镭射微调后复审过）；headed R24 19/19+R19 10/10、round24 单测 14+回归全绿、hub 白名单存量修；EXE 待重建
 
