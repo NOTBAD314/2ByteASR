@@ -1059,6 +1059,12 @@ class StudioAIFlowMixin:
             1 for cue_id in targets
             if callable(apply_web) and apply_web(cue_id, copy.deepcopy(dict(theme)))
         )
+        # 二十四轮：套用后立即排队条带预热——被套 cue 先后有帧，不再出现
+        # "应用到其它字幕后字幕直接消失"（原生被压制而条带/live 还没轮到）。
+        if applied:
+            warm = getattr(self, "_queue_web_strip_warm", None)
+            if callable(warm):
+                warm(targets)
         self._show_studio_hint(
             f"已把特效主题套用到 {applied} 条字幕" if applied else "没有可套用的字幕"
         )

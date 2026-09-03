@@ -449,6 +449,11 @@ class WebThemeWorkshopDialog(QDialog):
             1 for cue_id in targets
             if callable(apply_web) and apply_web(cue_id, copy.deepcopy(self.theme))
         )
+        if applied:
+            # 二十四轮：套用后排队条带预热，被套 cue 逐条有帧。
+            warm = getattr(self.page, "_queue_web_strip_warm", None)
+            if callable(warm):
+                warm(targets)
         self._append_chat("ai", f"已把当前主题套用到 {applied} 条字幕。")
 
     def _restore_original(self) -> None:

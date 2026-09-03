@@ -1733,6 +1733,10 @@ class StudioStyleController:
                 if self._apply_web_theme(cue_id, copy.deepcopy(theme)):
                     applied += 1
             if applied:
+                # 二十四轮：范围套用后排队条带预热（每条 cue 先后有帧）。
+                warm = getattr(page, "_queue_web_strip_warm", None)
+                if callable(warm):
+                    warm(target_ids)
                 scope_label = {
                     1: f"网页主题「{pending_web.name}」已应用到当前字幕",
                 }.get(applied) or (
