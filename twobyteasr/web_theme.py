@@ -302,10 +302,50 @@ def _reject_washed_out_plate(document: "WebThemeDocument", instruction: str) -> 
                     )
 
 
+def _reject_looping_text_layers(document: "WebThemeDocument") -> None:
+    """二十四轮：时间轴铁律——字幕文字层不得 infinite，字幕框氛围循环要慢。
+
+    用户实测"字幕 3 秒而动画 1 秒=连续重复 3 次"的机制面根因之一是模型把
+    入场/文字动画写成 infinite 短周期循环。规则：
+    - ``.wt-text`` / ``.wt-w`` 选择器的规则块禁止任何 infinite；
+    - ``.wt-cue`` 直挂 infinite 仅允许慢周期（≥2.5s，呼吸/漂浮类氛围）。
+    """
+    for block in re.findall(r"[^{}]*\{[^}]*\}", document.cue_css or ""):
+        if "infinite" not in block:
+            continue
+        selector = block.split("{", 1)[0]
+        is_text = ".wt-text" in selector or ".wt-w" in selector
+        is_cue = ".wt-cue" in selector and not is_text
+        if not (is_text or is_cue):
+            continue
+        if is_text:
+            raise WebThemeValidationError(
+                "字幕文字层（.wt-text/.wt-w）动画不得 infinite——入场/出场/逐字都"
+                "是一次性动画；持续氛围放在场景物件（灯珠/筹码/帽子…）上"
+            )
+        for decl in re.finditer(r"animation\s*:[^;]*infinite[^;]*", block):
+            duration = re.search(r"([\d.]+)s", decl.group(0))
+            if duration is None or float(duration.group(1)) < 2.5:
+                raise WebThemeValidationError(
+                    "字幕框（.wt-cue）直挂的 infinite 动画必须是慢周期（≥2.5s，"
+                    "呼吸/漂浮类）——短周期循环在字幕时长内反复重播（用户实测"
+                    "'3 秒字幕重复 3 次'）；入场/出场用一次性动画"
+                )
+
+
+def _require_dur_anchored_exit(document: "WebThemeDocument") -> None:
+    """二十四轮：出场必须锚定字幕时长——cue_css 引用 var(--wt-dur)。"""
+    if "var(--wt-dur)" not in (document.cue_css or ""):
+        raise WebThemeValidationError(
+            "CUE_CSS 必须用 var(--wt-dur) 锚定出场（animation-delay: "
+            "calc(var(--wt-dur) - Ns)）——否则出场时机与字幕时长脱节"
+        )
+
+
 def validate_generated_theme(
     document: "WebThemeDocument", *, instruction: str = "",
 ) -> "WebThemeDocument":
-    """生成期硬门（二十一轮+二十二轮）。
+    """生成期硬门（二十一轮+二十二轮+二十四轮）。
 
     只在 AI 生成/修改主题后调用——存量工程与内置金样例不做追溯（否则
     旧主题连重套都会被拒，破坏用户数据）。
@@ -314,6 +354,8 @@ def validate_generated_theme(
     _reject_unfulfilled_promises(document)
     _reject_thin_scene(document)
     _reject_washed_out_plate(document, instruction)
+    _reject_looping_text_layers(document)
+    _require_dur_anchored_exit(document)
     return document
 
 
@@ -662,305 +704,422 @@ _CLEAN_THEME = WebThemeDocument(
 
 
 def _balatro_theme() -> WebThemeDocument:
+    # 二十四轮重建：落实用户 Grok 草稿的八物件与入/出场编排——
+    # 全屏牌桌（花色花纹地毯 .felt-pattern、四角旋转小丑帽 .joker-hat、漂浮红黑
+    # 筹码 .chip-float）+ 字幕卡（跑马灯花色灯珠 .suit-marquee、斜切小丑卡框
+    # .joker-card、卡面镭射光扫 .foil-sweep、底部筹码堆垛 .chip-stack、右侧
+    # 小丑徽章 .joker-badge）。入场=卡牌左侧甩入旋转摊开 → 筹码从顶抛落叠成
+    # 底板 → 灯珠逐格点亮 → 字幕从卡面箔层刮出；出场=卡牌合拢翻面吸回、灯珠
+    # 熄灭、筹码被收走；持住=四角帽与花色灯珠持续晃闪。时间轴遵守二十四轮
+    # 铁律：文字层全 finite、出场锚定 calc(var(--wt-dur) - Ns)。
     stage_html = (
-        '<div class="swirl"></div>'
-        '<div class="felt"></div>'
-        '<div class="lamp"></div>'
-        '<div class="scan-sweep"></div>'
-        '<div class="scanlines"></div>'
-        '<div class="vignette"></div>'
-        '<div class="coin f1"></div>'
-        '<div class="coin f2"></div>'
-        '<div class="coin f3"></div>'
-        '<div class="coin f4"></div>'
-        '<div class="coin f5"></div>'
-        '<div class="spark s1"></div>'
-        '<div class="spark s2"></div>'
-        '<div class="spark s3"></div>'
+        '<div class="felt-pattern">'
+        '<span class="felt-suit">♠</span><span class="felt-suit">♥</span>'
+        '<span class="felt-suit">♣</span><span class="felt-suit">♦</span>'
+        '<span class="felt-suit">♠</span><span class="felt-suit">♥</span>'
+        '<span class="felt-suit">♣</span><span class="felt-suit">♦</span>'
+        '</div>'
+        '<div class="table-lamp"></div>'
+        '<i class="joker-hat c1"><b></b><em></em><em></em><em></em></i>'
+        '<i class="joker-hat c2"><b></b><em></em><em></em><em></em></i>'
+        '<i class="joker-hat c3"><b></b><em></em><em></em><em></em></i>'
+        '<i class="joker-hat c4"><b></b><em></em><em></em><em></em></i>'
+        '<i class="chip-float f1"></i>'
+        '<i class="chip-float f2"></i>'
+        '<i class="chip-float f3"></i>'
+        '<i class="chip-float f4"></i>'
     )
     stage_css = """
 .wt-stage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
-.swirl {
-  position: absolute; left: 50%; top: 30%;
-  width: calc(170 * var(--wt-u)); height: calc(170 * var(--wt-u));
-  margin: calc(-85 * var(--wt-u)) 0 0 calc(-85 * var(--wt-u));
-  background: repeating-radial-gradient(circle at 50% 50%,
-    rgba(64, 30, 109, 0.16) 0px,
-    rgba(64, 30, 109, 0.05) calc(6 * var(--wt-u)),
-    rgba(23, 10, 43, 0.14) calc(12 * var(--wt-u)),
-    rgba(64, 30, 109, 0.16) calc(18 * var(--wt-u)));
-  border-radius: 50%;
-  filter: blur(calc(1.2 * var(--wt-u)));
-  animation: wt-swirl-drift 11s linear infinite;
-  opacity: 0.8;
-}
-@keyframes wt-swirl-drift {
-  from { transform: rotate(0deg) scale(1); }
-  50% { transform: rotate(180deg) scale(1.08); }
-  to { transform: rotate(360deg) scale(1); }
-}
-.felt {
+.felt-pattern {
   position: absolute; inset: 0;
-  background: radial-gradient(120% 90% at 50% 34%, rgba(53, 32, 77, 0.34) 0%, rgba(36, 21, 54, 0.22) 46%, rgba(21, 11, 35, 0.16) 78%, rgba(11, 6, 20, 0.22) 100%);
+  background:
+    repeating-linear-gradient(45deg, rgba(214, 255, 229, 0.017) 0 2px, transparent 2px 5px),
+    repeating-linear-gradient(-45deg, rgba(0, 0, 0, 0.05) 0 2px, transparent 2px 6px),
+    radial-gradient(120% 92% at 50% 36%, rgba(15, 72, 54, 0.20) 0%, rgba(8, 44, 33, 0.23) 55%, rgba(4, 22, 17, 0.30) 100%);
+  animation: wt-felt-drift 17s linear infinite;
 }
-.lamp {
-  position: absolute; left: 50%; top: 26%; width: 150%; height: 120%;
+@keyframes wt-felt-drift {
+  0% { background-position: 0 0, 0 0, 0 0; }
+  100% { background-position: 60px 60px, -48px 48px, 0 0; }
+}
+.felt-suit {
+  position: absolute; font-family: Georgia, serif; font-weight: 700;
+  color: #d7fbe8; opacity: 0.065;
+  animation: wt-suit-pulse 9s ease-in-out infinite;
+}
+.felt-suit:nth-child(1) { left: 12%; top: 12%; font-size: calc(6.4 * var(--wt-u)); animation-delay: -0.3s; }
+.felt-suit:nth-child(2) { right: 15%; top: 20%; font-size: calc(5.2 * var(--wt-u)); animation-delay: -2.4s; }
+.felt-suit:nth-child(3) { left: 24%; top: 44%; font-size: calc(4.4 * var(--wt-u)); animation-delay: -4.8s; }
+.felt-suit:nth-child(4) { right: 9%; top: 55%; font-size: calc(6.8 * var(--wt-u)); animation-delay: -6.2s; }
+.felt-suit:nth-child(5) { left: 6%; top: 66%; font-size: calc(4.8 * var(--wt-u)); animation-delay: -1.6s; }
+.felt-suit:nth-child(6) { right: 26%; top: 9%; font-size: calc(3.8 * var(--wt-u)); animation-delay: -7.4s; }
+.felt-suit:nth-child(7) { left: 42%; top: 16%; font-size: calc(5.6 * var(--wt-u)); animation-delay: -3.1s; }
+.felt-suit:nth-child(8) { left: 63%; top: 40%; font-size: calc(4.2 * var(--wt-u)); animation-delay: -5.5s; }
+@keyframes wt-suit-pulse {
+  0%, 100% { opacity: 0.045; transform: translateY(0) rotate(0deg); }
+  50% { opacity: 0.09; transform: translateY(calc(-0.8 * var(--wt-u))) rotate(6deg); }
+}
+.table-lamp {
+  position: absolute; left: 50%; top: 12%; width: 130%; height: 92%;
   transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgba(255, 170, 60, 0.13), rgba(255, 120, 40, 0.04) 55%, transparent 75%);
+  background: radial-gradient(closest-side, rgba(255, 176, 66, 0.10), rgba(255, 120, 40, 0.035) 52%, transparent 74%);
+  animation: wt-lamp-breathe 6.2s ease-in-out infinite;
 }
-.scan-sweep {
-  position: absolute; left: -10%; width: 120%; height: 7%;
-  top: -10%;
-  background: linear-gradient(180deg,
-    rgba(255, 244, 214, 0) 0%,
-    rgba(255, 244, 214, 0.05) 38%,
-    rgba(255, 248, 230, 0.18) 50%,
-    rgba(255, 244, 214, 0.05) 62%,
-    rgba(255, 244, 214, 0) 100%);
-  filter: blur(calc(0.35 * var(--wt-u)));
-  animation: wt-scan-move 6.5s linear infinite;
+@keyframes wt-lamp-breathe {
+  0%, 100% { opacity: 0.72; } 50% { opacity: 1; }
 }
-@keyframes wt-scan-move {
-  from { top: -12%; }
-  to { top: 112%; }
+.joker-hat { position: absolute; width: calc(7.2 * var(--wt-u)); height: calc(6.4 * var(--wt-u));
+  transform-origin: 50% 96%; }
+.joker-hat b { position: absolute; left: 20%; bottom: 0; width: 60%; height: 46%;
+  transform-origin: 50% 100%;
+  animation: wt-hat-tremble 1.9s steps(3, end) infinite;
+  background: linear-gradient(180deg, #e2402f 0%, #a82417 78%, #7c170e 100%);
+  border-radius: 52% 48% 10% 10%;
+  box-shadow: inset 0 calc(0.3 * var(--wt-u)) calc(0.6 * var(--wt-u)) rgba(255, 210, 130, 0.35);
 }
-.scanlines {
-  position: absolute; inset: 0;
-  background: repeating-linear-gradient(180deg,
-    rgba(255, 255, 255, 0.045) 0px,
-    rgba(255, 255, 255, 0.045) 1px,
-    transparent 1px,
-    transparent 3px);
-  mix-blend-mode: overlay;
+.joker-hat b::before, .joker-hat b::after {
+  content: ""; position: absolute; bottom: 12%; width: 46%; height: 96%;
+  background: linear-gradient(180deg, #e2402f, #93200f);
+  border-radius: 88% 30% 46% 60%;
 }
-.vignette {
-  position: absolute; inset: 0;
-  background: radial-gradient(120% 100% at 50% 42%, transparent 58%, rgba(6, 3, 12, 0.28) 100%);
-}
-.coin {
-  position: absolute; width: calc(4.6 * var(--wt-u)); height: calc(4.6 * var(--wt-u));
+.joker-hat b::before { left: -34%; transform: rotate(-26deg); }
+.joker-hat b::after { right: -34%; transform: rotate(26deg) scaleX(-1); border-radius: 88% 30% 46% 60%; }
+.joker-hat em { position: absolute; width: calc(1.15 * var(--wt-u)); height: calc(1.15 * var(--wt-u));
+  animation: wt-bell-pulse 2.4s ease-in-out infinite;
   border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #fff3c4 0%, #ffd86b 34%, #f0a92f 58%, #a35f16 82%, #6e3c0d 100%);
-  box-shadow: 0 calc(0.25 * var(--wt-u)) calc(0.6 * var(--wt-u)) rgba(0, 0, 0, 0.45),
-    0 0 calc(2.4 * var(--wt-u)) rgba(255, 214, 107, 0.5),
-    inset 0 0 calc(0.4 * var(--wt-u)) rgba(255, 240, 180, 0.55);
-  opacity: 0.85;
-  animation: wt-coin-float 5.4s ease-in-out infinite;
+  background: radial-gradient(circle at 34% 30%, #fff6d0, #ffd86b 46%, #d99a26 78%, #8a5c12);
+  box-shadow: 0 0 calc(0.7 * var(--wt-u)) rgba(255, 214, 107, 0.55);
+  text-decoration: none;
 }
-.coin::after {
-  content: "$";
-  display: flex; align-items: center; justify-content: center;
-  width: 100%; height: 100%;
-  font-family: Georgia, serif; font-weight: 700;
-  font-size: calc(2.6 * var(--wt-u));
-  color: #7c4a10;
-  text-shadow: 0 calc(0.08 * var(--wt-u)) 0 rgba(255, 235, 170, 0.7);
+.joker-hat em:nth-of-type(1) { left: -8%; bottom: 66%; }
+.joker-hat em:nth-of-type(2) { right: -8%; bottom: 66%; }
+.joker-hat em:nth-of-type(3) { left: 44%; bottom: 116%; }
+.joker-hat.c1 { left: 2.6%; top: 3.4%; animation: wt-hat-sway-a 3.1s ease-in-out infinite; }
+.joker-hat.c2 { right: 2.6%; top: 3.4%; animation: wt-hat-sway-b 2.7s ease-in-out infinite; }
+.joker-hat.c3 { left: 3.2%; bottom: 5.2%; animation: wt-hat-sway-b 2.9s ease-in-out infinite; }
+.joker-hat.c4 { right: 3.2%; bottom: 5.2%; animation: wt-hat-sway-a 3.5s ease-in-out infinite; }
+@keyframes wt-hat-tremble {
+  0%, 100% { transform: rotate(0deg); }
+  33% { transform: rotate(-1.6deg); }
+  66% { transform: rotate(1.4deg); }
 }
-.coin.f1 { left: 6%; bottom: 18%; animation-duration: 6.1s; }
-.coin.f2 { right: 8%; bottom: 26%; animation-duration: 7.3s; animation-delay: -2.1s; }
-.coin.f3 { left: 16%; top: 20%; animation-duration: 5.6s; animation-delay: -1.2s; transform: scale(0.7); }
-.coin.f4 { right: 20%; top: 16%; animation-duration: 6.8s; animation-delay: -3.4s; transform: scale(0.55); }
-.coin.f5 { left: 46%; top: 9%; animation-duration: 8s; animation-delay: -0.7s; transform: scale(0.45); }
-@keyframes wt-coin-float {
-  0%, 100% { translate: 0 0; rotate: -6deg; }
-  50% { translate: 0 calc(-1.6 * var(--wt-u)); rotate: 8deg; }
+@keyframes wt-bell-pulse {
+  0%, 100% { filter: brightness(0.9); }
+  50% { filter: brightness(1.5); }
 }
-.spark {
-  position: absolute; width: calc(0.8 * var(--wt-u)); height: calc(0.8 * var(--wt-u));
+@keyframes wt-hat-sway-a {
+  0%, 100% { transform: rotate(-4.5deg) translateY(0); }
+  50% { transform: rotate(4deg) translateY(calc(-0.35 * var(--wt-u))); }
+}
+@keyframes wt-hat-sway-b {
+  0%, 100% { transform: rotate(4deg) translateY(0); }
+  50% { transform: rotate(-4.5deg) translateY(calc(-0.3 * var(--wt-u))); }
+}
+.chip-float { position: absolute; width: calc(3.6 * var(--wt-u)); height: calc(3.6 * var(--wt-u));
   border-radius: 50%;
-  background: radial-gradient(circle, #fff7dd 0%, #ffd86b 45%, transparent 70%);
-  animation: wt-spark 2.8s ease-in-out infinite;
+  border: calc(0.42 * var(--wt-u)) dashed rgba(245, 239, 224, 0.85);
+  box-sizing: border-box;
 }
-.spark.s1 { left: 30%; top: 30%; animation-delay: -0.4s; }
-.spark.s2 { right: 26%; bottom: 34%; animation-delay: -1.5s; }
-.spark.s3 { left: 62%; top: 18%; animation-delay: -2.3s; }
-@keyframes wt-spark {
-  0%, 100% { opacity: 0.1; scale: 0.6; }
-  50% { opacity: 0.9; scale: 1.25; }
+.chip-float::before { content: ""; position: absolute; inset: 12%; border-radius: 50%;
+  border: calc(0.14 * var(--wt-u)) solid rgba(245, 239, 224, 0.55); }
+.chip-float::after { content: ""; position: absolute; inset: 30%; border-radius: 50%;
+  background: rgba(245, 239, 224, 0.22); }
+.chip-float.f1 { left: 8%; top: 34%; background: #b32318; animation: wt-chip-bob-a 5.2s ease-in-out infinite; }
+.chip-float.f2 { right: 10%; top: 30%; background: #23222a; animation: wt-chip-bob-b 4.4s ease-in-out infinite; }
+.chip-float.f3 { left: 16%; top: 62%; background: #b32318; animation: wt-chip-bob-b 6.0s ease-in-out infinite; }
+.chip-float.f4 { right: 19%; top: 66%; background: #23222a; animation: wt-chip-bob-a 4.8s ease-in-out infinite; }
+@keyframes wt-chip-bob-a {
+  0%, 100% { transform: translateY(0) rotate(-8deg); }
+  50% { transform: translateY(calc(-1.6 * var(--wt-u))) rotate(10deg); }
+}
+@keyframes wt-chip-bob-b {
+  0%, 100% { transform: translateY(calc(-0.8 * var(--wt-u))) rotate(9deg); }
+  50% { transform: translateY(calc(0.8 * var(--wt-u))) rotate(-9deg); }
 }
 """
     cue_html = (
-        '<div class="wt-sub">{{translation}}</div>'
-        '<div class="flash"></div>'
-        '<div class="card">'
-        '<div class="card-face">'
-        '<div class="corner tl"></div><div class="corner tr"></div>'
-        '<div class="corner bl"></div><div class="corner br"></div>'
-        '<div class="tag">{{speaker}}</div>'
+        '<div class="joker-card">'
+        '<div class="suit-marquee">'
+        '<i>♠</i><i>♥</i><i>♣</i><i>♦</i><i>♠</i><i>♥</i>'
+        '<i>♣</i><i>♦</i><i>♠</i><i>♥</i><i>♣</i><i>♦</i>'
+        '</div>'
+        '<div class="face">'
+        '<span class="tag">{{speaker}}</span>'
         '<div class="wt-text">{{words}}</div>'
-        '<div class="rule"></div>'
-        '</div></div>'
-        '<div class="burst">'
-        '<i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i>'
-        '<i class="p"></i><i class="p"></i><i class="p"></i><i class="p"></i>'
+        '<i class="foil-sweep"></i>'
+        '</div>'
+        '<div class="chip-stack">'
+        '<div class="row r1"><i></i><i></i><i></i><i></i><i></i><i></i></div>'
+        '<div class="row r2"><i></i><i></i><i></i><i></i></div>'
+        '</div>'
+        '<i class="joker-badge">J</i>'
         '</div>'
     )
     cue_css = """
-.wt-sub:empty { display: none; }
-.wt-sub {
-  position: relative; z-index: 2;
-  font-family: var(--wt-font); font-size: calc(var(--wt-size) * 0.58);
-  color: color-mix(in srgb, var(--wt-color) 72%, #ffffff);
-  text-align: center; margin-bottom: calc(0.8 * var(--wt-u));
-  text-shadow: 0 0 calc(0.35 * var(--wt-u)) rgba(10, 4, 2, 0.8);
-  letter-spacing: 0.04em;
-}
-.wt-cue {
-  position: absolute; left: 50%; bottom: 9%;
-  width: max-content; max-width: 82%;
-  animation: wt-cue-breathe 3.2s ease-in-out 0.55s infinite;
-}
-.card {
-  animation: wt-card-in .55s cubic-bezier(.16, 1.1, .3, 1) both,
-             wt-card-out .38s ease-in both;
-  animation-delay: 0s, calc(var(--wt-dur) - 0.38s);
-}
-.card-face {
-  position: relative;
-  padding: calc(1.5 * var(--wt-u)) calc(3.4 * var(--wt-u)) calc(1.7 * var(--wt-u));
-  background:
-    linear-gradient(155deg, #e8372f 0%, #b6202a 42%, #8c1520 100%);
-  border-radius: calc(1.4 * var(--wt-u));
-  box-shadow:
-    0 0 0 calc(0.22 * var(--wt-u)) #f5efe0,
-    0 0 0 calc(0.42 * var(--wt-u)) #1c1030,
-    calc(0.5 * var(--wt-u)) calc(1.1 * var(--wt-u)) calc(2.4 * var(--wt-u)) rgba(5, 2, 10, 0.55),
-    inset 0 calc(0.3 * var(--wt-u)) calc(1.2 * var(--wt-u)) rgba(255, 210, 160, 0.25);
-}
-.corner {
-  position: absolute; width: calc(1.5 * var(--wt-u)); height: calc(1.5 * var(--wt-u));
-  border: calc(0.14 * var(--wt-u)) solid rgba(245, 239, 224, 0.85);
-}
-.corner.tl { left: calc(0.55 * var(--wt-u)); top: calc(0.55 * var(--wt-u)); border-right: none; border-bottom: none; border-radius: calc(0.5 * var(--wt-u)) 0 0 0; }
-.corner.tr { right: calc(0.55 * var(--wt-u)); top: calc(0.55 * var(--wt-u)); border-left: none; border-bottom: none; border-radius: 0 calc(0.5 * var(--wt-u)) 0 0; }
-.corner.bl { left: calc(0.55 * var(--wt-u)); bottom: calc(0.55 * var(--wt-u)); border-right: none; border-top: none; border-radius: 0 0 0 calc(0.5 * var(--wt-u)); }
-.corner.br { right: calc(0.55 * var(--wt-u)); bottom: calc(0.55 * var(--wt-u)); border-left: none; border-top: none; border-radius: 0 0 calc(0.5 * var(--wt-u)) 0; }
-.tag {
-  position: absolute; top: calc(-1.05 * var(--wt-u)); left: calc(1.4 * var(--wt-u));
-  padding: calc(0.15 * var(--wt-u)) calc(0.75 * var(--wt-u));
-  background: linear-gradient(180deg, #ffd86b, #e8a02f);
-  color: #5c2a08;
-  font-size: calc(1.6 * var(--wt-u));
-  font-weight: 700;
+.wt-cue { position: absolute; left: 50%; bottom: 10.5%; transform: translateX(-50%);
+  pointer-events: none; }
+.tag { position: absolute; left: calc(1.6 * var(--wt-u)); top: calc(-2.6 * var(--wt-u));
+  padding: 0 calc(1.0 * var(--wt-u)); font-family: var(--wt-font);
+  font-size: calc(var(--wt-size) * 0.38); font-weight: 700; color: #2c070d;
+  background: linear-gradient(180deg, #ffe9a8, #f2c14e);
   border-radius: calc(0.5 * var(--wt-u));
-  box-shadow: 0 calc(0.2 * var(--wt-u)) calc(0.5 * var(--wt-u)) rgba(0, 0, 0, 0.4);
-  transform: rotate(-2deg);
+  box-shadow: calc(0.22 * var(--wt-u)) calc(0.22 * var(--wt-u)) 0 rgba(20, 4, 8, 0.8);
+  animation: wt-tag-in 0.3s ease-out 0.62s both, wt-tag-out 0.22s ease-in both;
+  animation-delay: 0.62s, calc(var(--wt-dur) - 0.45s);
 }
 .tag:empty { display: none; }
-.wt-text {
-  position: relative;
-  font-family: var(--wt-font);
-  font-size: var(--wt-size);
-  font-weight: var(--wt-weight);
-  font-style: var(--wt-slant);
-  line-height: 1.22;
-  text-align: center;
-  color: var(--wt-color);
-  letter-spacing: var(--wt-spacing);
-}
-.wt-text .wt-w {
-  display: inline-block;
-  background-image: linear-gradient(180deg,
-    color-mix(in srgb, var(--wt-color) 45%, #ffffff) 0%,
-    var(--wt-color) 42%,
-    color-mix(in srgb, var(--wt-color) 62%, #8a4a00) 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter:
-    drop-shadow(calc(var(--wt-stroke-w) * 0.9) 0 0 var(--wt-stroke))
-    drop-shadow(calc(var(--wt-stroke-w) * -0.9) 0 0 var(--wt-stroke))
-    drop-shadow(0 calc(var(--wt-stroke-w) * 0.9) 0 var(--wt-stroke))
-    drop-shadow(0 calc(var(--wt-stroke-w) * -0.9) 0 var(--wt-stroke))
-    drop-shadow(calc(0.14 * var(--wt-u)) calc(0.3 * var(--wt-u)) calc(0.6 * var(--wt-u)) rgba(20, 5, 2, 0.65))
-    drop-shadow(calc(-0.22 * var(--wt-u)) 0 0 rgba(255, 40, 80, 0.34))
-    drop-shadow(calc(0.22 * var(--wt-u)) 0 0 rgba(60, 180, 255, 0.34));
-}
-.wt-text .wt-w:nth-child(n) { animation: wt-joker-word .3s cubic-bezier(.2, 1.2, .3, 1) both; }
-.wt-text .wt-w:nth-child(1) { animation-delay: 0.1s; }
-.wt-text .wt-w:nth-child(2) { animation-delay: 0.14s; }
-.wt-text .wt-w:nth-child(3) { animation-delay: 0.18s; }
-.wt-text .wt-w:nth-child(4) { animation-delay: 0.22s; }
-.wt-text .wt-w:nth-child(5) { animation-delay: 0.26s; }
-.wt-text .wt-w:nth-child(6) { animation-delay: 0.3s; }
-.wt-text .wt-w:nth-child(7) { animation-delay: 0.34s; }
-.wt-text .wt-w:nth-child(8) { animation-delay: 0.38s; }
-.wt-text .wt-w:nth-child(n+9) { animation-delay: 0.42s; }
-@keyframes wt-joker-word {
-  0% { opacity: 0; transform: translateY(60%) rotate(-8deg) scale(.6); }
-  60% { opacity: 1; transform: translateY(-8%) rotate(2deg) scale(1.08); }
-  100% { opacity: 1; transform: none; }
-}
-.rule {
-  margin: calc(0.6 * var(--wt-u)) auto 0;
-  width: 68%; height: calc(0.14 * var(--wt-u));
-  border-radius: calc(0.2 * var(--wt-u));
-  background: linear-gradient(90deg, transparent, rgba(245, 239, 224, 0.75), transparent);
-}
-.flash {
-  position: absolute; left: 50%; bottom: 6%;
-  width: calc(60 * var(--wt-u)); height: calc(34 * var(--wt-u));
-  transform: translateX(-50%);
-  background: radial-gradient(closest-side, rgba(255, 246, 214, 0.55), rgba(255, 230, 160, 0.18) 45%, transparent 72%);
-  animation: wt-flash .4s ease-out both;
-}
-@keyframes wt-flash {
-  0% { opacity: 0; }
-  18% { opacity: 1; }
-  100% { opacity: 0; }
-}
-.burst {
-  position: absolute; left: 50%; top: 34%;
-  width: 0; height: 0;
-}
-.burst .p {
-  position: absolute; left: calc(-1.15 * var(--wt-u)); top: calc(-1.15 * var(--wt-u));
-  width: calc(2.3 * var(--wt-u)); height: calc(2.3 * var(--wt-u));
-  border-radius: 50%;
-  background: radial-gradient(circle at 34% 30%, #fff3c4 0%, #ffd86b 36%, #e89b2a 62%, #91520f 100%);
-  box-shadow: inset 0 0 calc(0.35 * var(--wt-u)) rgba(255, 240, 180, 0.6);
-  animation: wt-burst .78s cubic-bezier(.12, .8, .3, 1) both;
-}
-.burst .p:nth-child(1) { --bx: calc(26 * var(--wt-u)); --by: calc(-15 * var(--wt-u)); }
-.burst .p:nth-child(2) { --bx: calc(19 * var(--wt-u)); --by: calc(3 * var(--wt-u)); animation-delay: 0.04s; }
-.burst .p:nth-child(3) { --bx: calc(10 * var(--wt-u)); --by: calc(-22 * var(--wt-u)); animation-delay: 0.08s; }
-.burst .p:nth-child(4) { --bx: calc(-22 * var(--wt-u)); --by: calc(-13 * var(--wt-u)); animation-delay: 0.02s; }
-.burst .p:nth-child(5) { --bx: calc(-16 * var(--wt-u)); --by: calc(6 * var(--wt-u)); animation-delay: 0.07s; }
-.burst .p:nth-child(6) { --bx: calc(-7 * var(--wt-u)); --by: calc(-24 * var(--wt-u)); animation-delay: 0.11s; }
-.burst .p:nth-child(7) { --bx: calc(24 * var(--wt-u)); --by: calc(-4 * var(--wt-u)); animation-delay: 0.05s; }
-.burst .p:nth-child(8) { --bx: calc(2 * var(--wt-u)); --by: calc(-26 * var(--wt-u)); animation-delay: 0.09s; }
-@keyframes wt-burst {
-  0% { transform: translate(0, 0) scale(.25); opacity: 0; }
-  16% { opacity: 1; }
-  100% { transform: translate(var(--bx), var(--by)) scale(1) rotate(200deg); opacity: 0; }
+@keyframes wt-tag-in { from { opacity: 0; transform: translateY(40%); } to { opacity: 1; transform: none; } }
+@keyframes wt-tag-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-30%); } }
+.joker-card {
+  position: relative; max-width: 74vw;
+  padding: calc(2.6 * var(--wt-u)) calc(4.2 * var(--wt-u)) calc(3.0 * var(--wt-u));
+  background: linear-gradient(165deg, rgba(163, 28, 46, 0.95) 0%, rgba(97, 15, 32, 0.95) 56%, rgba(66, 10, 24, 0.96) 100%);
+  border: calc(0.3 * var(--wt-u)) solid #f2c14e;
+  border-radius: calc(1.3 * var(--wt-u));
+  box-shadow:
+    inset 0 0 0 calc(0.42 * var(--wt-u)) rgba(245, 239, 224, 0.92),
+    inset 0 0 0 calc(0.62 * var(--wt-u)) rgba(44, 7, 13, 0.9),
+    0 calc(0.5 * var(--wt-u)) calc(2.4 * var(--wt-u)) rgba(0, 0, 0, 0.55),
+    0 0 calc(5.2 * var(--wt-u)) rgba(242, 193, 78, 0.22);
+  animation: wt-card-in 0.62s cubic-bezier(0.16, 0.9, 0.24, 1.05) both,
+             wt-card-out 0.6s cubic-bezier(0.5, -0.15, 0.8, 0.4) both;
+  animation-delay: 0s, calc(var(--wt-dur) - 0.6s);
 }
 @keyframes wt-card-in {
-  0% { transform: translate(calc(var(--wt-w) * -0.72), 0) rotate(-11deg); opacity: 0; }
-  46% { opacity: 1; }
-  72% { transform: translate(2.2%, 0) rotate(1.6deg); }
-  100% { transform: none; opacity: 1; }
+  0% { transform: translateX(-128vw) rotate(-540deg) scale(0.72); opacity: 0; }
+  38% { opacity: 1; }
+  74% { transform: translateX(3.2%) rotate(2.2deg) skewX(-2deg) scale(1.03); }
+  100% { transform: translateX(0) rotate(-2deg) skewX(-2deg) scale(1); opacity: 1; }
 }
 @keyframes wt-card-out {
-  0% { transform: none; opacity: 1; }
-  30% { transform: rotate(2.6deg) scale(1.04); opacity: 1; }
-  100% { transform: translate(calc(var(--wt-w) * 0.6), 6%) rotate(9deg) scale(.92); opacity: 0; }
+  0% { transform: translateX(0) rotate(-2deg) skewX(-2deg) scale(1); opacity: 1; }
+  34% { transform: translateX(2%) rotate(-2deg) skewX(-2deg) rotateY(46deg) scale(1.02); opacity: 1; }
+  100% { transform: translateX(-118vw) rotate(24deg) rotateY(88deg) scale(0.8); opacity: 0; }
 }
-@keyframes wt-cue-breathe {
-  0%, 100% { translate: 0 0; rotate: -0.4deg; }
-  50% { translate: 0 calc(-0.5 * var(--wt-u)); rotate: 0.5deg; }
+.face { position: relative; overflow: hidden;
+  background: linear-gradient(180deg, rgba(30, 5, 10, 0.4), rgba(16, 3, 6, 0.55));
+  border-radius: calc(0.7 * var(--wt-u));
+  padding: calc(1.2 * var(--wt-u)) calc(2.0 * var(--wt-u));
+}
+.face::before { content: ""; position: absolute; inset: 0; z-index: 0;
+  pointer-events: none; mix-blend-mode: screen; opacity: 0.9;
+  background: linear-gradient(115deg,
+    rgba(255, 80, 120, 0.38) 0%, rgba(255, 214, 80, 0.34) 18%,
+    rgba(80, 255, 170, 0.32) 36%, rgba(80, 170, 255, 0.34) 54%,
+    rgba(200, 110, 255, 0.36) 72%, rgba(255, 80, 120, 0.38) 90%);
+  background-size: 240% 100%;
+  animation: wt-holo-drift 7.5s linear infinite;
+}
+@keyframes wt-holo-drift { 0% { background-position: 0% 0; } 100% { background-position: 240% 0; } }
+.face .tag, .face .wt-text { position: relative; z-index: 1; }
+.foil-sweep { position: absolute; top: -14%; bottom: -14%; left: 0; width: 64%;
+  z-index: 3; pointer-events: none; mix-blend-mode: color-dodge;
+  filter: saturate(1.5);
+  background: linear-gradient(100deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.62) 26%,
+    rgba(255, 70, 120, 0.5) 38%,
+    rgba(255, 214, 80, 0.48) 47%,
+    rgba(80, 255, 170, 0.46) 56%,
+    rgba(80, 170, 255, 0.46) 66%,
+    rgba(200, 110, 255, 0.5) 76%,
+    rgba(255, 255, 255, 0.55) 86%,
+    transparent 100%);
+  transform: translateX(-130%) skewX(-14deg);
+  animation: wt-foil-in 0.7s cubic-bezier(0.25, 0.6, 0.2, 1) 0.5s both,
+             wt-foil-loop 4.6s linear 2.3s infinite,
+             wt-foil-out 0.38s ease-in both;
+  animation-delay: 0.5s, 2.3s, calc(var(--wt-dur) - 0.5s);
+}
+@keyframes wt-foil-in { 0% { transform: translateX(-130%) skewX(-14deg); } 100% { transform: translateX(240%) skewX(-14deg); } }
+@keyframes wt-foil-loop { 0% { transform: translateX(-130%) skewX(-14deg); opacity: 0.8; } 17% { transform: translateX(240%) skewX(-14deg); } 17.1% { opacity: 0; } 100% { transform: translateX(240%) skewX(-14deg); opacity: 0; } }
+@keyframes wt-foil-out { 0% { transform: translateX(240%) skewX(-14deg); } 100% { transform: translateX(-130%) skewX(-14deg); } }
+.wt-text {
+  position: relative; display: flex; flex-wrap: wrap; justify-content: center;
+  font-family: var(--wt-font); font-size: var(--wt-size);
+  font-weight: var(--wt-weight, 700); font-style: var(--wt-slant, normal);
+  color: var(--wt-color, #ffe9b8); letter-spacing: var(--wt-spacing, 0.04em);
+  animation: wt-text-unfoil 0.55s ease-out 0.55s both, wt-text-foilout 0.3s ease-in both;
+  animation-delay: 0.55s, calc(var(--wt-dur) - 0.45s);
+}
+@keyframes wt-text-unfoil {
+  0% { clip-path: inset(-20% 102% -20% -4%); }
+  100% { clip-path: inset(-20% -8% -20% -4%); }
+}
+@keyframes wt-text-foilout {
+  0% { clip-path: inset(-20% -8% -20% -4%); opacity: 1; }
+  100% { clip-path: inset(-20% -8% -20% 104%); opacity: 0; }
+}
+.wt-text .wt-w { display: inline-block;
+  filter: drop-shadow(calc(var(--wt-stroke-w, 3px) * 0.9) 0 0 var(--wt-stroke, #7a1420))
+    drop-shadow(calc(var(--wt-stroke-w, 3px) * -0.9) 0 0 var(--wt-stroke, #7a1420))
+    drop-shadow(0 calc(var(--wt-stroke-w, 3px) * 0.9) 0 var(--wt-stroke, #7a1420))
+    drop-shadow(0 calc(var(--wt-stroke-w, 3px) * -0.9) 0 var(--wt-stroke, #7a1420))
+    drop-shadow(calc(0.26 * var(--wt-u)) calc(0.3 * var(--wt-u)) 0 rgba(14, 2, 6, 0.85));
+  animation: wt-joker-word 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+}
+.wt-text .wt-w:nth-child(1) { animation-delay: 0.6s; }
+.wt-text .wt-w:nth-child(2) { animation-delay: 0.63s; }
+.wt-text .wt-w:nth-child(3) { animation-delay: 0.66s; }
+.wt-text .wt-w:nth-child(4) { animation-delay: 0.69s; }
+.wt-text .wt-w:nth-child(5) { animation-delay: 0.72s; }
+.wt-text .wt-w:nth-child(6) { animation-delay: 0.75s; }
+.wt-text .wt-w:nth-child(7) { animation-delay: 0.78s; }
+.wt-text .wt-w:nth-child(8) { animation-delay: 0.81s; }
+.wt-text .wt-w:nth-child(9) { animation-delay: 0.84s; }
+.wt-text .wt-w:nth-child(10) { animation-delay: 0.87s; }
+.wt-text .wt-w:nth-child(n+11) { animation-delay: 0.9s; }
+@keyframes wt-joker-word {
+  0% { opacity: 0; transform: translateY(52%) scale(0.62) rotate(-6deg); }
+  62% { opacity: 1; transform: translateY(-7%) scale(1.09) rotate(2deg); }
+  100% { opacity: 1; transform: none; }
+}
+.suit-marquee {
+  position: absolute; left: 6%; right: 6%; top: calc(-2.1 * var(--wt-u)); height: calc(2.0 * var(--wt-u));
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 calc(1.1 * var(--wt-u));
+  background: linear-gradient(180deg, rgba(28, 8, 14, 0.92), rgba(14, 4, 8, 0.92));
+  border: calc(0.12 * var(--wt-u)) solid rgba(242, 193, 78, 0.75);
+  border-radius: calc(1.1 * var(--wt-u));
+  opacity: 0;
+  animation: wt-marquee-in 0.26s ease-out 0.24s both, wt-marquee-out 0.3s ease-in both;
+  animation-delay: 0.24s, calc(var(--wt-dur) - 0.5s);
+}
+@keyframes wt-marquee-in { from { opacity: 0; transform: translateY(34%); } to { opacity: 1; transform: none; } }
+@keyframes wt-marquee-out { from { opacity: 1; } to { opacity: 0; transform: translateY(-40%); } }
+.suit-marquee i {
+  display: flex; align-items: center; justify-content: center;
+  font-family: Georgia, serif; font-weight: 700;
+  font-size: calc(0.6 * var(--wt-u)); line-height: 1; color: rgba(44, 7, 13, 0.85);
+  width: calc(1.35 * var(--wt-u)); height: calc(1.35 * var(--wt-u)); border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, #fff3c4, #ffd86b 55%, #d99a26);
+  box-shadow: 0 0 calc(0.55 * var(--wt-u)) rgba(255, 214, 107, 0.7);
+  animation: wt-bulb-on 0.28s cubic-bezier(0.2, 1.5, 0.4, 1) both,
+             wt-bulb-chase 1.9s ease-in-out infinite,
+             wt-bulb-off 0.2s ease-in both;
+}
+.suit-marquee i:nth-child(odd) { background: radial-gradient(circle at 36% 32%, #ffd6c8, #e2402f 58%, #8e1a10); box-shadow: 0 0 calc(0.55 * var(--wt-u)) rgba(255, 96, 80, 0.7); }
+.suit-marquee i:nth-child(1) { --on: 0.26s; --ph: 0; }
+.suit-marquee i:nth-child(2) { --on: 0.3s; --ph: 0.158; }
+.suit-marquee i:nth-child(3) { --on: 0.34s; --ph: 0.316; }
+.suit-marquee i:nth-child(4) { --on: 0.38s; --ph: 0.474; }
+.suit-marquee i:nth-child(5) { --on: 0.42s; --ph: 0.632; }
+.suit-marquee i:nth-child(6) { --on: 0.46s; --ph: 0.79; }
+.suit-marquee i:nth-child(7) { --on: 0.5s; --ph: 0.948; }
+.suit-marquee i:nth-child(8) { --on: 0.54s; --ph: 1.106; }
+.suit-marquee i:nth-child(9) { --on: 0.58s; --ph: 1.264; }
+.suit-marquee i:nth-child(10) { --on: 0.62s; --ph: 1.422; }
+.suit-marquee i:nth-child(11) { --on: 0.66s; --ph: 1.58; }
+.suit-marquee i:nth-child(12) { --on: 0.7s; --ph: 1.738; }
+.suit-marquee i {
+  animation-delay: var(--on, 0.3s), calc(var(--ph, 0) * -1s), calc(var(--wt-dur) - 0.55s);
+}
+@keyframes wt-bulb-on {
+  0% { opacity: 0; transform: scale(0); }
+  70% { opacity: 1; transform: scale(1.3); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes wt-bulb-chase {
+  0%, 100% { filter: brightness(0.82); transform: scale(1); }
+  12% { filter: brightness(2.1); transform: scale(1.22); }
+  26% { filter: brightness(0.82); transform: scale(1); }
+}
+@keyframes wt-bulb-off {
+  0% { opacity: 1; filter: brightness(2.4); }
+  100% { opacity: 0; transform: scale(0.2); }
+}
+.chip-stack { position: absolute; left: 50%; bottom: calc(-1.55 * var(--wt-u));
+  width: calc(30 * var(--wt-u)); height: calc(3.6 * var(--wt-u));
+  transform: translateX(-50%);
+  animation: wt-stack-sheen 3.2s ease-in-out infinite; }
+.chip-stack .row { position: absolute; left: 0; right: 0;
+  display: flex; justify-content: center; }
+.chip-stack .r1 { bottom: 0; }
+.chip-stack .r2 { bottom: calc(0.56 * var(--wt-u)); }
+.chip-stack .row i { position: relative; width: calc(4.7 * var(--wt-u)); height: calc(1.12 * var(--wt-u));
+  margin: 0 calc(-0.12 * var(--wt-u)); }
+@keyframes wt-stack-sheen {
+  0%, 100% { filter: brightness(0.94); }
+  50% { filter: brightness(1.18); }
+}
+.chip-stack .row i { border-radius: 50%;
+  background:
+    repeating-linear-gradient(90deg, rgba(245, 239, 224, 0.0) 0 calc(0.55 * var(--wt-u)), rgba(245, 239, 224, 0.85) calc(0.55 * var(--wt-u)) calc(0.95 * var(--wt-u))),
+    linear-gradient(180deg, #c22b1e, #8e1a10);
+  box-shadow: 0 calc(0.1 * var(--wt-u)) calc(0.3 * var(--wt-u)) rgba(0, 0, 0, 0.5), inset 0 calc(0.12 * var(--wt-u)) 0 rgba(255, 255, 255, 0.22);
+  animation: wt-chip-drop 0.46s cubic-bezier(0.2, 0.9, 0.3, 1.25) both,
+             wt-chip-collect 0.45s ease-in both;
+}
+.chip-stack .row i:nth-child(even) {
+  background:
+    repeating-linear-gradient(90deg, rgba(245, 239, 224, 0.0) 0 calc(0.55 * var(--wt-u)), rgba(245, 239, 224, 0.7) calc(0.55 * var(--wt-u)) calc(0.95 * var(--wt-u))),
+    linear-gradient(180deg, #34323c, #17161c);
+}
+.chip-stack .r1 i:nth-child(1) { animation-delay: 0.08s, calc(var(--wt-dur) - 0.6s); }
+.chip-stack .r1 i:nth-child(2) { animation-delay: 0.16s, calc(var(--wt-dur) - 0.58s); }
+.chip-stack .r1 i:nth-child(3) { animation-delay: 0.24s, calc(var(--wt-dur) - 0.56s); }
+.chip-stack .r1 i:nth-child(4) { animation-delay: 0.32s, calc(var(--wt-dur) - 0.54s); }
+.chip-stack .r1 i:nth-child(5) { animation-delay: 0.4s, calc(var(--wt-dur) - 0.52s); }
+.chip-stack .r1 i:nth-child(6) { animation-delay: 0.48s, calc(var(--wt-dur) - 0.5s); }
+.chip-stack .r2 i:nth-child(1) { animation-delay: 0.56s, calc(var(--wt-dur) - 0.48s); }
+.chip-stack .r2 i:nth-child(2) { animation-delay: 0.63s, calc(var(--wt-dur) - 0.46s); }
+.chip-stack .r2 i:nth-child(3) { animation-delay: 0.7s, calc(var(--wt-dur) - 0.44s); }
+.chip-stack .r2 i:nth-child(4) { animation-delay: 0.77s, calc(var(--wt-dur) - 0.42s); }
+@keyframes wt-chip-drop {
+  0% { transform: translateY(-58vh) rotate(-16deg); opacity: 0; }
+  22% { opacity: 1; }
+  78% { transform: translateY(6%) scaleY(0.72); }
+  100% { transform: translateY(0) scaleY(1); opacity: 1; }
+}
+@keyframes wt-chip-collect {
+  0% { transform: translateY(0); opacity: 1; }
+  100% { transform: translateY(-64vh) rotate(10deg); opacity: 0; }
+}
+.joker-badge {
+  position: absolute; right: calc(-2.8 * var(--wt-u)); top: calc(-3.2 * var(--wt-u));
+  width: calc(4.6 * var(--wt-u)); height: calc(4.6 * var(--wt-u)); border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--wt-font); font-style: italic; font-weight: 900;
+  font-size: calc(2.6 * var(--wt-u)); color: #a82417;
+  background: radial-gradient(circle at 34% 28%, #fff6d0, #ffd86b 44%, #e8a92f 68%, #916018);
+  border: calc(0.2 * var(--wt-u)) solid #7c4a0e;
+  box-shadow: 0 0 0 calc(0.3 * var(--wt-u)) rgba(44, 7, 13, 0.85),
+    0 calc(0.3 * var(--wt-u)) calc(0.9 * var(--wt-u)) rgba(0, 0, 0, 0.55),
+    0 0 calc(2.2 * var(--wt-u)) rgba(255, 214, 107, 0.5);
+  animation: wt-badge-stamp 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) 0.4s both,
+             wt-badge-wobble 3.4s ease-in-out 1s infinite,
+             wt-badge-out 0.35s ease-in both;
+  animation-delay: 0.4s, 1s, calc(var(--wt-dur) - 0.42s);
+}
+@keyframes wt-badge-stamp {
+  0% { opacity: 0; transform: scale(2.4) rotate(-14deg); }
+  70% { opacity: 1; transform: scale(0.92) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-4deg); }
+}
+@keyframes wt-badge-wobble {
+  0%, 100% { transform: scale(1) rotate(-4deg); }
+  50% { transform: scale(1.04) rotate(4deg); }
+}
+@keyframes wt-badge-out {
+  0% { transform: scale(1) rotate(-4deg); opacity: 1; }
+  100% { transform: scale(0.1) rotate(-160deg); opacity: 0; }
 }
 """
     return WebThemeDocument(
         name="Balatro Joker",
         concept=(
-            "小丑牌字幕：赌桌深紫绒布 + 暖灯光，持续 CRT 扫描与金币漂浮；"
-            "字幕入场为小丑牌卡从左侧甩入（过冲回弹 + 金币爆开 + 白闪），"
-            "文字为暖金渐变、粗描边，出场时卡牌翻甩离场。"
+            "Balatro 全屏牌桌：花色花纹地毯 .felt-pattern；四角旋转小丑帽 .joker-hat；"
+            "漂浮红黑筹码 .chip-float；跑马灯花色灯珠 .suit-marquee；斜切小丑卡框 "
+            ".joker-card；卡面镭射光扫 .foil-sweep；底部筹码堆垛 .chip-stack；"
+            "右侧小丑徽章 .joker-badge。入场：卡牌从左侧甩入旋转摊开、筹码从顶抛落"
+            "叠成底板、灯珠逐格点亮后字幕从卡面箔层刮出；出场：卡牌合拢翻面吸回、"
+            "灯珠熄灭、筹码被收走；持住期四角帽与花色灯珠持续晃闪。"
         ),
         palette={
             "primary": "#E8372F",
             "secondary": "#FFD86B",
-            "background": "#1C1030",
+            "background": "#0F4836",
             "accent": "#F5EFE0",
             "text": "#FFE9B8",
         },
@@ -968,7 +1127,15 @@ def _balatro_theme() -> WebThemeDocument:
         stage_css=stage_css,
         cue_html=cue_html,
         cue_css=cue_css,
-        notes="金样例：作为 AI 生成网页主题的 few-shot 基准与失败回退。",
+        notes=(
+            "金样例（二十四轮按用户 Grok 草稿重建）：八物件全实现；"
+            "时间轴铁律范本——文字层全 finite、出场锚定 var(--wt-dur)。"
+        ),
+        appearance={
+            # 只钉文字主色（主题金色身份）；描边/字号/字体走工程外观 token，
+            # 保持 B3 外观互通（theme-first 只在主题显式钉键时生效）。
+            "color": "#FFE9B8",
+        },
     )
 
 
@@ -1267,9 +1434,14 @@ def substitute_placeholders(
 ARCHIVE_DIR_SUFFIX = ".2byte-theme"
 ARCHIVE_DEMO_SECONDS = 3.4
 
-# Live 预览驱动（十九轮）：seek 到 (cue_ms, stage_ms)。关键纪律与 TSX 运行时
-# 相同——WAAPI pause() 是异步 pending，必须 await ready 再写 currentTime，否则
-# 帧内容会被 pending pause 结算覆盖（全部停在墙钟时刻）。
+# Live 预览驱动（十九轮起；二十四轮修订）。关键纪律与 TSX 运行时相同——WAAPI
+# pause() 是异步 pending，必须 await ready 再写 currentTime，否则帧内容会被
+# pending pause 结算覆盖。二十四轮两修：
+# ① __2bytePlay 不再把 play() 打到已完成的有限动画上——WAAPI 语义是 play()
+#   作用于 finished 的正向动画会把 currentTime 回卷到 0 重播（"1s 入场在 3s
+#   字幕里重复 3 次"的根因：每次重同步都重播入场）。已完成的动画钉在末态。
+# ② __2byteSeek 同步 --wt-t/--wt-at/--wt-p token（与 TSX 运行时对齐，供
+#   用 calc(var(--wt-t)) 表达时间的主题在 live 页同样成立）。
 _LIVE_DRIVER_SCRIPT = """
 window.__2byteSeek = async function (cueMs, stageMs) {
   // 二十一轮：ready 等待 60ms 封顶——Animation.ready 在动画被取消/替换时
@@ -1291,9 +1463,22 @@ window.__2byteSeek = async function (cueMs, stageMs) {
   }
   await scrub(stage, stageMs);
   await scrub(cue, cueMs);
+  // 二十四轮：与 TSX 运行时同款 token——部分主题用 var(--wt-t) 参与计算。
+  try {
+    var scope = document.querySelector('.wt-scope');
+    if (scope) {
+      var dRaw = getComputedStyle(scope).getPropertyValue('--wt-dur') || '0s';
+      var durMs = (parseFloat(dRaw) || 0) * 1000;
+      var progress = durMs > 0 ? Math.max(0, Math.min(1, cueMs / durMs)) : 0;
+      var s = scope.style;
+      s.setProperty('--wt-t', Math.max(0, cueMs) + 'ms');
+      s.setProperty('--wt-at', Math.max(0, stageMs) + 'ms');
+      s.setProperty('--wt-p', String(Math.round(progress * 1000) / 1000));
+    }
+  } catch (e) {}
 };
-// 二十轮：播放模式——先确定性 scrub 到同步点，再按 rate 自由播放（screencast
-// 持续推帧，无逐帧请求往返；漂移由调用方检测后重新 __2bytePlay）。
+// 二十轮引入自由播放；二十四轮修正 play() 语义：已完成的有限动画（入场/
+// 出场这类一次性 keyframes）钉在末态，只有未完成/无限动画继续走。
 window.__2bytePlay = async function (cueMs, stageMs, rate) {
   await window.__2byteSeek(cueMs, stageMs);
   var stage = document.querySelector('.wt-stage');
@@ -1302,7 +1487,21 @@ window.__2bytePlay = async function (cueMs, stageMs, rate) {
     if (!root) return;
     var anims = root.getAnimations({subtree: true});
     for (var i = 0; i < anims.length; i++) {
-      try { anims[i].playbackRate = r; anims[i].play(); } catch (e) {}
+      var a = anims[i];
+      try {
+        a.playbackRate = r;
+        var end = Infinity;
+        try {
+          var timing = a.effect && a.effect.getComputedTiming();
+          if (timing && Number.isFinite(timing.endTime)) end = timing.endTime;
+        } catch (e) {}
+        if (Number.isFinite(end) && end > 0 && (a.currentTime == null || a.currentTime >= end)) {
+          a.currentTime = end;  // 钉末态：play() 会回卷 finished 动画重播
+          a.pause();
+        } else {
+          a.play();
+        }
+      } catch (e) {}
     }
   }
   play(stage, rate);

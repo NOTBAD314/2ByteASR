@@ -51,8 +51,21 @@ def test_builtin_themes_validate_and_carry_contract_markers():
     balatro = themes["balatro-joker"]
     assert "小丑牌" in balatro.concept or "小丑" in balatro.concept
     assert "{{words}}" in balatro.cue_html
-    for required in ("var(--wt-font", "var(--wt-color", "wt-card-in", "wt-scan-move"):
+    for required in ("var(--wt-font", "var(--wt-color", "wt-card-in", "wt-felt-drift"):
         assert required in balatro.cue_css or required in balatro.stage_css
+    # 二十四轮：用户 Grok 草稿的八物件类名必须全部实现（DOM+CSS）。
+    everything = balatro.stage_html + balatro.cue_html + balatro.stage_css + balatro.cue_css
+    for draft_class in (
+        "felt-pattern", "joker-hat", "chip-float", "suit-marquee",
+        "joker-card", "foil-sweep", "chip-stack", "joker-badge",
+    ):
+        assert draft_class in everything, draft_class
+    # 时间轴铁律范本：出场锚定 --wt-dur；文字层无 infinite。
+    assert "var(--wt-dur)" in balatro.cue_css
+    for block in balatro.cue_css.split("}"):
+        head = block.split("{", 1)[0]
+        if ".wt-text" in head or ".wt-w" in head:
+            assert "infinite" not in block, head
 
 
 def test_builtin_doom95_pins_own_appearance():
@@ -327,8 +340,8 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
             return self.payloads.pop(0)
 
     good_theme = builtin_web_themes()["balatro-joker"].to_dict()
-    # 二十一生成闸门：CONCEPT 需类名承诺清单（balatro 的类都在其 HTML 里）。
-    good_theme["concept"] = "赌桌漩涡 .swirl 光扫带 .scan-sweep 金币 .coin 扫描线 .scanlines"
+    # 二十一生成闸门：CONCEPT 需类名承诺清单（balatro 二十四轮重建后的类都在其 HTML 里）。
+    good_theme["concept"] = "花色地毯 .felt-pattern 小丑帽 .joker-hat 灯珠跑马 .suit-marquee 徽章 .joker-badge"
     provider = FakeProvider([_to_sections(dict(good_theme, name="AI Joker"))])
     monkeypatch.setattr(studio_ai, "provider_for_stage", lambda *_a, **_k: provider)
 

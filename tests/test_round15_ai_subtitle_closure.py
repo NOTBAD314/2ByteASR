@@ -215,7 +215,7 @@ def test_refine_roundtrip_applies_requested_change(monkeypatch, tmp_path):
 
     original = builtin_web_themes()["balatro-joker"].to_dict()
     # 二十一生成闸门：CONCEPT 需类名承诺清单。
-    original = dict(original, concept="赌桌漩涡 .swirl 光扫带 .scan-sweep 金币 .coin 扫描线 .scanlines")
+    original = dict(original, concept="花色地毯 .felt-pattern 小丑帽 .joker-hat 灯珠跑马 .suit-marquee 徽章 .joker-badge")
     modified = dict(original, name="Balatro 改色版", palette=dict(original["palette"], text="#FF3355"))
     studio_ai = _install_fake_provider(
         monkeypatch, _PayloadProvider([_to_sections(modified)]),

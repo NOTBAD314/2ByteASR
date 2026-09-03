@@ -2254,6 +2254,10 @@ letterSpacing=1
 5. 尺寸单位：一切 px 尺寸写成 calc(N * var(--wt-u))（1u = 1080p 下 12px），随分辨率缩放；百分比也可。
 6. 动画：正常写 CSS @keyframes + animation（infinite 循环、负延迟相位都可以）；运行时会精确驱动，无需顾虑播放机制。
    入场：0s 开始的 animation；出场：animation-delay: calc(var(--wt-dur) - 0.4s)（--wt-dur 是字幕时长秒数）；两者可逗号并列在同一元素。环境层=持续氛围，字幕层=入场/出场/逐字。
+   **时间轴铁律（程序核验，违反拒收）**：字幕的入场/出场/逐字动画都是一次性（finite，播放一次后停在末态）；
+   infinite 只允许用在场景物件的环境动效（灯珠/筹码/帽子/卷轴…）；.wt-text/.wt-w 文字层绝不允许 infinite；
+   .wt-cue 框本体直挂的 infinite 必须是慢周期（≥2.5s 呼吸/漂浮）；CUE_CSS 必须至少引用一次 var(--wt-dur)
+   （出场锚定字幕时长——否则 3 秒字幕里 1 秒动画会循环 3 次）。
 7. 环境层全程叠加在视频上：必须低调（低不透明度/边缘化），不得大面积遮挡画面主体；字幕主体设计感放 cue 层。
 8. 安全白名单：HTML 只允许结构标签 div/span/br/i/b/em/strong 与 SVG（形状/渐变/滤镜）；禁止 script、事件属性。
    CSS 禁止：@import、url() 外链（url(#内部引用) 允许）、expression、javascript:。所有 @keyframes 名字必须以 wt- 开头。
