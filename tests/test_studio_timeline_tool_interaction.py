@@ -169,6 +169,48 @@ def test_razor_click_without_drag_splits_at_press_position():
     assert abs(emitted[0][1] - timeline._x_to_time(x)) <= 30
 
 
+def test_razor_release_commits_exactly_the_previewed_split():
+    """The preview is the single commit source: emitted ms must equal the
+    split the preview card last showed, including after snapping."""
+    _app()
+    timeline, project = _timeline_with_project()
+    timeline.set_tool_mode("razor")
+    timeline.set_playhead(1905)  # a snap candidate right next to the drag
+    emitted = []
+    timeline.razor_split_requested.connect(lambda cue_id, ms: emitted.append((cue_id, ms)))
+    cue = project.cues[0]
+    x, y = _cue_point(timeline, cue, 0.475)  # ≈1900ms, inside snap threshold
+    _mouse(timeline, QMouseEvent.Type.MouseButtonPress, x, y)
+    _mouse(timeline, QMouseEvent.Type.MouseMove, x, y)
+    preview_state = timeline._razor_preview()
+    assert preview_state is not None
+    expected = int(preview_state[0].split_ms)
+    _mouse(timeline, QMouseEvent.Type.MouseButtonRelease, x, y)
+    assert emitted == [(cue.id, expected)]
+
+
+def test_tool_card_wraps_long_text_instead_of_truncating():
+    _app()
+    timeline, project = _timeline_with_project()
+    track = timeline._track_layout()[0]["S01"]
+    short = timeline._tool_card_geometry(
+        [("前段", "今天吃", "3 字")], "标题", 600.0, track
+    )
+    long_rows = [
+        ("前段", "这是一段非常长的字幕前半部分内容用来验证预览卡不会截断文字必须完整换行显示" * 3, "90 字"),
+        ("后段", "后半部分同样很长需要换行显示完整内容不能出现省略号否则用户不知道切点在哪里" * 3, "84 字"),
+    ]
+    tall = timeline._tool_card_geometry(long_rows, "标题", 600.0, track)
+    assert tall.width() >= 520.0
+    assert tall.height() > short.height() + 60.0
+    heights = timeline._tool_card_row_heights(long_rows, tall.width())
+    assert all(height > 24 for height in heights)  # wrapped beyond one line
+    # The card never exceeds the panel width and stays inside the canvas.
+    assert tall.width() <= timeline.width()
+    assert tall.top() >= timeline.RULER_HEIGHT
+    timeline.deleteLater()
+
+
 def test_razor_subdrag_move_still_commits_previewed_position():
     """Regression: sub-threshold wiggles moved the preview but the release
     used to commit the press position — off by one character vs the card."""

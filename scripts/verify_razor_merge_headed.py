@@ -148,7 +148,7 @@ def main() -> int:
     check("razor preview card painted", card_accent > 150, f"accent px: {card_accent}")
     check(
         "razor preview texts cover the cue",
-        resolved.left_text + resolved.right_text == project.cues[0].text,
+        resolved.left_text + resolved.right_text == page.project.cues[0].text,
         f"{resolved.left_text} | {resolved.right_text}",
     )
 
@@ -170,6 +170,47 @@ def main() -> int:
     check("undo restores 3 cues", len(page.project.cues) == 3)
     check("undo latency responsive", undo_ms < 150 and undo_deferred < 150,
           f"sync {undo_ms:.1f}ms deferred {undo_deferred:.1f}ms")
+
+    # ---- razor: long sentence must show every character ----------------------
+    # A genuinely oversized sentence forces the card to its panel-width cap
+    # and wrap; shorter sentences just make the card grow on a single line.
+    page.resize(980, 900)
+    app.processEvents()
+    long_text = "这一句特别长用来验证预览卡完整换行显示所有文字内容" * 8  # 192 chars
+    original_text = page.project.cues[0].text
+    page.project.cues[0].text = long_text
+    timeline.reindex_project()
+    app.processEvents()
+    lx = timeline._time_to_x(1700)
+    mouse(timeline, QMouseEvent.Type.MouseButtonPress, timeline._time_to_x(1500), cue_y)
+    mouse(timeline, QMouseEvent.Type.MouseMove, lx, cue_y)
+    app.processEvents()
+    long_state = timeline._razor_preview()
+    long_shot = timeline.grab().toImage()
+    long_shot.save(str(OUT / "razor_preview_long.png"))
+    if long_state is not None:
+        long_preview, _long_cue = long_state
+        rows = [
+            ("前段", long_preview.left_text, f"{len(long_preview.left_text)} 字"),
+            ("后段", long_preview.right_text, f"{len(long_preview.right_text)} 字"),
+        ]
+        track_rect = timeline._track_layout()[0]["S01"]
+        card = timeline._tool_card_geometry(rows, "标题", lx, track_rect)
+        heights = timeline._tool_card_row_heights(rows, card.width())
+        check("long-cue card wraps beyond one line", any(h > 24 for h in heights),
+              f"heights={heights} card={card.width():.0f}x{card.height():.0f}")
+        check("long-cue card fits panel width", card.width() <= timeline.width() - 20,
+              f"card width {card.width():.0f} vs panel {timeline.width()}")
+    mouse(timeline, QMouseEvent.Type.MouseButtonRelease, lx, cue_y)
+    app.processEvents()
+    fire_deferred(page, app)
+    page.undo_stack.undo()  # drop the long-text split first...
+    app.processEvents()
+    fire_deferred(page, app)
+    page.project.cues[0].text = original_text  # ...then restore the short text
+    timeline.reindex_project()
+    page.resize(1680, 1000)
+    app.processEvents()
 
     # ---- razor: sub-drag wiggle commits the previewed position --------------
     wiggle_x = timeline._time_to_x(1250)

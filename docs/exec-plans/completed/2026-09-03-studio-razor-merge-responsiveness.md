@@ -130,3 +130,28 @@ devicePixelRatio**——grab 是物理像素图，此前探针全在错误列；
 卡明确）；相关回归绿，test_studio_ui 与 HEAD 基线一致（57 过+1 存量+已知截断）。
 
 Progress（追加轮）：全部完成，plan 重新移入 completed。
+
+## 追加轮 2（2026-09-03 用户二轮实测反馈两项）
+
+反馈：①长字幕预览卡文字被省略号截断，看不到完整句子无法判断切点；②预览切点与实际
+切点仍有多一字/少一字的情况。
+
+根因与修复：
+
+- ②**残留根因=预览与提交各自独立推导**：上一轮修的是"松开用最后位置"，但 release 仍对
+  坐标重新 `_snap_time` 一次、controller `split_at` 再 snap 一次——snap（尤其波形静音吸附）
+  不幂等，两次结果可差几 ms，恰好跨过 `round(len*ratio)` 的字符舍入边界就多/少一字。
+  根治：**预览是唯一提交源**——release 直接取 `_razor_preview()` 的 `preview.split_ms`
+  发射（与屏幕所见完全同值同刻），`split_at` 删除自身的二次 snap（预览路径已 snap，
+  其它调用由 resolve_split clamp 兜底）。新增不变量测试：发射 ms === 最后一次预览 split_ms。
+- ①**预览卡完整换行**：`_tool_card_geometry`/`_paint_tool_card` 重写——卡宽随最长行增长
+  （下限 520，上限=面板宽-24），超出即 TextWordWrap 多行完整显示（不再 elidedText）；
+  行条目改为"标签芯片+右侧 meta 小字 / 下方整宽换行文本"布局；行高由
+  `_tool_card_row_heights`（boundingRect wrap）统一供几何与绘制两用。合并卡同样受益。
+
+验证：测试 20 项全绿（新增提交=预览不变量含吸附场景、长文本换行几何）；headed
+`verify_razor_merge_headed.py` **25/25**（新增长字幕卡换行+卡宽≤面板断言）；agy 长字幕
+预览复查 **9.5/10**（文字完整无省略号、切线贴合卡片边缘）；回归与 HEAD 基线一致
+（cue_controller 1 失败=KI-11 存量 wrapper AST；studio_ui 57 过+1 存量+已知截断）。
+
+Progress（追加轮 2）：全部完成，plan 归档。

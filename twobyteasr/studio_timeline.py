@@ -1716,6 +1716,30 @@ class WaveformTimeline(QWidget):
             return self._timeline_cue_by_id.get(self._merge_anchor_id), None, 0
         return None, None, 0
 
+    _TOOL_CARD_TEXT_FLAGS = int(
+        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap
+    )
+
+    def _tool_card_row_heights(
+        self, rows: list[tuple[str, str, str]], card_width: float
+    ) -> list[int]:
+        """Wrapped text height per row. Long sentences must stay fully
+        readable on the card (user feedback 2026-09-03: elided preview text
+        hides where the cut lands), so text wraps instead of truncating."""
+        body_font = QFont()
+        body_font.setPointSize(12)
+        metrics = QFontMetrics(body_font)
+        text_width = max(120.0, card_width - 56.0)
+        heights: list[int] = []
+        for _label, text, _meta in rows:
+            wrapped = metrics.boundingRect(
+                QRect(0, 0, int(text_width), 4),
+                self._TOOL_CARD_TEXT_FLAGS,
+                text,
+            )
+            heights.append(max(24, wrapped.height()))
+        return heights
+
     def _tool_card_geometry(
         self,
         rows: list[tuple[str, str, str]],
@@ -1730,13 +1754,17 @@ class WaveformTimeline(QWidget):
         body_font.setPointSize(12)
         metrics = QFontMetrics(body_font)
         title_metrics = QFontMetrics(title_font)
-        text_width = max(
+        widest = max(
             [title_metrics.horizontalAdvance(title)]
-            + [metrics.horizontalAdvance(text) for _label, text, _meta in rows]
+            + [metrics.horizontalAdvance(text) for _label, text, _meta in rows],
+            default=200,
         )
-        card_width = max(300.0, min(520.0, text_width + 96.0))
-        row_height = 34
-        card_height = 40 + row_height * len(rows) + 12
+        card_width = max(
+            360.0,
+            min(max(520.0, float(self.width() - 24.0)), widest + 72.0),
+        )
+        heights = self._tool_card_row_heights(rows, card_width)
+        card_height = 44 + sum(30 + height for height in heights) + 8
         left = min(
             max(self.TRACK_HEADER_WIDTH + 4.0, anchor_x - card_width / 2),
             max(self.TRACK_HEADER_WIDTH + 4.0, self.width() - card_width - 6.0),
@@ -1759,6 +1787,7 @@ class WaveformTimeline(QWidget):
         track: QRectF,
     ) -> None:
         card = self._tool_card_geometry(rows, title, anchor_x, track)
+        heights = self._tool_card_row_heights(rows, card.width())
         accent = QColor(self.TOOL_ACCENT)
         background = QColor(palette.background).darker(114)
         background.setAlpha(255)
@@ -1777,14 +1806,13 @@ class WaveformTimeline(QWidget):
         )
         body_font = QFont()
         body_font.setPointSize(12)
-        metrics = QFontMetrics(body_font)
         meta_font = QFont()
         meta_font.setPointSize(8)
         meta_font.setBold(False)
         meta_metrics = QFontMetrics(meta_font)
-        y = card.top() + 40
-        for label, text, meta in rows:
-            chip = QRectF(card.left() + 14, y + 5, 46, 22)
+        y = card.top() + 42
+        for (label, text, meta), height in zip(rows, heights):
+            chip = QRectF(card.left() + 14, y, 46, 22)
             chip_color = QColor(self.TOOL_ACCENT)
             chip_color.setAlpha(46)
             painter.setPen(QPen(QColor(self.TOOL_ACCENT_DIM), 1.0))
@@ -1793,25 +1821,21 @@ class WaveformTimeline(QWidget):
             painter.setFont(meta_font)
             painter.setPen(QColor(self.TOOL_ACCENT_DIM))
             painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, label)
-            painter.setFont(body_font)
-            painter.setPen(QColor(palette.clip_text))
-            available = card.width() - 14 - 46 - 12 - 20 - (
-                meta_metrics.horizontalAdvance(meta) + 12 if meta else 0
-            )
-            painter.drawText(
-                QRectF(chip.right() + 10, y, max(40.0, available), 30),
-                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
-                metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(40, int(available))),
-            )
             if meta:
-                painter.setFont(meta_font)
                 painter.setPen(QColor(palette.time_label))
                 painter.drawText(
-                    QRectF(card.right() - meta_metrics.horizontalAdvance(meta) - 26, y, 200, 30),
+                    QRectF(card.right() - 16 - meta_metrics.horizontalAdvance(meta), y, 200, 22),
                     Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
                     meta,
                 )
-            y += 34
+            painter.setFont(body_font)
+            painter.setPen(QColor(palette.clip_text))
+            painter.drawText(
+                QRectF(card.left() + 16, y + 26, max(120.0, card.width() - 32.0), height),
+                self._TOOL_CARD_TEXT_FLAGS,
+                text,
+            )
+            y += 30 + height
 
     def _paint_razor_preview(self, painter: QPainter, palette: TimelinePalette) -> None:
         resolved = self._razor_preview()
@@ -2471,18 +2495,17 @@ class WaveformTimeline(QWidget):
 
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton and self._razor_drag is not None:
-            drag = self._razor_drag
+            # Commit exactly what the screen shows. Re-deriving the split from
+            # raw coordinates here (snap -> resolve again) allowed a few ms of
+            # drift on the second pass, which lands one character off whenever
+            # it crosses a rounding boundary — the user sees the preview card
+            # text but gets a different cut. The preview IS the commit source.
+            preview_state = self._razor_preview()
             self._razor_drag = None
             self.interaction_changed.emit(False)
-            cue = self._timeline_cue_by_id.get(str(drag["cue_id"]))
-            if cue is not None:
-                # Always commit at the last previewed position. Sub-threshold
-                # wiggles (< startDragDistance) still move the preview; using
-                # the press position here produced off-by-one-character splits
-                # that differed from what the preview card showed.
-                split_ms = int(drag["split_ms"])
-                split_ms = self._snap_time(split_ms, cue.id)
-                self.razor_split_requested.emit(cue.id, split_ms)
+            if preview_state is not None:
+                preview, cue = preview_state
+                self.razor_split_requested.emit(cue.id, int(preview.split_ms))
             self.update()
             event.accept()
             return

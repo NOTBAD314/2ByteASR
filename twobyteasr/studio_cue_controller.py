@@ -906,8 +906,11 @@ class StudioCueController:
         if not project:
             return
         cue = cue_by_id(project, cue_id)
-        split_ms = self.page.timeline._snap_time(split_ms, cue.id)
-        preview = resolve_split(cue, split_ms)
+        # The timeline razor preview snaps and resolves before emitting, so
+        # this value is already exactly what the preview card showed. Do NOT
+        # snap again here: a second snap pass can shift a few ms and flip the
+        # character rounding, producing a cut that differs from the preview.
+        preview = resolve_split(cue, int(split_ms))
         if preview is None:
             return
         self.session.undo_stack.push(
