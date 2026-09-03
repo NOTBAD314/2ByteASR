@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-03（第 24 次更新，剃刀/合并轮·追加轮 2：预览=提交单一源+长句完整换行） · 分支 `feature/subtitle-studio`
-· HEAD 见变更日志最新一条；EXE 追加轮 2 重建后入位（见下一步）
+· HEAD `0db3987`；EXE 已重建至 `dist/2ByteASR`（1342.7MB/377 文件，identity=0db3987 Dirty=False，
+冷启动冒烟通过，应用未运行期间直接换入）
 
 ## 一句话现状
 
