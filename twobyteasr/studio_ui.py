@@ -815,6 +815,8 @@ class SubtitleStudioPage(
             "forward": lambda: self._shuttle(1),
             "split": self._split_current,
             "merge": self._merge_next,
+            "merge_previous": lambda: self.cue_controller.merge_with_neighbor(-1),
+            "merge_next": lambda: self.cue_controller.merge_with_neighbor(1),
             "confirm_review": self._confirm_current_review,
             "confirm_next_review": lambda: self._confirm_current_review(play_next=True),
             "reasr_review": self._reasr_current,
@@ -1317,7 +1319,7 @@ class SubtitleStudioPage(
     def _show_teach_hint(self, key: str) -> None:
         messages = {
             "studio": "Space：播放 / 暂停    Q / W：快速调整字幕边界    双击时间轴字幕：直接编辑",
-            "razor": "C：剃刀    V：返回选择",
+            "razor": "C：剃刀（按住拖动看两句预览，松开切开）    V：返回选择",
             "priority_review": "Enter：确认并继续    Space：重听    Ctrl+Shift+R：重新识别    E：编辑",
         }
         if key not in messages or key in self._session_teach_hints or not self._teach_hints.should_show(key):

@@ -6,7 +6,7 @@ from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -28,7 +28,7 @@ from .studio_edit_sequence import runtime_of, sequence_of, timeline_duration_ms
 from .studio_helpers import _format_ms
 from .studio_project import StudioCue, SubtitleProject
 from .studio_sequence_mapper import source_to_timeline
-from .studio_timing import snap_candidates
+from .studio_timing import resolve_split, snap_candidates
 from .studio_video_track import (
     CANDIDATE_LANE_HEIGHT,
     VIDEO_TRACK_HEIGHT,
@@ -194,6 +194,13 @@ class WaveformTimeline(QWidget):
         self._marquee_origin: QPoint | None = None
         self._marquee_rect: QRectF | None = None
         self.tool_mode = "selection"
+        # Razor/merge drag interaction state. The razor preview must show the
+        # exact split the controller would commit, so both go through
+        # resolve_split(); see _razor_preview / _merge_preview.
+        self._razor_drag: dict[str, object] | None = None
+        self._merge_anchor_id = ""
+        self._merge_drag: dict[str, object] | None = None
+        self._tool_hover: tuple[str, int] | None = None
         self.horizontal_scrollbar = QScrollBar(Qt.Orientation.Horizontal, self)
         self.horizontal_scrollbar.setObjectName("timelineHorizontalScroll")
         self.horizontal_scrollbar.valueChanged.connect(self._horizontal_scrolled)
@@ -623,13 +630,26 @@ class WaveformTimeline(QWidget):
         normalized = mode if mode in {"razor", "merge"} else "selection"
         if normalized == self.tool_mode:
             return
+        had_preview_state = (
+            self._razor_drag is not None
+            or self._merge_drag is not None
+            or bool(self._merge_anchor_id)
+            or self._tool_hover is not None
+        )
         self.tool_mode = normalized
+        self._razor_drag = None
+        self._merge_drag = None
+        self._merge_anchor_id = ""
+        self._tool_hover = None
         cursor = (
             Qt.CursorShape.CrossCursor if normalized == "razor"
             else Qt.CursorShape.PointingHandCursor if normalized == "merge"
             else Qt.CursorShape.ArrowCursor
         )
         self.setCursor(cursor)
+        if had_preview_state:
+            # Clear any leftover cut line / anchor highlight from the tool.
+            self.update()
 
     def set_project(self, project: SubtitleProject | None) -> None:
         if project is not self.project:
@@ -875,6 +895,15 @@ class WaveformTimeline(QWidget):
                 if left <= point.x() <= right:
                     return cue, "move"
         return None, ""
+
+    def _merge_neighbor(self, anchor_id: str, direction: int) -> StudioCue | None:
+        row = self._timeline_row_by_id.get(anchor_id)
+        if row is None:
+            return None
+        target = row + (1 if direction > 0 else -1)
+        if not 0 <= target < len(self._cues_by_start):
+            return None
+        return self._cues_by_start[target]
 
     def _snap_time(self, value: int, moving_id: str) -> int:
         threshold_ms = max(25, round(8 * self.visible_duration_ms / max(1, self.width())))
@@ -1517,7 +1546,15 @@ class WaveformTimeline(QWidget):
                         )
                     )
                 continue
+            razor_target = (
+                self._razor_preview_target_id() if self.tool_mode == "razor" else ""
+            )
             for cue in visible_by_speaker.get(speaker_id, ()):
+                if cue.id == razor_target:
+                    # The razor overlay paints this cue as its two split
+                    # halves; painting the original block underneath would
+                    # double-render the text (verified in headed preview).
+                    continue
                 left = self._time_to_x(cue.start_ms)
                 right = self._time_to_x(cue.end_ms)
                 if right < self.TRACK_HEADER_WIDTH or left > self._content_right():
@@ -1632,6 +1669,328 @@ class WaveformTimeline(QWidget):
             painter.setPen(QPen(QColor(palette.selection_rect), 1.3, Qt.PenStyle.DashLine))
             painter.setBrush(rgba_color(palette.selection_fill))
             painter.drawRect(self._marquee_rect)
+        if self.tool_mode == "razor":
+            self._paint_razor_preview(painter, palette)
+        elif self.tool_mode == "merge":
+            self._paint_merge_preview(painter, palette)
+
+    # ------------------------------------------------------------------
+    # Razor / merge tool previews
+    # ------------------------------------------------------------------
+
+    TOOL_ACCENT = "#FF7A1A"
+    TOOL_ACCENT_DIM = "#FFB25C"
+
+    def _razor_preview_target_id(self) -> str:
+        if self._razor_drag is not None:
+            return str(self._razor_drag["cue_id"])
+        if self._tool_hover is not None:
+            return str(self._tool_hover[0])
+        return ""
+
+    def _razor_preview(self) -> tuple[object, StudioCue] | None:
+        """Resolve the razor cut for the active drag (or hover) position."""
+        if self._razor_drag is not None:
+            cue = self._timeline_cue_by_id.get(str(self._razor_drag["cue_id"]))
+            if cue is None:
+                return None
+            split_ms = self._snap_time(int(self._razor_drag["split_ms"]), cue.id)
+            preview = resolve_split(cue, split_ms)
+            return (preview, cue) if preview is not None else None
+        if self._tool_hover is not None:
+            cue_id, hover_ms = self._tool_hover
+            cue = self._timeline_cue_by_id.get(cue_id)
+            if cue is None:
+                return None
+            split_ms = self._snap_time(int(hover_ms), cue.id)
+            preview = resolve_split(cue, split_ms)
+            return (preview, cue) if preview is not None else None
+        return None
+
+    def _merge_state(self) -> tuple[StudioCue | None, StudioCue | None, int]:
+        """Return (anchor, neighbour, direction) for the merge tool painting."""
+        if self._merge_drag is not None and self._merge_drag["direction"]:
+            anchor = self._timeline_cue_by_id.get(str(self._merge_drag["anchor_id"]))
+            neighbor = self._timeline_cue_by_id.get(str(self._merge_drag["neighbor_id"]))
+            return anchor, neighbor, int(self._merge_drag["direction"])
+        if self._merge_anchor_id:
+            return self._timeline_cue_by_id.get(self._merge_anchor_id), None, 0
+        return None, None, 0
+
+    def _tool_card_geometry(
+        self,
+        rows: list[tuple[str, str, str]],
+        title: str,
+        anchor_x: float,
+        track: QRectF,
+    ) -> QRectF:
+        title_font = QFont()
+        title_font.setPointSize(11)
+        title_font.setBold(True)
+        body_font = QFont()
+        body_font.setPointSize(12)
+        metrics = QFontMetrics(body_font)
+        title_metrics = QFontMetrics(title_font)
+        text_width = max(
+            [title_metrics.horizontalAdvance(title)]
+            + [metrics.horizontalAdvance(text) for _label, text, _meta in rows]
+        )
+        card_width = max(300.0, min(520.0, text_width + 96.0))
+        row_height = 34
+        card_height = 40 + row_height * len(rows) + 12
+        left = min(
+            max(self.TRACK_HEADER_WIDTH + 4.0, anchor_x - card_width / 2),
+            max(self.TRACK_HEADER_WIDTH + 4.0, self.width() - card_width - 6.0),
+        )
+        top = track.top() - card_height - 14
+        if top < self.RULER_HEIGHT + 4:
+            top = min(
+                track.bottom() + 14,
+                max(self.RULER_HEIGHT + 4, self._canvas_bottom() - card_height - 6),
+            )
+        return QRectF(left, top, card_width, card_height)
+
+    def _paint_tool_card(
+        self,
+        painter: QPainter,
+        palette: TimelinePalette,
+        rows: list[tuple[str, str, str]],
+        title: str,
+        anchor_x: float,
+        track: QRectF,
+    ) -> None:
+        card = self._tool_card_geometry(rows, title, anchor_x, track)
+        accent = QColor(self.TOOL_ACCENT)
+        background = QColor(palette.background).darker(114)
+        background.setAlpha(255)
+        painter.setPen(QPen(accent, 2.0))
+        painter.setBrush(background)
+        painter.drawRoundedRect(card, 9, 9)
+        title_font = QFont()
+        title_font.setPointSize(11)
+        title_font.setBold(True)
+        painter.setFont(title_font)
+        painter.setPen(accent)
+        painter.drawText(
+            QRectF(card.left() + 16, card.top() + 8, card.width() - 32, 24),
+            Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+            title,
+        )
+        body_font = QFont()
+        body_font.setPointSize(12)
+        metrics = QFontMetrics(body_font)
+        meta_font = QFont()
+        meta_font.setPointSize(8)
+        meta_font.setBold(False)
+        meta_metrics = QFontMetrics(meta_font)
+        y = card.top() + 40
+        for label, text, meta in rows:
+            chip = QRectF(card.left() + 14, y + 5, 46, 22)
+            chip_color = QColor(self.TOOL_ACCENT)
+            chip_color.setAlpha(46)
+            painter.setPen(QPen(QColor(self.TOOL_ACCENT_DIM), 1.0))
+            painter.setBrush(chip_color)
+            painter.drawRoundedRect(chip, 5, 5)
+            painter.setFont(meta_font)
+            painter.setPen(QColor(self.TOOL_ACCENT_DIM))
+            painter.drawText(chip, Qt.AlignmentFlag.AlignCenter, label)
+            painter.setFont(body_font)
+            painter.setPen(QColor(palette.clip_text))
+            available = card.width() - 14 - 46 - 12 - 20 - (
+                meta_metrics.horizontalAdvance(meta) + 12 if meta else 0
+            )
+            painter.drawText(
+                QRectF(chip.right() + 10, y, max(40.0, available), 30),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                metrics.elidedText(text, Qt.TextElideMode.ElideRight, max(40, int(available))),
+            )
+            if meta:
+                painter.setFont(meta_font)
+                painter.setPen(QColor(palette.time_label))
+                painter.drawText(
+                    QRectF(card.right() - meta_metrics.horizontalAdvance(meta) - 26, y, 200, 30),
+                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
+                    meta,
+                )
+            y += 34
+
+    def _paint_razor_preview(self, painter: QPainter, palette: TimelinePalette) -> None:
+        resolved = self._razor_preview()
+        if resolved is None:
+            return
+        preview, cue = resolved
+        accent = QColor(self.TOOL_ACCENT)
+        x = self._time_to_x(preview.split_ms)
+        painter.save()
+        # Full-height cut line so the split point reads anywhere on the panel.
+        painter.setPen(QPen(accent, 2.6))
+        painter.drawLine(round(x), 0, round(x), round(self._canvas_bottom()))
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(accent)
+        marker = QPainterPath(QPointF(x - 8, 0))
+        marker.lineTo(QPointF(x + 8, 0))
+        marker.lineTo(QPointF(x, 11))
+        marker.closeSubpath()
+        painter.drawPath(marker)
+        speaker_rects, _translation, _waveform = self._track_layout()
+        track = speaker_rects.get(cue.speaker_id)
+        if track is None:
+            painter.restore()
+            return
+        # Paint the two halves the cue would become directly on its track.
+        left_x = max(self.TRACK_HEADER_WIDTH, self._time_to_x(cue.start_ms))
+        right_x = min(self._content_right(), self._time_to_x(cue.end_ms))
+        cut = min(max(x, left_x + 6.0), right_x - 6.0)
+        halves = (
+            (left_x, cut - 2.0, preview.left_text, preview.left_start_ms, preview.left_end_ms),
+            (cut + 2.0, right_x, preview.right_text, preview.right_start_ms, preview.right_end_ms),
+        )
+        base_fill = QColor(palette.track_background)
+        fill = QColor(self.TOOL_ACCENT)
+        fill.setAlpha(52)
+        half_font = QFont()
+        half_font.setPointSize(12)
+        half_font.setBold(True)
+        half_metrics = QFontMetrics(half_font)
+        for half_left, half_right, text, half_start, half_end in halves:
+            if half_right - half_left < 3:
+                continue
+            block = QRectF(
+                half_left, track.top() + 7, half_right - half_left, track.height() - 14
+            )
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(QPen(accent, 2.0))
+            painter.setBrush(base_fill)
+            painter.drawRoundedRect(block, 5, 5)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(fill)
+            painter.drawRoundedRect(block, 5, 5)
+            painter.setFont(half_font)
+            painter.setPen(QColor(palette.clip_text))
+            painter.drawText(
+                block.adjusted(6, 0, -6, 0),
+                Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft,
+                half_metrics.elidedText(
+                    text or "(空)", Qt.TextElideMode.ElideRight, max(10, int(block.width()) - 12)
+                ),
+            )
+        painter.restore()
+        self._paint_tool_card(
+            painter,
+            palette,
+            [
+                (
+                    "前段",
+                    preview.left_text or "(空)",
+                    f"{len(preview.left_text)} 字 · {(preview.left_end_ms - preview.left_start_ms) / 1000:.1f}s",
+                ),
+                (
+                    "后段",
+                    preview.right_text or "(空)",
+                    f"{len(preview.right_text)} 字 · {(preview.right_end_ms - preview.right_start_ms) / 1000:.1f}s",
+                ),
+            ],
+            f"✂ 剃刀切分 · {_format_ms(preview.split_ms)}（松开执行）",
+            x,
+            track,
+        )
+
+    def _paint_merge_preview(self, painter: QPainter, palette: TimelinePalette) -> None:
+        anchor, neighbor, direction = self._merge_state()
+        if anchor is None:
+            return
+        painter.save()
+        accent = QColor(self.TOOL_ACCENT)
+        speaker_rects, _translation, _waveform = self._track_layout()
+        track = speaker_rects.get(anchor.speaker_id)
+        if track is None:
+            painter.restore()
+            return
+        fill = QColor(self.TOOL_ACCENT)
+        fill.setAlpha(36)
+        anchor_left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(anchor.start_ms))
+        anchor_right = min(self._content_right(), self._time_to_x(anchor.end_ms))
+        painter.setPen(QPen(accent, 2.4))
+        painter.setBrush(fill)
+        painter.drawRoundedRect(
+            QRectF(anchor_left, track.top() + 6, max(4.0, anchor_right - anchor_left), track.height() - 12),
+            5, 5,
+        )
+        if neighbor is not None:
+            neighbor_track = speaker_rects.get(neighbor.speaker_id) or track
+            neighbor_left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(neighbor.start_ms))
+            neighbor_right = min(self._content_right(), self._time_to_x(neighbor.end_ms))
+            painter.setPen(QPen(accent, 2.0))
+            painter.setBrush(fill)
+            painter.drawRoundedRect(
+                QRectF(neighbor_left, neighbor_track.top() + 6, max(4.0, neighbor_right - neighbor_left), neighbor_track.height() - 12),
+                5, 5,
+            )
+            # Bold arrow between the two blocks shows the merge direction.
+            start_point = QPointF(
+                min(max((anchor_left + anchor_right) / 2, self.TRACK_HEADER_WIDTH + 8), self._content_right() - 8),
+                track.center().y(),
+            )
+            end_point = QPointF(
+                min(max((neighbor_left + neighbor_right) / 2, self.TRACK_HEADER_WIDTH + 8), self._content_right() - 8),
+                neighbor_track.center().y(),
+            )
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+            painter.setPen(QPen(QColor(self.TOOL_ACCENT_DIM), 4.0))
+            painter.setBrush(QColor(self.TOOL_ACCENT_DIM))
+            painter.drawLine(start_point, end_point)
+            arrow = QPainterPath()
+            delta = end_point - start_point
+            length = max(1.0, (delta.x() ** 2 + delta.y() ** 2) ** 0.5)
+            unit = QPointF(delta.x() / length, delta.y() / length)
+            normal = QPointF(-unit.y(), unit.x())
+            head = end_point
+            arrow.moveTo(head)
+            arrow.lineTo(head - unit * 16 + normal * 8)
+            arrow.lineTo(head - unit * 16 - normal * 8)
+            arrow.closeSubpath()
+            painter.drawPath(arrow)
+            painter.restore()
+            earlier, later = (
+                (anchor, neighbor)
+                if (anchor.start_ms, anchor.end_ms, anchor.id) <= (neighbor.start_ms, neighbor.end_ms, neighbor.id)
+                else (neighbor, anchor)
+            )
+            merged_text = earlier.text + later.text
+            merged_duration = max(anchor.end_ms, neighbor.end_ms) - min(anchor.start_ms, neighbor.start_ms)
+            direction_label = "➔ 向后合并（与下一条）" if direction > 0 else "⬅ 向前合并（与上一条）"
+            self._paint_tool_card(
+                painter,
+                palette,
+                [
+                    ("前段", earlier.text, f"{len(earlier.text)} 字"),
+                    ("后段", later.text, f"{len(later.text)} 字"),
+                    ("合并后", merged_text, f"{len(merged_text)} 字 · {merged_duration / 1000:.1f}s"),
+                ],
+                f"{direction_label} · 松开执行",
+                (start_point.x() + end_point.x()) / 2,
+                track,
+            )
+            return
+        painter.restore()
+        if direction:
+            self._paint_tool_card(
+                painter,
+                palette,
+                [],
+                "该方向没有可以合并的字幕",
+                (anchor_left + anchor_right) / 2,
+                track,
+            )
+            return
+        self._paint_tool_card(
+            painter,
+            palette,
+            [("锚点", anchor.text, f"{len(anchor.text)} 字")],
+            "已选锚点：按住拖动向左/右合并，或再点击一条字幕配对",
+            (anchor_left + anchor_right) / 2,
+            track,
+        )
 
     def mousePressEvent(self, event: QMouseEvent):
         point = event.position().toPoint()
@@ -1795,9 +2154,6 @@ class WaveformTimeline(QWidget):
                     return
         cue, mode = self._cue_at(point)
         if cue:
-            # Merge tool needs the PRE-click selection as the anchor; capture
-            # it before this click mutates the selection state below.
-            prior_selection = str(self.selected_id or "")
             self.selected_segment_id = ""
             self.selected_segment_ids.clear()
             self.segment_selection_changed.emit(set())
@@ -1822,12 +2178,31 @@ class WaveformTimeline(QWidget):
             )
             self.cue_selected.emit(cue.id)
             if self.tool_mode == "razor" and mode != "translation":
-                self.razor_split_requested.emit(cue.id, self._x_to_time(event.position().x()))
+                # Press-and-slide shows a full-height cut line plus a large
+                # two-sentence preview card; release commits the split.
+                self._razor_drag = {
+                    "cue_id": cue.id,
+                    "origin_x": event.position().x(),
+                    "pressed_ms": self._x_to_time(event.position().x()),
+                    "split_ms": self._x_to_time(event.position().x()),
+                    "moved": False,
+                }
+                self.interaction_changed.emit(True)
                 self.update()
                 return
             if self.tool_mode == "merge" and mode != "translation":
-                prior = prior_selection if prior_selection != cue.id else ""
-                self.merge_pair_requested.emit(prior, cue.id)
+                # Click anchors this cue; slide left/right picks the merge
+                # direction; a second click on another cue pairs with the
+                # anchor. Never auto-merge with the pre-existing selection.
+                self._merge_drag = {
+                    "anchor_id": cue.id,
+                    "prior_anchor_id": self._merge_anchor_id,
+                    "origin_x": event.position().x(),
+                    "direction": "",
+                    "neighbor_id": "",
+                }
+                self._merge_anchor_id = cue.id
+                self.interaction_changed.emit(True)
                 self.update()
                 return
             if mode != "translation" and cue.speaker_id not in self.locked_speakers:
@@ -1837,6 +2212,7 @@ class WaveformTimeline(QWidget):
         else:
             # Empty track starts a marquee candidate; a click without movement
             # still resolves to the familiar seek behavior on release.
+            self._merge_anchor_id = ""
             self._marquee_origin = point
             self._marquee_rect = QRectF(point, point)
             self.interaction_changed.emit(True)
@@ -1960,24 +2336,35 @@ class WaveformTimeline(QWidget):
             editor.deleteLater()
 
     def mouseMoveEvent(self, event: QMouseEvent):
-        if self.tool_mode in {"razor", "merge"}:
+        if self._razor_drag is not None:
+            drag = self._razor_drag
+            if abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance():
+                drag["moved"] = True
+            drag["split_ms"] = self._x_to_time(event.position().x())
+            self.update()
+            event.accept()
+            return
+        if self._merge_drag is not None:
+            drag = self._merge_drag
+            delta = event.position().x() - float(drag["origin_x"])
+            if abs(delta) >= QApplication.startDragDistance():
+                direction = -1 if delta < 0 else 1
+                drag["direction"] = direction
+                neighbor = self._merge_neighbor(str(drag["anchor_id"]), direction)
+                drag["neighbor_id"] = neighbor.id if neighbor is not None else ""
+            self.update()
+            event.accept()
+            return
+        if self.tool_mode in {"razor", "merge"} and self._merge_drag is None:
             hover_ms = self._x_to_time(event.position().x())
             cue = next(
                 (item for item in self._cues_by_start if item.start_ms <= hover_ms < item.end_ms),
                 None,
             )
-            if cue is not None:
-                progress = (hover_ms - cue.start_ms) / max(1, cue.end_ms - cue.start_ms)
-                char_index = max(1, min(len(cue.text), int(progress * len(cue.text)) + 1))
-                front = cue.text[:char_index]
-                if self.tool_mode == "razor":
-                    self.setToolTip(
-                        f"切分点 {int(hover_ms - cue.start_ms)}ms · 第 {char_index} 字后（{front[-6:]}｜{cue.text[char_index:char_index + 6]}）"
-                    )
-                else:
-                    self.setToolTip(f"合并：『{cue.text[:10]}…』 + 下一条")
-            else:
-                self.setToolTip("")
+            hover = (cue.id, hover_ms) if cue is not None else None
+            if hover != self._tool_hover:
+                self._tool_hover = hover
+                self.update()
         if self._clip_drag:
             drag = self._clip_drag
             content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
@@ -2109,10 +2496,48 @@ class WaveformTimeline(QWidget):
         self._hover_header_action = None
         self.setToolTip("")
         QToolTip.hideText()
+        if self._tool_hover is not None:
+            self._tool_hover = None
+            self.update()
         self._update_header_hover(previous_hover, None)
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton and self._razor_drag is not None:
+            drag = self._razor_drag
+            self._razor_drag = None
+            self.interaction_changed.emit(False)
+            cue = self._timeline_cue_by_id.get(str(drag["cue_id"]))
+            if cue is not None:
+                split_ms = int(drag["split_ms"] if drag["moved"] else drag["pressed_ms"])
+                split_ms = self._snap_time(split_ms, cue.id)
+                self.razor_split_requested.emit(cue.id, split_ms)
+            self.update()
+            event.accept()
+            return
+        if event.button() == Qt.MouseButton.LeftButton and self._merge_drag is not None:
+            drag = self._merge_drag
+            self._merge_drag = None
+            self.interaction_changed.emit(False)
+            if drag["direction"] and drag["neighbor_id"]:
+                self.merge_pair_requested.emit(str(drag["anchor_id"]), str(drag["neighbor_id"]))
+                self._merge_anchor_id = ""
+            else:
+                prior = str(drag.get("prior_anchor_id") or "")
+                current = str(drag["anchor_id"])
+                if prior and prior != current:
+                    # Two-click pairing: the previous anchor merges with the
+                    # cue that was just clicked.
+                    self.merge_pair_requested.emit(prior, current)
+                    self._merge_anchor_id = ""
+                elif prior:
+                    # Clicking the anchored cue again releases the anchor.
+                    self._merge_anchor_id = ""
+                # else: this click becomes the new anchor; keep it highlighted
+                # so the next click pairs with it.
+            self.update()
+            event.accept()
+            return
         if self._clip_drag:
             drag = self._clip_drag
             self._clip_drag = None

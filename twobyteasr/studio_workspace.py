@@ -733,10 +733,10 @@ class StudioWorkspaceBuilder:
         )
         timeline_toolbar.addWidget(page.add_video_track_button)
         page.selection_tool_button = page._tool_button("fa5s.mouse-pointer", "选择工具 (V)", lambda: page._set_timeline_tool("selection"))
-        page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)", lambda: page._set_timeline_tool("razor"))
-        # 2026-09-02（用户需求）：合并工具——剃刀切句、这个并句；点击任一字幕
-        # 即与相邻下一条合并，可连续操作。
-        page.merge_tool_button = page._tool_button("fa5s.link", "合并工具 (M)——点击字幕与下一条合并", lambda: page._set_timeline_tool("merge"))
+        page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)——按住拖动选切分点，松开切开", lambda: page._set_timeline_tool("razor"))
+        # 2026-09-03（用户需求重做）：合并工具点选字幕后按住向左/右拖动即定向
+        # 合并；再点击另一条字幕则两点配对。不再拿播放头处的旧选中当合并对象。
+        page.merge_tool_button = page._tool_button("fa5s.link", "合并工具 (M)——点选字幕后拖动方向合并", lambda: page._set_timeline_tool("merge"))
         for button in (page.selection_tool_button, page.razor_tool_button, page.merge_tool_button):
             button.setCheckable(True)
             timeline_toolbar.addWidget(button)
@@ -744,6 +744,8 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addWidget(page._toolbar_divider())
         timeline_toolbar.addWidget(page._tool_button("fa5s.cut", "拆分当前字幕 (Ctrl+Shift+S)", page._split_current))
         timeline_toolbar.addWidget(page._tool_button("fa5s.link", "与下一条合并 (Ctrl+Shift+M)", page._merge_next))
+        timeline_toolbar.addWidget(page._tool_button("fa5s.step-backward", "波纹向前合并 (Shift+Q)", lambda: page.cue_controller.merge_with_neighbor(-1)))
+        timeline_toolbar.addWidget(page._tool_button("fa5s.step-forward", "波纹向后合并 (Shift+W)", lambda: page.cue_controller.merge_with_neighbor(1)))
         timeline_toolbar.addWidget(page._tool_button("fa5s.trash-alt", "删除当前字幕 (Delete)", page._delete_current))
         timeline_toolbar.addWidget(page._toolbar_divider())
         page.smart_align_button = page._tool_button("fa5s.magic", "智能修轴当前字幕", page._smart_align_current)

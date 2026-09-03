@@ -30,8 +30,10 @@ from .studio_theme import apply_secondary_surface_theme, build_secondary_surface
 STUDIO_COMMANDS = {
     "play_pause": ("播放 / 暂停", "Space"),
     "selection_tool": ("选择工具", "V"),
-    "razor_tool": ("剃刀工具", "C"),
-    "merge_tool": ("合并工具（点击字幕与下一条合并）", "M"),
+    "razor_tool": ("剃刀工具（按住拖动选切分点）", "C"),
+    "merge_tool": ("合并工具（点选字幕后拖动方向合并）", "M"),
+    "merge_previous": ("波纹向前合并（与上一条合并）", "Shift+Q"),
+    "merge_next": ("波纹向后合并（与下一条合并）", "Shift+W"),
     "trim_start": ("字幕开始对齐播放头", "Q"),
     "trim_end": ("字幕结束对齐播放头", "W"),
     "delete": ("删除当前字幕", "Delete"),
