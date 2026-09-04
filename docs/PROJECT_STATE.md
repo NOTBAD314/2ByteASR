@@ -3,12 +3,32 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 34 次更新，三十轮·EXE 重建入位） · 分支 `feature/subtitle-studio`
-· HEAD 5dce367 · **dist EXE=5dce367（二十九/三十/CLI 登录轮全部修复都在，120s 冒烟+swap 后 18s 复验通过）**。
+**快照**：2026-09-04（第 35 次更新，三十一轮·用户七项反馈全闭环） · 分支 `feature/subtitle-studio`
+· HEAD 50520ce+三十一轮源码 · **dist EXE=5dce367（三十轮；三十一轮含 sensevoice_worker 新文件，EXE 待重建）**。
 
 ## 一句话现状
 
-三十轮（2026-09-04，用户"剪辑做好"两项实录全闭环）：**"剪掉前 55 分钟剩下的 5 分钟
+三十一轮（2026-09-04，用户四截图七项反馈全闭环；三十轮剪辑对位用户已确认无问题 ✅）：
+**①SenseVoice"识别失败"=EXE frozen 宿主无 torch/funasr，进程内加载 ImportError 被
+`transcribe_qwen_reference` 吞成空结果**（"30 秒准备"=增量 pass 空跑）→ 新增
+`sensevoice_worker.py` frozen 子进程路由（main venv 一次进程跑完全部块，真模型冒烟
+装载 2.28s/RTF 0.068）+主力路径异常透传；**②识别词库 UI**=复选行被 ModalHost 高度
+钳制压成像素切片+全局记忆默认勾选 → 可勾选下拉+默认不选+setModel 后维持 -1；
+**③Qwen3"识别完字幕全消失"=快速分析模式设计上 final delta 用磁盘旧 cues 清空流式
+provisional**（管线其实产出 438 条带时间轴 cue 只进 TXT）→ 分析稿最终 cue 留在工程
+（无正式字幕时；正式识别仍整体替换）+**45s 增量片强制 ≤25s 切分**（一条 40s/48 字
+巨型 cue 根因；字级时间戳需未下载的 ForcedAligner，已记下一步）；**④剪辑面板**"设置
+点击无效/太显眼/收起只剩分析录播"→ 候选区常驻（空态分隔+占位）+唯一低显眼「分析设置」
+折叠钮；**⑤证据"弹幕高峰"一字一行**=LLM 返回字符串被 `[str(item) for item in str]`
+拆成单字列表再 `[:3]` 截断 → 四层矫正（analyzer/validate/from_dict/卡片）；
+**⑥"为什么值得剪"内容 13px 白字**；**⑦FLV 新建字幕不显示**=hideEvent 撤销所有权+
+window_activity 在页面隐藏窗口期提交 NONE，暂停态无 playhead 事件自愈=永久隐身 →
+`_ensure_renderer_when_visible`（隐藏期不裁决，可见后重算；studio-open.log 21:18:53
+完整序列实证+FLV 真机 hide/show 恢复实证；mpv/libass 本身正常）。测试 round31 新增
+6+headed 9/9+agy 三轮 6.0→8.3→**9.2/10**（含真 bug 抓取）；回归 129+ 绿（存量失败
+KI 已录）。**EXE 待重建**（sensevoice_worker 随包）。
+
+三十轮（2026-09-04，用户"剪辑做好"两项实录全闭环，**用户已确认长视频对位无问题**）：**"剪掉前 55 分钟剩下的 5 分钟
 却是素材 0~5 分"与"剪头后无法播放/循环/跳结尾卡顿"同一根因族——mpv 画布时钟是源时间域，
 `_refresh_edit_playback_state` 却把画布时长 override 成时间轴总长**，于是剪头后（保留源
 55-60min 铺在 5min 时间轴）：一切对源 55min 的 seek 被 `_clamp_position` 钳到 ≤5min（mpv
@@ -297,7 +317,12 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
-**（暂无进行中的开发轮——二十九/三十轮源码+EXE 均已入位 dist，等用户实测反馈。）**
+三十一轮（2026-09-04）：**七项反馈源码+测试+headed+agy 9.2 全部完成**
+[`docs/exec-plans/active/2026-09-04-round31-user-feedback-batch.md`](exec-plans/active/2026-09-04-round31-user-feedback-batch.md)
+——**EXE 待重建**（sensevoice_worker.py 新文件需随包；重建后用户真机验证：
+SenseVoice 快速分析/Qwen3 增量粒度/剪辑面板/词库下拉/最小化后字幕不消失）。
+
+**（二十九/三十轮已闭环等实测：见下。）**
 
 剪辑对位与播放流畅性轮（2026-09-04，三十轮）：**完成**（七修+headed 24/24+EXE 已入位 dist）；
 [`docs/exec-plans/active/2026-09-04-timeline-cut-playback-alignment.md`](exec-plans/active/2026-09-04-timeline-cut-playback-alignment.md)
@@ -341,6 +366,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-04(三十一轮) 用户七项反馈全闭环：SenseVoice EXE 必败=frozen 宿主无 funasr+异常被吞成空（"30s 准备"=增量空跑）→sensevoice_worker.py 子进程路由+主力异常透传+spec 随包；词库复选行被 ModalHost 钳制压成切片+记忆默认勾选→可勾选下拉默认不选（agy 抓出 setModel 重置 index 显示矛盾已修）；快速分析 final delta 清空流式 provisional="识别完字幕消失"→分析稿最终带时间轴 cue 留工程（正式字幕不覆盖）+Qwen3 45s 片强制 ≤25s 切分；剪辑面板候选区常驻+低显眼分析设置折叠钮；证据一字一行=LLM 字符串拆字→四层矫正；为什么值得剪 13px 白字；FLV 字幕隐身=hideEvent 撤销+隐藏窗口期 window_activity 提交 NONE 无自愈→_ensure_renderer_when_visible（FLV 真机 hide/show 恢复实证）；round31 测试 6+headed 9/9+agy 三轮 6.0→8.3→9.2/10；EXE 待重建
 - 2026-09-04(三十轮·EXE) EXE 重建入位 dist：staging PyInstaller 增量（149s，identity=5dce367 Dirty=False、382 源文件、1342.9MB/15631 文件）→argv 开 webTheme 工程 120s 冒烟（全程存活+窗口标题正常+webpack 缓存 482.3MB 稳定=主题内容未变全量命中无半成品+CloseMainWindow 干净退出）→frozen 进程内 identity 复核（git 5dce367）→swap 换入→18s 冷启动复验（存活+标题+干净退出+identity 一致）；二十九/三十/CLI 登录三轮修复全部随包
 - 2026-09-04(三十轮) 剪辑对位+播放流畅七修全闭环：剪头后"剩 5min 是素材 0~5 分"+无法播放/循环/跳尾卡顿=同根因族（mpv 画布时钟=源时间域却被 override 成时间轴总长→保留段 seek 全被 _clamp_position 钳走+假 EOF 每拍误判）；修=mapped 序列画布时长回源时长、EOF 重播走 _seek(0) 映射、过末段暂停钉时间轴末、打开工程 restore_source_seconds 映射、_jump 路线预热域、seek 门控种子主轨用源目标（原 project ms 种子拒收观测 2500ms=播头冻结突跳）、pending 显示源→时间轴映射（原闪源毫秒 backward 35102ms）；headed 真 mpv 24/24（剪头 30s 落源 30.00/源位置全程不进删除区/播头单调 1.02x/跨切点 40→45 桥接播头连续 ≤183ms/重开恢复映射）、单测 9 新+回归 164 绿（存量失败 KI+stash 对照）；EXE 待重建
 - 2026-09-04(二十九轮) 剪辑助手六项反馈全闭环：判断依据=弹幕聚类（gap≤60s，25min 弧=1 候选 1596s）+字幕语义双路召回（弹幕模式也跑，安静精彩段不漏）+低量高质弹幕准入+均匀流不伪造候选；NMS gap-merge 根治重复候选；上限 600→3600s+联动+LLM 长事件完整范围+跨段采样；"为什么值得剪"白话证据行默认可见（观众在笑/在惊叹/在说+时长换算+标题标点断句 18 字）；分析完自动收起（_refresh_data_mode 无条件 setVisible 叠回设置区根因→_apply_stage 统一舞台）；分析服务/模型下拉（QSettings+调用点 deepcopy 覆写不污染全局）+LLM 回退原因显式提示；13 新测试+回归=HEAD 基线（p63 两存量失败入 KI-15）、headed 12/12、agy 五轮 4.8→9.1/10 可交付
