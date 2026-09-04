@@ -256,7 +256,11 @@ Chromium/node 存活**。同时修 driver 的 play() 回退缺陷、node idle �
       修复过程中发现的真 bug：稳态帧对无 `publish_web_frame` 的画布/测试桩
       静默丢帧（AttributeError 被吞）→getattr 降级 set_visual（R25 trailing-flush
       回归锁定）。test_studio_ui 1 项失败为 HEAD 存量（KI-11，stash 验证非本轮）。
-- [ ] T5 EXE 重建入位 dist+冷启动冒烟（跑满 warm 窗口）。
+- [x] T5 EXE 重建入位 dist+冷启动冒烟（跑满 warm 窗口）：full -Clean 重建
+      identity=a2c7023 Dirty=False、1.4GB/15631 文件；argv 开 webtest（含持久
+      web 样式）跑满 120s——webpack 缓存 140MB 完整落地（.pack 全部新于 EXE）、
+      窗口标题正常、干净退出；swap_staged_build.ps1 换入后 18s 冷启动复验通过、
+      dist-staging 清空。本轮 EXE 同时携带 CLI 登录轮（516d11d）修复。
 
 ### Decisions（二十七轮）
 

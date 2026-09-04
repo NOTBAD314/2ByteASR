@@ -3,9 +3,8 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 29 次更新，二十七轮：特效字幕预览帧率+设计高级感+工具面板） · 分支 `feature/subtitle-studio`
-· HEAD 二十七轮三连提交（T1/T2/T3）。
-dist EXE 仍为 `e666956`（**不含二十七轮与 CLI 登录轮（516d11d）修复，重建进行中**）。
+**快照**：2026-09-04（第 30 次更新，二十七轮·EXE 重建入位） · 分支 `feature/subtitle-studio`
+· HEAD a2c7023 · **dist EXE=a2c7023（二十七轮+CLI 登录轮修复都在，冷启动冒烟通过）**。
 
 ## 一句话现状
 
@@ -20,7 +19,7 @@ p50 帧距 31ms）——瓶颈全在 GUI 发布链（每帧 6 次全画布拷贝
 web cue 时隐藏全部原生分区，AI 卡重排（身份头+作用对象行+唯一橙色主按钮+操作闭环上移
 折叠区之上），agy 可用性 5.5→**8.0 PASS**。**agy 视觉评审固化为 Skill**
 （.agents/skills/agy-visual-review）。组合测试 83/83+R20 headed 8/8；稳态帧无
-`publish_web_frame` 画布的静默丢帧真 bug 顺带修复。**T5 EXE 重建进行中**。
+`publish_web_frame` 画布的静默丢帧真 bug 顺带修复。EXE 已重建入位 dist（a2c7023）。
 
 CLI 登录态管线全覆盖轮（2026-09-04，用户三项实录）：**"识别快结束才报缺 API 密钥"与
 "Grok/Gemini 登录无法 AI 断句"同一根因**——联网全局术语表决（domain_terms，识别收尾执行）
@@ -31,7 +30,7 @@ CLI 登录态管线全覆盖轮（2026-09-04，用户三项实录）：**"识别
 同款"live settings+activate_ai_service"覆盖层。管线 LLM 调用点分派清单入
 `docs/architecture/recognition.md` 不变量。守护测试 7 项新增+预检/发现/配置/召回回归 100+ 绿
 （存量 KI-71 失败 stash 对照确认与本轮无关）。**待用户真机验证（Grok/Gemini 登录跑完识别+
-断句二轮生效+DeepSeek 预设模型列表正确）**。
+断句二轮生效+DeepSeek 预设模型列表正确）**——修复已随二十七轮 EXE（a2c7023）入位 dist。
 
 第二十五轮（2026-09-04，用户实测新 EXE 六项反馈）：**死亡搁浅主题"字都不见"＝AI 生成 CSS 少一个
 右括号**——未闭合 `calc(` 把 `animation` 声明整段吞掉、字永远 opacity:0（补一个括号即完整动画，
@@ -287,7 +286,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
-- 2026-09-04(二十七轮) 特效字幕三合一：预览 ~10fps→28.5fps（worker 发 PNG bytes+常驻发布线程 bbox 裁剪双缓冲投递+PreciseTimer 33ms drain——Windows CoarseTimer 节拍对齐是最后一段；录制降级 120→40ms）；契约高级感规范 A-G+底板渐变硬门+sanitize 驼峰闭合修复+chiral-port 死亡搁浅金样例（agy 8.5 PASS，档案导出桌面）；工具面板 web cue 只留 AI 卡+重排（agy 5.5→8.0，作用对象行/唯一橙色主按钮/操作闭环上移/常驻滚动条）；agy 视觉评审 Skill 固化；组合测试 83/83+R20 headed 8/8+稳态帧无 publish_web_frame 画布丢帧 bug 修复；T5 EXE 重建进行中
+- 2026-09-04(二十七轮) 特效字幕三合一：预览 ~10fps→28.5fps（worker 发 PNG bytes+常驻发布线程 bbox 裁剪双缓冲投递+PreciseTimer 33ms drain——Windows CoarseTimer 节拍对齐是最后一段；录制降级 120→40ms）；契约高级感规范 A-G+底板渐变硬门+sanitize 驼峰闭合修复+chiral-port 死亡搁浅金样例（agy 8.5 PASS，档案导出桌面）；工具面板 web cue 只留 AI 卡+重排（agy 5.5→8.0，作用对象行/唯一橙色主按钮/操作闭环上移/常驻滚动条）；agy 视觉评审 Skill 固化；组合测试 83/83+R20 headed 8/8+稳态帧无 publish_web_frame 画布丢帧 bug 修复；EXE=a2c7023 入位 dist（冷启动 120s 冒烟烘满 webpack 缓存 140MB+换入后 18s 复验，同时携带 CLI 登录轮修复）
 
 - 2026-09-04(CLI 登录态管线全覆盖轮) domain_terms/断句二轮校验接 CLI 传输分派（识别收尾"缺 API 密钥"整轮作废根治）+模型发现预设错位（group 编辑器裸 dict 回落 grok_account→拉到 grok 模型列表）改覆盖层；分派不变量入 recognition.md；测试 7 新+回归 100+ 绿（KI-71 存量 stash 确认）；HEAD 516d11d，EXE 待重建
 
