@@ -69,6 +69,25 @@ def _int_ms(value: Any, default: int = 0) -> int:
         return int(default)
 
 
+def _string_list(value: Any) -> list[str]:
+    """Coerce LLM/persisted payloads into a clean string list.
+
+    Models regularly return a plain string where the schema asks for an
+    array; iterating such a string silently splits it into per-character
+    rows (user-visible as one-character-per-line evidence). A bare string
+    is kept as a single row instead.
+    """
+
+    if value is None:
+        return []
+    if isinstance(value, str):
+        text = value.strip()
+        return [text] if text else []
+    if isinstance(value, Mapping):
+        return []
+    return [str(item).strip() for item in value if str(item).strip()]
+
+
 @dataclass
 class VideoSegment:
     id: str
@@ -174,7 +193,7 @@ class HighlightCandidate:
             self.score = 0.0
         self.reason = str(self.reason or "")
         self.danmaku_signal = dict(self.danmaku_signal or {})
-        self.quotes = [str(item) for item in (self.quotes or []) if str(item).strip()]
+        self.quotes = _string_list(self.quotes)
         if self.status not in {"suggested", "accepted", "ignored"}:
             self.status = "suggested"
         if self.origin not in {"ai", "manual"}:
@@ -182,11 +201,11 @@ class HighlightCandidate:
         if self.grade not in {"强烈推荐", "推荐", "可考虑"}:
             self.grade = "强烈推荐" if self.score >= 0.85 else "推荐" if self.score >= 0.68 else "可考虑"
         self.hook = str(self.hook or "")
-        self.danmaku_evidence = [str(item) for item in (self.danmaku_evidence or []) if str(item).strip()]
-        self.subtitle_evidence = [str(item) for item in (self.subtitle_evidence or []) if str(item).strip()]
+        self.danmaku_evidence = _string_list(self.danmaku_evidence)
+        self.subtitle_evidence = _string_list(self.subtitle_evidence)
         self.edit_direction = str(self.edit_direction or "")
-        self.subtitle_emphasis = [str(item) for item in (self.subtitle_emphasis or []) if str(item).strip()]
-        self.risk_notes = [str(item) for item in (self.risk_notes or []) if str(item).strip()]
+        self.subtitle_emphasis = _string_list(self.subtitle_emphasis)
+        self.risk_notes = _string_list(self.risk_notes)
         allowed_categories = {"funny", "chaos", "reaction", "story", "clutch", "emotional", "tutorial", "other"}
         if self.category not in allowed_categories:
             self.category = "other"
@@ -244,16 +263,16 @@ class HighlightCandidate:
             score=float(data.get("score") or 0.0),
             reason=str(data.get("reason") or ""),
             danmaku_signal=dict(data.get("danmaku_signal") or {}),
-            quotes=list(data.get("quotes") or []),
+            quotes=_string_list(data.get("quotes")),
             status=str(data.get("status") or "suggested"),
             origin=str(data.get("origin") or "ai"),
             grade=str(data.get("grade") or ""),
             hook=str(data.get("hook") or ""),
-            danmaku_evidence=list(data.get("danmaku_evidence") or []),
-            subtitle_evidence=list(data.get("subtitle_evidence") or []),
+            danmaku_evidence=_string_list(data.get("danmaku_evidence")),
+            subtitle_evidence=_string_list(data.get("subtitle_evidence")),
             edit_direction=str(data.get("edit_direction") or ""),
-            subtitle_emphasis=list(data.get("subtitle_emphasis") or []),
-            risk_notes=list(data.get("risk_notes") or []),
+            subtitle_emphasis=_string_list(data.get("subtitle_emphasis")),
+            risk_notes=_string_list(data.get("risk_notes")),
             category=str(data.get("category") or "other"),
             signal_in_ms=None if data.get("signal_in_ms", signal_range.get("start_ms")) is None else _int_ms(data.get("signal_in_ms", signal_range.get("start_ms"))),
             signal_out_ms=None if data.get("signal_out_ms", signal_range.get("end_ms")) is None else _int_ms(data.get("signal_out_ms", signal_range.get("end_ms"))),

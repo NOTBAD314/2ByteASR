@@ -1014,8 +1014,8 @@ class SubtitleStudioPage(
             if hasattr(self, "advanced_cue_overlay"):
                 QTimer.singleShot(
                     0,
-                    lambda: self.ensure_active_subtitle_renderer(
-                        reason="window_activity"
+                    lambda: self._ensure_renderer_when_visible(
+                        reason="window_activity",
                     ),
                 )
         selection_trace = getattr(self, "_selection_latency", None)
@@ -2391,6 +2391,31 @@ class SubtitleStudioPage(
         super().hideEvent(event)
         hide_checkpoint("complete")
 
+    def _ensure_renderer_when_visible(self, *, reason: str, attempt: int = 0) -> None:
+        """Recompute the subtitle foreground owner once the page is visible.
+
+        Window activation callbacks and hideEvent/showEvent pairs (minimize,
+        page switches) can fire while the page is still flagged hidden. The
+        ownership commit then evaluates page_ready=False and revokes NATIVE
+        rendering; with playback paused there is no later playhead event to
+        restore it, so a normal subtitle stays invisible until the next seek
+        (三十一轮用户实录：视频层新建字幕后画面无字幕). Wait briefly for the
+        visible state instead of committing a hidden-state verdict.
+        """
+
+        if self._close_requested:
+            return
+        if not self.isVisible():
+            if attempt < 40:
+                QTimer.singleShot(
+                    16,
+                    lambda: self._ensure_renderer_when_visible(
+                        reason=reason, attempt=attempt + 1,
+                    ),
+                )
+            return
+        self.ensure_active_subtitle_renderer(reason=reason)
+
     def showEvent(self, event) -> None:
         super().showEvent(event)
         # Initial project selection often happens before this page is shown;
@@ -2401,7 +2426,7 @@ class SubtitleStudioPage(
             QTimer.singleShot(0, self._sync_advanced_cue_overlay)
         QTimer.singleShot(
             0,
-            lambda: self.ensure_active_subtitle_renderer(reason="show_event"),
+            lambda: self._ensure_renderer_when_visible(reason="show_event"),
         )
         QTimer.singleShot(0, self._activate_selected_advanced_if_needed)
 

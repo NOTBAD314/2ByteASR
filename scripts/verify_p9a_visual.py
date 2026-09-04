@@ -121,8 +121,6 @@ def main() -> int:
     empty_panel = HighlightAssistantPanel()
     empty_panel.resize(380, 420)
     empty_panel.empty_setup.show()
-    empty_panel.settings_tab.hide()
-    empty_panel.candidates_tab.hide()
     empty_panel.config_body.hide()
     empty_panel.config_toggle.hide()
     empty_panel.analyze_button.hide()

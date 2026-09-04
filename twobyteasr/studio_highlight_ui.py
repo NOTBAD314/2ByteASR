@@ -101,13 +101,19 @@ class HighlightCandidateCard(QFrame):
         layout.addWidget(reason)
         signal_in = candidate.signal_in_ms if candidate.signal_in_ms is not None else candidate.source_in_ms
         signal_out = candidate.signal_out_ms if candidate.signal_out_ms is not None else candidate.source_out_ms
-        ranges = QLabel(
-            f"核心 {_clock_range(signal_in, signal_out)}"
-            f" · 建议保留 {_clock_range(candidate.source_in_ms, candidate.source_out_ms)}"
-        )
-        ranges.setObjectName("contextEmpty")
-        layout.addWidget(ranges)
-        evidence_lines = list(candidate.danmaku_evidence[:3])
+        # 标题行已展示建议保留范围；核心窗与其一致时不再重复整行
+        # （三十一轮 agy：时间区间同卡三重机械重复）。
+        if (signal_in, signal_out) != (candidate.source_in_ms, candidate.source_out_ms):
+            ranges = QLabel(
+                f"核心 {_clock_range(signal_in, signal_out)}"
+                f" · 建议保留 {_clock_range(candidate.source_in_ms, candidate.source_out_ms)}"
+            )
+            ranges.setObjectName("contextEmpty")
+            layout.addWidget(ranges)
+        evidence_source = candidate.danmaku_evidence
+        if isinstance(evidence_source, str):
+            evidence_source = [line for line in evidence_source.splitlines() if line.strip()]
+        evidence_lines = [line for line in evidence_source[:3] if str(line).strip()]
         for quote in candidate.quotes[:3]:
             # Skip quotes already surfaced by the evidence rows above.
             if any(quote in line for line in evidence_lines):
@@ -293,20 +299,6 @@ class HighlightAssistantPanel(QWidget):
         self.empty_setup.hide()
         layout.addWidget(self.empty_setup)
 
-        stage_tabs = QHBoxLayout()
-        stage_tabs.setSpacing(6)
-        self.settings_tab = QPushButton("设置")
-        self.candidates_tab = QPushButton("剪辑候选")
-        for button in (self.settings_tab, self.candidates_tab):
-            button.setObjectName("studioButton")
-            button.setCheckable(True)
-            button.setCursor(Qt.CursorShape.PointingHandCursor)
-            stage_tabs.addWidget(button)
-        self.settings_tab.clicked.connect(lambda: self._show_stage("settings"))
-        self.candidates_tab.clicked.connect(lambda: self._show_stage("candidates"))
-        stage_tabs.addStretch(1)
-        layout.addLayout(stage_tabs)
-
         config_header = QHBoxLayout()
         self.config_summary = QLabel("数据与分析设置")
         self.config_summary.setObjectName("contextEmpty")
@@ -318,7 +310,7 @@ class HighlightAssistantPanel(QWidget):
         config_header.addWidget(self.analyze_button)
         self.config_toggle = QToolButton()
         self.config_toggle.setObjectName("styleSectionHeader")
-        self.config_toggle.setText("设置")
+        self.config_toggle.setText("分析设置")
         self.config_toggle.setCheckable(True)
         self.config_toggle.setArrowType(Qt.ArrowType.RightArrow)
         self.config_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -427,6 +419,18 @@ class HighlightAssistantPanel(QWidget):
         candidates_layout.setSpacing(7)
         self.candidates_heading = self._heading("剪辑候选")
         candidates_layout.addWidget(self.candidates_heading)
+        candidates_separator = QFrame()
+        candidates_separator.setFrameShape(QFrame.Shape.HLine)
+        candidates_separator.setFrameShadow(QFrame.Shadow.Plain)
+        candidates_layout.addWidget(candidates_separator)
+        # 候选区常驻：没有候选时也保留分隔与占位说明，而不是整块消失
+        # （三十一轮用户反馈：收起后只剩"分析录播"，面板像坏了一样空白）。
+        self.candidates_empty = QLabel(
+            "暂无剪辑候选。\n点击「分析录播」生成建议片段；满意的片段用「加入剪辑」收进候选箱。"
+        )
+        self.candidates_empty.setObjectName("contextEmpty")
+        self.candidates_empty.setWordWrap(True)
+        candidates_layout.addWidget(self.candidates_empty)
         theme = theme_definition(theme_key())
         list_qss = (
             f"QListWidget {{ color: {theme.text}; background: {theme.surface}; "
@@ -475,8 +479,6 @@ class HighlightAssistantPanel(QWidget):
         candidates_layout.addWidget(self.generate_row_host)
         self.candidates_body.hide()
         layout.addWidget(self.candidates_body, 1)
-        self.settings_tab.setChecked(True)
-        self.candidates_tab.setEnabled(False)
         for button in (
             self.xml_button,
             self.xml_unbind_button,
@@ -489,47 +491,46 @@ class HighlightAssistantPanel(QWidget):
         self._refresh_skill()
 
     def _toggle_config(self, expanded: bool) -> None:
+        self._stage = "settings" if expanded else "candidates"
         self.config_body.setVisible(bool(expanded))
-        self.config_toggle.setText("收起" if expanded else "设置")
+        self.config_toggle.setText("收起" if expanded else "分析设置")
         self.config_toggle.setArrowType(
             Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow
         )
+        self._apply_stage()
 
     def _show_stage(self, stage: str) -> None:
-        self._stage = "candidates" if stage == "candidates" else "settings"
-        self._apply_stage()
+        # The collapse toggle is the only settings entry; "candidates" means
+        # the settings area is folded away, so every click has a visible
+        # effect (三十一轮：双 tab 点击无视觉变化).
+        self.config_toggle.setChecked(stage != "candidates")
 
     def _apply_stage(self) -> None:
         """Single source of truth for settings/candidates visibility.
 
-        Every refresh path funnels through here: a later set_project_status
-        (autosave/dirty flush) must never re-expand the settings area on top
-        of the candidate list after analysis switched to the candidates view.
+        The candidates zone is a permanent section (heading + separator +
+        placeholder when empty). Only the settings area folds, driven by the
+        low-key 「分析设置」 toggle; every refresh path funnels through here
+        so a later set_project_status never re-expands settings on top of a
+        candidate list after analysis collapsed it.
         """
         has_candidates = self.results.count() > 0
         compact_empty = (
             self._project is not None and self._auto_mode == "none" and not self._danmaku_path
         )
-        show_candidates = self._stage == "candidates" and has_candidates
+        show_candidates_zone = not compact_empty
         self.empty_setup.setVisible(compact_empty)
-        # Candidates view is a browse state: keep it free of settings debris.
-        self.config_body.setVisible(
-            not show_candidates and not compact_empty and self.config_toggle.isChecked()
-        )
+        self.candidates_body.setVisible(show_candidates_zone)
+        self.candidates_empty.setVisible(show_candidates_zone and not has_candidates)
+        self.results.setVisible(show_candidates_zone and has_candidates)
         form_expanded = self.config_toggle.isChecked()
-        self.config_summary.setVisible(
-            not show_candidates and not compact_empty and not form_expanded
-        )
-        self.config_toggle.setVisible(not compact_empty and not show_candidates)
-        self.analyze_button.setVisible(not compact_empty and not show_candidates)
-        self.settings_tab.setVisible(not compact_empty)
-        self.candidates_tab.setVisible(not compact_empty)
-        self.candidates_body.setVisible(show_candidates)
-        self.settings_tab.setChecked(not show_candidates)
-        self.candidates_tab.setChecked(show_candidates)
+        self.config_body.setVisible(not compact_empty and form_expanded)
+        self.config_summary.setVisible(not compact_empty and not form_expanded)
+        self.config_toggle.setVisible(not compact_empty)
+        self.analyze_button.setVisible(not compact_empty)
 
     def active_stage(self) -> str:
-        return "candidates" if self.candidates_tab.isChecked() else "settings"
+        return self._stage
 
     @staticmethod
     def _heading(text: str) -> QLabel:
@@ -793,7 +794,6 @@ class HighlightAssistantPanel(QWidget):
         self.bin.setVisible(has_bin)
         self.generate_row_host.setVisible(has_bin)
         has_candidates = self.results.count() > 0
-        self.candidates_tab.setEnabled(has_candidates)
         self.candidates_heading.setText(
             f"剪辑候选 · {self.results.count()} 条（按推荐度排序）"
         )
@@ -881,12 +881,6 @@ class HighlightAssistantPanel(QWidget):
         )
         self.results.setStyleSheet(list_qss)
         self.bin.setStyleSheet(list_qss)
-        tab_qss = (
-            f"QPushButton:checked {{ background: {theme.accent}; "
-            f"color: {theme.text_on_accent}; }}"
-        )
-        self.settings_tab.setStyleSheet(tab_qss)
-        self.candidates_tab.setStyleSheet(tab_qss)
 
 
 def _clock_range(start_ms: int, end_ms: int) -> str:

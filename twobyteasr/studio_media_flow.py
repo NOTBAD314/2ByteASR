@@ -13,7 +13,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from time import perf_counter
 from PySide6.QtCore import (QTimer, Qt)
-from PySide6.QtGui import (QPixmap)
+from PySide6.QtGui import (QPixmap, QStandardItem, QStandardItemModel)
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 from .media_ingest import (MediaIngestResult, ingest_media, result_matches_request)
 from .resource_governor import ResourceKind
@@ -753,30 +753,65 @@ class StudioMediaFlowMixin:
         glossary_layout.setContentsMargins(12, 10, 12, 10)
         glossary_layout.setSpacing(5)
         glossary_layout.addWidget(QLabel("本次识别词库"))
-        selected_glossaries = list(
-            dict.fromkeys(
-                [
-                    *(project.glossary_ids or []),
-                    *(getattr(host, "_enabled_glossary_ids", lambda: [])() or []),
-                ]
-            )
-        )
-        glossary_entries: dict[str, str] = {item: item for item in selected_glossaries}
+        # 三十一轮：词库改下拉（复选行在矮窗口下被 ModalHost 高度钳制压成切片，
+        # 且全局记忆的词库会默认勾上）。默认不选任何词库。
+        glossary_entries: dict[str, str] = {}
         profiles = getattr(getattr(host, "legacy", None), "load_game_profiles", lambda: {})() or {}
         identity_fn = getattr(getattr(host, "legacy", None), "runtime_game_identity", str)
         for name in profiles:
             glossary_entries[str(identity_fn(name))] = str(name)
-        glossary_checks: list[QCheckBox] = []
+        for identity in dict.fromkeys(project.glossary_ids or []):
+            glossary_entries.setdefault(identity, identity)
         if not glossary_entries:
             empty_glossary = QLabel("未关联词库；可继续识别。")
             empty_glossary.setObjectName("studioSaveState")
             glossary_layout.addWidget(empty_glossary)
+
+        def _glossary_checked_ids(combo: QComboBox) -> list[str]:
+            model = combo.model()
+            return [
+                str(model.item(row).data(Qt.ItemDataRole.UserRole))
+                for row in range(combo.count())
+                if model.item(row).checkState() == Qt.CheckState.Checked
+            ]
+
+        glossary_combo = QComboBox()
+        glossary_combo.setObjectName("studioCombo")
+        glossary_combo.setPlaceholderText("不使用词库（点开勾选）")
+        glossary_combo.setCurrentIndex(-1)
+        glossary_model = QStandardItemModel(glossary_combo)
+
+        def _sync_glossary_summary(*_args) -> None:
+            count = len(_glossary_checked_ids(glossary_combo))
+            glossary_summary.setText(f"已选 {count} 个词库" if count else "未选择词库")
+
         for identity, display_name in glossary_entries.items():
-            check = QCheckBox(display_name)
-            check.setProperty("glossaryId", identity)
-            check.setChecked(identity in selected_glossaries)
-            glossary_checks.append(check)
-            glossary_layout.addWidget(check)
+            item = QStandardItem(display_name)
+            item.setData(identity, Qt.ItemDataRole.UserRole)
+            item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+            item.setCheckState(Qt.CheckState.Unchecked)
+            glossary_model.appendRow(item)
+        glossary_combo.setModel(glossary_model)
+        # setModel 会把 currentIndex 重置为 0（首项会被当成"已选"显示，
+        # 与下方"未选择词库"摘要打架——三十一轮 agy 评审抓出）。保持 -1，
+        # 下拉显示"不使用词库"占位。
+        glossary_combo.setCurrentIndex(-1)
+        glossary_combo.activated.connect(
+            lambda index: (
+                glossary_model.item(index).setCheckState(
+                    Qt.CheckState.Unchecked
+                    if glossary_model.item(index).checkState() == Qt.CheckState.Checked
+                    else Qt.CheckState.Checked
+                ),
+                glossary_combo.setCurrentIndex(-1),
+                _sync_glossary_summary(),
+            )
+        )
+        glossary_summary = QLabel("未选择词库")
+        glossary_summary.setObjectName("studioSaveState")
+        if glossary_entries:
+            glossary_layout.addWidget(glossary_combo)
+            glossary_layout.addWidget(glossary_summary)
         layout.addWidget(glossary_card)
 
         scope_note = QLabel("")
@@ -863,11 +898,9 @@ class StudioMediaFlowMixin:
                     "timeline": str(timeline_model.currentData() or ""),
                     "review": str(review_model.currentData() or ""),
                 },
-                "enabled_glossary_ids": [
-                    str(check.property("glossaryId"))
-                    for check in glossary_checks
-                    if check.isChecked()
-                ],
+                "enabled_glossary_ids": (
+                    _glossary_checked_ids(glossary_combo) if glossary_entries else []
+                ),
                 "replace_policy": "analysis_only" if analysis_choice.isChecked() else "replace_cues",
             }
 
@@ -925,7 +958,7 @@ class StudioMediaFlowMixin:
             "timeline": timeline_model,
             "review": review_model,
             "advanced": advanced,
-            "glossaries": glossary_checks,
+            "glossaries": glossary_combo,
             "start": start,
             "confirm": confirm_row,
             "status": runtime_status,

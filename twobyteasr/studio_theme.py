@@ -426,8 +426,8 @@ QLabel#highlightGrade {{
     border-radius: 5px; padding: 3px 7px; font-weight: 800;
 }}
 QLabel#highlightTitle {{ color: {theme.text}; font-size: 14px; font-weight: 800; }}
-QLabel#highlightReason {{ color: {theme.text_secondary}; }}
-QLabel#highlightEvidence {{ color: {theme.text}; background: {theme.surface_muted}; padding: 6px; }}
+QLabel#highlightReason {{ color: {theme.text}; font-size: 13px; }}
+QLabel#highlightEvidence {{ color: {theme.text}; font-size: 13px; background: {theme.surface_muted}; padding: 6px; }}
 QLabel#highlightDetails {{ color: {theme.text_muted}; padding-top: 4px; }}
 QWidget#highlightAssistant QGroupBox {{
     background: {theme.surface_elevated}; color: {theme.text};

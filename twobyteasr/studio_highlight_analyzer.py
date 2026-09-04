@@ -17,7 +17,7 @@ from .studio_danmaku import (
     local_spike_windows,
     parse_danmaku_xml,
 )
-from .studio_edit_sequence import HighlightCandidate
+from .studio_edit_sequence import HighlightCandidate, _string_list
 from .studio_project import StudioCue, SubtitleProject, analysis_transcript_cues
 
 
@@ -619,16 +619,16 @@ def parse_highlight_payload(content: str, fallback: list[LocalCandidate]) -> lis
                 score=max(0.0, min(1.0, score_value)),
                 reason=str(row.get("reason") or ""),
                 danmaku_signal=dict(row.get("danmaku_signal") or {}),
-                quotes=[str(item) for item in row.get("quotes", [])],
+                quotes=_string_list(row.get("quotes")),
                 status="suggested",
                 origin="ai",
                 grade=str(row.get("grade") or ""),
                 hook=str(row.get("hook") or ""),
-                danmaku_evidence=[str(item) for item in row.get("danmaku_evidence", [])],
-                subtitle_evidence=[str(item) for item in row.get("subtitle_evidence", [])],
+                danmaku_evidence=_string_list(row.get("danmaku_evidence")),
+                subtitle_evidence=_string_list(row.get("subtitle_evidence")),
                 edit_direction=str(row.get("edit_direction") or ""),
-                subtitle_emphasis=[str(item) for item in row.get("subtitle_emphasis", [])],
-                risk_notes=[str(item) for item in row.get("risk_notes", [])],
+                subtitle_emphasis=_string_list(row.get("subtitle_emphasis")),
+                risk_notes=_string_list(row.get("risk_notes")),
                 category=str(row.get("category") or "other"),
             )
         )

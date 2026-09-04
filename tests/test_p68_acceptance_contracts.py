@@ -299,7 +299,8 @@ def test_clip_assistant_defaults_settings_without_candidates(monkeypatch, tmp_pa
     page = _page(monkeypatch, tmp_path)
     page.highlight_panel.reload_candidates([])
     assert page.highlight_panel.active_stage() == "settings"
-    assert page.highlight_panel.candidates_tab.isEnabled() is False
+    # 三十一轮：候选区常驻（无候选显示占位），设置区折叠钮是唯一入口
+    assert page.highlight_panel.candidates_empty.isVisibleTo(page.highlight_panel)
     page.close_page()
 
 
@@ -309,7 +310,7 @@ def test_clip_assistant_opens_candidates_after_analysis(monkeypatch, tmp_path):
     page.highlight_panel.reload_candidates([candidate])
     assert page.highlight_panel.active_stage() == "candidates"
     assert page.highlight_panel.results.count() == 1
-    assert page.highlight_panel.candidates_tab.isChecked()
+    assert not page.highlight_panel.candidates_empty.isVisibleTo(page.highlight_panel)
     page.close_page()
 
 
@@ -341,7 +342,13 @@ def test_recognition_dialog_supports_profile_models_termbases(monkeypatch, tmp_p
     controls = _open_recognition(page, tmp_path)
     assert controls["plan"].count() == 4
     assert all(controls[key].count() >= 3 for key in ("primary", "timeline", "review"))
-    assert {check.property("glossaryId") for check in controls["glossaries"]} == {"洛克王国", "绝区零"}
+    combo = controls["glossaries"]
+    model = combo.model()
+    assert {model.item(row).data(Qt.ItemDataRole.UserRole) for row in range(combo.count())} == {"洛克王国", "绝区零"}
+    # 三十一轮：默认不选任何词库（不再沿用主页全局记忆的默认勾选）
+    assert all(
+        model.item(row).checkState() == Qt.CheckState.Unchecked for row in range(combo.count())
+    )
     assert controls["analysis"].isChecked()
     assert controls["start"].text() == "生成快速分析字幕"
     page.close_page()
