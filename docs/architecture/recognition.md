@@ -79,6 +79,15 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
   `GROUP_API_BATCH_MAX_CHARS=1800` / `GROUPING_API_TIMEOUT_SECONDS=120`。
   indexed_content 逐字编号使载荷随字数线性膨胀；同传输的 polish 单批实测最长 136s。
   provider 熔断不计 `timeout`（延迟≠供应商死亡，调用方自有重试回退）。
+- **管线内一切 LLM 调用点必须按传输分派（2026-09-04 起）**：CLI 账号会话
+  （grok_cli/antigravity_cli）走 `provider_for_stage` broker、HTTP 走
+  `validate_endpoint + post_chat_completion`。现存调用点清单：polish 主体、
+  全文断句、**联网全局术语表决（domain_terms）**、**断句二轮校验
+  （validate_grouping_boundaries_with_llm）**。新增调用点照此分派，否则登录
+  用户会在识别收尾报“缺少 API 密钥”整轮作废（t=0 预检只覆盖已分派路径）。
+  UI 侧给 broker 的临时 settings 必须“live settings 拷贝 + activate_ai_service
+  覆盖层”（`EndpointEditor._cli_settings/_provider_settings` 同构）——裸平铺
+  dict 会让 group 编辑器回落默认 `grok_account`，模型发现拉错厂商列表。
 - **断句长度的双轨制（2026-09-03 追加轮起）**：云端模型返回的 13-16 字完整成分
   语义优先、本地不硬切；本地回退路径 `FALLBACK_COMFORT_MAX_CHARS=12`——13-16 字的
   MOSS 原句走词感知 DP 重切（`comfort_max_chars` 罚项），保证单行不折行。

@@ -595,17 +595,38 @@ def validate_grouping_boundaries_with_llm(
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
     ]
     try:
-        content = post_chat_completion(
-            messages,
-            model=settings["model"],
-            api_key=settings["api_key"],
-            url=settings["url"],
-            max_tokens=min(4096, max(512, total_length * 2)),
-            temperature=0.0,
-            timeout=(10, GROUPING_API_TIMEOUT_SECONDS),
-            enable_thinking=False,
-            response_format={"type": "json_object"},
-        )
+        # 2026-09-04：CLI 传输（Grok/Antigravity 账号会话）走 provider broker，
+        # 与首轮断句同构；此前纯 HTTP 让登录用户的二轮校验永远静默跳过。
+        from twobyteasr.ai_providers import provider_for_stage, transport_for_stage
+
+        transport = transport_for_stage(RUNTIME_SETTINGS, "group")
+        cli_transport = str(getattr(transport, "value", transport)) in {
+            "grok_cli",
+            "antigravity_cli",
+        }
+        if cli_transport:
+            content = provider_for_stage(
+                RUNTIME_SETTINGS, "group", sender=post_chat_completion
+            ).complete(
+                messages,
+                stage="grouped_validate",
+                max_tokens=min(4096, max(512, total_length * 2)),
+                temperature=0.0,
+                timeout=(10, GROUPING_API_TIMEOUT_SECONDS),
+                response_format={"type": "json_object"},
+            )
+        else:
+            content = post_chat_completion(
+                messages,
+                model=settings["model"],
+                api_key=settings["api_key"],
+                url=settings["url"],
+                max_tokens=min(4096, max(512, total_length * 2)),
+                temperature=0.0,
+                timeout=(10, GROUPING_API_TIMEOUT_SECONDS),
+                enable_thinking=False,
+                response_format={"type": "json_object"},
+            )
         returned = parse_qwen_object(content)
         new_segmented = returned.get("segmented_text")
         if isinstance(new_segmented, str) and new_segmented.strip():

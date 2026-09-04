@@ -1810,16 +1810,28 @@ class EndpointEditor(QFrame):
         return overlay
 
     def _provider_settings(self) -> dict:
+        """Model discovery must resolve the same post-save world as _cli_settings.
+
+        2026-09-04：裸平铺 dict 缺 ``ai_service``/``polish_provider`` 时，
+        get_active_service 迁移路径在 group 编辑器（全文断句模型）下回落默认
+        grok_account——选 DeepSeek 预设点“刷新模型”却拉到 Grok CLI 的模型列表。
+        与连接测试同构：live settings 拷贝 + activate_ai_service 覆盖层。
+        """
         values = self.values()
-        return {"models": {
-            f"{self.stage}_transport": values["transport"],
-            f"{self.stage}_provider": values["provider"],
-            f"{self.stage}_protocol": values["protocol"],
-            f"{self.stage}_model": values["model"],
-            f"{self.stage}_base_url": values["base_url"],
-            # Ephemeral only: persist_ai_configuration never serializes this key.
-            f"{self.stage}_api_key": values["key"],
-        }}
+        base = GLOBAL_PROVIDER_REGISTRY.settings()
+        overlay = json.loads(json.dumps(base)) if isinstance(base, dict) else {}
+        overlay.setdefault("models", {})
+        service_id = str(values.get("service") or "custom")
+        if service_id in AI_SERVICE_SPECS:
+            activate_ai_service(overlay, service_id, stage=self.stage)
+        overlay["models"][f"{self.stage}_transport"] = values["transport"]
+        overlay["models"][f"{self.stage}_provider"] = values["provider"]
+        overlay["models"][f"{self.stage}_protocol"] = values["protocol"]
+        overlay["models"][f"{self.stage}_model"] = values["model"]
+        overlay["models"][f"{self.stage}_base_url"] = values["base_url"]
+        # Ephemeral only: persist_ai_configuration never serializes this key.
+        overlay["models"][f"{self.stage}_api_key"] = values["key"]
+        return overlay
 
     def _queue_model_discovery(self, *_args) -> None:
         if not hasattr(self, "_model_discovery_timer"):
