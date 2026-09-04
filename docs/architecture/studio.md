@@ -29,6 +29,14 @@ Subtitle Studio 是独立编辑工作台：视频预览（mpv）、当前 cue �
   source-dead 检测 + revive 路径（源死了要恢复，不是只停 UI）。
 - `studio_mpv.py` 封装 Win32 HWND 嵌入与 JSON IPC（`_send` 在 mpv 未运行时抛错，调用方必须处理）。
 - 原子 playhead 恢复：loadfile + start 参数，不用 seek-after-load 竞态路径。
+- **剪辑时间域不变量（2026-09-04 三十轮）**：主轨播放时 mpv 画布的时钟/seek/钳制/EOF/seek-ack
+  门控种子全部在**源时间域**（`set_project_time_mapping` 仅副轨 multitrack 启用），因此画布时长
+  必须是**源时长**——`_refresh_edit_playback_state` 只在线性（timeline==source）序列才允许用
+  时间轴总长 override 画布时长；非线性（剪过）序列 override 必须清零。时间轴总长只属于 UI 层
+  （slider/播头/`timeline_duration_ms`）。位置回报 `_position_changed` 负责 source↔timeline 双向
+  映射（越界自动桥接 seek 下一段 source_in；越过末段=时间轴终点→暂停+EOF）；`_seek` 与工程打开
+  恢复（`restore_source_seconds`）负责 timeline→source。违反该域约定历史上产生"剪头后剩下的
+  时长是素材 0~N 分"+seek 乒乓+假 EOF 循环三连（三十轮七修根治）。
 
 ## 视觉：双渲染器管线（P9B 收敛）
 

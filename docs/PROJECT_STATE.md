@@ -3,10 +3,29 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 32 次更新，二十九轮·剪辑助手召回质量） · 分支 `feature/subtitle-studio`
-· HEAD 5c56c60+二十九轮源码 · **dist EXE=5c56c60（二十八轮；二十九轮源码已完成，EXE 待随下轮重建）**。
+**快照**：2026-09-04（第 33 次更新，三十轮·剪辑对位与播放流畅性） · 分支 `feature/subtitle-studio`
+· HEAD 7451023+三十轮源码 · **dist EXE=5c56c60（二十八轮；二十九/三十轮源码已完成，EXE 待随下轮重建）**。
 
 ## 一句话现状
+
+三十轮（2026-09-04，用户"剪辑做好"两项实录全闭环）：**"剪掉前 55 分钟剩下的 5 分钟
+却是素材 0~5 分"与"剪头后无法播放/循环/跳结尾卡顿"同一根因族——mpv 画布时钟是源时间域，
+`_refresh_edit_playback_state` 却把画布时长 override 成时间轴总长**，于是剪头后（保留源
+55-60min 铺在 5min 时间轴）：一切对源 55min 的 seek 被 `_clamp_position` 钳到 ≤5min（mpv
+永远进不了保留段，被越界自动 seek 反复推回=乒乓在源 0~5min 区域=用户看到的错位内容），
+且源位置 55min 被钳到 5min=假时长 → 每拍误判 EOF（播头冻结结尾/停发位置）＋EOF 重播
+`seek(0.0)` 是源域 0（已删区）加剧追逐。七修：①mapped 序列画布 override 清零+时长回
+源时长（线性维持原状）；②EOF 重播走 `_seek(0)`（时间轴 0→首保留段）；③mpv 越过末段
+source_out → 暂停+EOF+播头钉时间轴末（不再播删除尾段）；④工程打开 restore_seconds 经
+timeline→source 映射（新 helper `restore_source_seconds`）；⑤`_jump` 路线预热时间域修正；
+⑥**`MpvCanvas.seek` 主轨下用源目标种子 seek 门控**（原 project ms 种子让 ack 门把源域
+观测拒收满 2500ms=播头冻结后突跳，headed 实测 rate 1040ms/s 假速率）；⑦pending 显示
+分支把源域 seek 目标映射回时间轴（原会闪现源毫秒，headed 实测 backward 35102ms）。
+headed（真 mpv+合成 60s 视频音轨）**24/24**：剪头 30s→mpv 落源 30.00/播头 0、播放全程
+源位置 ≥29.0 不进删除区、播头单调+1.02x 实时率、timeline seek 15s→源 45.00、末尾播头
+精确停 30000、EOF 重播回源 30.00、中段删除跨切点源 40→45 桥接且播头连续（backward
+≤183ms）、保存重开恢复映射位置。单测新增 9 项+回归 164 项绿（1 存量失败 KI 已录+组合
+teardown 127 为 HEAD 同款）。待用户真机验证+EXE 重建。
 
 二十九轮（2026-09-04，用户六项反馈全闭环）：**剪辑候选判断依据升级**——旧逻辑有弹幕时只看
 密度峰（安静精彩段永不召回+一个长事件碎成几十个 30s 重复候选+600s 上限）。新召回=
@@ -276,6 +295,11 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+剪辑对位与播放流畅性轮（2026-09-04，三十轮）：**源码+测试+headed 24/24 全部完成**
+（七修：画布时长域/EOF 重播映射/过尾段暂停/打开恢复映射/_jump 域/seek 门控种子域/
+pending 显示域）；[`docs/exec-plans/active/2026-09-04-timeline-cut-playback-alignment.md`](exec-plans/active/2026-09-04-timeline-cut-playback-alignment.md)
+——待用户真机验证（真实长视频剪头/剪中/撤销/重开工程），EXE 待随下一轮重建。
+
 剪辑助手召回质量轮（2026-09-04，二十九轮）：**源码+测试+headed+agy 五轮评审全部完成**
 （agy 9.1/10 可交付）；[`docs/exec-plans/active/2026-09-04-clip-assistant-recall-quality.md`](exec-plans/active/2026-09-04-clip-assistant-recall-quality.md)
 ——待用户真机验证（真实弹幕 XML+字幕工程跑一次分析），EXE 待随下一轮重建。
@@ -298,22 +322,23 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 下一步（按 active plan 顺序）
 
-1. **二十九轮用户实测（EXE 重建入位后）**：真实弹幕 XML+字幕工程跑"分析录播"——
-   ①连续高能段应聚成少量长候选（不再几十个重复 30s 碎片）；②安静精彩段（弹幕少但
-   台词强）应出现在候选里；③建议长度可到 3600s；④分析完设置自动收起直接见候选；
-   ⑤证据行（观众在笑/在惊叹/在说）默认可见且能看懂；⑥分析服务/模型下拉可选且生效
-   （LLM 失败时设置区显示原因）。
-2. **用户实测（追加轮 2 验收动作，EXE 重建入位后）**：①长字幕拖动预览卡应完整显示前段/后段
-   全部文字（超宽自动换行）；②任意位置松开，切开结果与预览卡显示的前/后段**逐字一致**
-   （含拖到播头/相邻边界触发吸附时）；③之前六项与流畅度保持复验。
-3. 识别召回轮遗留实测：s4前瞻.wav 重跑断句走云端验证；主题切换验证识别记录页跟随。
-4. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
-   polish 批次并行度受 CLI 账号会话串行约束。
-5. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归；
+1. **三十轮用户实测（EXE 重建入位后）**：真实长视频（≥30min）开工程→解锁视频轨→
+   Q 剪头/剃刀删中段/W 剪尾——①剪掉开头后播放的应是**保留段内容**（时间戳=删除点
+   之后）；②播放/拖动/暂停全程无卡死循环、播头匀速；③跨切点自动跳到下一段；
+   ④到时间轴末尾干净停住、按播放从头重播；⑤撤销（Ctrl+Z）恢复完整时间轴；
+   ⑥保存重开工程位置正确。
+2. **EXE 重建换入 dist**（已积压三轮源码：二十九/三十+CLI 登录轮；沿用 dist-staging
+   增量+冷启动冒烟+swap 流程，冒烟 argv 开工程跑满 warm 窗口）。
+3. **二十九轮用户实测**：真实弹幕 XML+字幕工程跑"分析录播"——连续高能聚长候选/
+   安静精彩段召回/3600s/自动收起/证据行/模型下拉。
+4. 识别召回轮遗留实测：s4前瞻.wav 重跑断句走云端验证；主题切换验证识别记录页跟随。
+5. 速度下一档（风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）。
+6. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归；
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-04(三十轮) 剪辑对位+播放流畅七修全闭环：剪头后"剩 5min 是素材 0~5 分"+无法播放/循环/跳尾卡顿=同根因族（mpv 画布时钟=源时间域却被 override 成时间轴总长→保留段 seek 全被 _clamp_position 钳走+假 EOF 每拍误判）；修=mapped 序列画布时长回源时长、EOF 重播走 _seek(0) 映射、过末段暂停钉时间轴末、打开工程 restore_source_seconds 映射、_jump 路线预热域、seek 门控种子主轨用源目标（原 project ms 种子拒收观测 2500ms=播头冻结突跳）、pending 显示源→时间轴映射（原闪源毫秒 backward 35102ms）；headed 真 mpv 24/24（剪头 30s 落源 30.00/源位置全程不进删除区/播头单调 1.02x/跨切点 40→45 桥接播头连续 ≤183ms/重开恢复映射）、单测 9 新+回归 164 绿（存量失败 KI+stash 对照）；EXE 待重建
 - 2026-09-04(二十九轮) 剪辑助手六项反馈全闭环：判断依据=弹幕聚类（gap≤60s，25min 弧=1 候选 1596s）+字幕语义双路召回（弹幕模式也跑，安静精彩段不漏）+低量高质弹幕准入+均匀流不伪造候选；NMS gap-merge 根治重复候选；上限 600→3600s+联动+LLM 长事件完整范围+跨段采样；"为什么值得剪"白话证据行默认可见（观众在笑/在惊叹/在说+时长换算+标题标点断句 18 字）；分析完自动收起（_refresh_data_mode 无条件 setVisible 叠回设置区根因→_apply_stage 统一舞台）；分析服务/模型下拉（QSettings+调用点 deepcopy 覆写不污染全局）+LLM 回退原因显式提示；13 新测试+回归=HEAD 基线（p63 两存量失败入 KI-15）、headed 12/12、agy 五轮 4.8→9.1/10 可交付
 - 2026-09-04(二十八轮) 用户八项反馈全闭环：入场连闪=每 tick 重 configure→cue+stable_hash 幂等；下一条普通字幕消失=双根因（NATIVE 门选中耦合 cue_inside→audio_cue_inside+迟到帧复活 overlay）→web-live 会话门；Antigravity"登录失败"=模型后缀与 --effort 冲突（后缀在时省略）；Grok 默认最高推理；死亡搁浅重制 strand-timefall 枪灰+黑流体十装置（agy 9.1 PASS，Strand_Timefall.2byte-theme 导出桌面取代 Chiral_Port 金版+修畸形 </i>）；契约 H 色彩比例铁律 70/25/5+I 质感优先+美学 skill 落盘；AI 调整面板 v2（多行大输入框+占满高度，agy 8.0）；agy 子代理模式+截图竞态教训（grab 必须 re-show+断言）；组合测试 52 绿；EXE 重建本轮完成入位
 - 2026-09-04(二十七轮) 特效字幕三合一：预览 ~10fps→28.5fps（worker 发 PNG bytes+常驻发布线程 bbox 裁剪双缓冲投递+PreciseTimer 33ms drain——Windows CoarseTimer 节拍对齐是最后一段；录制降级 120→40ms）；契约高级感规范 A-G+底板渐变硬门+sanitize 驼峰闭合修复+chiral-port 死亡搁浅金样例（agy 8.5 PASS，档案导出桌面）；工具面板 web cue 只留 AI 卡+重排（agy 5.5→8.0，作用对象行/唯一橙色主按钮/操作闭环上移/常驻滚动条）；agy 视觉评审 Skill 固化；组合测试 83/83+R20 headed 8/8+稳态帧无 publish_web_frame 画布丢帧 bug 修复；EXE=a2c7023 入位 dist（冷启动 120s 冒烟烘满 webpack 缓存 140MB+换入后 18s 复验，同时携带 CLI 登录轮修复）
