@@ -285,6 +285,20 @@ def save_api_keys(
     return _write_encrypted_secrets(payload)
 
 
+def asr_api_display(endpoint: dict) -> str:
+    """User-facing name for the active ASR API in logs: 服务商 · 模型."""
+    try:
+        from .ui import ASR_API_PRESETS
+
+        provider = str(endpoint.get("provider") or "dashscope")
+        preset = ASR_API_PRESETS.get(provider, {})
+        label = str(preset.get("short") or preset.get("label") or provider)
+        model_id = str(endpoint.get("model") or "")
+        return f"{label} · {model_id}" if model_id else label
+    except Exception:
+        return str(endpoint.get("model") or "ASR API")
+
+
 def read_asr_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
     """Provider-scoped ASR key read.
 

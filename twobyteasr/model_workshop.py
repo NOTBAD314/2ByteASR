@@ -2212,6 +2212,7 @@ class ModelCard(QFrame):
     selected = Signal(str)
     action_requested = Signal(str)
     uninstall_requested = Signal(str)
+    api_configure_requested = Signal(str)
 
     def __init__(self, model: WorkshopModel, parent=None):
         super().__init__(parent)
@@ -2373,6 +2374,18 @@ class ModelCard(QFrame):
         self.uninstall.clicked.connect(lambda: self.uninstall_requested.emit(model.key))
         self.uninstall.hide()
         action_controls.addWidget(self.uninstall)
+        # 三十四轮：API 卡加显式「配置」入口——配置完成后用户没有任何办法
+        # 再次打开 key/模型/地址编辑窗（"使用"已不再弹窗）。
+        self.configure = QPushButton("配置")
+        self.configure.setObjectName("workshopCardUninstall")
+        self.configure.setToolTip("打开该服务的模型、地址与 API Key 配置窗口")
+        self.configure.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.configure.clicked.connect(
+            lambda: self.api_configure_requested.emit(model.api_preset or "")
+        )
+        if not model.api_preset:
+            self.configure.hide()
+        action_controls.addWidget(self.configure)
         action_controls.addStretch(1)
         action_box.addWidget(self.action_controls, 1)
         self._row.addWidget(self.action_host, 0)
@@ -3659,6 +3672,7 @@ class ModelWorkshopPage(QWidget):
     backend_requested = Signal(str, str)
     api_config_requested = Signal()
     api_preset_requested = Signal(str)
+    api_configure_requested = Signal(str)
     models_refreshed = Signal()
 
     def __init__(self, root: Path, runtime_settings: dict, parent=None):
@@ -4042,6 +4056,7 @@ class ModelWorkshopPage(QWidget):
             card.selected.connect(self._select_model)
             card.action_requested.connect(self._perform_action)
             card.uninstall_requested.connect(self._uninstall_model)
+            card.api_configure_requested.connect(self.api_configure_requested.emit)
             self._cards[model.key] = card
             self.card_layout.addWidget(card)
         self.empty_label = QLabel("没有符合当前筛选的模型。")
@@ -4136,6 +4151,15 @@ class ModelWorkshopPage(QWidget):
         self.detail_docs.setIcon(_icon("fa5s.file-alt", WORKSHOP_TOKENS["icon"]))
         self.detail_docs.clicked.connect(self._show_technical_details)
         layout.addWidget(self.detail_docs)
+        # API 模型详情：显式配置入口（三十四轮——配置完成后没有再次编辑
+        # key/模型/地址的办法）。
+        self.detail_configure = QPushButton("配置密钥与接口")
+        self.detail_configure.setObjectName("workshopSecondary")
+        self.detail_configure.setIcon(_icon("fa5s.key", WORKSHOP_TOKENS["icon"]))
+        self.detail_configure.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.detail_configure.clicked.connect(self._configure_current_api)
+        layout.addWidget(self.detail_configure)
+        self.detail_configure.hide()
         manage_row = QHBoxLayout()
         manage_row.setSpacing(8)
         self.detail_repair = QPushButton("校验并修复")
@@ -4689,6 +4713,8 @@ class ModelWorkshopPage(QWidget):
     def _refresh_detail(self):
         model = self._cards[self.detail_model_key].model
         language = current_language()
+        if hasattr(self, "detail_configure"):
+            self.detail_configure.setVisible(bool(model.api_preset))
         state = self._model_state(model, self.browser_role)
         badge = {
             "selected": "当前使用",
@@ -4763,6 +4789,11 @@ class ModelWorkshopPage(QWidget):
         self._view_model(key)
         model = self._cards[key].model
         effective_role = role or self.browser_role
+        if effective_role == "api":
+            # 「在线 API」浏览视角的操作作用于主力转写。此前 role="api" 落进
+            # _selection_target 的角色字典直接 KeyError、被 Qt 吞掉——点多少次
+            # "使用/取消使用"都没有任何反应（三十四轮用户实录）。
+            effective_role = "primary"
         state = self._model_state(model, effective_role)
         if state == "planned":
             return
@@ -4783,6 +4814,8 @@ class ModelWorkshopPage(QWidget):
         self, model: WorkshopModel, role: str | None = None
     ) -> tuple[str, str] | None:
         role = role or self.browser_role
+        if role == "api":
+            role = "primary"
         backend = _adapter_backend(model, role)
         if not backend:
             return None
@@ -4791,6 +4824,8 @@ class ModelWorkshopPage(QWidget):
 
     def _selected_model_key_for_role(self, role: str) -> str | None:
         models = self.runtime_settings.get("models", {})
+        if role == "api":
+            role = "primary"
         setting_key = {
             "primary": "primary_asr_backend",
             "timeline": "firered_asr_backend",
@@ -4984,6 +5019,11 @@ class ModelWorkshopPage(QWidget):
             f"速度 {speed['value']}（{speed['note']}）\n"
             f"来源：{profile.get('source', model.proof)}"
         )
+
+    def _configure_current_api(self):
+        model = self._cards.get(self.detail_model_key)
+        if model is not None and model.model.api_preset:
+            self.api_configure_requested.emit(model.model.api_preset)
 
     def _show_technical_details(self):
         import time as _t

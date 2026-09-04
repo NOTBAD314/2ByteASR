@@ -3431,6 +3431,7 @@ class MainWindow(QWidget):
         self.workshop_page.update_requested.connect(self._check_updates)
         self.workshop_page.api_config_requested.connect(self._open_qwen_api_from_workshop)
         self.workshop_page.api_preset_requested.connect(self._apply_asr_api_preset)
+        self.workshop_page.api_configure_requested.connect(self._open_api_key_dialog_for_preset)
         self.workshop_page.backend_requested.connect(self._apply_workshop_backend)
         self.pages.addWidget(self.workshop_page)
         self.term_library_page = TermLibraryPage(self)
@@ -4105,6 +4106,19 @@ class MainWindow(QWidget):
 
     def _open_qwen_api_from_workshop(self):
         self._apply_asr_api_preset("dashscope")
+
+    def _open_api_key_dialog_for_preset(self, preset_key: str):
+        """Explicit '配置' entry: always open the key dialog for this provider."""
+        preset = ASR_API_PRESETS.get(str(preset_key))
+        if preset is None:
+            return
+        provider_index = self.qwen_asr_api_provider.findData(str(preset_key))
+        if provider_index >= 0:
+            self.qwen_asr_api_provider.setCurrentIndex(provider_index)
+        if preset_key != "custom":
+            self.qwen_asr_api_model.setText(preset["model"])
+            self.qwen_asr_api_url.setText(preset["url"])
+        self._open_api_key_dialog()
 
     def _apply_asr_api_preset(self, preset_key: str):
         preset = ASR_API_PRESETS.get(str(preset_key))

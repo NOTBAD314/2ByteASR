@@ -1172,7 +1172,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
 
 
 def _transcribe_qwen_api(audio_path, chunks):
-    from twobyteasr.llm_config import qwen_asr_endpoint_from_settings
+    from twobyteasr.llm_config import asr_api_display, qwen_asr_endpoint_from_settings
 
     runtime_settings = _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
     endpoint = qwen_asr_endpoint_from_settings(runtime_settings)
@@ -1181,7 +1181,7 @@ def _transcribe_qwen_api(audio_path, chunks):
     started = time.perf_counter()
     results = [None] * len(chunks)
     print(
-        f"   使用 ASR API（{endpoint['model']}），{workers} 路并发转写短块..."
+        f"   使用 {asr_api_display(endpoint)}，{workers} 路并发转写短块..."
     )
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="qwen-asr-api")
     try:
@@ -1230,7 +1230,7 @@ def _transcribe_qwen_api(audio_path, chunks):
     if not references:
         raise RuntimeError("Qwen ASR API 没有成功返回任何短块。请检查 API Key、余额和网络。")
     print(
-        f"   [完成] Qwen ASR API：{len(references)}/{len(chunks)} 个短块，"
+        f"   [完成] {asr_api_display(endpoint)}：{len(references)}/{len(chunks)} 个短块，"
         f"耗时 {time.perf_counter() - started:.1f} 秒。"
     )
     return references

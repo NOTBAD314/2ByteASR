@@ -190,11 +190,34 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
 
     lengths = [display_length(cue.text) for cue in cues]
     durations = [cue.end - cue.start for cue in cues]
+    # 三十四轮：短字幕继承长段时间（API/断句产物 2-7 字挂 5.05s）曾把整轮
+    # 识别打成"硬性时长上限"失败。时长超限改为截断修复并告警；字数超限与
+    # 空段仍是断句真坏了，保持硬失败。
+    clamped = []
+    for cue in cues:
+        if (
+            cue.end > cue.start
+            and display_length(cue.text) <= COMPLETE_PHRASE_SOFT_MAX_CHARS
+            and cue.end - cue.start > MAX_SUBTITLE_SECONDS
+        ):
+            # 修复性截断用不带容差的阈值（比失败判定更宽松），避免 5.0501s
+            # 这类边界值漏网。
+            cue.end = cue.start + MAX_SUBTITLE_SECONDS
+            clamped.append(cue)
+    if clamped:
+        sample = "、".join(
+            f"{cue.text}({display_length(cue.text)}字)"
+            for cue in clamped[:6]
+        )
+        print(
+            f"   [护栏] {len(clamped)} 条短字幕时长超过 {MAX_SUBTITLE_SECONDS:.0f}s "
+            f"已截断到上限（不影响文字内容）：{sample}"
+        )
+        durations = [cue.end - cue.start for cue in cues]
     invalid = [
         cue
         for cue in cues
         if display_length(cue.text) > COMPLETE_PHRASE_SOFT_MAX_CHARS
-        or cue.end - cue.start > MAX_SUBTITLE_SECONDS + 0.05
         or cue.end <= cue.start
     ]
     if invalid:
@@ -202,7 +225,7 @@ def validate_final_cues(cues, segments, audio_seconds, validate_text=True):
             f"{cue.text}({display_length(cue.text)}字/{cue.end - cue.start:.2f}s)"
             for cue in invalid[:6]
         )
-        raise RuntimeError(f"最终字幕超过硬性长度/时长上限：{sample}")
+        raise RuntimeError(f"最终字幕超过硬性长度上限：{sample}")
     within_preferred = (
         sum(length <= PREFERRED_MAX_SUBTITLE_CHARS for length in lengths) / len(lengths)
     )
