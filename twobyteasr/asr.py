@@ -1074,6 +1074,132 @@ def _qwen_api_text(payload):
     return ""
 
 
+def _logprob_confidence(value, default=0.78):
+    """Map whisper-style avg_logprob (<=0) into a 0..1 confidence; absent→default."""
+    try:
+        logprob = float(value)
+    except (TypeError, ValueError):
+        return float(default)
+    if logprob > 0.0:
+        return float(default)
+    return max(0.0, min(1.0, 1.0 + logprob))
+
+
+def _extract_transcription_segments(payload):
+    """Normalize verbose_json segments to {start, end, text, confidence} rows."""
+    rows = []
+    for item in payload.get("segments") or []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start = max(0.0, float(item.get("start")))
+            end = float(item.get("end"))
+        except (TypeError, ValueError):
+            continue
+        text = clean_subtitle_text(str(item.get("text", "") or ""))
+        if not text or end <= start:
+            continue
+        rows.append(
+            {
+                "start": start,
+                "end": end,
+                "text": text,
+                "confidence": _logprob_confidence(item.get("avg_logprob")),
+            }
+        )
+    return rows
+
+
+def _extract_transcription_words(payload):
+    """Normalize verbose_json word timestamps (top-level or per-segment)."""
+    raw = payload.get("words")
+    if not isinstance(raw, list):
+        raw = []
+        for segment in payload.get("segments") or []:
+            if isinstance(segment, dict) and isinstance(segment.get("words"), list):
+                raw.extend(segment["words"])
+    words = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        try:
+            start = max(0.0, float(item.get("start")))
+            end = float(item.get("end"))
+        except (TypeError, ValueError):
+            continue
+        text = clean_subtitle_text(
+            str(item.get("word", item.get("text", "")) or "")
+        )
+        if not text or end <= start:
+            continue
+        words.append(
+            {
+                "start": start,
+                "end": end,
+                "text": text,
+                "confidence": _logprob_confidence(item.get("avg_logprob")),
+            }
+        )
+    return words
+
+
+def _api_transcription_rows(result, chunk):
+    """Expand one verbose_json chunk result into reference rows with real timing.
+
+    相对时间戳以 chunk 音频切片起点（含 0.2s pad）为绝对偏移；无 segments 时
+    回退整块单行（下游 _distributed_words 兜底），words 有则作为 tokens 直通。
+    """
+    base = max(0.0, float(chunk["start"]))
+    limit = max(base + 0.02, float(chunk["end"]))
+    words = result.get("words") or []
+    rows = []
+    for segment in result.get("segments") or []:
+        start = max(base, min(limit, base + float(segment["start"])))
+        end = max(base + 0.02, min(limit, base + float(segment["end"])))
+        if end <= start or not content_only(segment["text"]):
+            continue
+        row = {
+            "start": start,
+            "end": end,
+            "text": segment["text"],
+            "confidence": float(segment.get("confidence", 0.78)),
+        }
+        tokens = [
+            {
+                "start": max(start, min(end, base + float(word["start"]))),
+                "end": max(start + 0.02, min(end, base + float(word["end"]))),
+                "text": word["text"],
+                "confidence": float(word.get("confidence", row["confidence"])),
+            }
+            for word in words
+            if word["text"]
+            and float(word["start"]) >= float(segment["start"]) - 0.05
+            and float(word["start"]) < float(segment["end"]) + 0.05
+        ]
+        if tokens:
+            row["tokens"] = tokens
+        rows.append(row)
+    if rows:
+        return rows
+    text = clean_subtitle_text(str(result.get("text", "") or ""))
+    if not content_only(text):
+        return []
+    row = {"start": base, "end": limit, "text": text}
+    tokens = [
+        {
+            "start": max(base, min(limit, base + float(word["start"]))),
+            "end": max(base + 0.02, min(limit, base + float(word["end"]))),
+            "text": word["text"],
+            "confidence": float(word.get("confidence", 0.78)),
+        }
+        for word in words
+        if word["text"]
+    ]
+    if tokens:
+        row["tokens"] = tokens
+    return [row]
+
+
 def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     """Call DashScope or OpenAI-compatible ASR for one short 16 kHz mono chunk."""
     import requests as requests_package
@@ -1107,34 +1233,41 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             },
         }
     last_error = None
+    is_transcription = protocol in {"openai_transcription", "azure_transcription"}
+    # 三十五轮：verbose_json 换取 segment/word 级时间戳（MAI-Transcribe-2 等），
+    # 服务商拒收时同轮降级 json；降级记忆跨重试保留。
+    verbose_ok = is_transcription
     for attempt in range(3):
         _raise_if_queue_cancelled()
         try:
-            if protocol == "openai_transcription":
+            if is_transcription:
+                response_format = "verbose_json" if verbose_ok else "json"
+                data = {"prompt": context[:900], "response_format": response_format}
+                headers = (
+                    {"api-key": endpoint["api_key"]}
+                    if protocol == "azure_transcription"
+                    # Azure OpenAI 部署式转写：模型由 URL 里的部署名决定，
+                    # 鉴权用 api-key 头（三十二轮：MAI-Transcribe-2 的 Azure 通道）。
+                    else {"Authorization": f"Bearer {endpoint['api_key']}"}
+                )
+                if protocol == "openai_transcription":
+                    data["model"] = endpoint["model"]
                 response = requests_module.post(
                     endpoint["url"],
-                    headers={"Authorization": f"Bearer {endpoint['api_key']}"},
+                    headers=headers,
                     files={"file": ("chunk.wav", wav_data, "audio/wav")},
-                    data={
-                        "model": endpoint["model"],
-                        "prompt": context[:900],
-                        "response_format": "json",
-                    },
+                    data=data,
                     timeout=(10, 180),
                 )
-            elif protocol == "azure_transcription":
-                # Azure OpenAI 部署式转写：模型由 URL 里的部署名决定，
-                # 鉴权用 api-key 头（三十二轮：MAI-Transcribe-2 的 Azure 通道）。
-                response = requests_module.post(
-                    endpoint["url"],
-                    headers={"api-key": endpoint["api_key"]},
-                    files={"file": ("chunk.wav", wav_data, "audio/wav")},
-                    data={
-                        "prompt": context[:900],
-                        "response_format": "json",
-                    },
-                    timeout=(10, 180),
-                )
+                if response.status_code == 400 and verbose_ok:
+                    verbose_ok = False
+                    response = requests_module.post(
+                        endpoint["url"],
+                        headers=headers,
+                        files={"file": ("chunk.wav", wav_data, "audio/wav")},
+                        data={**data, "response_format": "json"},
+                        timeout=(10, 180),
+                    )
             else:
                 response = requests_module.post(
                     endpoint["url"],
@@ -1147,14 +1280,20 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 )
             payload = response.json()
             if response.status_code == 200:
-                text = (
-                    str(payload.get("text", "")).strip()
-                    if protocol in {"openai_transcription", "azure_transcription"}
-                    else _qwen_api_text(payload)
-                )
-                if text:
-                    return clean_subtitle_text(text)
-                raise RuntimeError("ASR API 返回成功，但没有识别文本。")
+                if not is_transcription:
+                    text = _qwen_api_text(payload)
+                    if text:
+                        return clean_subtitle_text(text)
+                    raise RuntimeError("ASR API 返回成功，但没有识别文本。")
+                segments = _extract_transcription_segments(payload)
+                words = _extract_transcription_words(payload)
+                text = clean_subtitle_text(str(payload.get("text", "") or ""))
+                if text or segments:
+                    return {"text": text, "segments": segments, "words": words}
+                if words:
+                    return {"text": "", "segments": [], "words": words}
+                # 无人声块（BGM/静音段是游戏素材常态）：空结果合法，不当失败重试。
+                return {"text": "", "segments": [], "words": []}
             code = str(payload.get("code", "") or "")
             message = str(payload.get("message", "") or response.reason or "未知错误")
             last_error = RuntimeError(
@@ -1176,14 +1315,14 @@ def _transcribe_qwen_api(audio_path, chunks):
 
     runtime_settings = _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
     endpoint = qwen_asr_endpoint_from_settings(runtime_settings)
+    display = asr_api_display(endpoint)
     context = build_qwen_asr_context(audio_path)
     workers = max(1, min(6, int(CLOUD_BATCH_WORKERS), len(chunks)))
     started = time.perf_counter()
     results = [None] * len(chunks)
-    print(
-        f"   使用 {asr_api_display(endpoint)}，{workers} 路并发转写短块..."
-    )
+    print(f"   使用 {display}，{workers} 路并发转写短块...")
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="qwen-asr-api")
+    rate_limited = False
     try:
         futures = {
             pool.submit(call_qwen_asr_api, item["audio"][0], context, endpoint=endpoint): index
@@ -1203,18 +1342,28 @@ def _transcribe_qwen_api(audio_path, chunks):
                 pending.discard(future)
                 index = futures[future]
                 try:
-                    text = future.result()
+                    result = future.result()
                 except CancelledError:
                     raise
                 except Exception as exc:
-                    print(f"      [警告] Qwen API 短块 {index + 1}/{len(chunks)} 失败：{exc}")
+                    if "HTTP 429" in str(exc):
+                        rate_limited = True
+                    print(f"      [警告] {display} 短块 {index + 1}/{len(chunks)} 失败：{exc}")
                     continue
-                if content_only(text):
-                    results[index] = {
-                        "start": chunks[index]["start"],
-                        "end": chunks[index]["end"],
-                        "text": text,
-                    }
+                if isinstance(result, dict):
+                    # verbose_json：真实段级（或字级）时间戳展开成多行 reference
+                    rows = _api_transcription_rows(result, chunks[index])
+                    if rows:
+                        results[index] = rows
+                    continue
+                if content_only(result):
+                    results[index] = [
+                        {
+                            "start": chunks[index]["start"],
+                            "end": chunks[index]["end"],
+                            "text": result,
+                        }
+                    ]
     except CancelledError:
         # P1-5：取消路径不等待在途 HTTP 请求（不再因 with 语义的
         # shutdown(wait=True) 阻塞最长 180 秒）。worker task
@@ -1226,11 +1375,14 @@ def _transcribe_qwen_api(audio_path, chunks):
         raise
     else:
         pool.shutdown(wait=True)
-    references = [item for item in results if item]
+    references = [row for item in results if item for row in item]
     if not references:
-        raise RuntimeError("Qwen ASR API 没有成功返回任何短块。请检查 API Key、余额和网络。")
+        hint = "（检测到限流 HTTP 429：请稍后重试或降低并发）" if rate_limited else ""
+        raise RuntimeError(
+            f"{display} 没有成功返回任何短块。请检查 API Key、余额和网络。{hint}"
+        )
     print(
-        f"   [完成] {asr_api_display(endpoint)}：{len(references)}/{len(chunks)} 个短块，"
+        f"   [完成] {display}：{len(references)} 条文字（{len(chunks)} 个短块），"
         f"耗时 {time.perf_counter() - started:.1f} 秒。"
     )
     return references
@@ -1427,7 +1579,16 @@ def transcribe_qwen_reference(
             audio = decode_audio_to_array(audio_path)
         chunks = build_qwen_asr_chunks(audio, speech_regions, sampling_rate)
         if not chunks:
-            print("   [警告] Qwen3-ASR 没有可转写的人声短块，本次跳过。")
+            label = "Qwen3-ASR"
+            if backend == "api":
+                from twobyteasr.llm_config import asr_api_display, qwen_asr_endpoint_from_settings
+
+                label = asr_api_display(
+                    qwen_asr_endpoint_from_settings(
+                        _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
+                    )
+                )
+            print(f"   [警告] {label} 没有可转写的人声短块，本次跳过。")
             return []
 
         if backend == "api":
@@ -1511,10 +1672,31 @@ def transcribe_qwen_reference(
     except CancelledError:
         raise
     except Exception as exc:
-        print(f"   [警告] Qwen3-ASR 复核失败：{exc}")
+        if backend_override is not None:
+            # 主力路径失败必须如实上报（三十一轮 SenseVoice 教训），
+            # 吞成空结果会让整轮识别以 misleading 的 empty_result 失败。
+            raise
+        label = "Qwen3-ASR"
+        category = "Qwen3失败"
+        if backend == "api":
+            try:
+                from twobyteasr.llm_config import (
+                    asr_api_display,
+                    qwen_asr_endpoint_from_settings,
+                )
+
+                label = asr_api_display(
+                    qwen_asr_endpoint_from_settings(
+                        _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
+                    )
+                )
+            except Exception:
+                label = "ASR API"
+            category = "API复核失败"
+        print(f"   [警告] {label} 复核失败：{exc}")
         add_review_item(
             0.0,
-            "Qwen3失败",
+            category,
             str(exc)[:160],
             priority=2,
         )

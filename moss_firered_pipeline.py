@@ -3006,7 +3006,22 @@ def attach_qwen_review_evidence(segments, qwen_chunks, legacy):
             segment.qwen_asr_text = moss_candidate
             segment.qwen_confidence = qwen_confidence
             accepted += 1
-    print(f"   [完成] Qwen3-ASR 复核：{accepted}/{len(segments)} 段获得独立文字证据。")
+    review_label = "Qwen3-ASR"
+    if str(getattr(legacy, "QWEN_ASR_BACKEND", "")) == "api":
+        try:
+            from twobyteasr.llm_config import (
+                asr_api_display,
+                qwen_asr_endpoint_from_settings,
+            )
+
+            review_label = asr_api_display(
+                qwen_asr_endpoint_from_settings(
+                    getattr(legacy, "RUNTIME_SETTINGS", {}) or {}
+                )
+            )
+        except Exception:
+            review_label = "ASR API"
+    print(f"   [完成] {review_label} 复核：{accepted}/{len(segments)} 段获得独立文字证据。")
     return segments
 
 
@@ -3637,12 +3652,17 @@ def process_media(
                     raise
 
             incremental_started = time.perf_counter()
+            incremental_settings = {"sample_rate": legacy.AUDIO_SAMPLE_RATE}
+            if primary_backend == "api":
+                # 三十五轮：verbose_json 段级时间戳改变了行粒度，
+                # 旧块边界 manifest 不得复活（改管线逻辑必 bump 缓存版本）。
+                incremental_settings["api_timing"] = "verbose_json_v1"
             incremental_pipeline = IncrementalASRPipeline(
                 media_path,
                 duration_ms=metadata.duration_ms,
                 backend=primary_backend,
                 model_revision=model_revision,
-                settings={"sample_rate": legacy.AUDIO_SAMPLE_RATE},
+                settings=incremental_settings,
                 ffmpeg_path=ffmpeg_path,
                 cache_root=Path(cache_context["cache_dir"]) / "incremental-asr",
                 recognize_chunk=recognize_incremental,
@@ -3731,7 +3751,15 @@ def process_media(
                             audio_seconds,
                         ),
                         should_cache=bool,
-                        extra_signature={"backend": primary_backend, "vad": speech_regions},
+                        extra_signature={
+                            "backend": primary_backend,
+                            "vad": speech_regions,
+                            **(
+                                {"api_timing": "verbose_json_v1"}
+                                if primary_backend == "api"
+                                else {}
+                            ),
+                        },
                     ),
                 )
             payload = {
@@ -4020,15 +4048,33 @@ def process_media(
                 else "GPU"
             )
         )
-        stage_label = (
-            "Whisper large-v3-turbo 文字复核"
-            if review_backend == "whisper_turbo"
-            else (
-                f"{review_backend} 本地文字复核"
-                if review_backend in {"sensevoice", "funasr_nano", "firered_llm"}
-                else "Qwen3-ASR 局部复核"
+        if review_backend == "api":
+            # 三十五轮：api 复核不再顶着 "Qwen3-ASR 局部复核" 的名字——
+            # 用户看到 Qwen 字样会以为没切换服务商（用户实录）。
+            try:
+                from twobyteasr.llm_config import (
+                    asr_api_display,
+                    qwen_asr_endpoint_from_settings,
+                )
+
+                api_label = asr_api_display(
+                    qwen_asr_endpoint_from_settings(
+                        getattr(legacy, "RUNTIME_SETTINGS", {}) or {}
+                    )
+                )
+            except Exception:
+                api_label = "ASR API"
+            stage_label = f"在线 ASR API 文字复核（{api_label}）"
+        else:
+            stage_label = (
+                "Whisper large-v3-turbo 文字复核"
+                if review_backend == "whisper_turbo"
+                else (
+                    f"{review_backend} 本地文字复核"
+                    if review_backend in {"sensevoice", "funasr_nano", "firered_llm"}
+                    else "Qwen3-ASR 局部复核"
+                )
             )
-        )
         return _run_audited_model_stage(
             legacy,
             model_id="qwen3-asr",

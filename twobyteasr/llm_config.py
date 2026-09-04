@@ -335,14 +335,17 @@ def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> N
         raise RuntimeError("ASR API 协议无效。")
     # Azure 部署地址必须带 ?api-version= 查询参数，其余协议仍禁 query。
     if not str(endpoint.get("model", "")).strip():
-        raise RuntimeError("Qwen ASR API 缺少模型名称。")
+        raise RuntimeError("ASR API 缺少模型名称。")
     validate_transport_url(
         str(endpoint.get("url", "")),
-        "Qwen ASR API",
+        "ASR API",
         allow_query=str(endpoint.get("protocol")) == "azure_transcription",
     )
     if require_key and not str(endpoint.get("api_key", "")).strip():
-        raise RuntimeError("Qwen ASR API 缺少密钥。请填写 DashScope API Key。")
+        provider = str(endpoint.get("provider") or "dashscope")
+        raise RuntimeError(
+            f"ASR API 缺少密钥。请填写 {provider} 服务商的 API Key。"
+        )
 
 
 def normalize_base_url(value: str) -> str:
