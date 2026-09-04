@@ -695,7 +695,18 @@ class StudioProjectController:
                     media_path=str(project.media.path),
                 ):
                     page._studio_mark_startup_milestone("MPV_LOADFILE_SENT", media_path=str(project.media.path))
-                    restore_seconds = max(0.0, playhead_ms / 1000.0) if playhead_ms else None
+                    restore_seconds = None
+                    if playhead_ms:
+                        # The saved playhead is TIMELINE time. A trimmed
+                        # (mapped) sequence must restore mpv at the mapped
+                        # SOURCE position, or the opening frame shows the
+                        # deleted head.
+                        from .studio_edit_sequence import sequence_of
+                        from .studio_sequence_mapper import restore_source_seconds
+
+                        restore_seconds = restore_source_seconds(
+                            sequence_of(project), playhead_ms
+                        )
                     page.video.load(project.media.path, "", start_seconds=restore_seconds)
                 page._studio_mark_startup_milestone("MPV_FILE_LOADED", media_path=str(getattr(page.video, "_media_path", "") or project.media.path))
                 page._studio_trace("P74C_T4_MPV_PATH", media_path=str(getattr(page.video, "_media_path", "") or project.media.path))

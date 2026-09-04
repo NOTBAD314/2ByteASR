@@ -681,9 +681,23 @@ class StudioVideoFlowMixin:
         else:
             self._restore_nonempty_playback_state()
         duration = max(0.0, timeline_duration_ms(project) / 1000.0)
-        self.video._duration_override = duration
-        self.video._duration = duration
-        self._playback_mode = "source" if sequence.is_linear_source() else "mapped"
+        linear = bool(sequence.is_linear_source())
+        if linear:
+            # Source mode: timeline == source, so the timeline total is also
+            # the mpv media duration used by clamp/EOF.
+            self.video._duration_override = duration
+            self.video._duration = duration
+        else:
+            # Mapped sequence: the mpv canvas clock, seeks and EOF judgement
+            # stay in SOURCE time (project_time_mapping is only enabled for
+            # secondary-track playback). Overriding the canvas duration with
+            # the timeline total would clamp every seek into a retained tail
+            # segment down to the timeline length, stranding mpv inside the
+            # deleted head and raising false EOF flags.
+            self.video._duration_override = 0.0
+            if int(sequence.source_duration_ms) > 0:
+                self.video._duration = int(sequence.source_duration_ms) / 1000.0
+        self._playback_mode = "source" if linear else "mapped"
 
     def _multitrack_preview_target(self, timeline_ms: int) -> dict[str, object] | None:
         """Resolve the bottom composition layer used as the mpv clock/base."""

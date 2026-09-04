@@ -38,12 +38,21 @@ class StudioPlaybackFlowMixin:
             return
         # An unthrottled update is always fresher than anything queued.
         self._playhead_ui_pending = None
+        playback_mode = getattr(self, "_playback_mode", "source")
         if clock is not None and getattr(clock, "exact_seek_pending", False):
             target = getattr(clock, "_seek_target_ms", None)
             if target is not None:
-                self._apply_project_playhead(int(target), defer_follow=defer_follow)
+                display_ms = int(target)
+                if playback_mode == "mapped" and self.project:
+                    # The seek target is SOURCE time on the primary route;
+                    # the playhead displays timeline time.
+                    pending_map = source_to_timeline(
+                        sequence_of(self.project), display_ms,
+                    )
+                    if pending_map is not None:
+                        display_ms = pending_map.timeline_ms
+                self._apply_project_playhead(display_ms, defer_follow=defer_follow)
                 return
-        playback_mode = getattr(self, "_playback_mode", "source")
         milliseconds = round(float(seconds) * 1000)
         if playback_mode == "mapped" and self.project:
             sequence = sequence_of(self.project)
@@ -51,9 +60,25 @@ class StudioPlaybackFlowMixin:
             if mapped is None:
                 from .studio_sequence_mapper import next_segment_after_source
                 nxt = next_segment_after_source(sequence, milliseconds)
-                if nxt is not None and self.video.controller:
+                if nxt is not None:
+                    if self.video.controller:
+                        try:
+                            self.video.seek(nxt.source_in_ms / 1000.0, accurate=True)
+                        except RuntimeError:
+                            pass
+                    return
+                # Past the last retained segment: the timeline has ended even
+                # though the source file would keep playing its deleted tail.
+                if (
+                    sequence.segments
+                    and self.video.controller
+                    and not bool(getattr(self.video, "_paused", True))
+                ):
                     try:
-                        self.video.seek(nxt.source_in_ms / 1000.0, accurate=True)
+                        self.video.set_paused(True)
+                        self.video._set_eof(True)
+                        self._sync_play_button(True)
+                        self._apply_project_playhead(int(sequence.timeline_duration_ms))
                     except RuntimeError:
                         pass
                 return
@@ -428,7 +453,10 @@ class StudioPlaybackFlowMixin:
             return
         try:
             if self.video.at_eof:
-                self.video.seek(0.0, accurate=True)
+                # Timeline 0, not source 0: a head-trimmed sequence must
+                # restart at the first retained frame instead of the deleted
+                # head (which would immediately trigger the gap re-seek).
+                self._seek(0.0)
                 self.video.set_paused(False)
                 self._sync_play_button(False)
                 return
@@ -488,7 +516,16 @@ class StudioPlaybackFlowMixin:
         try:
             current = self.video.visual_position()
             target = max(0.0, current + seconds)
-            self._prepare_visual_route_for_time(round(target * 1000))
+            route_ms = round(target * 1000)
+            if getattr(self, "_playback_mode", "source") == "mapped" and self.project:
+                # visual_position() is source-domain; the visual route prep
+                # expects a timeline position. Translate before preparing.
+                mapped = source_to_timeline(sequence_of(self.project), route_ms)
+                route_ms = (
+                    mapped.timeline_ms if mapped is not None
+                    else int(self.timeline.playhead_ms)
+                )
+            self._prepare_visual_route_for_time(route_ms)
             self.video.seek(target, accurate=True)
         except (RuntimeError, TypeError, ValueError) as exc:
             self._show_video_error(str(exc))

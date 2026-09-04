@@ -94,6 +94,29 @@ def map_playhead_between_sequences(
     )
 
 
+def restore_source_seconds(sequence: EditSequence, timeline_ms: int) -> float | None:
+    """Source seconds for loading mpv at a saved timeline playhead.
+
+    Identity (linear) sequences fall back to the raw playhead so probe-less
+    projects keep their legacy restore behaviour.
+    """
+
+    time = max(0, int(timeline_ms))
+    if not time:
+        return None
+    if sequence.is_linear_source():
+        return time / 1000.0
+    mapped = timeline_to_source(sequence, time)
+    if mapped is not None:
+        return mapped.source_ms / 1000.0
+    nxt = next_segment_after_source(sequence, time)
+    if nxt is not None:
+        return nxt.source_in_ms / 1000.0
+    if sequence.segments:
+        return sequence.segments[-1].source_in_ms / 1000.0
+    return time / 1000.0
+
+
 def export_source_slices(
     sequence: EditSequence,
     start_ms: int | None = None,

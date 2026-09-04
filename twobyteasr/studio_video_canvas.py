@@ -1556,11 +1556,17 @@ class MpvCanvas(QFrame):
         if not self.controller:
             return
         target = self._clamp_position(seconds)
-        clock_ms = (
-            max(0, int(project_ms))
-            if project_ms is not None
-            else target * 1000.0
-        )
+        # The playback clock must stay in one time domain. With clip mapping
+        # disabled (primary route) the clock runs in SOURCE time and mpv
+        # observations arrive in source time; seeding begin_seek with the
+        # project timeline ms would make the acknowledgement gate reject every
+        # observation for SEEK_ACK_TIMEOUT (playhead frozen at the optimistic
+        # target). Multitrack playback enables the mapping, so project ms is
+        # the clock domain there.
+        if project_ms is not None and self._project_time_mapping_enabled:
+            clock_ms = max(0, int(project_ms))
+        else:
+            clock_ms = target * 1000.0
         trace = self._active_seek_trace
         display_seconds = clock_ms / 1000.0
         if trace is None or abs(float(trace.get("target_seconds", -1.0)) - display_seconds) > 0.001:
