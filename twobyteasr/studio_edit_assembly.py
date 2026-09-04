@@ -228,6 +228,8 @@ class StudioEditAssemblyMixin:
             "target_count": int(options.get("target_count") or 20),
             "min_seconds": int(options.get("min_seconds") or 30),
             "max_seconds": int(options.get("max_seconds") or 180),
+            "ai_service": str(options.get("ai_service") or ""),
+            "model": str(options.get("model") or ""),
             "runtime_settings": self.runtime_settings,
         }
         self._highlight_worker = HighlightAnalyzeWorker(project, payload, self)
@@ -248,6 +250,10 @@ class StudioEditAssemblyMixin:
         if project is None:
             return
         candidates = list(result.get("candidates") or [])
+        self.highlight_panel.set_analysis_note(
+            str(result.get("llm_status") or ""),
+            str(result.get("llm_error") or ""),
+        )
         self.undo_stack.push(replace_candidates_command(project, candidates, "AI 剪辑候选", self._sequence_changed))
         sequence = sequence_of(project)
         self.highlight_panel.set_project_status(project, sequence.danmaku_path)
