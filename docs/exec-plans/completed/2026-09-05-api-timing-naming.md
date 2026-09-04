@@ -64,7 +64,13 @@
       新增 tests/test_round35_api_timing_naming.py（9 项守护）
 - [x] 端到端 sanity：verbose_json 行 → build_alternate_primary_segments → 真 cue 边界 +
       真 WordUnit（对照旧行 25s 块 14 字匀速平铺）
-- [ ] PROJECT_STATE.md 更新、本 plan 收尾
+- [x] PROJECT_STATE.md 更新、EXE 重建入位 dist（identity=119e8a5 Dirty=False、
+      1343MB/15637 文件、staging 120s 冒烟存活+标题正确+干净退出、swap 后 18s 复验+
+      frozen identity 复核；首跑 exit-0 为用户端实例在跑触发单实例让位，复跑过）
+
+## Progress
+
+全部任务完成，本 plan 随三十五轮收尾移入 completed/。
 
 ## Findings
 

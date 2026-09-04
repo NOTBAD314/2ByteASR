@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 41 次更新，三十五轮·API 转写真时间戳+文案去 Qwen 化） · 分支 `feature/subtitle-studio`
-· HEAD 119dcb4+ · **dist EXE 待本轮重建入位**。
+· HEAD 119e8a5 · **dist EXE=119e8a5（三十五轮全部修复都在，staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
 
 ## 一句话现状
 
@@ -430,7 +430,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
-- 2026-09-05(三十五轮) API 转写真时间戳+文案去 Qwen 化：MAI-Transcribe-2 "3s 延迟"=调用侧 `response_format=json` 丢模型时间戳→块边界 cue+`_distributed_words` 匀速平铺（真实语速 vs 匀速在块中段累积秒级）→`verbose_json`（400 同轮降级 json）段级展开多行+words tokens 直通 WordUnit；"还是显示 qwenapi"=五处硬编码 Qwen 文案（短块警告/整轮失败/复核阶段标签/复核完成日志/校验"请填写 DashScope API Key"）全改 `asr_api_display`/按 provider；"复核没选模型却在跑"=默认 `qwen_asr_backend="api"`（文案点名服务商，默认不动）；空文本=合法无人声块；主力 override 失败透传；429 限流提示；增量/primary 缓存签名 bump `api_timing=verbose_json_v1`；守护 9+API 链 51 绿+分文件回归（存量 4 例=HEAD 已有 stash 复现）；EXE 重建见下一条
+- 2026-09-05(三十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=119e8a5 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出；首跑 exit-0=用户端实例在跑触发单实例让位，复跑过）→swap→18s 复验+frozen identity 复核（git 119e8a5）全过
+- 2026-09-05(三十五轮) API 转写真时间戳+文案去 Qwen 化：MAI-Transcribe-2 "3s 延迟"=调用侧 `response_format=json` 丢模型时间戳→块边界 cue+`_distributed_words` 匀速平铺（真实语速 vs 匀速在块中段累积秒级）→`verbose_json`（400 同轮降级 json）段级展开多行+words tokens 直通 WordUnit；"还是显示 qwenapi"=五处硬编码 Qwen 文案（短块警告/整轮失败/复核阶段标签/复核完成日志/校验"请填写 DashScope API Key"）全改 `asr_api_display`/按 provider；"复核没选模型却在跑"=默认 `qwen_asr_backend="api"`（文案点名服务商，默认不动）；空文本=合法无人声块；主力 override 失败透传；429 限流提示；增量/primary 缓存签名 bump `api_timing=verbose_json_v1`；守护 9+API 链 51 绿+分文件回归（存量 4 例=HEAD 已有 stash 复现）；EXE 重建见上一条
 - 2026-09-05(三十四轮·EXE) EXE 重建入位 dist：staging 增量 70s（identity=ad6d569 Dirty=False、386 源文件、1343.0MB/15637 文件）→120s 冒烟（存活+缓存 752.6MB 稳定+干净退出）→frozen identity 复核→swap→18s 复验全过
 - 2026-09-05(三十四轮) API 链收尾四项：工坊"使用/取消使用"无反应=role="api" 点击链 KeyError 被 Qt 吞（_selection_target 三角色字典）→api 视角映射 primary（三处）；配置后无法改 key→API 卡「配置」+详情「配置密钥与接口」按钮→总是弹窗的 _open_api_key_dialog_for_preset；转写日志按 asr_api_display（服务商·模型）不再硬编码 Qwen ASR API；"最终字幕超过硬性长度/时长上限"整轮失败（2字/5.05s）=短字幕继承长段→截断 5s+告警（字数/空段仍硬失败；+0.05 容差浮点漏网坑）；4 测试+44 回归+R32/R33 headed 复跑绿；EXE 重建入位
 - 2026-09-05(三十三轮·EXE) EXE 重建入位 dist：staging PyInstaller 增量（121s，identity=39e6682 Dirty=False、386 源文件、1343.0MB/15637 文件）→argv 开 webTheme 工程 120s 冒烟（存活+标题正常+缓存 713.3MB 稳定+干净退出）→frozen identity 复核（git 39e6682）→swap 换入→18s 冷启动复验全过；三十三轮九项修复随包
