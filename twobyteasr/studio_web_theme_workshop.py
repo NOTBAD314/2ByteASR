@@ -248,8 +248,8 @@ class WebThemeWorkshopDialog(QDialog):
                 pass
         self._start_batch_preview()
 
-    def _on_preview_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
-        image = QImage.fromData(png)
+    def _on_preview_live_frame(self, data, cue_ms: float, stage_ms: float) -> None:
+        image = data if isinstance(data, QImage) else QImage.fromData(data)
         if image.isNull():
             return
         pixmap = QPixmap.fromImage(image)

@@ -342,10 +342,36 @@ def _require_dur_anchored_exit(document: "WebThemeDocument") -> None:
         )
 
 
+def _reject_unbalanced_css(document: "WebThemeDocument") -> None:
+    """二十五轮：CSS 括号必须配对——一个未闭合的 ``calc(`` 会把后续声明整段
+    吞掉（用户实测：死亡搁浅主题 .wt-w 少一个右括号 → animation 被吞 →
+    文字永远 opacity:0 隐形）。剥离注释后按段落计数配对。
+    """
+    for section, css in (("STAGE_CSS", document.stage_css), ("CUE_CSS", document.cue_css)):
+        clean = re.sub(r"/\*.*?\*/", "", str(css or ""), flags=re.S)
+        for open_ch, close_ch in (("{", "}"), ("(", ")")):
+            depth = 0
+            first_line = -1
+            for index, ch in enumerate(clean):
+                if ch == open_ch:
+                    depth += 1
+                    if first_line < 0:
+                        first_line = clean.count("\n", 0, index) + 1
+                elif ch == close_ch:
+                    depth -= 1
+            if depth != 0:
+                raise WebThemeValidationError(
+                    f"{section} 的 {open_ch}{close_ch} 括号不配对"
+                    f"（差 {depth} 个 {close_ch}，首个 {open_ch} 约在第 {first_line} 行）"
+                    "——未闭合的括号会让浏览器把后续声明整段丢弃（如 animation 被吞"
+                    "=元素永久隐形）。请逐个检查 calc()/translateY()/clip-path() 的闭合"
+                )
+
+
 def validate_generated_theme(
     document: "WebThemeDocument", *, instruction: str = "",
 ) -> "WebThemeDocument":
-    """生成期硬门（二十一轮+二十二轮+二十四轮）。
+    """生成期硬门（二十一轮+二十二轮+二十四轮+二十五轮）。
 
     只在 AI 生成/修改主题后调用——存量工程与内置金样例不做追溯（否则
     旧主题连重套都会被拒，破坏用户数据）。
@@ -356,6 +382,7 @@ def validate_generated_theme(
     _reject_washed_out_plate(document, instruction)
     _reject_looping_text_layers(document)
     _require_dur_anchored_exit(document)
+    _reject_unbalanced_css(document)
     return document
 
 

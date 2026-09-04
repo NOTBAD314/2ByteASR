@@ -100,6 +100,20 @@
 
 ## ⚪ 待确认
 
+### KI-14 worker 线程内 live 推流偶发超长静默（二十五轮，未定位根因）
+
+- 现象：条带录制循环中 `live_latest` 轮询偶尔在头几帧后静默数十秒（实测一次 38s 后自行恢复）；
+  同一调用序列在主线程完全健康（86 帧/2s）。线程栈显示循环存活于 sleep/正常轮询，无异常无锁死。
+- 已装的兜底（两级）：①吞吐看门狗——2s 窗口 <2 帧 → 从当前 frontier 重踢 `live_play`；
+  ②连续两个病态窗口 → 切换 `_record_by_frame_pull`（`live_frame` scrub+截图逐帧拉取，
+  ~8fps 密度但确定性完整）。R24/R25 headed 在两级兜底下全绿（137-143 帧录满）。
+- 未定位方向（下轮若复现）：Windows 管道写阻塞（`_send` 的 `stdin.write` 满管道）、
+  node 事件循环偶发同步阻塞、GIL 唤醒延迟。特征：只在工作线程复现、主线程健康、
+  自行恢复、无异常。
+- 测试基建教训：`tmp/realproj/real-copy.2byteproj` 的媒体文件已不在本机（mpv pos 恒 0），
+  且历轮 autosave 累积污染（多个 webTheme 样式）——headed 验证一律用
+  `scripts/make_web_theme_test_project.py` 的合成工程（60s testsrc + 20 cue 干净交替）。
+
 - `assets/screenshots/` 4 张未跟踪 UI 截图与 ui-concepts/：无引用，入库或删除待定。
 - P22 性能守卫基线（冷启 1131ms 等）是否仍有人跑；若无，标注为历史基线。
 

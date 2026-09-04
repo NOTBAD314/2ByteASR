@@ -666,6 +666,32 @@ class SubtitleStudioPage(
         self._manual_learning_timer.setInterval(1_500)
         self._manual_learning_timer.timeout.connect(self._commit_manual_term_learning)
         QTimer.singleShot(0, lambda: self._show_teach_hint("studio"))
+        # 二十五轮：启动即后台预热渲染服务（node+bundle 冷启动可达数十秒）——
+        # 用户点开第一条特效字幕时条带录制不再被冷启动卡成全程镜像。
+        QTimer.singleShot(2500, self._warm_web_renderer_service)
+
+    def _warm_web_renderer_service(self) -> None:
+        if getattr(self, "_close_requested", False):
+            return
+        try:
+            from .live_web_preview import live_preview_enabled
+
+            if not live_preview_enabled():
+                return
+        except Exception:
+            return
+
+        def warm_work() -> None:
+            try:
+                from .renderer_service import GLOBAL_RENDERER_SERVICE
+
+                GLOBAL_RENDERER_SERVICE.warm(timeout=180.0)
+            except Exception:
+                pass
+
+        threading.Thread(
+            target=warm_work, daemon=True, name="web-renderer-warm",
+        ).start()
 
     def _load_shortcut_values(self) -> dict[str, str]:
         try:

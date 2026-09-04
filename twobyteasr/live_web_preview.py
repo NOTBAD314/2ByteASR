@@ -31,6 +31,7 @@ from collections import OrderedDict
 from typing import Any, Callable, Mapping
 
 from PySide6.QtCore import QObject, Signal
+from PySide6.QtGui import QImage
 
 _POLL_SECONDS = 0.015          # 回放泵查询节奏（条带查询是本地内存操作）
 _RECORD_POLL_SECONDS = 0.010   # 录制期推帧采样节奏（screencast 60fps，漏帧≈24fps）
@@ -196,6 +197,19 @@ def _strip_key_for(theme_key: str, text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
+def _decode_png(data: bytes):
+    """在 worker 线程内解码 PNG——GUI 线程只做 QPixmap 转换（~1ms）。
+
+    二十五轮：解码放 GUI 线程时 30fps×10-15ms 会饿死轨道头等区域的重绘
+    （用户实测 V1/A2 图标 hover 消失再恢复）。
+    """
+    try:
+        image = QImage.fromData(bytes(data))
+        return None if image.isNull() else image
+    except Exception:
+        return None
+
+
 class LiveWebPreviewWorker(QObject):
     """Record once in a background thread; replay frames from the strip store.
 
@@ -203,7 +217,7 @@ class LiveWebPreviewWorker(QObject):
     either the replay pump or the recorder while it streams the first pass).
     """
 
-    frame_ready = Signal(bytes, float, float)  # png bytes, cue_ms, stage_ms
+    frame_ready = Signal(object, float, float)  # QImage（worker 线程已解码；兼容 bytes）, cue_ms, stage_ms
     failed = Signal(str)
     exited = Signal()
     configured = Signal(str)   # html/strip key（live_set 完成后）
@@ -432,7 +446,9 @@ class LiveWebPreviewWorker(QObject):
                 frame = GLOBAL_WEB_STRIP_STORE.frame(key, cue_ms)
                 if frame is not None and frame[1] != self._last_emit_t:
                     self._last_emit_t = frame[1]
-                    self.frame_ready.emit(frame[0], cue_ms, stage_ms)
+                    image = _decode_png(frame[0])
+                    if image is not None:
+                        self.frame_ready.emit(image, cue_ms, stage_ms)
             time.sleep(_POLL_SECONDS)
 
     # ------------------------------------------------------------------
@@ -514,7 +530,17 @@ class LiveWebPreviewWorker(QObject):
         else:
             record_rate = 1.0
         completed = False
+        # 拿锁前先查停机（worker.stop() 后不得再进入长 live_set——被停 worker
+        # 持锁卡在冷启动 live_set 里，会把后续 worker 的录制堵到超时为止，
+        # 用户实测"刚打开全程镜像"的机制链之一）。
+        if self._stop.is_set():
+            GLOBAL_WEB_STRIP_STORE.abandon(strip)
+            return False
         with GLOBAL_PAGE_LOCK:
+            if self._stop.is_set():
+                # 等锁期间被停：立刻让位，不发起任何页调用。
+                GLOBAL_WEB_STRIP_STORE.abandon(strip)
+                return False
             try:
                 self._ensure_page(service, spec)
                 if start_t <= 0.0 and spec["is_active"]:
@@ -523,7 +549,9 @@ class LiveWebPreviewWorker(QObject):
                     if info is not None:
                         seed = service.live_pause(cue_ms=float(info[0]), stage_ms=float(info[1]))
                         if seed:
-                            self.frame_ready.emit(seed, float(info[0]), float(info[1]))
+                            seed_image = _decode_png(seed)
+                            if seed_image is not None:
+                                self.frame_ready.emit(seed_image, float(info[0]), float(info[1]))
                 # everyNthFrame=1（60fps 捕获）：加速录制下仍保住 ≥24 动画fps
                 # 的条带密度（everyNthFrame=2 时 2.5x 录制只有 ~12 动画fps，回放
                 # 会跳帧）。
@@ -533,6 +561,10 @@ class LiveWebPreviewWorker(QObject):
                 )
                 t0 = time.monotonic() - start_t / (1000.0 * record_rate)
                 seq = 0
+                window_started = time.monotonic()
+                pngs_in_window = 0
+                last_kick_at = 0.0
+                kicks = 0
                 while not self._stop.is_set():
                     frontier = (time.monotonic() - t0) * 1000.0 * record_rate
                     if frontier >= spec["span_ms"] + _TAIL_MS:
@@ -540,9 +572,32 @@ class LiveWebPreviewWorker(QObject):
                         break
                     if self._active_strip_missing(spec["key"]):
                         break  # 播头切到别的冷 cue：让位（保留断点，稍后续录）
+                    # 吞吐看门狗（二十五轮）：worker 线程内 screencast 推流可能
+                    # 退化为"极慢"（40s 零星 1-2 帧，把无帧阈值一直续命；同序列
+                    # 主线程健康，管道/GIL 层怪象未定位）——按 2s 窗口吞吐判定：
+                    # <2 帧即 kick live_play；连续两个病态窗口切换确定性 live_frame
+                    # 逐帧拉取（scrub+截图，~8fps 密度但必然完整）。
+                    now_wall = time.monotonic()
+                    if now_wall - window_started >= 2.0:
+                        if pngs_in_window < 2:
+                            kicks += 1
+                            if kicks >= 2:
+                                self._record_by_frame_pull(service, spec, strip, frontier)
+                                completed = True
+                                break
+                            t0 = now_wall - frontier / (1000.0 * record_rate)
+                            service.live_play(
+                                cue_ms=frontier, stage_ms=frontier, rate=record_rate,
+                                every_nth_frame=1,
+                            )
+                        else:
+                            kicks = 0
+                        window_started = now_wall
+                        pngs_in_window = 0
                     new_seq, png = service.live_latest(since_seq=seq)
                     if png:
                         seq = new_seq
+                        pngs_in_window += 1
                         GLOBAL_WEB_STRIP_STORE.append(strip, frontier, png)
                         if spec["is_active"]:
                             # 录制期上屏=服务"≤播头的最新已录帧"（跟随播头、
@@ -552,10 +607,12 @@ class LiveWebPreviewWorker(QObject):
                             if info is not None and info[2]:
                                 cached = strip.frame_at(min(float(info[0]), frontier))
                                 if cached is not None and cached[1] != self._last_emit_t:
-                                    self._last_emit_t = cached[1]
-                                    self.frame_ready.emit(
-                                        cached[0], float(info[0]), float(info[1]),
-                                    )
+                                    cached_image = _decode_png(cached[0])
+                                    if cached_image is not None:
+                                        self._last_emit_t = cached[1]
+                                        self.frame_ready.emit(
+                                            cached_image, float(info[0]), float(info[1]),
+                                        )
                     time.sleep(_RECORD_POLL_SECONDS)
             finally:
                 if completed:
@@ -569,6 +626,26 @@ class LiveWebPreviewWorker(QObject):
                             self._warm_queue.insert(0, spec)
         return completed
 
+    def _record_by_frame_pull(self, service, spec: dict[str, Any], strip, from_ms: float) -> None:
+        """降级录制通道：live_frame（scrub+captureScreenshot）逐帧拉取。
+
+        screencast 推流在 worker 线程内可能静默断流（kick 两次仍断）——本通道
+        每帧确定性截图（~100-200ms/帧），密度 ~8fps，慢但完整、不依赖推流。
+        """
+        step_ms = 120.0
+        t_ms = max(from_ms, strip.times[-1] + step_ms if strip.times else from_ms)
+        end_ms = spec["span_ms"] + _TAIL_MS
+        while not self._stop.is_set() and t_ms < end_ms:
+            if self._active_strip_missing(spec["key"]):
+                return
+            try:
+                png = service.live_frame(cue_ms=t_ms, stage_ms=t_ms, timeout=8.0)
+            except Exception:
+                return
+            if png:
+                GLOBAL_WEB_STRIP_STORE.append(strip, t_ms, png)
+            t_ms += step_ms
+
     def _ensure_page(self, service, spec: dict[str, Any]) -> None:
         """Make the live page show this strip's content (fast text swap if possible)."""
         if _PAGE_STATE["strip"] == spec["key"]:
@@ -581,6 +658,9 @@ class LiveWebPreviewWorker(QObject):
             # 同主题换文案：live_text 快路径（~50ms）不整页重载。
             service.live_text(text=spec["text"], speaker=spec.get("speaker") or "")
         else:
+            # 45s：冷启动（首次 bundle + 浏览器拉起）可达数十秒——启动预热
+            # （studio 打开 2.5s 后后台 warm）让冷启动常态下不再发生；90s 会
+            # 让被停 worker 持锁过久（二十五轮用户实测卡全程镜像）。
             service.live_set(
                 spec["html"], width=self._width, height=self._height, timeout=45.0,
             )

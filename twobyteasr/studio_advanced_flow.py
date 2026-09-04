@@ -38,7 +38,7 @@ class _LiveRenderBridge(QObject):
 class _WebLiveBridge(QObject):
     """Live web preview signals hop from the pump thread to the GUI thread."""
 
-    frame = Signal(bytes, float, float)
+    frame = Signal(object, float, float)
     configured = Signal(str)
     failed = Signal(str)
     exited = Signal()
@@ -53,6 +53,7 @@ class StudioAdvancedFlowMixin:
 
     _WEB_LIVE_RETRY_SECONDS = 30.0
     _WEB_LIVE_FRESH_SECONDS = 2.5
+    _WEB_LIVE_WATCHDOG_MS = 1500
 
     @staticmethod
     def _web_live_preview_enabled() -> bool:
@@ -122,7 +123,52 @@ class StudioAdvancedFlowMixin:
             duration_seconds=duration_seconds,
         )
         worker.start()
+        self._ensure_web_live_watchdog()
         return True
+
+    def _ensure_web_live_watchdog(self) -> None:
+        """二十五轮：水平触发看门狗——调度是边沿触发（cue 变化才发生），
+        worker 被启动期竞争/失败/换绑竞争搞死后，暂停态没有任何 tick 会重建
+        它（用户实测"刚打开全程镜像、特效字静止"）。看门狗周期检查：播头
+        在 web cue 内 + 无活 worker + 熔断清 → 强制重排。
+        """
+        timer = getattr(self, "_web_live_watchdog_timer", None)
+        if timer is not None:
+            return
+        timer = QTimer(self if isinstance(self, QObject) else None)
+        timer.setInterval(self._WEB_LIVE_WATCHDOG_MS)
+        timer.timeout.connect(self._web_live_watchdog_tick)
+        self._web_live_watchdog_timer = timer
+        timer.start()
+
+    def _web_live_watchdog_tick(self) -> None:
+        try:
+            if not self._web_live_preview_enabled():
+                return
+            worker = getattr(self, "_web_live_worker", None)
+            if worker is not None and worker.running:
+                return
+            failed_at = float(getattr(self, "_web_live_failed_at", 0.0) or 0.0)
+            if failed_at and time.monotonic() - failed_at < self._WEB_LIVE_RETRY_SECONDS:
+                return
+            if failed_at:
+                self._web_live_failed_at = 0.0
+            if self.project is None or not getattr(self, "_cue_lookup", None):
+                return
+            cue = self._renderer_cue_at_playhead()
+            if cue is None:
+                return
+            payload = self.project.style_recipes.get(cue.style_id, {}) or {}
+            if not (
+                isinstance(payload, Mapping)
+                and isinstance(payload.get("webTheme"), Mapping)
+                and payload["webTheme"]
+            ):
+                return
+            self._studio_trace("WEB_LIVE_WATCHDOG_REARM", cue_id=str(cue.id))
+            self._schedule_advanced_preview(payload, force=True)
+        except Exception:
+            return
 
     def _web_live_time_provider(self):
         """二十三轮：provider 动态解析当前 web cue——worker 跨 cue 存活。
@@ -153,6 +199,19 @@ class StudioAdvancedFlowMixin:
                 mapped = source_to_timeline(sequence_of(self.project), int(position_ms))
                 if mapped is not None:
                     position_ms = mapped.timeline_ms
+            # 二十五轮：mpv 位置与 UI 播头失联（打开初期媒体未挂载 / seek 飞行 /
+            # 空媒体 0 位）时，条带按 UI 播头驱动——cue 区间与 playhead_ms 同为
+            # timeline 域，自洽且语义正确（预览跟随用户看到的时间）。此前直接
+            # 判出界 → exited → worker 反复死亡churn（用户实测"刚打开全程镜像/
+            # 特效字静止"的最终根因）。
+            try:
+                ui_playhead_ms = float(
+                    getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0
+                )
+            except Exception:
+                ui_playhead_ms = 0.0
+            if ui_playhead_ms > 0.0 and abs(position_ms - ui_playhead_ms) > 2000.0:
+                position_ms = ui_playhead_ms
 
             def _resolve(candidate_cue):
                 local_ms = position_ms - float(candidate_cue.start_ms)
@@ -254,12 +313,43 @@ class StudioAdvancedFlowMixin:
             return
         # 二十四轮发布门控（~30fps 上限）：录制期回放泵与录制线程都会发帧，
         # 不设上限时 GUI 线程 QImage 解码被推满（像素 publishes 饱和=掉帧）。
+        # 二十五轮修正：被门控拦下的帧**必须保底落地**——出场清屏帧之后不再
+        # 有新帧，直接丢弃会让画布残留最后的不透明帧（用户实测"特效字静止
+        # 卡屏、压住其它字幕"）。拦下时存 pending，35ms 后补发最新一帧。
         now = time.monotonic()
         if now - float(getattr(self, "_web_live_publish_gate", 0.0)) < 0.033:
+            self._web_live_pending_frame = (png, cue_ms, stage_ms)
+            flush_timer = getattr(self, "_web_live_flush_timer", None)
+            if flush_timer is None:
+                flush_timer = QTimer(self if isinstance(self, QObject) else None)
+                flush_timer.setSingleShot(True)
+                flush_timer.timeout.connect(self._flush_web_live_pending_frame)
+                self._web_live_flush_timer = flush_timer
+            if not flush_timer.isActive():
+                flush_timer.start(35)
             return
         self._web_live_publish_gate = now
-        image = QImage.fromData(png)
-        if image.isNull():
+        self._publish_web_live_frame(png, cue_ms, stage_ms, snapshot, overlay)
+
+    def _flush_web_live_pending_frame(self) -> None:
+        pending = getattr(self, "_web_live_pending_frame", None)
+        if pending is None:
+            return
+        self._web_live_pending_frame = None
+        snapshot = getattr(self, "_web_live_snapshot", None)
+        overlay = getattr(self, "advanced_cue_overlay", None)
+        if snapshot is None or overlay is None:
+            return
+        png, cue_ms, stage_ms = pending
+        self._web_live_publish_gate = time.monotonic()
+        self._publish_web_live_frame(png, cue_ms, stage_ms, snapshot, overlay)
+
+    def _publish_web_live_frame(
+        self, data, cue_ms: float, stage_ms: float, snapshot, overlay,
+    ) -> None:
+        # worker 线程已解码 QImage（二十五轮 GUI 减压）；兼容 bytes 旧形态。
+        image = data if isinstance(data, QImage) else QImage.fromData(data)
+        if image is None or image.isNull():
             return
         pixmap = QPixmap.fromImage(image)
         self._advanced_cue_pixmap = QPixmap(pixmap)
@@ -284,10 +374,14 @@ class StudioAdvancedFlowMixin:
         self.ensure_active_subtitle_renderer(reason="web_live_failed")
         # 二十轮自愈：3 秒后清熔断重试 live 泵（播放中调度器不再周期触发，
         # 曾导致重播十次后永久退化为镜像——用户实测"图二"状态）。
-        def retry() -> None:
+        def retry(attempts: int = 3) -> None:
             self._web_live_failed_at = 0.0
             cue = self._renderer_cue_at_playhead()
             if cue is None:
+                # 二十五轮：播头暂在空隙（gap）不是终点——再排一次，
+                # 三次都空才放弃（此前一次静默 return 曾让恢复链断掉）。
+                if attempts > 1:
+                    QTimer.singleShot(3000, lambda: retry(attempts - 1))
                 return
             payload = recipe_payload_for_style(self.project.style_recipes, cue.style_id) if self.project else {}
             if isinstance(payload, Mapping) and isinstance(payload.get("webTheme"), Mapping):
@@ -320,9 +414,17 @@ class StudioAdvancedFlowMixin:
         if worker is not None:
             worker.stop()
         self._web_live_worker = None
+        # 二十五轮：清干净 web_live 的全部残留状态——残留的 snapshot/cue_id/
+        # 旧 pixmap 会让 ownership 重判时"复活"上一条 cue 的旧帧（用户实测
+        # 旧特效帧与新字幕同轴叠印、其它字幕不显示）。
+        self._web_live_snapshot = None
+        self._web_live_cue_id = ""
+        self._web_live_pending_frame = None
+        self._web_live_mirror_key = ""
         if str(getattr(self, "_advanced_canvas_source_kind", "")) == "web_live":
             # 让后续 LIVE/fidelity 正常接管（不再声明 web_live 归属）。
             self._advanced_canvas_source_kind = "live"
+            self._advanced_cue_pixmap = None
         if reason:
             pass
 

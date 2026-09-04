@@ -702,15 +702,15 @@ class StudioAIFlowMixin:
         if isinstance(theme, dict):
             self._start_web_theme_storyboard_batch(dict(theme))
 
-    def _on_storyboard_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
+    def _on_storyboard_live_frame(self, data, cue_ms: float, stage_ms: float) -> None:
         from PySide6.QtCore import Qt
         from PySide6.QtGui import QImage, QPixmap
 
         demo = getattr(self, "ai_web_theme_demo_label", None)
         if demo is None:
             return
-        image = QImage.fromData(png)
-        if image.isNull():
+        image = data if isinstance(data, QImage) else QImage.fromData(data)
+        if image is None or image.isNull():
             return
         pixmap = QPixmap.fromImage(image)
         width, height = pixmap.width(), pixmap.height()

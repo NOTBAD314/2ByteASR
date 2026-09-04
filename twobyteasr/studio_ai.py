@@ -2260,6 +2260,8 @@ letterSpacing=1
    （出场锚定字幕时长——否则 3 秒字幕里 1 秒动画会循环 3 次）。
 7. 环境层全程叠加在视频上：必须低调（低不透明度/边缘化），不得大面积遮挡画面主体；字幕主体设计感放 cue 层。
 8. 安全白名单：HTML 只允许结构标签 div/span/br/i/b/em/strong 与 SVG（形状/渐变/滤镜）；禁止 script、事件属性。
+   **CSS 括号必须严格配对（程序核验）**——少一个右括号会让浏览器把后续声明整段丢弃（如 animation 被吞=元素永久隐形）；
+   SVG 必须带 viewBox 且 path 坐标落在 viewBox 内（否则图形被裁剪不可见）。
    CSS 禁止：@import、url() 外链（url(#内部引用) 允许）、expression、javascript:。所有 @keyframes 名字必须以 wt- 开头。
 9. 舞台留出安全边距（四边 ≥ 5%）。粒子类小物件起点放框外/文字行外且初始 opacity:0——不得压字。
 

@@ -497,6 +497,15 @@ const handleLivePause = async (message) => {
   if (!livePage) throw new Error('live page not configured (live_set first)');
   await ensureLiveScreencast(Number(message.every_nth_frame || 2));
   await liveScrub(message.cue_ms, message.stage_ms);
+  // 二十五轮：scrub 后等渲染落帧再截图——currentTime 写入到合成器上屏之间
+  // 有帧间隙，不等会截到半渲染状态（用户实测暂停首帧缺元素）。
+  await livePage.evaluate(() => new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    } else {
+      setTimeout(resolve, 32);
+    }
+  }));
   // 种子帧：scrub 的唯一一次视觉变化可能早于 screencast 完全就绪——直接
   // 截一帧带回，暂停态不依赖推帧。
   const seed = await captureLivePng();

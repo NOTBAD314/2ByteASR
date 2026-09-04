@@ -82,6 +82,12 @@ def test_strip_store_lru_budget_eviction_protects_recording():
 # ---------------------------------------------------------------------------
 
 
+_TINY_PNG = __import__("base64").b64decode(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M"
+    "9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+)
+
+
 class _FakeRendererService:
     def __init__(self) -> None:
         self.calls: list[tuple[str, object]] = []
@@ -110,12 +116,12 @@ class _FakeRendererService:
         self._check()
         self.seq += 1
         self.calls.append(("live_pause", cue_ms))
-        return b"seed"
+        return _TINY_PNG
 
     def live_latest(self, *, since_seq: int = 0):
         self._check()
         self.seq += 1
-        return self.seq, b"PNG-%d" % self.seq
+        return self.seq, _TINY_PNG
 
     def count(self, name: str) -> int:
         return sum(1 for call, _ in self.calls if call == name)
@@ -173,14 +179,14 @@ def test_worker_records_once_then_replays_deterministically(strip_env):
     service, store, lwp = strip_env
     clock = _Clock(span_ms=1000.0)
 
-    frames: list[bytes] = []
+    frames: list = []
     worker = lwp.LiveWebPreviewWorker(time_provider=clock.provide)
-    worker.frame_ready.connect(lambda png, c, s: frames.append(bytes(png)), Qt.DirectConnection)
+    worker.frame_ready.connect(lambda img, c, s: frames.append(img), Qt.DirectConnection)
     key_theme = worker.configure(theme=_balatro(), text="条带测试", duration_seconds=0.6)
     strip_key = worker.strip_key
     worker.start()
     assert _wait_for(lambda: store.is_complete(strip_key)), "strip should record"
-    assert len(frames) > 3  # 播放中录制流跟随播头上屏
+    assert len(frames) > 3  # 播放中录制流跟随播头上屏（QImage）
     assert service.count("live_set") == 1
     assert service.count("live_play") == 1
     # 录制用加速率（rate=1 → 2.5x），0.6s+0.4s 尾 ≈ 0.4s 墙钟完成。
@@ -204,7 +210,10 @@ def test_worker_records_once_then_replays_deterministically(strip_env):
     # seek 回退 → 同一时间点取到同一帧（确定性）。
     clock.freeze(300.0, playing=False)
     assert _wait_for(lambda: len(frames) >= 2)
-    assert frames[1] == store.frame(strip_key, 300.0)[0]
+    from PySide6.QtGui import QImage as _QImage
+
+    img_b = _QImage.fromData(store.frame(strip_key, 300.0)[0])
+    assert not frames[1].isNull() and frames[1] == img_b
     _ = first
     worker.stop()
 
@@ -213,9 +222,9 @@ def test_worker_replay_survives_node_death(strip_env):
     service, store, lwp = strip_env
     clock = _Clock(span_ms=900.0)
 
-    frames: list[bytes] = []
+    frames: list = []
     worker = lwp.LiveWebPreviewWorker(time_provider=clock.provide)
-    worker.frame_ready.connect(lambda png, c, s: frames.append(bytes(png)), Qt.DirectConnection)
+    worker.frame_ready.connect(lambda img, c, s: frames.append(img), Qt.DirectConnection)
     worker.configure(theme=_balatro(), text="崩溃免疫", duration_seconds=0.5)
     strip_key = worker.strip_key
     worker.start()

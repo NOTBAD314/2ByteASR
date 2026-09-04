@@ -25,7 +25,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-PROJECT = ROOT / "tmp" / "realproj" / "real-copy.2byteproj"
+PROJECT = (ROOT / "tmp" / "webtest" / "webtest.2byteproj")
+if not PROJECT.is_file():
+    PROJECT = ROOT / "tmp" / "realproj" / "real-copy.2byteproj"
 SHOTS = ROOT / "tmp" / "r24-verify"
 
 from PySide6.QtWidgets import QApplication

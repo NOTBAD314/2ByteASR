@@ -121,6 +121,61 @@ Chromium/node 存活**。同时修 driver 的 play() 回退缺陷、node idle �
   green 像素阈值 0.004→0.0015、播放帧数 ≥8→≥4、kind 占比 0.8→0.5、演示带
   等待 1.2s→10s 首圈录制）。
 
+## 第二十五轮（2026-09-04 用户实测新 EXE 六项反馈）
+
+> 用户反馈：①特效字变"只换字体+颜色"且一直静止；②重叠在其它字幕上/只显示特效字其它
+> 不显示；③普通字幕也会重叠；④V1/V2 轨道图标 hover 消失再恢复；⑤死亡搁浅主题生成后
+> 无特效甚至字不见（附完整草稿与桌面 theme.2byte-theme 档案）。
+
+### 根因（全部实证）
+
+- **⑤死亡搁浅字隐形**＝AI 生成的 CSS 语法错误：`.wt-w` 的
+  `translateY(calc(.6 * var(--wt-u));` 少一个右括号 → 未闭合括号把后续声明整段吞掉
+  （含 `animation:wt-flip`）→ 字永远 `opacity:0`。补一个括号后同管线录出完整
+  入场/持住/出场（探针：0.199/0.212/0.001 带区不透明度）。agy 读帧佐证；另发现
+  手印 SVG 缺 viewBox 被裁剪。
+- **②③重叠/压字**＝多重：33ms 发布门控直接丢弃"最后到达帧"（出场清屏帧之后不再有
+  新帧→画布残留不透明旧帧）；`_stop_web_live_preview` 不清残留（snapshot/cue_id/旧
+  pixmap→ownership 重判时"复活"旧帧）；mpv 位置与 UI 播头失联（打开初期/seek 飞行/
+  媒体未挂载 pos=0）时 provider 直接判出界→exited→worker 反复死亡churn（边沿触发
+  调度无重建）。
+- **①全程镜像**＝冷启动链：node+bundle 冷启动（实测 8.5-30s）撞 45s live_set 超时三连
+  败熔断 30s + worker churn 死亡无人重建 + 被停 worker 持页锁卡在长 live_set 里。
+- **④V1/V2 图标消失**＝GUI 线程被 30fps QImage 解码（10-15ms×30）饿死重绘。
+
+### 修复
+
+- [x] 生成期新硬门：**CSS 括号配对**（_reject_unbalanced_css，注释剥离后 {} () 计数，
+      指明差多少个与首个未闭合位置）+ 契约 prompt 补括号/viewBox 条款。
+- [x] 发布门控改 **trailing-flush**：被拦帧存 pending，35ms QTimer 补发最新帧——
+      出场清屏帧必落地。
+- [x] `_stop_web_live_preview` 清全部残留状态（snapshot/cue_id/pending/mirror_key/
+      旧 pixmap）。
+- [x] provider 位置失联回退：|presentation−UI 播头|>2s 时按 UI 播头驱动条带
+      （cue 区间与 playhead 同为 timeline 域，自洽）。
+- [x] **水平触发看门狗**（1.5s QTimer）：播头在 web cue 内+无活 worker+熔断清→强制重排
+      （边沿触发调度之外的安全网）。
+- [x] 启动 2.5s 后后台 `warm()` node 服务（冷启动 bundle 提前跑）；live_set 超时 45s；
+      失败重试 gap 场景最多再排 3 次。
+- [x] **QImage 线程内解码**（worker 侧 _decode_png，signal 改 object）——GUI 只做
+      QPixmap 转换；演示带消费端双态兼容。
+- [x] 种子帧截图前双 rAF 等待（scrub→上屏帧间隙，修暂停首帧半渲染）。
+- [x] 录制**吞吐看门狗**（2s 窗口<2 帧→kick live_play；连续两个病态窗口→
+      `_record_by_frame_pull` 逐帧拉取兜底）——worker 线程推流偶发长静默（KI-14）。
+- [x] 拿锁前/锁内停机检查（被停 worker 不再进长 live_set 持锁）。
+- [x] 测试基建：`scripts/make_web_theme_test_project.py` 合成工程（realproj 媒体已失联
+      且被历轮 autosave 污染）；R24/R25 脚本切换至合成工程。
+
+### 验证
+
+- 单测：round25 新增 4 项（平衡门×2+通过+trailing-flush）+ round24 14 项适配 QImage +
+  相关回归全绿（68 项批次）。
+- headed：**R25 重叠回归 6/6**（跨 cue 释放时 native=True 正确恢复、暂停 seek 释放、
+  重入接管）；**R24 19/19**（合成工程：条带 143 帧、暂停冻结、确定性、node 崩溃免疫、
+  范围套用、出场贴 --wt-dur）。
+- 死亡搁浅主题：补括号实验复现"坏→好"（带区不透明 0.2123 恒定 → 0.199/0.212/0.148/
+  0.001 完整动画）；生成期平衡门已拦同款事故形态（单测锁定）。
+
 ## Blockers
 
 - 无。EXE 已重建入位 dist（a16c01e，1342.8MB/15627 文件，冷启动冒烟通过）。

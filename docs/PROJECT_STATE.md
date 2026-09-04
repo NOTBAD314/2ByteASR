@@ -3,11 +3,22 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 25 次更新，特效字幕条带预渲染轮：record-once→replay+时间轴铁律+Balatro 重建） · 分支 `feature/subtitle-studio`
-· HEAD `a16c01e`；EXE 已重建入位 `dist/2ByteASR`（1342.8MB/15627 文件，identity=a16c01e Dirty=False，
-冷启动冒烟通过：14s 存活+窗口标题正常，staging→swap 流程）
+**快照**：2026-09-04（第 26 次更新，特效字幕第二十五轮·追加：重叠/静止/字隐形六项回归全闭环） · 分支 `feature/subtitle-studio`
+· HEAD 见最新提交（EXE 待重建——需用户停应用后构建换入）
 
 ## 一句话现状
+
+第二十五轮（2026-09-04，用户实测新 EXE 六项反馈）：**死亡搁浅主题"字都不见"＝AI 生成 CSS 少一个
+右括号**——未闭合 `calc(` 把 `animation` 声明整段吞掉、字永远 opacity:0（补一个括号即完整动画，
+探针实证）→ 生成期新增 **CSS 括号配对硬门**+契约条款；**特效帧静止卡屏/压住其它字幕/普通字幕
+重叠**＝33ms 发布门控丢尾帧（出场清屏帧不落地）+ `_stop_web_live_preview` 残留状态让旧帧
+"复活" + mpv 位置失联时 provider 误判出界致 worker 反复死亡（边沿触发调度无重建）→ 门控改
+**trailing-flush**、停止时清全部残留、**位置失联回退 UI 播头驱动**、新增**水平触发看门狗**
+（1.5s 周期重排）；**全程镜像**＝冷启动 bundle 撞超时熔断+被停 worker 持页锁 → 启动后台
+warm+超时回落 45s+停机检查；**V1/V2 图标 hover 消失**＝GUI 被 30fps QImage 解码饿死 →
+**解码移 worker 线程**；录制推流偶发长静默（KI-14 未定位）加**吞吐看门狗+逐帧拉取两级兜底**。
+测试基建换合成工程（realproj 媒体失联+autosave 污染）。headed **R25 6/6+R24 19/19**、
+单测新增 4 项+回归全绿。
 
 特效字幕条带预渲染轮（2026-09-04，用户六项实测反馈全闭环）：播放模型从"页面自由播放+漂移
 重同步"改为**条带预渲染回放**——主题+文案+时长确定后录制线程用 live 页（everyNthFrame=1、
@@ -245,6 +256,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-04(二十五轮·追加) 新 EXE 六项反馈全闭环：死亡搁浅字隐形=CSS 少右括号吞 animation（补括号即好，探针 0.2123 恒定→0.199/0.212/0.148/0.001）→CSS 括号配对硬门+契约；重叠/压字/卡屏=门控丢尾帧+stop 残留复活+位置失联误判 churn→trailing-flush+清残留+UI 播头回退+水平触发看门狗；全程镜像=冷启动熔断+持锁→启动 warm+45s+停机检查；V1/V2 图标=GUI 解码饿死→QImage 线程解码；KI-14 推流静默→吞吐看门狗+逐帧拉取兜底；测试基建换合成工程（realproj 媒体失联+污染）；R25 6/6+R24 19/19+单测 4 新+回归绿
 
 - 2026-09-04(条带预渲染轮·EXE) EXE 重建入位 dist：staging PyInstaller（增量 70s）→冷启动冒烟（14s 存活+窗口标题正常+干净退出）→swap_staged_build.ps1 换入；identity=a16c01e Dirty=False、1342.8MB/15627 文件、dist-staging 清空
 
