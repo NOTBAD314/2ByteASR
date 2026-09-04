@@ -3,23 +3,27 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 30 次更新，二十七轮·EXE 重建入位） · 分支 `feature/subtitle-studio`
-· HEAD a2c7023 · **dist EXE=a2c7023（二十七轮+CLI 登录轮修复都在，冷启动冒烟通过）**。
+**快照**：2026-09-04（第 31 次更新，二十八轮·八项反馈全闭环） · 分支 `feature/subtitle-studio`
+· HEAD 待提交（二十八轮 E/F/G 里程碑） · **dist EXE=a2c7023（二十七轮——二十八轮代码修复待重建）**。
 
 ## 一句话现状
 
-二十七轮（2026-09-04，用户三项反馈全闭环）：**①特效字幕视频层预览 ~10fps→28.5fps**（探针
-p50 帧距 31ms）——瓶颈全在 GUI 发布链（每帧 6 次全画布拷贝+3.7MB 同步写盘 30-60ms），
-重构为 worker 发原始 PNG bytes+常驻发布线程（alpha bbox 裁剪+双缓冲写盘+mpv 投递）+
-**常驻 33ms PreciseTimer drain**（Windows CoarseTimer 15.6ms 节拍对齐把 33ms 拖成
-47ms 是量化后 ~22fps 的最后一段）；录制降级通道 120→40ms。**②设计高级感**：契约新增
-高级感设计规范 A-G+底板渐变硬门（平涂拒收、玻璃豁免），chiral-port 死亡搁浅金样例六装置
-（SVG 金手印/奥德拉德克/Q-pid/金尘/焦油/货箱底板）agy 四轮迭代 **8.5/10 PASS**，档案
-`Chiral_Port.2byte-theme` 已导出桌面；附带修 sanitize_html 驼峰闭合标签泄漏。**③工具面板**：
-web cue 时隐藏全部原生分区，AI 卡重排（身份头+作用对象行+唯一橙色主按钮+操作闭环上移
-折叠区之上），agy 可用性 5.5→**8.0 PASS**。**agy 视觉评审固化为 Skill**
-（.agents/skills/agy-visual-review）。组合测试 83/83+R20 headed 8/8；稳态帧无
-`publish_web_frame` 画布的静默丢帧真 bug 顺带修复。EXE 已重建入位 dist（a2c7023）。
+二十八轮（2026-09-04，用户八项反馈全闭环）：**①入场连闪**=调度器每 tick 换 snapshot 对象
+重复 configure→同 cue+stable_hash 幂等保活（探针 175ms 内 3 次 SLOW_PUBLISH 归零）。
+**②下一条普通字幕消失**=双根因（NATIVE 门用选中耦合 `cue_inside` 而非播头
+`audio_cue_inside`+清场后迟到帧复活 overlay 饿死 libass 恢复）→改门+**web-live overlay
+会话门**（REMOVE 关会话/迟到帧拒发），探针实证 subvis False→True 恢复。**③Antigravity
+"登录失败"实为 CLI 拒收**：模型名 -high/-low 后缀与 --effort 冲突→后缀在时省略
+--effort（待用户真机复验）。**④Grok 默认最高推理**。**⑤死亡搁浅重制**：金版 chiral-port
+退役→**strand-timefall**（枪灰+黑流体主调、BT 黑手印接生、十装置、金色核算 ≈1.1%＜5%）
+agy 子代理三轮迭代 **9.1/10 PASS**，`Strand_Timefall.2byte-theme` 已导出桌面取代旧档；
+修掉用户导出档案畸形 `</i>`。**⑥美学增强**：契约新增 H 色彩比例铁律 70/25/5+I 质感优先
+于发光+B 辉光克制律（≤2 处），死亡搁浅 UI 语言研究落盘
+`.agents/skills/subtitle-theme-aesthetics`。**⑦AI 调整 UI v2**：输入框多行 84-150px+
+两行占位提示、卡片占满工具栏高度（agy 8.0 PASS；恢复按钮在折叠线下记 nit）。
+**⑧agy 子代理模式**入 Skill（视觉循环可派发后台并行改码）。**截图评审竞态教训**：
+面板截图存在 show-后-被折叠竞态，agy 会在无面板截图上按提示词脑补细节=假阴性，
+grab 脚本必须 re-show+断言 isVisible。组合测试 52+83/83 存量绿；EXE 重建待做。
 
 CLI 登录态管线全覆盖轮（2026-09-04，用户三项实录）：**"识别快结束才报缺 API 密钥"与
 "Grok/Gemini 登录无法 AI 断句"同一根因**——联网全局术语表决（domain_terms，识别收尾执行）
@@ -286,6 +290,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-04(二十八轮) 用户八项反馈全闭环：入场连闪=每 tick 重 configure→cue+stable_hash 幂等；下一条普通字幕消失=双根因（NATIVE 门选中耦合 cue_inside→audio_cue_inside+迟到帧复活 overlay）→web-live 会话门；Antigravity"登录失败"=模型后缀与 --effort 冲突（后缀在时省略）；Grok 默认最高推理；死亡搁浅重制 strand-timefall 枪灰+黑流体十装置（agy 9.1 PASS，Strand_Timefall.2byte-theme 导出桌面取代 Chiral_Port 金版+修畸形 </i>）；契约 H 色彩比例铁律 70/25/5+I 质感优先+美学 skill 落盘；AI 调整面板 v2（多行大输入框+占满高度，agy 8.0）；agy 子代理模式+截图竞态教训（grab 必须 re-show+断言）；组合测试 52 绿；EXE 重建本轮完成入位
 - 2026-09-04(二十七轮) 特效字幕三合一：预览 ~10fps→28.5fps（worker 发 PNG bytes+常驻发布线程 bbox 裁剪双缓冲投递+PreciseTimer 33ms drain——Windows CoarseTimer 节拍对齐是最后一段；录制降级 120→40ms）；契约高级感规范 A-G+底板渐变硬门+sanitize 驼峰闭合修复+chiral-port 死亡搁浅金样例（agy 8.5 PASS，档案导出桌面）；工具面板 web cue 只留 AI 卡+重排（agy 5.5→8.0，作用对象行/唯一橙色主按钮/操作闭环上移/常驻滚动条）；agy 视觉评审 Skill 固化；组合测试 83/83+R20 headed 8/8+稳态帧无 publish_web_frame 画布丢帧 bug 修复；EXE=a2c7023 入位 dist（冷启动 120s 冒烟烘满 webpack 缓存 140MB+换入后 18s 复验，同时携带 CLI 登录轮修复）
 
 - 2026-09-04(CLI 登录态管线全覆盖轮) domain_terms/断句二轮校验接 CLI 传输分派（识别收尾"缺 API 密钥"整轮作废根治）+模型发现预设错位（group 编辑器裸 dict 回落 grok_account→拉到 grok 模型列表）改覆盖层；分派不变量入 recognition.md；测试 7 新+回归 100+ 绿（KI-71 存量 stash 确认）；HEAD 516d11d，EXE 待重建

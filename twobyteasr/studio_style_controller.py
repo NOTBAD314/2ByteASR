@@ -23,13 +23,28 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
+    QSizePolicy,
     QSpinBox,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 from .studio_font_combo import LazyFontComboBox
+
+
+class _PromptEdit(QPlainTextEdit):
+    """二十八轮：AI 修改意见输入框——多行大输入（用户要求"更明显+更大"）。
+
+    兼容 QLineEdit 的 .text()/.setText() 消费方（ai_flow 意见汇总/测试）。
+    """
+
+    def text(self) -> str:  # noqa: D102 - QLineEdit API 兼容
+        return self.toPlainText()
+
+    def setText(self, value: str) -> None:  # noqa: D102
+        self.setPlainText(str(value or ""))
 
 from .effect_dsl import (
     EASING_PRESETS,
@@ -313,7 +328,7 @@ class StudioStyleController:
         page.web_adjust_identity.setWordWrap(True)
         web_layout.addWidget(page.web_adjust_identity)
         page.web_adjust_workshop = QPushButton("打开 AI 字幕工坊…（对话式精修）")
-        page.web_adjust_workshop.setObjectName("studioPrimary")
+        page.web_adjust_workshop.setObjectName("studioButton")
         page.web_adjust_workshop.setMinimumHeight(38)
         page.web_adjust_workshop.setToolTip(
             "预览当前字幕的真实特效动画，用自然语言和 AI 对话式修改；"
@@ -321,23 +336,29 @@ class StudioStyleController:
         )
         page.web_adjust_workshop.clicked.connect(page._open_web_theme_workshop)
         web_layout.addWidget(page.web_adjust_workshop)
-        quick_row = QHBoxLayout()
-        page.web_adjust_extra = QLineEdit()
-        page.web_adjust_extra.setPlaceholderText("对 AI 说：要改什么？")
-        page.web_adjust_extra.textChanged.connect(
-            lambda _text: page._assemble_web_adjust_opinion()
+        # 二十八轮（用户反馈）：输入框更大更明显——多行输入+通栏发送按钮；
+        # 整卡纵向 Expanding+尾部 stretch，卡片刚好占满工具面板高度。
+        web_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        page.web_adjust_extra = _PromptEdit()
+        page.web_adjust_extra.setPlaceholderText(
+            "对 AI 说：要改什么？\n例如：主色改成枪灰、背景更透明、入场更快"
         )
-        quick_row.addWidget(page.web_adjust_extra, 1)
-        page.web_adjust_send = QPushButton("发送修改")
-        # 次级样式：面板里只保留工坊一个橙色主按钮，避免双主色争焦点。
-        page.web_adjust_send.setObjectName("studioButton")
+        page.web_adjust_extra.setMinimumHeight(72)
+        page.web_adjust_extra.setMaximumHeight(150)
+        page.web_adjust_extra.setTabChangesFocus(True)
+        page.web_adjust_extra.textChanged.connect(
+            lambda: page._assemble_web_adjust_opinion()
+        )
+        web_layout.addWidget(page.web_adjust_extra)
+        page.web_adjust_send = QPushButton("发送修改给 AI")
+        # 二十八轮（agy 二审）：发送=唯一橙色主按钮——它与大输入框是一个
+        # 操作单元；工坊降为次级（仍在首位、通栏、够醒目）。
+        page.web_adjust_send.setObjectName("studioPrimary")
+        page.web_adjust_send.setMinimumHeight(36)
         page.web_adjust_send.clicked.connect(page._send_web_adjust_request)
-        quick_row.addWidget(page.web_adjust_send)
-        web_layout.addLayout(quick_row)
-        page.web_adjust_opinion = QLabel("")
-        page.web_adjust_opinion.setObjectName("contextMeta")
-        page.web_adjust_opinion.setWordWrap(True)
-        web_layout.addWidget(page.web_adjust_opinion)
+        web_layout.addWidget(page.web_adjust_send)
+        # 操作闭环（范围/套用/恢复）紧跟发送——意见回显只是反馈文案，
+        # 放到所有控件之后，保证折叠区内之上全部可见（agy 二审：截断）。
         web_row2 = QHBoxLayout()
         page.web_adjust_scope = QComboBox()
         page.web_adjust_scope.setToolTip(
@@ -361,6 +382,10 @@ class StudioStyleController:
         )
         page.web_adjust_restore.clicked.connect(page._clear_advanced_style)
         web_layout.addWidget(page.web_adjust_restore)
+        page.web_adjust_opinion = QLabel("")
+        page.web_adjust_opinion.setObjectName("contextMeta")
+        page.web_adjust_opinion.setWordWrap(True)
+        web_layout.addWidget(page.web_adjust_opinion)
         # 折叠的参数快速调整（默认收起——主路径是上面的自然语言修改；
         # 放在卡片末尾，展开也不影响上方的操作闭环）。
         page.web_adjust_quick_toggle = QPushButton("▸ 快速调整：字体 / 字号 / 颜色")
@@ -426,6 +451,9 @@ class StudioStyleController:
         quick_layout.addWidget(web_hint)
         page.web_adjust_quick_host.hide()
         web_layout.addWidget(page.web_adjust_quick_host)
+        # 二十八轮：尾部弹性——卡片纵向占满面板，余量收在折叠区下方而不是
+        # 面板底部留白。
+        web_layout.addStretch(1)
         web_card.hide()
         page.web_adjust_host = web_card
         layout.addWidget(advanced_card)

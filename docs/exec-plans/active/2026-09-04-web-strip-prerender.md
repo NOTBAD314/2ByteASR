@@ -271,3 +271,75 @@ Chromium/node 存活**。同时修 driver 的 play() 回退缺陷、node idle �
 - 主题 notes 是用户可见文案（身份头直接展示），研发过程术语一律不入 notes。
 - agy 视觉评审 Skill 化（.agents/skills/agy-visual-review，gitignored 同伴位），
   ≥8/10 或用户叫停为止；评审输出落 tmp/review/。
+
+## 第二十八轮（2026-09-04 用户八项反馈：播放 bug×2 / Antigravity / Grok 档位 / 死亡搁浅重制 / 美学 / 面板）
+
+> 用户反馈：①Antigravity 登录总错但 Grok 顺畅；②Grok4.6 设计不满意——没有
+> 高级感、大元素显俗、"死亡搁浅完全变成钢铁侠"；③AI 特效字入场闪烁几次；
+> ④特效字幕结束后衔接的下一条普通字幕直接消失；⑤Grok4.6 默认调最高推理
+> 强度（之前怕连不上才调低）；⑥Chiral_Port 也不符合死亡搁浅——主色应枪灰+
+> 黑流体而不是金色渐变；⑦上网找美学 skills 增强提示词；⑧AI 调整 UI 再设计
+> （占满工具栏窗口、输入框更明显更大）。新视觉方案（十装置+三拍编排）与
+> 用户原文一致落入 strand-timefall 主题 concept。
+
+### 根因与修复
+
+- [x] B2 下一条普通字幕消失（双根因）：`ensure_active_subtitle_renderer` 的
+      NATIVE 分支用 `cue_inside`（**选中** cue 在播头）做门——手动选择锁让
+      选择钉在已放完的 web cue 上，每个位置 tick 重复
+      `set_native_subtitle_visible(False)`；改用 `audio_cue_inside`（播头确实
+      在该 cue 内，与选择无关）。第二根因：清场 REMOVE 后回放泵迟到帧带
+      **新** epoch 入队照样复活 overlay → libass 恢复被 150ms 消抖循环无限
+      押后；加 **web-live overlay 会话门**（REMOVE 关会话/首帧 begin 重开/
+      迟到帧拒发/stop 清队列）。探针实证：wt1(web)→wt2(native) subvis
+      False→True 恢复、REMOVE 后零复活。
+- [x] B1 入场连闪：调度器每个播放 tick 重复 `configure`（每次换 snapshot
+      对象→`_publish_web_live_frame` 判 identity 变化→首帧整幅重发；探针实测
+      wt3 入场 175ms 内 3 次 SLOW_PUBLISH+2 次 set_visual）→ 同 cue+同
+      stable_hash 幂等保活不重配。出场复活消除（B2 会话门）。残留：冷 cue
+      镜像垫底→chromium 首帧的单次渲染器切换（二十四轮设计内，条带暖后无）。
+- [x] C Antigravity"登录失败"实为 CLI 拒收：模型名 `-high/-medium/-low` 后缀
+      与 `--effort` 冲突（"invalid model selection ... conflicts with --effort"）
+      → 后缀在时省略 `--effort`（截图实证+测试锁定）。
+- [x] D Grok CLI `--reasoning-effort` low→high（用户确认连接顺畅）。
+- [x] E 死亡搁浅重制：`chiral-port`（金版）→ `strand-timefall`——按用户新
+      视觉方案十装置（Odradek 伞骨/时雨帘/BT 五指手印/掌纹脉/chiral 晶体/
+      BB 舱/Strand 缆线/Q-pid 铭牌/货运角码/雨水痕）+ 枪灰+黑流体主调
+      （BT 手印炭黑、底板黑流体多层暗渐变、装置做旧枪灰、chiral 金只留
+      中段缆线金丝+晶体簇+Q-pid 金芯三处点缀）；修掉用户导出档案里
+      `rain-bead b1` 的畸形 `</i>` 标签。
+- [x] F 美学增强：契约新增 H 条（**色彩比例铁律 70/25/5**——高饱和点缀只许
+      小装置/细线/指示灯，大面积金属渐变=钢铁侠俗艳拒改）+ I 条（**质感优先
+      于发光**）+ B 条改克制律（强辉光全画面 ≤2 处）；上网研究死亡搁浅 UI
+      语言（新川洋司/BT 黑+chiral 金/非对称 diegetic 面板）落盘
+      `.agents/skills/subtitle-theme-aesthetics`。
+- [x] G AI 调整 UI：输入框改 `_PromptEdit`（QPlainTextEdit 多行 84-150px，
+      QLineEdit API 兼容）+通栏"发送修改给 AI"按钮；整卡纵向 Expanding+
+      尾部 stretch（卡片占满面板高度，余量收折叠区下方）；v2 重排卡片
+      顺序=身份→工坊→输入框→发送→范围行(2:1)→恢复→意见标签→快速调整，
+      发送=studioPrimary 橙主按钮、工坊/套用/恢复=studioButton。
+- [x] agy 评审固化增强：Skill 补"打分硬要求+子代理模式"（视觉循环可派发
+      后台子代理跑，主代理并行改代码）。
+
+### 验证
+
+- 单测：antigravity effort 冲突 2 项、B2 仲裁回归 1 项、会话门 1 项、
+  panel 重排 4 项（strand-timefall 对齐）、pipeline/gates 22 项；
+  组合批 52 通过（p68 存量 6 失败 stash 对照=KI-11 基线）。
+- headed：R20 8/8（takeover/透明底/15 轮重播/退出无残留）；B1/B2 专用
+  探针（tmp/probe_r28_playback.py / probe_r28_entry_warm.py）。
+- strand-timefall agy 子代理评审（E）：v1 4.9 →（子代理 8 条 CSS 级重构：
+      手印焦油高光/掌纹有机脉/BB 舱羊水+月牙玻璃/Odradek 70° 折叶拍动/时雨
+      全高双层/晶体簇破土/Q-pid 数据坞/角码 L 型+文字接生锁相 0.52s）→
+      v2 4.5（**评审背景被污染**：合成底图混入 14 个调试矩形被当主题元素扣分，
+      换干净渐变底重评）→ v3 **9.1/10 PASS**（金色占比核算 ≈1.1%＜5% 铁律、
+      强辉光恰好 2 处；工坊已重导出桌面 `Strand_Timefall.2byte-theme`，
+      取代旧 Chiral_Port 金版）。
+- 面板 agy 评审（G）：**8.0/10 PASS**——占满工具栏高度无死白、输入框
+      "大尺寸多行文本域+两行占位提示"明显、发送为主橙按钮、修改范围/套用
+      可见；扣分项记为遗留 nit（恢复按钮在可滚动卡片折叠线下 244px、范围行
+      与发送的归属歧义、工坊位置切断快速链路——后续可做分隔线/角标优化）。
+  **教训**：grab 脚本先 show 再截图存在竞态（本轮某次截图面板实际是折叠的，
+  agy 在无面板截图上按提示词"脑补"出截断细节=假阴性）→ grab 前 re-show+
+  processEvents+isVisible 断言才可信；Qt 几何探针与读图描述矛盾时先查截图
+  本身。

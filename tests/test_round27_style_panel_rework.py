@@ -54,7 +54,7 @@ def _page(tmp_path):
 def _theme() -> dict:
     from twobyteasr.web_theme import builtin_web_themes
 
-    return builtin_web_themes()["chiral-port"].to_dict()
+    return builtin_web_themes()["strand-timefall"].to_dict()
 
 
 def test_web_cue_hides_native_sections(tmp_path):
@@ -85,7 +85,7 @@ def test_identity_header_and_restore_button(tmp_path):
     assert page._apply_web_theme("c0", _theme())
     page.select_cue("c0")
     identity = page.web_adjust_identity.text()
-    assert "Chiral Port" in identity, identity
+    assert "Strand Timefall" in identity, identity
     assert page.web_adjust_restore.text() == "恢复普通字幕样式"
     # 主按钮仍在且是工坊入口。
     assert "工坊" in page.web_adjust_workshop.text()
