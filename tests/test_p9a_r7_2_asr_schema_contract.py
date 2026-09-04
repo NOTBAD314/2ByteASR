@@ -84,7 +84,7 @@ def test_frozen_qwen_worker_result_survives_finally_without_torch(monkeypatch):
     monkeypatch.setattr(
         asr,
         "build_qwen_asr_chunks",
-        lambda audio, regions, rate: [{"start": 0.0, "end": 1.0, "audio": audio}],
+        lambda audio, regions, rate, **kwargs: [{"start": 0.0, "end": 1.0, "audio": audio}],
     )
     monkeypatch.setattr(asr, "_transcribe_qwen_worker", lambda audio, chunks, model_path: list(references))
     # sys.modules['torch'] = None 让任何 `import torch` 直接 ImportError，
