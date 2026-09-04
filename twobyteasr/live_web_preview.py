@@ -186,6 +186,8 @@ def reset_page_state() -> None:
     """Live 页状态未知（服务重启/浏览器死亡）时作废登记，强制下次重载。"""
     _PAGE_STATE["strip"] = None
     _PAGE_STATE["theme"] = None
+    _PAGE_STATE["text"] = None
+    _PAGE_STATE["speaker"] = None
 
 
 def _strip_key_for(theme_key: str, text: str) -> str:
@@ -197,15 +199,56 @@ def _strip_key_for(theme_key: str, text: str) -> str:
 # ---------------------------------------------------------------------------
 
 
-def _decode_png(data: bytes):
-    """在 worker 线程内解码 PNG——GUI 线程只做 QPixmap 转换（~1ms）。
+def _content_bounds(image: QImage):
+    """帧的不透明内容包围盒（numpy 扫描，~1-2ms）。
 
-    二十五轮：解码放 GUI 线程时 30fps×10-15ms 会饿死轨道头等区域的重绘
-    （用户实测 V1/A2 图标 hover 消失再恢复）。
+    overlay 发布用它裁掉大面积透明区（1280x720 全帧 3.7MB RGBA → 字幕带
+    ~1.2MB），发布线程的写盘与 mpv 投递都随之变小。numpy 不可用时返回 None
+    （回退全帧发布，语义不变）。二十七轮终版：在发布线程内调用（worker 只
+    发原始 PNG 字节——同步解码曾把 worker 发射周期拖到 ~47ms=22fps）。
+    """
+    try:
+        import numpy as np
+    except ImportError:
+        return None
+    height, width = image.height(), image.width()
+    if width <= 0 or height <= 0 or image.format() != QImage.Format.Format_ARGB32:
+        return None
+    try:
+        buffer = np.frombuffer(
+            image.constBits(), dtype=np.uint8, count=image.sizeInBytes(),
+        ).reshape(height, image.bytesPerLine())
+        alpha = buffer[:, : width * 4][:, 3::4]
+        mask = alpha > 8
+        rows = np.flatnonzero(mask.any(axis=1))
+        cols = np.flatnonzero(mask.any(axis=0))
+    except (ValueError, RuntimeError):
+        return None
+    if rows.size == 0 or cols.size == 0:
+        return None
+    from PySide6.QtCore import QRect
+
+    left = max(0, int(cols[0]) - 6)
+    top = max(0, int(rows[0]) - 6)
+    right = min(width - 1, int(cols[-1]) + 6)
+    bottom = min(height - 1, int(rows[-1]) + 6)
+    return QRect(left, top, right - left + 1, bottom - top + 1)
+
+
+def _decode_frame(data: bytes):
+    """解码 + ARGB32 归一 + 内容 bbox——发布快速通道的重活半成品。
+
+    只应在**非 GUI**线程调用（发布线程/测试）；worker 发射的是原始 PNG
+    字节，不在发射路径上同步解码（解码 ~15-20ms 会把发射周期拖到 47ms
+    ≈22fps，二十七轮实测）。
     """
     try:
         image = QImage.fromData(bytes(data))
-        return None if image.isNull() else image
+        if image.isNull():
+            return None
+        if image.format() != QImage.Format.Format_ARGB32:
+            image = image.convertToFormat(QImage.Format.Format_ARGB32)
+        return image, _content_bounds(image)
     except Exception:
         return None
 
@@ -217,7 +260,7 @@ class LiveWebPreviewWorker(QObject):
     either the replay pump or the recorder while it streams the first pass).
     """
 
-    frame_ready = Signal(object, float, float)  # QImage（worker 线程已解码；兼容 bytes）, cue_ms, stage_ms
+    frame_ready = Signal(object, float, float)  # 原始 PNG bytes（发布线程再解码），cue_ms, stage_ms
     failed = Signal(str)
     exited = Signal()
     configured = Signal(str)   # html/strip key（live_set 完成后）
@@ -446,9 +489,7 @@ class LiveWebPreviewWorker(QObject):
                 frame = GLOBAL_WEB_STRIP_STORE.frame(key, cue_ms)
                 if frame is not None and frame[1] != self._last_emit_t:
                     self._last_emit_t = frame[1]
-                    image = _decode_png(frame[0])
-                    if image is not None:
-                        self.frame_ready.emit(image, cue_ms, stage_ms)
+                    self.frame_ready.emit(frame[0], cue_ms, stage_ms)
             time.sleep(_POLL_SECONDS)
 
     # ------------------------------------------------------------------
@@ -549,9 +590,7 @@ class LiveWebPreviewWorker(QObject):
                     if info is not None:
                         seed = service.live_pause(cue_ms=float(info[0]), stage_ms=float(info[1]))
                         if seed:
-                            seed_image = _decode_png(seed)
-                            if seed_image is not None:
-                                self.frame_ready.emit(seed_image, float(info[0]), float(info[1]))
+                            self.frame_ready.emit(seed, float(info[0]), float(info[1]))
                 # everyNthFrame=1（60fps 捕获）：加速录制下仍保住 ≥24 动画fps
                 # 的条带密度（everyNthFrame=2 时 2.5x 录制只有 ~12 动画fps，回放
                 # 会跳帧）。
@@ -607,12 +646,10 @@ class LiveWebPreviewWorker(QObject):
                             if info is not None and info[2]:
                                 cached = strip.frame_at(min(float(info[0]), frontier))
                                 if cached is not None and cached[1] != self._last_emit_t:
-                                    cached_image = _decode_png(cached[0])
-                                    if cached_image is not None:
-                                        self._last_emit_t = cached[1]
-                                        self.frame_ready.emit(
-                                            cached_image, float(info[0]), float(info[1]),
-                                        )
+                                    self._last_emit_t = cached[1]
+                                    self.frame_ready.emit(
+                                        cached[0], float(info[0]), float(info[1]),
+                                    )
                     time.sleep(_RECORD_POLL_SECONDS)
             finally:
                 if completed:
@@ -630,9 +667,12 @@ class LiveWebPreviewWorker(QObject):
         """降级录制通道：live_frame（scrub+captureScreenshot）逐帧拉取。
 
         screencast 推流在 worker 线程内可能静默断流（kick 两次仍断）——本通道
-        每帧确定性截图（~100-200ms/帧），密度 ~8fps，慢但完整、不依赖推流。
+        每帧确定性截图（~100-200ms/帧）。二十七轮：step 从 120ms 收紧到 40ms
+        ——scrub 是确定性的，请求的时间点密度=条带密度（120ms 时回放恒定
+        8.3fps"一卡一卡"；40ms≈25fps，录制墙钟变慢 3 倍但只在推流已病的
+        降级路径上发生）。
         """
-        step_ms = 120.0
+        step_ms = 40.0
         t_ms = max(from_ms, strip.times[-1] + step_ms if strip.times else from_ms)
         end_ms = spec["span_ms"] + _TAIL_MS
         while not self._stop.is_set() and t_ms < end_ms:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import queue
 import threading
 import time
 import traceback
@@ -21,6 +22,10 @@ from .playback_clock import PlaybackClock, PlaybackPositionSnapshot, backward_re
 from .runtime_trace import GLOBAL_STUDIO_TRACE
 from .studio_mpv import MpvController, MpvUnavailableError
 from .studio_project import studio_data_root
+
+# 二十七轮：web-live 发布线程的重活半成品（解码+ARGB32+bbox）。放
+# live_web_preview 是因为帧格式契约在那里定义；无循环依赖。
+from .live_web_preview import _decode_frame  # noqa: E402  (import order: const before class)
 
 class MpvCanvas(QFrame):
     # mpv's legacy overlay-add command only accepts IDs in its compact OSD
@@ -81,6 +86,12 @@ class MpvCanvas(QFrame):
         self._compositor_overlay_slots: dict[int, int] = {}
         self._active_compositor_overlays: set[int] = set()
         self._compositor_overlay_contexts: dict[int, dict[str, object]] = {}
+        # 二十七轮：web-live 30fps 发布通道——GUI 只算几何，裁剪/写盘/投递在
+        # 专用线程（最新帧获胜；epoch 在 overlay 移除时递增作废在途帧）。
+        self._web_fast_queue: "queue.Queue[object]" = queue.Queue()
+        self._web_live_epoch = 0
+        self._web_overlay_thread: threading.Thread | None = None
+        self._overlay_file_lock = threading.Lock()
         self._native_subtitle_visible = True
         self._native_subtitle_visibility_controller = None
         self._external_clock_provider = None
@@ -204,6 +215,115 @@ class MpvCanvas(QFrame):
         }}
         trace("COMPOSITOR_OVERLAY_LIFECYCLE", **fields)
 
+    def _ensure_web_overlay_publisher(self) -> None:
+        if self._web_overlay_thread is not None and self._web_overlay_thread.is_alive():
+            return
+        self._web_overlay_thread = threading.Thread(
+            target=self._web_overlay_loop,
+            daemon=True,
+            name="web-live-overlay-publisher",
+        )
+        self._web_overlay_thread.start()
+
+    def _web_overlay_loop(self) -> None:
+        """web-live 帧发布线程：解码 → bbox → 裁剪 → 双缓冲写盘 → mpv 投递。
+
+        二十七轮终版：worker 只发原始 PNG 字节，解码（~15ms）也下沉到这里
+        ——在 worker 发射路径上同步解码曾把周期拖到 47ms≈22fps。
+        """
+        while True:
+            item = self._web_fast_queue.get()
+            if item is None:
+                return
+            epoch, overlay_id, payload, full_rect, context = item
+            if epoch != self._web_live_epoch:
+                continue  # overlay 已被移除/重建：在途帧作废
+            controller = self.controller
+            if controller is None or not controller.running:
+                continue
+            try:
+                decoded = _decode_frame(payload)
+                if decoded is None:
+                    continue
+                image, bounds = decoded
+                if bounds is None:
+                    # 整帧透明：保留当前 overlay（与慢路径一致——空帧删除会
+                    # 造成字幕瞬时消失，清屏由 ownership 隐藏时的 remove 完成）。
+                    continue
+                if full_rect is None or full_rect.isEmpty():
+                    continue
+                cropped = image.copy(bounds)
+                if cropped.isNull():
+                    continue
+                if cropped.format() != QImage.Format.Format_ARGB32:
+                    cropped = cropped.convertToFormat(QImage.Format.Format_ARGB32)
+                # 全帧显示矩形按裁剪比例映射到子矩形（纯 QRect 数学，无线程
+                # 依赖）。
+                scale_x = full_rect.width() / max(1, image.width())
+                scale_y = full_rect.height() / max(1, image.height())
+                display_rect = QRect(
+                    round(full_rect.x() + bounds.x() * scale_x),
+                    round(full_rect.y() + bounds.y() * scale_y),
+                    max(1, round(bounds.width() * scale_x)),
+                    max(1, round(bounds.height() * scale_y)),
+                )
+                if display_rect.isEmpty():
+                    continue
+                with self._overlay_file_lock:
+                    self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
+                    slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
+                    path = self._compositor_overlay_dir / f"overlay-{overlay_id}-{slot}.rgba"
+                    path.write_bytes(cropped.constBits().tobytes())
+                    posted = controller.post_raw_overlay(
+                        overlay_id, path,
+                        x=display_rect.x(), y=display_rect.y(),
+                        width=cropped.width(), height=cropped.height(),
+                        stride=cropped.bytesPerLine(),
+                        display_width=display_rect.width(),
+                        display_height=display_rect.height(),
+                    )
+                    if posted:
+                        self._compositor_overlay_slots[overlay_id] = slot
+                        self._active_compositor_overlays.add(overlay_id)
+                        self._compositor_overlay_contexts[overlay_id] = context
+            except (OSError, RuntimeError, ValueError):
+                continue
+
+    def publish_web_live_overlay(
+        self,
+        overlay_id: int,
+        payload: bytes,
+        full_rect: QRect,
+        *,
+        context: Mapping[str, object] | None = None,
+    ) -> bool:
+        """二十七轮：web-live 30fps 发布通道。
+
+        旧路径每帧在 GUI 线程做 ~6 次全画布拷贝 + 3.7MB 同步写盘
+        （≈30-60ms/帧，用户实测视频层 ~10fps 一卡一卡）。本通道 GUI 线程
+        只算全帧几何；解码/裁剪/写盘/投递全部在发布线程；队列最新帧获胜。
+        """
+        if not payload:
+            return False
+        if full_rect is None or full_rect.isEmpty():
+            return False
+        controller = self.controller
+        if not controller or not controller.running:
+            return False
+        self._ensure_web_overlay_publisher()
+        item = (
+            int(self._web_live_epoch), int(overlay_id), bytes(payload),
+            QRect(full_rect), dict(context or {}),
+        )
+        # 最新帧获胜：丢掉尚未处理的旧帧（视频层只要最新状态）。
+        try:
+            while True:
+                self._web_fast_queue.get_nowait()
+        except queue.Empty:
+            pass
+        self._web_fast_queue.put(item)
+        return True
+
     def publish_compositor_overlay(
         self,
         overlay_id: int,
@@ -299,24 +419,25 @@ class MpvCanvas(QFrame):
             max(1, round(display_rect.height() * dpr)),
         )
         self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
-        slot = 1 - self._compositor_overlay_slots.get(int(overlay_id), 1)
-        path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-{slot}.rgba"
-        path.write_bytes(cropped.constBits().tobytes())
-        try:
-            geometry = {
-                "x": display_rect.x(),
-                "y": display_rect.y(),
-                "width": cropped.width(),
-                "height": cropped.height(),
-                "stride": cropped.bytesPerLine(),
-                "display_width": display_rect.width(),
-                "display_height": display_rect.height(),
-            }
-            post = getattr(self.controller, "post_raw_overlay", None)
-            if not callable(post) or not post(int(overlay_id), path, **geometry):
-                self.controller.set_raw_overlay(int(overlay_id), path, **geometry)
-        except (OSError, RuntimeError):
-            return False
+        with self._overlay_file_lock:
+            slot = 1 - self._compositor_overlay_slots.get(int(overlay_id), 1)
+            path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-{slot}.rgba"
+            path.write_bytes(cropped.constBits().tobytes())
+            try:
+                geometry = {
+                    "x": display_rect.x(),
+                    "y": display_rect.y(),
+                    "width": cropped.width(),
+                    "height": cropped.height(),
+                    "stride": cropped.bytesPerLine(),
+                    "display_width": display_rect.width(),
+                    "display_height": display_rect.height(),
+                }
+                post = getattr(self.controller, "post_raw_overlay", None)
+                if not callable(post) or not post(int(overlay_id), path, **geometry):
+                    self.controller.set_raw_overlay(int(overlay_id), path, **geometry)
+            except (OSError, RuntimeError):
+                return False
         overlay_id = int(overlay_id)
         action = "UPDATE" if overlay_id in self._active_compositor_overlays else "CREATE"
         self._compositor_overlay_slots[overlay_id] = slot
@@ -340,6 +461,9 @@ class MpvCanvas(QFrame):
             return False
         if overlay_id not in self._active_compositor_overlays:
             return False
+        # 二十七轮：作废 web-live 快速通道的在途帧（否则发布线程可能在 remove
+        # 之后把旧帧重新 add 回 mpv——用户看到"已消失的特效字又闪回来"）。
+        self._web_live_epoch += 1
         if self.controller and self.controller.running:
             try:
                 post = getattr(self.controller, "post_remove_overlay", None)
@@ -1509,6 +1633,12 @@ class MpvCanvas(QFrame):
         self._sync_timer.stop()
         for overlay_id in tuple(self._active_compositor_overlays):
             self.remove_compositor_overlay(overlay_id, force=True)
+        # 二十七轮：停掉 web-live 发布线程（毒丸；线程 daemon，进程退出也无碍）。
+        self._web_live_epoch += 1
+        try:
+            self._web_fast_queue.put_nowait(None)
+        except queue.Full:
+            pass
         detached = self.controller
         self.controller = None
         return detached

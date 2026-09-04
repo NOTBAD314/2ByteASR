@@ -54,6 +54,8 @@ class StudioAdvancedFlowMixin:
     _WEB_LIVE_RETRY_SECONDS = 30.0
     _WEB_LIVE_FRESH_SECONDS = 2.5
     _WEB_LIVE_WATCHDOG_MS = 1500
+    # 二十七轮：发布门周期（≈30fps）；冲洗定时器按门的剩余时间起表。
+    _WEB_LIVE_GATE_SECONDS = 0.033
 
     @staticmethod
     def _web_live_preview_enabled() -> bool:
@@ -70,6 +72,11 @@ class StudioAdvancedFlowMixin:
         """
         if not self._web_live_preview_enabled():
             return False
+        # 二十七轮修复：看门狗必须在一切早退**之前**就位——首次调度撞上媒体
+        # 加载窗口（startup_state != READY）时 web 接管让位 fidelity，但看门狗
+        # 尚未创建 → 暂停态没有任何后续 tick 会重排（用户打开工程播头正好在
+        # 特效字幕上 = 永久 fidelity 镜像）。READY 后由看门狗 1.5s 内自然接管。
+        self._ensure_web_live_watchdog()
         # 二十六轮：媒体未 READY 前不接管——恢复播头落在特效字幕上时，打开即
         # live_set 会把冷 bundle（重 CPU/IO）砸进挂载窗口（用户实测"整个视频
         # 层黑屏约两分钟才开始播放"）。让位走镜像路径；READY 后水平触发看门狗
@@ -321,53 +328,129 @@ class StudioAdvancedFlowMixin:
         if snapshot is None or overlay is None:
             return
         # 二十四轮发布门控（~30fps 上限）：录制期回放泵与录制线程都会发帧，
-        # 不设上限时 GUI 线程 QImage 解码被推满（像素 publishes 饱和=掉帧）。
-        # 二十五轮修正：被门控拦下的帧**必须保底落地**——出场清屏帧之后不再
-        # 有新帧，直接丢弃会让画布残留最后的不透明帧（用户实测"特效字静止
-        # 卡屏、压住其它字幕"）。拦下时存 pending，35ms 后补发最新一帧。
+        # 不设上限时 GUI 线程会被推满（像素 publishes 饱和=掉帧）。
+        # 二十五轮：被拦下的帧必须保底落地（出场清屏帧之后不再有新帧，
+        # 丢弃会残留最后的不透明帧——"特效字静止卡屏"）。
+        # 二十七轮终版：到达只存 pending（不判断、不起表），常驻 33ms 重复
+        # drain 定时器发布最新一帧——旧"按门剩余时间起表"的实现里定时器
+        # 与到达流互相推让，把 46fps 输入量化成 47ms 周期（21fps）；常驻
+        # drain 与到达节奏完全解耦，稳态恒 ≈30fps、尾帧必然落地（空转 3
+        # tick 停表）。门开着的到达帧仍立即发布（首帧/恢复低延迟）。
+        self._web_live_pending_frame = (png, cue_ms, stage_ms, snapshot, overlay)
+        flush_timer = self._ensure_web_live_flush_timer()
+        if not flush_timer.isActive():
+            self._web_live_empty_ticks = 0
+            flush_timer.start(int(self._WEB_LIVE_GATE_SECONDS * 1000))
         now = time.monotonic()
-        if now - float(getattr(self, "_web_live_publish_gate", 0.0)) < 0.033:
-            self._web_live_pending_frame = (png, cue_ms, stage_ms)
-            flush_timer = getattr(self, "_web_live_flush_timer", None)
-            if flush_timer is None:
-                flush_timer = QTimer(self if isinstance(self, QObject) else None)
-                flush_timer.setSingleShot(True)
-                flush_timer.timeout.connect(self._flush_web_live_pending_frame)
-                self._web_live_flush_timer = flush_timer
-            if not flush_timer.isActive():
-                flush_timer.start(35)
-            return
-        self._web_live_publish_gate = now
-        self._publish_web_live_frame(png, cue_ms, stage_ms, snapshot, overlay)
+        if now - float(getattr(self, "_web_live_publish_gate", 0.0)) >= self._WEB_LIVE_GATE_SECONDS:
+            self._drain_web_live_pending_frame()
+
+    def _ensure_web_live_flush_timer(self):
+        flush_timer = getattr(self, "_web_live_flush_timer", None)
+        if flush_timer is None:
+            flush_timer = QTimer(self if isinstance(self, QObject) else None)
+            # 二十七轮关键：必须 PreciseTimer——Qt 默认 CoarseTimer 在 Windows
+            # 对齐 15.6ms 系统节拍，33ms 间隔实际按 3 节拍=47ms 触发（实测
+            # 恰好解释"~22fps 一卡一卡"的最后一段）。mpv 的 16ms tick 同款处理。
+            flush_timer.setTimerType(Qt.TimerType.PreciseTimer)
+            flush_timer.setSingleShot(False)
+            flush_timer.timeout.connect(self._flush_web_live_pending_frame)
+            self._web_live_flush_timer = flush_timer
+            self._web_live_empty_ticks = 0
+        return flush_timer
 
     def _flush_web_live_pending_frame(self) -> None:
+        self._drain_web_live_pending_frame()
+
+    def _drain_web_live_pending_frame(self) -> None:
         pending = getattr(self, "_web_live_pending_frame", None)
         if pending is None:
+            # 空转宽限：连续 3 个 tick 无帧（尾帧已落地/泵已停）→ 停表。
+            empty = int(getattr(self, "_web_live_empty_ticks", 0) or 0) + 1
+            self._web_live_empty_ticks = empty
+            if empty >= 3:
+                timer = getattr(self, "_web_live_flush_timer", None)
+                if timer is not None and timer.isActive():
+                    timer.stop()
             return
+        self._web_live_empty_ticks = 0
         self._web_live_pending_frame = None
-        snapshot = getattr(self, "_web_live_snapshot", None)
-        overlay = getattr(self, "advanced_cue_overlay", None)
-        if snapshot is None or overlay is None:
-            return
-        png, cue_ms, stage_ms = pending
+        png, cue_ms, stage_ms, snapshot, overlay = pending
         self._web_live_publish_gate = time.monotonic()
         self._publish_web_live_frame(png, cue_ms, stage_ms, snapshot, overlay)
 
     def _publish_web_live_frame(
         self, data, cue_ms: float, stage_ms: float, snapshot, overlay,
     ) -> None:
-        # worker 线程已解码 QImage（二十五轮 GUI 减压）；兼容 bytes 旧形态。
-        image = data if isinstance(data, QImage) else QImage.fromData(data)
-        if image is None or image.isNull():
-            return
-        pixmap = QPixmap.fromImage(image)
-        self._advanced_cue_pixmap = QPixmap(pixmap)
-        try:
-            overlay.set_visual(pixmap, snapshot, animate_graph=False)
-        except Exception:
-            return
+        # 二十七轮：worker 发原始 PNG bytes——解码（~15ms）在发布线程，
+        # GUI 只算几何+门控。首帧（cue 切换/换绑）走完整 set_visual 绑定
+        # snapshot/可见性；稳态帧走快速通道（旧路径每帧 ~6 次全画布拷贝+
+        # 3.7MB 同步写盘 ≈30-60ms，用户实测视频层 ~10fps 一卡一卡）。
+        payload = data if isinstance(data, (bytes, bytearray)) else None
+        image = None
+        if payload is None:
+            # 兼容 QImage/tuple 旧形态（测试桩）。
+            if isinstance(data, tuple):
+                image = data[0]
+            elif isinstance(data, QImage):
+                image = data
+            if image is None or image.isNull():
+                return
+        now = time.monotonic()
         self._advanced_canvas_source_kind = "web_live"
-        self._web_live_last_frame_at = time.monotonic()
+        self._web_live_last_frame_at = now
+        first_frame = (
+            str(getattr(self, "_web_live_published_cue", "")) != str(getattr(self, "_web_live_cue_id", "") or "")
+            or getattr(self, "_web_live_snapshot", None) is not snapshot
+        )
+        if first_frame:
+            self._web_live_published_cue = str(getattr(self, "_web_live_cue_id", "") or "")
+            if image is None:
+                image = QImage.fromData(bytes(payload))
+                if image.isNull():
+                    return
+            pixmap = QPixmap.fromImage(image)
+            self._advanced_cue_pixmap = QPixmap(pixmap)
+            self._web_live_mirror_at = now
+            try:
+                overlay.set_visual(pixmap, snapshot, animate_graph=False)
+            except Exception:
+                return
+        else:
+            # Qt 侧镜像降频（被 mpv 原生窗口盖住，只服务测试/诊断）；
+            # 解码仅在镜像档发生（8fps×~12ms，GUI 占用 ~10%）。
+            if now - float(getattr(self, "_web_live_mirror_at", 0.0) or 0.0) > 0.12:
+                self._web_live_mirror_at = now
+                if image is None:
+                    image = QImage.fromData(bytes(payload))
+                if not image.isNull():
+                    pixmap = QPixmap.fromImage(image)
+                    self._advanced_cue_pixmap = QPixmap(pixmap)
+                    mirror = getattr(overlay, "set_web_mirror_frame", None)
+                    if callable(mirror):
+                        try:
+                            mirror(pixmap)
+                        except Exception:
+                            pass
+            publish = getattr(overlay, "publish_web_frame", None)
+            if callable(publish):
+                try:
+                    publish(bytes(payload) if payload is not None else image)
+                except Exception:
+                    return
+            else:
+                # 兼容只有 set_visual 的画布/测试桩：稳态帧降级整帧 set_visual。
+                target_image = image
+                if target_image is None and payload is not None:
+                    target_image = QImage.fromData(bytes(payload))
+                if target_image is None or target_image.isNull():
+                    return
+                try:
+                    overlay.set_visual(
+                        QPixmap.fromImage(target_image), snapshot, animate_graph=False,
+                    )
+                except Exception:
+                    return
         self._studio_trace(
             "WEB_LIVE_FRAME",
             cue_id=str(getattr(self, "_web_live_cue_id", "") or ""),
@@ -430,6 +513,14 @@ class StudioAdvancedFlowMixin:
         self._web_live_cue_id = ""
         self._web_live_pending_frame = None
         self._web_live_mirror_key = ""
+        # 二十七轮：停掉常驻 drain 定时器 + 快速通道首帧标记复位（下个 cue
+        # 首帧重新走 set_visual 绑 snapshot）。
+        flush_timer = getattr(self, "_web_live_flush_timer", None)
+        if flush_timer is not None and flush_timer.isActive():
+            flush_timer.stop()
+        self._web_live_empty_ticks = 0
+        self._web_live_published_cue = ""
+        self._web_live_mirror_at = 0.0
         if str(getattr(self, "_advanced_canvas_source_kind", "")) == "web_live":
             # 让后续 LIVE/fidelity 正常接管（不再声明 web_live 归属）。
             self._advanced_canvas_source_kind = "live"

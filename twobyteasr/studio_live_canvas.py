@@ -358,6 +358,56 @@ class AdvancedLiveCanvas(QLabel):
                 context=self._overlay_context("AdvancedLiveCanvas._publish_to_mpv"),
             )
 
+    def publish_web_frame(self, payload, image_size=None) -> None:
+        """二十七轮：web-live 帧的 30fps 快速通道入口。
+
+        ``payload`` 是原始 PNG bytes（worker 不再同步解码）。GUI 线程只算
+        全帧显示几何，解码/裁剪/写盘/mpv 投递交给 owner 的发布线程。
+        owner 不具备快速通道时回退 set_visual（测试桩）。
+        """
+        owner = self._owner
+        fast = getattr(owner, "publish_web_live_overlay", None)
+        if not callable(fast):
+            # 兜底（测试桩）：在此解码走原路径。
+            from .live_web_preview import _decode_frame
+
+            decoded = _decode_frame(payload) if isinstance(payload, (bytes, bytearray)) else None
+            if decoded is None:
+                return
+            pixmap = QPixmap.fromImage(decoded[0])
+            self.set_visual(pixmap, self._snapshot, animate_graph=False)
+            return
+        target_rect = QRect(self.geometry())
+        if target_rect.isEmpty() or not payload:
+            return
+        # QWidget geometry 是设备无关逻辑坐标；mpv overlay-add 寻址物理
+        # D3D 输出面——125/150/175/200% Windows 缩放下必须乘 dpr。
+        dpr = max(1.0, float(owner.devicePixelRatioF()))
+        full_rect = QRect(
+            round(target_rect.x() * dpr),
+            round(target_rect.y() * dpr),
+            max(1, round(target_rect.width() * dpr)),
+            max(1, round(target_rect.height() * dpr)),
+        )
+        fast(
+            owner.ADVANCED_OVERLAY_ID,
+            payload,
+            full_rect,
+            context=self._overlay_context("AdvancedLiveCanvas.publish_web_frame"),
+        )
+
+    def set_web_mirror_frame(self, pixmap: QPixmap) -> None:
+        """二十七轮：web-live 帧的 Qt 侧镜像（降频更新）。
+
+        mpv overlay 才是播放期用户可见的路径；Qt 标签被 mpv 原生窗口盖住，
+        只服务 offscreen 测试/诊断，因此不触发 mpv 重发布（省一次全画布拷贝）。
+        """
+        if pixmap is None or pixmap.isNull():
+            return
+        self._display_source = pixmap
+        self._source = pixmap
+        self.setPixmap(pixmap)
+
     def showEvent(self, event) -> None:
         super().showEvent(event)
         self._last_mpv_publish_signature = None

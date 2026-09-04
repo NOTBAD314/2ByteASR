@@ -207,13 +207,12 @@ def test_worker_records_once_then_replays_deterministically(strip_env):
     time.sleep(0.2)
     assert len(service.calls) == page_calls_before  # 回放不碰页
     first = frames[0]
-    # seek 回退 → 同一时间点取到同一帧（确定性）。
+    # seek 回退 → 同一时间点取到同一帧（确定性）。二十七轮终版：worker 发
+    # 原始 PNG bytes（解码在发布线程），可与条带字节直接比对。
     clock.freeze(300.0, playing=False)
     assert _wait_for(lambda: len(frames) >= 2)
-    from PySide6.QtGui import QImage as _QImage
-
-    img_b = _QImage.fromData(store.frame(strip_key, 300.0)[0])
-    assert not frames[1].isNull() and frames[1] == img_b
+    assert isinstance(frames[1], (bytes, bytearray))
+    assert bytes(frames[1]) == store.frame(strip_key, 300.0)[0]
     _ = first
     worker.stop()
 
