@@ -63,6 +63,10 @@ MOSS_MAX_EXPECTED_SPEAKERS = 6
 MOSS_HOST_MIN_SPAN_RATIO = 0.80
 MOSS_HOST_MIN_ACTIVE_BIN_RATIO = 0.75
 FIRERED_LLM_MIN_GPU_GB = 15.5
+# 走增量识别的主力后端。三十六轮起不含 "api"：增量层把整块 45s 当
+# "语音区间"传入，25s 硬切块边界落在连续语流中间（时间戳劣化实录）；
+# API 主力改走全量路径（先 VAD 再按真实区间 + 10s 切块）。
+INCREMENTAL_PRIMARY_BACKENDS = {"qwen_local", "whisper_turbo", "sensevoice", "funasr_nano"}
 SPEAKER_EMBEDDING_MIN_SIMILARITY = 0.42
 SPEAKER_EMBEDDING_MAX_AUDIO_SECONDS = 14.0
 REGISTERED_HOST_MIN_SIMILARITY = 0.55
@@ -3620,8 +3624,11 @@ def process_media(
             skips=["review_asr", "firered_llm", "cloud_polish", "ai_grouping"],
         )
 
-    incremental_backends = {"qwen_local", "whisper_turbo", "sensevoice", "funasr_nano", "api"}
-    if primary_backend in incremental_backends:
+    # 三十六轮：API 主力不再走增量——增量把整块 45s 当"语音区间"传下去，
+    # 25s 硬切块边界落在连续语流中间，多句共享一个时间戳（异环自行车
+    # 实录：0→25.2 一整行 21 句话）。全量路径先跑 FireRedVAD/轻量 VAD，
+    # 按真实人声区间 + 10s 上限切块。代价：API 主力失去流式 provisional。
+    if primary_backend in INCREMENTAL_PRIMARY_BACKENDS:
         try:
             from twobyteasr.incremental_asr import IncrementalASRPipeline
             from twobyteasr.media_service import GLOBAL_MEDIA_SERVICE
@@ -3652,17 +3659,12 @@ def process_media(
                     raise
 
             incremental_started = time.perf_counter()
-            incremental_settings = {"sample_rate": legacy.AUDIO_SAMPLE_RATE}
-            if primary_backend == "api":
-                # 三十五轮：verbose_json 段级时间戳改变了行粒度，
-                # 旧块边界 manifest 不得复活（改管线逻辑必 bump 缓存版本）。
-                incremental_settings["api_timing"] = "verbose_json_v1"
             incremental_pipeline = IncrementalASRPipeline(
                 media_path,
                 duration_ms=metadata.duration_ms,
                 backend=primary_backend,
                 model_revision=model_revision,
-                settings=incremental_settings,
+                settings={"sample_rate": legacy.AUDIO_SAMPLE_RATE},
                 ffmpeg_path=ffmpeg_path,
                 cache_root=Path(cache_context["cache_dir"]) / "incremental-asr",
                 recognize_chunk=recognize_incremental,
@@ -3702,6 +3704,20 @@ def process_media(
 
     def run_moss_stage():
         if primary_backend != "moss":
+            api_primary_label = "在线 ASR API 主力转写"
+            if primary_backend == "api":
+                try:
+                    from twobyteasr.llm_config import (
+                        asr_api_display,
+                        qwen_asr_endpoint_from_settings,
+                    )
+
+                    api_primary_label = (
+                        f"在线 ASR API 主力转写（"
+                        f"{asr_api_display(qwen_asr_endpoint_from_settings(getattr(legacy, 'RUNTIME_SETTINGS', {}) or {}))}）"
+                    )
+                except Exception:
+                    pass
             labels = {
                 "firered": "FireRedASR2-AED 主力转写",
                 "qwen_local": "Qwen3-ASR 本地主力转写",
@@ -3709,7 +3725,7 @@ def process_media(
                 "sensevoice": "SenseVoice 主力转写",
                 "paraformer": "Paraformer 主力转写",
                 "funasr_nano": "Fun-ASR Nano 主力转写",
-                "api": "在线 ASR API 主力转写",
+                "api": api_primary_label,
             }
             resources = {
                 "api": "网络 API",
@@ -3755,7 +3771,9 @@ def process_media(
                             "backend": primary_backend,
                             "vad": speech_regions,
                             **(
-                                {"api_timing": "verbose_json_v1"}
+                                # 三十六轮 bump v2：VAD 区间 + 10s 短块 + 切分缝
+                                # 不互 pad（v1=verbose_json 25s 块），旧缓存不复活。
+                                {"api_timing": "vad_10s_v2"}
                                 if primary_backend == "api"
                                 else {}
                             ),

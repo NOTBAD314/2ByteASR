@@ -5252,7 +5252,7 @@ class MainWindow(QWidget):
         self.burn_subtitle_result_button.setIcon(_icon("fa5s.film", "white"))
         self.burn_subtitle_result_button.setMinimumSize(210, 48)
         self.burn_subtitle_result_button.setMaximumWidth(280)
-        self.burn_subtitle_result_button.setToolTip("进入工作台确认样式并导出视频")
+        self.burn_subtitle_result_button.setToolTip("进入工作台调整字幕与样式，确认后再导出视频")
         self.burn_subtitle_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
         self.burn_subtitle_result_button.clicked.connect(self._open_render_from_result)
         primary_row.addWidget(self.burn_subtitle_result_button)
@@ -5342,7 +5342,9 @@ class MainWindow(QWidget):
         project = getattr(self, "_last_studio_project", "")
         if not project:
             return
-        self.open_studio_project(project, mode="render", source="completion_render")
+        # 三十六轮：完成后主按钮落在工作台编辑区（用户要先调整字幕再导出），
+        # 不再直达导出对话框；导出仍可从工作台内发起。
+        self.open_studio_project(project, mode="edit", source="completion_studio")
 
     def _open_subtitle_dir(self):
         target = getattr(self, "_last_srt_dir", "") or str(Path(self.legacy.SCRIPT_DIR))

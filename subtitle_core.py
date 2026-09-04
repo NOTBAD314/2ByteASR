@@ -337,6 +337,13 @@ USE_QWEN_ASR_REFERENCE = (
 QWEN_ASR_CHUNK_SECONDS = 25.0
 
 
+# 三十六轮：API 主力转写的切块上限。MAI-Transcribe-2 等转写 API 的
+# segment 粒度是"大停顿"级（连续语流整段共享一个时间戳），块越短，
+# 无字级时间戳时匀速兜底的误差上界越小；短上下文也显著改善数字串烧
+# 等文本质量（"120130140" 用户实录）。本地模型保持 25s 不变。
+QWEN_ASR_API_CHUNK_SECONDS = 10.0
+
+
 QWEN_ASR_AUDIO_PAD_SECONDS = 0.20
 
 

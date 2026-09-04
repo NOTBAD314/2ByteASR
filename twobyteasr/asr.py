@@ -974,8 +974,27 @@ def build_qwen_asr_context(media_path):
     )
 
 
-def build_qwen_asr_chunks(audio, speech_regions, sampling_rate=16000):
-    """把 VAD 人声区间合并成短块，避免 Qwen 自回归解码整段长音频。"""
+def build_qwen_asr_chunks(
+    audio,
+    speech_regions,
+    sampling_rate=16000,
+    *,
+    chunk_seconds=None,
+    max_merge_gap_seconds=None,
+):
+    """把 VAD 人声区间合并成短块，避免 Qwen 自回归解码整段长音频。
+
+    三十六轮：块长可参（API 主力传 10s——MAI 等 API 的 segment 粒度是
+    "大停顿"级，连续语流会整段共享一个时间戳，块越短匀速兜底的误差上界
+    越小，且短上下文明显改善数字串烧等文本质量）。同一区间的切分缝
+    不互相 pad：0.4s 双侧 pad 重叠曾让边界词被两块各识别一遍（"150"
+    实录重复），pad 只留在区间外侧。max_merge_gap_seconds（API 主力
+    传 1.0）：间隔超过该值的相邻区间不得合并——合并会把中间静音一起
+    发给 API 并摊进字幕时间（0.2-1.6 与 5.0-6.4 合成 0-6.6 一行的实录）。
+    """
+    limit_seconds = float(
+        chunk_seconds if chunk_seconds is not None else QWEN_ASR_CHUNK_SECONDS
+    )
     audio_seconds = len(audio) / sampling_rate
     regions = [
         {
@@ -992,10 +1011,17 @@ def build_qwen_asr_chunks(audio, speech_regions, sampling_rate=16000):
             regions.append(
                 {
                     "start": offset,
-                    "end": min(audio_seconds, offset + QWEN_ASR_CHUNK_SECONDS),
+                    "end": min(audio_seconds, offset + limit_seconds),
                 }
             )
-            offset += QWEN_ASR_CHUNK_SECONDS
+            offset += limit_seconds
+
+    def _merge_exceeded(start, end, current_start, current_end):
+        if end - current_start > limit_seconds:
+            return True
+        if max_merge_gap_seconds is None:
+            return False
+        return start - current_end > float(max_merge_gap_seconds)
 
     merged_ranges = []
     current_start = None
@@ -1006,7 +1032,7 @@ def build_qwen_asr_chunks(audio, speech_regions, sampling_rate=16000):
         if current_start is None:
             current_start, current_end = start, end
             continue
-        if end - current_start > QWEN_ASR_CHUNK_SECONDS:
+        if _merge_exceeded(start, end, current_start, current_end):
             merged_ranges.append((current_start, current_end))
             current_start, current_end = start, end
         else:
@@ -1017,19 +1043,25 @@ def build_qwen_asr_chunks(audio, speech_regions, sampling_rate=16000):
     # 三十一轮：单条超过上限的区间（增量层给 45s 合成区间）也要切开——
     # 原判断只在合并下一段时生效，超长单区间会整体透传成一条巨型 cue
     # （用户实录：一条 40s/48 字大段，chunk 内没有任何时间戳）。
-    capped_ranges = []
+    # 三十六轮：同一区间的切分缝不互相 pad（否则缝两侧各带 0.2s pad，
+    # 边界词会被两块各识别一遍，"150" 用户实录重复），pad 只留区间外侧。
+    pieces = []  # (start, end, pad_left, pad_right)
     for start, end in merged_ranges:
-        while end - start > QWEN_ASR_CHUNK_SECONDS:
-            capped_ranges.append((start, start + QWEN_ASR_CHUNK_SECONDS))
-            start += QWEN_ASR_CHUNK_SECONDS
-        if end > start:
-            capped_ranges.append((start, end))
-    merged_ranges = capped_ranges
+        piece_start = start
+        while end - piece_start > limit_seconds:
+            pieces.append((piece_start, piece_start + limit_seconds, piece_start == start, False))
+            piece_start += limit_seconds
+        if end > piece_start:
+            pieces.append((piece_start, end, piece_start == start, True))
 
     chunks = []
-    for start, end in merged_ranges:
-        padded_start = max(0.0, start - QWEN_ASR_AUDIO_PAD_SECONDS)
-        padded_end = min(audio_seconds, end + QWEN_ASR_AUDIO_PAD_SECONDS)
+    for start, end, pad_left, pad_right in pieces:
+        padded_start = max(0.0, start - QWEN_ASR_AUDIO_PAD_SECONDS) if pad_left else start
+        padded_end = (
+            min(audio_seconds, end + QWEN_ASR_AUDIO_PAD_SECONDS)
+            if pad_right
+            else end
+        )
         left = int(round(padded_start * sampling_rate))
         right = int(round(padded_end * sampling_rate))
         if right <= left:
@@ -1577,7 +1609,20 @@ def transcribe_qwen_reference(
         sampling_rate = AUDIO_SAMPLE_RATE
         if audio is None:
             audio = decode_audio_to_array(audio_path)
-        chunks = build_qwen_asr_chunks(audio, speech_regions, sampling_rate)
+        # 三十六轮：API 主力（backend_override 来自 transcribe_primary_reference）
+        # 用 10s 短块——MAI segment 粒度粗 + 25s 块让多句共享一个时间戳，
+        # 匀速兜底误差到秒级（异环自行车实录）。API 复核保持 25s（只要文字）。
+        # gap>1s 的相邻 VAD 区间不合并：合并会把中间静音摊进字幕时间。
+        api_primary = backend == "api" and backend_override is not None
+        chunks = build_qwen_asr_chunks(
+            audio,
+            speech_regions,
+            sampling_rate,
+            chunk_seconds=(
+                QWEN_ASR_API_CHUNK_SECONDS if api_primary else None
+            ),
+            max_merge_gap_seconds=(1.0 if api_primary else None),
+        )
         if not chunks:
             label = "Qwen3-ASR"
             if backend == "api":
