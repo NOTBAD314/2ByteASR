@@ -70,6 +70,12 @@ class StudioAdvancedFlowMixin:
         """
         if not self._web_live_preview_enabled():
             return False
+        # 二十六轮：媒体未 READY 前不接管——恢复播头落在特效字幕上时，打开即
+        # live_set 会把冷 bundle（重 CPU/IO）砸进挂载窗口（用户实测"整个视频
+        # 层黑屏约两分钟才开始播放"）。让位走镜像路径；READY 后水平触发看门狗
+        # 1.5s 内自然接管。
+        if getattr(getattr(self, "video", None), "_startup_state", "READY") != "READY":
+            return False
         theme = (
             snapshot.style_recipe.get("webTheme")
             if isinstance(snapshot.style_recipe, Mapping)
@@ -144,6 +150,9 @@ class StudioAdvancedFlowMixin:
     def _web_live_watchdog_tick(self) -> None:
         try:
             if not self._web_live_preview_enabled():
+                return
+            # 媒体未就绪前不重排（避免启动窗口里反复做快照/镜像调度）。
+            if getattr(getattr(self, "video", None), "_startup_state", "READY") != "READY":
                 return
             worker = getattr(self, "_web_live_worker", None)
             if worker is not None and worker.running:

@@ -119,3 +119,65 @@ def test_publish_gate_flushes_trailing_frame():
     harness._web_live_publish_gate = 0.0
     harness._on_web_live_frame(_TINY_PNG, 500.0, 500.0)
     assert len(overlay.calls) == 3
+
+
+# ---------------------------------------------------------------------------
+# 二十六轮：渲染服务预热必须避开启动窗口（黑屏两分钟回归）
+# ---------------------------------------------------------------------------
+
+
+def test_renderer_warm_waits_for_ready_project_and_web_cues():
+    _app()
+    from PySide6.QtCore import QTimer
+    from twobyteasr.studio_ui import SubtitleStudioPage
+    from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject
+
+    scheduled: list[tuple[int, object]] = []
+    original_single_shot = QTimer.singleShot
+
+    def fake_single_shot(ms, callback):
+        scheduled.append((ms, callback))
+
+    from types import SimpleNamespace
+
+    stub = SimpleNamespace(
+        _close_requested=False, project=None,
+        video=SimpleNamespace(_startup_state="LOADING"),
+        _warm_web_renderer_service=lambda: None,
+        _maybe_schedule_web_renderer_warm=None,
+    )
+    method = SubtitleStudioPage._maybe_schedule_web_renderer_warm.__get__(stub)
+    stub._maybe_schedule_web_renderer_warm = method
+    page = stub
+
+    QTimer.singleShot = staticmethod(fake_single_shot)
+    try:
+        # 工程未打开 → 只重排等待，不排 warm。
+        page._maybe_schedule_web_renderer_warm()
+        assert scheduled and scheduled[-1][1] != page._warm_web_renderer_service
+
+        # 工程打开但无特效字幕 → 不排 warm。
+        project = SubtitleProject(media=StudioMedia(path="x.mp4"))
+        project.cues.append(StudioCue(id="p1", start_ms=0, end_ms=1000, text="甲"))
+        page.project = project
+        page.video._startup_state = "READY"
+        page._maybe_schedule_web_renderer_warm()
+        assert all(cb != page._warm_web_renderer_service for _, cb in scheduled)
+
+        # 含特效字幕 → 媒体 READY 后延迟 15s 排 warm（避开启动/挂载窗口）。
+        from twobyteasr.style_recipe import StyleRecipe
+        from twobyteasr.web_theme import builtin_web_themes
+
+        recipe = StyleRecipe(
+            name="W", engine="remotion",
+            typography={"fontFamily": "Microsoft YaHei UI", "fontSize": 58},
+            colors={"fill": "#FFFFFF", "outline": "#000000"},
+            web_theme=builtin_web_themes()["balatro-joker"].to_dict(),
+        )
+        project.style_recipes["webx"] = recipe.to_dict()
+        project.cues[0].style_id = "webx"
+        page._maybe_schedule_web_renderer_warm()
+        warm_entries = [ms for ms, cb in scheduled if cb == page._warm_web_renderer_service]
+        assert warm_entries == [15_000], warm_entries
+    finally:
+        QTimer.singleShot = original_single_shot

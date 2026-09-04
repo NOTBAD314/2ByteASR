@@ -666,9 +666,30 @@ class SubtitleStudioPage(
         self._manual_learning_timer.setInterval(1_500)
         self._manual_learning_timer.timeout.connect(self._commit_manual_term_learning)
         QTimer.singleShot(0, lambda: self._show_teach_hint("studio"))
-        # 二十五轮：启动即后台预热渲染服务（node+bundle 冷启动可达数十秒）——
-        # 用户点开第一条特效字幕时条带录制不再被冷启动卡成全程镜像。
-        QTimer.singleShot(2500, self._warm_web_renderer_service)
+        # 二十六轮：渲染服务预热必须避开启动窗口——启动 2.5s 就 warm 时，
+        # 冷 webpack 缓存的全量打包（重 CPU/IO）正好砸在媒体挂载上，用户实测
+        # "整个视频层黑屏、约两分钟才开始播放"。改为工程打开确认含特效字幕
+        # 且媒体 READY 后再延迟 15s 预热；无特效字幕的工程永不预热。
+        QTimer.singleShot(8000, self._maybe_schedule_web_renderer_warm)
+
+    def _maybe_schedule_web_renderer_warm(self, attempts: int = 6) -> None:
+        if getattr(self, "_close_requested", False):
+            return
+        if self.project is None or getattr(self.video, "_startup_state", "") != "READY":
+            # 工程还没打开/媒体未就绪——10s 后再看，最多 6 次（约 1 分钟）。
+            if attempts > 1:
+                QTimer.singleShot(10_000, lambda: self._maybe_schedule_web_renderer_warm(attempts - 1))
+            return
+        try:
+            has_web_cue = any(
+                isinstance((payload or {}).get("webTheme"), dict) and payload["webTheme"]
+                for payload in (self.project.style_recipes or {}).values()
+            )
+        except Exception:
+            has_web_cue = False
+        if not has_web_cue:
+            return
+        QTimer.singleShot(15_000, self._warm_web_renderer_service)
 
     def _warm_web_renderer_service(self) -> None:
         if getattr(self, "_close_requested", False):
