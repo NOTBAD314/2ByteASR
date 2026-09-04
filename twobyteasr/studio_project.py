@@ -1833,6 +1833,28 @@ def create_studio_outputs(
                 "outputs": original_outputs,
             }
             existing.studio_state["analysis_transcript"] = analysis_payload
+            # 三十一轮：快速分析的最终带时间轴 cue 直接留在工程里。流式
+            # provisional cue 在识别过程中进了列表，完成后若被整批清空，
+            # 用户看到的就是"二十分钟识别完字幕全消失"。仅当工程没有
+            # 正式字幕（或现有字幕本身就是上次分析稿）时采纳；正式识别
+            # （replace_cues）仍然整体替换。
+            prior_states = _mapping(existing.generation_metadata).get("asr_cue_states") or {}
+            prior_cues_all_from_asr = bool(existing.cues) and all(
+                str(prior_states.get(cue.id)) in {"final", "invalidated", "provisional"}
+                for cue in existing.cues
+            )
+            if not existing.cues or prior_cues_all_from_asr:
+                existing.cues = project.cues
+                existing.speakers = existing.speakers or project.speakers
+                if project.generation_metadata.get("asr_cue_states"):
+                    merged_meta = dict(existing.generation_metadata or {})
+                    merged_meta["asr_cue_states"] = dict(
+                        project.generation_metadata["asr_cue_states"]
+                    )
+                    merged_meta["asr_replacement_mapping"] = dict(
+                        project.generation_metadata.get("asr_replacement_mapping", {})
+                    )
+                    existing.generation_metadata = merged_meta
             project = existing
         else:
             project.project_id = existing.project_id

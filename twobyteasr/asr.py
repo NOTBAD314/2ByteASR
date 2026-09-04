@@ -847,6 +847,11 @@ def transcribe_funasr_reference(model_key, audio_path, speech_regions, shared_au
     chunks = build_qwen_asr_chunks(audio, speech_regions, AUDIO_SAMPLE_RATE)
     if not chunks:
         return []
+    if getattr(sys, "frozen", False):
+        # 三十一轮：frozen 宿主不带 torch/funasr，进程内加载必炸且异常
+        # 曾被上游吞成空结果（"识别失败，请检查模型与运行日志"）。走
+        # main venv 子进程（与 Qwen3-ASR 同构），一次进程跑完所有块。
+        return _transcribe_funasr_worker(model_key, chunks)
     model = None
     temporary_paths = []
     try:
@@ -1008,6 +1013,18 @@ def build_qwen_asr_chunks(audio, speech_regions, sampling_rate=16000):
             current_end = max(current_end, end)
     if current_start is not None:
         merged_ranges.append((current_start, current_end))
+
+    # 三十一轮：单条超过上限的区间（增量层给 45s 合成区间）也要切开——
+    # 原判断只在合并下一段时生效，超长单区间会整体透传成一条巨型 cue
+    # （用户实录：一条 40s/48 字大段，chunk 内没有任何时间戳）。
+    capped_ranges = []
+    for start, end in merged_ranges:
+        while end - start > QWEN_ASR_CHUNK_SECONDS:
+            capped_ranges.append((start, start + QWEN_ASR_CHUNK_SECONDS))
+            start += QWEN_ASR_CHUNK_SECONDS
+        if end > start:
+            capped_ranges.append((start, end))
+    merged_ranges = capped_ranges
 
     chunks = []
     for start, end in merged_ranges:
@@ -1367,6 +1384,11 @@ def transcribe_qwen_reference(
         except CancelledError:
             raise
         except Exception as exc:
+            if backend_override is not None:
+                # 主力路径（backend_override）失败必须如实上报：吞成空结果
+                # 会让整轮识别以 empty_result 失败且日志找不到原因
+                # （三十一轮 SenseVoice 用户实录）。
+                raise
             print(f"   [警告] {backend} 复核失败，自动沿用 FireRed/MOSS：{exc}")
             add_review_item(0.0, f"{backend}失败", str(exc)[:160], priority=2)
             return []
@@ -1707,6 +1729,63 @@ def _transcribe_qwen_worker(audio, chunks, model_path):
                 references.append({"start": chunk["start"], "end": chunk["end"], "text": text, "confidence": float(value.get("confidence", 0.0) or 0.0)})
         if not references:
             raise RuntimeError("Qwen worker returned no parsed text")
+        return references
+
+
+def _transcribe_funasr_worker(model_key, chunks):
+    """Frozen-mode FunASR route: one main-venv subprocess for all chunks."""
+    from twobyteasr.runtime_registry import resolve_runtime_python
+
+    source = resolve_funasr_local_source(model_key)
+    if not source:
+        raise RuntimeError(f"{model_key} 未完整安装，请先在模型工坊下载。")
+    runtime = resolve_runtime_python("main") or sys.executable
+    worker = os.path.join(os.path.abspath(SCRIPT_DIR), "sensevoice_worker.py")
+    if not os.path.isfile(runtime) or not os.path.isfile(worker):
+        raise RuntimeError(f"{model_key} worker runtime missing: python={runtime}, worker={worker}")
+    with tempfile.TemporaryDirectory(prefix="funasr_worker_") as temp_dir:
+        jobs = []
+        for index, chunk in enumerate(chunks, 1):
+            path = os.path.join(temp_dir, f"chunk_{index:04d}.wav")
+            write_pcm16_wav(path, chunk["audio"][0])
+            jobs.append(
+                {
+                    "segment_id": index,
+                    "path": path,
+                    "start": chunk["start"],
+                    "end": chunk["end"],
+                }
+            )
+        manifest = os.path.join(temp_dir, "manifest.json")
+        output = os.path.join(temp_dir, "results.json")
+        Path(manifest).write_text(
+            json.dumps({"model_key": model_key, "jobs": jobs}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        payload = _run_isolated_asr_worker(
+            [
+                runtime, worker,
+                "--manifest", manifest, "--output", output,
+                "--model-key", model_key, "--model-dir", source,
+            ],
+            output, model_id="SENSEVOICE", audio_input="shared_audio", model_path=source,
+            entrypoint="sensevoice_worker.py",
+        )
+        values = payload.get("results", []) if isinstance(payload, dict) else []
+        references = []
+        for chunk, value in zip(chunks, values):
+            text = _clean_funasr_text(str(value.get("text", "")))
+            if content_only(text):
+                references.append(
+                    {
+                        "start": chunk["start"],
+                        "end": chunk["end"],
+                        "text": text,
+                        "source": model_key,
+                    }
+                )
+        if not references:
+            raise RuntimeError(f"{model_key} worker returned no parsed text")
         return references
 
 
