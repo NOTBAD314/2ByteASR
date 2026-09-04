@@ -234,13 +234,29 @@ def local_spike_windows(
     *,
     min_spike: float = 2.5,
     top_k: int = 50,
+    quality_reactions: int = 5,
+    fallback_to_top: bool = True,
 ) -> list[DanmakuWindow]:
+    """Admit windows by volume spike OR comment quality.
+
+    quality_reactions: a window whose comments carry at least this many
+    reaction-word hits (lol/shock/hype/…) is admitted even at low volume —
+    quiet audiences still praise with short, dense reactions.
+    fallback_to_top: legacy guarantee that an XML-only analysis never returns
+    zero windows; fused recall passes False so a uniform/quiet stream yields
+    no danmaku candidate unless nothing else can be recalled.
+    """
     ranked = sorted(
         windows,
         key=lambda item: (item.raw_score, item.spike, item.effective_count, item.unique, -item.start_ms),
         reverse=True,
     )
-    picked = [item for item in ranked if item.spike >= min_spike or item.effective_count >= item.baseline * 2]
-    if not picked:
+    picked = [
+        item for item in ranked
+        if item.spike >= min_spike
+        or item.effective_count >= item.baseline * 2
+        or sum(item.reactions.values()) >= max(0, quality_reactions)
+    ]
+    if not picked and fallback_to_top:
         picked = ranked[:top_k]
     return picked[:top_k]

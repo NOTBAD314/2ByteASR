@@ -22,12 +22,28 @@ from .studio_project import StudioCue, SubtitleProject, analysis_transcript_cues
 
 
 GENERIC_SYSTEM_PROMPT = """你是录播切片编辑。只对本地分析器召回的窗口排序，不得从整场录播盲找。
-不要使用音量、响度或字幕字数作为高能信号。判断 setup/payoff、反转、搞笑、失误、clutch、强情绪、争论、故事节点、主播反应和聊天反应。
-先用字幕和弹幕说明窗口里实际发生了什么、为什么值得剪，再给出包含铺垫、爆点和收尾的完整建议范围。title 必须描述事件本身，不要写“搞笑反应高峰”等内部分类名。
+不要使用音量、响度或字幕字数作为高能信号。弹幕少不等于不精彩：观众专心观看时往往只有少量短评（牛/泪目/封神/绝了），要靠字幕内容判断铺垫与爆点。
+判断 setup/payoff、反转、搞笑、失误、clutch、强情绪、争论、故事节点、主播反应和聊天反应。
+同一事件（哪怕跨越几十分钟）只给一个候选：给出覆盖完整事件的起止范围（含铺垫与收尾），可以超出窗口本身；不要把同一片段拆成多个候选。
+先用字幕和弹幕说明窗口里实际发生了什么、为什么值得剪，再给出建议范围。title 必须描述事件本身，不要写“搞笑反应高峰”等内部分类名。
 只返回 JSON。每个 candidate 必须包含 start_ms、end_ms、score(0-100)、grade、title、hook、reason、danmaku_evidence、subtitle_evidence、edit_direction、subtitle_emphasis、risk_notes、category。
 grade 只能是强烈推荐、推荐、可考虑；category 只能是 funny、chaos、reaction、story、clutch、emotional、tutorial、other。
 不得让所有候选同分，不得发明窗口摘要中不存在的证据。
 """
+
+# Subtitle-side recall runs in EVERY mode: quiet audiences watch highlights
+# without spamming danmaku, so transcript semantics must be able to recall a
+# window on its own even when a danmaku XML is bound.
+SEMANTIC_SUBTITLE_PATTERN = re.compile(
+    r"(翻车|反杀|笑死|不是吧|卧槽|我靠|离谱|破防|逆天|没想到|竟然|完了|成功了|寄了|"
+    r"绝了|太强了|好家伙|名场面|封神|泪目|差点|就差一点|最后一波|决战|翻盘|赢了|输了|"
+    r"淘汰|出金|抽卡|boss|Boss|BOSS|大招|剧情杀|结局|真相|反转|失误|紧张|手抖)",
+    re.I,
+)
+
+# Windows closer than this belong to the same event cluster: a 30-minute
+# highlight is one candidate, not sixty 30-second ones.
+CLUSTER_GAP_MS = 60_000
 
 PREFERRED_SKILL_FOLDERS = (
     "livestream-clip-finder",
@@ -154,9 +170,25 @@ def _cues_in_range(cues: list[StudioCue], start_ms: int, end_ms: int) -> list[St
     return [cue for cue in cues if cue.end_ms > start_ms and cue.start_ms < end_ms]
 
 
-def transcript_window(project: SubtitleProject, start_ms: int, end_ms: int, *, limit: int = 24) -> str:
+def transcript_window(
+    project: SubtitleProject,
+    start_ms: int,
+    end_ms: int,
+    *,
+    limit: int = 24,
+    sample: bool = False,
+) -> str:
+    cues = _cues_in_range(project.cues, start_ms, end_ms)
+    if sample and len(cues) > limit:
+        # Even stride across the whole span (endpoints included) so a
+        # 30-minute window shows beginning, middle and end instead of only
+        # its first 24 cues.
+        step = (len(cues) - 1) / float(limit - 1) if limit > 1 else 0.0
+        picked = [cues[min(len(cues) - 1, int(round(index * step)))] for index in range(limit)]
+    else:
+        picked = cues[:limit]
     lines: list[str] = []
-    for cue in _cues_in_range(project.cues, start_ms, end_ms)[:limit]:
+    for cue in picked:
         name = _speaker_name(project, cue.speaker_id)
         lines.append(f"{name}: {cue.text.strip()}")
     return "\n".join(lines)
@@ -241,6 +273,59 @@ def conversation_boundaries(project: SubtitleProject, *, gap_ms: int = 2500) -> 
     return marks
 
 
+def cluster_windows(
+    windows: list[DanmakuWindow],
+    *,
+    gap_ms: int = CLUSTER_GAP_MS,
+) -> list[list[DanmakuWindow]]:
+    """Group time-adjacent signal windows into one event cluster."""
+    clusters: list[list[DanmakuWindow]] = []
+    for window in sorted(windows, key=lambda item: item.start_ms):
+        if clusters and window.start_ms - clusters[-1][-1].end_ms <= max(0, gap_ms):
+            clusters[-1].append(window)
+        else:
+            clusters.append([window])
+    return clusters
+
+
+def _cluster_evidence(cluster: list[DanmakuWindow]) -> list[str]:
+    best = max(cluster, key=lambda item: item.raw_score)
+    effective = sum(item.effective_count for item in cluster)
+    funny = sum(item.funny_hits for item in cluster)
+    chaos = sum(item.chaos_hits for item in cluster)
+    spike = max((item.spike for item in cluster), default=0.0)
+    evidence = [
+        # Plain-language only: ratios against a "baseline" read as jargon.
+        f"弹幕高峰 {len(cluster)} 段共 {effective} 条，最热时约为平时的 {max(1.0, spike):.1f} 倍"
+    ]
+    if funny:
+        evidence.append(f"观众在笑：{funny} 条搞笑弹幕")
+    if chaos:
+        evidence.append(f"观众在惊叹：{chaos} 条惊讶弹幕")
+    keywords: list[str] = []
+    for window in sorted(cluster, key=lambda item: item.raw_score, reverse=True):
+        for keyword in window.keywords:
+            clean = str(keyword).strip()
+            if clean and clean not in keywords:
+                keywords.append(clean)
+        if len(keywords) >= 5:
+            break
+    if keywords:
+        evidence.append("观众在说：" + "、".join(keywords[:5]))
+    return evidence
+
+
+def _cluster_quotes(cluster: list[DanmakuWindow], limit: int = 3) -> list[str]:
+    quotes: list[str] = []
+    for window in sorted(cluster, key=lambda item: item.raw_score, reverse=True):
+        for comment in window.representative_comments:
+            if comment not in quotes:
+                quotes.append(comment)
+        if len(quotes) >= limit:
+            break
+    return quotes[:limit]
+
+
 def discover_local_candidates(
     project: SubtitleProject,
     danmaku: DanmakuDocument | None,
@@ -250,66 +335,91 @@ def discover_local_candidates(
 ) -> list[LocalCandidate]:
     scored: dict[int, LocalCandidate] = {}
 
-    def bump(start: int, end: int, score: float, reason: str, window: DanmakuWindow | None = None, quotes: list[str] | None = None) -> None:
+    def bump(start: int, end: int, score: float, reason: str, window: DanmakuWindow | None = None, quotes: list[str] | None = None, full_span: bool = False) -> None:
         bucket = max(0, int(start) // 5000 * 5000)
-        span = max(10000, min(30000, int(end) - int(start)))
+        span = int(end) - int(start)
+        if not full_span:
+            span = max(10000, min(30000, span))
         key = bucket
         current = scored.get(key)
         if current is None:
-            scored[key] = LocalCandidate(bucket, bucket + span, score, [reason], window, list(quotes or []))
+            scored[key] = LocalCandidate(bucket, bucket + max(10000, span), score, [reason], window, list(quotes or []))
             return
         current.score = max(current.score, score)
-        current.end_ms = max(current.end_ms, bucket + span)
+        current.end_ms = max(current.end_ms, bucket + max(10000, span))
         if reason not in current.reasons:
             current.reasons.append(reason)
         if quotes:
             current.quotes.extend(quotes)
 
+    danmaku_windows: list[DanmakuWindow] = []
     if danmaku is not None and danmaku.events:
         # The bundled livestream-clip-finder algorithm uses 10-30 second
         # windows and a nearby-window baseline. Long recordings use 30s.
         analysis_window = 30000 if danmaku.duration_ms >= 45 * 60 * 1000 else max(10000, min(30000, window_ms))
         windows = aggregate_danmaku(danmaku, window_ms=analysis_window, context=1)
-        ranked_windows = local_spike_windows(windows, min_spike=1.25, top_k=top_k)
-        max_raw = max((item.raw_score for item in ranked_windows), default=1.0)
-        for rank, window in enumerate(ranked_windows):
-            if not window.effective_count:
-                continue
-            evidence = [
-                f"有效弹幕 {window.effective_count}/{window.count} 条，密度 {window.spike:.1f}×（基线 {window.baseline:.1f}）"
-            ]
-            if window.funny_hits:
-                evidence.append(f"搞笑反应 {window.funny_hits} 条")
-            if window.chaos_hits:
-                evidence.append(f"惊讶/混乱 {window.chaos_hits} 条")
-            if window.keywords:
-                evidence.append("关键词：" + "、".join(window.keywords[:5]))
-            if window.promotional_hits:
-                evidence.append(f"推广/固定话术 {window.promotional_hits} 条（已过滤）")
-            if window.routine_hits:
-                evidence.append(f"例行告别话术 {window.routine_hits} 条（已过滤）")
-            relative = window.raw_score / max(1.0, max_raw)
+        # No top-window fallback here: a uniform/quiet stream must yield no
+        # danmaku candidate. The XML-only guarantee is handled below.
+        danmaku_windows = local_spike_windows(
+            windows, min_spike=1.25, top_k=top_k, fallback_to_top=False
+        )
+        max_raw = max((item.raw_score for item in danmaku_windows), default=1.0)
+        # Adjacent signal windows are one event: a 30-minute highlight must
+        # surface as ONE candidate spanning it, not dozens of 30-second ones.
+        clusters = cluster_windows(danmaku_windows)
+        clusters.sort(
+            key=lambda group: (max(item.raw_score for item in group), group[0].start_ms),
+            reverse=True,
+        )
+        for rank, cluster in enumerate(clusters[:top_k]):
+            best = max(cluster, key=lambda item: item.raw_score)
+            reasons = _cluster_evidence(cluster)
+            relative = best.raw_score / max(1.0, max_raw)
             rank_penalty = min(0.12, rank * 0.006)
             score = max(0.45, min(0.96, 0.50 + relative * 0.46 - rank_penalty))
+            # First evidence line becomes the card reason; the rest render as
+            # structured evidence rows (no duplicated blobs).
             bump(
-                window.start_ms,
-                window.end_ms,
+                cluster[0].start_ms,
+                cluster[-1].end_ms,
                 score,
-                "；".join(evidence),
-                window,
-                window.representative_comments,
+                reasons[0],
+                best,
+                _cluster_quotes(cluster),
+                full_span=True,
             )
-    else:
-        # Subtitle-only recall uses semantic/emotional cues and conversation
-        # boundaries. Raw subtitle density is intentionally not a signal.
-        semantic = re.compile(r"(翻车|反杀|笑死|不是吧|卧槽|抽卡|boss|失误|赢了|寄了|离谱|破防|逆天|没想到|竟然|完了|成功了)", re.I)
-        for cue in project.cues:
-            match = semantic.search(cue.text)
-            expressive = cue.text.count("！") + cue.text.count("!") + cue.text.count("？") + cue.text.count("?")
-            if match or expressive >= 2:
-                score = min(0.82, 0.55 + expressive * 0.04 + (0.12 if match else 0.0))
-                bump(max(0, cue.start_ms - 5000), cue.end_ms + 8000, score, f"字幕语义：{cue.text[:28]}", quotes=[cue.text])
-        if not scored:
+            current = scored.get(cluster[0].start_ms // 5000 * 5000)
+            if current is not None:
+                for extra in reasons[1:]:
+                    if extra not in current.reasons:
+                        current.reasons.append(extra)
+
+    # Subtitle semantic recall runs in EVERY mode: quiet highlights rely on it.
+    # (No "quiet audience" disclaimer here — NMS merges this line into danmaku
+    # reasons and the two narratives contradict each other.)
+    semantic = SEMANTIC_SUBTITLE_PATTERN
+    for cue in project.cues:
+        match = semantic.search(cue.text)
+        expressive = cue.text.count("！") + cue.text.count("!") + cue.text.count("？") + cue.text.count("?")
+        if match or expressive >= 2:
+            score = min(0.82, 0.55 + expressive * 0.04 + (0.12 if match else 0.0))
+            bump(max(0, cue.start_ms - 5000), cue.end_ms + 8000, score, "字幕出现强情绪/转折", quotes=[cue.text])
+    if not scored:
+        if danmaku is not None and danmaku.events:
+            # XML-only guarantee: with nothing admitted and no transcript to
+            # recall from, still show the busiest windows rather than nothing.
+            for window in local_spike_windows(
+                aggregate_danmaku(danmaku, window_ms=30_000, context=1), top_k=top_k
+            ):
+                bump(
+                    window.start_ms,
+                    window.end_ms,
+                    0.45,
+                    f"弹幕相对活跃：{window.effective_count} 条（基线 {window.baseline:.1f}）",
+                    window,
+                    window.representative_comments,
+                )
+        else:
             for start in conversation_boundaries(project)[1:top_k + 1]:
                 bump(max(0, start - 5000), start + 10000, 0.42, "对话场景切换")
 
@@ -334,6 +444,10 @@ def window_payload(
 ) -> dict[str, Any]:
     start = max(0, candidate.start_ms - pad_ms)
     end = candidate.end_ms + pad_ms
+    span = max(0, end - start)
+    # Wide clusters (long events) get a bigger, stride-sampled transcript so
+    # the model can see the whole arc instead of the first 24 cues.
+    transcript_limit = 24 if span <= 120_000 else 60
     danmaku = candidate.danmaku
     payload = {
         "time": f"{_format_clock(start)}–{_format_clock(end)}",
@@ -341,7 +455,9 @@ def window_payload(
         "source_out_hint": candidate.end_ms / 1000.0,
         "local_score": round(candidate.score, 3),
         "reasons": candidate.reasons[:6],
-        "transcript": transcript_window(project, start, end),
+        "transcript": transcript_window(
+            project, start, end, limit=transcript_limit, sample=transcript_limit > 24
+        ),
     }
     if danmaku is not None:
         payload["danmaku"] = {
@@ -382,28 +498,45 @@ def _danmaku_signal(window: DanmakuWindow | None) -> dict[str, Any]:
 def _danmaku_evidence(window: DanmakuWindow | None) -> list[str]:
     if window is None:
         return []
-    evidence = [
-        f"有效弹幕 {window.effective_count}/{window.count} 条，密度 {window.spike:.1f}×（基线 {window.baseline:.1f}）"
-    ]
+    evidence = [f"弹幕 {window.effective_count} 条，约为平时的 {max(1.0, window.spike):.1f} 倍"]
     if window.funny_hits:
-        evidence.append(f"搞笑反应 {window.funny_hits} 条")
+        evidence.append(f"观众在笑：{window.funny_hits} 条搞笑弹幕")
     if window.chaos_hits:
-        evidence.append(f"惊讶/混乱 {window.chaos_hits} 条")
-    if window.promotional_hits:
-        evidence.append(f"推广/固定话术 {window.promotional_hits} 条（已过滤）")
-    if window.routine_hits:
-        evidence.append(f"例行告别话术 {window.routine_hits} 条（已过滤）")
+        evidence.append(f"观众在惊叹：{window.chaos_hits} 条惊讶弹幕")
     return evidence
+
+
+def _scan_title(clean: str, limit: int = 18) -> str:
+    """Humane scan title: short, and cut at a natural pause when possible."""
+    if len(clean) <= limit:
+        return clean
+    cut = clean[:limit]
+    for index in range(len(cut) - 1, max(6, len(cut) // 2), -1):
+        if cut[index] in "，。！？!?、,；; ":
+            return cut[:index].rstrip() + "…"
+    # No punctuation in range (raw ASR brick): at least avoid dangling
+    # particles/interjection prefixes at the cut.
+    while cut and cut[-1] in "了的吗吧呢啊就也我你他她它们个是在和跟很都还又再":
+        cut = cut[:-1]
+    return cut + "…"
 
 
 def _local_candidate_title(candidate: LocalCandidate, index: int, project: SubtitleProject | None = None) -> str:
     """Produce an honest, scannable title before an LLM has ranked the window."""
     if project is not None:
-        for line in transcript_window(project, candidate.start_ms, candidate.end_ms, limit=6).splitlines():
-            clean = re.sub(r"^[^:：]{1,20}[:：]\s*", "", line).strip()
-            visible = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", clean)
-            if len(set(visible)) >= 4:
-                return clean[:32]
+        # Prefer lines at the signal peak itself: a cluster/padded range can
+        # include unrelated quiet cues around the actual event. Danmaku-backed
+        # candidates must NOT title themselves from off-peak transcript lines.
+        if candidate.danmaku is not None:
+            ranges = [(candidate.danmaku.start_ms, candidate.danmaku.end_ms)]
+        else:
+            ranges = [(candidate.start_ms, candidate.end_ms)]
+        for start, end in ranges:
+            for line in transcript_window(project, start, end, limit=6).splitlines():
+                clean = re.sub(r"^[^:：]{1,20}[:：]\s*", "", line).strip()
+                visible = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", clean)
+                if len(set(visible)) >= 4:
+                    return _scan_title(clean)
     window = candidate.danmaku
     if window is not None:
         if window.funny_hits and window.funny_hits >= window.chaos_hits:
@@ -433,9 +566,13 @@ def _local_candidate_title(candidate: LocalCandidate, index: int, project: Subti
 
 
 def _local_candidate_reason(candidate: LocalCandidate) -> str:
+    if candidate.reasons:
+        if candidate.danmaku is not None:
+            return "观众反应集中：" + candidate.reasons[0]
+        return candidate.reasons[0]
     if candidate.danmaku is not None:
         return "这里出现明显的观众反应峰值，值得结合字幕检查触发点，并保留爆点前后的铺垫与收尾。"
-    return "；".join(candidate.reasons[:3])
+    return ""
 
 
 def parse_highlight_payload(content: str, fallback: list[LocalCandidate]) -> list[HighlightCandidate]:
@@ -518,12 +655,25 @@ def parse_highlight_payload(content: str, fallback: list[LocalCandidate]) -> lis
     return fallback_items
 
 
+def _gap_merge_threshold(span_a_ms: int, span_b_ms: int) -> int:
+    """Nearby fragments of one event merge; independent moments stay apart."""
+    return max(10_000, min(45_000, int(0.25 * min(span_a_ms, span_b_ms))))
+
+
+def _range_gap(a_in: int, a_out: int, b_in: int, b_out: int) -> int:
+    if a_in < b_out and b_in < a_out:
+        return 0
+    if b_in >= a_out:
+        return b_in - a_out
+    return a_in - b_out
+
+
 def merge_overlapping_candidates(
     candidates: list[HighlightCandidate],
     *,
     overlap_threshold: float = 0.45,
 ) -> list[HighlightCandidate]:
-    """Merge near-duplicate LLM/local ranges using overlap NMS."""
+    """Merge near-duplicate LLM/local ranges using overlap NMS + gap merge."""
     kept: list[HighlightCandidate] = []
     for candidate in sorted(candidates, key=lambda item: (item.score, -item.source_in_ms), reverse=True):
         duplicate = None
@@ -531,6 +681,17 @@ def merge_overlapping_candidates(
             overlap = max(0, min(candidate.source_out_ms, existing.source_out_ms) - max(candidate.source_in_ms, existing.source_in_ms))
             shorter = max(1, min(candidate.source_out_ms - candidate.source_in_ms, existing.source_out_ms - existing.source_in_ms))
             if overlap / shorter >= overlap_threshold:
+                duplicate = existing
+                break
+            gap = _range_gap(
+                existing.source_in_ms, existing.source_out_ms,
+                candidate.source_in_ms, candidate.source_out_ms,
+            )
+            threshold = _gap_merge_threshold(
+                candidate.source_out_ms - candidate.source_in_ms,
+                existing.source_out_ms - existing.source_in_ms,
+            )
+            if gap <= threshold:
                 duplicate = existing
                 break
         if duplicate is None:
@@ -590,7 +751,7 @@ def candidates_from_local(
                 reason=_local_candidate_reason(item),
                 quotes=list(item.quotes),
                 danmaku_signal=_danmaku_signal(item.danmaku),
-                danmaku_evidence=_danmaku_evidence(item.danmaku),
+                danmaku_evidence=list(item.reasons[1:]) or _danmaku_evidence(item.danmaku),
                 subtitle_evidence=transcript,
                 status="suggested",
                 origin="ai",
@@ -599,6 +760,28 @@ def candidates_from_local(
             )
         )
     return merge_overlapping_candidates(candidates)[:limit]
+
+
+def _apply_ai_override(
+    settings: dict,
+    ai_service: str,
+    model: str,
+) -> dict:
+    """Return a call-site copy of settings routed through the chosen service.
+
+    Never mutates the caller's dict: the global Provider Profile stays the
+    single source of truth; this override only affects one analysis run.
+    """
+    service = str(ai_service or "").strip()
+    if not service:
+        return settings
+    from .llm_config import activate_ai_service, update_active_profile
+
+    override = copy.deepcopy(settings)
+    activate_ai_service(override, service)
+    if str(model or "").strip():
+        update_active_profile(override, stage="polish", model=str(model).strip())
+    return override
 
 
 def rank_candidates_with_llm(
@@ -610,6 +793,8 @@ def rank_candidates_with_llm(
     target_count: int = 20,
     min_seconds: int = 30,
     max_seconds: int = 180,
+    ai_service: str = "",
+    model: str = "",
     post: Callable[..., str] | None = None,
     cancel_check: Callable[[], bool] | None = None,
 ) -> list[HighlightCandidate]:
@@ -619,11 +804,13 @@ def rank_candidates_with_llm(
 
         loaded = load_runtime_settings()
         settings = loaded[0] if isinstance(loaded, tuple) else loaded
+    settings = _apply_ai_override(settings, ai_service, model)
     adapter = skill or HighlightSkillAdapter.discover()
     system = GENERIC_SYSTEM_PROMPT
     windows = [window_payload(project, item) for item in locals_[:50]]
     user = {
         "goal": {"count": int(target_count), "length_seconds": [int(min_seconds), int(max_seconds)]},
+        "stream_duration_ms": int(project.media.duration_ms or 0),
         "windows": windows,
         "rule": "只返回 JSON。不要解释。",
     }
@@ -753,6 +940,8 @@ def analyze_highlights(
     target_count: int = 20,
     min_seconds: int = 30,
     max_seconds: int = 180,
+    ai_service: str = "",
+    model: str = "",
     post: Callable[..., str] | None = None,
     cancel_check: Callable[[], bool] | None = None,
 ) -> dict[str, Any]:
@@ -779,6 +968,8 @@ def analyze_highlights(
             target_count=target_count,
             min_seconds=min_seconds,
             max_seconds=max_seconds,
+            ai_service=ai_service,
+            model=model,
             post=post,
             cancel_check=cancel_check,
         )
@@ -796,5 +987,7 @@ def analyze_highlights(
         "danmaku_duration_ms": danmaku.duration_ms if danmaku else 0,
         "llm_status": llm_status,
         "llm_error": llm_error,
+        "ai_service": str(ai_service or ""),
+        "model": str(model or ""),
         "candidates": ranked,
     }
