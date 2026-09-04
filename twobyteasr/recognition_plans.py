@@ -38,6 +38,12 @@ RECOGNITION_PLANS: tuple[RecognitionPlan, ...] = (
         "transcribe_only", "仅转写", "只生成文字稿，不额外建立字幕时间轴", "moss", "off", "off", 1.7
     ),
     RecognitionPlan(
+        # 三十三轮：用户点名"API 接管主力转写+字幕时间轴"——timeline 关闭时
+        # 管线沿用主力 ASR 的转写块边界作为时间轴（moss_firered_pipeline
+        # timeline-off 语义），即由 API 块接管时间轴；复核同走 API。
+        "api", "API 转写", "在线 API 接管主力转写与时间轴（块边界）；免下载，需 API Key", "api", "off", "api", 0.0
+    ),
+    RecognitionPlan(
         "custom", "自定义", "保留当前底层模型组合", "", "", "", 0.0
     ),
 )

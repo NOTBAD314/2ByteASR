@@ -210,42 +210,49 @@ QWEN_API_KEY_HELP_URL = "https://help.aliyun.com/zh/model-studio/get-api-key"
 
 ASR_API_PRESETS = {
     "dashscope": {
+        "short": "阿里云 Qwen",
         "label": "阿里云百炼 Qwen ASR",
         "protocol": "dashscope_multimodal",
         "model": "qwen3-asr-flash",
         "url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
     },
     "groq": {
+        "short": "Groq",
         "label": "Groq Whisper",
         "protocol": "openai_transcription",
         "model": "whisper-large-v3-turbo",
         "url": "https://api.groq.com/openai/v1/audio/transcriptions",
     },
     "openai": {
+        "short": "OpenAI",
         "label": "OpenAI Transcribe",
         "protocol": "openai_transcription",
         "model": "gpt-transcribe",
         "url": "https://api.openai.com/v1/audio/transcriptions",
     },
     "custom": {
+        "short": "兼容 ASR",
         "label": "自定义 OpenAI 兼容 ASR",
         "protocol": "openai_transcription",
         "model": "",
         "url": "",
     },
     "openrouter": {
+        "short": "OpenRouter",
         "label": "OpenRouter 转写（MAI）",
         "protocol": "openai_transcription",
-        "model": "mai-transcribe-2",
+        "model": "microsoft/mai-transcribe-2",
         "url": "https://openrouter.ai/api/v1/audio/transcriptions",
     },
     "azure": {
+        "short": "Azure",
         "label": "Azure 转写（MAI）",
         "protocol": "azure_transcription",
-        "model": "mai-transcribe-2",
+        "model": "microsoft/mai-transcribe-2",
         "url": "",
     },
     "dashscope_qwen_audio": {
+        "short": "Qwen-Audio",
         "label": "阿里云 Qwen-Audio 3.0",
         "protocol": "dashscope_multimodal",
         "model": "qwen-audio-3.0-asr-flash",
@@ -2291,7 +2298,11 @@ def persist_asr_configuration(
         raise RuntimeError("字幕时间轴后端选项无效。")
     missing_keys = []
     if models["qwen_asr_backend"] == "api" or models["primary_asr_backend"] == "api":
-        existing_key = resolve_api_key("qwen_asr")[0]
+        from .llm_config import read_asr_api_key
+
+        existing_key = read_asr_api_key(
+            models["qwen_asr_api_provider"], models["qwen_asr_api_url"]
+        )[0]
         effective_key = str(qwen_key or "").strip() or existing_key
         validate_qwen_asr_endpoint(
             {
@@ -4114,11 +4125,39 @@ class MainWindow(QWidget):
         if preset_key != "custom":
             self.qwen_asr_api_model.setText(preset["model"])
             self.qwen_asr_api_url.setText(preset["url"])
+        from .llm_config import read_asr_api_key
+
+        existing_key = read_asr_api_key(preset_key, self.qwen_asr_api_url.text().strip())[0]
+        if existing_key:
+            # 已保存过该服务商的 Key：不再弹窗（三十三轮用户实录"保存后又按
+            # 一次使用又弹窗"），直接保存应用并刷新工坊选中态。
+            self.qwen_asr_api_key.setText("")
+            if self._save_asr_configuration(show_feedback=False):
+                self.asr_save_status.setObjectName("statusOk")
+                self.asr_save_status.setText(
+                    f"已使用 {preset['label']} · {self.qwen_asr_api_model.text().strip()}"
+                )
+                self._refresh_workshop_after_asr_change()
+            return
         self.asr_save_status.setObjectName("statusWarn")
         self.asr_save_status.setText(f"已载入 {preset['label']}；请填写该服务的 API Key 后保存")
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
         self._open_api_key_dialog()
+
+    def _refresh_workshop_after_asr_change(self):
+        workshop = getattr(self, "workshop_page", None)
+        if workshop is None:
+            return
+        try:
+            workshop.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
+        except Exception:
+            pass
+        try:
+            self.asr_save_status.style().unpolish(self.asr_save_status)
+            self.asr_save_status.style().polish(self.asr_save_status)
+        except Exception:
+            pass
 
     def _apply_workshop_backend(self, role: str, value: str):
         self._refresh_available_asr_choices()
@@ -4566,9 +4605,14 @@ class MainWindow(QWidget):
         )
         self.qwen_asr_api_key = QLineEdit()
         self.qwen_asr_api_key.setEchoMode(QLineEdit.EchoMode.Password)
-        qwen_key, qwen_key_source = resolve_api_key("qwen_asr")
+        from .llm_config import read_asr_api_key
+
+        qwen_key, qwen_key_source = read_asr_api_key(
+            str(self.legacy.RUNTIME_SETTINGS.get("models", {}).get("qwen_asr_api_provider", "dashscope") or "dashscope"),
+            str(self.legacy.RUNTIME_SETTINGS.get("models", {}).get("qwen_asr_api_url", "") or ""),
+        )
         self.qwen_asr_api_key.setPlaceholderText(
-            f"已配置：{qwen_key_source}" if qwen_key else "请输入当前 ASR 服务的 API Key"
+            f"已保存（···{qwen_key[-4:]}，留空保持）" if qwen_key else "请输入当前 ASR 服务的 API Key"
         )
         # P0-4: "获取模型" flow. Prefer dropdown from /v1/models; manual entry is fallback.
         self.qwen_fetch_models_btn = AnimatedButton("获取模型")
@@ -6373,7 +6417,23 @@ class MainWindow(QWidget):
         primary_backend = str(self.primary_asr_backend.currentData())
         qwen_backend = str(self.qwen_asr_backend.currentData())
         firered_backend = str(self.firered_asr_backend.currentData())
-        key_ready = bool(resolve_api_key("qwen_asr")[0] or self.qwen_asr_api_key.text().strip())
+        # 主页角色卡在 API 生效时显示具体服务商 · 模型（三十三轮：要能
+        # 看出当前用的是哪个 API）。
+        if primary_backend == "api":
+            from .model_workshop import _api_combo_label
+
+            api_label, _ready = _api_combo_label(self.legacy.RUNTIME_SETTINGS.get("models", {}))
+            primary_short["api"] = api_label
+        from .llm_config import read_asr_api_key
+
+        _models_cfg = self.legacy.RUNTIME_SETTINGS.get("models", {})
+        key_ready = bool(
+            read_asr_api_key(
+                str(_models_cfg.get("qwen_asr_api_provider", "dashscope") or "dashscope"),
+                str(_models_cfg.get("qwen_asr_api_url", "") or ""),
+            )[0]
+            or self.qwen_asr_api_key.text().strip()
+        )
         self.asr_panel.set_summary(
             " / ".join(
                 (
@@ -6652,14 +6712,47 @@ class MainWindow(QWidget):
         url = QLineEdit(self.qwen_asr_api_url.text())
         key_editor = QLineEdit()
         key_editor.setEchoMode(QLineEdit.EchoMode.Password)
-        existing, source = resolve_api_key("qwen_asr")
-        key_editor.setPlaceholderText(f"已配置：{source}" if existing else "请输入 API Key")
+        from .llm_config import read_asr_api_key
+
+        def _scoped_key(provider_key: str, base_url: str) -> str:
+            return read_asr_api_key(provider_key, base_url)[0]
+
+        def _sync_key_field():
+            saved = _scoped_key(str(provider.currentData()), url.text().strip())
+            if saved:
+                # 预填已保存的 key（可显示/隐藏），留空保存=保持不变
+                key_editor.setText(saved)
+                key_editor.setPlaceholderText(f"已保存（···{saved[-4:]}；修改后保存即覆盖）")
+            else:
+                key_editor.clear()
+                key_editor.setPlaceholderText("尚未保存该服务商的 Key，请输入")
+
+        _sync_key_field()
+        key_editor.setCursorPosition(0)
+
+        key_row = QHBoxLayout()
+        key_row.setContentsMargins(0, 0, 0, 0)
+        key_row.addWidget(key_editor, 1)
+        key_toggle = AnimatedButton("显示")
+        key_toggle.setObjectName("outline")
+        key_toggle.setCheckable(True)
+
+        def _toggle_key(checked: bool):
+            key_editor.setEchoMode(
+                QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
+            )
+            key_toggle.setText("隐藏" if checked else "显示")
+
+        key_toggle.toggled.connect(_toggle_key)
+        key_row.addWidget(key_toggle)
 
         def provider_changed():
             preset = ASR_API_PRESETS.get(str(provider.currentData()), {})
             if provider.currentData() != "custom":
                 model.setText(str(preset.get("model") or model.text()))
                 url.setText(str(preset.get("url") or url.text()))
+            _sync_key_field()
+            key_editor.setCursorPosition(0)
 
         provider.currentIndexChanged.connect(provider_changed)
         form = QFormLayout()
@@ -6667,12 +6760,16 @@ class MainWindow(QWidget):
         form.addRow("API 服务", provider)
         form.addRow("API 模型", model)
         form.addRow("API 地址", url)
-        form.addRow("API 密钥", key_editor)
+        form.addRow("API 密钥", key_row)
         dialog_layout.addLayout(form)
         status = QLabel()
         status.setObjectName("muted")
+        status.setWordWrap(True)
         dialog_layout.addWidget(status)
         actions = QHBoxLayout()
+        test_button = AnimatedButton("测试连接")
+        test_button.setObjectName("outline")
+        actions.addWidget(test_button)
         actions.addStretch(1)
         save_button = AnimatedButton("保存")
         save_button.setObjectName("primary")
@@ -6683,6 +6780,59 @@ class MainWindow(QWidget):
         actions.addWidget(close_button)
         dialog_layout.addLayout(actions)
 
+        class _AsrConnectionWorker(QThread):
+            finished_status = Signal(bool, str)
+
+            def __init__(self, base_url: str, api_key: str, protocol: str):
+                super().__init__()
+                self._base_url = base_url
+                self._api_key = api_key
+                self._protocol = protocol
+
+            def run(self):
+                from .llm_config import fetch_openai_compatible_models
+
+                if self._protocol == "dashscope_multimodal":
+                    self.finished_status.emit(
+                        False, "DashScope 原生接口不支持模型列表；保存后直接识别即可验证。"
+                    )
+                    return
+                if not self._base_url.strip() or not self._api_key.strip():
+                    self.finished_status.emit(False, "请先填写地址与 Key。")
+                    return
+                try:
+                    models_list = fetch_openai_compatible_models(
+                        self._base_url, self._api_key
+                    )
+                except Exception as exc:
+                    self.finished_status.emit(False, f"连接失败：{' '.join(str(exc).split())[:120]}")
+                    return
+                names = [str(item) for item in models_list][:8]
+                self.finished_status.emit(
+                    True, f"连接正常（{len(models_list)} 个模型，如 {', '.join(names[:3])}…）"
+                )
+
+        _worker_ref: list = []
+
+        def _run_test():
+            test_button.setEnabled(False)
+            status.setText("正在测试连接…")
+            protocol = str(ASR_API_PRESETS.get(str(provider.currentData()), {}).get("protocol", ""))
+            typed = key_editor.text().strip()
+            saved = _scoped_key(str(provider.currentData()), url.text().strip())
+            worker = _AsrConnectionWorker(url.text().strip(), typed or saved, protocol)
+            worker.finished_status.connect(
+                lambda ok, text: (
+                    status.setText(text),
+                    status.setProperty("ok", ok),
+                    test_button.setEnabled(True),
+                )
+            )
+            _worker_ref.append(worker)
+            worker.start()
+
+        test_button.clicked.connect(_run_test)
+
         def save():
             self.qwen_asr_api_provider.setCurrentIndex(
                 max(0, self.qwen_asr_api_provider.findData(provider.currentData()))
@@ -6691,6 +6841,7 @@ class MainWindow(QWidget):
             self.qwen_asr_api_url.setText(url.text().strip())
             self.qwen_asr_api_key.setText(key_editor.text().strip())
             if self._save_asr_configuration(show_feedback=False):
+                self._refresh_workshop_after_asr_change()
                 dialog.accept()
 
         save_button.clicked.connect(save)

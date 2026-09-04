@@ -285,9 +285,25 @@ def save_api_keys(
     return _write_encrypted_secrets(payload)
 
 
+def read_asr_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
+    """Provider-scoped ASR key read.
+
+    三十三轮根因：保存按 save_api_key_for(provider, url) 分存，而读取全走
+    resolve_api_key("qwen_asr") 的 legacy 常量桶（QWEN_ASR_API_KEY）——
+    切换服务商后运行时带着别家 key（HTTP 401）、工坊状态永远停在
+    "configure"（重复弹 key 窗）。统一走本函数；dashscope 保留 legacy
+    回填（read_api_key 内置），其余服务商不回退 legacy，避免串 key。
+    """
+
+    return read_api_key(str(provider or "dashscope"), str(base_url or ""))
+
+
 def qwen_asr_endpoint_from_settings(settings: dict) -> dict:
     models = settings.get("models", {})
-    api_key, key_source = resolve_api_key("qwen_asr")
+    api_key, key_source = read_asr_api_key(
+        str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope"),
+        str(models.get("qwen_asr_api_url", "") or ""),
+    )
     return {
         "provider": str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope").strip(),
         "protocol": str(models.get("qwen_asr_api_protocol", "dashscope_multimodal") or "dashscope_multimodal").strip(),

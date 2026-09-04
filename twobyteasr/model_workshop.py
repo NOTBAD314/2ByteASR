@@ -486,10 +486,12 @@ MODELS = (
         "MAI-Transcribe-2 在线转写：默认走 OpenRouter 的音频转写接口；在设置里把服务商切到 Azure 后，填入 Azure 的部署地址与 Key 即可改走 Azure。",
         (("启动速度", 95), ("本地占用", 98), ("通用性", 87)),
         api_preset="openrouter",
-        logo_asset="openai.png",
-        icon_name="fa5s.route",
+        # MAI 是微软模型：不用 OpenAI 花 logo，用 Microsoft 品牌图标
+        #（三十三轮用户指出）。
+        logo_asset=None,
+        icon_name="fa5b.microsoft",
         icon_color="#ffffff",
-        icon_background="#6a5d8c",
+        icon_background="#0078d4",
         languages=("多语言",),
         asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
         adapter_bindings=(("primary", "api"), ("review", "api")),
@@ -678,6 +680,24 @@ def _browser_groups(model: WorkshopModel) -> tuple[str, ...]:
     if model.api_preset:
         return ("api",)
     return _model_roles(model)
+
+
+def _api_combo_label(models: dict) -> tuple[str, bool]:
+    """当前 API 组合标签：服务商 · 模型（三十三轮：在线 API 要能看出当前用的谁）。"""
+
+    from .ui import ASR_API_PRESETS
+    from .llm_config import read_asr_api_key
+
+    provider = str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope")
+    model_id = str(models.get("qwen_asr_api_model", "") or "")
+    preset = ASR_API_PRESETS.get(provider, {})
+    # 组合卡窄列：短服务商名 + 模型 id 最后一段（microsoft/mai-transcribe-2 →
+    # OpenRouter · mai-transcribe-2），完整形态在 api tab 副标题显示。
+    label = str(preset.get("short") or preset.get("label") or provider)
+    ready = bool(read_asr_api_key(provider, str(models.get("qwen_asr_api_url", "") or ""))[0])
+    short_model = model_id.rsplit("/", 1)[-1]
+    text = f"{label} · {short_model}" if short_model else label
+    return (text[:30] + "…") if len(text) > 32 else text, ready
 
 
 def _runtime_role_available(model: WorkshopModel, role: str) -> bool:
@@ -2218,6 +2238,13 @@ class ModelCard(QFrame):
         self.monogram.setToolTip(model.name)
         logo_size = QSize(44, 44) if model.logo_asset else QSize(28, 28)
         self.monogram.setPixmap(_model_logo(model, logo_size).pixmap(logo_size))
+        if not model.logo_asset:
+            # 品牌图标卡（如 MAI 的 fa5b.microsoft）需要实心底色块；
+            # QSS 的 workshopMonogram 默认透明，白线框在深色主题下发空
+            #（三十三轮 agy）。
+            self.monogram.setStyleSheet(
+                f"background: {model.icon_background}; border-radius: 10px;"
+            )
         self._row.addWidget(self.monogram, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.info_host = QWidget(self)
@@ -3783,6 +3810,9 @@ class ModelWorkshopPage(QWidget):
             text_box.addWidget(role_label)
             model_label = QLabel(model_name)
             model_label.setObjectName("workshopComboModel")
+            # 左栏窄列：API 组合的"服务商 · 模型"允许两行折行，避免像
+            # "…mai-transcribe"这样丢尾（三十三轮 agy 复审）。
+            model_label.setWordWrap(True)
             text_box.addWidget(model_label)
             row.addLayout(text_box, 1)
             status_label = QLabel()
@@ -3851,7 +3881,8 @@ class ModelWorkshopPage(QWidget):
         title.setObjectName("workshopPageTitle")
         self.page_title = title
         title_box.addWidget(title)
-        subtitle = QLabel("按角色组合识别能力；每个角色都可替换、关闭或改用在线 API。")
+        self.role_subtitle = QLabel("按角色组合识别能力；每个角色都可替换、关闭或改用在线 API。")
+        subtitle = self.role_subtitle
         subtitle.setObjectName("workshopMuted")
         subtitle.setWordWrap(True)
         title_box.addWidget(subtitle)
@@ -4198,6 +4229,7 @@ class ModelWorkshopPage(QWidget):
 
     def refresh(self):
         language = current_language()
+        self._refresh_role_subtitle()
         self._installed = installed_model_keys(self.root)
         self.available_badge.setText(
             f"{self._available_count()} "
@@ -4301,12 +4333,28 @@ class ModelWorkshopPage(QWidget):
         if model.download_key and self._active_download_dialog(model.download_key):
             return "downloading"
         if model.api_preset:
-            configured = bool(resolve_api_key("qwen_asr")[0])
-            role_backend = (
-                models.get("primary_asr_backend")
-                if role == "primary"
-                else models.get("qwen_asr_backend")
+            from .llm_config import read_asr_api_key
+
+            configured = bool(
+                read_asr_api_key(
+                    model.api_preset, str(models.get("qwen_asr_api_url", "") or "")
+                )[0]
             )
+            if role == "primary":
+                role_backend = models.get("primary_asr_backend")
+            elif role in {"api", "review"}:
+                # 「在线 API」浏览/详情视角：主力或复核任一角色在用即视为
+                # 当前使用（此前只查复核后端，详情面板永不显示选中态）。
+                role_backend = (
+                    "api"
+                    if "api" in {
+                        models.get("primary_asr_backend"),
+                        models.get("qwen_asr_backend"),
+                    }
+                    else models.get("qwen_asr_backend")
+                )
+            else:
+                role_backend = models.get("qwen_asr_backend")
             active = (
                 role_backend == "api"
                 and models.get("qwen_asr_api_provider", "dashscope") == model.api_preset
@@ -4422,7 +4470,7 @@ class ModelWorkshopPage(QWidget):
             "sensevoice": ("SenseVoice", "sensevoice" in self._installed),
             "paraformer": ("Paraformer", "paraformer" in self._installed),
             "funasr_nano": ("Fun-ASR Nano", "funasr_nano" in self._installed),
-            "api": ("在线 ASR API", bool(resolve_api_key("qwen_asr")[0])),
+            "api": _api_combo_label(models),
         }
         primary_name, primary_ready = primary_options.get(
             primary_backend, (primary_backend, False)
@@ -4452,8 +4500,8 @@ class ModelWorkshopPage(QWidget):
                 qwen_ready,
             )
         elif qwen_backend == "api":
-            qwen_ready = bool(resolve_api_key("qwen_asr")[0])
-            combo_values["review"] = ("Qwen ASR API", "已配置" if qwen_ready else "待配置", qwen_ready)
+            review_label, qwen_ready = _api_combo_label(models)
+            combo_values["review"] = (review_label, "已配置" if qwen_ready else "待配置", qwen_ready)
         else:
             combo_values["review"] = ("Qwen3-ASR", "已关闭", False)
 
@@ -4511,6 +4559,7 @@ class ModelWorkshopPage(QWidget):
 
     def _set_role(self, role: str):
         self.browser_role = role
+        self._refresh_role_subtitle()
         for button in self.tab_group.buttons():
             button.setChecked(button.property("role") == role)
         selected = self._cards.get(self.detail_model_key)
@@ -4520,6 +4569,24 @@ class ModelWorkshopPage(QWidget):
                 self.detail_model_key = replacement
         self._apply_filter()
         self._view_model(self.detail_model_key)
+
+    def _refresh_role_subtitle(self):
+        label = getattr(self, "role_subtitle", None)
+        if label is None:
+            return
+        default_text = "按角色组合识别能力；每个角色都可替换、关闭或改用在线 API。"
+        if self.browser_role != "api":
+            label.setText(default_text)
+            return
+        models = self.runtime_settings.get("models", {})
+        from .ui import ASR_API_PRESETS
+        from .llm_config import read_asr_api_key
+
+        provider = str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope")
+        preset = ASR_API_PRESETS.get(provider, {})
+        model_id = str(models.get("qwen_asr_api_model", "") or "")
+        label.setText(f"当前使用：{preset.get('label', provider)} · {model_id}" if model_id else f"当前使用：{preset.get('label', provider)}")
+        del read_asr_api_key
 
     def _toggle_sort_filter(self):
         if self.sort_filter_popover.isVisible():
