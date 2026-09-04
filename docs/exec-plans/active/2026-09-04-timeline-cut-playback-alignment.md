@@ -117,7 +117,11 @@
 ## Progress
 
 - 2026-09-04 全部任务完成：T1-T7（T6=9 项单测、T7=headed 24/24）。
-  EXE 待随下一轮重建。
+- 2026-09-04 EXE 重建入位 dist：staging 增量 149s（identity=5dce367 Dirty=False、
+  382 源文件、1342.9MB/15631 文件）→ argv 开 webTheme 工程（tmp/webtest/
+  round30-smoke.2byteproj）跑满 120s 冒烟（存活+标题正常+缓存 482.3MB 稳定+
+  CloseMainWindow 干净退出）→ frozen identity 复核 → swap → 18s 冷启动复验全过。
+  二十九/三十/CLI 登录三轮修复随包。
 
 ## Blockers
 
