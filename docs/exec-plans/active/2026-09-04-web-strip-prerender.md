@@ -201,3 +201,69 @@ Chromium/node 存活**。同时修 driver 的 play() 回退缺陷、node idle �
 ## Blockers
 
 - 无。EXE 已重建入位 dist（a16c01e，1342.8MB/15627 文件，冷启动冒烟通过）。
+
+## 第二十七轮（2026-09-04 用户三项反馈：预览帧率 / 设计高级感 / 工具面板）
+
+> 用户要求：①AI 特效字幕在视频层流畅预览（现 ~10fps 一卡一卡 → 目标 30fps），
+> 入场出场不卡顿；②AI 输出要有真正的设计感和高级感——遵从视觉方案（死亡搁浅：
+> 手印潮/Q-pid 环/奥德拉德克/金尘/焦油/雨幕六装置+三拍入出场），现在"单调且难看"
+> （agy 读图实证：视频层只剩金边深色底板+白字，六装置全不可见）；③特效字幕的
+> 工具面板只保留 AI 字幕调整（隐藏下方 文字/外观 等），AI 调整 UI 重排（太挤没重点）。
+> 另：用户指定视觉评审固化为 Skill（.agents/skills/agy-visual-review）——本轮起
+> 视觉工作默认走 agy 对话式评审，不再每次额外吩咐。
+
+### 根因分析
+
+- **帧率**：回放泵/条带密度本身 ~30fps 没问题；瓶颈在 GUI 发布链——每帧
+  `set_visual` 全路径（QPixmap.fromImage → pixmap.toImage 回读 → _rescale 再拷
+  → _publish_to_mpv 再 toImage → convertToFormat → 全画布 crop → 3.7MB 同步
+  磁盘写）≈6 次全画布拷贝+磁盘写全在 GUI 线程 ≈ 30-60ms/帧 → 有效 ~10-15fps
+  且每帧阻塞 GUI（卡顿感）。另：KI-14 推流降级走 `_record_by_frame_pull`
+  step=120ms → 条带密度 8.3fps（部分条带系统性一卡一卡）。
+- **设计**：契约只管"物件数量/存在性"，不管视觉质感——模型输出扁平几何件
+  （低透明度、小尺寸、无辉光无材质无景深）；"环境层低调"规则被泛化成
+  "装饰全部低 alpha 不可见"。视频层一叠加，六装置全灭。
+- **面板**：web cue 激活时 AI 调整卡+预设+文字+外观+动效+应用范围+位置同屏，
+  原生参数对 web cue 无效（theme-first）却占大半屏；AI 卡内部一行挤三个
+  字段、主按钮（工坊）埋在说明文字下面，无视觉层级。
+
+### Tasks
+
+- [x] T1 web-live 快速发布通道：worker 帧改发**原始 PNG bytes**（解码完全离开
+      worker emit 路径与 GUI）；studio_video_canvas 常驻发布线程做 alpha bbox
+      裁剪+ARGB32+双缓冲 BGRA 写盘+mpv post_raw_overlay（epoch 失效+最新帧
+      获胜+文件锁）；GUI 侧到达只存 pending+**常驻 33ms 重复 drain 定时器**
+      （`Qt.TimerType.PreciseTimer`——CoarseTimer 在 Windows 对齐 15.6ms 节拍，
+      33ms 间隔实际 47ms 触发，是量化后 ~22fps 的最后一段）；Qt 镜像降频 8fps。
+      探针实测 p50 帧距 31ms ≈ **28.5fps**（用户报告起点 ~10fps）。
+- [x] T1b 录制降级通道 step 120ms→40ms（密度 8.3→25fps）。
+- [x] T2 契约新增高级感设计规范 A-G（分层景深/辉光体系/材质细节/装置具象化/
+      尺寸戏剧性 8-20u/色彩层次/海报帧意识+"弱透明度小几何件在视频上等于不存在"）
+      + 硬性底线 #9 底板必须带渐变材质（玻璃豁免；只查 SIMPLE 选择器，小零件
+      平涂合法）。附带修复 sanitize_html 驼峰闭合标签泄漏 depth（SVG 主题误杀）。
+- [x] T2b chiral-port 金样例：SVG 贝塞尔金手印/三臂奥德拉德克（扫描锥+眼）/
+      透视双环 Q-pid/8 粒金尘汇聚/货箱底板四层材质（磨损+光泽+扫描线+警示条）/
+      焦油波浪上涌吞没/金色压印字（双层描边+渐变）；agy 四轮迭代 3.0→7.2→7.8
+      →**8.5 PASS**；档案 `Chiral_Port.2byte-theme` 已导出桌面。
+- [x] T3 工具面板：web cue 隐藏全部原生分区（恢复普通字幕后自动回来）；AI 卡
+      重排=身份头（含**作用对象第 N 句**）→唯一橙色主按钮（工坊）→输入+次级
+      发送→意见回显→**范围/套用/恢复上移到折叠区之上**（展开也不出视口）→折叠
+      快速调整（字体列 2 倍伸缩）；样式面板常驻滚动条。agy 可用性 5.5→**8.0
+      PASS**（五项核对全解决；截断/滚动为静态截图误读，程序化验证 scrollMax=89）。
+- [x] T4 验证：单测 12 新（round27×2 文件）+组合批 83/83 绿（R24 14/R25 7/
+      pipeline 15/R16 11/style 9/R18-R19/R22-R23/ai_revision/advanced）；
+      R20 headed 8/8（takeover 4.5s、透明底、15 轮重播、退出无残留）。
+      修复过程中发现的真 bug：稳态帧对无 `publish_web_frame` 的画布/测试桩
+      静默丢帧（AttributeError 被吞）→getattr 降级 set_visual（R25 trailing-flush
+      回归锁定）。test_studio_ui 1 项失败为 HEAD 存量（KI-11，stash 验证非本轮）。
+- [ ] T5 EXE 重建入位 dist+冷启动冒烟（跑满 warm 窗口）。
+
+### Decisions（二十七轮）
+
+- GUI 线程帧成本预算：解码/写盘/投递全离线程，GUI 每帧只做常数级几何+入队；
+  常驻 drain 优于按需起表（与到达流解耦，尾帧必然落地）。
+- 面板"操作闭环上移"原则：恢复/套用/范围永远在折叠区之上——可展开区块只放
+  参数，不放唯一出口。
+- 主题 notes 是用户可见文案（身份头直接展示），研发过程术语一律不入 notes。
+- agy 视觉评审 Skill 化（.agents/skills/agy-visual-review，gitignored 同伴位），
+  ≥8/10 或用户叫停为止；评审输出落 tmp/review/。
