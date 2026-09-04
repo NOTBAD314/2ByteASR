@@ -62,7 +62,10 @@
 
 ## Progress
 
-- 2026-09-04 全部完成：源码 5 文件 + 测试 + headed + agy 9.1/10。EXE 待重建。
+- 2026-09-04 全部完成：源码 5 文件 + 测试 + headed + agy 9.1/10。
+- 2026-09-04 EXE 重建入位 dist：staging 增量 130s（identity=bc54a50 Dirty=False、
+  385 源文件、1343.0MB/15636 文件、sensevoice_worker 双位随包）→ 120s 冒烟
+  （缓存 698.2MB 稳定+干净退出）→ frozen identity 复核 → swap → 18s 复验全过。
 
 ## Blockers
 
