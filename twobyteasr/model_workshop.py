@@ -417,6 +417,26 @@ MODELS = (
         adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
     WorkshopModel(
+        "qwen_audio_asr_flash",
+        "api",
+        "Qwen-Audio-3.0-ASR-Flash",
+        "QA",
+        "阿里云 DashScope · 免下载即用",
+        "在线 · 需阿里云 API Key",
+        "不占本地空间",
+        "新一代 Qwen-Audio 转写 · 中文强",
+        "阿里云 Qwen-Audio 3.0 ASR Flash 在线转写：免本地安装，配置 DashScope API Key 即可使用，适合中文游戏实况的快速转写与复核。",
+        (("启动速度", 96), ("本地占用", 98), ("中文精度", 88)),
+        api_preset="dashscope_qwen_audio",
+        logo_asset="qwen.png",
+        icon_name="fa5s.cloud",
+        icon_color="#ffffff",
+        icon_background="#59839a",
+        languages=("中文", "多语言"),
+        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
+        adapter_bindings=(("primary", "api"), ("review", "api")),
+    ),
+    WorkshopModel(
         "groq_api",
         "api",
         "Groq Whisper API",
@@ -451,6 +471,26 @@ MODELS = (
         icon_name="fa5s.microphone",
         icon_color="#ffffff",
         icon_background="#3f6f65",
+        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
+        adapter_bindings=(("primary", "api"), ("review", "api")),
+    ),
+    WorkshopModel(
+        "mai_transcribe_2",
+        "api",
+        "MAI-Transcribe-2",
+        "MA",
+        "OpenRouter 直连（默认）· 也可切 Azure 接口",
+        "在线 · 需 OpenRouter 或 Azure Key",
+        "不占本地空间",
+        "聚合入口 · 模型名可改",
+        "MAI-Transcribe-2 在线转写：默认走 OpenRouter 的音频转写接口；在设置里把服务商切到 Azure 后，填入 Azure 的部署地址与 Key 即可改走 Azure。",
+        (("启动速度", 95), ("本地占用", 98), ("通用性", 87)),
+        api_preset="openrouter",
+        logo_asset="openai.png",
+        icon_name="fa5s.route",
+        icon_color="#ffffff",
+        icon_background="#6a5d8c",
+        languages=("多语言",),
         asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
         adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
@@ -625,6 +665,21 @@ def _model_roles(model: WorkshopModel) -> tuple[str, ...]:
     )
 
 
+def _browser_groups(model: WorkshopModel) -> tuple[str, ...]:
+    """Browse-tab membership: online API cards live only in 「在线 API」.
+
+    _model_roles keeps capability semantics (the role picker still offers
+    API models for primary/review). The browser tabs are a deployment-mode
+    grouping: API cards used to leak into 主力转写/文字复核 via capability
+    derivation while the 在线 API tab stayed empty because nothing ever
+    produced the "api" role (三十二轮用户实录）。
+    """
+
+    if model.api_preset:
+        return ("api",)
+    return _model_roles(model)
+
+
 def _runtime_role_available(model: WorkshopModel, role: str) -> bool:
     return bool(
         model.runtime_available
@@ -653,8 +708,10 @@ CANONICAL_MODEL_ORDER = (
     "funasr_nano",
     "qwen_aligner",
     "qwen_api",
+    "qwen_audio_asr_flash",
     "groq_api",
     "openai_api",
+    "mai_transcribe_2",
     "custom_asr_api",
 )
 
@@ -1021,6 +1078,7 @@ _REFERENCE_INDICES = {
         "sensevoice": (78, 100), "paraformer": (87, 96), "whisper": (89, 80),
         "funasr_nano": (93, 68), "qwen_api": (88, 94), "groq_api": (86, 100),
         "openai_api": (95, 84), "custom_asr_api": (70, 70),
+        "mai_transcribe_2": (92, 90), "qwen_audio_asr_flash": (93, 96),
         "firered_llm": (100, 70), "glm_asr_nano": (95, 90),
         "canary_qwen": (97, 100), "omni_asr_llm_7b": (92, 25),
     },
@@ -1035,8 +1093,9 @@ _REFERENCE_INDICES = {
         "openai_api": (96, 86), "custom_asr_api": (70, 70),
     },
     "api": {
-        "qwen_api": (91, 95), "groq_api": (88, 100),
-        "openai_api": (96, 86), "custom_asr_api": (70, 70),
+        "qwen_api": (91, 95), "qwen_audio_asr_flash": (93, 96),
+        "groq_api": (88, 100), "openai_api": (96, 86),
+        "mai_transcribe_2": (92, 90), "custom_asr_api": (70, 70),
     },
 }
 
@@ -1268,6 +1327,12 @@ class ElideLabel(QLabel):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._apply_elide()
+
+    def showEvent(self, event):
+        # 切换分组时卡片先以窄几何隐藏、再显示；陈旧的省略号必须在
+        # 显示时重算（三十二轮：新卡名称在 API tab 首次显示被截断）。
+        super().showEvent(event)
         self._apply_elide()
 
 
@@ -2163,7 +2228,14 @@ class ModelCard(QFrame):
         title_row = QHBoxLayout()
         title_row.setContentsMargins(0, 0, 0, 0)
         title_row.setSpacing(7)
-        self.title_label = ElideLabel(model.name)
+        # 长模型名（如 Qwen-Audio-3.0-ASR-Flash）在窄卡片单行必然被省略号
+        # 截断（标题列仅 ~170px）；允许两行折行保证完整显示（三十二轮 agy）。
+        if len(model.name) > 18:
+            self.title_label = QLabel(model.name)
+            self.title_label.setWordWrap(True)
+            self.title_label.setToolTip(model.name)
+        else:
+            self.title_label = ElideLabel(model.name)
         self.title_label.setObjectName("workshopModelTitle")
         title_row.addWidget(self.title_label, 1)
         self.recommendation_badge = None
@@ -2247,8 +2319,10 @@ class ModelCard(QFrame):
         badge_row.setContentsMargins(0, 0, 0, 0)
         badge_row.setSpacing(5)
         badge_row.addStretch(1)
+        # 卡片右侧空间窄（94-136px）：长徽章会与状态徽章互挤截断成
+        # "线 · A"（三十二轮 agy）。在线属性一个词足够，服务商在副标题。
         self.kind_badge = PillLabel(
-            "在线 · API" if model_is_online(model) else "本地",
+            "在线" if model_is_online(model) else "本地",
             "workshopKindBadge",
         )
         badge_row.addWidget(self.kind_badge)
@@ -4440,8 +4514,8 @@ class ModelWorkshopPage(QWidget):
         for button in self.tab_group.buttons():
             button.setChecked(button.property("role") == role)
         selected = self._cards.get(self.detail_model_key)
-        if selected is None or role not in _model_roles(selected.model):
-            replacement = next((model.key for model in MODELS if role in _model_roles(model)), None)
+        if selected is None or role not in _browser_groups(selected.model):
+            replacement = next((model.key for model in MODELS if role in _browser_groups(model)), None)
             if replacement:
                 self.detail_model_key = replacement
         self._apply_filter()
@@ -4511,7 +4585,7 @@ class ModelWorkshopPage(QWidget):
                 (model.name, model_scene(model), model.mode, model.proof, model.description)
             ).casefold()
             show = (
-                self.browser_role in _model_roles(model)
+                self.browser_role in _browser_groups(model)
                 and (not needle or needle in haystack)
                 and self._card_matches_chips(model)
             )

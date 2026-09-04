@@ -299,11 +299,18 @@ def qwen_asr_endpoint_from_settings(settings: dict) -> dict:
 
 
 def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> None:
-    if endpoint.get("protocol", "dashscope_multimodal") not in {"dashscope_multimodal", "openai_transcription"}:
+    if endpoint.get("protocol", "dashscope_multimodal") not in {
+        "dashscope_multimodal", "openai_transcription", "azure_transcription",
+    }:
         raise RuntimeError("ASR API 协议无效。")
+    # Azure 部署地址必须带 ?api-version= 查询参数，其余协议仍禁 query。
     if not str(endpoint.get("model", "")).strip():
         raise RuntimeError("Qwen ASR API 缺少模型名称。")
-    validate_transport_url(str(endpoint.get("url", "")), "Qwen ASR API")
+    validate_transport_url(
+        str(endpoint.get("url", "")),
+        "Qwen ASR API",
+        allow_query=str(endpoint.get("protocol")) == "azure_transcription",
+    )
     if require_key and not str(endpoint.get("api_key", "")).strip():
         raise RuntimeError("Qwen ASR API 缺少密钥。请填写 DashScope API Key。")
 
@@ -685,13 +692,19 @@ def validate_endpoint(endpoint: dict, label: str = "大模型") -> None:
         raise RuntimeError(f"{label}缺少 API 密钥。请展开 AI 模型与密钥后填写。")
 
 
-def validate_transport_url(value: str, label: str = "服务") -> None:
-    """Require encrypted transport except for an explicit local loopback service."""
+def validate_transport_url(value: str, label: str = "服务", *, allow_query: bool = False) -> None:
+    """Require encrypted transport except for an explicit local loopback service.
+
+    ``allow_query`` exists for Azure deployment endpoints, whose REST shape
+    REQUIRES a ``?api-version=`` parameter (userinfo stays forbidden).
+    """
     base_url = str(value or "").strip()
     parsed = urlsplit(base_url)
     if parsed.scheme not in {"https", "http"} or not parsed.netloc:
         raise RuntimeError(f"{label}的 API 地址无效。请填写 OpenAI 兼容的 HTTPS 地址。")
-    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+    if parsed.username or parsed.password or parsed.fragment:
+        raise RuntimeError(f"{label}的 API 地址不能包含账号、密码或片段。")
+    if parsed.query and not allow_query:
         raise RuntimeError(f"{label}的 API 地址不能包含账号、密码、查询参数或片段。")
     if parsed.scheme == "http" and not _is_loopback_host(parsed.hostname):
         raise RuntimeError(f"{label}只允许 HTTPS；HTTP 仅可用于本机回环地址。")

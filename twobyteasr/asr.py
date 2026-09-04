@@ -1122,6 +1122,19 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                     },
                     timeout=(10, 180),
                 )
+            elif protocol == "azure_transcription":
+                # Azure OpenAI 部署式转写：模型由 URL 里的部署名决定，
+                # 鉴权用 api-key 头（三十二轮：MAI-Transcribe-2 的 Azure 通道）。
+                response = requests_module.post(
+                    endpoint["url"],
+                    headers={"api-key": endpoint["api_key"]},
+                    files={"file": ("chunk.wav", wav_data, "audio/wav")},
+                    data={
+                        "prompt": context[:900],
+                        "response_format": "json",
+                    },
+                    timeout=(10, 180),
+                )
             else:
                 response = requests_module.post(
                     endpoint["url"],
@@ -1136,7 +1149,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             if response.status_code == 200:
                 text = (
                     str(payload.get("text", "")).strip()
-                    if protocol == "openai_transcription"
+                    if protocol in {"openai_transcription", "azure_transcription"}
                     else _qwen_api_text(payload)
                 )
                 if text:

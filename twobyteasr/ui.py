@@ -233,6 +233,24 @@ ASR_API_PRESETS = {
         "model": "",
         "url": "",
     },
+    "openrouter": {
+        "label": "OpenRouter 转写（MAI）",
+        "protocol": "openai_transcription",
+        "model": "mai-transcribe-2",
+        "url": "https://openrouter.ai/api/v1/audio/transcriptions",
+    },
+    "azure": {
+        "label": "Azure 转写（MAI）",
+        "protocol": "azure_transcription",
+        "model": "mai-transcribe-2",
+        "url": "",
+    },
+    "dashscope_qwen_audio": {
+        "label": "阿里云 Qwen-Audio 3.0",
+        "protocol": "dashscope_multimodal",
+        "model": "qwen-audio-3.0-asr-flash",
+        "url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+    },
 }
 
 PRIMARY_MODEL_CHOICES = (
@@ -2265,7 +2283,9 @@ def persist_asr_configuration(
         raise RuntimeError("文字复核后端选项无效。")
     if models["qwen_asr_api_provider"] not in ASR_API_PRESETS:
         raise RuntimeError("ASR API 服务商选项无效。")
-    if models["qwen_asr_api_protocol"] not in {"dashscope_multimodal", "openai_transcription"}:
+    if models["qwen_asr_api_protocol"] not in {
+        "dashscope_multimodal", "openai_transcription", "azure_transcription",
+    }:
         raise RuntimeError("ASR API 协议选项无效。")
     if models["firered_asr_backend"] not in {"local", "qwen_aligner", "whisper_turbo", "paraformer", "off"}:
         raise RuntimeError("字幕时间轴后端选项无效。")

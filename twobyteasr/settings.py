@@ -234,7 +234,7 @@ def _merge_known_settings(defaults, payload):
         if result["models"][key] not in allowed_llm_protocols:
             result["models"][key] = defaults["models"][key]
             warnings.append(f"models.{key} has an unsupported API protocol; default was used")
-    allowed_api_protocols = {"dashscope_multimodal", "openai_transcription"}
+    allowed_api_protocols = {"dashscope_multimodal", "openai_transcription", "azure_transcription"}
     if result["models"]["qwen_asr_api_protocol"] not in allowed_api_protocols:
         result["models"]["qwen_asr_api_protocol"] = defaults["models"]["qwen_asr_api_protocol"]
         warnings.append(
