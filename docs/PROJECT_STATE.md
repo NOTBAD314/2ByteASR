@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-04（第 26 次更新，特效字幕第二十五轮·追加：重叠/静止/字隐形六项回归全闭环） · 分支 `feature/subtitle-studio`
-· HEAD 见最新提交（EXE 待重建——需用户停应用后构建换入）
+· HEAD `6cc2735`；EXE 已重建入位 `dist/2ByteASR`（1342.8MB/15629 文件，identity=6cc2735 Dirty=False，
+冷启动冒烟通过：14s 存活+窗口标题正常，staging→swap 流程）
 
 ## 一句话现状
 
@@ -256,6 +257,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-04(二十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（增量 ~156s）→冷启动冒烟（14s 存活+窗口标题正常）→swap 换入；identity=6cc2735 Dirty=False、1342.8MB/15629 文件
 
 - 2026-09-04(二十五轮·追加) 新 EXE 六项反馈全闭环：死亡搁浅字隐形=CSS 少右括号吞 animation（补括号即好，探针 0.2123 恒定→0.199/0.212/0.148/0.001）→CSS 括号配对硬门+契约；重叠/压字/卡屏=门控丢尾帧+stop 残留复活+位置失联误判 churn→trailing-flush+清残留+UI 播头回退+水平触发看门狗；全程镜像=冷启动熔断+持锁→启动 warm+45s+停机检查；V1/V2 图标=GUI 解码饿死→QImage 线程解码；KI-14 推流静默→吞吐看门狗+逐帧拉取兜底；测试基建换合成工程（realproj 媒体失联+污染）；R25 6/6+R24 19/19+单测 4 新+回归绿
 
