@@ -709,7 +709,11 @@ class StudioAIFlowMixin:
         demo = getattr(self, "ai_web_theme_demo_label", None)
         if demo is None:
             return
-        image = data if isinstance(data, QImage) else QImage.fromData(data)
+        # 二十七轮：worker 发原始 PNG bytes（解码在消费方）；兼容历史
+        # (QImage, bbox) 元组与 QImage 形态。
+        image = data[0] if isinstance(data, tuple) else (
+            data if isinstance(data, QImage) else QImage.fromData(data)
+        )
         if image is None or image.isNull():
             return
         pixmap = QPixmap.fromImage(image)
@@ -903,12 +907,50 @@ class StudioAIFlowMixin:
         return dict(theme) if isinstance(theme, Mapping) and theme else None
 
     def _update_web_adjust_visibility(self) -> None:
-        """样式面板「特效字幕调整」卡：仅当前 cue 是 AI 特效字幕时显示。"""
+        """样式面板「特效字幕调整」卡：仅当前 cue 是 AI 特效字幕时显示。
+
+        二十七轮：特效字幕模式下**反向隐藏全部原生参数分区**（预设/文字/
+        外观/动效/应用范围/位置/当前字幕）——这些控件对 web cue 无效
+        （外观由主题驱动），旧版同屏堆叠让用户"第一眼不知道怎么操作"。
+        恢复为普通字幕后（_clear_advanced_style）随选择刷新自动回来。
+        """
         block = getattr(self, "web_adjust_host", None)
         if block is None:
             return
         theme = self._current_web_theme_recipe()
         block.setVisible(theme is not None)
+        for host in getattr(self, "style_native_hosts", None) or []:
+            try:
+                host.setVisible(theme is None)
+            except RuntimeError:
+                continue  # 已销毁的 widget（测试收尾竞争）
+        identity = getattr(self, "web_adjust_identity", None)
+        if identity is not None:
+            if theme is None:
+                identity.setText("当前特效：—")
+            else:
+                name = str(theme.get("name") or "").strip() or "未命名主题"
+                notes = str(theme.get("notes") or "").strip()
+                # 作用对象行：agy 复审指出缺"改的是哪条字幕"的安全感。
+                target = ""
+                selector = getattr(getattr(self, "cue_controller", None), "selected_cue_ids", None)
+                ids = list(selector() if callable(selector) else (selector or []))
+                lookup = getattr(self, "_cue_lookup", None) or {}
+                cue = lookup.get(ids[0]) if len(ids) == 1 else None
+                if cue is not None:
+                    try:
+                        ordinal = list(getattr(self, "project").cues).index(cue) + 1
+                    except (ValueError, AttributeError):
+                        ordinal = 0
+                    if ordinal:
+                        start = int(cue.start_ms) / 1000.0
+                        target = (
+                            f"\n作用对象：第 {ordinal} 句"
+                            f"（{int(start // 60):02d}:{start % 60:04.1f} 起）"
+                        )
+                identity.setText(
+                    f"当前特效：{name}" + (f"\n{notes}" if notes else "") + target
+                )
         if theme is None:
             return
         # 从主题的 appearance/镜像同步默认字号与颜色（仅展示初值， guarded）。
@@ -960,7 +1002,8 @@ class StudioAIFlowMixin:
         label = getattr(self, "web_adjust_opinion", None)
         if label is not None:
             label.setText(
-                f"将请求 AI：{opinion}" if opinion else "先在上方选择字体/字号/颜色，或直接输入补充要求"
+                f"将请求 AI：{opinion}" if opinion
+                else "输入修改要求发送，或展开快速调整选择字体/字号/颜色"
             )
         return opinion
 

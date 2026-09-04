@@ -297,32 +297,88 @@ class StudioStyleController:
         page.clear_advanced_button.clicked.connect(page._clear_advanced_style)
         advanced_actions.addWidget(page.clear_advanced_button)
         advanced_layout.addLayout(advanced_actions)
-        # ---- 特效字幕调整（十六轮用户指定）--------------------------------
+        # ---- 特效字幕调整（十六轮用户指定；二十七轮重排）--------------------
         # AI 特效字幕的外观不走实时改值：这里选的字体/字号/颜色会汇总成
         # 修改意见发给 AI 重绘主题；可按范围批量修改/套用。仅当当前 cue 是
-        # 特效字幕时显示（_update_web_adjust_visibility）。
-        # 十八轮修复：原先挂在「复杂视觉效果」卡里——那张卡自 I3（渲染路线
-        # 固定 web）后整卡隐藏且无 reveal 路径，W4 卡在真机 UI 里从未可见
-        # （round16 的 isHidden() 谓词 + 隐藏 grab 掩盖了这点）。改为独立
-        # 样式分区卡，不再依赖死卡。
+        # 特效字幕时显示（_update_web_adjust_visibility 同时隐藏下方原生
+        # 参数分区——那些对 web cue 无效，旧版同屏挤成一团）。
+        # 二十七轮布局原则（用户反馈"太挤没重点，第一眼看不知道怎么操作"；
+        # agy 可用性复审后定稿）：主题身份头（含作用对象）→ 唯一橙色主按钮
+        # （工坊）→ 快速修改一行（输入+发送，次级样式）→ 修改意见回显 →
+        # 范围/套用/恢复（操作闭环必须留在折叠区之上——展开快速调整也不
+        # 会把它们推出滚动视口）→ 最后才是折叠的参数快速调整。
         web_card, web_layout = page._style_section("AI 特效字幕调整")
-        web_hint = QLabel(
-            "AI 特效字幕调整：下面的选择会作为修改意见发给 AI 重绘，不会直接改字幕；"
-            "补充要求里也可以直接写自然语言。"
-        )
-        web_hint.setObjectName("contextMeta")
-        web_hint.setWordWrap(True)
-        web_layout.addWidget(web_hint)
-        # 十八轮：对话式精修入口——与下方参数式控件（字体/字号/颜色）不同的
-        # 编辑面：预览 + 自然语言对话，进对话框后由 AI 执行修改。
+        page.web_adjust_identity = QLabel("当前特效：—")
+        page.web_adjust_identity.setObjectName("cardMeta")
+        page.web_adjust_identity.setWordWrap(True)
+        web_layout.addWidget(page.web_adjust_identity)
         page.web_adjust_workshop = QPushButton("打开 AI 字幕工坊…（对话式精修）")
         page.web_adjust_workshop.setObjectName("studioPrimary")
+        page.web_adjust_workshop.setMinimumHeight(38)
         page.web_adjust_workshop.setToolTip(
             "预览当前字幕的真实特效动画，用自然语言和 AI 对话式修改；"
             "也可双击视频画面直接进入"
         )
         page.web_adjust_workshop.clicked.connect(page._open_web_theme_workshop)
         web_layout.addWidget(page.web_adjust_workshop)
+        quick_row = QHBoxLayout()
+        page.web_adjust_extra = QLineEdit()
+        page.web_adjust_extra.setPlaceholderText("对 AI 说：要改什么？")
+        page.web_adjust_extra.textChanged.connect(
+            lambda _text: page._assemble_web_adjust_opinion()
+        )
+        quick_row.addWidget(page.web_adjust_extra, 1)
+        page.web_adjust_send = QPushButton("发送修改")
+        # 次级样式：面板里只保留工坊一个橙色主按钮，避免双主色争焦点。
+        page.web_adjust_send.setObjectName("studioButton")
+        page.web_adjust_send.clicked.connect(page._send_web_adjust_request)
+        quick_row.addWidget(page.web_adjust_send)
+        web_layout.addLayout(quick_row)
+        page.web_adjust_opinion = QLabel("")
+        page.web_adjust_opinion.setObjectName("contextMeta")
+        page.web_adjust_opinion.setWordWrap(True)
+        web_layout.addWidget(page.web_adjust_opinion)
+        web_row2 = QHBoxLayout()
+        page.web_adjust_scope = QComboBox()
+        page.web_adjust_scope.setToolTip(
+            "决定「发送修改」让 AI 重绘哪些字幕，以及「套用此特效到范围」的作用对象；"
+            "范围里没有特效主题的字幕不会被改动"
+        )
+        page.web_adjust_scope.addItem("仅当前特效字幕", "current")
+        page.web_adjust_scope.addItem("该说话人的特效字幕", "speaker")
+        page.web_adjust_scope.addItem("全部特效字幕", "all")
+        web_row2.addWidget(page._style_field("修改范围", page.web_adjust_scope), 2)
+        page.web_adjust_apply_all = QPushButton("套用此特效到范围")
+        page.web_adjust_apply_all.setObjectName("studioButton")
+        page.web_adjust_apply_all.setToolTip("把当前这条特效字幕的主题应用到修改范围内的全部字幕")
+        page.web_adjust_apply_all.clicked.connect(page._apply_web_theme_to_scope)
+        web_row2.addWidget(page.web_adjust_apply_all, 1)
+        web_layout.addLayout(web_row2)
+        page.web_adjust_restore = QPushButton("恢复普通字幕样式")
+        page.web_adjust_restore.setObjectName("studioButton")
+        page.web_adjust_restore.setToolTip(
+            "去掉特效字幕主题，恢复为普通字幕（随时可再从 AI 面板重新生成）"
+        )
+        page.web_adjust_restore.clicked.connect(page._clear_advanced_style)
+        web_layout.addWidget(page.web_adjust_restore)
+        # 折叠的参数快速调整（默认收起——主路径是上面的自然语言修改；
+        # 放在卡片末尾，展开也不影响上方的操作闭环）。
+        page.web_adjust_quick_toggle = QPushButton("▸ 快速调整：字体 / 字号 / 颜色")
+        page.web_adjust_quick_toggle.setObjectName("studioButton")
+        page.web_adjust_quick_toggle.setCheckable(True)
+        page.web_adjust_quick_host = QWidget()
+        quick_layout = QVBoxLayout(page.web_adjust_quick_host)
+        quick_layout.setContentsMargins(0, 4, 0, 0)
+        quick_layout.setSpacing(6)
+
+        def _toggle_quick_adjust(checked: bool) -> None:
+            page.web_adjust_quick_host.setVisible(checked)
+            page.web_adjust_quick_toggle.setText(
+                ("▾ " if checked else "▸ ") + "快速调整：字体 / 字号 / 颜色"
+            )
+
+        page.web_adjust_quick_toggle.toggled.connect(_toggle_quick_adjust)
+        web_layout.addWidget(page.web_adjust_quick_toggle)
         web_row1 = QHBoxLayout()
         page.web_adjust_font = LazyFontComboBox()
         page.web_adjust_font.setEditable(True)
@@ -331,7 +387,8 @@ class StudioStyleController:
         page.web_adjust_font.currentTextChanged.connect(
             lambda _text: page._assemble_web_adjust_opinion()
         )
-        web_row1.addWidget(page._style_field("目标字体", page.web_adjust_font), 1)
+        # 字体名列给两倍伸缩（长字体名不被压缩截断），字号/颜色固定窄列。
+        web_row1.addWidget(page._style_field("目标字体", page.web_adjust_font), 2)
         page._web_adjust_color_value = "#FFFFFF"
         page.web_adjust_size = QSpinBox()
         page.web_adjust_size.setRange(20, 160)
@@ -359,34 +416,16 @@ class StudioStyleController:
 
         page.web_adjust_color.clicked.connect(_pick_web_color)
         web_row1.addWidget(page._style_field("颜色", page.web_adjust_color), 1)
-        web_layout.addLayout(web_row1)
-        page.web_adjust_extra = QLineEdit()
-        page.web_adjust_extra.setPlaceholderText(
-            "补充修改要求（可选）：例如 主色改成红色、背景更透明、入场更快"
+        quick_layout.addLayout(web_row1)
+        web_hint = QLabel(
+            "字体/字号/颜色会作为修改意见发给 AI 重绘主题，不会直接改字幕；"
+            "也可直接在上方输入自然语言。"
         )
-        page.web_adjust_extra.textChanged.connect(
-            lambda _text: page._assemble_web_adjust_opinion()
-        )
-        web_layout.addWidget(page.web_adjust_extra)
-        page.web_adjust_opinion = QLabel("先在上方选择字体/字号/颜色，或直接输入补充要求")
-        page.web_adjust_opinion.setObjectName("cardMeta")
-        page.web_adjust_opinion.setWordWrap(True)
-        web_layout.addWidget(page.web_adjust_opinion)
-        web_row2 = QHBoxLayout()
-        page.web_adjust_scope = QComboBox()
-        page.web_adjust_scope.addItem("仅当前特效字幕", "current")
-        page.web_adjust_scope.addItem("该说话人的特效字幕", "speaker")
-        page.web_adjust_scope.addItem("全部特效字幕", "all")
-        web_row2.addWidget(page._style_field("修改范围", page.web_adjust_scope), 1)
-        page.web_adjust_send = QPushButton("发送给 AI 修改")
-        page.web_adjust_send.setObjectName("studioPrimary")
-        page.web_adjust_send.clicked.connect(page._send_web_adjust_request)
-        web_row2.addWidget(page.web_adjust_send, 1)
-        web_layout.addLayout(web_row2)
-        page.web_adjust_apply_all = QPushButton("把此特效套用到范围内的全部字幕")
-        page.web_adjust_apply_all.setObjectName("studioButton")
-        page.web_adjust_apply_all.clicked.connect(page._apply_web_theme_to_scope)
-        web_layout.addWidget(page.web_adjust_apply_all)
+        web_hint.setObjectName("contextMeta")
+        web_hint.setWordWrap(True)
+        quick_layout.addWidget(web_hint)
+        page.web_adjust_quick_host.hide()
+        web_layout.addWidget(page.web_adjust_quick_host)
         web_card.hide()
         page.web_adjust_host = web_card
         layout.addWidget(advanced_card)
@@ -924,6 +963,12 @@ class StudioStyleController:
         current_layout.addWidget(page.translation_text)
         current_layout.addWidget(page.editor_metadata)
         layout.addWidget(current_card)
+        # 二十七轮：原生参数分区宿主登记——当前 cue 是 AI 特效字幕时整组
+        # 隐藏（_update_web_adjust_visibility 反转可见性），面板只留 AI 调整卡。
+        page.style_native_hosts = [
+            preset_card, typography_card, appearance_card, effect_card,
+            scope_card, position_card, current_card,
+        ]
 
         layout.addStretch(1)
 

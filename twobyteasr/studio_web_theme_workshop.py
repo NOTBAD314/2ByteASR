@@ -249,7 +249,11 @@ class WebThemeWorkshopDialog(QDialog):
         self._start_batch_preview()
 
     def _on_preview_live_frame(self, data, cue_ms: float, stage_ms: float) -> None:
-        image = data if isinstance(data, QImage) else QImage.fromData(data)
+        # 二十七轮：worker 发原始 PNG bytes（解码在消费方）；兼容历史
+        # (QImage, bbox) 元组与 QImage 形态。
+        image = data[0] if isinstance(data, tuple) else (
+            data if isinstance(data, QImage) else QImage.fromData(data)
+        )
         if image.isNull():
             return
         pixmap = QPixmap.fromImage(image)

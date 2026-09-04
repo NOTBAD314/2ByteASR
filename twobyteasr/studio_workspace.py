@@ -671,7 +671,11 @@ class StudioWorkspaceBuilder:
         page._context_tab_mode = ""
         page.context_drawer.addTab(self._scroll_context_panel(self._ai_panel()), QIcon(), "AI设计")
         page.context_drawer.addTab(self._scroll_context_panel(self._checks_panel()), QIcon(), "检查")
-        page.context_drawer.addTab(self._scroll_context_panel(page._style_panel_p213()), QIcon(), "样式")
+        # 二十七轮（agy 复审）：样式面板内容随特效字幕模式伸缩，常驻细滚动条
+        # 明示可滚——展开快速调整时不再像"布局截断"。
+        style_scroll = self._scroll_context_panel(page._style_panel_p213())
+        style_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOn)
+        page.context_drawer.addTab(style_scroll, QIcon(), "样式")
         page.video_transform_tab_index = page.context_drawer.addTab(
             self._scroll_context_panel(self._video_transform_panel()), QIcon(), "视频"
         )
