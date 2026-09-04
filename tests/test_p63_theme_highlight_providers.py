@@ -120,7 +120,7 @@ def test_auto_data_source_cases(tmp_path):
     assert panel._auto_mode == "subtitles"
     panel.set_project_status(subtitles, str(tmp_path / "a.xml"))
     assert panel._auto_mode == "subtitles_xml"
-    assert "字幕 1 条" in panel.detected_data.text()
+    assert panel.subtitle_status.text().startswith("字幕：1 条")
     panel.deleteLater()
 
 
