@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 40 次更新，三十四轮·API 链收尾四项） · 分支 `feature/subtitle-studio`
-· HEAD b1b0750+三十四轮源码 · **dist EXE 重建随本轮入位（见变更日志）**。
+· HEAD ad6d569 · **dist EXE=ad6d569（三十四轮全部修复都在，120s 冒烟+swap 后 18s 复验通过）**。
 
 ## 一句话现状
 
@@ -417,6 +417,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(三十四轮·EXE) EXE 重建入位 dist：staging 增量 70s（identity=ad6d569 Dirty=False、386 源文件、1343.0MB/15637 文件）→120s 冒烟（存活+缓存 752.6MB 稳定+干净退出）→frozen identity 复核→swap→18s 复验全过
 - 2026-09-05(三十四轮) API 链收尾四项：工坊"使用/取消使用"无反应=role="api" 点击链 KeyError 被 Qt 吞（_selection_target 三角色字典）→api 视角映射 primary（三处）；配置后无法改 key→API 卡「配置」+详情「配置密钥与接口」按钮→总是弹窗的 _open_api_key_dialog_for_preset；转写日志按 asr_api_display（服务商·模型）不再硬编码 Qwen ASR API；"最终字幕超过硬性长度/时长上限"整轮失败（2字/5.05s）=短字幕继承长段→截断 5s+告警（字数/空段仍硬失败；+0.05 容差浮点漏网坑）；4 测试+44 回归+R32/R33 headed 复跑绿；EXE 重建入位
 - 2026-09-05(三十三轮·EXE) EXE 重建入位 dist：staging PyInstaller 增量（121s，identity=39e6682 Dirty=False、386 源文件、1343.0MB/15637 文件）→argv 开 webTheme 工程 120s 冒烟（存活+标题正常+缓存 713.3MB 稳定+干净退出）→frozen identity 复核（git 39e6682）→swap 换入→18s 冷启动复验全过；三十三轮九项修复随包
 - 2026-09-04(三十三轮) API 使用链九项：401/重复弹窗/无反应=同一根因（key 写 provider-scoped 读全走 QWEN_ASR_API_KEY legacy 桶）→read_asr_api_key 统一五处读取（运行时 endpoint/工坊×3/弹窗/主页+persist）；已存 key 点使用不弹窗直接生效；key 弹窗预填+掩码+显示隐藏+测试连接（/v1/models）；MAI 微软图标+实心蓝底（icon_background 从未被消费的坑）+id=microsoft/mai-transcribe-2；「API转写」方案（api/off/api=块边界时间轴）；当前 API 三处可见（副标题完整 id+短形态折行）；详情 api 视角选中态（role=api 只查复核后端的坑）；词库定性=主页记忆显示、实际 run 不带；6 测试+103 回归+headed 5/5+agy 6.5→9.5；EXE 待重建
