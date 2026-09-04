@@ -103,6 +103,23 @@ class StudioAdvancedFlowMixin:
                 if getattr(item, "id", "") == cue.speaker_id:
                     speaker = str(getattr(item, "name", "") or "")
                     break
+        # 二十八轮（入场闪烁）：同 cue+同内容重复 configure 是入场连闪的根因
+        # ——调度器每个播放 tick 都会走到这里，每次都换 snapshot 对象+重配
+        # worker → _publish_web_live_frame 判 identity 变化 → 首帧整幅重发
+        # （探针实测 wt3 入场 175ms 内 3 次 SLOW_PUBLISH+2 次 set_visual）。
+        # 内容没变就只保活，不重配。
+        config_key = (
+            f"{cue.id}:{getattr(snapshot, 'stable_hash', lambda: id(snapshot))()}"
+            f":{duration_seconds:.3f}:{speaker}"
+        )
+        existing = getattr(self, "_web_live_worker", None)
+        if (
+            existing is not None and existing.running
+            and str(getattr(self, "_web_live_cue_id", "")) == str(cue.id)
+            and getattr(self, "_web_live_config_key", "") == config_key
+        ):
+            self._ensure_web_live_watchdog()
+            return True
         worker = getattr(self, "_web_live_worker", None)
         bridge = getattr(self, "_web_live_bridge", None)
         if worker is None or bridge is None or not worker.running:
@@ -126,6 +143,7 @@ class StudioAdvancedFlowMixin:
             self._web_live_worker = worker
         self._web_live_snapshot = snapshot
         self._web_live_cue_id = str(cue.id)
+        self._web_live_config_key = config_key
         self._web_live_last_frame_at = float(
             getattr(self, "_web_live_last_frame_at", 0.0) or 0.0
         )
@@ -405,6 +423,11 @@ class StudioAdvancedFlowMixin:
         )
         if first_frame:
             self._web_live_published_cue = str(getattr(self, "_web_live_cue_id", "") or "")
+            # 二十八轮：开启 overlay 会话（清场 REMOVE 会关掉它；重开由首帧
+            # 触发，稳态迟到帧不再复活已清场的 overlay）。
+            begin = getattr(getattr(self, "video", None), "begin_web_live_overlays", None)
+            if callable(begin):
+                begin()
             if image is None:
                 image = QImage.fromData(bytes(payload))
                 if image.isNull():
@@ -435,8 +458,14 @@ class StudioAdvancedFlowMixin:
             publish = getattr(overlay, "publish_web_frame", None)
             if callable(publish):
                 try:
-                    publish(bytes(payload) if payload is not None else image)
+                    posted = publish(bytes(payload) if payload is not None else image)
                 except Exception:
+                    return
+                if posted is False:
+                    # 会话已被清场 REMOVE 关闭（exit/换手）。此时到达的都是
+                    # 回放泵的迟到帧——直接丢弃。绝不能在这里重走首帧重开会话：
+                    # 那会让迟到帧"复活"已清场的 overlay，libass 恢复被消抖循环
+                    # 无限押后（二十八轮探针实证：REMOVE 后 10ms 内 4 帧复活）。
                     return
             else:
                 # 兼容只有 set_visual 的画布/测试桩：稳态帧降级整帧 set_visual。
@@ -511,8 +540,14 @@ class StudioAdvancedFlowMixin:
         # 旧特效帧与新字幕同轴叠印、其它字幕不显示）。
         self._web_live_snapshot = None
         self._web_live_cue_id = ""
+        self._web_live_config_key = ""
         self._web_live_pending_frame = None
         self._web_live_mirror_key = ""
+        # 二十八轮：关闭快速 overlay 会话并清空在途帧队列（worker 退出前回放
+        # 泵的迟到帧不再可能复活已清场的 overlay）。
+        stop_session = getattr(getattr(self, "video", None), "stop_web_live_overlays", None)
+        if callable(stop_session):
+            stop_session()
         # 二十七轮：停掉常驻 drain 定时器 + 快速通道首帧标记复位（下个 cue
         # 首帧重新走 set_visual 绑 snapshot）。
         flush_timer = getattr(self, "_web_live_flush_timer", None)
@@ -1898,7 +1933,13 @@ class StudioAdvancedFlowMixin:
             request_key = identity.request_key if identity is not None else ""
         elif (
             cue is not None
-            and (cue_inside or audio_only_promotion)
+            # 二十八轮修复：native 恢复以"播头确实在该 cue 内"为准（audio_cue_inside，
+            # 与选择无关），不能用 cue_inside（选中 cue 在播头）——用户点过 web cue 后
+            # 手动选择锁生效、播放跟随不再抢选择，web cue 放完后选择仍钉在旧 cue 上，
+            # cue_inside=False → desired_owner=NONE → 每个位置 tick 都重复
+            # set_native_subtitle_visible(False)，衔接的下一条普通字幕被压成不可见
+            # （用户实测"特效字幕结束后下一条普通字幕直接消失"）。
+            and (audio_cue_inside or audio_only_promotion)
             and page_ready
             and not advanced
             and not audio_only_promotion

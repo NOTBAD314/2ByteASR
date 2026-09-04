@@ -499,3 +499,46 @@ def test_preset_manager_bulk_delete_ai(tmp_path):
     assert store.delete_all_ai(keep_favorites=False) == 2
     assert set(store.load_user()) == {"custom"}
     assert set(BUILTIN_PRESETS).issubset(store.all())
+
+
+def test_native_cue_after_web_cue_stays_visible_without_selection_follow(
+    monkeypatch, tmp_path,
+):
+    """二十八轮回归：web cue 放完→衔接的普通字幕必须可见。
+
+    用户实测：特效字幕结束后，下一条普通字幕直接消失。根因是
+    ensure_active_subtitle_renderer 的 NATIVE 分支用 cue_inside（选中 cue
+    在播头）做门——手动选择锁让选择钉在已放完的 web cue 上，每个位置
+    tick 都重复 set_native_subtitle_visible(False)。修复后以
+    audio_cue_inside（播头确实在 cue 内）为准。
+    """
+    page = _page(monkeypatch, tmp_path, show=True)
+    project = page.project
+    project.cues = [
+        StudioCue("web", 0, 4_000, "特效字幕", style_id="default"),
+        StudioCue("native", 4_000, 8_000, "衔接的普通字幕", style_id="default"),
+    ]
+    sequence = ensure_edit_sequence(project)
+    store_sequence(project, sequence)
+    page.cue_controller.model_changed()
+    page.timeline.reindex_project()
+    # 选择钉在 web cue（模拟手动选择锁），播头已进入后一条普通 cue。
+    page.select_cue("web")
+    page.timeline.set_playhead(5_000)
+    calls: list[bool] = []
+    original = page.video.set_native_subtitle_visible
+
+    def _record(visible: bool) -> None:
+        calls.append(bool(visible))
+        original(visible)
+
+    page.video.set_native_subtitle_visible = _record
+    trace = page.ensure_active_subtitle_renderer(reason="playhead")
+    assert trace["cue_id"] == "native"
+    assert trace["visible"] is True, trace
+    assert trace["native_track_visible"] is True, trace
+    assert calls and calls[-1] is True, (
+        "native visibility must be restored when the playhead sits in a "
+        f"native cue even though selection stayed behind (calls={calls})"
+    )
+    page.close_page()

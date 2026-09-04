@@ -1258,8 +1258,16 @@ class AntigravityCLIProvider(CLIProvider):
             "--disable-slash-commands",
             # 2026-09-02（用户指示）：生成类请求默认中等思考强度——high 档
             # 的长思考在无进度反馈时等同卡死，medium 兼顾质量与速度。
-            "--effort", "medium",
+            # 2026-09-04（二十八轮修复）：模型名自带 -high/-medium/-low 推理档
+            # 后缀时（如 gemini-3.7-flash-high）后缀已是推理档，再传 --effort
+            # 会被 CLI 拒收（"invalid model selection ... conflicts with
+            # --effort"），读作"登录失败"误诊——此时省略 --effort，让后缀生效。
         ]
+        model_carries_effort = bool(self.model) and self.model.rsplit(
+            "-", 1
+        )[-1] in {"high", "medium", "low"}
+        if not model_carries_effort:
+            command.extend(("--effort", "medium"))
         if self.model:
             command.extend(("--model", self.model))
         if schema is not None:
@@ -1292,7 +1300,9 @@ class GrokCLIProvider(CLIProvider):
             "-p", prompt,
             "--output-format", "streaming-messages-json" if stream else "json",
             "--max-turns", "2",
-            "--reasoning-effort", "low",
+            # 2026-09-04（二十八轮，用户指示）：Grok 连接已确认顺畅，默认
+            # 推理强度升到 high（此前 low 是顾虑连不上的保守值）。
+            "--reasoning-effort", "high",
             "--no-subagents",
             "--disable-web-search",
             "--no-plan",

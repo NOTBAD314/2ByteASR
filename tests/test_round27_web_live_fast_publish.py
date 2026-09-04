@@ -115,6 +115,7 @@ def test_fast_channel_posts_off_gui_thread():
     _app()
     canvas = MpvCanvas()
     canvas.controller = _FakeController()
+    canvas.begin_web_live_overlays()
     try:
         ok = canvas.publish_web_live_overlay(
             MpvCanvas.ADVANCED_OVERLAY_ID, _TINY_PNG, QRect(0, 0, 1280, 720),
@@ -139,6 +140,7 @@ def test_fast_channel_latest_wins_and_epoch_invalidates():
     _app()
     canvas = MpvCanvas()
     canvas.controller = _FakeController()
+    canvas.begin_web_live_overlays()
     try:
         for _ in range(6):
             canvas.publish_web_live_overlay(
@@ -261,3 +263,33 @@ def test_stop_resets_fast_path_state():
     harness._publish_web_live_frame(_TINY_PNG, 0.0, 0.0,
                                     harness._web_live_snapshot, overlay)
     assert len(overlay.set_visual_calls) == 2
+
+
+def test_exit_removal_closes_session_stragglers_cannot_resurrect():
+    """二十八轮回归：清场 REMOVE 后迟到帧不得复活 overlay。
+
+    复活会让 set_native_subtitle_visible(True) 的 150ms 消抖循环无限押后，
+    libass 永不恢复——用户实测"特效字幕放完，衔接的下一条普通字幕直接消失"。
+    """
+    _app()
+    canvas = MpvCanvas()
+    rect = QRect(0, 0, 1280, 720)
+
+    # 会话关闭：迟到帧拒发。
+    canvas.begin_web_live_overlays()
+    canvas.stop_web_live_overlays()
+    assert canvas.publish_web_live_overlay(
+        canvas.ADVANCED_OVERLAY_ID, _TINY_PNG, rect,
+    ) is False, "closed session must refuse straggler publishes"
+
+    # REMOVE 成功路径必须关掉会话（清场=会话终点）。
+    canvas.begin_web_live_overlays()
+    assert canvas._web_live_overlay_active is True
+    canvas._active_compositor_overlays.add(canvas.ADVANCED_OVERLAY_ID)
+    canvas.remove_compositor_overlay(canvas.ADVANCED_OVERLAY_ID, force=True)
+    assert canvas._web_live_overlay_active is False, (
+        "successful removal of the advanced overlay must close the web-live session"
+    )
+    assert canvas.publish_web_live_overlay(
+        canvas.ADVANCED_OVERLAY_ID, _TINY_PNG, rect,
+    ) is False

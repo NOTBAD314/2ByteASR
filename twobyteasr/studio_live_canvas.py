@@ -358,12 +358,13 @@ class AdvancedLiveCanvas(QLabel):
                 context=self._overlay_context("AdvancedLiveCanvas._publish_to_mpv"),
             )
 
-    def publish_web_frame(self, payload, image_size=None) -> None:
+    def publish_web_frame(self, payload, image_size=None) -> bool:
         """二十七轮：web-live 帧的 30fps 快速通道入口。
 
         ``payload`` 是原始 PNG bytes（worker 不再同步解码）。GUI 线程只算
         全帧显示几何，解码/裁剪/写盘/mpv 投递交给 owner 的发布线程。
-        owner 不具备快速通道时回退 set_visual（测试桩）。
+        owner 不具备快速通道时回退 set_visual（测试桩）。返回 False 表示
+        快速会话已关闭（清场后的迟到帧）——调用方据此重走首帧重开会话。
         """
         owner = self._owner
         fast = getattr(owner, "publish_web_live_overlay", None)
@@ -373,13 +374,13 @@ class AdvancedLiveCanvas(QLabel):
 
             decoded = _decode_frame(payload) if isinstance(payload, (bytes, bytearray)) else None
             if decoded is None:
-                return
+                return False
             pixmap = QPixmap.fromImage(decoded[0])
             self.set_visual(pixmap, self._snapshot, animate_graph=False)
-            return
+            return True
         target_rect = QRect(self.geometry())
         if target_rect.isEmpty() or not payload:
-            return
+            return False
         # QWidget geometry 是设备无关逻辑坐标；mpv overlay-add 寻址物理
         # D3D 输出面——125/150/175/200% Windows 缩放下必须乘 dpr。
         dpr = max(1.0, float(owner.devicePixelRatioF()))
@@ -389,11 +390,13 @@ class AdvancedLiveCanvas(QLabel):
             max(1, round(target_rect.width() * dpr)),
             max(1, round(target_rect.height() * dpr)),
         )
-        fast(
-            owner.ADVANCED_OVERLAY_ID,
-            payload,
-            full_rect,
-            context=self._overlay_context("AdvancedLiveCanvas.publish_web_frame"),
+        return bool(
+            fast(
+                owner.ADVANCED_OVERLAY_ID,
+                payload,
+                full_rect,
+                context=self._overlay_context("AdvancedLiveCanvas.publish_web_frame"),
+            )
         )
 
     def set_web_mirror_frame(self, pixmap: QPixmap) -> None:

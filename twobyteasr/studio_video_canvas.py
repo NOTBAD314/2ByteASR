@@ -90,6 +90,12 @@ class MpvCanvas(QFrame):
         # 专用线程（最新帧获胜；epoch 在 overlay 移除时递增作废在途帧）。
         self._web_fast_queue: "queue.Queue[object]" = queue.Queue()
         self._web_live_epoch = 0
+        # 二十八轮：会话门——exit 清场（canvas hideEvent → REMOVE ovl=0）后、
+        # worker 退出前，回放泵仍会吐迟到帧；epoch 已 bump 但迟到帧带**新**
+        # epoch 入队照样复活 overlay → libass 恢复被消抖循环无限押后（用户
+        # 实测"特效字放完，下一条普通字幕直接消失"）。REMOVE 关会话、
+        # 首帧 begin 重开，迟到帧一律拒发。
+        self._web_live_overlay_active = False
         self._web_overlay_thread: threading.Thread | None = None
         self._overlay_file_lock = threading.Lock()
         self._native_subtitle_visible = True
@@ -289,6 +295,21 @@ class MpvCanvas(QFrame):
             except (OSError, RuntimeError, ValueError):
                 continue
 
+    def begin_web_live_overlays(self) -> None:
+        """开启一个 web-live overlay 会话：作废上一会话在途帧。"""
+        self._web_live_epoch += 1
+        self._web_live_overlay_active = True
+
+    def stop_web_live_overlays(self) -> None:
+        """结束 web-live overlay 会话：清队列并拒绝后续快速发布。"""
+        self._web_live_epoch += 1
+        self._web_live_overlay_active = False
+        try:
+            while True:
+                self._web_fast_queue.get_nowait()
+        except queue.Empty:
+            pass
+
     def publish_web_live_overlay(
         self,
         overlay_id: int,
@@ -307,6 +328,8 @@ class MpvCanvas(QFrame):
             return False
         if full_rect is None or full_rect.isEmpty():
             return False
+        if not self._web_live_overlay_active:
+            return False  # 会话已关（清场/停泵后的迟到帧）——不得复活 overlay
         controller = self.controller
         if not controller or not controller.running:
             return False
@@ -464,6 +487,10 @@ class MpvCanvas(QFrame):
         # 二十七轮：作废 web-live 快速通道的在途帧（否则发布线程可能在 remove
         # 之后把旧帧重新 add 回 mpv——用户看到"已消失的特效字又闪回来"）。
         self._web_live_epoch += 1
+        if overlay_id == int(self.ADVANCED_OVERLAY_ID):
+            # 二十八轮：会话门——清场即关会话；迟到帧在 publish 入口被拒，
+            # 直到下一次首帧 begin 重开。
+            self._web_live_overlay_active = False
         if self.controller and self.controller.running:
             try:
                 post = getattr(self.controller, "post_remove_overlay", None)

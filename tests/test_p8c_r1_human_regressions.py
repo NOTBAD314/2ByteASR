@@ -114,6 +114,17 @@ def test_antigravity_uses_installed_print_contract_and_never_login_subcommand(mo
     assert command[1:3] == ["-p", "2ByteASR_OK"]
     assert "--model" in command
     assert "login" not in command
+    # 二十八轮：模型名自带 -high/-medium/-low 推理档后缀时再传 --effort 会被
+    # CLI 拒收（"invalid model selection ... conflicts with --effort"），曾被
+    # 误诊成"登录失败"。
+    assert "--effort" not in command, "model with -high suffix must not double-specify --effort"
+    plain = AntigravityCLIProvider(
+        executable=str(Path.home() / "AppData" / "Local" / "agy" / "bin" / "agy.exe"),
+        model="gemini-3.7-flash",
+    )
+    assert "--effort" in plain._request_command("2ByteASR_OK", None), (
+        "plain model keeps explicit --effort"
+    )
 
     class _AliveLoginProcess:
         pid = 424242
