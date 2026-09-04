@@ -3,10 +3,25 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 35 次更新，三十一轮·用户七项反馈全闭环） · 分支 `feature/subtitle-studio`
-· HEAD 50520ce+三十一轮源码 · **dist EXE=5dce367（三十轮；三十一轮含 sensevoice_worker 新文件，EXE 待重建）**。
+**快照**：2026-09-04（第 36 次更新，三十二轮·模型工坊在线 API 分组+两新接口） · 分支 `feature/subtitle-studio`
+· HEAD 9ee3add+三十二轮源码 · **dist EXE=5dce367（三十轮；三十一/三十二轮源码已完成，EXE 待重建）**。
 
 ## 一句话现状
+
+三十二轮（2026-09-04，用户两项诉求全闭环）：**模型工坊"在线 API"tab 点开完全空白的根因=
+`_model_roles()` 只从能力推导 primary/timeline/review、永不产生 "api"**，而 API 卡因
+ASR_TEXT 能力反而混进主力转写/文字复核 tab（对 16 模型求值实证）→ 新增
+`_browser_groups()`（部署模式分组：API 卡专属"在线 API"tab、角色 tab 只放本地；
+`_model_roles` 保持能力语义供角色 picker 继续可选 API）。**新增两个在线 API 转写**：
+MAI-Transcribe-2（默认 preset=openrouter 复用 OpenAI multipart 协议；Azure 为独立
+preset+**新协议 azure_transcription**——api-key 头、URL 必带 api-version 查询
+（validate_transport_url 新增 allow_query 门）、不发 model 字段）与
+Qwen-Audio-3.0-ASR-Flash（preset=dashscope_qwen_audio，复用 dashscope_multimodal，
+模型 id 可改）；三处协议白名单同步；工坊卡片/顺序/参考指数/设置下拉/密钥对话框全链
+自动带出。agy 评审两轮 7.8→**9.1/10**（修掉 API 徽章"在线 · API"挤成"线 · A"→短词
+"在线"；长名两行折行完整显示+ElideLabel showEvent 重算陈旧省略号）。round32 守护
+6 项+workshop 相关回归分批 120 绿+headed 8/8；test_security_boundaries 1 失败=HEAD
+存量（stash 复现）。**EXE 待重建**。
 
 三十一轮（2026-09-04，用户四截图七项反馈全闭环；三十轮剪辑对位用户已确认无问题 ✅）：
 **①SenseVoice"识别失败"=EXE frozen 宿主无 torch/funasr，进程内加载 ImportError 被
@@ -317,6 +332,10 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+三十二轮（2026-09-04）：**模型工坊 API 分组+两新接口源码+测试+headed+agy 9.1 完成**
+[`docs/exec-plans/active/2026-09-04-round32-model-workshop-api.md`](exec-plans/active/2026-09-04-round32-model-workshop-api.md)
+——EXE 待重建（与三十一轮一起；用户真机验证：API tab 六卡/新模型配置与转写）。
+
 三十一轮（2026-09-04）：**七项反馈源码+测试+headed+agy 9.2 全部完成**
 [`docs/exec-plans/active/2026-09-04-round31-user-feedback-batch.md`](exec-plans/active/2026-09-04-round31-user-feedback-batch.md)
 ——**EXE 待重建**（sensevoice_worker.py 新文件需随包；重建后用户真机验证：
@@ -366,6 +385,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-04(三十二轮) 模型工坊在线 API 双修：API tab 永远空白=_model_roles 永不产生 "api"+API 卡混角色 tab→_browser_groups 部署模式分组（角色 picker 能力语义保留）；新增 MAI-Transcribe-2（openrouter preset 复用 OpenAI multipart）+ Qwen-Audio-3.0-ASR-Flash（dashscope_qwen_audio preset 复用 multimodal）两卡全链注册；Azure 通道=新协议 azure_transcription（api-key 头/api-version 查询放行/不发 model 字段）+三处白名单；agy 硬伤修：API 徽章挤截断→"在线"、长名标题两行折行、ElideLabel showEvent 重算；round32 测试 6+回归分批 120 绿+headed 8/8+agy 7.8→9.1/10；EXE 待重建
 - 2026-09-04(三十一轮) 用户七项反馈全闭环：SenseVoice EXE 必败=frozen 宿主无 funasr+异常被吞成空（"30s 准备"=增量空跑）→sensevoice_worker.py 子进程路由+主力异常透传+spec 随包；词库复选行被 ModalHost 钳制压成切片+记忆默认勾选→可勾选下拉默认不选（agy 抓出 setModel 重置 index 显示矛盾已修）；快速分析 final delta 清空流式 provisional="识别完字幕消失"→分析稿最终带时间轴 cue 留工程（正式字幕不覆盖）+Qwen3 45s 片强制 ≤25s 切分；剪辑面板候选区常驻+低显眼分析设置折叠钮；证据一字一行=LLM 字符串拆字→四层矫正；为什么值得剪 13px 白字；FLV 字幕隐身=hideEvent 撤销+隐藏窗口期 window_activity 提交 NONE 无自愈→_ensure_renderer_when_visible（FLV 真机 hide/show 恢复实证）；round31 测试 6+headed 9/9+agy 三轮 6.0→8.3→9.2/10；EXE 待重建
 - 2026-09-04(三十轮·EXE) EXE 重建入位 dist：staging PyInstaller 增量（149s，identity=5dce367 Dirty=False、382 源文件、1342.9MB/15631 文件）→argv 开 webTheme 工程 120s 冒烟（全程存活+窗口标题正常+webpack 缓存 482.3MB 稳定=主题内容未变全量命中无半成品+CloseMainWindow 干净退出）→frozen 进程内 identity 复核（git 5dce367）→swap 换入→18s 冷启动复验（存活+标题+干净退出+identity 一致）；二十九/三十/CLI 登录三轮修复全部随包
 - 2026-09-04(三十轮) 剪辑对位+播放流畅七修全闭环：剪头后"剩 5min 是素材 0~5 分"+无法播放/循环/跳尾卡顿=同根因族（mpv 画布时钟=源时间域却被 override 成时间轴总长→保留段 seek 全被 _clamp_position 钳走+假 EOF 每拍误判）；修=mapped 序列画布时长回源时长、EOF 重播走 _seek(0) 映射、过末段暂停钉时间轴末、打开工程 restore_source_seconds 映射、_jump 路线预热域、seek 门控种子主轨用源目标（原 project ms 种子拒收观测 2500ms=播头冻结突跳）、pending 显示源→时间轴映射（原闪源毫秒 backward 35102ms）；headed 真 mpv 24/24（剪头 30s 落源 30.00/源位置全程不进删除区/播头单调 1.02x/跨切点 40→45 桥接播头连续 ≤183ms/重开恢复映射）、单测 9 新+回归 164 绿（存量失败 KI+stash 对照）；EXE 待重建
