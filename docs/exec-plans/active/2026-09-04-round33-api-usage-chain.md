@@ -81,6 +81,26 @@
   386 源文件、1343.0MB/15637 文件）→ 120s 冒烟（缓存 713.3MB 稳定+干净退出）→
   frozen identity 复核 → swap → 18s 复验全过。
 
+## 三十四轮追加（2026-09-05，用户四项反馈）
+
+- **工坊点"使用/取消使用"依旧无反应**：根因=API tab（browser_role="api"）点击
+  链落进 `_selection_target`/`_selected_model_key_for_role` 的三角色字典
+  KeyErrors，被 Qt 吞掉=零反馈。修=api 浏览视角的操作映射到主力角色
+  （_perform_action/_selection_target/_selected_model_key_for_role 三处）；
+  取消使用=primary→none。
+- **配置后无法再次修改 key**：API 卡新增「配置」按钮+详情面板「配置密钥与接口」
+  按钮（本地卡隐藏）→ `api_configure_requested` 信号 → ui
+  `_open_api_key_dialog_for_preset`（总是弹窗，与"使用"的有 key 不弹互补）。
+- **转写日志名称**：`使用 ASR API（model）`/`[完成] Qwen ASR API：x/y` 改按
+  `asr_api_display(endpoint)`（服务商·模型，如 OpenRouter · microsoft/mai-transcribe-2）。
+- **整轮失败"最终字幕超过硬性长度/时长上限"**（任务报告实证：2字/5.05s 等
+  6 条，output.py validate_final_cues raise）：短字幕（≤16 字）继承长段时间
+  （断句产物）→ 改为**截断到 MAX_SUBTITLE_SECONDS=5s+告警**；字数超限与空段
+  保持硬失败。坑：截断阈值不能带 +0.05 容差（5.0501s 边界漏网，浮点
+  5.05>5.05 为 False）。
+- 测试：round34 守护 4 项（api 点击不 KeyError+emit 断言/配置按钮显隐/
+  截断护栏+字数仍硬失败/display）+回归 44 绿+R32/R33 headed 复跑全过。
+
 ## Progress
 
 - 2026-09-04 计划建立；agy 读图完成（tmp/review/round33-user/agy-read-1/2.txt）。
