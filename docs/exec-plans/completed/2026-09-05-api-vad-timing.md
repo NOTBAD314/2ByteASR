@@ -52,6 +52,12 @@
       全部 ≤10.4s，静音覆盖 <0.6s（旧行为 0→25.2 跨三段静音）
 - [x] 回归：round31/32/33/34/35 + qwen_asr_api + cancellation + schema_contract
       （适配 **kwargs 新签名）+ primary_backends 等 99 绿
+- [x] EXE 重建入位 dist（identity=b36b7a9 Dirty=False、1343MB/15637 文件、
+      120s 冒烟存活+标题正确+干净退出、swap 后 18s 复验+frozen identity 复核）
+
+## Progress
+
+全部任务完成，本 plan 随三十六轮收尾移入 completed/。
 
 ## Findings
 
