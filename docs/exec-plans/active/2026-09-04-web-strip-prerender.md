@@ -335,6 +335,10 @@ Chromium/node 存活**。同时修 driver 的 play() 回退缺陷、node idle �
       换干净渐变底重评）→ v3 **9.1/10 PASS**（金色占比核算 ≈1.1%＜5% 铁律、
       强辉光恰好 2 处；工坊已重导出桌面 `Strand_Timefall.2byte-theme`，
       取代旧 Chiral_Port 金版）。
+- EXE 重建入位 dist：-Clean 重建 identity=5c56c60 Dirty=False（1342.9MB）；argv 开
+  webtest 跑满 120s（存活/标题正常/cache 139.8MB 稳定无重打包——构建期随
+  node_modules 复制的缓存即为有效热缓存）；干净退出；swap_staged_build.ps1
+  换入+identity 复核+18s 冷启动复验通过。
 - 面板 agy 评审（G）：**8.0/10 PASS**——占满工具栏高度无死白、输入框
       "大尺寸多行文本域+两行占位提示"明显、发送为主橙按钮、修改范围/套用
       可见；扣分项记为遗留 nit（恢复按钮在可滚动卡片折叠线下 244px、范围行

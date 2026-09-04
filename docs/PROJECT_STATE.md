@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-04（第 31 次更新，二十八轮·八项反馈全闭环） · 分支 `feature/subtitle-studio`
-· HEAD 103d994 · **dist EXE=a2c7023（二十七轮——二十八轮修复重建入位中）**。
+· HEAD 5c56c60 · **dist EXE=5c56c60（二十八轮全部修复都在，冷启动冒烟+换入复验通过）**。
 
 ## 一句话现状
 
@@ -23,7 +23,8 @@ agy 子代理三轮迭代 **9.1/10 PASS**，`Strand_Timefall.2byte-theme` 已导
 两行占位提示、卡片占满工具栏高度（agy 8.0 PASS；恢复按钮在折叠线下记 nit）。
 **⑧agy 子代理模式**入 Skill（视觉循环可派发后台并行改码）。**截图评审竞态教训**：
 面板截图存在 show-后-被折叠竞态，agy 会在无面板截图上按提示词脑补细节=假阴性，
-grab 脚本必须 re-show+断言 isVisible。组合测试 52+83/83 存量绿；EXE 重建待做。
+grab 脚本必须 re-show+断言 isVisible。组合测试 52+83/83 存量绿；EXE 已重建入位 dist
+（5c56c60，1342.9MB/380 源文件，120s 冒烟缓存 139.8MB 稳定+干净退出+swap 后 18s 复验）。
 
 CLI 登录态管线全覆盖轮（2026-09-04，用户三项实录）：**"识别快结束才报缺 API 密钥"与
 "Grok/Gemini 登录无法 AI 断句"同一根因**——联网全局术语表决（domain_terms，识别收尾执行）
