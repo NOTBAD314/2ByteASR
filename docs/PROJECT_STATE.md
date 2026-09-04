@@ -3,11 +3,22 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 27 次更新，特效字幕第二十六轮：启动黑屏两分钟根治） · 分支 `feature/subtitle-studio`
-· HEAD `e666956`；EXE 已重建入位 `dist/2ByteASR`（1342.8MB/15629 文件，identity=e666956 Dirty=False，
-冷启动长冒烟通过：argv 开工程 100s 存活+warm 窗口跑满（webpack 缓存已烘热随 dist 入位）+干净退出）
+**快照**：2026-09-04（第 28 次更新，CLI 登录态管线全覆盖+模型发现预设错位） · 分支 `feature/subtitle-studio`
+· HEAD `516d11d`；dist EXE 仍为 `e666956`（**不含本轮修复，待与并行轮合并后重建**）。
+工作区另有并行进行中的特效字幕 27 轮改动（studio_ai*/web_theme/live_web_preview 等，未提交）。
 
 ## 一句话现状
+
+CLI 登录态管线全覆盖轮（2026-09-04，用户三项实录）：**"识别快结束才报缺 API 密钥"与
+"Grok/Gemini 登录无法 AI 断句"同一根因**——联网全局术语表决（domain_terms，识别收尾执行）
+仍是无条件 HTTP `validate_endpoint`，登录用户在此整轮作废，而 t=0 预检只校验 CLI 会话
+（通过）→ 漏网点补上 broker 分派（与 polish/断句同构）；**断句二轮校验同病**（静默跳过
+质量门）→ 同款分派；**DeepSeek 预设刷新模型拉到 grok4.6**＝`EndpointEditor._provider_settings`
+裸平铺 dict 缺 `ai_service`，group 编辑器回落默认 `grok_account` → 改为 `_cli_settings`
+同款"live settings+activate_ai_service"覆盖层。管线 LLM 调用点分派清单入
+`docs/architecture/recognition.md` 不变量。守护测试 7 项新增+预检/发现/配置/召回回归 100+ 绿
+（存量 KI-71 失败 stash 对照确认与本轮无关）。**待用户真机验证（Grok/Gemini 登录跑完识别+
+断句二轮生效+DeepSeek 预设模型列表正确）后 EXE 重建**。
 
 第二十五轮（2026-09-04，用户实测新 EXE 六项反馈）：**死亡搁浅主题"字都不见"＝AI 生成 CSS 少一个
 右括号**——未闭合 `calc(` 把 `animation` 声明整段吞掉、字永远 opacity:0（补一个括号即完整动画，
@@ -234,6 +245,11 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+CLI 登录态管线全覆盖轮（2026-09-04）：源码+测试+文档已完成（HEAD 516d11d）；
+[`docs/exec-plans/active/2026-09-04-cli-login-pipeline-coverage.md`](exec-plans/active/2026-09-04-cli-login-pipeline-coverage.md)
+——待用户真机验证（Grok/Gemini 登录完整跑识别+断句；DeepSeek 预设模型列表），
+EXE 与并行 27 轮一起重建。
+
 Studio 剃刀/合并响应性轮（2026-09-03）**已完成**（plan 已移入 completed/
 `2026-09-03-studio-razor-merge-responsiveness.md`）：性能+交互+测试+headed 验证全绿；
 EXE 待重建换入（见下一步）。
@@ -257,6 +273,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-04(CLI 登录态管线全覆盖轮) domain_terms/断句二轮校验接 CLI 传输分派（识别收尾"缺 API 密钥"整轮作废根治）+模型发现预设错位（group 编辑器裸 dict 回落 grok_account→拉到 grok 模型列表）改覆盖层；分派不变量入 recognition.md；测试 7 新+回归 100+ 绿（KI-71 存量 stash 确认）；HEAD 516d11d，EXE 待重建
 
 - 2026-09-04(二十六轮·EXE) EXE 重建入位 dist：staging 冒烟改 argv 开工程跑满 100s（首次 bundle 完整落地、缓存烘热随换入——不再留半成品缓存给用户首开）；identity=e666956、1342.8MB/15629 文件
 - 2026-09-04(二十六轮) 启动黑屏两分钟根治：二十五轮"启动 2.5s warm"在新 dist（冷 webpack 缓存）=全量打包砸媒体挂载窗口+14s 冒烟打断首 bundle 留半成品缓存；修=warm 改"工程含特效字幕+媒体 READY 后 15s"（无特效工程永不 warm，单测三态锁定）+ensure/看门狗加 READY 门（恢复播头在特效 cue 上也不再砸挂载）+换入流程冒烟跑满 warm 窗口烘热缓存；探针：READY 0.9s/播放立即前进/renderer 仅 READY 后启动；单测 48 项+R25 6/6+R24 19/19 全绿
