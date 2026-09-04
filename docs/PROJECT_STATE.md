@@ -3,10 +3,24 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 31 次更新，二十八轮·八项反馈全闭环） · 分支 `feature/subtitle-studio`
-· HEAD 5c56c60 · **dist EXE=5c56c60（二十八轮全部修复都在，冷启动冒烟+换入复验通过）**。
+**快照**：2026-09-04（第 32 次更新，二十九轮·剪辑助手召回质量） · 分支 `feature/subtitle-studio`
+· HEAD 5c56c60+二十九轮源码 · **dist EXE=5c56c60（二十八轮；二十九轮源码已完成，EXE 待随下轮重建）**。
 
 ## 一句话现状
+
+二十九轮（2026-09-04，用户六项反馈全闭环）：**剪辑候选判断依据升级**——旧逻辑有弹幕时只看
+密度峰（安静精彩段永不召回+一个长事件碎成几十个 30s 重复候选+600s 上限）。新召回=
+**弹幕信号聚类（gap≤60s 合一，25 分钟弧=1 个候选 span 1596s）+ 字幕语义双路召回（弹幕
+模式下也跑，"观众默默看"靠台词强情绪/转折召回）+ 低量高质弹幕准入（reaction≥5）**；均匀
+弹幕流不再伪造 top-window 候选（XML-only 兜底移到全空时）。**NMS 增加 gap-merge**（近邻
+重复合并/独立事件不误并）。**上限 600→3600s**+min/max 联动；LLM prompt 支持长事件完整
+范围+长窗口跨段采样 transcript。**"为什么值得剪"重做**：白话证据行（"弹幕高峰 N 段共 X 条，
+最热时约为平时的 Y 倍/观众在笑/在惊叹/在说"）默认可见+去重、时钟带时长、标题 18 字标点
+断句、理由一行+证据分行。**分析完自动收起**（根因=`_refresh_data_mode` 每次 flush 无条件
+setVisible(True) 叠回设置区→`_apply_stage` 统一舞台可见性，候选页隐藏设置残留）。**分析
+服务/模型可选**（QSettings 偏好+调用点 deepcopy 覆写，全局 settings 不污染）；LLM 回退
+原因显式显示。测试 13 新增全绿+回归=HEAD 基线（p63 两项存量失败=KI-15）；headed 12/12；
+**agy 五轮评审 4.8→9.1/10 可交付**。待用户真机验证+EXE 重建。
 
 二十八轮（2026-09-04，用户八项反馈全闭环）：**①入场连闪**=调度器每 tick 换 snapshot 对象
 重复 configure→同 cue+stable_hash 幂等保活（探针 175ms 内 3 次 SLOW_PUBLISH 归零）。
@@ -262,6 +276,10 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+剪辑助手召回质量轮（2026-09-04，二十九轮）：**源码+测试+headed+agy 五轮评审全部完成**
+（agy 9.1/10 可交付）；[`docs/exec-plans/active/2026-09-04-clip-assistant-recall-quality.md`](exec-plans/active/2026-09-04-clip-assistant-recall-quality.md)
+——待用户真机验证（真实弹幕 XML+字幕工程跑一次分析），EXE 待随下一轮重建。
+
 CLI 登录态管线全覆盖轮（2026-09-04）：源码+测试+文档已完成（HEAD 516d11d）；
 [`docs/exec-plans/active/2026-09-04-cli-login-pipeline-coverage.md`](exec-plans/active/2026-09-04-cli-login-pipeline-coverage.md)
 ——待用户真机验证（Grok/Gemini 登录完整跑识别+断句；DeepSeek 预设模型列表），
@@ -280,17 +298,23 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 下一步（按 active plan 顺序）
 
-1. **用户实测（追加轮 2 验收动作，EXE 重建入位后）**：①长字幕拖动预览卡应完整显示前段/后段
+1. **二十九轮用户实测（EXE 重建入位后）**：真实弹幕 XML+字幕工程跑"分析录播"——
+   ①连续高能段应聚成少量长候选（不再几十个重复 30s 碎片）；②安静精彩段（弹幕少但
+   台词强）应出现在候选里；③建议长度可到 3600s；④分析完设置自动收起直接见候选；
+   ⑤证据行（观众在笑/在惊叹/在说）默认可见且能看懂；⑥分析服务/模型下拉可选且生效
+   （LLM 失败时设置区显示原因）。
+2. **用户实测（追加轮 2 验收动作，EXE 重建入位后）**：①长字幕拖动预览卡应完整显示前段/后段
    全部文字（超宽自动换行）；②任意位置松开，切开结果与预览卡显示的前/后段**逐字一致**
    （含拖到播头/相邻边界触发吸附时）；③之前六项与流畅度保持复验。
-2. 识别召回轮遗留实测：s4前瞻.wav 重跑断句走云端验证；主题切换验证识别记录页跟随。
-3. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
+3. 识别召回轮遗留实测：s4前瞻.wav 重跑断句走云端验证；主题切换验证识别记录页跟随。
+4. 速度下一档（本轮未做，风险大）：FireRed/Qwen 两 GPU 阶段并行化（显存阈值策略）；
    polish 批次并行度受 CLI 账号会话串行约束。
-4. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归；
-   KI-11 新补 4 项存量断言失败可搭 T3 一并清）。
+5. Web theme 残余 + 0.2.0 plan（T1 余下 KI-5 定性 → T3 AI-V4 fixture → T4-T6 发布物回归；
+   KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-04(二十九轮) 剪辑助手六项反馈全闭环：判断依据=弹幕聚类（gap≤60s，25min 弧=1 候选 1596s）+字幕语义双路召回（弹幕模式也跑，安静精彩段不漏）+低量高质弹幕准入+均匀流不伪造候选；NMS gap-merge 根治重复候选；上限 600→3600s+联动+LLM 长事件完整范围+跨段采样；"为什么值得剪"白话证据行默认可见（观众在笑/在惊叹/在说+时长换算+标题标点断句 18 字）；分析完自动收起（_refresh_data_mode 无条件 setVisible 叠回设置区根因→_apply_stage 统一舞台）；分析服务/模型下拉（QSettings+调用点 deepcopy 覆写不污染全局）+LLM 回退原因显式提示；13 新测试+回归=HEAD 基线（p63 两存量失败入 KI-15）、headed 12/12、agy 五轮 4.8→9.1/10 可交付
 - 2026-09-04(二十八轮) 用户八项反馈全闭环：入场连闪=每 tick 重 configure→cue+stable_hash 幂等；下一条普通字幕消失=双根因（NATIVE 门选中耦合 cue_inside→audio_cue_inside+迟到帧复活 overlay）→web-live 会话门；Antigravity"登录失败"=模型后缀与 --effort 冲突（后缀在时省略）；Grok 默认最高推理；死亡搁浅重制 strand-timefall 枪灰+黑流体十装置（agy 9.1 PASS，Strand_Timefall.2byte-theme 导出桌面取代 Chiral_Port 金版+修畸形 </i>）；契约 H 色彩比例铁律 70/25/5+I 质感优先+美学 skill 落盘；AI 调整面板 v2（多行大输入框+占满高度，agy 8.0）；agy 子代理模式+截图竞态教训（grab 必须 re-show+断言）；组合测试 52 绿；EXE 重建本轮完成入位
 - 2026-09-04(二十七轮) 特效字幕三合一：预览 ~10fps→28.5fps（worker 发 PNG bytes+常驻发布线程 bbox 裁剪双缓冲投递+PreciseTimer 33ms drain——Windows CoarseTimer 节拍对齐是最后一段；录制降级 120→40ms）；契约高级感规范 A-G+底板渐变硬门+sanitize 驼峰闭合修复+chiral-port 死亡搁浅金样例（agy 8.5 PASS，档案导出桌面）；工具面板 web cue 只留 AI 卡+重排（agy 5.5→8.0，作用对象行/唯一橙色主按钮/操作闭环上移/常驻滚动条）；agy 视觉评审 Skill 固化；组合测试 83/83+R20 headed 8/8+稳态帧无 publish_web_frame 画布丢帧 bug 修复；EXE=a2c7023 入位 dist（冷启动 120s 冒烟烘满 webpack 缓存 140MB+换入后 18s 复验，同时携带 CLI 登录轮修复）
 

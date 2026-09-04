@@ -114,6 +114,16 @@
   且历轮 autosave 累积污染（多个 webTheme 样式）——headed 验证一律用
   `scripts/make_web_theme_test_project.py` 的合成工程（60s testsrc + 20 cue 干净交替）。
 
+### KI-15 p63 两项存量测试与行为失同步（2026-09-04 stash 对照确认）
+
+- `test_grok_cli_request_uses_direct_completion_contract` 期望 `--reasoning-effort low`，
+  二十八轮已改 Grok 默认最高推理——断言未跟上行为。
+- `test_provider_factory_keeps_transports_distinct` 用裸 flat settings（仅
+  `polish_transport`）断言 transport 归属，在 live profile 解析下回落 grok_account——
+  测试构造方式与 Provider Profile 唯一事实源机制不匹配。
+- 两项在 HEAD 上即失败（工作区改动前后一致），非第二十九轮引入；修法=更新断言到
+  当前契约 / 改用完整 profile 构造。
+
 - `assets/screenshots/` 4 张未跟踪 UI 截图与 ui-concepts/：无引用，入库或删除待定。
 - P22 性能守卫基线（冷启 1131ms 等）是否仍有人跑；若无，标注为历史基线。
 
