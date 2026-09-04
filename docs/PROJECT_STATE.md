@@ -3,8 +3,8 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 38 次更新，三十三轮·API 使用链九项） · 分支 `feature/subtitle-studio`
-· HEAD b6de17f+三十三轮源码 · **dist EXE=bc54a50（三十二轮；三十三轮源码已完成，EXE 待重建）**。
+**快照**：2026-09-05（第 39 次更新，三十三轮·EXE 重建入位） · 分支 `feature/subtitle-studio`
+· HEAD 39e6682 · **dist EXE=39e6682（三十三轮全部修复都在，120s 冒烟+swap 后 18s 复验通过）**。
 
 ## 一句话现状
 
@@ -21,7 +21,9 @@ timeline=off=API 块边界接管时间轴）；⑥当前 API 三处可见（api 
 短形态+两行折行）；⑦详情面板 api 视角选中态（role="api" 此前只查复核后端永不 selected）；
 ⑧persist 缺 key 校验按当前服务商读 scoped；⑨词库定性=主页全局记忆/游戏名绑定显示，实际
 run `enabled_glossary_ids=[]` 不带词库（chips 显示与实际生效差异记已知项）。round33 守护 6
-项+回归 103 绿+headed 5/5+agy 三轮 6.5→7.7→**9.5/10**。**EXE 待重建**。
+项+回归 103 绿+headed 5/5+agy 三轮 6.5→7.7→**9.5/10**。**EXE 已重建入位 dist（39e6682，
+1343.0MB/15637 文件，staging 增量 121s+argv 开 webTheme 工程 120s 冒烟缓存 713.3MB 稳定+
+干净退出+frozen identity 复核+swap 后 18s 冷启动复验）**。
 
 三十二轮（2026-09-04，用户两项诉求全闭环）：**模型工坊"在线 API"tab 点开完全空白的根因=
 `_model_roles()` 只从能力推导 primary/timeline/review、永不产生 "api"**，而 API 卡因
@@ -349,9 +351,9 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
-三十三轮（2026-09-04）：**九项源码+测试+headed+agy 9.5 完成**
+三十三轮（2026-09-04）：**完成（EXE 已入位 dist）**
 [`docs/exec-plans/active/2026-09-04-round33-api-usage-chain.md`](exec-plans/active/2026-09-04-round33-api-usage-chain.md)
-——EXE 待重建（用户真机验证：点使用不再重复弹窗/401 根治/API转写方案/当前 API 显示）。
+——待用户真机验证（点使用不再重复弹窗/401 根治/API转写方案/当前 API 显示）。
 
 三十二轮（2026-09-04）：**完成（EXE 已入位 dist）**
 [`docs/exec-plans/active/2026-09-04-round32-model-workshop-api.md`](exec-plans/active/2026-09-04-round32-model-workshop-api.md)
@@ -406,6 +408,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(三十三轮·EXE) EXE 重建入位 dist：staging PyInstaller 增量（121s，identity=39e6682 Dirty=False、386 源文件、1343.0MB/15637 文件）→argv 开 webTheme 工程 120s 冒烟（存活+标题正常+缓存 713.3MB 稳定+干净退出）→frozen identity 复核（git 39e6682）→swap 换入→18s 冷启动复验全过；三十三轮九项修复随包
 - 2026-09-04(三十三轮) API 使用链九项：401/重复弹窗/无反应=同一根因（key 写 provider-scoped 读全走 QWEN_ASR_API_KEY legacy 桶）→read_asr_api_key 统一五处读取（运行时 endpoint/工坊×3/弹窗/主页+persist）；已存 key 点使用不弹窗直接生效；key 弹窗预填+掩码+显示隐藏+测试连接（/v1/models）；MAI 微软图标+实心蓝底（icon_background 从未被消费的坑）+id=microsoft/mai-transcribe-2；「API转写」方案（api/off/api=块边界时间轴）；当前 API 三处可见（副标题完整 id+短形态折行）；详情 api 视角选中态（role=api 只查复核后端的坑）；词库定性=主页记忆显示、实际 run 不带；6 测试+103 回归+headed 5/5+agy 6.5→9.5；EXE 待重建
 - 2026-09-04(三十二轮·EXE) EXE 重建入位 dist：staging PyInstaller 增量（130s，identity=bc54a50 Dirty=False、385 源文件、1343.0MB/15636 文件，sensevoice_worker 双位随包）→argv 开 webTheme 工程 120s 冒烟（存活+标题正常+缓存 698.2MB 稳定+干净退出）→frozen identity 复核（git bc54a50）→swap 换入→18s 冷启动复验全过；三十一/三十二轮全部修复随包
 - 2026-09-04(三十二轮) 模型工坊在线 API 双修：API tab 永远空白=_model_roles 永不产生 "api"+API 卡混角色 tab→_browser_groups 部署模式分组（角色 picker 能力语义保留）；新增 MAI-Transcribe-2（openrouter preset 复用 OpenAI multipart）+ Qwen-Audio-3.0-ASR-Flash（dashscope_qwen_audio preset 复用 multimodal）两卡全链注册；Azure 通道=新协议 azure_transcription（api-key 头/api-version 查询放行/不发 model 字段）+三处白名单；agy 硬伤修：API 徽章挤截断→"在线"、长名标题两行折行、ElideLabel showEvent 重算；round32 测试 6+回归分批 120 绿+headed 8/8+agy 7.8→9.1/10；EXE 待重建

@@ -76,7 +76,10 @@
 
 ## Progress
 
-- 2026-09-04 全部完成：源码 5 文件+测试+headed+agy 9.5/10。**EXE 待重建**。
+- 2026-09-04 全部完成：源码 5 文件+测试+headed+agy 9.5/10。
+- 2026-09-05 EXE 重建入位 dist：staging 增量 121s（identity=39e6682 Dirty=False、
+  386 源文件、1343.0MB/15637 文件）→ 120s 冒烟（缓存 713.3MB 稳定+干净退出）→
+  frozen identity 复核 → swap → 18s 复验全过。
 
 ## Progress
 
