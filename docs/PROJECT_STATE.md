@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-04（第 27 次更新，特效字幕第二十六轮：启动黑屏两分钟根治） · 分支 `feature/subtitle-studio`
-· HEAD 见最新提交（EXE 待重建——需用户停应用后构建换入；冒烟须跑满 warm 窗口烘热缓存）
+· HEAD `e666956`；EXE 已重建入位 `dist/2ByteASR`（1342.8MB/15629 文件，identity=e666956 Dirty=False，
+冷启动长冒烟通过：argv 开工程 100s 存活+warm 窗口跑满（webpack 缓存已烘热随 dist 入位）+干净退出）
 
 ## 一句话现状
 
@@ -257,6 +258,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-04(二十六轮·EXE) EXE 重建入位 dist：staging 冒烟改 argv 开工程跑满 100s（首次 bundle 完整落地、缓存烘热随换入——不再留半成品缓存给用户首开）；identity=e666956、1342.8MB/15629 文件
 - 2026-09-04(二十六轮) 启动黑屏两分钟根治：二十五轮"启动 2.5s warm"在新 dist（冷 webpack 缓存）=全量打包砸媒体挂载窗口+14s 冒烟打断首 bundle 留半成品缓存；修=warm 改"工程含特效字幕+媒体 READY 后 15s"（无特效工程永不 warm，单测三态锁定）+ensure/看门狗加 READY 门（恢复播头在特效 cue 上也不再砸挂载）+换入流程冒烟跑满 warm 窗口烘热缓存；探针：READY 0.9s/播放立即前进/renderer 仅 READY 后启动；单测 48 项+R25 6/6+R24 19/19 全绿
 
 - 2026-09-04(二十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（增量 ~156s）→冷启动冒烟（14s 存活+窗口标题正常）→swap 换入；identity=6cc2735 Dirty=False、1342.8MB/15629 文件
