@@ -3,10 +3,19 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 41 次更新，三十五轮·API 转写真时间戳+文案去 Qwen 化） · 分支 `feature/subtitle-studio`
-· HEAD 119e8a5 · **dist EXE=119e8a5（三十五轮全部修复都在，staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
+**快照**：2026-09-05（第 42 次更新，三十六轮·API 主力真 VAD 切块+完成后入口落工作台） · 分支 `feature/subtitle-studio`
+· HEAD 29219ad+ · **dist EXE 待本轮重建入位**。
 
 ## 一句话现状
+
+三十六轮（2026-09-05，用户两反馈+人工核验 SRT 对照全闭环）：**①"API 字幕依旧大延迟"根因
+（增量 manifest 实证）=增量层把整块 45s 当"语音区间"传入 → 25s 硬切缝落在连续语流中间，
+而 MAI 的 segment 粒度是"大停顿"级——21 句话共享 0→25.2 一个时间戳，下游匀速平铺+断句重摊
+→ 句首最多偏 +8s、数字串烧、"150"切缝重复**→ 修：API 主力退出增量改全量路径（先 FireRedVAD
+真实区间再切块）+ `QWEN_ASR_API_CHUNK_SECONDS=10.0` 短块 + **切分缝不互 pad** + **gap>1s
+区间不合并**（静音不摊进字幕）；缓存签名 bump `vad_10s_v2`；**②识别完成后「压制字幕视频」
+直达导出对话框**→ 改落 Studio 编辑区（mode=edit），导出从工作台内发起。守护 8 项+API 链回归
+99 绿（round31 renderer_restore 为 HEAD 闪断、module_layout 2760 行为 HEAD 存量）。
 
 三十五轮（2026-09-05，用户截图三条反馈全闭环）：**①"没用 Qwen 却显示 qwenapi"=API 调用链五处
 硬编码 "Qwen" 文案**（短块警告/整轮失败信息/复核阶段标签 "Qwen3-ASR 局部复核"/复核完成日志/
@@ -430,6 +439,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(三十六轮) API 主力真 VAD 切块+完成后入口落工作台：MAI"依旧大延迟"=增量层整块 45s 当语音区间→25s 切缝落连续语流+大停顿级 segment→21 句共享 0→25.2 时间戳→匀速重摊（句首 +8s/数字串烧/切缝"150"重复，manifest 实证）→API 退出增量（全量先 FireRedVAD）+10s 短块+切缝不互 pad+gap>1s 不合并；「压制字幕视频」完成按钮 mode=edit 落 Studio 编辑区；守护 8+回归 99 绿（renderer_restore=HEAD 闪断）；EXE 重建见相邻条目
 - 2026-09-05(三十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=119e8a5 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出；首跑 exit-0=用户端实例在跑触发单实例让位，复跑过）→swap→18s 复验+frozen identity 复核（git 119e8a5）全过
 - 2026-09-05(三十五轮) API 转写真时间戳+文案去 Qwen 化：MAI-Transcribe-2 "3s 延迟"=调用侧 `response_format=json` 丢模型时间戳→块边界 cue+`_distributed_words` 匀速平铺（真实语速 vs 匀速在块中段累积秒级）→`verbose_json`（400 同轮降级 json）段级展开多行+words tokens 直通 WordUnit；"还是显示 qwenapi"=五处硬编码 Qwen 文案（短块警告/整轮失败/复核阶段标签/复核完成日志/校验"请填写 DashScope API Key"）全改 `asr_api_display`/按 provider；"复核没选模型却在跑"=默认 `qwen_asr_backend="api"`（文案点名服务商，默认不动）；空文本=合法无人声块；主力 override 失败透传；429 限流提示；增量/primary 缓存签名 bump `api_timing=verbose_json_v1`；守护 9+API 链 51 绿+分文件回归（存量 4 例=HEAD 已有 stash 复现）；EXE 重建见上一条
 - 2026-09-05(三十四轮·EXE) EXE 重建入位 dist：staging 增量 70s（identity=ad6d569 Dirty=False、386 源文件、1343.0MB/15637 文件）→120s 冒烟（存活+缓存 752.6MB 稳定+干净退出）→frozen identity 复核→swap→18s 复验全过
