@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-04（第 31 次更新，二十八轮·八项反馈全闭环） · 分支 `feature/subtitle-studio`
-· HEAD 待提交（二十八轮 E/F/G 里程碑） · **dist EXE=a2c7023（二十七轮——二十八轮代码修复待重建）**。
+· HEAD 103d994 · **dist EXE=a2c7023（二十七轮——二十八轮修复重建入位中）**。
 
 ## 一句话现状
 
