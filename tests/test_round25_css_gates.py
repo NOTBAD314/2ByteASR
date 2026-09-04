@@ -181,3 +181,42 @@ def test_renderer_warm_waits_for_ready_project_and_web_cues():
         assert warm_entries == [15_000], warm_entries
     finally:
         QTimer.singleShot = original_single_shot
+
+
+# ---------------------------------------------------------------------------
+# 二十七轮：底板质感硬门——平涂底板拒收（死亡搁浅实测"只是一个描边框"）
+# ---------------------------------------------------------------------------
+
+
+def test_gate_rejects_flat_plate_background():
+    payload = _balatro()
+    # 平涂底板：整块 background 换成单一 rgba。
+    import re as _re
+
+    payload["cueCss"] = _re.sub(
+        r"\.joker-card\s*\{[^}]*\}",
+        ".joker-card { background: rgba(14,16,18,.82); border: 2px solid #C9A227; }",
+        payload["cueCss"],
+    )
+    doc = WebThemeDocument.from_dict(payload)
+    with pytest.raises(WebThemeValidationError, match="平涂"):
+        validate_generated_theme(doc)
+
+
+def test_gate_gradient_plate_and_glass_exemption_pass():
+    # 渐变底板通过。
+    payload = _balatro()
+    doc = WebThemeDocument.from_dict(payload)
+    validate_generated_theme(doc)
+    # 用户点名玻璃 → 平涂也放行（与 washed-out 门同款豁免词）。
+    flat = _balatro()
+    import re as _re
+
+    flat["cueCss"] = _re.sub(
+        r"\.joker-card\s*\{[^}]*\}",
+        ".joker-card { background: rgba(200,220,255,.25); }",
+        flat["cueCss"],
+    )
+    doc2 = WebThemeDocument.from_dict(flat)
+    # 玻璃点名走 instruction 也行（豁免词扫描 instruction+concept）。
+    validate_generated_theme(doc2, instruction="做一个玻璃质感字幕")

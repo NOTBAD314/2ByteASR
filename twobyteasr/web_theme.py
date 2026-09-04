@@ -140,7 +140,11 @@ def sanitize_html(source: str, *, section: str) -> str:
                 self.parts.append(f"<{tag}{attributes}>")
 
         def handle_endtag(self, tag: str) -> None:
-            if tag in _VOID_TAGS or tag not in _ALLOWED_TAGS:
+            # html.parser 会把标签名小写化：白名单里的 SVG 驼峰标签
+            # （linearGradient/clipPath…）必须同样 casefold 匹配，否则闭合
+            # 标签被跳过 → depth 泄漏 → 误报"未闭合标签"（二十七轮实测）。
+            allowed = _ALLOWED_TAGS | {name.casefold() for name in _ALLOWED_TAGS}
+            if tag in _VOID_TAGS or tag not in allowed:
                 return
             self.depth = max(0, self.depth - 1)
             self.parts.append(f"</{tag}>")
@@ -342,6 +346,43 @@ def _require_dur_anchored_exit(document: "WebThemeDocument") -> None:
         )
 
 
+def _reject_flat_plate(document: "WebThemeDocument", instruction: str) -> None:
+    """二十七轮：字幕底板禁止平涂——必须有渐变/纹理材质。
+
+    用户实测（死亡搁浅主题）："很简单的字幕框和描边颜色，单调且难看"——
+    平涂 rgba 底板+描边就是全部观感，装置再多家底也是"一个框"。底板
+    （plate 类选择器）的 background 声明里必须出现 gradient。玻璃/透明框
+    点名豁免（与 二十二轮 washed-out 门同款豁免词）。
+    """
+    context = f"{instruction} {document.concept}"
+    if any(word in context for word in _GLASS_WORDS):
+        return
+    for block in re.findall(r"[^{}]*\{[^}]*\}", document.cue_css or ""):
+        selector = block.split("{", 1)[0]
+        if not any(hint in selector.lower() for hint in _PLATE_HINTS):
+            continue
+        # 只检查底板本体（简单选择器）：后代/伪元素规则（如 .plate .screw::after
+        # 这类小零件）常合法地用平涂色，不该被门拦。先 strip 再判（选择器与
+        # 花括号之间的空白不算后代组合器）。
+        selector = selector.strip()
+        if " " in selector or "::" in selector or ">" in selector:
+            continue
+        body = block.split("{", 1)[1]
+        for hit in re.finditer(r"background(?:-image)?\s*:\s*([^;}]+)", body):
+            value = hit.group(1)
+            if "gradient" in value:
+                break
+        else:
+            # 该块有 background 声明但无渐变 → 平涂底板。
+            if "background" in body:
+                raise WebThemeValidationError(
+                    "字幕底板（plate 类）背景禁止平涂纯色——必须用渐变"
+                    "（linear/radial/conic）或 repeating-* 微纹理叠出材质"
+                    "（深-中-亮 ≥3 档明度），否则整个画面只是'一个描边框'"
+                    "（用户实测单调难看）。用户点名玻璃效果时才可通透平涂"
+                )
+
+
 def _reject_unbalanced_css(document: "WebThemeDocument") -> None:
     """二十五轮：CSS 括号必须配对——一个未闭合的 ``calc(`` 会把后续声明整段
     吞掉（用户实测：死亡搁浅主题 .wt-w 少一个右括号 → animation 被吞 →
@@ -382,6 +423,7 @@ def validate_generated_theme(
     _reject_washed_out_plate(document, instruction)
     _reject_looping_text_layers(document)
     _require_dur_anchored_exit(document)
+    _reject_flat_plate(document, instruction)
     _reject_unbalanced_css(document)
     return document
 
@@ -1294,10 +1336,115 @@ def _doom95_theme() -> WebThemeDocument:
     )
 
 
+def _chiral_port_theme() -> WebThemeDocument:
+    """二十七轮金样例重建（agy 评审迭代版 v2）：遵从用户死亡搁浅视觉方案。
+
+    首轮 agy 评审 3.0/10 的批评逐条落实：手印潮从"模糊光斑"改为 SVG 贝塞尔
+    五指手印（金渐变+辉光）；奥德拉德克从"甲烷分子模型"改为两段式关节臂
+    （上臂+肘关节+前臂+探头锤）+conic 伺服核+扫描灯（蓝→金呼吸）；Q-pid 从
+    "隐形细线"改为双半环差速旋转（出场真的开环分离）+反向刻度内环+透视倾斜；
+    金尘 8 粒加量提亮带拖尾；雨幕提亮+近景亮丝；焦油加粗为高光黑亮粘稠滴挂
+    （下坠带 scaleY 拉伸）；底板换货箱材质（斜纹磨损+垂直渐变+中心光泽+顶部
+    警示条纹+底部刻度+沉头螺丝+切角缺口）；手印压印带冲击波环+底板下沉回弹；
+    **stage 氛围层整体在 calc(var(--wt-dur) - .3s) 淡出**（首轮尾帧残留
+    "发霉暗斑"批评——条带模型下每个 cue 独立录带，stage 随 cue 退场即清屏）。
+    """
+    hand_svg = (
+        '<svg class="hand" viewBox="0 0 100 120" preserveAspectRatio="none"><path fill="url(#wtHandGold)" d="M38 112 C28 108 20 95 24 82 C20 78 8 68 12 58 C15 50 24 55 28 64 C29 50 28 30 33 22 C37 15 44 16 45 25 C47 36 46 48 46 55 C49 44 48 18 53 10 C57 3 64 5 65 14 C66 28 65 46 64 55 C68 46 68 25 73 20 C77 15 84 18 83 27 C82 39 80 54 79 64 C84 58 87 42 92 40 C96 38 98 44 95 52 C90 68 86 84 80 98 C74 112 55 116 38 112 Z"/></svg>'
+    )
+    hand_defs = (
+        '<svg width="0" height="0" style="position:absolute"><defs><linearGradient id="wtHandGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F8F0D0" stop-opacity=".95"/><stop offset=".5" stop-color="#E8D48A" stop-opacity=".75"/><stop offset="1" stop-color="#B98F1E" stop-opacity=".5"/></linearGradient></defs></svg>'
+    )
+    stage_html = (
+        hand_defs
+        + '<div class="amb">'
+        + '<div class="port-glow"></div>'
+        + '<div class="rain"><i></i><i></i><i></i><i></i><i></i><i></i>'
+          '<i></i><i></i><i></i><i></i><i></i><i></i><b class="near n1"></b>'
+          '<b class="near n2"></b><b class="near n3"></b></div>'
+        + '<i class="handprint hp1">' + hand_svg + '</i>'
+        + '<i class="handprint hp2">' + hand_svg + '</i>'
+        + '<i class="handprint hp3">' + hand_svg + '</i>'
+        + '<i class="tar td1"></i>'
+        + '<i class="tar td2"></i>'
+        + '<i class="tar td3"></i>'
+        + '</div>'
+        + '<div class="vignette"></div>'
+    )
+    stage_css = '\n.wt-stage { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }\n.amb { animation: wt-amb-out .3s ease-in calc(var(--wt-dur) - .3s) forwards; }\n@keyframes wt-amb-out { to { opacity: 0; } }\n.vignette {\n  position: absolute; left: 0; right: 0; bottom: 0; height: 32%;\n  background: radial-gradient(ellipse 78% 98% at 50% 100%, rgba(5,8,11,.34), transparent 72%);\n  animation: wt-amb-out .3s ease-in calc(var(--wt-dur) - .3s) forwards;\n}\n.port-glow {\n  position: absolute; left: 50%; bottom: 3%; width: 94%; height: 40%;\n  transform: translateX(-50%);\n  background: radial-gradient(58% 84% at 50% 90%, rgba(201,162,39,.22) 0%, rgba(74,107,122,.10) 46%, transparent 74%);\n  filter: blur(calc(.3 * var(--wt-u)));\n  animation: wt-glow-breathe 6.5s ease-in-out infinite;\n}\n@keyframes wt-glow-breathe { 0%,100% { opacity: .8; } 50% { opacity: 1; } }\n.rain {\n  position: absolute; left: 2%; right: 2%; bottom: 1%; height: 52%;\n  overflow: hidden; opacity: .52;\n  filter: blur(calc(.05 * var(--wt-u)));\n}\n.rain i {\n  position: absolute; top: -26%; width: calc(.13 * var(--wt-u)); height: 34%;\n  background: linear-gradient(180deg, transparent, rgba(240,226,160,.62) 55%, transparent);\n  animation: wt-rain-fall 1.9s linear infinite;\n}\n.rain i:nth-child(1) { left: 4%; animation-delay: -.15s; }\n.rain i:nth-child(2) { left: 11%; animation-delay: -.9s; height: 26%; }\n.rain i:nth-child(3) { left: 19%; animation-delay: -1.5s; }\n.rain i:nth-child(4) { left: 28%; animation-delay: -.55s; height: 22%; }\n.rain i:nth-child(5) { left: 37%; animation-delay: -1.2s; }\n.rain i:nth-child(6) { left: 46%; animation-delay: -.35s; height: 28%; }\n.rain i:nth-child(7) { left: 55%; animation-delay: -1.75s; }\n.rain i:nth-child(8) { left: 64%; animation-delay: -.7s; height: 24%; }\n.rain i:nth-child(9) { left: 73%; animation-delay: -1.35s; }\n.rain i:nth-child(10) { left: 82%; animation-delay: -.25s; height: 30%; }\n.rain i:nth-child(11) { left: 90%; animation-delay: -1.05s; }\n.rain i:nth-child(12) { left: 96%; animation-delay: -.5s; height: 20%; }\n.rain .near {\n  position: absolute; top: -30%; width: calc(.24 * var(--wt-u)); height: 44%;\n  background: linear-gradient(180deg, transparent, rgba(248,240,216,.8) 50%, transparent);\n  animation: wt-rain-fall 1.35s linear infinite;\n}\n.rain .n1 { left: 24%; animation-delay: -.4s; }\n.rain .n2 { left: 58%; animation-delay: -1.1s; }\n.rain .n3 { left: 84%; animation-delay: -.8s; }\n@keyframes wt-rain-fall {\n  0% { transform: translateY(-34%) skewX(-8deg); opacity: 0; }\n  16% { opacity: .9; }\n  100% { transform: translateY(160%) skewX(-8deg); opacity: 0; }\n}\n.handprint {\n  position: absolute; bottom: 11%;\n  width: calc(5.8 * var(--wt-u)); height: calc(7 * var(--wt-u));\n  opacity: .5;\n  filter: drop-shadow(0 0 calc(.9 * var(--wt-u)) rgba(201,162,39,.5));\n  animation: wt-hand-crawl 9s ease-in-out infinite;\n}\n.handprint .hand { display: block; width: 100%; height: 100%; }\n.hp1 { left: 5.5%; }\n.hp2 { left: 33%; bottom: 19.5%; --hp-scale: .72; --hp-rot: -8deg; animation-delay: -3.1s; }\n.hp3 { right: 6.5%; --hp-scale: .8; --hp-rot: 8deg; animation-delay: -6.2s; }\n@keyframes wt-hand-crawl {\n  0%,100% { transform: translateX(0) scale(var(--hp-scale,1)) rotate(var(--hp-rot,0deg)); opacity: .55; }\n  45% { transform: translateX(calc(1.8 * var(--wt-u))) scale(var(--hp-scale,1)) rotate(var(--hp-rot,0deg)); opacity: .88; }\n}\n.tar {\n  position: absolute; bottom: 4%;\n  width: calc(.7 * var(--wt-u)); height: calc(4.4 * var(--wt-u));\n  border-radius: 48% 48% 58% 58%;\n  background: linear-gradient(90deg, rgba(8,7,5,.85) 0%, rgba(22,19,14,.9) 45%, rgba(5,4,3,.88) 100%);\n  box-shadow: inset calc(.12 * var(--wt-u)) 0 0 rgba(232,212,138,.14), 0 0 calc(.5 * var(--wt-u)) rgba(0,0,0,.6);\n  animation: wt-tar-drip 4.6s cubic-bezier(.6,0,.9,.4) infinite;\n}\n.td1 { left: 16%; }\n.td2 { left: 63%; height: calc(3 * var(--wt-u)); animation-delay: -1.7s; }\n.td3 { right: 15%; animation-delay: -3s; }\n@keyframes wt-tar-drip {\n  0% { transform: translateY(-56%) scaleY(.5); opacity: 0; }\n  30% { opacity: .92; }\n  100% { transform: translateY(92%) scaleY(1.35); opacity: 0; }\n}\n'
+    cue_html = (
+        '<i class="odradek">'
+        '<b class="shadow"></b>'
+        '<b class="scan"></b>'
+        '<b class="arm a1"><b class="joint"></b><b class="fore"></b></b>'
+        '<b class="arm a2"><b class="joint"></b><b class="fore"></b></b>'
+        '<b class="arm a3"><b class="joint"></b><b class="fore"></b></b>'
+        '<b class="hub"></b><b class="eye"></b></i>'
+        '<i class="qpid">'
+        '<b class="half h1"></b><b class="half h2"></b><b class="tick"></b>'
+        '</i>'
+        '<i class="chiral k1"></i><i class="chiral k2"></i><i class="chiral k3"></i>'
+        '<i class="chiral k4"></i><i class="chiral k5"></i><i class="chiral k6"></i>'
+        '<i class="chiral k7"></i><i class="chiral k8"></i>'
+        '<div class="strap"></div>'
+        '<div class="plate">'
+        '<b class="hazard"></b><b class="ruler"></b>'
+        '<i class="screw s1"></i><i class="screw s2"></i>'
+        '<i class="screw s3"></i><i class="screw s4"></i>'
+        '<span class="tag">{{speaker}}</span>'
+        '<div class="line">{{words}}</div>'
+        '</div>'
+        '<i class="splash sp1"></i><i class="splash sp2"></i><i class="splash sp3"></i>'
+        '<i class="stamp">' + hand_svg + '</i>'
+        '<b class="shock"></b>'
+        '<div class="tar-swell"></div>'
+    )
+    cue_css = '\n.wt-cue { position: absolute; inset: 0; pointer-events: none; font-family: var(--wt-font); font-size: var(--wt-size); }\n.odradek {\n  z-index: 3;\n  position: absolute; right: 4.2%; bottom: 10%;\n  width: calc(14 * var(--wt-u)); height: calc(14 * var(--wt-u));\n  animation: wt-odr-in .62s cubic-bezier(.18,1.35,.32,1) both,\n             wt-odr-out .45s ease-in calc(var(--wt-dur) - .45s) forwards;\n}\n.odradek .shadow {\n  position: absolute; left: 50%; bottom: calc(-.9 * var(--wt-u));\n  width: calc(9 * var(--wt-u)); height: calc(1.5 * var(--wt-u));\n  margin-left: calc(-4.5 * var(--wt-u));\n  border-radius: 50%;\n  background: radial-gradient(50% 50%, rgba(0,0,0,.55), transparent 70%);\n  filter: blur(calc(.3 * var(--wt-u)));\n  animation: wt-shadow-breathe 4.4s ease-in-out infinite;\n}\n@keyframes wt-shadow-breathe { 0%,100% { transform: scaleX(1); opacity: .8; } 50% { transform: scaleX(.82); opacity: .5; } }\n@keyframes wt-odr-in {\n  0% { transform: translate(calc(9 * var(--wt-u)), calc(-8 * var(--wt-u))) rotate(-160deg) scale(.35); opacity: 0; }\n  60% { opacity: 1; }\n  100% { transform: none; opacity: 1; }\n}\n@keyframes wt-odr-out { to { transform: translateY(calc(5 * var(--wt-u))) rotate(60deg) scale(.7); opacity: 0; } }\n.odradek .hub {\n  position: absolute; left: 50%; top: 50%;\n  width: calc(2.5 * var(--wt-u)); height: calc(2.5 * var(--wt-u));\n  margin-left: calc(-1.25 * var(--wt-u)); margin-top: calc(-1.25 * var(--wt-u));\n  border-radius: 50%;\n  background:\n    radial-gradient(circle at 36% 30%, rgba(244,235,208,.85), transparent 42%),\n    conic-gradient(from 210deg, #8A7018, #4A3F12, #C9A227, #6B5A1F, #8A7018);\n  box-shadow: 0 0 calc(1.8 * var(--wt-u)) rgba(232,212,138,.5),\n              inset 0 0 calc(.6 * var(--wt-u)) rgba(244,235,208,.35);\n}\n.odradek .scan {\n  position: absolute; left: 50%; top: 50%;\n  width: calc(7 * var(--wt-u)); height: calc(9.5 * var(--wt-u));\n  margin-left: calc(-3.5 * var(--wt-u)); margin-top: calc(.6 * var(--wt-u));\n  background: linear-gradient(180deg, rgba(232,212,138,.24), transparent 78%);\n  clip-path: polygon(46% 0, 54% 0, 100% 100%, 0 100%);\n  transform-origin: 50% 0;\n  animation: wt-scan-sweep 3.6s ease-in-out infinite;\n}\n@keyframes wt-scan-sweep {\n  0%,100% { transform: rotate(-17deg); opacity: .3; }\n  50% { transform: rotate(11deg); opacity: .6; }\n}\n.odradek .eye {\n  position: absolute; left: 50%; top: 50%;\n  width: calc(.6 * var(--wt-u)); height: calc(.6 * var(--wt-u));\n  margin-left: calc(-.3 * var(--wt-u)); margin-top: calc(-.3 * var(--wt-u));\n  border-radius: 50%;\n  background: #7FD8E8;\n  box-shadow: 0 0 calc(.8 * var(--wt-u)) #7FD8E8, 0 0 calc(2 * var(--wt-u)) rgba(127,216,232,.45);\n  animation: wt-eye-scan 2.4s ease-in-out infinite;\n}\n@keyframes wt-eye-scan {\n  0%,100% { opacity: .45; }\n  50% { opacity: 1; background: #E8D48A; box-shadow: 0 0 calc(1 * var(--wt-u)) #E8D48A, 0 0 calc(2.4 * var(--wt-u)) rgba(232,212,138,.6); }\n}\n.odradek .arm {\n  position: absolute; left: 50%; top: 50%;\n  width: calc(.4 * var(--wt-u)); height: calc(4.9 * var(--wt-u));\n  margin-left: calc(-.2 * var(--wt-u));\n  transform-origin: 50% 0;\n  background: linear-gradient(90deg, #2E3439 0%, #C9A227 40%, #E8D48A 52%, #4A6B7A 100%);\n  border-radius: 2px;\n  box-shadow: 0 0 calc(.5 * var(--wt-u)) rgba(201,162,39,.4);\n  transform: rotate(var(--base, 0deg));\n  animation: wt-arm-in .62s cubic-bezier(.2,.85,.3,1) both,\n             wt-arm-sway 4.4s ease-in-out .62s infinite;\n}\n.odradek .joint {\n  position: absolute; top: calc(4.4 * var(--wt-u)); left: 50%;\n  width: calc(.72 * var(--wt-u)); height: calc(.72 * var(--wt-u));\n  margin-left: calc(-.36 * var(--wt-u));\n  border-radius: 50%;\n  background: radial-gradient(circle at 35% 30%, #F4EBD0, #8A7018 70%);\n  box-shadow: 0 0 calc(.5 * var(--wt-u)) rgba(232,212,138,.5), inset 0 0 calc(.2 * var(--wt-u)) rgba(0,0,0,.6);\n}\n.odradek .fore {\n  position: absolute; top: calc(4.72 * var(--wt-u)); left: 50%;\n  width: calc(.24 * var(--wt-u)); height: calc(3.2 * var(--wt-u));\n  margin-left: calc(-.12 * var(--wt-u));\n  transform-origin: 50% 0;\n  transform: rotate(38deg);\n  background: linear-gradient(180deg, #E8D48A, #4A6B7A);\n  border-radius: 2px;\n}\n.odradek .fore::after {\n  content: ""; position: absolute; left: 50%; bottom: calc(-.62 * var(--wt-u));\n  width: calc(1.05 * var(--wt-u)); height: calc(.56 * var(--wt-u));\n  margin-left: calc(-.52 * var(--wt-u));\n  border-radius: 26%;\n  background: linear-gradient(180deg, #F4EBD0, #8A7018);\n  box-shadow: 0 0 calc(.7 * var(--wt-u)) rgba(232,212,138,.7), inset 0 calc(.1 * var(--wt-u)) 0 rgba(255,255,255,.4);\n}\n.odradek .a1 { --base: 8deg; }\n.odradek .a2 { --base: 128deg; }\n.odradek .a3 { --base: 248deg; }\n@keyframes wt-arm-in {\n  from { transform: rotate(calc(var(--base, 0deg) + 680deg)); }\n  to { transform: rotate(var(--base, 0deg)); }\n}\n@keyframes wt-arm-sway {\n  0%,100% { transform: rotate(var(--base, 0deg)); }\n  50% { transform: rotate(calc(var(--base, 0deg) + 12deg)); }\n}\n.qpid {\n  z-index: 3;\n  mix-blend-mode: screen;\n  position: absolute; left: 50%; bottom: 16.5%;\n  width: calc(8.6 * var(--wt-u)); height: calc(8.6 * var(--wt-u));\n  margin-left: calc(-4.3 * var(--wt-u));\n  transform: perspective(30 * var(--wt-u)) rotateX(52deg);\n  animation: wt-qpid-in .7s cubic-bezier(.2,1.3,.3,1) both,\n             wt-qpid-open .45s ease-in calc(var(--wt-dur) - .45s) forwards;\n}\n@keyframes wt-qpid-in {\n  0% { opacity: 0; transform: perspective(30 * var(--wt-u)) rotateX(52deg) scale(2.4) rotate(-130deg); }\n  60% { opacity: 1; }\n  100% { opacity: 1; transform: perspective(30 * var(--wt-u)) rotateX(52deg); }\n}\n@keyframes wt-qpid-open { to { opacity: 0; transform: perspective(30 * var(--wt-u)) rotateX(64deg) scale(1.5); } }\n.qpid .half {\n  position: absolute; inset: 0;\n  border: calc(.32 * var(--wt-u)) solid rgba(201,162,39,.96);\n  border-radius: 50%;\n  box-shadow: 0 0 calc(1.4 * var(--wt-u)) rgba(232,212,138,.55), inset 0 0 calc(1.1 * var(--wt-u)) rgba(232,212,138,.3);\n  animation: wt-qpid-orbit 9s linear infinite;\n}\n.qpid .h1 { clip-path: inset(0 0 50% 0); }\n.qpid .h2 { clip-path: inset(50% 0 0 0); animation-direction: reverse; animation-duration: 7s; }\n@keyframes wt-qpid-orbit { to { transform: rotate(360deg); } }\n.qpid .tick {\n  position: absolute; inset: 20%;\n  border: 1px dashed rgba(232,212,138,.6);\n  border-radius: 50%;\n  animation: wt-tick-spin 3.4s linear infinite reverse;\n}\n@keyframes wt-tick-spin { to { transform: rotate(-360deg); } }\n.chiral {\n  z-index: 4;\n  position: absolute;\n  width: calc(1.15 * var(--wt-u)); height: calc(1.45 * var(--wt-u));\n  background: linear-gradient(165deg, #FBF4DC 0%, #E8D48A 38%, #C9A227 72%, #7A621A 100%);\n  clip-path: polygon(50% 0, 100% 36%, 76% 100%, 24% 100%, 0 36%);\n  filter: drop-shadow(0 0 calc(.8 * var(--wt-u)) rgba(251,244,220,.95));\n  opacity: 0;\n  animation: wt-chiral-in .78s cubic-bezier(.25,.9,.3,1) both,\n             wt-chiral-float 3.8s ease-in-out .95s infinite,\n             wt-chiral-out .4s ease-in calc(var(--wt-dur) - .42s) forwards;\n}\n.chiral::after {\n  content: ""; position: absolute; left: 50%; top: 12%;\n  width: calc(1.6 * var(--wt-u)); height: calc(.14 * var(--wt-u));\n  margin-left: calc(-.8 * var(--wt-u));\n  background: linear-gradient(90deg, transparent, rgba(232,212,138,.55), transparent);\n}\n.chiral.k1 { left: 16.5%; bottom: 15%; --cx: calc(-24 * var(--wt-u)); --cy: calc(-6 * var(--wt-u)); animation-delay: .26s, .95s, calc(var(--wt-dur) - .42s); }\n.chiral.k2 { left: 21.5%; bottom: 20%; --cx: calc(-19 * var(--wt-u)); --cy: calc(4 * var(--wt-u)); animation-delay: .33s, 1.05s, calc(var(--wt-dur) - .42s); }\n.chiral.k3 { left: 27.5%; bottom: 11%; --cx: calc(-14 * var(--wt-u)); --cy: calc(7 * var(--wt-u)); animation-delay: .4s, 1.15s, calc(var(--wt-dur) - .42s); }\n.chiral.k4 { left: 34%; bottom: 17%; --cx: calc(-9 * var(--wt-u)); --cy: calc(-8 * var(--wt-u)); animation-delay: .47s, 1s, calc(var(--wt-dur) - .42s); }\n.chiral.k5 { right: 33%; bottom: 14%; --cx: calc(12 * var(--wt-u)); --cy: calc(-7 * var(--wt-u)); animation-delay: .3s, 1s, calc(var(--wt-dur) - .42s); }\n.chiral.k6 { right: 27%; bottom: 19%; --cx: calc(17 * var(--wt-u)); --cy: calc(5 * var(--wt-u)); animation-delay: .37s, 1.1s, calc(var(--wt-dur) - .42s); }\n.chiral.k7 { right: 21.5%; bottom: 11%; --cx: calc(22 * var(--wt-u)); --cy: calc(7 * var(--wt-u)); animation-delay: .44s, 1.2s, calc(var(--wt-dur) - .42s); }\n.chiral.k8 { right: 16.5%; bottom: 16%; --cx: calc(27 * var(--wt-u)); --cy: calc(-5 * var(--wt-u)); animation-delay: .51s, 1.08s, calc(var(--wt-dur) - .42s); }\n@keyframes wt-chiral-in {\n  0% { transform: translate(var(--cx, 0px), var(--cy, 0px)) scale(.3) rotate(-55deg); opacity: 0; }\n  100% { transform: none; opacity: .95; }\n}\n@keyframes wt-chiral-float {\n  0%,100% { transform: translateY(0) rotate(0deg); }\n  50% { transform: translateY(calc(-.55 * var(--wt-u))) rotate(10deg); }\n}\n@keyframes wt-chiral-out { to { transform: translateY(calc(3.2 * var(--wt-u))) scale(.22); opacity: 0; } }\n.strap {\n  position: absolute; left: 12.2%; right: 12.2%; bottom: 13.6%;\n  height: calc(.55 * var(--wt-u));\n  background: linear-gradient(180deg, #8A7A2E 0%, #E8D48A 28%, #C9A227 55%, #6B5A1F 100%);\n  box-shadow: 0 calc(.16 * var(--wt-u)) calc(.5 * var(--wt-u)) rgba(0,0,0,.55),\n              0 0 calc(.9 * var(--wt-u)) rgba(201,162,39,.4);\n  clip-path: polygon(.4% 0, 99.6% 0, 99.3% 100%, .7% 100%);\n  animation: wt-strap-in .55s cubic-bezier(.2,1,.3,1) .2s both,\n             wt-strap-out .4s ease-in calc(var(--wt-dur) - .46s) forwards;\n}\n@keyframes wt-strap-in { from { transform: scaleX(0); opacity: 0; } to { transform: none; opacity: 1; } }\n@keyframes wt-strap-out { to { transform: scaleX(.02); opacity: 0; } }\n.plate {\n  z-index: 2;\n  position: absolute; left: 13%; right: 13%; bottom: 8%;\n  padding: calc(1.6 * var(--wt-u)) calc(2.7 * var(--wt-u)) calc(1.8 * var(--wt-u));\n  box-sizing: border-box;\n  background:\n    repeating-linear-gradient(46deg, rgba(255,255,255,.016) 0 1px, transparent 1px 4px),\n    radial-gradient(120% 150% at 50% -18%, rgba(232,212,138,.10) 0%, transparent 52%),\n    linear-gradient(180deg, rgba(46,52,58,.94) 0%, rgba(22,26,30,.965) 34%, rgba(10,12,14,.975) 100%);\n  box-shadow:\n    0 0 calc(3 * var(--wt-u)) rgba(201,162,39,.24),\n    0 calc(.55 * var(--wt-u)) calc(2.4 * var(--wt-u)) rgba(0,0,0,.6),\n    inset 0 calc(.14 * var(--wt-u)) 0 rgba(232,212,138,.32),\n    inset 0 calc(-.16 * var(--wt-u)) 0 rgba(138,112,24,.55),\n    inset 0 0 calc(2 * var(--wt-u)) rgba(74,107,122,.18);\n  clip-path: polygon(1.1% 0, 6% 0, 8% 5%, 92% 5%, 94% 0, 98.9% 0, 100% 15%, 100% 88%, 97% 100%, 3% 100%, 0 88%, 0 15%);\n  animation: wt-plate-in .72s cubic-bezier(.2,1.15,.3,1) .28s both,\n             wt-plate-impact .32s cubic-bezier(.3,1.6,.5,1) .74s,\n             wt-plate-out .5s ease-in calc(var(--wt-dur) - .5s) forwards;\n}\n@keyframes wt-plate-in {\n  0% { clip-path: polygon(48.5% 44%, 51.5% 44%, 51.5% 100%, 48.5% 100%); opacity: 0; filter: brightness(2.4) saturate(.35); }\n  55% { opacity: 1; filter: brightness(1.45); }\n  100% { clip-path: polygon(1.1% 0, 6% 0, 8% 5%, 92% 5%, 94% 0, 98.9% 0, 100% 15%, 100% 88%, 97% 100%, 3% 100%, 0 88%, 0 15%); opacity: 1; filter: none; }\n}\n@keyframes wt-plate-impact {\n  0% { transform: translateY(0); }\n  38% { transform: translateY(calc(.4 * var(--wt-u))); }\n  100% { transform: translateY(0); }\n}\n@keyframes wt-plate-out {\n  to { transform: translateY(calc(1.6 * var(--wt-u))) scaleY(.8); opacity: 0; filter: brightness(.3) sepia(.4); }\n}\n.plate .hazard {\n  position: absolute; top: 0; left: 12%; width: 76%; height: calc(.42 * var(--wt-u));\n  background: repeating-linear-gradient(100deg, rgba(232,194,39,.85) 0 calc(.55 * var(--wt-u)), rgba(16,13,9,.9) calc(.55 * var(--wt-u)) calc(1.1 * var(--wt-u)));\n  opacity: .8;\n  filter: drop-shadow(0 1px 0 rgba(0,0,0,.5));\n}\n.plate .ruler {\n  position: absolute; bottom: calc(.5 * var(--wt-u)); left: 6%; width: 88%; height: calc(.3 * var(--wt-u));\n  background: repeating-linear-gradient(90deg, rgba(232,212,138,.38) 0 2px, transparent 2px calc(.9 * var(--wt-u)));\n  opacity: .7;\n}\n.plate .screw {\n  position: absolute;\n  width: calc(.66 * var(--wt-u)); height: calc(.66 * var(--wt-u));\n  border-radius: 50%;\n  background: radial-gradient(circle at 34% 28%, #9AA4AD 0%, #4A525A 48%, #171B1F 100%);\n  box-shadow: inset calc(.1 * var(--wt-u)) calc(.08 * var(--wt-u)) 0 rgba(255,255,255,.22),\n              inset 0 0 calc(.2 * var(--wt-u)) rgba(0,0,0,.8),\n              0 0 calc(.35 * var(--wt-u)) rgba(0,0,0,.7);\n}\n.plate .screw::after {\n  content: ""; position: absolute; left: 18%; top: 46%; width: 64%; height: calc(.09 * var(--wt-u));\n  background: rgba(5,6,8,.9); border-radius: 2px; transform: rotate(38deg);\n}\n.plate .s1 { left: 2.6%; top: 24%; }\n.plate .s2 { right: 2.6%; top: 24%; }\n.plate .s3 { left: 2.6%; bottom: 8%; }\n.plate .s4 { right: 2.6%; bottom: 8%; }\n.stamp {\n  z-index: 5;\n  position: absolute; left: 11%; bottom: 12.2%;\n  width: calc(11 * var(--wt-u)); height: calc(13.2 * var(--wt-u));\n  opacity: 0;\n  filter: drop-shadow(0 0 calc(1.5 * var(--wt-u)) rgba(232,212,138,.85))\n          drop-shadow(0 0 calc(.4 * var(--wt-u)) rgba(255,248,223,.9));\n  animation: wt-stamp-in .5s cubic-bezier(.3,1.2,.4,1) .72s both,\n             wt-stamp-out .45s ease-in calc(var(--wt-dur) - .45s) forwards;\n}\n.stamp .hand { display: block; width: 100%; height: 100%; }\n.stamp .hand path { stroke: #FFF4D0; stroke-width: 2.2; stroke-opacity: .85; }\n@keyframes wt-stamp-in {\n  0% { transform: scale(1.8) rotate(-10deg); opacity: 0; }\n  55% { opacity: 1; }\n  100% { transform: rotate(-10deg); opacity: .72; }\n}\n@keyframes wt-stamp-out { to { transform: translateY(calc(-6.5 * var(--wt-u))) rotate(14deg) scale(1.15); opacity: 0; } }\n.shock {\n  z-index: 5;\n  position: absolute; left: 14.5%; bottom: 15.5%;\n  width: calc(6 * var(--wt-u)); height: calc(6 * var(--wt-u));\n  border: calc(.14 * var(--wt-u)) solid rgba(232,212,138,.85);\n  border-radius: 50%;\n  opacity: 0;\n  animation: wt-shock .5s cubic-bezier(.2,.8,.4,1) .74s both;\n}\n@keyframes wt-shock {\n  0% { transform: scale(.2); opacity: .95; }\n  100% { transform: scale(2.3); opacity: 0; }\n}\n.splash {\n  z-index: 3;\n  position: absolute; bottom: 21.6%;\n  width: calc(.55 * var(--wt-u)); height: calc(.16 * var(--wt-u));\n  background: radial-gradient(50% 50% at 50% 50%, rgba(248,240,216,.9), rgba(232,212,138,.35) 60%, transparent);\n  border-radius: 50%;\n  opacity: 0;\n  animation: wt-splash 1.8s ease-out infinite;\n}\n.splash::after {\n  content: ""; position: absolute; left: 50%; top: 100%;\n  width: calc(.1 * var(--wt-u)); height: calc(.32 * var(--wt-u));\n  margin-left: calc(-.05 * var(--wt-u));\n  background: linear-gradient(180deg, rgba(248,240,216,.7), transparent);\n}\n.splash.sp1 { left: 24%; animation-delay: .2s; }\n.splash.sp2 { left: 52%; animation-delay: .9s; }\n.splash.sp3 { left: 76%; animation-delay: 1.4s; }\n@keyframes wt-splash {\n  0% { transform: scaleX(.3); opacity: 0; }\n  15% { transform: scaleX(1.45); opacity: .9; }\n  45% { transform: scaleX(.7); opacity: 0; }\n  100% { opacity: 0; }\n}\n.tar-swell {\n  z-index: 6;\n  position: absolute; left: 11.2%; right: 11.2%; bottom: 6.9%;\n  height: calc(13 * var(--wt-u));\n  transform: scaleY(0); transform-origin: 50% 100%;\n  background:\n    repeating-radial-gradient(circle at 50% 0, rgba(232,212,138,.05) 0 1px, transparent 1px calc(.8 * var(--wt-u))),\n    linear-gradient(180deg, rgba(20,15,10,0) 0%, rgba(12,9,6,.92) 46%, rgba(4,3,2,.98) 100%);\n  box-shadow: 0 calc(-.5 * var(--wt-u)) calc(2 * var(--wt-u)) rgba(0,0,0,.75),\n              0 calc(-.2 * var(--wt-u)) calc(.6 * var(--wt-u)) rgba(232,212,138,.18);\n  border-radius: 46% 42% 4% 4% / 22% 18% 4% 4%;\n  clip-path: polygon(0 12%, 6% 5%, 13% 9%, 21% 3%, 29% 8%, 37% 2%, 45% 7%, 53% 3%, 61% 8%, 69% 2%, 77% 7%, 85% 3%, 92% 8%, 100% 12%, 100% 100%, 0 100%);\n  animation: wt-swell-rise .5s cubic-bezier(.5,0,.8,.6) calc(var(--wt-dur) - .52s) forwards,\n             wt-swell-fade .13s ease-out calc(var(--wt-dur) - .1s) forwards;\n}\n@keyframes wt-swell-rise { to { transform: scaleY(1); } }\n@keyframes wt-swell-fade { to { opacity: 0; } }\n.tag:empty { display: none; }\n.tag {\n  display: inline-block;\n  margin: 0 0 calc(.5 * var(--wt-u)) calc(.9 * var(--wt-u));\n  padding: calc(.14 * var(--wt-u)) calc(.75 * var(--wt-u));\n  font-size: calc(var(--wt-size) * .3);\n  letter-spacing: .22em; font-weight: 600;\n  color: #E8D48A;\n  background: linear-gradient(90deg, rgba(28,24,16,.9), rgba(38,32,20,.72));\n  border: 1px solid rgba(201,162,39,.62);\n  box-shadow: inset 0 0 calc(.6 * var(--wt-u)) rgba(201,162,39,.2);\n  clip-path: polygon(3% 0, 100% 0, 97% 100%, 0 100%);\n}\n.line {\n  position: relative;\n  font-weight: 800;\n  letter-spacing: calc(.14 * var(--wt-u));\n  line-height: 1.3;\n  filter:\n    drop-shadow(0 calc(.12 * var(--wt-u)) 0 rgba(14,11,6,.9))\n    drop-shadow(0 calc(-.1 * var(--wt-u)) 0 rgba(14,11,6,.8))\n    drop-shadow(calc(.1 * var(--wt-u)) 0 0 rgba(14,11,6,.75))\n    drop-shadow(calc(-.1 * var(--wt-u)) 0 0 rgba(14,11,6,.75))\n    drop-shadow(0 0 calc(.8 * var(--wt-u)) rgba(232,212,138,.45));\n  animation: wt-text-fade .42s ease-in calc(var(--wt-dur) - .42s) forwards;\n}\n@keyframes wt-text-fade {\n  to { opacity: 0; transform: translateY(calc(-.7 * var(--wt-u))); filter: sepia(.75) brightness(.45); }\n}\n.wt-w {\n  display: inline-block;\n  background: linear-gradient(180deg, #FFF8DF 4%, #EDDA96 36%, #C9A227 70%, #96741B 100%);\n  -webkit-background-clip: text;\n  background-clip: text;\n  color: transparent;\n  animation: wt-glyph-in .6s cubic-bezier(.16,1.3,.3,1) both;\n}\n.wt-w:nth-child(1) { animation-delay: .78s; }\n.wt-w:nth-child(2) { animation-delay: .83s; }\n.wt-w:nth-child(3) { animation-delay: .88s; }\n.wt-w:nth-child(4) { animation-delay: .93s; }\n.wt-w:nth-child(5) { animation-delay: .98s; }\n.wt-w:nth-child(6) { animation-delay: 1.03s; }\n.wt-w:nth-child(7) { animation-delay: 1.08s; }\n.wt-w:nth-child(8) { animation-delay: 1.13s; }\n.wt-w:nth-child(9) { animation-delay: 1.18s; }\n.wt-w:nth-child(10) { animation-delay: 1.23s; }\n.wt-w:nth-child(n+11) { animation-delay: 1.28s; }\n@keyframes wt-glyph-in {\n  0% { transform: translateY(calc(1.1 * var(--wt-u))) scaleY(.3) skewX(14deg); opacity: 0; filter: blur(calc(.4 * var(--wt-u))); }\n  62% { transform: translateY(calc(-.12 * var(--wt-u))) scaleY(1.06); opacity: 1; filter: blur(0) brightness(1.55); }\n  100% { transform: none; opacity: 1; filter: none; }\n}\n'
+    return WebThemeDocument(
+        name="Chiral Port（死亡搁浅·金痕口岸）",
+        concept=(
+            "死亡搁浅底层口岸：金色手印潮 .handprint（SVG 五指）沿字幕带爬行；"
+            "Q-pid 腕环 .qpid 双半环锁死对焦；奥德拉德克传感器 .odradek 两段式"
+            "三臂旋转锁定；手印金尘 .chiral 从两侧汇入货箱底板；焦油垂滴 .tar "
+            "沿框缘下滑；窄雨幕 .rain 贴字幕带刷过；大手印压印 .stamp 拍出字幕；"
+            "口岸光斑 .port-glow 打亮字幕带。入场=传感器急转锁定→金尘拼合底板"
+            "→手印压印出字；出场=Q-pid 开环、底板被焦油吞没、字随手印褪金。"
+        ),
+        palette={
+            "primary": "#C9A227",
+            "secondary": "#4A6B7A",
+            "background": "#0B1014",
+            "accent": "#E8D48A",
+            "text": "#F4EBD0",
+        },
+        stage_html=stage_html,
+        stage_css=stage_css,
+        cue_html=cue_html,
+        cue_css=cue_css,
+        notes=(
+            "死亡搁浅风格：金色手印压印出字，奥德拉德克传感器旋转锁定，"
+            "出场时焦油吞没底板、字幕随金褪去。"
+        ),
+        appearance={
+            "fontFamily": '"Source Han Sans CN", "Noto Sans SC", "Microsoft YaHei UI", sans-serif',
+            "fontSize": 56,
+            "bold": True,
+            "italic": False,
+            "color": "#F4EBD0",
+            "strokeColor": "#14100A",
+            "strokeWidth": 3.4,
+            "stroke2Color": "",
+            "stroke2Width": 0.0,
+            "letterSpacing": 1.6,
+        },
+    )
+
+
 _BUILTIN_THEME_BUILDERS = {
     "balatro-joker": _balatro_theme,
     "clean-glass": lambda: _CLEAN_THEME,
     "doom95": lambda: _doom95_theme(),
+    "chiral-port": _chiral_port_theme,
 }
 
 
@@ -1313,6 +1460,8 @@ def fallback_web_theme(instruction: str = "") -> WebThemeDocument:
         ("赌", "balatro-joker"), ("卡牌", "balatro-joker"), ("joker", "balatro-joker"),
         ("doom", "doom95"), ("像素", "doom95"), ("pixel", "doom95"),
         ("复古", "doom95"), ("retro", "doom95"), ("fps", "doom95"),
+        ("死亡搁浅", "chiral-port"), ("death stranding", "chiral-port"),
+        ("手印", "chiral-port"), ("chiral", "chiral-port"), ("搁浅", "chiral-port"),
     ):
         if token in text:
             return builtin_web_themes()[key]

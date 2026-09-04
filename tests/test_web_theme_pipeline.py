@@ -47,7 +47,7 @@ def _web_recipe() -> StyleRecipe:
 
 def test_builtin_themes_validate_and_carry_contract_markers():
     themes = builtin_web_themes()
-    assert set(themes) == {"balatro-joker", "clean-glass", "doom95"}
+    assert set(themes) == {"balatro-joker", "clean-glass", "doom95", "chiral-port"}
     balatro = themes["balatro-joker"]
     assert "小丑牌" in balatro.concept or "小丑" in balatro.concept
     assert "{{words}}" in balatro.cue_html
