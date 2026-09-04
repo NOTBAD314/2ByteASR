@@ -3,10 +3,25 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-04（第 37 次更新，三十二轮·EXE 重建入位） · 分支 `feature/subtitle-studio`
-· HEAD bc54a50 · **dist EXE=bc54a50（三十一/三十二轮全部修复都在，120s 冒烟+swap 后 18s 复验通过）**。
+**快照**：2026-09-04（第 38 次更新，三十三轮·API 使用链九项） · 分支 `feature/subtitle-studio`
+· HEAD b6de17f+三十三轮源码 · **dist EXE=bc54a50（三十二轮；三十三轮源码已完成，EXE 待重建）**。
 
 ## 一句话现状
+
+三十三轮（2026-09-04，用户五截图九项反馈全闭环）：**401/重复弹窗/"没反应"同一根因——key
+保存一直按 `save_api_key_for(provider)` 分存，读取（运行时/工坊×3/弹窗/主页）全走
+`resolve_api_key("qwen_asr")` legacy 桶**：切 OpenRouter 运行时带旧 DashScope key（HTTP 401
+×7 实证）、工坊状态永远"configure"（每次点使用都弹 key 窗）→ 新 `read_asr_api_key(provider,
+url)` 统一五处读取（dashscope 留 legacy 回填，其余不回退防串 key）。**九修**：①已存 key 点
+"使用"不再弹窗（直接保存+刷工坊+状态行反馈）；②key 弹窗重做（预填已存 key+Password 掩码+
+显示/隐藏+切服务商联动+masked 占位）；③「测试连接」按钮（/v1/models 验证；DashScope 提示
+不支持列表）；④MAI 微软图标（fa5b.microsoft+实心蓝底——icon_background 字段此前从未被
+消费）+默认 id=`microsoft/mai-transcribe-2`；⑤「API转写」识别方案（primary/review=api，
+timeline=off=API 块边界接管时间轴）；⑥当前 API 三处可见（api tab 副标题完整 id/组合卡+主页
+短形态+两行折行）；⑦详情面板 api 视角选中态（role="api" 此前只查复核后端永不 selected）；
+⑧persist 缺 key 校验按当前服务商读 scoped；⑨词库定性=主页全局记忆/游戏名绑定显示，实际
+run `enabled_glossary_ids=[]` 不带词库（chips 显示与实际生效差异记已知项）。round33 守护 6
+项+回归 103 绿+headed 5/5+agy 三轮 6.5→7.7→**9.5/10**。**EXE 待重建**。
 
 三十二轮（2026-09-04，用户两项诉求全闭环）：**模型工坊"在线 API"tab 点开完全空白的根因=
 `_model_roles()` 只从能力推导 primary/timeline/review、永不产生 "api"**，而 API 卡因
@@ -334,6 +349,10 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+三十三轮（2026-09-04）：**九项源码+测试+headed+agy 9.5 完成**
+[`docs/exec-plans/active/2026-09-04-round33-api-usage-chain.md`](exec-plans/active/2026-09-04-round33-api-usage-chain.md)
+——EXE 待重建（用户真机验证：点使用不再重复弹窗/401 根治/API转写方案/当前 API 显示）。
+
 三十二轮（2026-09-04）：**完成（EXE 已入位 dist）**
 [`docs/exec-plans/active/2026-09-04-round32-model-workshop-api.md`](exec-plans/active/2026-09-04-round32-model-workshop-api.md)
 ——待用户真机验证（API tab 六卡/新模型配置与转写）。
@@ -387,6 +406,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-04(三十三轮) API 使用链九项：401/重复弹窗/无反应=同一根因（key 写 provider-scoped 读全走 QWEN_ASR_API_KEY legacy 桶）→read_asr_api_key 统一五处读取（运行时 endpoint/工坊×3/弹窗/主页+persist）；已存 key 点使用不弹窗直接生效；key 弹窗预填+掩码+显示隐藏+测试连接（/v1/models）；MAI 微软图标+实心蓝底（icon_background 从未被消费的坑）+id=microsoft/mai-transcribe-2；「API转写」方案（api/off/api=块边界时间轴）；当前 API 三处可见（副标题完整 id+短形态折行）；详情 api 视角选中态（role=api 只查复核后端的坑）；词库定性=主页记忆显示、实际 run 不带；6 测试+103 回归+headed 5/5+agy 6.5→9.5；EXE 待重建
 - 2026-09-04(三十二轮·EXE) EXE 重建入位 dist：staging PyInstaller 增量（130s，identity=bc54a50 Dirty=False、385 源文件、1343.0MB/15636 文件，sensevoice_worker 双位随包）→argv 开 webTheme 工程 120s 冒烟（存活+标题正常+缓存 698.2MB 稳定+干净退出）→frozen identity 复核（git bc54a50）→swap 换入→18s 冷启动复验全过；三十一/三十二轮全部修复随包
 - 2026-09-04(三十二轮) 模型工坊在线 API 双修：API tab 永远空白=_model_roles 永不产生 "api"+API 卡混角色 tab→_browser_groups 部署模式分组（角色 picker 能力语义保留）；新增 MAI-Transcribe-2（openrouter preset 复用 OpenAI multipart）+ Qwen-Audio-3.0-ASR-Flash（dashscope_qwen_audio preset 复用 multimodal）两卡全链注册；Azure 通道=新协议 azure_transcription（api-key 头/api-version 查询放行/不发 model 字段）+三处白名单；agy 硬伤修：API 徽章挤截断→"在线"、长名标题两行折行、ElideLabel showEvent 重算；round32 测试 6+回归分批 120 绿+headed 8/8+agy 7.8→9.1/10；EXE 待重建
 - 2026-09-04(三十一轮) 用户七项反馈全闭环：SenseVoice EXE 必败=frozen 宿主无 funasr+异常被吞成空（"30s 准备"=增量空跑）→sensevoice_worker.py 子进程路由+主力异常透传+spec 随包；词库复选行被 ModalHost 钳制压成切片+记忆默认勾选→可勾选下拉默认不选（agy 抓出 setModel 重置 index 显示矛盾已修）；快速分析 final delta 清空流式 provisional="识别完字幕消失"→分析稿最终带时间轴 cue 留工程（正式字幕不覆盖）+Qwen3 45s 片强制 ≤25s 切分；剪辑面板候选区常驻+低显眼分析设置折叠钮；证据一字一行=LLM 字符串拆字→四层矫正；为什么值得剪 13px 白字；FLV 字幕隐身=hideEvent 撤销+隐藏窗口期 window_activity 提交 NONE 无自愈→_ensure_renderer_when_visible（FLV 真机 hide/show 恢复实证）；round31 测试 6+headed 9/9+agy 三轮 6.0→8.3→9.2/10；EXE 待重建
