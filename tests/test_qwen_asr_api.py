@@ -74,18 +74,21 @@ def test_asr_api_supports_openai_compatible_transcription_protocol():
         "api_key": "groq-secret",
     }
 
-    text = call_qwen_asr_api(
+    result = call_qwen_asr_api(
         np.zeros(1600, dtype=np.float32),
         "游戏专名上下文",
         endpoint=endpoint,
         requests_module=requests,
     )
 
-    assert text == "云端复核文本"
+    # 三十五轮：转写协议返回 dict（verbose_json 语义），纯文本在 "text" 里
+    assert result["text"] == "云端复核文本"
+    assert result["segments"] == []
     _url, kwargs = requests.calls[0]
     assert kwargs["headers"] == {"Authorization": "Bearer groq-secret"}
     assert kwargs["data"]["model"] == "whisper-large-v3-turbo"
     assert kwargs["data"]["prompt"] == "游戏专名上下文"
+    assert kwargs["data"]["response_format"] == "verbose_json"
     assert kwargs["files"]["file"][0] == "chunk.wav"
     assert kwargs["files"]["file"][1].startswith(b"RIFF")
 

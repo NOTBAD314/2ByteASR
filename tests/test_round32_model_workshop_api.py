@@ -135,9 +135,10 @@ def test_azure_transcription_uses_api_key_header(monkeypatch):
     import numpy as np
 
     audio = np.zeros(16000, dtype=np.float32)
-    text = call_qwen_asr_api(audio, "", requests_module=fake_requests)
-    assert text == "Azure 说的话"
+    result = call_qwen_asr_api(audio, "", requests_module=fake_requests)
+    assert result["text"] == "Azure 说的话"
     headers = captured["kwargs"]["headers"]
     assert headers.get("api-key") == "secret"
     assert "Authorization" not in headers
     assert "model" not in captured["kwargs"]["data"], "Azure 分支不发送 model 字段（部署名在 URL）"
+    assert captured["kwargs"]["data"]["response_format"] == "verbose_json"
