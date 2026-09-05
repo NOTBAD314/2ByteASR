@@ -392,10 +392,26 @@ def models_url(base_url: str) -> str:
     Known version mounts (``/v1``, and Gemini's OpenAI-compat ``.../v1beta/openai``)
     already are the API root: append ``/models`` directly. Anything else gets
     the conventional ``/v1/models``.
+
+    四十二轮：ASR 预设地址保存的是**完整转写端点**（如 openrouter 的
+    ``/api/v1/audio/transcriptions``）——直接拼 ``/v1/models`` 会得到
+    ``…/audio/transcriptions/v1/models``（用户实录 MAI 测试连接 404）。先剥掉
+    已知端点后缀还原挂载点，再走原有判定。
     """
     base = normalize_base_url(base_url)
     if not base:
         return ""
+    for suffix in (
+        "/audio/transcriptions",
+        "/transcriptions",
+        "/transcription",
+        "/chat/completions",
+        "/responses",
+        "/embeddings",
+    ):
+        if base.lower().endswith(suffix):
+            base = base[: -len(suffix)].rstrip("/")
+            break
     path = urlsplit(base).path.rstrip("/").lower()
     complete_mount = path.endswith("/v1") or path.endswith("/openai")
     return f"{base}/models" if complete_mount else f"{base}/v1/models"

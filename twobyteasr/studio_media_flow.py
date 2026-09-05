@@ -16,6 +16,7 @@ from PySide6.QtCore import (QTimer, Qt)
 from PySide6.QtGui import (QPixmap, QStandardItem, QStandardItemModel)
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget)
 from .media_ingest import (MediaIngestResult, ingest_media, result_matches_request)
+from .recognition_plans import matching_plan, plan_options, recognition_plan
 from .resource_governor import ResourceKind
 from .studio_ai import StudioSuggestion
 from .studio_commands import MutationOrigin
@@ -690,10 +691,11 @@ class StudioMediaFlowMixin:
         plan_row = QHBoxLayout()
         plan_row.addWidget(QLabel("识别方案"))
         plan = QComboBox()
-        plan.addItem("质量优先", "quality")
-        plan.addItem("速度优先", "speed")
+        # 四十二轮：方案与主页 plan_options() 对齐（补 省显存/仅转写/API 转写），
+        # 另保留"当前主页方案"快捷项。此前硬编码 4 项，API 识别根本选不到。
+        for entry in plan_options():
+            plan.addItem(entry.label, entry.key)
         plan.addItem("当前主页方案", "home")
-        plan.addItem("自定义…", "custom")
         plan.setCurrentIndex(plan.findData("speed"))
         plan_row.addWidget(plan, 1)
         layout.addLayout(plan_row)
@@ -727,7 +729,13 @@ class StudioMediaFlowMixin:
         copy_model_choices(
             primary_model,
             "primary_asr_backend",
-            (("SenseVoice", "sensevoice"), ("MOSS", "moss"), ("Qwen3-ASR", "qwen_local"), ("FireRed", "firered")),
+            (
+                ("SenseVoice", "sensevoice"),
+                ("MOSS", "moss"),
+                ("Qwen3-ASR", "qwen_local"),
+                ("FireRed", "firered"),
+                ("在线 ASR API", "api"),
+            ),
         )
         copy_model_choices(
             timeline_model,
@@ -737,13 +745,32 @@ class StudioMediaFlowMixin:
         copy_model_choices(
             review_model,
             "qwen_asr_backend",
-            (("不使用", "off"), ("Qwen3-ASR", "local"), ("FireRed LLM", "firered_llm")),
+            (
+                ("不使用", "off"),
+                ("Qwen3-ASR", "local"),
+                ("FireRed LLM", "firered_llm"),
+                ("在线 ASR API", "api"),
+            ),
         )
-        for row, (label, combo) in enumerate(
-            (("主力转写", primary_model), ("字幕时间轴", timeline_model), ("文字复核", review_model))
+        for row, (label, combo, role) in enumerate(
+            (
+                ("主力转写", primary_model, "primary"),
+                ("字幕时间轴", timeline_model, "timeline"),
+                ("文字复核", review_model, "review"),
+            )
         ):
             advanced_grid.addWidget(QLabel(label), row, 0)
             advanced_grid.addWidget(combo, row, 1)
+            # 四十二轮：接入主页同款模型选择弹窗作为二级弹窗——本地下载、
+            # 在线 API 服务商选择与"配置"（Key/地址/转写风格）都能在这里完成。
+            picker_button = QPushButton("选择…")
+            picker_button.setObjectName("studioButton")
+            picker_button.setToolTip(
+                "打开与主页相同的模型选择弹窗（本地模型下载、在线 API 服务与配置）"
+            )
+            picker_button.setCursor(Qt.CursorShape.PointingHandCursor)
+            picker_button.clicked.connect(lambda _checked=False, r=role: open_role_picker(r))
+            advanced_grid.addWidget(picker_button, row, 2)
         advanced.hide()
         layout.addWidget(advanced)
 
@@ -788,7 +815,16 @@ class StudioMediaFlowMixin:
         for identity, display_name in glossary_entries.items():
             item = QStandardItem(display_name)
             item.setData(identity, Qt.ItemDataRole.UserRole)
-            item.setFlags(Qt.ItemFlag.ItemIsUserCheckable | Qt.ItemFlag.ItemIsEnabled)
+            # 四十二轮：必须保留 ItemIsSelectable——QComboBox 靠它把 currentIndex
+            # 移到被点项才会发 activated。此前整体替换 flags 丢掉 selectable，
+            # 表现为：勾选框被视图切换了、activated 永不发射、摘要永远"未选择词库"
+            # （offscreen 探针实证）。加回 selectable 后 activated 正常发射且
+            # 视图不再自动勾选，手动翻转不会双重。
+            item.setFlags(
+                Qt.ItemFlag.ItemIsUserCheckable
+                | Qt.ItemFlag.ItemIsEnabled
+                | Qt.ItemFlag.ItemIsSelectable
+            )
             item.setCheckState(Qt.CheckState.Unchecked)
             glossary_model.appendRow(item)
         glossary_combo.setModel(glossary_model)
@@ -833,11 +869,6 @@ class StudioMediaFlowMixin:
         confirm_layout.addWidget(confirm_replace)
         confirm_row.hide()
         layout.addWidget(confirm_row)
-        runtime_status = QLabel("准备就绪")
-        runtime_status.setObjectName("studioSaveState")
-        runtime_status.setWordWrap(True)
-        runtime_status.hide()
-        layout.addWidget(runtime_status)
 
         configure = QPushButton("在主页管理全部识别设置")
         configure.setObjectName("studioButton")
@@ -859,18 +890,58 @@ class StudioMediaFlowMixin:
 
         def apply_plan() -> None:
             key = str(plan.currentData() or "custom")
-            values = {
-                "quality": ("moss", "local", "local"),
-                "speed": ("sensevoice", "off", "off"),
-                "home": (home_models["primary"], home_models["timeline"], home_models["review"]),
-            }.get(key)
-            if values:
+            if key == "home":
+                values = (home_models["primary"], home_models["timeline"], home_models["review"])
+            else:
+                entry = recognition_plan(key)
+                values = (entry.primary, entry.timeline, entry.review)
+            if values and any(values):
                 applying_plan["value"] = True
                 try:
                     for combo, value in zip((primary_model, timeline_model, review_model), values):
                         set_combo_value(combo, str(value or ""))
                 finally:
                     applying_plan["value"] = False
+
+        def refresh_models_from_host() -> None:
+            # 二级模型选择弹窗关闭后：同步主页当前选择回弹窗下拉。
+            sources = (
+                (primary_model, "primary_asr_backend"),
+                (timeline_model, "firered_asr_backend"),
+                (review_model, "qwen_asr_backend"),
+            )
+            for target, source_name in sources:
+                copy_model_choices(target, source_name, ())
+                source = getattr(host, source_name, None)
+                data = source.currentData() if isinstance(source, QComboBox) else None
+                if data:
+                    set_combo_value(target, str(data))
+            matched = matching_plan(
+                str(primary_model.currentData() or ""),
+                str(timeline_model.currentData() or ""),
+                str(review_model.currentData() or ""),
+            )
+            if matched != "custom" or plan.findData("custom") < 0:
+                plan.setCurrentIndex(max(0, plan.findData(matched)))
+
+        def open_role_picker(role: str) -> None:
+            open_fn = getattr(host, "_open_model_picker", None)
+            if not callable(open_fn):
+                return
+
+            def _restore() -> None:
+                refresh_models_from_host()
+                host_modal = getattr(host, "_modal_host", None)
+                if host_modal is not None:
+                    host_modal.show_content(
+                        sheet,
+                        title="识别字幕",
+                        size=(620, 760),
+                        min_size=(500, 620),
+                        retain_content=True,
+                    )
+
+            open_fn(role, on_closed=_restore)
 
         def refresh_purpose() -> None:
             is_analysis = analysis_choice.isChecked()
@@ -913,12 +984,22 @@ class StudioMediaFlowMixin:
                 return
             self._recognition_request_options = request_options()
             self._recognition_started_at = perf_counter()
-            runtime_status.setText("准备模型 · 00:00")
-            runtime_status.show()
-            start.setEnabled(False)
-            confirm_replace.setEnabled(False)
-            self._recognition_runtime_status = runtime_status
-            self._recognition_runtime_timer = QTimer(sheet)
+            # 四十二轮：识别转后台。①弹窗立即关闭（状态进左侧字幕列表芯片），
+            # 否则 _start_run 预检分支的 QMessageBox 会被 ModalHost 盖住形成
+            # "隐形模态卡死"（用户实录"在线API识别一直卡住"）；②记录替换基线
+            # 与 autosave 代次，供完成后"保留编辑/重新加载"裁决。
+            if action == "start_final":
+                self._recognition_replace_baseline_ids = {cue.id for cue in project.cues}
+            else:
+                self._recognition_replace_baseline_ids = None
+            self._recognition_autosave_generation = int(getattr(self, "_autosave_generation", 0) or 0)
+            if modal is not None:
+                modal.hide_content()
+            self._recognition_running = True
+            self._recognition_show_status("准备模型", "")
+            if getattr(self, "_recognition_runtime_timer", None) is not None:
+                self._recognition_runtime_timer.stop()
+            self._recognition_runtime_timer = QTimer(self)
             self._recognition_runtime_timer.timeout.connect(self._update_recognition_elapsed)
             self._recognition_runtime_timer.start(250)
             self.recognition_requested.emit(action, media_path, project_path)
@@ -949,6 +1030,12 @@ class StudioMediaFlowMixin:
         configure.clicked.connect(lambda: dispatch("configure"))
         apply_plan()
         refresh_purpose()
+        # 四处引用旧 sheet 状态对象的地方都已改走左侧芯片；重建弹窗前清理
+        # 上一张 retain 的 sheet，避免反复开关累积孤儿控件。
+        previous_sheet = getattr(self, "_recognition_sheet", None)
+        if previous_sheet is not None and previous_sheet is not sheet:
+            previous_sheet.setParent(None)
+            previous_sheet.deleteLater()
         self._recognition_sheet = sheet
         self._recognition_controls = {
             "analysis": analysis_choice,
@@ -961,7 +1048,6 @@ class StudioMediaFlowMixin:
             "glossaries": glossary_combo,
             "start": start,
             "confirm": confirm_row,
-            "status": runtime_status,
         }
 
         modal = getattr(host, "_modal_host", None)
@@ -971,6 +1057,7 @@ class StudioMediaFlowMixin:
                 title="识别字幕",
                 size=(620, 760),
                 min_size=(500, 620),
+                retain_content=True,
             )
         else:
             self.recognition_requested.emit("configure", media_path, project_path)
@@ -978,22 +1065,46 @@ class StudioMediaFlowMixin:
     def recognition_request_options(self) -> dict:
         return copy.deepcopy(getattr(self, "_recognition_request_options", {}))
 
-    def _update_recognition_elapsed(self) -> None:
-        label = getattr(self, "_recognition_runtime_status", None)
-        started = float(getattr(self, "_recognition_started_at", 0.0) or 0.0)
-        if label is None or not started:
+    def _recognition_chip_parts(self):
+        frame = getattr(self, "recognition_chip", None)
+        label = getattr(self, "recognition_chip_label", None)
+        if frame is None or label is None:
+            return None
+        return frame, label
+
+    def _recognition_show_status(self, stage: str, detail: str = "") -> None:
+        parts = self._recognition_chip_parts()
+        if parts is None:
             return
-        elapsed = max(0, int(perf_counter() - started))
-        stage = str(label.property("recognitionStage") or "准备模型")
-        label.setText(f"{stage} · {elapsed // 60:02d}:{elapsed % 60:02d}")
+        frame, label = parts
+        label.setProperty("recognitionStage", str(stage or "识别中"))
+        if detail:
+            label.setToolTip(str(detail))
+        self._update_recognition_elapsed(force=True)
+        frame.show()
+        frame.raise_()
+        cancel = getattr(self, "recognition_cancel_button", None)
+        if cancel is not None:
+            cancel.setVisible(bool(getattr(self, "_recognition_running", False)))
+
+    def _update_recognition_elapsed(self, force: bool = False) -> None:
+        parts = self._recognition_chip_parts()
+        if parts is None:
+            return
+        _frame, label = parts
+        running = bool(getattr(self, "_recognition_running", False))
+        if not running and not force:
+            return
+        started = float(getattr(self, "_recognition_started_at", 0.0) or 0.0)
+        stage = str(label.property("recognitionStage") or "识别中")
+        if running and started:
+            elapsed = max(0, int(perf_counter() - started))
+            label.setText(f"识别中 · {stage} · {elapsed // 60:02d}:{elapsed % 60:02d}")
+        else:
+            label.setText(str(stage))
 
     def set_recognition_runtime_stage(self, stage: str, detail: str = "") -> None:
-        label = getattr(self, "_recognition_runtime_status", None)
-        if label is None:
-            return
-        label.setProperty("recognitionStage", str(stage or "识别中"))
-        label.setToolTip(str(detail or ""))
-        self._update_recognition_elapsed()
+        self._recognition_show_status(str(stage or "识别中"), detail)
 
     def apply_recognition_cue_delta(self, payload: Mapping[str, object]) -> None:
         """Apply immutable worker output on the Qt GUI thread."""
@@ -1051,6 +1162,15 @@ class StudioMediaFlowMixin:
                 project.cues = [cue for cue in project.cues if cue.id not in provisional_ids]
                 for cue_id in provisional_ids:
                     states[cue_id] = "invalidated"
+                # 四十二轮：final/replace 语义——识别前的旧正式字幕整组让位
+                # （dispatch(start_final) 记录的基线）。识别期间用户新建的 cue
+                # 不在基线集，保留；后台模式下不重载工程也能得到正确的替换结果。
+                baseline = getattr(self, "_recognition_replace_baseline_ids", None)
+                if baseline:
+                    project.cues = [cue for cue in project.cues if cue.id not in baseline]
+                    for cue_id in baseline:
+                        states[cue_id] = "invalidated"
+                    self._recognition_replace_baseline_ids = None
             existing = {cue.id: cue for cue in project.cues}
             for item in raw_cues:
                 cue_id = str(item.get("id") or "")
@@ -1080,29 +1200,52 @@ class StudioMediaFlowMixin:
             self.select_cue(project.cues[0].id)
 
     def finish_recognition_runtime(self, elapsed_seconds: float = 0.0) -> None:
+        self._recognition_running = False
         timer = getattr(self, "_recognition_runtime_timer", None)
         if timer is not None:
             timer.stop()
-        label = getattr(self, "_recognition_runtime_status", None)
-        if label is None:
+        parts = self._recognition_chip_parts()
+        if parts is None:
             return
+        _frame, label = parts
         duration = float(getattr(getattr(self.project, "media", None), "duration_ms", 0) or 0) / 1000.0
         rate = duration / float(elapsed_seconds) if elapsed_seconds > 0 and duration > 0 else 0.0
         suffix = f" · {rate:.1f}× realtime" if rate else ""
+        label.setProperty("recognitionStage", "")
+        label.setToolTip("")
         label.setText(f"识别完成 · {float(elapsed_seconds):.1f} 秒{suffix}")
+        cancel = getattr(self, "recognition_cancel_button", None)
+        if cancel is not None:
+            cancel.hide()
+
+    def note_recognition_kept_in_memory(self) -> None:
+        """完成时用户选择"保留编辑"：新字幕已写入工程文件，当前窗口不动。"""
+        parts = self._recognition_chip_parts()
+        if parts is None:
+            return
+        _frame, label = parts
+        label.setText(
+            "识别完成 · 新字幕已写入工程文件；当前窗口保留你的编辑，"
+            "重新打开工程即可加载新字幕"
+        )
 
     def fail_recognition_runtime(self, message: str) -> None:
+        self._recognition_running = False
+        self._recognition_replace_baseline_ids = None
         timer = getattr(self, "_recognition_runtime_timer", None)
         if timer is not None:
             timer.stop()
-        label = getattr(self, "_recognition_runtime_status", None)
-        if label is not None:
-            label.setText(f"识别未完成 · {str(message or '请查看运行日志')}")
-            label.show()
-        controls = getattr(self, "_recognition_controls", {})
-        start = controls.get("start") if isinstance(controls, dict) else None
-        if start is not None:
-            start.setEnabled(True)
+        parts = self._recognition_chip_parts()
+        if parts is None:
+            return
+        frame, label = parts
+        label.setProperty("recognitionStage", "")
+        label.setText(f"识别未完成 · {str(message or '请查看运行日志')}")
+        frame.show()
+        frame.raise_()
+        cancel = getattr(self, "recognition_cancel_button", None)
+        if cancel is not None:
+            cancel.hide()
 
     def _import_subtitle_file(self, path: Path) -> None:
         if not self.project:

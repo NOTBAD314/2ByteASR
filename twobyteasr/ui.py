@@ -3378,6 +3378,8 @@ class MainWindow(QWidget):
         # _release_run_state 统一释放。不能用 worker.isRunning() 代替——
         # worker 创建前（CUDA 探测等准备阶段）isRunning 为 False。
         self._run_in_progress = False
+        # 四十二轮：_start_run 早退原因（Studio 后台识别把它显示到字幕列表芯片）。
+        self._run_block_reason = ""
         self._glossary_binding = None
         self._media_input_cards: dict[str, QWidget] = {}
         self._completion_dialog = None
@@ -3469,6 +3471,8 @@ class MainWindow(QWidget):
         self.studio_page.recognition_requested.connect(
             self._handle_studio_recognition_request
         )
+        # 四十二轮：左侧字幕列表状态芯片上的"取消识别"→ 主窗口取消令牌。
+        self.studio_page.recognition_cancel_requested.connect(self._cancel_run)
         self._studio_recognition_context = None
         self.pages.addWidget(self.studio_page)
         content.addWidget(self.pages, 1)
@@ -3940,11 +3944,10 @@ class MainWindow(QWidget):
             return
         request_options = self.studio_page.recognition_request_options()
         plan_key = str(request_options.get("recognition_plan") or "home")
-        if plan_key in {"quality", "speed", "low_memory", "transcribe_only"}:
-            index = self.recognition_mode_combo.findData(plan_key)
-            if index >= 0:
-                self.recognition_mode_combo.setCurrentIndex(index)
-                self._apply_recognition_plan_from_ui()
+        index = self.recognition_mode_combo.findData(plan_key)
+        if index >= 0:
+            self.recognition_mode_combo.setCurrentIndex(index)
+            self._apply_recognition_plan_from_ui()
         models = request_options.get("models") if isinstance(request_options.get("models"), dict) else {}
         for control, key in (
             (self.primary_asr_backend, "primary"),
@@ -3967,7 +3970,17 @@ class MainWindow(QWidget):
         self.media_paths = [str(media.resolve())]
         self._refresh_media_summary()
         if str(action) in {"start", "start_final", "start_analysis"}:
-            QTimer.singleShot(0, self._start_run)
+            # 四十二轮：同步调用 _start_run。此前 singleShot 异步启动，预检分支
+            # （如 API 缺 Key 的"识别后端未保存"）弹出的 QMessageBox 会盖在
+            # Studio 识别弹窗之下，嵌套模态吞掉全部输入=用户看到的"一直卡住"，
+            # 且早退后无人复位弹窗状态。现在：识别弹窗已在 dispatch 里先关闭，
+            # 警告框正常可见；未启动成功则把原因落到左侧字幕列表芯片。
+            self._run_block_reason = ""
+            self._start_run()
+            if not self._run_in_progress:
+                self.studio_page.fail_recognition_runtime(
+                    str(self._run_block_reason or "识别未能启动，请查看运行日志")
+                )
 
     def _finish_studio_recognition(self, project_path: str) -> None:
         target = Path(str(project_path or ""))
@@ -3981,6 +3994,41 @@ class MainWindow(QWidget):
             modal.hide_content()
         self._studio_recognition_context = None
         self._refresh_media_summary()
+        # 四十二轮：识别转后台后，用户可能在识别期间继续编辑工程。有编辑时
+        # 不再无条件重载（会静默丢弃），改为二选；无编辑保持原行为直接重载。
+        studio = getattr(self, "studio_page", None)
+        try:
+            same_open = (
+                studio is not None
+                and getattr(studio, "project_path", None)
+                and Path(str(studio.project_path)) == target.resolve()
+            )
+        except (OSError, ValueError):
+            same_open = False
+        edited_during_run = False
+        if same_open:
+            started_generation = getattr(studio, "_recognition_autosave_generation", None)
+            current_generation = getattr(studio, "_autosave_generation", None)
+            edited_during_run = (
+                started_generation is not None
+                and current_generation is not None
+                and int(current_generation) != int(started_generation)
+            )
+        if same_open and edited_during_run:
+            box = QMessageBox(self)
+            box.setWindowTitle("识别完成")
+            box.setIcon(QMessageBox.Icon.Question)
+            box.setText("识别期间你对工程做了编辑。")
+            box.setInformativeText(
+                "重新加载将载入新字幕并丢弃这些编辑；"
+                "保留编辑则新字幕已写入工程文件，稍后重新打开工程即可加载。"
+            )
+            box.addButton("重新加载", QMessageBox.ButtonRole.AcceptRole)
+            keep_button = box.addButton("保留编辑", QMessageBox.ButtonRole.DestructiveRole)
+            box.exec()
+            if box.clickedButton() is keep_button:
+                studio.note_recognition_kept_in_memory()
+                return
         self.open_studio_project(target, mode="edit", source="studio_recognition")
 
     def _open_application_settings(self):
@@ -6711,10 +6759,11 @@ class MainWindow(QWidget):
 
     # ------------------------------------------------------------ 角色卡交互
 
-    def _open_model_picker(self, role: str):
+    def _open_model_picker(self, role: str, *, on_closed=None):
         """Choose, install and switch a role model without leaving the home page.
         P0: use MainWindow-internal ModalHost (no new native top-level window) to eliminate black flash.
         Card shows at final size immediately; only backdrop fades. Skeleton + defer heavy work.
+        四十二轮：on_closed 供二级宿主（Studio 识别弹窗）在弹窗关闭后恢复自身。
         """
         self._popup_click_ts = time.perf_counter() if GUI_PROFILE_ENABLED else None
         self._popup_first_paint_title = f"选择{ModelPickerPanel.ROLE_LABELS.get(role, '识别')}模型"
@@ -6744,6 +6793,11 @@ class MainWindow(QWidget):
             if frozenset(self.workshop_page._installed) != installed_before:
                 self._refresh_available_asr_choices()
                 self._refresh_asr_summary()
+            if on_closed is not None:
+                try:
+                    on_closed()
+                except Exception:
+                    pass
 
         # Show via internal host: backdrop fade only; card at final size; 100% opaque card.
         self._modal_host.show_content(
@@ -7310,6 +7364,7 @@ class MainWindow(QWidget):
                 require_ready=require_ready,
             )
         except Exception as exc:
+            self._run_block_reason = f"识别后端未保存：{exc}"
             self.asr_panel.set_expanded(True)
             self.asr_save_status.setObjectName("statusWarn")
             self.asr_save_status.setText(f"保存失败：{exc}")
@@ -7418,6 +7473,7 @@ class MainWindow(QWidget):
             _secret_save_trace("after_persist_ai_configuration", self.polish_editor, self.polish_editor.values(), extra={"editor": "polish"})
             _secret_save_trace("after_persist_ai_configuration", self.group_editor, self.group_editor.values(), extra={"editor": "group"})
         except Exception as exc:
+            self._run_block_reason = f"AI 配置未保存：{exc}"
             self.ai_panel.set_expanded(True)
             self.ai_save_status.setObjectName("statusWarn")
             self.ai_save_status.setText(f"保存失败：{exc}")
@@ -7636,15 +7692,23 @@ class MainWindow(QWidget):
         # （CUDA 探测、配置保存、文件检查、token/worker 构建）之前声明占用；
         # 重复调用为 no-op（不创建 token、不覆盖 worker、不重置 UI）。
         if self._run_in_progress:
+            self._run_block_reason = "已有识别任务在进行中，请等待完成或先取消。"
             return
+        # 四十二轮：早退分支的原因都记录在 _run_block_reason，供 Studio 后台
+        # 识别把失败原因显示到字幕列表芯片（弹窗已关，看不到对话框的场景）。
+        self._run_block_reason = ""
         self._run_in_progress = True
         self.start_button.setEnabled(False)
         launched = False
         try:
             if not self.media_paths:
+                self._run_block_reason = "还没有素材：请先拖入或选择视频 / 音频文件。"
                 QMessageBox.information(self, "还没有素材", "请先拖入或选择视频 / 音频文件。")
                 return
             if self.primary_asr_backend.currentData() == "none":
+                self._run_block_reason = (
+                    "当前没有可运行的主力转写模型：请到模型工坊下载并选择模型，或配置在线 ASR API。"
+                )
                 message = QMessageBox(self)
                 message.setIcon(QMessageBox.Icon.Information)
                 message.setWindowTitle("请先选择主力模型")
@@ -7658,6 +7722,7 @@ class MainWindow(QWidget):
                 return
             missing_models = missing_selected_local_models(self._asr_values())
             if missing_models:
+                self._run_block_reason = "所选模型尚未下载完整：" + "、".join(missing_models)
                 message = QMessageBox(self)
                 message.setIcon(QMessageBox.Icon.Warning)
                 message.setWindowTitle("所选模型尚未下载完整")
@@ -8140,6 +8205,9 @@ class MainWindow(QWidget):
             self.studio_page.fail_recognition_runtime(
                 "任务已取消" if cancel_count and not failure_count else "识别失败，请检查模型与运行日志"
             )
+            # 四十二轮：识别转后台后用户可能已离开 Studio 页——失败/取消也要
+            # 任务通知，否则只剩藏在字幕列表里的芯片，用户无感知。
+            self._show_task_notification(*_completion_notification_spec(result))
         if studio_context and result.successes:
             target = str(studio_context.get("project_path", ""))
             if target and any(

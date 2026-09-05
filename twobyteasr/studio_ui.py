@@ -204,6 +204,9 @@ class SubtitleStudioPage(
 
     recognition_requested = Signal(str, str, str)
 
+    # 四十二轮：后台识别的取消入口（左侧字幕列表状态芯片）。
+    recognition_cancel_requested = Signal()
+
     cover_ready_signal = Signal(str, str)
 
     waveform_ready_signal = Signal(int, str, str, object)
