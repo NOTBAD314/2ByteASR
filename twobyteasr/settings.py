@@ -264,6 +264,25 @@ def _merge_known_settings(defaults, payload):
             "models.qwen_asr_api_provider openrouter was migrated to openrouter_word"
             " (word-level timestamps channel)"
         )
+    # 四十一轮：filetrans 预设地址迁到用户推荐的工作台域名；只迁移仍等于
+    # 旧默认值的存量（用户自定义地址绝不覆盖）。URL 与 ui.ASR_API_PRESETS
+    # ["qwen_filetrans"]["url"] 保持同步（settings 不反向 import ui）。
+    legacy_filetrans_url = (
+        "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription"
+    )
+    workspace_filetrans_url = (
+        "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com"
+        "/api/v1/services/audio/asr/transcription"
+    )
+    if (
+        result["models"].get("qwen_asr_api_provider") == "qwen_filetrans"
+        and str(result["models"].get("qwen_asr_api_url") or "") == legacy_filetrans_url
+    ):
+        result["models"]["qwen_asr_api_url"] = workspace_filetrans_url
+        warnings.append(
+            "models.qwen_asr_api_url filetrans endpoint was migrated to the"
+            " workspace domain (InvalidParameter.ParseError on the legacy domain)"
+        )
     if result["models"]["qwen_asr_api_protocol"] not in allowed_api_protocols:
         result["models"]["qwen_asr_api_protocol"] = defaults["models"]["qwen_asr_api_protocol"]
         warnings.append(

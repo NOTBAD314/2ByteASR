@@ -263,13 +263,15 @@ ASR_API_PRESETS = {
     },
     # 四十轮：录音文件识别（异步 filetrans）——整段上传用户 OSS 临时对象，
     # 预签名 HTTPS URL 提交 Qwen；词级时间戳 + 说话人分离（speaker_id）。
-    # 需要 OSS 配置（设置 → 云端 ASR 中转存储），AccessKey 走 DPAPI。
+    # 需要 OSS 配置（配置弹窗 OSS 分组），AccessKey 走 DPAPI。
+    # 四十一轮：地址换用户推荐的工作台域名（四十分轮默认的 dashscope 中心域名
+    # 对该模型在执行期报 InvalidParameter.ParseError）。
     "qwen_filetrans": {
         "short": "百炼 Filetrans",
         "label": "阿里云 Qwen 录音文件识别（字级+说话人）",
         "protocol": "dashscope_filetrans",
         "model": "qwen-audio-3.0-asr-flash-filetrans",
-        "url": "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
+        "url": "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/asr/transcription",
     },
 }
 
@@ -4124,6 +4126,31 @@ class MainWindow(QWidget):
     def _open_qwen_api_from_workshop(self):
         self._apply_asr_api_preset("dashscope")
 
+    def _saved_asr_api_endpoint(self) -> tuple[str, str, str]:
+        """(provider, model, url) 已保存值——用户自定义地址不被预设强制刷新的依据。"""
+        models = self.legacy.RUNTIME_SETTINGS.get("models", {})
+        return (
+            str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope"),
+            str(models.get("qwen_asr_api_model", "") or ""),
+            str(models.get("qwen_asr_api_url", "") or ""),
+        )
+
+    def _apply_asr_preset_fields(self, preset_key: str):
+        """按预设填模型/地址——除非用户已为该服务保存过自定义值（四十一轮：
+        "最好是让用户能自行保存和确认 api 地址 而不是强制刷新"）。"""
+        preset = ASR_API_PRESETS.get(str(preset_key))
+        if preset is None or str(preset_key) == "custom":
+            return
+        saved_provider, saved_model, saved_url = self._saved_asr_api_endpoint()
+        if str(preset_key) == saved_provider and (saved_model or saved_url):
+            if saved_model:
+                self.qwen_asr_api_model.setText(saved_model)
+            if saved_url:
+                self.qwen_asr_api_url.setText(saved_url)
+            return
+        self.qwen_asr_api_model.setText(preset["model"])
+        self.qwen_asr_api_url.setText(preset["url"])
+
     def _open_api_key_dialog_for_preset(self, preset_key: str):
         """Explicit '配置' entry: always open the key dialog for this provider."""
         preset = ASR_API_PRESETS.get(str(preset_key))
@@ -4132,9 +4159,7 @@ class MainWindow(QWidget):
         provider_index = self.qwen_asr_api_provider.findData(str(preset_key))
         if provider_index >= 0:
             self.qwen_asr_api_provider.setCurrentIndex(provider_index)
-        if preset_key != "custom":
-            self.qwen_asr_api_model.setText(preset["model"])
-            self.qwen_asr_api_url.setText(preset["url"])
+        self._apply_asr_preset_fields(str(preset_key))
         self._open_api_key_dialog()
 
     def _apply_asr_api_preset(self, preset_key: str):
@@ -4153,9 +4178,7 @@ class MainWindow(QWidget):
         provider_index = self.qwen_asr_api_provider.findData(preset_key)
         if provider_index >= 0:
             self.qwen_asr_api_provider.setCurrentIndex(provider_index)
-        if preset_key != "custom":
-            self.qwen_asr_api_model.setText(preset["model"])
-            self.qwen_asr_api_url.setText(preset["url"])
+        self._apply_asr_preset_fields(preset_key)
         from .llm_config import read_asr_api_key
 
         existing_key = read_asr_api_key(preset_key, self.qwen_asr_api_url.text().strip())[0]
@@ -6331,10 +6354,9 @@ class MainWindow(QWidget):
 
     def _asr_api_provider_changed(self, *_args):
         provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
-        preset = ASR_API_PRESETS.get(provider, ASR_API_PRESETS["dashscope"])
-        if provider != "custom":
-            self.qwen_asr_api_model.setText(preset["model"])
-            self.qwen_asr_api_url.setText(preset["url"])
+        # 四十一轮：切回用户已保存过的服务时恢复其保存的模型/地址，
+        # 不强制刷回预设值（自定义工作台域名等用户输入必须留住）。
+        self._apply_asr_preset_fields(provider)
         self._mark_asr_configuration_dirty()
         # After preset change, try to show cached models for the new base if available.
         QTimer.singleShot(0, self._try_restore_asr_models_from_cache)
@@ -6885,9 +6907,22 @@ class MainWindow(QWidget):
         key_toggle.toggled.connect(_toggle_key)
         key_row.addWidget(key_toggle)
 
+        # 四十一轮：记住打开时的保存值——切换服务再切回时恢复用户地址，
+        # 不强制刷回预设（自定义工作台域名必须留住）。
+        original_provider = str(provider.currentData() or "")
+        original_model = model.text()
+        original_url = url.text()
+        url.setToolTip("可自行修改并保存；重新打开或切回该服务时会恢复你保存的地址")
+
         def provider_changed():
-            preset = ASR_API_PRESETS.get(str(provider.currentData()), {})
-            if provider.currentData() != "custom":
+            current = str(provider.currentData() or "")
+            if current == original_provider and (original_model or original_url):
+                if original_model:
+                    model.setText(original_model)
+                if original_url:
+                    url.setText(original_url)
+            elif current != "custom":
+                preset = ASR_API_PRESETS.get(current, {})
                 model.setText(str(preset.get("model") or model.text()))
                 url.setText(str(preset.get("url") or url.text()))
             # 长 URL 默认右滚会把 https:// 前缀滚出视野（视觉评审第 1 项）。

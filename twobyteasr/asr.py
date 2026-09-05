@@ -1604,34 +1604,43 @@ def _filetrans_cancel_task(requests_module, endpoint, task_id: str) -> None:
         pass
 
 
-def _filetrans_submit(requests_module, endpoint, file_url: str, context: str) -> str:
-    """提交异步转写任务，返回 task_id。参数 400 时逐级降级（context → parameters）。"""
+class _FiletransTaskError(RuntimeError):
+    """filetrans 任务在服务端执行失败（携带服务端 code，如 InvalidParameter.ParseError）。"""
+
+    def __init__(self, status: str, code: str, message: str):
+        self.task_status = status
+        self.code = code
+        super().__init__(f"filetrans 任务失败（{status} / {code or 'no-code'}）：{message}")
+
+
+def _filetrans_submit(requests_module, endpoint, file_url: str, context: str, parameters: dict) -> str:
+    """提交异步转写任务，返回 task_id。
+
+    四十一轮修正（用户实录 InvalidParameter.ParseError）：
+    - `enable_words` 不是本路线合法参数（词级 words 结果自动返回）→ 删除；
+    - `input.context` 是数组 [{role, content:[{type,text}]}]，不是 {user:[...]}；
+    - 新域名（工作台 maas 域）要求 parameters 必传（空也要 {}）。
+    提交 400 时先撤 context 再撤 parameters 之外的修饰。
+    """
     headers = {
         "Authorization": f"Bearer {endpoint['api_key']}",
         "Content-Type": "application/json",
         # 官方要求：漏掉 X-DashScope-Async 会退化为同步调用而失败。
         "X-DashScope-Async": "enable",
     }
-    base_body = {"model": endpoint["model"], "input": {"file_urls": [file_url]}}
-    parameters = {
-        # 词级时间戳（默认句级）+ 说话人分离（speaker_id，file-local）。
-        "enable_words": True,
-        "diarization_enabled": True,
-    }
-    attempts = []
+    input_block = {"file_urls": [file_url]}
     if str(context or "").strip():
-        attempts.append(
+        input_block["context"] = [
             {
-                **base_body,
-                "input": {
-                    **base_body["input"],
-                    "context": {"user": [{"input_text": str(context)[:2000]}]},
-                },
-                "parameters": dict(parameters),
+                "role": "user",
+                "content": [{"type": "input_text", "text": str(context)[:2000]}],
             }
-        )
-    attempts.append({**base_body, "parameters": dict(parameters)})
-    attempts.append(dict(base_body))
+        ]
+    attempts = [
+        {"model": endpoint["model"], "input": input_block, "parameters": dict(parameters)},
+        {"model": endpoint["model"], "input": {"file_urls": [file_url]}, "parameters": dict(parameters)},
+        {"model": endpoint["model"], "input": {"file_urls": [file_url]}, "parameters": {}},
+    ]
     last_detail = ""
     for body in attempts:
         response = requests_module.post(endpoint["url"], headers=headers, json=body, timeout=(10, 60))
@@ -1698,15 +1707,16 @@ def _filetrans_poll(
             details = "; ".join(
                 f"{item.get('code')}:{item.get('message')}" for item in output.get("results") or []
             )
-            raise RuntimeError(f"filetrans 任务完成但没有可用结果：{details or '无 results'}")
+            raise _FiletransTaskError(status, "", f"任务完成但没有可用结果：{details or '无 results'}")
         if status in {"FAILED", "CANCELED", "EXPIRED", "CANCEL"}:
             message = str(output.get("message") or "")
-            if not message:
-                message = "; ".join(
-                    f"{item.get('code')}:{item.get('message')}"
-                    for item in output.get("results") or []
-                )
-            raise RuntimeError(f"filetrans 任务失败（{status}）：{message or '未知原因'}")
+            code = str(output.get("code") or "")
+            if not message or not code:
+                for item in output.get("results") or []:
+                    if str(item.get("subtask_status") or "") != "SUCCEEDED":
+                        code = code or str(item.get("code") or "")
+                        message = message or str(item.get("message") or "")
+            raise _FiletransTaskError(status, code, message or "未知原因")
         if time.monotonic() > deadline:
             raise TimeoutError(f"filetrans 任务超过安全时限（{task_id}）。")
         time.sleep(poll_interval)
@@ -1809,16 +1819,49 @@ def _transcribe_qwen_filetrans(
         print(f"   [OSS 文件转写] 预签名 URL（TTL 内有效）：{redact_signed_url(url)}")
         storage.verify_download_url(url)
         print("   [OSS 文件转写] SUBMITTING：提交异步识别任务…")
-        task_id = _filetrans_submit(requests_module, endpoint, url, context)
-        print(f"   [OSS 文件转写] 任务已受理（task_id={task_id}），进入 PENDING/RUNNING 轮询…")
-        result_url = _filetrans_poll(requests_module, endpoint, task_id)
-        print("   [OSS 文件转写] DOWNLOADING_RESULT：下载识别结果…")
-        result_payload = _filetrans_download(requests_module, result_url)
-        print("   [OSS 文件转写] PARSING：解析句/词级时间戳（ms→s）…")
-        rows = _api_transcription_rows(
-            _filetrans_task_rows(result_payload, audio_seconds),
-            {"start": 0.0, "end": audio_seconds},
+        # 任务级参数降级链：提交接口只做惰性校验（400 拦不住执行期
+        # InvalidParameter.ParseError——用户实录四十一轮），所以任务在服务端
+        # 因参数被拒时换更保守的参数重提。词级 words 结果自动返回无需参数；
+        # diarization_enabled 给说话人分离；新域名要求 parameters 必传。
+        variants = (
+            ("context+diarization", {"diarization_enabled": True}, True),
+            ("diarization", {"diarization_enabled": True}, False),
+            ("minimal", {}, False),
         )
+        for label, parameters, use_context in variants:
+            task_id = _filetrans_submit(
+                requests_module,
+                endpoint,
+                url,
+                context if use_context else "",
+                parameters,
+            )
+            print(
+                f"   [OSS 文件转写] 任务已受理（task_id={task_id}，参数={label}），"
+                "进入 PENDING/RUNNING 轮询…"
+            )
+            try:
+                result_url = _filetrans_poll(requests_module, endpoint, task_id)
+                print("   [OSS 文件转写] DOWNLOADING_RESULT：下载识别结果…")
+                result_payload = _filetrans_download(requests_module, result_url)
+                print("   [OSS 文件转写] PARSING：解析句/词级时间戳（ms→s）…")
+                rows = _api_transcription_rows(
+                    _filetrans_task_rows(result_payload, audio_seconds),
+                    {"start": 0.0, "end": audio_seconds},
+                )
+                break
+            except _FiletransTaskError as exc:
+                retryable = (
+                    "InvalidParameter" in f"{exc.code} {exc}"
+                    and (label, parameters, use_context) != variants[-1]
+                )
+                if not retryable:
+                    raise
+                print(
+                    f"   [OSS 文件转写][警告] 服务端拒绝参数（{exc.code or exc.task_status}），"
+                    f"降级为更保守参数重提（{label} → 下一级）…"
+                )
+                continue
     except CancelledError:
         if task_id:
             _filetrans_cancel_task(requests_module, endpoint, task_id)
