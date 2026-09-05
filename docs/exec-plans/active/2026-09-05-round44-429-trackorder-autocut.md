@@ -78,4 +78,4 @@ headed 6/6（双视频层级/重排/代理换路径/剪气口卡片）。
 
 ## Progress
 
-- 全部完成。6 单测+headed 6/6；EXE 重建入位（见 PROJECT_STATE）。
+- 全部完成。6 单测+headed 6/6；EXE 重建入位 dist（aafe3bf，120s 冒烟+swap+18s 复验）。

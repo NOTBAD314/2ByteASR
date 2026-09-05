@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 50 次更新，四十四轮·429 根治+轨道代理+自动剪气口+ADR-0005） · 分支 `feature/subtitle-studio`
-· HEAD 见 git log · **dist EXE 待重建（四十四轮随包）**。
+· HEAD aafe3bf · **dist EXE=aafe3bf（四十四轮全部修复都在：429 节流+补扫/FLV 代理/自动剪气口；
+staging 80s+120s 冒烟+swap+18s 复验存活+标题正确+identity Dirty=False）**。
 
 ## 一句话现状
 
@@ -549,6 +550,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(四十四轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=aafe3bf Dirty=False、392 源文件、1380MB/15692 文件）→120s 冷启动冒烟→swap→18s 复验全过
 - 2026-09-05(四十四轮) 429 根治+轨道代理+自动剪气口+ADR-0005：ASR API 全请求过进程级自适应节流（429→间隔指数抬到 6s 封顶+冷却，成功回落）+6 次指数退避（Retry-After）+失败块补扫轮（≤4 轮串行重放，不再丢弃）；导入视频不显示=QMediaPlayer(WMF) 不支持 FLV→非主轨层优先 mp4 代理（代理管线首次接消费端）；轨道层级 reorder/z 序/绘制顺序 headed 实测翻转正常；studio_autocut 能量 VAD 剪气口（阈值+缓冲+预览+可撤销波纹删除）；素材效果子系统（scrub/色键/混合模式）落 ADR-0005；测试 6+headed 6/6；EXE 待重建
 
 - 2026-09-05(四十三轮·EXE) EXE 换入 dist：用户退出实例后 swap（identity=60338e4 Dirty=False、390 源文件、1380MB/15690 文件）→18s 冷启动复验（存活+标题正确）全过
