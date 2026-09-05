@@ -139,6 +139,22 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
 
 ## 编辑/导出边界
 
+- **工程内识别（2026-09-05 四十二轮起为后台任务）**：`_open_recognition_sheet`
+  （`studio_media_flow.py`）弹窗只负责收集选项（用途/方案/模型/词库），点击开始即
+  `modal.hide_content()` 关闭弹窗，运行状态落左侧字幕列表的常驻芯片
+  （`recognition_chip`，阶段+耗时+取消按钮 → `recognition_cancel_requested` →
+  MainWindow `_cancel_run`）。不变量：
+  1. **识别启动路径上不得残留会盖住宿主 overlay 的模态对话**（`_start_run` 预检的
+     QMessageBox 曾被 ModalHost 盖住形成隐形模态卡死）；Studio 识别启动走同步
+     `self._start_run()`，早退原因记 `_run_block_reason` 并由调用方落到芯片。
+  2. 方案下拉与主页 `recognition_plans.plan_options()` 同源（含 API 转写）；高级配置
+     每行"选择…"打开主页同款 `ModelPickerPanel`（二级弹窗=ModalHost 换内容 +
+     `retain_content=True` + `_open_model_picker(on_closed=…)` 恢复一级）。
+  3. **可勾选下拉 flags 必须保留 `ItemIsSelectable`**——整体替换 flags 会吞掉它，
+     `activated` 永不发射（视图仍会自动勾选），摘要永远不刷新（四十二轮词库根因）。
+  4. 完成语义：识别期间有编辑（`_autosave_generation` 代次变化）→ 重新加载/保留编辑
+     二选；保留编辑靠 final `cue_delta` 的基线替换（dispatch(start_final) 记录
+     `_recognition_replace_baseline_ids`，final delta 一次性消费）。
 - **`EditSequence` 是时间线唯一事实源**：Timeline 绘制/播放/导出/保存共用；运行态经 `EditSequenceRuntime`，
   仅在保存/autosave 边界序列化；`edl://` 协议可播，磁盘 `.edl` 文件 mpv 0.41 不识别（只走协议）。
   编辑导出 = 单次 FFmpeg `trim/setpts/concat`。

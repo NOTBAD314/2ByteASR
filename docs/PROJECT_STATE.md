@@ -3,11 +3,27 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 47 次更新，四十一轮·filetrans ParseError 修复+API 地址可自存） · 分支 `feature/subtitle-studio`
-· HEAD 4cf24ee · **dist EXE=4cf24ee（四十一轮修复都在：参数契约/任务级降级/工作台域名/地址不强制刷新；
-staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
+**快照**：2026-09-05（第 48 次更新，四十二轮·Studio 识别五项：方案/词库/后台/API 卡死/MAI 404） · 分支 `feature/subtitle-studio`
+· HEAD 待提交（四十二轮）· **dist EXE=4cf24ee（四十一轮，四十二轮待重建随包）**。
 
 ## 一句话现状
+
+四十二轮（2026-09-05，用户截图+本机日志五项反馈全闭环）：**①MAI"连接失败"404 根因**
+=`models_url` 拿完整转写端点拼 `/v1/models`（`…/audio/transcriptions/v1/models`，截图逐字符
+吻合；转写本身 55s 成功实证）→ 探测前先剥端点后缀（`/audio/transcriptions` 等 6 种）还原
+挂载点；**②词库勾选后摘要永远"未选择"根因**=item flags 整体替换吞掉 `ItemIsSelectable` →
+`activated` 永不发射（offscreen 探针实证：视图自动勾选但 activated=[]）→ 加回 selectable
+（此时视图不自动勾选，手动翻转无双翻）；**③Studio 识别方案与主页 `plan_options()` 同源**
+（补 省显存/仅转写/**API 转写**），高级配置每行"选择…"打开主页同款 `ModelPickerPanel`
+二级弹窗（ModalHost 换内容+retain+`on_closed` 恢复一级）——API 服务商/配置/下载全可在
+Studio 内完成；**④识别转后台**：点击开始即关弹窗，状态落左侧字幕列表常驻芯片
+（阶段+mm:ss+取消按钮→`_cancel_run`），完成/失败/取消均有终态+失败弹任务通知；完成时
+识别期间有编辑（autosave 代次对比）→重新加载/保留编辑二选（保留=final cue_delta 基线替换，
+dispatch 记录一次性消费）；**⑤"在线API识别一直卡住"根因**=`_start_run` 预检 QMessageBox
+被识别弹窗 ModalHost 盖住=隐形模态卡死+singleShot 异步拿不到失败 → Studio 路径同步调用
+`_start_run`+`_run_block_reason` 捕获早退原因落芯片（弹窗已先关，警告框可见）。
+15:00 的 filetrans ParseError 失败发生在旧 EXE（15:13 才 swap 4cf24ee），非四十一轮修复失效。
+测试 15 新增全绿+相关回归除存量外全绿+headed 8/8（真窗口二级弹窗/词库真实点击/后台芯片）。
 
 四十一轮（2026-09-05，用户真机实录三指令）：**①filetrans InvalidParameter.ParseError 根因**——
 官方英文版 HTTP API 参数表核实：`enable_words` 根本不是本路线参数（词级 words **结果自动返回**）+
@@ -437,6 +453,11 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+四十二轮（2026-09-05）：**源码+测试+headed 完成，EXE 待重建**
+[`docs/exec-plans/active/2026-09-05-round42-studio-recognition-background.md`](exec-plans/active/2026-09-05-round42-studio-recognition-background.md)
+——待用户真机验证（Studio 弹窗 API 方案/二级选择/词库勾选摘要/后台芯片+取消/失败原因可见/
+MAI 测试连接变绿）。
+
 三十三轮（2026-09-04）：**完成（EXE 已入位 dist）**
 [`docs/exec-plans/active/2026-09-04-round33-api-usage-chain.md`](exec-plans/active/2026-09-04-round33-api-usage-chain.md)
 ——待用户真机验证（点使用不再重复弹窗/401 根治/API转写方案/当前 API 显示）。
@@ -493,6 +514,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-05(四十二轮) Studio 识别五项：MAI 测试连接 404=models_url 拿完整端点拼 /v1/models→端点后缀剥离；词库摘要不刷新=flags 吞 ItemIsSelectable（activated 永不发射，探针实证）；方案下拉 plan_options 同源+二级 ModelPickerPanel（retain+on_closed 恢复）；识别转后台（关弹窗+字幕列表芯片+取消信号+失败任务通知+保留编辑分支=autosave 代次对比+final delta 基线替换）；API 卡死=预检 QMessageBox 被弹窗盖住+singleShot 拿不到失败→同步 _start_run+_run_block_reason 落芯片；15:00 ParseError 实为旧 EXE；测试 15 新增+回归绿（存量 stash 复现）+headed 8/8；EXE 待重建
 
 - 2026-09-05(四十一轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=4cf24ee Dirty=False、1345.9MB/15686 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
 

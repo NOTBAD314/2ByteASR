@@ -59,6 +59,11 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
   （`vad_10s_v3`+`api_protocol`），两语义不互访缓存。
 - 不变量：临时对象成功/失败/取消都删（取消先尽力 cancel 云端任务）；Qwen 只收预签名 URL，
   绝不收 OSS 凭据字段；filetrans 退出增量主力集合（与 API 短块一致，全量先 VAD）。
+- **连接探测 URL 端点剥离（四十二轮）**：ASR 设置保存的"API 地址"是**完整转写端点**
+  （如 `…/api/v1/audio/transcriptions`）；`llm_config.models_url()` 做 `/v1/models` 探测前
+  必须先剥掉已知端点后缀（`/audio/transcriptions`、`/transcriptions`、`/transcription`、
+  `/chat/completions`、`/responses`、`/embeddings`）还原挂载点，否则拼出
+  `…/audio/transcriptions/v1/models` 404（用户实录 MAI"连接失败"根因；转写本身正常）。
 
 ## ASR 结果 schema 契约（P9A-R7.2 起冻结）
 
