@@ -89,17 +89,17 @@ def test_models_url_strips_endpoint_suffixes(base, expected):
 # ---------------------------------------------------------------- 词库勾选
 
 
-def test_recognition_glossary_click_updates_summary(monkeypatch, tmp_path):
+def test_recognition_glossary_chips_toggle_and_sync(monkeypatch, tmp_path):
+    """四十三轮：词库改为常驻勾选 chips（无 popup 依赖），勾选即同步摘要。"""
+    from PySide6.QtWidgets import QCheckBox
+
     page = _page(monkeypatch, tmp_path)
     controls = _open_sheet(page, tmp_path)
-    combo = controls["glossaries"]
-    model = combo.model()
-    combo.showPopup()
-    view = combo.view()
-    rect = view.visualRect(model.index(0, 0))
-    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center())
+    chips_host = controls["glossaries"]
+    boxes = chips_host.findChildren(QCheckBox)
+    assert len(boxes) >= 2
+    boxes[0].setChecked(True)
     _app().processEvents()
-    assert model.item(0).checkState() == Qt.CheckState.Checked
     summary = next(
         (
             label
@@ -109,13 +109,24 @@ def test_recognition_glossary_click_updates_summary(monkeypatch, tmp_path):
         None,
     )
     assert summary is not None and summary.text().startswith("已选 1 个词库"), summary.text()
-    # 再次点击=取消勾选，摘要回落。
-    combo.showPopup()
-    rect = view.visualRect(model.index(0, 0))
-    QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, rect.center())
+    boxes[1].setChecked(True)
     _app().processEvents()
-    assert model.item(0).checkState() == Qt.CheckState.Unchecked
-    assert summary.text() == "未选择词库"
+    assert summary.text().startswith("已选 2 个词库")
+    boxes[0].setChecked(False)
+    _app().processEvents()
+    assert summary.text().startswith("已选 1 个词库"), summary.text()
+    page.close_page()
+
+
+def test_recognition_glossary_filters_blank_entries(monkeypatch, tmp_path):
+    """工程 glossary_ids 里的空串（用户截图 6 项 4 空白）不得生成空白行。"""
+    from PySide6.QtWidgets import QCheckBox
+
+    page = _page(monkeypatch, tmp_path)
+    page.project.glossary_ids = ["洛克王国世界", "", "  ", "全局记忆"]
+    _open_sheet(page, tmp_path)
+    boxes = page._recognition_controls["glossaries"].findChildren(QCheckBox)
+    assert [box.text() for box in boxes] == ["洛克王国世界", "全局记忆"]
     page.close_page()
 
 
@@ -269,4 +280,129 @@ def test_studio_recognition_start_failure_lands_on_chip(monkeypatch, tmp_path):
     finally:
         win.deleteLater()
         _app().processEvents()
+
+
+# ================================================================ 四十三轮守护
+
+
+def test_recognition_zero_state_card_runs_in_no_cue_window(monkeypatch, tmp_path):
+    """识别状态必须出现在"暂无字幕"区（用户点名主视觉位），含取消与详细进度。"""
+    page = _page(monkeypatch, tmp_path)
+    page.project.cues = []
+    controls = _open_sheet(page, tmp_path)
+    emitted = []
+    page.recognition_requested.connect(
+        lambda action, media, project: emitted.append(action)
+    )
+    controls["start"].click()
+    _app().processEvents()
+    assert emitted == ["start_analysis"]
+    card = page.recognition_zero_card
+    assert card.isVisibleTo(page.cue_zero_state)
+    assert page.recognition_zero_label.text().startswith("识别中")
+    assert page.recognition_zero_cancel.isVisibleTo(card)
+    assert page.recognition_zero_detail.isVisibleTo(card)
+    # 运行中隐藏"识别字幕"主按钮，避免重入困惑。
+    assert not page.cue_recognize_button.isVisibleTo(page.cue_zero_state)
+    page.close_page()
+
+
+def test_recognition_detail_and_cancel_signals(monkeypatch, tmp_path):
+    page = _page(monkeypatch, tmp_path)
+    page.project.cues = []
+    controls = _open_sheet(page, tmp_path)
+    controls["start"].click()
+    _app().processEvents()
+    detail_calls = []
+    cancel_calls = []
+    page.recognition_detail_requested.connect(lambda: detail_calls.append(1))
+    page.recognition_cancel_requested.connect(lambda: cancel_calls.append(1))
+    page.recognition_zero_detail.click()
+    page.recognition_zero_cancel.click()
+    _app().processEvents()
+    assert detail_calls and cancel_calls
+    # 取消请求发出后：可见反馈（正在安全取消）+取消按钮隐藏防重复点击。
+    page.set_recognition_cancelling()
+    assert "正在安全取消" in page.recognition_chip_label.text()
+    assert not page.recognition_cancel_button.isVisibleTo(page.recognition_chip)
+    assert not page.recognition_zero_cancel.isVisibleTo(page.recognition_zero_card)
+    page.close_page()
+
+
+def test_recognition_sheet_shows_full_api_model_name(monkeypatch, tmp_path):
+    """API 项必须显示完整 provider·model（用户怀疑调错模型）。"""
+    page = _page(monkeypatch, tmp_path)
+    controls = _open_sheet(page, tmp_path)
+    primary = controls["primary"]
+    index = primary.findData("api")
+    assert index >= 0
+    label = primary.itemText(index)
+    assert "在线 ASR API" in label and "·" in label, label
+    plan = controls["plan"]
+    plan_api = plan.itemText(plan.findData("api"))
+    assert plan_api.startswith("API 转写（") and plan_api.endswith("）"), plan_api
+    page.close_page()
+
+
+def test_transform_handle_box_caps_composition_overflow(monkeypatch, tmp_path):
+    """visualGraph 装置外扩不再把拖拽框撑到 2.5×（四十三轮帽 0.22）。"""
+    from twobyteasr.visual_design_graph import DecorationLayer, VisualDesignGraph
+
+    page = _page(monkeypatch, tmp_path)
+    project = page.project
+    style = next(s for s in project.styles if s.id == project.cues[0].style_id)
+    deco = DecorationLayer.from_dict(
+        {"id": "d1", "primitive": "PARTICLES", "params": {"overflow": 1.2}}
+    )
+    graph = VisualDesignGraph(name="probe43", decoration_layers=[deco])
+    project.style_recipes[style.id] = {
+        "name": "probe43",
+        "engine": "remotion",
+        "visualGraph": graph.to_dict(),
+    }
+    page._load_style_inspector()
+    overflow = page.position_overlay._composition_overflow
+    assert overflow <= 0.22
+    content = page.position_overlay._rendered_text_rect()
+    sel = page.position_overlay._subtitle_rect()
+    pad = page.position_overlay.SELECTION_PADDING
+    assert sel.width() <= content.width() * (1 + 2 * overflow) + 2 * pad + 1.0
+    page.close_page()
+
+
+def test_compositor_publish_rejected_when_media_detached(monkeypatch, tmp_path):
+    """换工程/回主页后迟到帧不得重新 add overlay（旧字幕钉在新视频上根因）。"""
+    from PySide6.QtCore import QRect
+
+    page = _page(monkeypatch, tmp_path)
+    video = page.video
+    calls = []
+
+    class _FakeController:
+        running = True
+
+        def set_raw_overlay(self, overlay_id, path, **geometry):
+            calls.append(overlay_id)
+
+        def remove_overlay(self, overlay_id):
+            calls.append(("remove", overlay_id))
+
+    video.controller = _FakeController()
+    target = QRect(10, 10, 40, 20)
+    bounds = QRect(0, 0, 40, 20)
+    from PySide6.QtGui import QImage
+
+    image = QImage(40, 20, QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.white)
+    video._media_attached = False
+    assert video.publish_compositor_overlay(7, image, target, source_bounds=bounds) is False
+    assert calls == []
+    video._media_attached = True
+    try:
+        video.publish_compositor_overlay(7, image, target, source_bounds=bounds)
+    except Exception:
+        raise
+    assert calls == [7]
+    video.remove_compositor_overlay(7, force=True)
+    page.close_page()
 

@@ -345,13 +345,14 @@ def test_recognition_dialog_supports_profile_models_termbases(monkeypatch, tmp_p
     plan_keys = {controls["plan"].itemData(i) for i in range(controls["plan"].count())}
     assert {"quality", "speed", "low_memory", "transcribe_only", "api", "custom", "home"} <= plan_keys
     assert all(controls[key].count() >= 3 for key in ("primary", "timeline", "review"))
-    combo = controls["glossaries"]
-    model = combo.model()
-    assert {model.item(row).data(Qt.ItemDataRole.UserRole) for row in range(combo.count())} == {"洛克王国", "绝区零"}
+    # 四十三轮：词库是常驻勾选 chips（QCheckBox 网格，不再走下拉 popup）。
+    chips_host = controls["glossaries"]
+    from PySide6.QtWidgets import QCheckBox
+
+    boxes = chips_host.findChildren(QCheckBox)
+    assert {box.text() for box in boxes} == {"洛克王国", "绝区零"}
     # 三十一轮：默认不选任何词库（不再沿用主页全局记忆的默认勾选）
-    assert all(
-        model.item(row).checkState() == Qt.CheckState.Unchecked for row in range(combo.count())
-    )
+    assert all(not box.isChecked() for box in boxes)
     assert controls["analysis"].isChecked()
     assert controls["start"].text() == "生成快速分析字幕"
     page.close_page()
