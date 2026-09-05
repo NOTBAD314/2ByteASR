@@ -3,12 +3,23 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 49 次更新，四十三轮·Studio 识别反馈批八项） · 分支 `feature/subtitle-studio`
-· HEAD 60768c6 · **dist EXE=60338e4（四十三轮全部修复都在：词库 chips/零态卡/取消反馈/
-进度往返/API 全名/变换框帽/迟到帧门；staging 120s 冒烟+用户退出后 swap+18s 复验
-存活+标题正确+identity Dirty=False）**。
+**快照**：2026-09-05（第 50 次更新，四十四轮·429 根治+轨道代理+自动剪气口+ADR-0005） · 分支 `feature/subtitle-studio`
+· HEAD 见 git log · **dist EXE 待重建（四十四轮随包）**。
 
 ## 一句话现状
+
+四十四轮（2026-09-05，用户五项）：**①429 限流根治**——进程级自适应节流（429 指数抬高
+最小间隔+公共冷却，成功 20 次回落）+单请求 6 次指数退避（尊重 Retry-After）+**失败块
+补扫轮**（主扫失败串行重试至多 4 轮，不再丢弃=字幕空洞根因；残余失败显著警告）；
+**②导入视频显示不出来根因=叠加轨解码走 QMediaPlayer（WMF）不支持 FLV**——非主轨层
+优先 mp4 代理（GLOBAL_MEDIA_SERVICE ffmpeg h264/aac 管线首次接上消费端；未就绪先发起
+生成，下一次合成同步自动换上；5s manifest 记忆）；轨道层级机制实测完整（reorder 重写
+z_index→active_video_clips 按 z 序→Qt 合成按序绘制，mpv 永远承载主轨最底层）；
+**③自动剪口播气口**——studio_autocut（免模型能量 VAD 检出 ≥阈值静音+两侧缓冲，
+源时间域检出经 sequence 映射时间轴，delete_timeline_range+ripple_cues 波纹删除，
+EditSequenceCommand 可撤销）；剪辑面板新增卡片（静音阈值/缓冲/检测/预览/应用）；
+**④⑤Premiere 式调参+Ultra Key/混合模式落 ADR-0005 设计**（效果模型/Qt 预览
+色键+CompositionMode/ffmpeg 导出滤镜链/实施顺序），下轮实施。测试 6 新增+headed 6/6。
 
 四十三轮（2026-09-05，用户八项反馈）：**①词库 chips 化**——下拉方案在用户环境"点开马上退出"
 （headed 无法复现，疑 DPI/焦点）且截图实锤 6 项 4 空白（工程 glossary_ids 历史空串）→ 常驻
@@ -537,6 +548,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-05(四十四轮) 429 根治+轨道代理+自动剪气口+ADR-0005：ASR API 全请求过进程级自适应节流（429→间隔指数抬到 6s 封顶+冷却，成功回落）+6 次指数退避（Retry-After）+失败块补扫轮（≤4 轮串行重放，不再丢弃）；导入视频不显示=QMediaPlayer(WMF) 不支持 FLV→非主轨层优先 mp4 代理（代理管线首次接消费端）；轨道层级 reorder/z 序/绘制顺序 headed 实测翻转正常；studio_autocut 能量 VAD 剪气口（阈值+缓冲+预览+可撤销波纹删除）；素材效果子系统（scrub/色键/混合模式）落 ADR-0005；测试 6+headed 6/6；EXE 待重建
 
 - 2026-09-05(四十三轮·EXE) EXE 换入 dist：用户退出实例后 swap（identity=60338e4 Dirty=False、390 源文件、1380MB/15690 文件）→18s 冷启动复验（存活+标题正确）全过
 - 2026-09-05(四十三轮) Studio 识别反馈批八项：词库 chips 化（下拉在用户环境点开即关+6项4空白→常驻勾选+空项过滤）；零态"暂无字幕"卡显示识别状态+取消+查看详细进度（跳主页进度页+返回 Studio）；取消反馈落芯片/零态卡（此前只写主页控件=零反馈）；17:40"窗口自己关了"=正常关闭流程（取消无反馈后用户确认 X，非崩溃）+MAI 调用正确实证（150s/294段）；API 项显示完整 服务商·模型 id；变换框 overflow 帽 0.22（visualGraph 装置外扩曾撑到3×）；阴影移动后消失数据层排除入 KI-17；换工程残留=迟到帧复活→publish 媒体门+高级画布清理；测试 21+headed 12/12；EXE 构建至 dist-staging 待换入（用户实例运行中）
