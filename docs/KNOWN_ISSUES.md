@@ -106,6 +106,19 @@
   （studio_subtitle_export.export_subtitle_artifacts / studio_ass_flow /
   advanced_renderer._native_segment_project 同款 visible 过滤）补齐。
 
+### KI-17 文字阴影"移动后消失"（四十三轮未复现，渲染层待取证）
+
+- 用户实录：字幕文字带阴影，被移动（变换框拖拽）后阴影消失（截图实证无阴影
+  但数据层完好）。四十三轮已排除数据层：拖拽提交只写 `cue.transform`
+  （SetCueFieldsCommand），Style 行（Shadow 标量）与 recipe `outline.shadow`
+  契约在拖拽前后逐字段一致（offscreen 探针实证）；`\pos` 覆写正常落 ASS。
+- 未排除方向：用户工程是 VISUAL_GRAPH 高级 cue（17:40 关闭日志
+  renderer_path=VISUAL_GRAPH），阴影可能由高级渲染层（非 ASS）绘制——
+  变换覆盖进入 LIVE/快照渲染后阴影层丢失或位置错位。需用户提供该工程
+  （或样式截图：样式面板阴影组数值）真机复现后再修。
+- 关联已修：拖拽框过大（visualGraph 装置外扩把选框撑到 ~2.5-3×）已在
+  四十三轮帽 0.22 收紧。
+
 ## ⚪ 待确认
 
 ### KI-14 worker 线程内 live 推流偶发超长静默（二十五轮，未定位根因）
