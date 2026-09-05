@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 52 次更新，四十六轮·叠加显示根治+轨道头换序+面板 Premiere 重排） · 分支 `feature/subtitle-studio`
-`· HEAD 见 git log · **dist EXE 待重建（四十六轮随包）**`。
+· HEAD 64bce08 · **dist EXE=64bce08（四十六轮全部随包：帧龄判据/自动停帧/轨道换序/面板重排；staging 84s+120s 冒烟+swap）**。
 
 
 ## 一句话现状
@@ -565,6 +565,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(四十六轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=64bce08 Dirty=False、394 源文件）→120s 冷启动冒烟→swap 换入
 - 2026-09-05(四十六轮) 叠加显示根治+轨道换序+面板重排：真机工程复现（FLV 主轨+1080p60 MP4 叠加，polys=0 不画）=播放中帧滞后 316ms>42ms 硬容差（四十五轮 360p 小帧假阴性）→帧龄判据（age≤600+delta≤1500）+暂停 seek 播放至目标帧自动暂停（替代 0ms play/pause 对，大文件 1-4s 落位）；轨道头名称区拖拽=整轨对调（z+泳道同步可撤销）；面板 Premiere 化（运动/混合/绿幕三组，双值同行）；headed 5/5+回归 21 绿+内置评审 8/10（agy 过期待重登）；EXE 待重建
 
 - 2026-09-05(四十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=daec1c4 Dirty=False、393 源文件、1380MB/15693 文件）→120s 冷启动冒烟→swap→18s 复验（存活+标题正确）全过
