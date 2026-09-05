@@ -3,11 +3,21 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 46 次更新，四十轮·OSS 临时中转+Qwen Filetrans+配置弹窗两项 UI 修复） · 分支 `feature/subtitle-studio`
-· HEAD 019472e · **dist EXE=019472e（四十轮全部修复都在：转写风格进弹窗/选中项置顶/OSS 中转+filetrans；
-staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False+oss2 已随包 PYZ）**。
+**快照**：2026-09-05（第 47 次更新，四十一轮·filetrans ParseError 修复+API 地址可自存） · 分支 `feature/subtitle-studio`
+· HEAD 见 git log · **dist EXE 待本轮重建入位（四十轮 EXE=019472e 仍在位）**。
 
 ## 一句话现状
+
+四十一轮（2026-09-05，用户真机实录三指令）：**①filetrans InvalidParameter.ParseError 根因**——
+官方英文版 HTTP API 参数表核实：`enable_words` 根本不是本路线参数（词级 words **结果自动返回**）+
+`input.context` 正确格式是数组 `[{role,content:[{type,text}]}]`（四十轮发的是错误结构）+ 工作台域名
+`parameters` 必传（空也要 `{}` 否则"提交成功但识别失败"）——提交侧惰性校验 200 摸不到，全部在**任务级**
+暴露→修=参数只留 `diarization_enabled`+context 数组格式+**任务级降级重试**（_FiletransTaskError 带
+服务端 code；InvalidParameter* 才降级重提 context→diarization→minimal，硬失败立即抛不烧钱）；
+**②预设地址换用户工作台域名**（llm-v4zdjopess7u3ohb.cn-beijing.maas…），settings 迁移存量旧 dashscope
+默认值（自定义地址不动）；**③API 地址不再强制刷新**：`_apply_asr_preset_fields` 统一四处（工坊配置/
+使用按钮/设置面板/弹窗切换）——已保存 provider 恢复保存值、未配置才填预设，弹窗记录打开时保存值切回即
+恢复+URL tooltip。守护 16+回归 77 绿。
 
 四十轮（2026-09-05，用户三指令全闭环）：**①转写风格可见性**——R39 把「转写风格」下拉加在设置页 ASR
 面板，但用户实际找的是模型工坊→卡片「配置」打开的 **API 服务配置弹窗**（图一）→ 同源下拉加进弹窗
@@ -482,6 +492,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-05(四十一轮) filetrans ParseError 修复+API 地址可自存：根因=enable_words 非本路线参数（词级自动返回）+context 应为数组格式+工作台域名 parameters 必传，惰性校验致提交 200 执行期才炸→参数只留 diarization_enabled+任务级降级重试（InvalidParameter* 才重提，硬失败不烧钱）；预设 URL 换用户工作台域名+存量迁移；_apply_asr_preset_fields 统一四处不再强制刷新已保存地址；守护 16+回归 77 绿
 
 - 2026-09-05(四十轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=019472e Dirty=False、1345.9MB/15686 文件、oss2/crcmod 已随包：PYZ 24 模块+_crcfunext C 扩展）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
 - 2026-09-05(四十轮) OSS 临时中转+Qwen Filetrans+弹窗两项 UI 修复：转写风格下拉进 API 服务配置弹窗（用户在工坊"配置"里找不到）；FramelessPopupCombo selectedFirst 选中项置顶（API 服务/主力模型）；temp_audio_storage（AuthV4/uuid key/预签名/真实连通测试/>48h 清理）+preset qwen_filetrans 整段上传→提交→轮询→ms→s 复用行展开（speaker 继承）→try/finally 删对象（取消尽力 cancel 云端）；OSS 凭据 DPAPI+非密钥字段预填；日志 ?[REDACTED] 红线；缓存签名 v3+protocol；守护 13+回归 91 绿+agy 复审全过
