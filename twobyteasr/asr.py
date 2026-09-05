@@ -1200,11 +1200,11 @@ def _api_transcription_rows(result, chunk):
             {
                 "start": max(start, min(end, base + float(word["start"]))),
                 "end": max(start + 0.02, min(end, base + float(word["end"]))),
-                "text": word["text"],
+                "text": str(word.get("text") or word.get("word") or ""),
                 "confidence": float(word.get("confidence", row["confidence"])),
             }
             for word in words
-            if word["text"]
+            if str(word.get("text") or word.get("word") or "")
             and float(word["start"]) >= float(segment["start"]) - 0.05
             and float(word["start"]) < float(segment["end"]) + 0.05
         ]
@@ -1221,11 +1221,11 @@ def _api_transcription_rows(result, chunk):
         {
             "start": max(base, min(limit, base + float(word["start"]))),
             "end": max(base + 0.02, min(limit, base + float(word["end"]))),
-            "text": word["text"],
+            "text": str(word.get("text") or word.get("word") or ""),
             "confidence": float(word.get("confidence", 0.78)),
         }
         for word in words
-        if word["text"]
+        if str(word.get("text") or word.get("word") or "")
     ]
     if tokens:
         row["tokens"] = tokens
@@ -1265,14 +1265,57 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             },
         }
     last_error = None
-    is_transcription = protocol in {"openai_transcription", "azure_transcription"}
+    is_multipart = protocol in {"openai_transcription", "azure_transcription"}
+    # 三十七轮：OpenRouter JSON input_audio 通道（用户主动选择）——
+    # verbose_json + segment/word 粒度 + Azure diarization，MAI-Transcribe-2
+    # 返回字级时间戳（word: {word, start, end}），官方 STT 文档口径。
+    is_openrouter_json = protocol == "openrouter_verbose_json"
+    is_transcription = is_multipart or is_openrouter_json
     # 三十五轮：verbose_json 换取 segment/word 级时间戳（MAI-Transcribe-2 等），
     # 服务商拒收时同轮降级 json；降级记忆跨重试保留。
     verbose_ok = is_transcription
+    granularities_ok = is_openrouter_json
+
+    def _openrouter_body(with_granularities: bool, with_verbose: bool) -> dict:
+        payload = {
+            "model": endpoint["model"],
+            "input_audio": {
+                "data": base64.b64encode(wav_data).decode("ascii"),
+                "format": "wav",
+            },
+            "response_format": "verbose_json" if with_verbose else "json",
+        }
+        if with_granularities:
+            payload["timestamp_granularities"] = ["segment", "word"]
+            payload["provider"] = {
+                "options": {"azure": {"diarization": {"enabled": True}}}
+            }
+        return payload
+
+    def _post_openrouter(with_granularities: bool, with_verbose: bool):
+        return requests_module.post(
+            endpoint["url"],
+            headers={
+                "Authorization": f"Bearer {endpoint['api_key']}",
+                "Content-Type": "application/json",
+            },
+            json=_openrouter_body(with_granularities, with_verbose),
+            timeout=(10, 180),
+        )
+
     for attempt in range(3):
         _raise_if_queue_cancelled()
         try:
-            if is_transcription:
+            if is_openrouter_json:
+                response = _post_openrouter(granularities_ok, verbose_ok)
+                # 400 降级链：先撤时间戳粒度（部分模型不支持），再撤 verbose_json。
+                if response.status_code == 400 and granularities_ok:
+                    granularities_ok = False
+                    response = _post_openrouter(False, verbose_ok)
+                if response.status_code == 400 and verbose_ok:
+                    verbose_ok = False
+                    response = _post_openrouter(False, False)
+            elif is_multipart:
                 response_format = "verbose_json" if verbose_ok else "json"
                 data = {"prompt": context[:900], "response_format": response_format}
                 headers = (

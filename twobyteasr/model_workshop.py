@@ -497,6 +497,28 @@ MODELS = (
         adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
     WorkshopModel(
+        # 三十七轮：同模型的字级时间戳通道——OpenRouter JSON input_audio +
+        # timestamp_granularities(word)，用户主动选择才启用（不换默认）。
+        "mai_transcribe_2_word",
+        "api",
+        "MAI-Transcribe-2 字级",
+        "MA",
+        "OpenRouter 字级时间戳通道 · 需手动选用",
+        "在线 · 需 OpenRouter Key",
+        "不占本地空间",
+        "字级时间戳 · 手动选用",
+        "与 MAI-Transcribe-2 同模型，但按 OpenRouter 官方 JSON 格式请求 word 级时间戳：字幕切句按每个字的真实时间对齐，不再按字数匀速推算；FireRedVAD 仍负责切块与静音兜底。需要在设置/密钥窗口把服务商选为「OpenRouter·字级」后才会使用。",
+        (("启动速度", 95), ("时间戳精度", 98), ("通用性", 87)),
+        api_preset="openrouter_word",
+        logo_asset=None,
+        icon_name="fa5b.microsoft",
+        icon_color="#ffffff",
+        icon_background="#005a9e",
+        languages=("多语言",),
+        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
+        adapter_bindings=(("primary", "api"), ("review", "api")),
+    ),
+    WorkshopModel(
         "custom_asr_api",
         "api",
         "OpenAI 兼容 ASR",
@@ -732,6 +754,7 @@ CANONICAL_MODEL_ORDER = (
     "groq_api",
     "openai_api",
     "mai_transcribe_2",
+    "mai_transcribe_2_word",
     "custom_asr_api",
 )
 
@@ -751,6 +774,7 @@ _SCENE_COPY = {
     "qwen_api": "免下载，需联网和 Key。",
     "groq_api": "云端加速，需 Groq Key。",
     "openai_api": "通用云转写，需 OpenAI Key。",
+    "mai_transcribe_2_word": "字级时间戳版，需手动选用。",
     "custom_asr_api": "连接自备的兼容转写服务。",
 }
 
@@ -1098,7 +1122,8 @@ _REFERENCE_INDICES = {
         "sensevoice": (78, 100), "paraformer": (87, 96), "whisper": (89, 80),
         "funasr_nano": (93, 68), "qwen_api": (88, 94), "groq_api": (86, 100),
         "openai_api": (95, 84), "custom_asr_api": (70, 70),
-        "mai_transcribe_2": (92, 90), "qwen_audio_asr_flash": (93, 96),
+        "mai_transcribe_2": (92, 90), "mai_transcribe_2_word": (93, 88),
+        "qwen_audio_asr_flash": (93, 96),
         "firered_llm": (100, 70), "glm_asr_nano": (95, 90),
         "canary_qwen": (97, 100), "omni_asr_llm_7b": (92, 25),
     },
@@ -1115,7 +1140,8 @@ _REFERENCE_INDICES = {
     "api": {
         "qwen_api": (91, 95), "qwen_audio_asr_flash": (93, 96),
         "groq_api": (88, 100), "openai_api": (96, 86),
-        "mai_transcribe_2": (92, 90), "custom_asr_api": (70, 70),
+        "mai_transcribe_2": (92, 90), "mai_transcribe_2_word": (93, 88),
+        "custom_asr_api": (70, 70),
     },
 }
 

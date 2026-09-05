@@ -234,11 +234,17 @@ def _merge_known_settings(defaults, payload):
         if result["models"][key] not in allowed_llm_protocols:
             result["models"][key] = defaults["models"][key]
             warnings.append(f"models.{key} has an unsupported API protocol; default was used")
-    allowed_api_protocols = {"dashscope_multimodal", "openai_transcription", "azure_transcription"}
+    allowed_api_protocols = {
+        "dashscope_multimodal",
+        "openai_transcription",
+        "azure_transcription",
+        "openrouter_verbose_json",
+    }
     if result["models"]["qwen_asr_api_protocol"] not in allowed_api_protocols:
         result["models"]["qwen_asr_api_protocol"] = defaults["models"]["qwen_asr_api_protocol"]
         warnings.append(
-            "models.qwen_asr_api_protocol must be dashscope_multimodal or openai_transcription; default was used"
+            "models.qwen_asr_api_protocol must be dashscope_multimodal, openai_transcription,"
+            " azure_transcription or openrouter_verbose_json; default was used"
         )
     allowed_dialogue_modes = {"all_dialogue", "host_priority", "host_only"}
     if result["switches"]["dialogue_coverage_mode"] not in allowed_dialogue_modes:

@@ -331,6 +331,7 @@ def qwen_asr_endpoint_from_settings(settings: dict) -> dict:
 def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> None:
     if endpoint.get("protocol", "dashscope_multimodal") not in {
         "dashscope_multimodal", "openai_transcription", "azure_transcription",
+        "openrouter_verbose_json",
     }:
         raise RuntimeError("ASR API 协议无效。")
     # Azure 部署地址必须带 ?api-version= 查询参数，其余协议仍禁 query。

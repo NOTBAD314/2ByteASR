@@ -244,6 +244,16 @@ ASR_API_PRESETS = {
         "model": "microsoft/mai-transcribe-2",
         "url": "https://openrouter.ai/api/v1/audio/transcriptions",
     },
+    # 三十七轮：OpenRouter JSON input_audio 通道（用户主动选择才启用）——
+    # verbose_json + segment/word 时间戳粒度，MAI-Transcribe-2 可返回字级
+    # 时间戳；与上面的 multipart 通道同端点不同请求体。
+    "openrouter_word": {
+        "short": "OpenRouter·字级",
+        "label": "OpenRouter 转写（MAI · 字级时间戳）",
+        "protocol": "openrouter_verbose_json",
+        "model": "microsoft/mai-transcribe-2",
+        "url": "https://openrouter.ai/api/v1/audio/transcriptions",
+    },
     "azure": {
         "short": "Azure",
         "label": "Azure 转写（MAI）",
@@ -2292,6 +2302,7 @@ def persist_asr_configuration(
         raise RuntimeError("ASR API 服务商选项无效。")
     if models["qwen_asr_api_protocol"] not in {
         "dashscope_multimodal", "openai_transcription", "azure_transcription",
+        "openrouter_verbose_json",
     }:
         raise RuntimeError("ASR API 协议选项无效。")
     if models["firered_asr_backend"] not in {"local", "qwen_aligner", "whisper_turbo", "paraformer", "off"}:
