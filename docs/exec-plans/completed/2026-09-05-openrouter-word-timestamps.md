@@ -43,6 +43,12 @@ diarization）；FireRedVAD 作切块与静音兜底；**用户主动选择后�
 - [x] 校验白名单：validate/persist/settings 加载器均接受新协议与 provider
 - [x] 工坊卡注册（MODELS/排序/指数）
 - [x] 回归：round32-37 + workshop + settings + schema contract 等 155 绿
+- [x] EXE 重建入位 dist（identity=3a167f5 Dirty=False、1343MB/15637 文件、
+      120s 冒烟存活+标题正确+干净退出、swap 后 18s 复验+frozen identity 复核）
+
+## Progress
+
+全部任务完成，本 plan 随三十七轮收尾移入 completed/。
 
 ## Findings
 

@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 43 次更新，三十七轮·OpenRouter 字级时间戳通道） · 分支 `feature/subtitle-studio`
-· HEAD 29219ad+ · **dist EXE 待本轮重建入位**。
+· HEAD 3a167f5 · **dist EXE=3a167f5（三十七轮全部修复都在，staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
 
 ## 一句话现状
 
@@ -447,7 +447,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
-- 2026-09-05(三十七轮) OpenRouter 字级时间戳通道（opt-in）：官方 JSON input_audio+verbose_json+segment/word 粒度+Azure diarization 请求 MAI-Transcribe-2，words[{word,start,end}] 直通 tokens→真 WordUnit→断句按真字时切；400 降级链（撤粒度→撤 verbose）；白名单四处+工坊卡 mai_transcribe_2_word+场景/指数；不换默认（用户要求主动选择）；守护 8+回归 155 绿；EXE 重建见相邻条目
+- 2026-09-05(三十七轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=3a167f5 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核（git 3a167f5）全过
+- 2026-09-05(三十七轮) OpenRouter 字级时间戳通道（opt-in）：官方 JSON input_audio+verbose_json+segment/word 粒度+Azure diarization 请求 MAI-Transcribe-2，words[{word,start,end}] 直通 tokens→真 WordUnit→断句按真字时切；400 降级链（撤粒度→撤 verbose）；白名单四处+工坊卡 mai_transcribe_2_word+场景/指数；不换默认（用户要求主动选择）；守护 8+回归 155 绿；EXE 重建见上一条
 - 2026-09-05(三十六轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=b36b7a9 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核（git b36b7a9）全过
 - 2026-09-05(三十六轮) API 主力真 VAD 切块+完成后入口落工作台：MAI"依旧大延迟"=增量层整块 45s 当语音区间→25s 切缝落连续语流+大停顿级 segment→21 句共享 0→25.2 时间戳→匀速重摊（句首 +8s/数字串烧/切缝"150"重复，manifest 实证）→API 退出增量（全量先 FireRedVAD）+10s 短块+切缝不互 pad+gap>1s 不合并；「压制字幕视频」完成按钮 mode=edit 落 Studio 编辑区；守护 8+回归 99 绿（renderer_restore=HEAD 闪断）；EXE 重建见上一条
 - 2026-09-05(三十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=119e8a5 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出；首跑 exit-0=用户端实例在跑触发单实例让位，复跑过）→swap→18s 复验+frozen identity 复核（git 119e8a5）全过
