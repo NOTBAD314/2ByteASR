@@ -4,9 +4,9 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 49 次更新，四十三轮·Studio 识别反馈批八项） · 分支 `feature/subtitle-studio`
-· HEAD e88e4a6 · **dist EXE=a485a93（四十二轮）；四十三轮已构建至 dist-staging
-（identity=60338e4 Dirty=False、390 源文件、120s 冒烟过）——用户实例（PID 51360）
-仍在运行，swap 拒绝；完全退出 2ByteASR 后跑 `scripts/swap_staged_build.ps1` 换入**。
+· HEAD 60768c6 · **dist EXE=60338e4（四十三轮全部修复都在：词库 chips/零态卡/取消反馈/
+进度往返/API 全名/变换框帽/迟到帧门；staging 120s 冒烟+用户退出后 swap+18s 复验
+存活+标题正确+identity Dirty=False）**。
 
 ## 一句话现状
 
@@ -471,9 +471,7 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
-四十三轮（2026-09-05）：**源码+测试+headed 完成；EXE 已构建至 dist-staging 待换入**
-（用户实例运行中，swap 按设计拒绝——完全退出 2ByteASR 后跑 `scripts/swap_staged_build.ps1`；
-identity=60338e4 Dirty=False、390 源文件、120s 冷启动冒烟过）
+四十三轮（2026-09-05）：**完成（EXE 已换入 dist，60338e4）**
 [`docs/exec-plans/active/2026-09-05-round43-studio-recognition-feedback-batch.md`](exec-plans/active/2026-09-05-round43-studio-recognition-feedback-batch.md)
 ——待用户真机验证（词库 chips/零态卡/取消反馈/进度往返/API 全名/变换框/换工程残留；
 阴影移动后消失=KI-17 需用户提供工程样式细节）。
@@ -540,6 +538,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(四十三轮·EXE) EXE 换入 dist：用户退出实例后 swap（identity=60338e4 Dirty=False、390 源文件、1380MB/15690 文件）→18s 冷启动复验（存活+标题正确）全过
 - 2026-09-05(四十三轮) Studio 识别反馈批八项：词库 chips 化（下拉在用户环境点开即关+6项4空白→常驻勾选+空项过滤）；零态"暂无字幕"卡显示识别状态+取消+查看详细进度（跳主页进度页+返回 Studio）；取消反馈落芯片/零态卡（此前只写主页控件=零反馈）；17:40"窗口自己关了"=正常关闭流程（取消无反馈后用户确认 X，非崩溃）+MAI 调用正确实证（150s/294段）；API 项显示完整 服务商·模型 id；变换框 overflow 帽 0.22（visualGraph 装置外扩曾撑到3×）；阴影移动后消失数据层排除入 KI-17；换工程残留=迟到帧复活→publish 媒体门+高级画布清理；测试 21+headed 12/12；EXE 构建至 dist-staging 待换入（用户实例运行中）
 
 - 2026-09-05(四十二轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=a485a93 Dirty=False、389 源文件、1380MB/15689 文件）→120s 冷启动冒烟（存活；WM_CLOSE 不退=与旧 dist 一致的存量行为）→swap→18s 复验（存活+标题正确+identity 复核）全过

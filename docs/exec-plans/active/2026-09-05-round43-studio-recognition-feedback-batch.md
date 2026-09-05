@@ -67,7 +67,7 @@
 全名/overflow 帽/迟到帧门五项新）；p68 四项失败=HEAD 存量（stash 复现）。
 headed `scripts/verify_round43_headed.py` **12/12 PASS**（真窗口：chips 勾选摘要/
 API 全名/矮屏高度/零态卡/进度往返/取消反馈/overflow 帽/拖拽提交回归），截图
-tmp/shots-round43/。EXE 已构建至 dist-staging（identity=60338e4、120s 冒烟过）——用户实例运行中 swap 被拒，退出 2ByteASR 后跑 scripts/swap_staged_build.ps1 换入。
+tmp/shots-round43/。EXE 已换入 dist（60338e4，用户退出后 swap+18s 复验存活+标题正确）。
 
 ## Tasks
 
@@ -106,4 +106,4 @@ tmp/shots-round43/。EXE 已构建至 dist-staging（identity=60338e4、120s 冒
 
 ## Progress
 
-- 全部任务完成；21+12 测试/headed 全绿；EXE 构建至 dist-staging 待换入（用户实例运行中）。
+- 全部任务完成；21+12 测试/headed 全绿；EXE 已换入 dist（60338e4）。
