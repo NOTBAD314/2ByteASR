@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照****快照**：2026-09-05（第 51 次更新，四十五轮·片段自由拖拽+ADR-0005 素材效果落地） · 分支 `feature/subtitle-studio`
-· HEAD 见 git log · **dist EXE 待重建（四十四/四十五轮随包）**。
+· HEAD daec1c4 · **dist EXE=daec1c4（四十五轮全部随包：拖拽三修/WMF 帧冲刷/素材效果；staging 85s+120s 冒烟+swap+18s 复验+identity Dirty=False）**。
 
 ## 一句话现状
 
@@ -551,6 +551,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(四十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=daec1c4 Dirty=False、393 源文件、1380MB/15693 文件）→120s 冷启动冒烟→swap→18s 复验（存活+标题正确）全过
 - 2026-09-05(四十五轮) 片段自由拖拽+ADR-0005：泳道反转（Premiere 语义 z 序高者在上，V1 最底）+纵向拖拽触发（moved 只看水平=跨轨拖拽被当点击）+主轨拒绝 reassign；WMF 暂停态 setPosition 不推帧=叠加层 pts 恒 0 判不可见（导入视频不显示收尾）→play/pause 冲刷；VideoClip.effects 契约（blend 6 值+chromaKey 钳制）+numpy 色键+CompositionMode 混合+LRU；视频 tab scrub 行+混合+抠像组；单测 6+21 绿+headed 5/5（色键 75969→945）+agy 9.4/10；EXE 待重建
 
 - 2026-09-05(四十四轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=aafe3bf Dirty=False、392 源文件、1380MB/15692 文件）→120s 冷启动冒烟→swap→18s 复验全过
