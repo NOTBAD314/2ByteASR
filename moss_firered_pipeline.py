@@ -3783,7 +3783,17 @@ def process_media(
                             **(
                                 # 三十六轮 bump v2：VAD 区间 + 10s 短块 + 切分缝
                                 # 不互 pad（v1=verbose_json 25s 块），旧缓存不复活。
-                                {"api_timing": "vad_10s_v2"}
+                                # 四十轮 bump v3：协议入签名——filetrans 整段
+                                # 上传（服务端 VAD）与 v2 短块语义不同，不互访缓存。
+                                {
+                                    "api_timing": "vad_10s_v3",
+                                    "api_protocol": str(
+                                        legacy.RUNTIME_SETTINGS.get("models", {}).get(
+                                            "qwen_asr_api_protocol",
+                                            "dashscope_multimodal",
+                                        )
+                                    ),
+                                }
                                 if primary_backend == "api"
                                 else {}
                             ),

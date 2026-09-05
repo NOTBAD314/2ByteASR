@@ -1583,6 +1583,266 @@ def _transcribe_qwen_api(audio_path, chunks):
     return references
 
 
+def _filetrans_task_url(endpoint, task_id: str) -> str:
+    """轮询 URL：与提交端点同根（自定义网关/新域名也能用）。"""
+    base = str(endpoint.get("url") or "")
+    marker = "/api/v1/"
+    idx = base.find(marker)
+    root = base[:idx] if idx >= 0 else "https://dashscope.aliyuncs.com"
+    return f"{root}/api/v1/tasks/{task_id}"
+
+
+def _filetrans_cancel_task(requests_module, endpoint, task_id: str) -> None:
+    """用户取消后尽力取消云端任务（PENDING 可取消；失败不影响本地取消路径）。"""
+    try:
+        requests_module.post(
+            _filetrans_task_url(endpoint, task_id) + "/cancel",
+            headers={"Authorization": f"Bearer {endpoint['api_key']}"},
+            timeout=(5, 15),
+        )
+    except Exception:
+        pass
+
+
+def _filetrans_submit(requests_module, endpoint, file_url: str, context: str) -> str:
+    """提交异步转写任务，返回 task_id。参数 400 时逐级降级（context → parameters）。"""
+    headers = {
+        "Authorization": f"Bearer {endpoint['api_key']}",
+        "Content-Type": "application/json",
+        # 官方要求：漏掉 X-DashScope-Async 会退化为同步调用而失败。
+        "X-DashScope-Async": "enable",
+    }
+    base_body = {"model": endpoint["model"], "input": {"file_urls": [file_url]}}
+    parameters = {
+        # 词级时间戳（默认句级）+ 说话人分离（speaker_id，file-local）。
+        "enable_words": True,
+        "diarization_enabled": True,
+    }
+    attempts = []
+    if str(context or "").strip():
+        attempts.append(
+            {
+                **base_body,
+                "input": {
+                    **base_body["input"],
+                    "context": {"user": [{"input_text": str(context)[:2000]}]},
+                },
+                "parameters": dict(parameters),
+            }
+        )
+    attempts.append({**base_body, "parameters": dict(parameters)})
+    attempts.append(dict(base_body))
+    last_detail = ""
+    for body in attempts:
+        response = requests_module.post(endpoint["url"], headers=headers, json=body, timeout=(10, 60))
+        try:
+            payload = response.json() if callable(getattr(response, "json", None)) else {}
+        except Exception:
+            payload = {}
+        if response.status_code == 200:
+            task_id = str((payload.get("output") or {}).get("task_id") or "")
+            if task_id:
+                return task_id
+            raise RuntimeError(
+                "提交 filetrans 任务成功但没有 task_id："
+                f"{payload.get('code', '')} {payload.get('message', '')}"
+            )
+        last_detail = (
+            f"HTTP {response.status_code} / {payload.get('code', 'no-code')}："
+            f"{payload.get('message', '') or response.reason}"
+        )
+    raise RuntimeError(f"提交 filetrans 任务失败（{last_detail}）")
+
+
+def _filetrans_poll(
+    requests_module,
+    endpoint,
+    task_id: str,
+    *,
+    poll_interval: float = 2.0,
+    max_wait_seconds: float | None = None,
+):
+    """轮询到终态。SUCCEEDED 返回 transcription_url；FAILED/CANCELED 抛错。
+
+    异步任务语义（用户规格）：submit 返回 ≠ 识别完成。每轮 poll 前检查取消，
+    用户取消在 50ms~poll_interval 内退出。
+    """
+    deadline = time.monotonic() + (
+        max_wait_seconds if max_wait_seconds is not None else 7200.0
+    )
+    reported = set()
+    while True:
+        _raise_if_queue_cancelled()
+        response = requests_module.get(
+            _filetrans_task_url(endpoint, task_id),
+            headers={"Authorization": f"Bearer {endpoint['api_key']}"},
+            timeout=(10, 60),
+        )
+        try:
+            payload = response.json() if callable(getattr(response, "json", None)) else {}
+        except Exception:
+            payload = {}
+        output = payload.get("output") or {}
+        status = str(output.get("task_status") or "")
+        if status and status not in reported:
+            reported.add(status)
+            print(f"   [OSS 文件转写] 任务状态：{status}")
+        if status == "SUCCEEDED":
+            # 只要任一子任务成功整体即 SUCCEEDED：必须找 subtask SUCCEEDED 的结果。
+            for item in output.get("results") or []:
+                if (
+                    str(item.get("subtask_status") or "") == "SUCCEEDED"
+                    and item.get("transcription_url")
+                ):
+                    return str(item["transcription_url"])
+            details = "; ".join(
+                f"{item.get('code')}:{item.get('message')}" for item in output.get("results") or []
+            )
+            raise RuntimeError(f"filetrans 任务完成但没有可用结果：{details or '无 results'}")
+        if status in {"FAILED", "CANCELED", "EXPIRED", "CANCEL"}:
+            message = str(output.get("message") or "")
+            if not message:
+                message = "; ".join(
+                    f"{item.get('code')}:{item.get('message')}"
+                    for item in output.get("results") or []
+                )
+            raise RuntimeError(f"filetrans 任务失败（{status}）：{message or '未知原因'}")
+        if time.monotonic() > deadline:
+            raise TimeoutError(f"filetrans 任务超过安全时限（{task_id}）。")
+        time.sleep(poll_interval)
+
+
+def _filetrans_download(requests_module, transcription_url: str) -> dict:
+    response = requests_module.get(transcription_url, timeout=(10, 180))
+    if response.status_code != 200:
+        raise RuntimeError(f"下载识别结果失败（HTTP {response.status_code}）。")
+    return response.json()
+
+
+def _filetrans_task_rows(result_payload, audio_seconds: float) -> dict:
+    """filetrans 结果（ms）→ verbose_json 同构 {text, segments, words}。
+
+    复用 `_api_transcription_rows` 的展开/说话人继承/边界钳制：句 speaker_id
+    进 segment.speaker，词缺 speaker 时按时间所处 segment 继承（三十八轮语义）。
+    """
+    transcripts = list(result_payload.get("transcripts") or [])
+    segments = []
+    words = []
+    for transcript in transcripts:
+        for sentence in transcript.get("sentences") or []:
+            begin = max(0.0, float(sentence.get("begin_time") or 0) / 1000.0)
+            end = max(begin, float(sentence.get("end_time") or 0) / 1000.0)
+            segment = {
+                "start": begin,
+                "end": end,
+                "text": str(sentence.get("text") or ""),
+                "confidence": 0.78,
+            }
+            speaker = sentence.get("speaker_id")
+            if speaker is not None:
+                segment["speaker"] = speaker
+            segments.append(segment)
+            for word in sentence.get("words") or []:
+                entry = {
+                    "start": max(0.0, float(word.get("begin_time") or 0) / 1000.0),
+                    "end": max(0.0, float(word.get("end_time") or 0) / 1000.0),
+                    # 官方结果字段名是 text（非 word）。
+                    "text": str(word.get("text") or word.get("word") or ""),
+                    "confidence": 0.78,
+                }
+                words.append(entry)
+    text = str((transcripts[0] if transcripts else {}).get("text") or "")
+    return {"text": text, "segments": segments, "words": words}
+
+
+def _transcribe_qwen_filetrans(
+    audio_path,
+    audio,
+    *,
+    endpoint=None,
+    requests_module=None,
+    storage=None,
+):
+    """Qwen 录音文件识别（异步 filetrans）整段转写，返回 reference 行。
+
+    生命周期：PREPARING_AUDIO → UPLOADING → SUBMITTING → (PENDING/RUNNING) →
+    DOWNLOADING_RESULT → PARSING → CLEANING_UP → COMPLETED/FAILED。
+    上传进度与识别进度分开汇报；try/finally 保证成功/失败/取消都删临时对象。
+    OSS AccessKey 只用于签名，绝不进入 Qwen 请求体或日志。
+    """
+    import requests as requests_package
+
+    from twobyteasr.llm_config import asr_api_display, qwen_asr_endpoint_from_settings
+    from twobyteasr.temp_audio_storage import oss_storage_from_settings, redact_signed_url
+
+    runtime_settings = _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
+    endpoint = dict(endpoint or qwen_asr_endpoint_from_settings(runtime_settings))
+    requests_module = requests_module or requests_package
+    display = asr_api_display(endpoint)
+    models = runtime_settings.get("models", {}) or {}
+    auto_delete = bool(models.get("oss_auto_delete", True))
+    if storage is None:
+        storage = oss_storage_from_settings(runtime_settings)
+        if storage is None:
+            raise RuntimeError(
+                "未配置 OSS 临时存储：Qwen 录音文件识别需要先把音频上传到你的"
+                "阿里云 OSS（设置 → 云端 ASR 中转存储，AccessKey 用 DPAPI 加密保存）。"
+            )
+    audio_seconds = float(len(audio) or 0) / float(AUDIO_SAMPLE_RATE)
+    context = build_qwen_asr_context(audio_path)
+    started = time.perf_counter()
+    stored = None
+    task_id = None
+    print(
+        f"   [OSS 文件转写] PREPARING_AUDIO：整段音频 {audio_seconds / 60:.1f} 分钟"
+        f"（{display}，服务端 VAD，不做本地切块）"
+    )
+    wav_data = _pcm16_wav_bytes(audio)
+    try:
+        _raise_if_queue_cancelled()
+        print(
+            f"   [OSS 文件转写] UPLOADING：{len(wav_data) / 1048576:.1f} MB → {storage.describe()}"
+        )
+        stored = storage.upload_audio(wav_data, "wav")
+        url = storage.create_download_url(stored.key)
+        # 日志红线：预签名 URL 的 query 含签名凭据派生值，必须脱敏。
+        print(f"   [OSS 文件转写] 预签名 URL（TTL 内有效）：{redact_signed_url(url)}")
+        storage.verify_download_url(url)
+        print("   [OSS 文件转写] SUBMITTING：提交异步识别任务…")
+        task_id = _filetrans_submit(requests_module, endpoint, url, context)
+        print(f"   [OSS 文件转写] 任务已受理（task_id={task_id}），进入 PENDING/RUNNING 轮询…")
+        result_url = _filetrans_poll(requests_module, endpoint, task_id)
+        print("   [OSS 文件转写] DOWNLOADING_RESULT：下载识别结果…")
+        result_payload = _filetrans_download(requests_module, result_url)
+        print("   [OSS 文件转写] PARSING：解析句/词级时间戳（ms→s）…")
+        rows = _api_transcription_rows(
+            _filetrans_task_rows(result_payload, audio_seconds),
+            {"start": 0.0, "end": audio_seconds},
+        )
+    except CancelledError:
+        if task_id:
+            _filetrans_cancel_task(requests_module, endpoint, task_id)
+        raise
+    finally:
+        if stored is not None:
+            if auto_delete:
+                print(f"   [OSS 文件转写] CLEANING_UP：删除临时对象 {stored.key}")
+                storage.delete_object(stored.key)
+            else:
+                print(
+                    f"   [OSS 文件转写] 已按设置保留临时对象 {stored.key}"
+                    "（自动删除关闭；48 小时后由启动清理兜底）"
+                )
+    if not rows:
+        raise RuntimeError(f"{display} 识别完成但没有可用的字幕行（可能整段无人声）。")
+    speakers = {row.get("speaker") for row in rows if row.get("speaker")}
+    print(
+        f"   [完成] {display}：{len(rows)} 行字幕、{len(speakers)} 位说话人，"
+        f"耗时 {time.perf_counter() - started:.1f} 秒。"
+    )
+    return rows
+
+
 def _run_firered_llm_worker(chunks):
     """Transcribe bounded ASR chunks in the isolated FireRed LLM environment."""
     import subtitle_core
@@ -1776,7 +2036,18 @@ def transcribe_qwen_reference(
         # 用 10s 短块——MAI segment 粒度粗 + 25s 块让多句共享一个时间戳，
         # 匀速兜底误差到秒级（异环自行车实录）。API 复核保持 25s（只要文字）。
         # gap>1s 的相邻 VAD 区间不合并：合并会把中间静音摊进字幕时间。
+        # 四十轮：filetrans 协议例外——整段上传 OSS 交给服务端 VAD，本地不切块。
         api_primary = backend == "api" and backend_override is not None
+        if backend == "api":
+            from twobyteasr.llm_config import qwen_asr_endpoint_from_settings
+
+            api_endpoint = dict(
+                qwen_asr_endpoint_from_settings(
+                    _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
+                )
+            )
+            if str(api_endpoint.get("protocol") or "") == "dashscope_filetrans":
+                return _transcribe_qwen_filetrans(audio_path, audio, endpoint=api_endpoint)
         chunks = build_qwen_asr_chunks(
             audio,
             speech_regions,
