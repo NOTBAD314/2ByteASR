@@ -59,6 +59,9 @@
 - [x] 导出排除隐藏说话人（guard：SRT 内容断言）
 - [x] 设主播唯一+可撤销（guard）
 - [x] 回归 120 绿（round32-38+workshop/settings/studio project/export/review）
+- [ ] EXE 换入 dist：staging 已构建（identity=3cd3677 Dirty=False、1343MB/15638 文件）；
+      **构建时用户端 2ByteASR 在运行（两进程）**，swap 需完全退出后执行
+      `scripts/swap_staged_build.ps1` + 18s 复验（下轮 Agent 接手或用户自行执行）
 
 ## Findings
 

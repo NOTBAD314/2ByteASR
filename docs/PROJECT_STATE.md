@@ -4,7 +4,9 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 44 次更新，三十八轮·主页配置修复+旧通道删除+diarization 说话人轨） · 分支 `feature/subtitle-studio`
-· HEAD 2df85b4+ · **dist EXE 待本轮重建入位**。
+· HEAD 3cd3677 · **dist EXE=3a167f5（三十七轮）；三十八轮已构建 staging=3cd3677（Dirty=False、
+1343MB/15638 文件）待换入——构建时用户端 2ByteASR 在运行，swap 需完全退出后执行
+`scripts/swap_staged_build.ps1` 或下轮由 Agent 完成并补冒烟复验**。
 
 ## 一句话现状
 
