@@ -507,6 +507,20 @@ def configure_runtime_asr(
         value = str(models.get(key, "") or "").strip()
         if value:
             updated["models"][key] = value
+    # 四十轮：OSS 临时中转（非密钥字段；类型口径与 settings._merge_known_settings 一致）。
+    for key in ("oss_region", "oss_endpoint", "oss_bucket", "oss_prefix"):
+        value = str(models.get(key, "") or "").strip()
+        if value:
+            updated["models"][key] = value
+    if "oss_signed_url_ttl" in models:
+        try:
+            updated["models"]["oss_signed_url_ttl"] = min(
+                604800, max(300, int(models["oss_signed_url_ttl"]))
+            )
+        except (TypeError, ValueError):
+            pass
+    if isinstance(models.get("oss_auto_delete"), bool):
+        updated["models"]["oss_auto_delete"] = models["oss_auto_delete"]
     updated["switches"]["enable_qwen_asr_reference"] = (
         updated["models"]["qwen_asr_backend"] != "off"
     )

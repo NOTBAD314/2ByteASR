@@ -24,6 +24,15 @@ DEFAULT_SETTINGS = {
         # 逐字保留嗯/那个/口误（合规/质检）。API 侧映射 MAI transcribeStyle，
         # 本地侧门控孤立语气词省略。
         "api_transcribe_style": "clean",
+        # 四十轮：OSS 临时音频中转（Qwen filetrans 需要公网 URL）。
+        # 默认值按用户 OSS 实例预填（图二：华东1 杭州 / 2byte）。
+        # AccessKey ID/Secret 不在这里——走 DPAPI（llm_config.save_oss_credentials）。
+        "oss_region": "cn-hangzhou",
+        "oss_endpoint": "https://oss-cn-hangzhou.aliyuncs.com",
+        "oss_bucket": "2byte",
+        "oss_prefix": "asr-temp/",
+        "oss_signed_url_ttl": 86400,
+        "oss_auto_delete": True,
         "firered_asr_backend": "local",
         "polish_transport": "openai_compatible",
         "polish_protocol": "auto",
@@ -243,6 +252,7 @@ def _merge_known_settings(defaults, payload):
         "openai_transcription",
         "azure_transcription",
         "openrouter_verbose_json",
+        "dashscope_filetrans",
     }
     # 三十八轮：旧 openrouter multipart 通道已删除——存量配置迁移到字级通道
     # （同模型同端点，请求体升级为 JSON input_audio + word 粒度）。
@@ -258,7 +268,28 @@ def _merge_known_settings(defaults, payload):
         result["models"]["qwen_asr_api_protocol"] = defaults["models"]["qwen_asr_api_protocol"]
         warnings.append(
             "models.qwen_asr_api_protocol must be dashscope_multimodal, openai_transcription,"
-            " azure_transcription or openrouter_verbose_json; default was used"
+            " azure_transcription, openrouter_verbose_json or dashscope_filetrans; default was used"
+        )
+    # 四十轮：OSS 临时中转配置（非密钥字段；凭据在 DPAPI）。
+    for key in ("oss_region", "oss_endpoint", "oss_bucket"):
+        value = str(result["models"].get(key, "") or "").strip()
+        if value != result["models"].get(key):
+            result["models"][key] = value
+    prefix = str(result["models"].get("oss_prefix") or "asr-temp/").strip().lstrip("/")
+    result["models"]["oss_prefix"] = prefix if prefix.endswith("/") else prefix + "/"
+    endpoint_value = str(result["models"].get("oss_endpoint") or "").strip()
+    if endpoint_value and not endpoint_value.lower().startswith("https://"):
+        result["models"]["oss_endpoint"] = defaults["models"]["oss_endpoint"]
+        warnings.append("models.oss_endpoint must be an https URL; default was used")
+    try:
+        ttl = int(result["models"].get("oss_signed_url_ttl") or 86400)
+    except (TypeError, ValueError):
+        ttl = 86400
+    result["models"]["oss_signed_url_ttl"] = min(604800, max(300, ttl))
+    raw_auto_delete = result["models"].get("oss_auto_delete", True)
+    if not isinstance(raw_auto_delete, bool):
+        result["models"]["oss_auto_delete"] = (
+            str(raw_auto_delete).strip().lower() not in {"false", "0", "no", "off"}
         )
     if result["models"].get("api_transcribe_style") not in {"clean", "verbatim"}:
         result["models"]["api_transcribe_style"] = "clean"

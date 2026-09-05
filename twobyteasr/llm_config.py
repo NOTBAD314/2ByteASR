@@ -334,7 +334,7 @@ def qwen_asr_endpoint_from_settings(settings: dict) -> dict:
 def validate_qwen_asr_endpoint(endpoint: dict, *, require_key: bool = True) -> None:
     if endpoint.get("protocol", "dashscope_multimodal") not in {
         "dashscope_multimodal", "openai_transcription", "azure_transcription",
-        "openrouter_verbose_json",
+        "openrouter_verbose_json", "dashscope_filetrans",
     }:
         raise RuntimeError("ASR API 协议无效。")
     # Azure 部署地址必须带 ?api-version= 查询参数，其余协议仍禁 query。
@@ -900,6 +900,31 @@ def save_api_key_for(provider: str, base_url: str, key: str) -> Path:
         if canonical_host:
             payload[f"API__{provider}__{canonical_host}"] = k
             payload[f"API__{canonical_host}"] = k
+    return _write_encrypted_secrets(payload)
+
+
+def read_oss_credentials() -> tuple[str, str]:
+    """OSS AccessKey（ID, Secret）。DPAPI 优先，环境变量回退（CI/无头部署）。
+
+    与 DashScope API Key 同级保密：绝不明文写进 settings/config/log/异常。
+    """
+    key_id = read_secret_value("OSS_ACCESS_KEY_ID", "ALIBABA_CLOUD_ACCESS_KEY_ID")[0]
+    key_secret = read_secret_value(
+        "OSS_ACCESS_KEY_SECRET", "ALIBABA_CLOUD_ACCESS_KEY_SECRET"
+    )[0]
+    return key_id, key_secret
+
+
+def save_oss_credentials(access_key_id: str, access_key_secret: str) -> Path:
+    """保存 OSS AccessKey（DPAPI 加密）；留空字段保持原值。"""
+    payload = _read_secrets()
+    payload["schema"] = 2
+    kid = str(access_key_id or "").strip()
+    secret = str(access_key_secret or "").strip()
+    if kid:
+        payload["OSS_ACCESS_KEY_ID"] = kid
+    if secret:
+        payload["OSS_ACCESS_KEY_SECRET"] = secret
     return _write_encrypted_secrets(payload)
 
 
