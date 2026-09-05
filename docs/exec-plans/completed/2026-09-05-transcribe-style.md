@@ -51,6 +51,13 @@
 - [x] dashscope 无 enable_lid；endpoint/style/settings/persist 四层透传
 - [x] verbatim 保留孤立语气词 / clean 仍省略（SubtitleCue 级守护）
 - [x] 回归 111 绿（round32-39+editorial_rollback+settings+studio）
+- [x] EXE 重建入位 dist（用户端退出后与三十八轮合并重建：identity=2ba5ba9
+      Dirty=False、1343MB/15638 文件、120s 冒烟+swap 后 18s 复验+frozen
+      identity 复核）
+
+## Progress
+
+全部任务完成，本 plan 随三十九轮收尾移入 completed/。
 
 ## Findings
 

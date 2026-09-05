@@ -3,12 +3,19 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 44 次更新，三十八轮·主页配置修复+旧通道删除+diarization 说话人轨） · 分支 `feature/subtitle-studio`
-· HEAD 3cd3677 · **dist EXE=3a167f5（三十七轮）；三十八轮已构建 staging=3cd3677（Dirty=False、
-1343MB/15638 文件）待换入——构建时用户端 2ByteASR 在运行，swap 需完全退出后执行
-`scripts/swap_staged_build.ps1` 或下轮由 Agent 完成并补冒烟复验**。
+**快照**：2026-09-05（第 45 次更新，三十九轮·转写风格选项+Qwen-Audio 通道检查） · 分支 `feature/subtitle-studio`
+· HEAD 2ba5ba9 · **dist EXE=2ba5ba9（三十八+三十九轮全部修复都在：主页配置/diarization 说话人轨/转写风格；
+staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
 
 ## 一句话现状
+
+三十九轮（2026-09-05，用户两指令）：**①转写风格选项**——设置页「转写风格」下拉（清爽 clean 默认|
+逐字 verbatim）：OpenRouter MAI 通道映射官方 `modelOptions.transcribeStyle`（**官方默认 verbatim→clean
+必须显式传**，经 provider.options.azure 转发），verbatim 时本地孤立语气词保留不再省略；400 降级链扩
+四步（撤粒度→撤 verbose→撤 provider）；**②Qwen-Audio-3.0-ASR 检查**（官方 API 参考）：同步协议响应
+**无时间戳无 speaker**（asr_options 仅 language/enable_itn），字级只在异步 filetrans（enable_words，
+**要求公网 file_url**——本地不适用）→ 删请求体中文档外 enable_lid；字级+说话人需求由 MAI 通道满足。
+守护 9+回归 111 绿。
 
 三十八轮（2026-09-05，用户三指令全闭环）：**①主页「选择主力转写模型」弹窗点"配置"无反应=
 ModelPickerPanel 漏接卡片 `api_configure_requested` 信号**（工坊页有接弹窗没有）→ 转发修复；
@@ -459,7 +466,9 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
-- 2026-09-05(三十八轮) 主页配置修复+旧通道删除+diarization 说话人轨：主页弹窗"配置"无反应=ModelPickerPanel 漏接 api_configure_requested（ModelCard 加信号必须枚举两个宿主）；旧 openrouter multipart preset/卡删除+存量迁移 openrouter_word；speaker metadata 全链保留（S 命名 file-local+word 继承段 speaker+行/段零间隙强制切分+resolver 缝隙）；说话人面板+隐藏（导出/压制 ASS/高保真三 chokepoint）+试听/设主播/仅保留；守护 11+回归 120 绿；LIVE 带未过滤=KI-16；EXE 重建见相邻条目
+- 2026-09-05(三十九轮·EXE) EXE 重建入位 dist（含三十八轮积压）：用户端退出后重建 staging（identity=2ba5ba9 Dirty=False、1343MB/15638 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
+- 2026-09-05(三十九轮) 转写风格选项+Qwen-Audio 通道检查：api_transcribe_style（clean 默认|verbatim）设置/persist/endpoint 全链；OpenRouter MAI 映射官方 modelOptions.transcribeStyle（官方默认 verbatim→clean 显式传）；verbatim 本地门控孤立语气词保留；400 降级链四步（撤粒度→verbose→provider）；Qwen-Audio 同步协议无时间戳/speaker（官方 API 参考）→删文档外 enable_lid，字级只在 filetrans（公网 file_url 不适用）；守护 9+回归 111 绿
+- 2026-09-05(三十八轮) 主页配置修复+旧通道删除+diarization 说话人轨：主页弹窗"配置"无反应=ModelPickerPanel 漏接 api_configure_requested（ModelCard 加信号必须枚举两个宿主）；旧 openrouter multipart preset/卡删除+存量迁移 openrouter_word；speaker metadata 全链保留（S 命名 file-local+word 继承段 speaker+行/段零间隙强制切分+resolver 缝隙）；说话人面板+隐藏（导出/压制 ASS/高保真三 chokepoint）+试听/设主播/仅保留；守护 11+回归 120 绿；LIVE 带未过滤=KI-16
 - 2026-09-05(三十七轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=3a167f5 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核（git 3a167f5）全过
 - 2026-09-05(三十七轮) OpenRouter 字级时间戳通道（opt-in）：官方 JSON input_audio+verbose_json+segment/word 粒度+Azure diarization 请求 MAI-Transcribe-2，words[{word,start,end}] 直通 tokens→真 WordUnit→断句按真字时切；400 降级链（撤粒度→撤 verbose）；白名单四处+工坊卡 mai_transcribe_2_word+场景/指数；不换默认（用户要求主动选择）；守护 8+回归 155 绿；EXE 重建见上一条
 - 2026-09-05(三十六轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=b36b7a9 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核（git b36b7a9）全过
