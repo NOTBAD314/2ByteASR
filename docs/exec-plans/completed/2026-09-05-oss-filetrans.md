@@ -121,7 +121,9 @@
    回归 91 绿（round32-39 API 链+workshop+settings）。
 8. ✅ agy 视觉评审：初评 86/100（地址截断/阶梯错位/空白/占位四扣分项）→ 修复后复审
    10/9.8/10/10/9.8（tmp/review/round40-agy*.txt）。
-9. ⏳ 文档/commit/EXE 重建+swap/memory（进行中）。
+9. ✅ 文档/commit/EXE 重建+swap/memory：六块 commit（storage/recognition/ui/test/docs/fix-ui）；
+   staging 019472e（Dirty=False、1345.9MB/15686 文件、oss2 随包 PYZ 24 模块+C 扩展）→120s 冒烟
+   SMOKE_OK→swap→18s 复验 REVERIFY_OK。
 
 ## Acceptance 核对
 
@@ -132,4 +134,7 @@
 5. ✅ 设置 UI：OSS 分组+DPAPI+测试按钮（filetrans 选中显示；agy 复审通过）。
 6. ✅ 10 场景（见 tests/test_round40_oss_filetrans.py docstring 映射）。
 7. ✅ 日志脱敏（capsys 断言 ?[REDACTED] 且 Secret/Key 不出现）。
-8. ⏳ EXE 重建入位 dist（收尾）。
+8. ✅ EXE 重建入位 dist（019472e，冒烟+swap+复验全过）。
+
+**结论：全部完成（2026-09-05）。待用户真机验证：配置弹窗转写风格可见/下拉置顶/
+选 Qwen 录音文件识别→填 OSS AccessKey→测试 OSS 连接→真实素材跑一轮 filetrans。**
