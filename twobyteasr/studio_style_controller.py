@@ -2547,6 +2547,10 @@ class StudioStyleController:
                         overflow = max((width - 100) / 200.0, (height - 40) / 80.0, 0.18)
                     except (TypeError, ValueError):
                         overflow = 0.35
+                    # 四十三轮：拖拽/缩放选框以字幕文字为准（用户实录"文字框比
+                    # 完整字幕大了至少一倍"）。视觉合成边界（粒子/装置外扩）
+                    # 上限收紧到 0.22——选框 ≈ 文字的 1.45 倍，仍给特效留手柄余量。
+                    overflow = min(float(overflow), 0.22)
                     page.position_overlay.set_composition_overflow(overflow)
                 else:
                     page.position_overlay.set_composition_overflow(0.0)

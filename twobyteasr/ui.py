@@ -3473,6 +3473,10 @@ class MainWindow(QWidget):
         )
         # 四十二轮：左侧字幕列表状态芯片上的"取消识别"→ 主窗口取消令牌。
         self.studio_page.recognition_cancel_requested.connect(self._cancel_run)
+        # 四十三轮："查看详细进度"→ 跳主页识别进度页（识别继续后台跑）。
+        self.studio_page.recognition_detail_requested.connect(
+            self._show_studio_recognition_detail
+        )
         self._studio_recognition_context = None
         self.pages.addWidget(self.studio_page)
         content.addWidget(self.pages, 1)
@@ -3755,6 +3759,13 @@ class MainWindow(QWidget):
         self.return_recognition_button.setVisible(
             current in {self.workshop_page, self.term_library_page, self.history_page}
         )
+        # 四十三轮：主页进度页的"返回 Studio"只在 Studio 后台识别进行中显示。
+        progress_page = self.pages.widget(1) if self.pages.count() > 1 else None
+        if getattr(self, "back_to_studio_button", None) is not None:
+            self.back_to_studio_button.setVisible(
+                current is progress_page
+                and bool(getattr(self, "_studio_recognition_context", None))
+            )
         # Resident pages are translated once per language. Walking the entire
         # MainWindow tree on every switch caused a visible 50-140 ms stall.
         language = getattr(self, "_ui_language", current_language())
@@ -5224,6 +5235,14 @@ class MainWindow(QWidget):
         self.progress_hint.setObjectName("muted")
         row.addWidget(self.progress_hint)
         row.addStretch(1)
+        # 四十三轮：Studio 后台识别跳转来看详细进度时，提供回程（studio
+        # context 存在时才显示）。
+        self.back_to_studio_button = AnimatedButton("返回 Studio")
+        self.back_to_studio_button.setObjectName("outline")
+        self.back_to_studio_button.setToolTip("回到字幕工程继续查看（识别仍在后台运行）")
+        self.back_to_studio_button.clicked.connect(self._back_to_studio_from_progress)
+        self.back_to_studio_button.hide()
+        row.addWidget(self.back_to_studio_button)
         self.cancel_run_button = AnimatedButton("安全取消")
         self.cancel_run_button.setObjectName("danger")
         self.cancel_run_button.setShortcut(QKeySequence("Escape"))
@@ -8075,12 +8094,31 @@ class MainWindow(QWidget):
         self._refresh_progress_cards()
 
     def _cancel_run(self):
-        if self.token:
-            self.token.cancel()
-            self.cancel_run_button.setEnabled(False)
-            self.progress_stage.setText("正在安全取消…")
-            self.progress_resource.setText("将在当前可安全停止的阶段边界退出")
-            self._append_feed("取消", "已发出安全取消请求，正在等待当前阶段收尾", AMBER)
+        if not self.token:
+            return
+        self.token.cancel()
+        self.cancel_run_button.setEnabled(False)
+        self.progress_stage.setText("正在安全取消…")
+        self.progress_resource.setText("将在当前可安全停止的阶段边界退出")
+        self._append_feed("取消", "已发出安全取消请求，正在等待当前阶段收尾", AMBER)
+        # 四十三轮：Studio 后台识别的取消此前只写主页进度页控件——留在
+        # Studio 的用户完全看不到反馈（"点了取消没反应"）。同步落到
+        # 字幕列表芯片与"暂无字幕"状态卡，并禁用取消按钮防重复点击。
+        if getattr(self, "_studio_recognition_context", None):
+            studio_page = getattr(self, "studio_page", None)
+            if studio_page is not None:
+                studio_page.set_recognition_cancelling()
+
+    def _back_to_studio_from_progress(self):
+        """从主页详细进度页回到 Studio 工程（识别继续后台运行）。"""
+        studio_page = getattr(self, "studio_page", None)
+        if studio_page is None:
+            return
+        self._switch_page(studio_page)
+
+    def _show_studio_recognition_detail(self):
+        """Studio 后台识别 → 主页识别进度页看详细阶段/日志（可返回）。"""
+        self._switch_page(1)
 
     def _show_task_notification(self, title, message, icon, details=""):
         """Raise a modal completion alert even when the workbench is minimized."""

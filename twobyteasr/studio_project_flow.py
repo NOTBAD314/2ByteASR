@@ -100,6 +100,16 @@ class StudioProjectFlowMixin:
             self.video_compositor.suspend()
         if hasattr(self, "video"):
             self.video.unload_project_media()
+        # 四十三轮：Qt 侧高级字幕画布也要清——只卸 mpv overlay 的话，画布
+        # QLabel 里旧工程的最后一帧像素会浮在新工程视频上方（用户实录
+        # "上一个工程的字幕卡在上面但字幕没显示"）。
+        advanced = getattr(self, "advanced_cue_overlay", None)
+        if advanced is not None:
+            try:
+                advanced.hide()
+                advanced.clear()
+            except RuntimeError:
+                pass
         self._preview_path = None
         self.project = None
         # Video unload emits advisory playback-state changes. Fence audio only

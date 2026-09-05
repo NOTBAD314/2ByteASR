@@ -361,6 +361,20 @@ class MpvCanvas(QFrame):
         """Mirror a Qt-owned visual into mpv without creating another HWND."""
         if not self.controller or not self.controller.running or target_rect.isEmpty():
             return False
+        # 四十三轮：媒体已卸载（换工程/回主页）后到达的迟到帧一律拒收——
+        # 否则旧工程的字幕/特效 overlay 会被重新 add 回 mpv，钉死在新工程
+        # 的视频层上（用户实录"上一个工程的字幕一直卡在上面"）。新工程
+        # attach 媒体后 _media_attached 回 True，正常发布不受影响。
+        if not self._media_attached:
+            page = self._studio_page()
+            trace = getattr(page, "_studio_trace", None)
+            if callable(trace):
+                trace(
+                    "COMPOSITOR_PUBLISH_REJECTED_MEDIA_DETACHED",
+                    overlay_id=int(overlay_id),
+                    caller=str((context or {}).get("caller", "")),
+                )
+            return False
         image = source.toImage() if isinstance(source, QPixmap) else QImage(source)
         if image.isNull():
             self.remove_compositor_overlay(overlay_id, context=context)

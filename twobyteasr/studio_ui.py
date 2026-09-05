@@ -207,6 +207,9 @@ class SubtitleStudioPage(
     # 四十二轮：后台识别的取消入口（左侧字幕列表状态芯片）。
     recognition_cancel_requested = Signal()
 
+    # 四十三轮：查看详细进度（跳主页识别进度页，可返回 Studio）。
+    recognition_detail_requested = Signal()
+
     cover_ready_signal = Signal(str, str)
 
     waveform_ready_signal = Signal(int, str, str, object)
@@ -2158,6 +2161,10 @@ class SubtitleStudioPage(
         self.cue_table.setVisible(not zero_cues and not empty_priority)
         self.cue_zero_state.setVisible(zero_cues)
         self.cue_empty_state.setVisible(empty_priority)
+        # 四十三轮：识别运行时零态卡跟随可见性（流式字幕进来后零态隐藏）。
+        sync_zero = getattr(self, "_sync_recognition_zero_state", None)
+        if callable(sync_zero):
+            sync_zero()
 
     def _show_cue_more_menu(self) -> None:
         menu = create_studio_menu(self)
