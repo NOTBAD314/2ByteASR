@@ -1346,6 +1346,9 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     protocol = endpoint.get("protocol", "dashscope_multimodal")
     if protocol == "dashscope_multimodal":
         data_uri = "data:audio/wav;base64," + base64.b64encode(wav_data).decode("ascii")
+        # 三十九轮：按 Qwen-ASR API 参考修正 asr_options——官方字段仅
+        # language/enable_itn；enable_lid 是文档外参数（DashScope 会忽略，
+        # 同步协议响应本就无时间戳/说话人，见 plan 三十九轮 Findings）。
         body = {
             "model": endpoint["model"],
             "input": {
@@ -1356,7 +1359,6 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             },
             "parameters": {
                 "asr_options": {
-                    "enable_lid": True,
                     "enable_itn": True,
                     "language": "zh",
                 }
@@ -1373,8 +1375,11 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     # 服务商拒收时同轮降级 json；降级记忆跨重试保留。
     verbose_ok = is_transcription
     granularities_ok = is_openrouter_json
+    provider_ok = is_openrouter_json
 
-    def _openrouter_body(with_granularities: bool, with_verbose: bool) -> dict:
+    def _openrouter_body(
+        with_granularities: bool, with_verbose: bool, with_provider: bool = True
+    ) -> dict:
         payload = {
             "model": endpoint["model"],
             "input_audio": {
@@ -1385,19 +1390,32 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         }
         if with_granularities:
             payload["timestamp_granularities"] = ["segment", "word"]
+        if with_provider:
+            # Azure Fast Transcription 官方参数（provider.options.azure 原样转发）：
+            # transcribeStyle clean|verbatim，官方默认 verbatim——我们要 clean 必须
+            # 显式传（三十九轮）。diarization 见三十七轮。
             payload["provider"] = {
-                "options": {"azure": {"diarization": {"enabled": True}}}
+                "options": {
+                    "azure": {
+                        "diarization": {"enabled": True},
+                        "modelOptions": {
+                            "transcribeStyle": str(endpoint.get("style") or "clean"),
+                        },
+                    }
+                }
             }
         return payload
 
-    def _post_openrouter(with_granularities: bool, with_verbose: bool):
+    def _post_openrouter(
+        with_granularities: bool, with_verbose: bool, with_provider: bool = True
+    ):
         return requests_module.post(
             endpoint["url"],
             headers={
                 "Authorization": f"Bearer {endpoint['api_key']}",
                 "Content-Type": "application/json",
             },
-            json=_openrouter_body(with_granularities, with_verbose),
+            json=_openrouter_body(with_granularities, with_verbose, with_provider),
             timeout=(10, 180),
         )
 
@@ -1405,14 +1423,18 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         _raise_if_queue_cancelled()
         try:
             if is_openrouter_json:
-                response = _post_openrouter(granularities_ok, verbose_ok)
-                # 400 降级链：先撤时间戳粒度（部分模型不支持），再撤 verbose_json。
+                response = _post_openrouter(granularities_ok, verbose_ok, provider_ok)
+                # 400 降级链：撤时间戳粒度 → 撤 verbose_json → 撤 provider 路由项
+                # （diarization/transcribeStyle 被拒时的最终兜底）。
                 if response.status_code == 400 and granularities_ok:
                     granularities_ok = False
-                    response = _post_openrouter(False, verbose_ok)
+                    response = _post_openrouter(False, verbose_ok, provider_ok)
                 if response.status_code == 400 and verbose_ok:
                     verbose_ok = False
-                    response = _post_openrouter(False, False)
+                    response = _post_openrouter(False, False, provider_ok)
+                if response.status_code == 400 and provider_ok:
+                    provider_ok = False
+                    response = _post_openrouter(False, False, False)
             elif is_multipart:
                 response_format = "verbose_json" if verbose_ok else "json"
                 data = {"prompt": context[:900], "response_format": response_format}

@@ -232,6 +232,27 @@ def resolve_isolated_single_character_cues(cues):
             index += 1
             continue
 
+        # 三十九轮：逐字（verbatim）模式保留「嗯/啊/哦」等孤立语气词——
+        # 合规/质检场景要求原话完整，不得为版面省略（风格设置见
+        # models.api_transcribe_style；clean 维持原有省略行为）。
+        import subtitle_core as _core
+
+        if str(
+            getattr(_core, "RUNTIME_SETTINGS", {}).get("models", {}).get(
+                "api_transcribe_style", "clean"
+            )
+        ) == "verbatim":
+            kept_ids.add(current.cue_id)
+            add_review_item(
+                current.start,
+                "逐字模式保留语气词",
+                "转写风格=verbatim：孤立语气词按原话保留",
+                current.text,
+                priority=1,
+            )
+            index += 1
+            continue
+
         omitted_ids.add(current.cue_id)
         add_review_item(
             current.start,

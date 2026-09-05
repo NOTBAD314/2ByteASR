@@ -20,6 +20,10 @@ DEFAULT_SETTINGS = {
         "qwen_asr_api_protocol": "dashscope_multimodal",
         "qwen_asr_api_model": "qwen3-asr-flash",
         "qwen_asr_api_url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+        # 三十九轮：转写风格。clean=去语气词（字幕/纪要，默认）；verbatim=
+        # 逐字保留嗯/那个/口误（合规/质检）。API 侧映射 MAI transcribeStyle，
+        # 本地侧门控孤立语气词省略。
+        "api_transcribe_style": "clean",
         "firered_asr_backend": "local",
         "polish_transport": "openai_compatible",
         "polish_protocol": "auto",
@@ -255,6 +259,11 @@ def _merge_known_settings(defaults, payload):
         warnings.append(
             "models.qwen_asr_api_protocol must be dashscope_multimodal, openai_transcription,"
             " azure_transcription or openrouter_verbose_json; default was used"
+        )
+    if result["models"].get("api_transcribe_style") not in {"clean", "verbatim"}:
+        result["models"]["api_transcribe_style"] = "clean"
+        warnings.append(
+            "models.api_transcribe_style must be clean or verbatim; default was used"
         )
     allowed_dialogue_modes = {"all_dialogue", "host_priority", "host_only"}
     if result["switches"]["dialogue_coverage_mode"] not in allowed_dialogue_modes:

@@ -325,6 +325,9 @@ def qwen_asr_endpoint_from_settings(settings: dict) -> dict:
         "url": str(models.get("qwen_asr_api_url", "") or "").strip().rstrip("/"),
         "api_key": api_key,
         "key_source": key_source,
+        # 三十九轮：转写风格（clean|verbatim）。OpenRouter MAI 通道映射为
+        # provider.options.azure.modelOptions.transcribeStyle；本地门控语气词省略。
+        "style": str(models.get("api_transcribe_style", "clean") or "clean").strip(),
     }
 
 

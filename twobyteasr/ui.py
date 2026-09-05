@@ -2280,7 +2280,10 @@ def persist_asr_configuration(
         "qwen_asr_api_model": str(values.get("qwen_asr_api_model", "qwen3-asr-flash")),
         "qwen_asr_api_url": str(values.get("qwen_asr_api_url", "")).rstrip("/"),
         "firered_asr_backend": str(values.get("firered_asr_backend", "local")),
+        "api_transcribe_style": str(values.get("api_transcribe_style", "clean") or "clean"),
     }
+    if models["api_transcribe_style"] not in {"clean", "verbatim"}:
+        raise RuntimeError("转写风格选项无效。")
     if models["primary_asr_backend"] not in {
         "moss", "firered", "qwen_local", "firered_llm", "whisper_turbo", "sensevoice",
         "paraformer", "funasr_nano", "api", "none",
@@ -4653,6 +4656,25 @@ class MainWindow(QWidget):
         self.qwen_models_combo.activated.connect(_apply_fetched_model)
         self.qwen_fetch_models_btn.clicked.connect(self._fetch_asr_models)
         self.firered_asr_backend = FramelessPopupCombo()
+        # 三十九轮：转写风格。clean=去语气词（字幕/纪要，默认）；verbatim=
+        # 逐字保留嗯/那个/口误（合规/质检）。OpenRouter MAI 通道直传官方
+        # transcribeStyle；本地门控孤立语气词省略。
+        self.api_transcribe_style = FramelessPopupCombo()
+        for style_label, style_value in (
+            ("清爽（去语气词，适合字幕/纪要）", "clean"),
+            ("逐字 verbatim（保留嗯/那个/口误，适合合规/质检）", "verbatim"),
+        ):
+            self.api_transcribe_style.addItem(style_label, style_value)
+        saved_style = str(settings["models"].get("api_transcribe_style", "clean") or "clean")
+        if saved_style not in {"clean", "verbatim"}:
+            saved_style = "clean"
+        self.api_transcribe_style.setCurrentIndex(
+            max(0, self.api_transcribe_style.findData(saved_style))
+        )
+        self.api_transcribe_style.setToolTip(
+            "转写风格：清爽=模型与本地成片规则都会去掉语气词；"
+            "逐字=按原话保留（含口误），孤立语气词不再省略。"
+        )
         self._missing_saved_asr_backends = populate_available_asr_choices(
             self.primary_asr_backend,
             self.qwen_asr_backend,
@@ -4678,6 +4700,7 @@ class MainWindow(QWidget):
         asr_form.addRow("", self.qwen_models_status)
         # 说明：选择后会写入“API 模型”文本框；若厂商不支持 /v1/models，可直接手动填写。
         asr_form.addRow("API 模型（可手动）", self.qwen_asr_api_model)
+        asr_form.addRow("转写风格", self.api_transcribe_style)
         asr_form.addRow("字幕时间轴", self.firered_asr_backend)
         self.asr_panel.content_layout.addLayout(asr_form)
         asr_note = QLabel(
@@ -6154,6 +6177,10 @@ class MainWindow(QWidget):
             "qwen_asr_api_model": self.qwen_asr_api_model.text().strip(),
             "qwen_asr_api_url": self.qwen_asr_api_url.text().strip(),
             "firered_asr_backend": str(self.firered_asr_backend.currentData()),
+            "api_transcribe_style": str(
+                getattr(self, "api_transcribe_style", None) and
+                self.api_transcribe_style.currentData() or "clean"
+            ),
         }
 
     # ------------------------------------------------------------------

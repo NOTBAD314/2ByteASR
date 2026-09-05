@@ -502,6 +502,7 @@ def configure_runtime_asr(
         "qwen_asr_api_model",
         "qwen_asr_api_url",
         "firered_asr_backend",
+        "api_transcribe_style",
     ):
         value = str(models.get(key, "") or "").strip()
         if value:
