@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 47 次更新，四十一轮·filetrans ParseError 修复+API 地址可自存） · 分支 `feature/subtitle-studio`
-· HEAD 见 git log · **dist EXE 待本轮重建入位（四十轮 EXE=019472e 仍在位）**。
+· HEAD 4cf24ee · **dist EXE=4cf24ee（四十一轮修复都在：参数契约/任务级降级/工作台域名/地址不强制刷新；
+staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
 
 ## 一句话现状
 
@@ -492,6 +493,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-05(四十一轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=4cf24ee Dirty=False、1345.9MB/15686 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
 
 - 2026-09-05(四十一轮) filetrans ParseError 修复+API 地址可自存：根因=enable_words 非本路线参数（词级自动返回）+context 应为数组格式+工作台域名 parameters 必传，惰性校验致提交 200 执行期才炸→参数只留 diarization_enabled+任务级降级重试（InvalidParameter* 才重提，硬失败不烧钱）；预设 URL 换用户工作台域名+存量迁移；_apply_asr_preset_fields 统一四处不再强制刷新已保存地址；守护 16+回归 77 绿
 
