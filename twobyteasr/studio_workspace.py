@@ -843,6 +843,9 @@ class StudioWorkspaceBuilder:
         page.highlight_panel.xml_selected.connect(page._import_danmaku_xml)
         page.highlight_panel.xml_unbind_requested.connect(page._unbind_danmaku_xml)
         page.highlight_panel.add_mark_in_out_requested.connect(page._add_io_candidate)
+        # 四十四轮：自动剪口播气口。
+        page.highlight_panel.autocut_detect_requested.connect(page._detect_autocut_silence)
+        page.highlight_panel.autocut_apply_requested.connect(page._apply_autocut)
         page.timeline.text_edit_committed.connect(page._timeline_text_edited)
         page.waveform_toggle.toggled.connect(page.timeline.set_waveform_visible)
         timeline_layout.addWidget(page.timeline, 1)

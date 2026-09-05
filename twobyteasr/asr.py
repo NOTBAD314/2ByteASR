@@ -1330,6 +1330,85 @@ def _api_transcription_rows(result, chunk):
     return rows
 
 
+class _AsrApiThrottle:
+    """进程级自适应节流（四十四轮 429 根治）。
+
+    OpenRouter 等网关按时间窗限流：4 路并发 × 亚秒级重试只会火上浇油。
+    所有 ASR API 请求共用此节流器：
+    - acquire()：请求前排队，保证全局最小请求间隔；
+    - report_429()：指数抬高最小间隔（尊重 Retry-After），并给一段公共冷却；
+    - report_success()：连续成功 20 次后间隔减半（限流窗口过去后自动提速）。
+    """
+
+    _MAX_INTERVAL = 6.0
+    _COOLDOWN_BASE = 0.6
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._min_interval = 0.0
+        self._next_allowed = 0.0
+        self._success_streak = 0
+
+    def acquire(self) -> None:
+        while True:
+            with self._lock:
+                wait = self._next_allowed - time.monotonic()
+                if wait <= 0:
+                    self._next_allowed = time.monotonic() + self._min_interval
+                    return
+            time.sleep(min(wait, 0.5))
+
+    def report_429(self, retry_after: float = 0.0) -> None:
+        with self._lock:
+            self._min_interval = min(
+                self._MAX_INTERVAL,
+                max(self._min_interval * 2.0, self._COOLDOWN_BASE, float(retry_after or 0.0)),
+            )
+            self._success_streak = 0
+            self._next_allowed = max(
+                self._next_allowed,
+                time.monotonic() + max(0.5, float(retry_after or 0.0)),
+            )
+
+    def report_success(self) -> None:
+        with self._lock:
+            self._success_streak += 1
+            if self._min_interval > 0 and self._success_streak >= 20:
+                self._min_interval /= 2.0
+                self._success_streak = 0
+
+    def snapshot(self) -> dict[str, float]:
+        with self._lock:
+            return {
+                "min_interval": round(self._min_interval, 3),
+                "success_streak": self._success_streak,
+            }
+
+
+_ASR_API_THROTTLE = _AsrApiThrottle()
+
+
+def _retry_after_seconds(response) -> float:
+    """解析 Retry-After 头（秒数或 HTTP 日期）；失败返回 0。"""
+    try:
+        raw = response.headers.get("Retry-After") or response.headers.get("retry-after")
+    except Exception:
+        return 0.0
+    if not raw:
+        return 0.0
+    try:
+        return max(0.0, float(raw))
+    except (TypeError, ValueError):
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+
+        target = parsedate_to_datetime(str(raw)).timestamp()
+        return max(0.0, target - time.time())
+    except Exception:
+        return 0.0
+
+
 def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     """Call DashScope or OpenAI-compatible ASR for one short 16 kHz mono chunk."""
     import requests as requests_package
@@ -1419,8 +1498,12 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             timeout=(10, 180),
         )
 
-    for attempt in range(3):
+    # 四十四轮：429/5xx 重试从 3 次亚秒退避改为 6 次指数退避（1.5→20s 封顶，
+    # 尊重 Retry-After），且全部请求过进程级自适应节流器——并发下也不会
+    # 在限流窗口内连环撞墙（用户实录 590 块大面积 429 根因）。
+    for attempt in range(6):
         _raise_if_queue_cancelled()
+        _ASR_API_THROTTLE.acquire()
         try:
             if is_openrouter_json:
                 response = _post_openrouter(granularities_ok, verbose_ok, provider_ok)
@@ -1475,6 +1558,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 )
             payload = response.json()
             if response.status_code == 200:
+                _ASR_API_THROTTLE.report_success()
                 if not is_transcription:
                     text = _qwen_api_text(payload)
                     if text:
@@ -1494,14 +1578,16 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
             last_error = RuntimeError(
                 f"ASR API 请求失败（HTTP {response.status_code} / {code or 'no-code'}）：{message}"
             )
+            if response.status_code == 429:
+                _ASR_API_THROTTLE.report_429(_retry_after_seconds(response))
             if response.status_code not in {429, 500, 502, 503, 504}:
                 break
         except CancelledError:
             raise
         except Exception as exc:
             last_error = exc
-        if attempt < 2:
-            time.sleep(0.6 * (attempt + 1))
+        if attempt < 5:
+            time.sleep(min(20.0, 1.5 * (2 ** attempt)))
     raise RuntimeError(str(last_error or "ASR API 请求失败。"))
 
 
@@ -1518,6 +1604,7 @@ def _transcribe_qwen_api(audio_path, chunks):
     print(f"   使用 {display}，{workers} 路并发转写短块...")
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="qwen-asr-api")
     rate_limited = False
+    failed_indices: set[int] = set()
     try:
         futures = {
             pool.submit(call_qwen_asr_api, item["audio"][0], context, endpoint=endpoint): index
@@ -1543,8 +1630,10 @@ def _transcribe_qwen_api(audio_path, chunks):
                 except Exception as exc:
                     if "HTTP 429" in str(exc):
                         rate_limited = True
+                    failed_indices.add(index)
                     print(f"      [警告] {display} 短块 {index + 1}/{len(chunks)} 失败：{exc}")
                     continue
+                failed_indices.discard(index)
                 if isinstance(result, dict):
                     # verbose_json：真实段级（或字级）时间戳展开成多行 reference
                     rows = _api_transcription_rows(result, chunks[index])
@@ -1570,6 +1659,48 @@ def _transcribe_qwen_api(audio_path, chunks):
         raise
     else:
         pool.shutdown(wait=True)
+    # 四十四轮：失败块补扫轮——主扫失败的块不再直接丢弃（字幕出空洞），
+    # 串行重试至多 4 轮。此时节流器已被 429 抬高间隔，串行+节流=温和重放。
+    for sweep in range(4):
+        if not failed_indices:
+            break
+        _raise_if_queue_cancelled()
+        pending_retry = sorted(failed_indices)
+        print(
+            f"   [补扫 {sweep + 1}/4] {display}：重试 {len(pending_retry)} 个失败短块"
+            "（限流退避后串行重放）…"
+        )
+        for index in pending_retry:
+            _raise_if_queue_cancelled()
+            try:
+                result = call_qwen_asr_api(chunks[index]["audio"][0], context, endpoint=endpoint)
+            except CancelledError:
+                raise
+            except Exception as exc:
+                print(f"      [警告] {display} 短块 {index + 1}/{len(chunks)} 重试失败：{exc}")
+                continue
+            failed_indices.discard(index)
+            if isinstance(result, dict):
+                rows = _api_transcription_rows(result, chunks[index])
+                if rows:
+                    results[index] = rows
+            elif content_only(result):
+                results[index] = [
+                    {
+                        "start": chunks[index]["start"],
+                        "end": chunks[index]["end"],
+                        "text": result,
+                    }
+                ]
+    if failed_indices:
+        missing_ms = sum(
+            int(chunks[index]["end"]) - int(chunks[index]["start"])
+            for index in failed_indices
+        )
+        print(
+            f"   [警告] {display}：{len(failed_indices)} 个短块最终失败"
+            f"（约 {missing_ms / 1000:.0f} 秒素材无字幕，可重跑识别补齐）"
+        )
     references = [row for item in results if item for row in item]
     if not references:
         hint = "（检测到限流 HTTP 429：请稍后重试或降低并发）" if rate_limited else ""

@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QSettings, QSize, Qt, QThread, Signal
 from PySide6.QtWidgets import (
     QComboBox,
+    QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
     QFrame,
@@ -247,6 +248,9 @@ class HighlightAssistantPanel(QWidget):
     remove_from_bin_requested = Signal(str)
     candidate_move_requested = Signal(str, int)
     clear_bin_requested = Signal()
+    # 四十四轮：自动剪口播气口（min_silence_s, padding_s / timeline ranges）。
+    autocut_detect_requested = Signal(float, float)
+    autocut_apply_requested = Signal(object)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -394,6 +398,41 @@ class HighlightAssistantPanel(QWidget):
         self.ai_model_combo.currentIndexChanged.connect(self._on_ai_model_changed)
         form.addRow("分析模型", self.ai_model_combo)
         config_body_layout.addWidget(setup)
+
+        # 四十四轮：自动剪口播气口——长静音（气口）检出+波纹删除（可撤销）。
+        autocut = QGroupBox("自动剪口播气口")
+        autocut_form = QFormLayout(autocut)
+        self.autocut_min_silence = QDoubleSpinBox()
+        self.autocut_min_silence.setRange(1.0, 60.0)
+        self.autocut_min_silence.setDecimals(1)
+        self.autocut_min_silence.setValue(5.0)
+        self.autocut_min_silence.setSuffix(" 秒")
+        self.autocut_min_silence.setToolTip("静音/低音量持续超过该时长才算气口")
+        autocut_form.addRow("静音时长 ≥", self.autocut_min_silence)
+        self.autocut_padding = QDoubleSpinBox()
+        self.autocut_padding.setRange(0.1, 3.0)
+        self.autocut_padding.setDecimals(2)
+        self.autocut_padding.setValue(0.35)
+        self.autocut_padding.setSuffix(" 秒")
+        self.autocut_padding.setToolTip("每个气口两侧保留的呼吸余量")
+        autocut_form.addRow("两侧保留", self.autocut_padding)
+        self.autocut_detect_button = QPushButton("检测静音气口")
+        self.autocut_detect_button.setObjectName("studioButton")
+        self.autocut_detect_button.clicked.connect(self._autocut_detect_clicked)
+        self.autocut_apply_button = QPushButton("应用剪切")
+        self.autocut_apply_button.setObjectName("studioPrimary")
+        self.autocut_apply_button.hide()
+        self.autocut_apply_button.clicked.connect(self._autocut_apply_clicked)
+        autocut_buttons = QHBoxLayout()
+        autocut_buttons.addWidget(self.autocut_detect_button, 1)
+        autocut_buttons.addWidget(self.autocut_apply_button, 1)
+        autocut_form.addRow("", autocut_buttons)
+        self.autocut_status = QLabel("检出长静音后波纹删除，字幕同步位移；Ctrl+Z 可撤销。")
+        self.autocut_status.setObjectName("contextEmpty")
+        self.autocut_status.setWordWrap(True)
+        autocut_form.addRow("", self.autocut_status)
+        config_body_layout.addWidget(autocut)
+        self._autocut_ranges: list[tuple[int, int]] = []
         layout.addWidget(self.config_body)
         self.config_toggle.toggled.connect(self._toggle_config)
         self._restore_ai_selection()
@@ -498,6 +537,46 @@ class HighlightAssistantPanel(QWidget):
             Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow
         )
         self._apply_stage()
+
+    # ------------------------------------------------ 自动剪口播气口（四十四轮）
+
+    def _autocut_detect_clicked(self) -> None:
+        self.autocut_detect_requested.emit(
+            float(self.autocut_min_silence.value()),
+            float(self.autocut_padding.value()),
+        )
+
+    def _autocut_apply_clicked(self) -> None:
+        ranges = list(self._autocut_ranges)
+        if not ranges:
+            return
+        self.autocut_apply_requested.emit(ranges)
+
+    def set_autocut_busy(self, busy: bool, note: str = "") -> None:
+        self.autocut_detect_button.setEnabled(not busy)
+        self.autocut_apply_button.setEnabled(not busy)
+        if note:
+            self.autocut_status.setText(note)
+
+    def show_autocut_preview(self, ranges_ms, total_ms: int, timeline_ms: int) -> None:
+        self._autocut_ranges = [(int(a), int(b)) for a, b in ranges_ms]
+        if not self._autocut_ranges:
+            self.autocut_status.setText("没有检出符合阈值的静音气口。")
+            self.autocut_apply_button.hide()
+            return
+        preview = "、".join(f"{a / 1000:.0f}–{b / 1000:.0f}s" for a, b in self._autocut_ranges[:4])
+        more = f" 等 {len(self._autocut_ranges)} 段" if len(self._autocut_ranges) > 4 else ""
+        percent = total_ms * 100.0 / max(1, timeline_ms)
+        self.autocut_status.setText(
+            f"检出 {len(self._autocut_ranges)} 个气口，将剪除 {total_ms / 1000:.1f} 秒"
+            f"（约 {percent:.0f}% 片长）：{preview}{more}"
+        )
+        self.autocut_apply_button.show()
+
+    def show_autocut_result(self, note: str) -> None:
+        self._autocut_ranges = []
+        self.autocut_apply_button.hide()
+        self.autocut_status.setText(note)
 
     def _show_stage(self, stage: str) -> None:
         # The collapse toggle is the only settings entry; "candidates" means

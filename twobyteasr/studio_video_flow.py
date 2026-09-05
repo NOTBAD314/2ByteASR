@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from pathlib import Path
+from PySide6.QtCore import QThread
+from PySide6.QtCore import Signal
 from PySide6.QtGui import (QCursor, QPixmap)
 from PySide6.QtWidgets import (QInputDialog)
 from .audio_playback_graph import solo_track_ids
@@ -28,6 +30,92 @@ class StudioVideoFlowMixin:
             return
         with self._interaction_runtime_audit.measure("Razor"):
             self.undo_stack.push(razor_video_command(project, milliseconds, self._sequence_changed))
+
+    # -------------------------------------------- 自动剪口播气口（四十四轮）
+
+    def _detect_autocut_silence(self, min_silence_s: float, padding_s: float) -> None:
+        """解码工程音频→能量 VAD→静音区间→时间轴映射（线程），回预览。"""
+        project = self.project
+        panel = getattr(self, "highlight_panel", None)
+        if project is None or panel is None:
+            return
+        media_path = str(project.media.path or "")
+        if not media_path or not Path(media_path).is_file():
+            panel.show_autocut_result("当前工程没有可用的媒体文件。")
+            return
+        sequence = sequence_of(project)
+        segments = [
+            (int(seg.source_in_ms), int(seg.source_out_ms), int(seg.timeline_in_ms))
+            for seg in sequence.segments
+        ]
+        panel.set_autocut_busy(True, "正在解码音频并检测静音…")
+
+        class _AutocutWorker(QThread):
+            finished_ok = Signal(object)
+            failed = Signal(str)
+
+            def run(self):
+                try:
+                    from .cache import decode_audio_to_array
+                    from .studio_autocut import compute_silence_ranges_ms
+
+                    audio = decode_audio_to_array(media_path)
+                    import subtitle_core as _legacy
+
+                    AUDIO_SAMPLE_RATE = int(_legacy.AUDIO_SAMPLE_RATE)
+
+                    ranges = compute_silence_ranges_ms(
+                        audio,
+                        AUDIO_SAMPLE_RATE,
+                        min_silence_s=min_silence_s,
+                        padding_s=padding_s,
+                    )
+                    self.finished_ok.emit(ranges)
+                except Exception as exc:  # noqa: BLE001 - 线程必须回报可读错误
+                    self.failed.emit(" ".join(str(exc).split())[:200])
+
+        worker = _AutocutWorker(self)
+
+        def _ok(source_ranges):
+            sequence_now = sequence_of(self.project) if self.project else sequence
+            from .studio_autocut import source_ranges_to_timeline
+
+            timeline_ranges = source_ranges_to_timeline(sequence_now, source_ranges)
+            total = sum(b - a for a, b in timeline_ranges)
+            panel.show_autocut_preview(timeline_ranges, total, sequence_now.timeline_duration_ms)
+            panel.set_autocut_busy(False)
+
+        def _fail(message):
+            panel.show_autocut_result(f"检测失败：{message}")
+            panel.set_autocut_busy(False)
+
+        worker.finished_ok.connect(_ok)
+        worker.failed.connect(_fail)
+        self._autocut_worker = worker
+        worker.start()
+
+    def _apply_autocut(self, timeline_ranges) -> None:
+        """应用气口剪切（波纹删除+字幕位移，可撤销）。"""
+        project = self.project
+        panel = getattr(self, "highlight_panel", None)
+        if project is None or panel is None:
+            return
+        sequence = sequence_of(project)
+        if sequence.video_track_locked:
+            panel.show_autocut_result("视频轨已锁定：请先解锁（时间轴锁定开关）再剪切。")
+            return
+        ranges = [(int(a), int(b)) for a, b in (timeline_ranges or []) if int(b) > int(a)]
+        if not ranges:
+            return
+        from .studio_autocut import auto_cut_silence_command
+
+        count = len(ranges)
+        command = auto_cut_silence_command(project, ranges, self._sequence_changed)
+        self.undo_stack.push(command)
+        removed = sequence_of(project).timeline_duration_ms
+        panel.show_autocut_result(
+            f"已剪除 {count} 个气口（Ctrl+Z 撤销）；当前时间轴 {removed / 1000:.1f} 秒。"
+        )
 
     def _toggle_video_lock(self) -> None:
         project = self.project
@@ -803,6 +891,42 @@ class StudioVideoFlowMixin:
             "track_muted": bool(track.muted) if track is not None else False,
         }
 
+    def _overlay_playback_path(self, source_path: str) -> str:
+        """叠加轨的可播放路径：QMediaPlayer 不支持的容器换 mp4 代理。
+
+        代理由 GLOBAL_MEDIA_SERVICE 的 ffmpeg 管线生成（h264/aac、≤720p），
+        manifest 落缓存目录。首次遇到 FLV 等容器会发起生成并立即返回原路径，
+        代理就绪后下一次合成同步自动使用代理（`_sync_multitrack_preview_at`
+        每个播放 tick 都会重建 layers）。
+        """
+        suffix = Path(source_path).suffix.lower()
+        if suffix in {".mp4", ".m4v", ".mov", ".webm", ".avi", ".wmv"}:
+            return source_path
+        # 合成同步每个播放 tick 都会重建 layers——manifest 是磁盘读，做 5s 记忆。
+        import time as _time
+
+        cache = getattr(self, "_overlay_proxy_cache", None)
+        if cache is None:
+            cache = {}
+            self._overlay_proxy_cache = cache
+        cached = cache.get(source_path)
+        now = _time.monotonic()
+        if cached and now - cached[0] < 5.0:
+            return cached[1]
+        resolved = source_path
+        try:
+            from .media_service import GLOBAL_MEDIA_SERVICE
+
+            manifest = GLOBAL_MEDIA_SERVICE.proxy_manifest(source_path)
+            if manifest is not None and manifest.switch_ready:
+                resolved = str(manifest.proxy_path)
+            else:
+                GLOBAL_MEDIA_SERVICE.start_proxy(source_path)
+        except Exception:
+            pass
+        cache[source_path] = (now, resolved)
+        return resolved
+
     def _multitrack_preview_layers(self, timeline_ms: int) -> list[dict[str, object]]:
         """Resolve all active clips in stable V1 -> Vn paint order."""
 
@@ -853,6 +977,12 @@ class StudioVideoFlowMixin:
                 source_path = str(asset.canonical_source)
                 primary_path = str(project.media.path)
             primary_route = track.id == primary_id and source_path == primary_path
+            if not primary_route:
+                # 四十四轮：叠加轨解码走 QMediaPlayer（WMF 后端）——FLV 等
+                # 容器不支持，直接喂原始路径=画面永远出不来（用户实录"导入
+                # 视频显示不出来"）。优先用 h264/aac 的 mp4 代理；没有就发起
+                # 生成（本轮先用原路径，代理就绪后下一次同步自动换上）。
+                source_path = self._overlay_playback_path(source_path)
             if primary_route:
                 mapped = timeline_to_source(sequence_of(project), int(timeline_ms))
                 if mapped is not None:
