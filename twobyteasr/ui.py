@@ -6954,9 +6954,11 @@ class MainWindow(QWidget):
             def run(self):
                 from .llm_config import fetch_openai_compatible_models
 
-                if self._protocol == "dashscope_multimodal":
+                if self._protocol in {"dashscope_multimodal", "dashscope_filetrans"}:
                     self.finished_status.emit(
-                        False, "DashScope 原生接口不支持模型列表；保存后直接识别即可验证。"
+                        False,
+                        "百炼转写接口不支持模型列表；保存后直接识别即可验证"
+                        "（OSS 中转可用左侧「测试 OSS 连接」验证）。",
                     )
                     return
                 if not self._base_url.strip() or not self._api_key.strip():
