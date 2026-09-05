@@ -830,6 +830,7 @@ class StudioWorkspaceBuilder:
         page.timeline.video_track_menu_requested.connect(page._show_video_track_menu)
         page.timeline.video_clip_selected.connect(page._video_clip_selected)
         page.timeline.video_clip_move_committed.connect(page._video_clip_move_committed)
+        page.timeline.video_track_reorder_requested.connect(page._video_track_reorder_to)
         page.timeline.video_clip_reassign_committed.connect(page._video_clip_reassign_committed)
         page.timeline.video_clip_trim_committed.connect(page._video_clip_trim_committed)
         page.timeline.candidate_clicked.connect(page._on_candidate_clicked)
@@ -1307,7 +1308,9 @@ class StudioWorkspaceBuilder:
         page.video_transform_selection_label.setWordWrap(True)
         layout.addWidget(page.video_transform_selection_label)
 
-        grid = QGridLayout()
+        motion_box = QGroupBox("运动")
+        grid = QGridLayout(motion_box)
+        grid.setContentsMargins(10, 6, 10, 8)
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(7)
 
@@ -1334,13 +1337,40 @@ class StudioWorkspaceBuilder:
             ("锚点 Y", "video_anchor_y", 0.0, 100.0, "%"),
         )
         page.video_transform_controls = []
-        for row, (label, name, minimum, maximum, suffix) in enumerate(controls):
+        row = 0
+        for pair in ((0, 1), (2, 3)):
+            for col, index in enumerate(pair):
+                label, name, minimum, maximum, suffix = controls[index]
+                grid.addWidget(QLabel(label), row, col * 2)
+                control = spin(name, minimum, maximum, suffix)
+                setattr(page, name, control)
+                page.video_transform_controls.append(control)
+                grid.addWidget(control, row, col * 2 + 1)
+            row += 1
+        for index in (4, 5, 7):
+            label, name, minimum, maximum, suffix = controls[index]
+            if index == 7:
+                # 锚点 X/Y 同行（Premiere 式双值行）。
+                anchor_label, anchor_name, a_min, a_max, a_suffix = controls[6]
+                grid.addWidget(QLabel(anchor_label), row, 0)
+                anchor_control = spin(anchor_name, a_min, a_max, a_suffix)
+                setattr(page, anchor_name, anchor_control)
+                page.video_transform_controls.append(anchor_control)
+                grid.addWidget(anchor_control, row, 1)
+                grid.addWidget(QLabel(label), row, 2)
+                control = spin(name, minimum, maximum, suffix)
+                setattr(page, name, control)
+                page.video_transform_controls.append(control)
+                grid.addWidget(control, row, 3)
+                row += 1
+                continue
             grid.addWidget(QLabel(label), row, 0)
             control = spin(name, minimum, maximum, suffix)
             setattr(page, name, control)
             page.video_transform_controls.append(control)
             grid.addWidget(control, row, 1)
-        grid.addWidget(QLabel("适配"), len(controls), 0)
+            row += 1
+        grid.addWidget(QLabel("适配"), row, 0)
         page.video_fit_mode = QComboBox()
         page.video_fit_mode.addItem("完整显示", "contain")
         page.video_fit_mode.addItem("填满画布", "cover")
@@ -1359,8 +1389,12 @@ class StudioWorkspaceBuilder:
         ):
             page.video_blend_mode.addItem(blend_label, blend_value)
         page.video_blend_mode.activated.connect(page._video_effects_control_committed)
-        grid.addWidget(page.video_blend_mode, len(controls) + 1, 1)
-        layout.addLayout(grid)
+        blend_box = QGroupBox("混合")
+        blend_layout = QFormLayout(blend_box)
+        blend_layout.setContentsMargins(10, 6, 10, 8)
+        blend_layout.addRow("混合模式", page.video_blend_mode)
+        layout.addWidget(motion_box)
+        layout.addWidget(blend_box)
 
         # ADR-0005（四十五轮）：绿幕抠像（Ultra Key）。
         chroma_box = QGroupBox("绿幕抠像（Ultra Key）")
@@ -1403,6 +1437,10 @@ class StudioWorkspaceBuilder:
         page.video_key_spill.setChecked(True)
         page.video_key_spill.toggled.connect(page._video_effects_control_committed)
         chroma_form.addRow("", page.video_key_spill)
+        page.video_canvas_hint = QLabel("选中叠加片段后，可在视频画面里直接拖动/缩放该素材（角点手柄）。")
+        page.video_canvas_hint.setObjectName("contextEmpty")
+        page.video_canvas_hint.setWordWrap(True)
+        layout.addWidget(page.video_canvas_hint)
         page.video_key_hint = QLabel("对叠加素材抠绿幕：选颜色→调相似度；预览即时生效。")
         page.video_key_hint.setObjectName("contextEmpty")
         page.video_key_hint.setWordWrap(True)

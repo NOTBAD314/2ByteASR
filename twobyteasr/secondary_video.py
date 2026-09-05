@@ -166,15 +166,18 @@ class _DecoderWorker(QObject):
             or (not next_paused and drift > 80)
         ):
             player.setPosition(self._wanted_ms)
-            if next_paused and player.playbackState() == QMediaPlayer.PlaybackState.PausedState:
-                # 四十五轮（用户实录"导入视频显示不出来"根因）：WMF 后端在
-                # 暂停态 setPosition 通常不推送新帧——videoSink 停在旧 pts，
-                # 合成层因 pts 失配被判不可见。play/pause 对强制解码器渲染
-                # 一帧到 sink（音频输出恒关，无可闻副作用）。
+            if next_paused:
+                # 四十五轮首次尝试 play/pause 立即对——间隔 0ms WMF 来不及
+                # 渲染。四十六轮定案（用户 1080p60 实录）：暂停态 seek 改为
+                # 播放直到目标帧到达再自动暂停（_on_frame 检查 pts 接近
+                # wanted 即 pause）。音频输出恒关，多播的一小段无可闻副作用。
+                self._pending_pause_after_frame = True
                 player.play()
-                player.pause()
         if next_paused:
-            if player.playbackState() != QMediaPlayer.PlaybackState.PausedState:
+            if (
+                player.playbackState() != QMediaPlayer.PlaybackState.PausedState
+                and not self._pending_pause_after_frame
+            ):
                 player.pause()
         elif player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
             player.play()
@@ -184,6 +187,7 @@ class _DecoderWorker(QObject):
         self._generation += 1
         self._latest_frame = None
         self._last_request_signature = None
+        self._pending_pause_after_frame = False
 
     @Slot()
     def suspend(self) -> None:
@@ -237,6 +241,11 @@ class _DecoderWorker(QObject):
             if start >= 0
             else int(self.player.position() if self.player is not None else self._wanted_ms)
         )
+        if getattr(self, "_pending_pause_after_frame", False):
+            if abs(pts_ms - self._wanted_ms) <= 500:
+                self._pending_pause_after_frame = False
+                if self.player is not None:
+                    self.player.pause()
         payload = (generation, self._wanted_ms, pts_ms, image, self.path)
         if self._frame_delivery_pending:
             self._latest_frame = payload

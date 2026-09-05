@@ -138,6 +138,7 @@ class WaveformTimeline(QWidget):
     video_razor_requested = Signal(int)
     video_lock_toggled = Signal()
     video_track_action_requested = Signal(str, str)
+    video_track_reorder_requested = Signal(str, str)
     audio_track_action_requested = Signal(str, str)
     video_track_menu_requested = Signal(str, str, object)
     video_clip_selected = Signal(str, str)
@@ -229,6 +230,7 @@ class WaveformTimeline(QWidget):
         self.selected_video_track_id = ""
         self.selected_video_clip_id = ""
         self._clip_drag: dict[str, object] | None = None
+        self._track_reorder_drag: dict[str, object] | None = None
         self.thumbnail_requests_enabled = True
         self._thumbnails = VideoThumbnailCache(self)
         self._thumbnails.updated.connect(lambda _key: self.update())
@@ -1270,6 +1272,12 @@ class WaveformTimeline(QWidget):
                         else ""
                     ),
                 )
+            if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
+                highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
+                painter.fillRect(
+                    QRectF(0, highlight.top(), self._content_right(), highlight.height()),
+                    QColor(palette.header_hover),
+                )
             candidate_rect = self._candidate_lane_rect()
             if candidate_rect is not None:
                 def map_candidate_source(source_ms: int):
@@ -2013,6 +2021,23 @@ class WaveformTimeline(QWidget):
         track_id = self._video_track_at(point)
         video_rect = self._video_track_rect(track_id) if track_id else QRectF()
         candidate_rect = self._candidate_lane_rect()
+        if (
+            track_id
+            and point.x() < 100
+            and event.button() == Qt.MouseButton.LeftButton
+            and len(self.project.video_tracks if self.project else []) > 1
+        ):
+            # 四十六轮：按住轨道头名称区上下拖=整轨换序（泳道与渲染层级
+            # 一起对调）。图标区（108px 起）不占用，仍是原有点击行为。
+            self._track_reorder_drag = {
+                "track_id": track_id,
+                "origin_y": event.position().y(),
+                "target_track_id": "",
+                "moved": False,
+            }
+            self.interaction_changed.emit(True)
+            event.accept()
+            return
         if track_id and video_rect.contains(point):
             sequence = sequence_of(self.project) if self.project else None
             self.selected_video_track_id = track_id
@@ -2363,6 +2388,27 @@ class WaveformTimeline(QWidget):
             self.update()
             event.accept()
             return
+        if self._track_reorder_drag:
+            drag = self._track_reorder_drag
+            if abs(event.position().y() - float(drag["origin_y"])) >= QApplication.startDragDistance():
+                drag["moved"] = True
+            target = self._video_track_at(event.position().toPoint())
+            # 泳道几何只认视频轨 rect；音频行映射回所属视频轨。
+            if not target:
+                audio_id = self._audio_track_at(event.position().toPoint())
+                if audio_id and self.project:
+                    groups = {
+                        group.audio_track_id: group.video_track_id
+                        for group in (getattr(self.project, "av_track_groups", None) or [])
+                    }
+                    target = groups.get(audio_id, "")
+            if target and target != str(drag["track_id"]):
+                drag["target_track_id"] = target
+            elif target == str(drag["track_id"]):
+                drag["target_track_id"] = ""
+            self.update()
+            event.accept()
+            return
         if self._clip_drag:
             drag = self._clip_drag
             content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
@@ -2538,6 +2584,17 @@ class WaveformTimeline(QWidget):
                     self._merge_anchor_id = ""
                 # else: this click becomes the new anchor; keep it highlighted
                 # so the next click pairs with it.
+            self.update()
+            event.accept()
+            return
+        if self._track_reorder_drag:
+            drag = self._track_reorder_drag
+            self._track_reorder_drag = None
+            self.interaction_changed.emit(False)
+            if drag.get("moved") and drag.get("target_track_id"):
+                self.video_track_reorder_requested.emit(
+                    str(drag["track_id"]), str(drag["target_track_id"])
+                )
             self.update()
             event.accept()
             return

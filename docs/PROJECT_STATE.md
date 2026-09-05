@@ -3,10 +3,24 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照****快照**：2026-09-05（第 51 次更新，四十五轮·片段自由拖拽+ADR-0005 素材效果落地） · 分支 `feature/subtitle-studio`
-· HEAD daec1c4 · **dist EXE=daec1c4（四十五轮全部随包：拖拽三修/WMF 帧冲刷/素材效果；staging 85s+120s 冒烟+swap+18s 复验+identity Dirty=False）**。
+**快照**：2026-09-05（第 52 次更新，四十六轮·叠加显示根治+轨道头换序+面板 Premiere 重排） · 分支 `feature/subtitle-studio`
+`· HEAD 见 git log · **dist EXE 待重建（四十六轮随包）**`。
+
 
 ## 一句话现状
+
+四十六轮（2026-09-05，用户三项，真机工程完整复现）：**①"V2 只有声音没画面"根治**——用
+用户的真实 autosave 工程（61min FLV 主轨+桌面 1080p60 MP4 叠加）headed 复现：层收到、
+播放器有帧、polys=0 不画——播放中帧 pts 滞后请求 316ms>42ms 硬容差恒判不可见（四十五轮
+headed 用 360p 小帧=假阴性）。双修：播放态可见性改**帧龄判据**（age≤600ms 且 delta≤1500
+即画；暂停静止时 age 增长自动回落 pts 精确匹配）+暂停态 seek 改**播放至目标帧自动暂停**
+（_on_frame 收到 pts 距 wanted≤500ms 即 pause；替代四十五轮间隔 0ms 的 play/pause 对）。
+真机场景验证：播放 opaque 0→30015、暂停 scrub 大文件 1-4s 帧精确落位（51633≈51548）。
+**②轨道头拖拽换序**——按住轨道头名称区上下拖，悬停泳道高亮，松手整轨对调（z_index+
+泳道同步，可撤销；音频行映射回所属视频轨）；headed 实测 ['V1','V2']→['V2','V1']+撤销
+恢复。**③面板 Premiere 重排**——「运动」组（位置/缩放/旋转+不透明度/锚点双值同行）
+→「混合」→「绿幕抠像」+画布直接拖拽提示。headed 5/5；单测回归 21 绿；agy 过期
+（内置兜底评 8/10）。
 
 四十五轮（2026-09-05，用户两项+agy 评审三轮 9.4/10）：**①视频片段自由拖拽**——拖拽机制本就完整，但 moved 只看水平位移（纯纵向跨轨拖拽被当成点击）+泳道 V1顶/V2底与渲染层级相反（Premiere 是 V 序号大在上）→泳道反转（z 序越高越靠上，V1 永远最底）+纵向触发+`reassign_video_clip` 拒绝叠加片段进主轨（序列驱动会被覆盖）；**②"导入视频不显示"深层根因收尾**——WMF 后端暂停态 setPosition 不推新帧，叠加层 pts 恒停第 0 帧被判不可见（像素断言实证 polygons=0）→暂停态 seek 后 play/pause 对冲刷一帧；**③ADR-0005 落地**——`VideoClip.effects`（blendMode 6 值+chromaKey 契约全钳制，旧工程兼容）+numpy 色键（RGB 距离掩码→alpha，溢出抑制）+QPainter CompositionMode 混合+LRU 帧缓存；视频 tab 数值行全换 ScrubDoubleSpinBox（按住左右拖调值）+混合模式下拉+绿幕抠像组（取色/相似度/平滑/溢出）；效果 scrub 即时预览松手提交可撤销。单测 6 新增+p74 更新 21 绿；headed 5/5（**色键像素断言 before=75969→after=945**）；agy 三轮 6.5→9.4/10（抓出截图方法论问题/文案残留/穿模截断，全部修复）。
 
@@ -550,6 +564,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-05(四十六轮) 叠加显示根治+轨道换序+面板重排：真机工程复现（FLV 主轨+1080p60 MP4 叠加，polys=0 不画）=播放中帧滞后 316ms>42ms 硬容差（四十五轮 360p 小帧假阴性）→帧龄判据（age≤600+delta≤1500）+暂停 seek 播放至目标帧自动暂停（替代 0ms play/pause 对，大文件 1-4s 落位）；轨道头名称区拖拽=整轨对调（z+泳道同步可撤销）；面板 Premiere 化（运动/混合/绿幕三组，双值同行）；headed 5/5+回归 21 绿+内置评审 8/10（agy 过期待重登）；EXE 待重建
 
 - 2026-09-05(四十五轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=daec1c4 Dirty=False、393 源文件、1380MB/15693 文件）→120s 冷启动冒烟→swap→18s 复验（存活+标题正确）全过
 - 2026-09-05(四十五轮) 片段自由拖拽+ADR-0005：泳道反转（Premiere 语义 z 序高者在上，V1 最底）+纵向拖拽触发（moved 只看水平=跨轨拖拽被当点击）+主轨拒绝 reassign；WMF 暂停态 setPosition 不推帧=叠加层 pts 恒 0 判不可见（导入视频不显示收尾）→play/pause 冲刷；VideoClip.effects 契约（blend 6 值+chromaKey 钳制）+numpy 色键+CompositionMode 混合+LRU；视频 tab scrub 行+混合+抠像组；单测 6+21 绿+headed 5/5（色键 75969→945）+agy 9.4/10；EXE 待重建

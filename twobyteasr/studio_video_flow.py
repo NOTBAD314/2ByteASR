@@ -662,6 +662,34 @@ class StudioVideoFlowMixin:
         if action in {"muted", "solo"}:
             self._video_track_action(video_track_id, action)
 
+    def _video_track_reorder_to(self, track_id: str, target_track_id: str) -> None:
+        """四十六轮：拖轨道头换序——把 track 移到 target 的位置（整轨对调泳道
+        与渲染层级，可撤销）。"""
+        project = self.project
+        if project is None or not track_id or not target_track_id or track_id == target_track_id:
+            return
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import reorder_video_track, track_by_id
+
+        try:
+            target_index = [item.id for item in project.video_tracks].index(target_track_id)
+        except ValueError:
+            return
+        try:
+            track_by_id(project, track_id)
+        except KeyError:
+            return
+        self.undo_stack.push(
+            media_graph_command(
+                project,
+                "视频轨换序",
+                lambda working: reorder_video_track(working, track_id, target_index),
+            )
+        )
+        self.timeline.refresh_media_graph()
+        self.timeline.update()
+        self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+
     def _show_video_track_menu(
         self,
         track_id: str,

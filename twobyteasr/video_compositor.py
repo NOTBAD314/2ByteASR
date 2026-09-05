@@ -348,7 +348,14 @@ class VideoCompositionScene(QWidget):
                 generation = int(getattr(runtime, "generation", 0) or 0)
                 age = float(getattr(runtime, "frame_age_ms", 0.0) or 0.0)
                 delta = abs(pts - requested) if pts >= 0 else 0
-                if delta <= max(tolerance, 42) or pts < 0:
+                # 四十六轮（用户 1080p60 素材实录"只有声音没有画面"根因）：
+                # 播放中解码出帧天然滞后于请求的源时刻（大帧可达数百 ms），
+                # 此前 42ms 硬容差把这类帧恒判不可见。帧龄判据区分两态：
+                # 播放中帧流恒新鲜（age 小）→ 可见；暂停静止时无新帧、age
+                # 增长 → 回落到 pts 精确匹配（冻结帧位置准确）。delta 上限
+                # 防止跨剪辑点错帧。
+                frame_fresh = 0.0 <= age <= 600.0 and delta <= 1500
+                if delta <= max(tolerance, 42) or pts < 0 or frame_fresh:
                     visible = True
                     local, matrix = self._layer_geometry(layer, image)
                     polygon = matrix.map(QPolygonF(local))
