@@ -340,7 +340,10 @@ def test_recognition_dialog_theme_tokens(monkeypatch, tmp_path):
 def test_recognition_dialog_supports_profile_models_termbases(monkeypatch, tmp_path):
     page = _page(monkeypatch, tmp_path)
     controls = _open_recognition(page, tmp_path)
-    assert controls["plan"].count() == 4
+    # 四十二轮：方案与主页 plan_options() 对齐（6 项）+ "当前主页方案"。
+    assert controls["plan"].count() == 7
+    plan_keys = {controls["plan"].itemData(i) for i in range(controls["plan"].count())}
+    assert {"quality", "speed", "low_memory", "transcribe_only", "api", "custom", "home"} <= plan_keys
     assert all(controls[key].count() >= 3 for key in ("primary", "timeline", "review"))
     combo = controls["glossaries"]
     model = combo.model()
