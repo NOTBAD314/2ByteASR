@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 46 次更新，四十轮·OSS 临时中转+Qwen Filetrans+配置弹窗两项 UI 修复） · 分支 `feature/subtitle-studio`
-· HEAD 见 git log · **dist EXE 待本轮重建入位（三十九轮 EXE=2ba5ba9 仍在位）**。
+· HEAD 019472e · **dist EXE=019472e（四十轮全部修复都在：转写风格进弹窗/选中项置顶/OSS 中转+filetrans；
+staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False+oss2 已随包 PYZ）**。
 
 ## 一句话现状
 
@@ -482,6 +483,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(四十轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=019472e Dirty=False、1345.9MB/15686 文件、oss2/crcmod 已随包：PYZ 24 模块+_crcfunext C 扩展）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
 - 2026-09-05(四十轮) OSS 临时中转+Qwen Filetrans+弹窗两项 UI 修复：转写风格下拉进 API 服务配置弹窗（用户在工坊"配置"里找不到）；FramelessPopupCombo selectedFirst 选中项置顶（API 服务/主力模型）；temp_audio_storage（AuthV4/uuid key/预签名/真实连通测试/>48h 清理）+preset qwen_filetrans 整段上传→提交→轮询→ms→s 复用行展开（speaker 继承）→try/finally 删对象（取消尽力 cancel 云端）；OSS 凭据 DPAPI+非密钥字段预填；日志 ?[REDACTED] 红线；缓存签名 v3+protocol；守护 13+回归 91 绿+agy 复审全过
 - 2026-09-05(三十九轮·EXE) EXE 重建入位 dist（含三十八轮积压）：用户端退出后重建 staging（identity=2ba5ba9 Dirty=False、1343MB/15638 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
 - 2026-09-05(三十九轮) 转写风格选项+Qwen-Audio 通道检查：api_transcribe_style（clean 默认|verbatim）设置/persist/endpoint 全链；OpenRouter MAI 映射官方 modelOptions.transcribeStyle（官方默认 verbatim→clean 显式传）；verbatim 本地门控孤立语气词保留；400 降级链四步（撤粒度→verbose→provider）；Qwen-Audio 同步协议无时间戳/speaker（官方 API 参考）→删文档外 enable_lid，字级只在 filetrans（公网 file_url 不适用）；守护 9+回归 111 绿
