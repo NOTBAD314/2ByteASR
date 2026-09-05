@@ -3,11 +3,26 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 48 次更新，四十二轮·Studio 识别五项：方案/词库/后台/API 卡死/MAI 404） · 分支 `feature/subtitle-studio`
-· HEAD a485a93 · **dist EXE=a485a93（四十二轮已重建入位：staging 增量 154s+120s 冷启动冒烟+swap 后
-18s 复验+identity Dirty=False；关闭行为与旧 dist 一致=存量）**。
+**快照**：2026-09-05（第 49 次更新，四十三轮·Studio 识别反馈批八项） · 分支 `feature/subtitle-studio`
+· HEAD e88e4a6 · **dist EXE 待重建（四十三轮随包）**。
 
 ## 一句话现状
+
+四十三轮（2026-09-05，用户八项反馈）：**①词库 chips 化**——下拉方案在用户环境"点开马上退出"
+（headed 无法复现，疑 DPI/焦点）且截图实锤 6 项 4 空白（工程 glossary_ids 历史空串）→ 常驻
+QCheckBox 网格+空项过滤+摘要带名字，无 popup 依赖；**②识别状态落"暂无字幕"卡**（用户点名
+主视觉位）：阶段+mm:ss+取消+查看详细进度，运行中隐藏"识别字幕"主按钮，顶部芯片保留双落点；
+**③查看详细进度**→跳主页识别进度页+"返回 Studio"（studio context 时显示）；**④取消反馈**
+——`_cancel_run` 此前只写主页进度页控件（Studio 内零反馈=用户"点了没反应"），现
+`set_recognition_cancelling()` 同步芯片/零态卡"正在安全取消"+隐藏取消按钮；**⑤窗口"自己关了"
+定性**：17:40:00.886 走完整正常关闭流程（autosave clean 全链，非崩溃）——取消无反馈后用户
+按 X/Alt+F4 确认了"任务仍在运行→是"；API 花时=MAI 36 块顺序 150s+本地 FireRed 时间轴，
+17:36 日志实证 OpenRouter·mai-transcribe-2 调用正确（294 段证据返回）；**⑥API 项显示完整
+`在线 ASR API（服务商 · 模型 id）`**（方案项带服务商）；**⑦变换框过大**=visualGraph 装置外扩
+（overflow 上限 1.2）把选框撑到 ~3×→帽 0.22；阴影移动后消失**数据层排除**（Style 行+recipe
+逐字段一致，KI-17 待用户工程取证渲染层）；**⑧换工程旧字幕残留**=卸载后迟到帧复活（publish
+无媒体门）→`_media_attached=False` 拒收+`_close_project_session` 清 Qt 高级画布。测试 21
+项（含 5 新）+headed 12/12 全绿；p68 四失败=HEAD 存量（stash 复现）。
 
 四十二轮（2026-09-05，用户截图+本机日志五项反馈全闭环）：**①MAI"连接失败"404 根因**
 =`models_url` 拿完整转写端点拼 `/v1/models`（`…/audio/transcriptions/v1/models`，截图逐字符
@@ -454,7 +469,12 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
-四十二轮（2026-09-05）：**完成（EXE 已重建入位 dist）**
+四十三轮（2026-09-05）：**源码+测试+headed 完成，EXE 重建中**
+[`docs/exec-plans/active/2026-09-05-round43-studio-recognition-feedback-batch.md`](exec-plans/active/2026-09-05-round43-studio-recognition-feedback-batch.md)
+——待用户真机验证（词库 chips/零态卡/取消反馈/进度往返/API 全名/变换框/换工程残留；
+阴影移动后消失=KI-17 需用户提供工程样式细节）。
+
+四十二轮（2026-09-05）：**完成（EXE 已被四十三轮替换待重建）**
 [`docs/exec-plans/active/2026-09-05-round42-studio-recognition-background.md`](exec-plans/active/2026-09-05-round42-studio-recognition-background.md)
 ——待用户真机验证（Studio 弹窗 API 方案/二级选择/词库勾选摘要/后台芯片+取消/失败原因可见/
 MAI 测试连接变绿）。
@@ -515,6 +535,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-05(四十三轮) Studio 识别反馈批八项：词库 chips 化（下拉在用户环境点开即关+6项4空白→常驻勾选+空项过滤）；零态"暂无字幕"卡显示识别状态+取消+查看详细进度（跳主页进度页+返回 Studio）；取消反馈落芯片/零态卡（此前只写主页控件=零反馈）；17:40"窗口自己关了"=正常关闭流程（取消无反馈后用户确认 X，非崩溃）+MAI 调用正确实证（150s/294段）；API 项显示完整 服务商·模型 id；变换框 overflow 帽 0.22（visualGraph 装置外扩曾撑到3×）；阴影移动后消失数据层排除入 KI-17；换工程残留=迟到帧复活→publish 媒体门+高级画布清理；测试 21+headed 12/12；EXE 待重建
 
 - 2026-09-05(四十二轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=a485a93 Dirty=False、389 源文件、1380MB/15689 文件）→120s 冷启动冒烟（存活；WM_CLOSE 不退=与旧 dist 一致的存量行为）→swap→18s 复验（存活+标题正确+identity 复核）全过
 - 2026-09-05(四十二轮) Studio 识别五项：MAI 测试连接 404=models_url 拿完整端点拼 /v1/models→端点后缀剥离；词库摘要不刷新=flags 吞 ItemIsSelectable（activated 永不发射，探针实证）；方案下拉 plan_options 同源+二级 ModelPickerPanel（retain+on_closed 恢复）；识别转后台（关弹窗+字幕列表芯片+取消信号+失败任务通知+保留编辑分支=autosave 代次对比+final delta 基线替换）；API 卡死=预检 QMessageBox 被弹窗盖住+singleShot 拿不到失败→同步 _start_run+_run_block_reason 落芯片；15:00 ParseError 实为旧 EXE；测试 15 新增+回归绿（存量 stash 复现）+headed 8/8；EXE 待重建
