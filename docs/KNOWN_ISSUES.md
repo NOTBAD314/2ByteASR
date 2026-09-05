@@ -98,6 +98,14 @@
   Agent 分块提交；② 授权对上述 ~12 处误报做"消毒式改写"（不推荐：为迁就扫描器改冻结核心）；
   ③ 维持工作区不提交直到插件支持 gitignore 感知/封存回喂。所有本轮变更在工作区完整保留。
 
+### KI-16 说话人"隐藏"未覆盖 LIVE 近似字幕带（三十八轮遗留边界）
+
+- 说话人 hidden 已在**成片导出/压制 ASS/高保真预览**三处过滤，但 LIVE 近似
+  字幕（mpv overlay/web 带）与编辑器 cue 列表未过滤/未灰显（表格名有
+  "（已隐藏）"标记）。用户如反馈预览仍见隐藏说话人，按 chokepoint 清单
+  （studio_subtitle_export.export_subtitle_artifacts / studio_ass_flow /
+  advanced_renderer._native_segment_project 同款 visible 过滤）补齐。
+
 ## ⚪ 待确认
 
 ### KI-14 worker 线程内 live 推流偶发超长静默（二十五轮，未定位根因）

@@ -3,10 +3,20 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 43 次更新，三十七轮·OpenRouter 字级时间戳通道） · 分支 `feature/subtitle-studio`
-· HEAD 3a167f5 · **dist EXE=3a167f5（三十七轮全部修复都在，staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
+**快照**：2026-09-05（第 44 次更新，三十八轮·主页配置修复+旧通道删除+diarization 说话人轨） · 分支 `feature/subtitle-studio`
+· HEAD 2df85b4+ · **dist EXE 待本轮重建入位**。
 
 ## 一句话现状
+
+三十八轮（2026-09-05，用户三指令全闭环）：**①主页「选择主力转写模型」弹窗点"配置"无反应=
+ModelPickerPanel 漏接卡片 `api_configure_requested` 信号**（工坊页有接弹窗没有）→ 转发修复；
+**②旧 openrouter multipart 通道删除**（用户验证字级可用）：preset+工坊卡移除，settings 加载器
+迁移存量 provider→openrouter_word；**③diarization 说话人轨全链**：parser 完整保留 speaker
+（S 命名 file-local）+word speaker 缺失按所处 segment 继承+**行/段按 speaker 强制切分（零间隙
+也切、行内绝不混人）**+`build_alternate_primary_segments` 经 SpeakerIdentityResolver 缝隙携带
+speaker_id（预留 embedding 身份映射，不做自动推断）；说话人面板新增 显示/隐藏（成片/导出/高保真
+预览三 chokepoint 过滤）、试听代表性语音、设为主播（★唯一可撤销）、仅保留此说话人；编辑器保留
+可见。守护 11+回归 120 绿；LIVE 近似字幕带未过滤记 KI-16。
 
 三十七轮（2026-09-05，用户指路 OpenRouter 官方 JSON 格式）：**新增"OpenRouter·字级"API 通道
 （完全 opt-in，不换默认）**——按官方 STT 文档用 JSON `input_audio`（base64 wav）+
@@ -447,6 +457,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(三十八轮) 主页配置修复+旧通道删除+diarization 说话人轨：主页弹窗"配置"无反应=ModelPickerPanel 漏接 api_configure_requested（ModelCard 加信号必须枚举两个宿主）；旧 openrouter multipart preset/卡删除+存量迁移 openrouter_word；speaker metadata 全链保留（S 命名 file-local+word 继承段 speaker+行/段零间隙强制切分+resolver 缝隙）；说话人面板+隐藏（导出/压制 ASS/高保真三 chokepoint）+试听/设主播/仅保留；守护 11+回归 120 绿；LIVE 带未过滤=KI-16；EXE 重建见相邻条目
 - 2026-09-05(三十七轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=3a167f5 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核（git 3a167f5）全过
 - 2026-09-05(三十七轮) OpenRouter 字级时间戳通道（opt-in）：官方 JSON input_audio+verbose_json+segment/word 粒度+Azure diarization 请求 MAI-Transcribe-2，words[{word,start,end}] 直通 tokens→真 WordUnit→断句按真字时切；400 降级链（撤粒度→撤 verbose）；白名单四处+工坊卡 mai_transcribe_2_word+场景/指数；不换默认（用户要求主动选择）；守护 8+回归 155 绿；EXE 重建见上一条
 - 2026-09-05(三十六轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=b36b7a9 Dirty=False、1343MB/15637 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核（git b36b7a9）全过
