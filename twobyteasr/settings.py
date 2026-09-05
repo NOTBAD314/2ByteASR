@@ -240,6 +240,16 @@ def _merge_known_settings(defaults, payload):
         "azure_transcription",
         "openrouter_verbose_json",
     }
+    # 三十八轮：旧 openrouter multipart 通道已删除——存量配置迁移到字级通道
+    # （同模型同端点，请求体升级为 JSON input_audio + word 粒度）。
+    if result["models"]["qwen_asr_api_provider"] == "openrouter":
+        result["models"]["qwen_asr_api_provider"] = "openrouter_word"
+        if result["models"]["qwen_asr_api_protocol"] == "openai_transcription":
+            result["models"]["qwen_asr_api_protocol"] = "openrouter_verbose_json"
+        warnings.append(
+            "models.qwen_asr_api_provider openrouter was migrated to openrouter_word"
+            " (word-level timestamps channel)"
+        )
     if result["models"]["qwen_asr_api_protocol"] not in allowed_api_protocols:
         result["models"]["qwen_asr_api_protocol"] = defaults["models"]["qwen_asr_api_protocol"]
         warnings.append(

@@ -375,12 +375,19 @@ class StudioSpeaker:
     name: str = ""
     style_id: str = "default"
     color: str = ""
+    # 三十八轮：diarization 说话人轨。hidden=从成片/导出/高保真预览中排除
+    # （编辑器仍可见可改）；is_host=使用者人工指定主讲（无自动身份推断，
+    # speaker id 是 file-local 的，不承诺跨文件同一人）。
+    hidden: bool = False
+    is_host: bool = False
 
     def validate(self) -> None:
         self.id = _clean_id(self.id, "speaker.id")
         self.name = str(self.name or self.id)
         self.style_id = str(self.style_id or "default").strip() or "default"
         self.color = str(self.color or "").strip()
+        self.hidden = bool(self.hidden)
+        self.is_host = bool(self.is_host)
 
 
 @dataclass
@@ -966,6 +973,18 @@ class SubtitleProject:
             seen_styles.add(style.id)
         if "default" not in seen_styles:
             self.styles.insert(0, default_style())
+
+    def hidden_speaker_ids(self) -> frozenset[str]:
+        """被使用者隐藏的说话人（成片/导出/高保真预览排除；编辑器保留）。"""
+        return frozenset(
+            speaker.id for speaker in self.speakers if speaker.hidden
+        )
+
+    def visible_cues(self) -> list["StudioCue"]:
+        hidden = self.hidden_speaker_ids()
+        if not hidden:
+            return list(self.cues)
+        return [cue for cue in self.cues if cue.speaker_id not in hidden]
 
         # Recipes remain a renderer-neutral, JSON-only boundary. Validate on
         # every load/save so generated code can never enter the project core.

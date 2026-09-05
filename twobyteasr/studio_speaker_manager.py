@@ -8,6 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
     QColorDialog,
     QDialog,
     QGridLayout,
@@ -22,7 +23,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from .studio_commands import AssignSpeakerCommand, MergeSpeakerCommand, SetSpeakerCommand
+from .studio_commands import (
+    AssignSpeakerCommand,
+    MergeSpeakerCommand,
+    SetHostSpeakerCommand,
+    SetSpeakerCommand,
+    SetSpeakersVisibilityCommand,
+)
 from .studio_cue_table import _speaker_color
 from .studio_helpers import _format_ms
 from .studio_theme import (
@@ -83,10 +90,16 @@ class SpeakerManagerDialog(QDialog):
         editor.addWidget(QLabel("默认 Style"), 1, 0)
         self.style_combo = StudioComboBox()
         editor.addWidget(self.style_combo, 1, 1)
+        # 三十八轮：diarization 说话人轨控制。隐藏=从成片/导出/高保真预览
+        # 排除（编辑器保留可见）；试听=跳到该说话人代表性 Cue；仅保留=隐藏
+        # 其它全部说话人（一步撤销）。
+        self.visible_check = QCheckBox("在成片中显示此说话人的字幕")
+        self.visible_check.stateChanged.connect(self._visibility_toggled)
+        editor.addWidget(self.visible_check, 1, 2, 1, 2)
         self.apply_button = QPushButton("应用修改")
         self.apply_button.setObjectName("studioPrimary")
         self.apply_button.clicked.connect(self._apply_changes)
-        editor.addWidget(self.apply_button, 1, 3)
+        editor.addWidget(self.apply_button, 2, 3)
         layout.addLayout(editor)
 
         actions = QHBoxLayout()
@@ -108,6 +121,28 @@ class SpeakerManagerDialog(QDialog):
         close.clicked.connect(self.accept)
         actions.addWidget(close)
         layout.addLayout(actions)
+
+        track_actions = QHBoxLayout()
+        self.preview_button = QPushButton("试听代表性语音")
+        self.preview_button.setObjectName("studioButton")
+        self.preview_button.setIcon(_icon("fa5s.play"))
+        self.preview_button.setToolTip("跳到该说话人最长的一条字幕并播放")
+        self.preview_button.clicked.connect(self._preview_representative)
+        track_actions.addWidget(self.preview_button)
+        self.host_button = QPushButton("设为主播")
+        self.host_button.setObjectName("studioButton")
+        self.host_button.setIcon(_icon("fa5s.star"))
+        self.host_button.setToolTip("人工指定主讲说话人（不做自动身份推断）")
+        self.host_button.clicked.connect(self._set_host)
+        track_actions.addWidget(self.host_button)
+        self.keep_only_button = QPushButton("仅保留此说话人的字幕")
+        self.keep_only_button.setObjectName("studioButton")
+        self.keep_only_button.setIcon(_icon("fa5s.filter"))
+        self.keep_only_button.setToolTip("隐藏其它全部说话人（成片与导出不再包含；可撤销）")
+        self.keep_only_button.clicked.connect(self._keep_only)
+        track_actions.addWidget(self.keep_only_button)
+        track_actions.addStretch(1)
+        layout.addLayout(track_actions)
         self._color = ""
         self.refresh()
 
@@ -135,10 +170,15 @@ class SpeakerManagerDialog(QDialog):
             color_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             identity = QTableWidgetItem(speaker.id)
             identity.setData(Qt.ItemDataRole.UserRole, speaker.id)
+            display_name = speaker.name or speaker.id
+            if speaker.is_host:
+                display_name = f"★ {display_name}"
+            if speaker.hidden:
+                display_name = f"{display_name}（已隐藏）"
             values = (
                 color_item,
                 identity,
-                QTableWidgetItem(speaker.name or speaker.id),
+                QTableWidgetItem(display_name),
                 QTableWidgetItem(str(len(cues))),
                 QTableWidgetItem(_format_ms(duration)),
                 QTableWidgetItem(speaker.style_id),
@@ -156,8 +196,15 @@ class SpeakerManagerDialog(QDialog):
         speaker_id = self._selected_speaker_id()
         speaker = next((item for item in project.speakers if item.id == speaker_id), None) if project else None
         enabled = speaker is not None
-        for control in (self.name_edit, self.color_button, self.style_combo, self.apply_button, self.assign_button):
+        for control in (
+            self.name_edit, self.color_button, self.style_combo, self.apply_button,
+            self.assign_button, self.visible_check, self.preview_button,
+            self.host_button, self.keep_only_button,
+        ):
             control.setEnabled(enabled)
+        self.visible_check.blockSignals(True)
+        self.visible_check.setChecked(not speaker.hidden if speaker else True)
+        self.visible_check.blockSignals(False)
         if not speaker or not project:
             return
         self.name_edit.setText(speaker.name or speaker.id)
@@ -172,6 +219,68 @@ class SpeakerManagerDialog(QDialog):
             if candidate.id != speaker.id:
                 self.merge_target.addItem(candidate.name or candidate.id, candidate.id)
         self.merge_button.setEnabled(self.merge_target.count() > 0)
+
+    def _visibility_toggled(self, state: int) -> None:
+        project = self.page.project
+        speaker_id = self._selected_speaker_id()
+        if not project or not speaker_id:
+            return
+        hidden = int(state) == 0
+        self.page.undo_stack.push(SetSpeakerCommand(
+            project,
+            speaker_id,
+            {"hidden": hidden},
+            text="隐藏说话人" if hidden else "显示说话人",
+            changed=self.page._speaker_structure_changed,
+        ))
+        self.refresh(speaker_id)
+
+    def _preview_representative(self) -> None:
+        project = self.page.project
+        speaker_id = self._selected_speaker_id()
+        if not project or not speaker_id:
+            return
+        cues = [cue for cue in project.cues if cue.speaker_id == speaker_id]
+        if not cues:
+            studio_message_box(
+                self, QMessageBox.Icon.Information, "无字幕",
+                f"{speaker_id} 还没有任何字幕，无法试听。",
+            )
+            return
+        representative = max(cues, key=lambda cue: cue.end_ms - cue.start_ms)
+        try:
+            self.page._seek(representative.start_ms / 1000.0)
+            self.page._toggle_playback()
+        except Exception:
+            self.page._seek(representative.start_ms / 1000.0)
+        self.refresh(speaker_id)
+
+    def _set_host(self) -> None:
+        project = self.page.project
+        speaker_id = self._selected_speaker_id()
+        if not project or not speaker_id:
+            return
+        self.page.undo_stack.push(SetHostSpeakerCommand(
+            project, speaker_id, self.page._speaker_structure_changed
+        ))
+        self.refresh(speaker_id)
+
+    def _keep_only(self) -> None:
+        project = self.page.project
+        speaker_id = self._selected_speaker_id()
+        if not project or not speaker_id:
+            return
+        hidden = [
+            speaker.id for speaker in project.speakers
+            if speaker.id != speaker_id and not speaker.hidden
+        ]
+        if not hidden:
+            self.refresh(speaker_id)
+            return
+        self.page.undo_stack.push(SetSpeakersVisibilityCommand(
+            project, hidden, self.page._speaker_structure_changed
+        ))
+        self.refresh(speaker_id)
 
     def _update_color_button(self) -> None:
         color = QColor(self._color)

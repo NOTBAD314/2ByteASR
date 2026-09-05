@@ -1117,6 +1117,26 @@ def _logprob_confidence(value, default=0.78):
     return max(0.0, min(1.0, 1.0 + logprob))
 
 
+def _normalize_speaker_id(value):
+    """把 diarization 返回的 speaker（int/str）归一成 S 命名（S00/S01…）。
+
+    与 MOSS 说话人命名一致，便于复用下游说话人机制；注意是 file-local ID，
+    不承诺跨文件身份稳定（三十八轮 SpeakerIdentityResolver 预留映射层）。
+    """
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    digits = "".join(ch for ch in text if ch.isdigit())
+    if not digits:
+        return text
+    try:
+        return f"S{int(digits):02d}"
+    except (TypeError, ValueError):
+        return text
+
+
 def _extract_transcription_segments(payload):
     """Normalize verbose_json segments to {start, end, text, confidence} rows."""
     rows = []
@@ -1137,6 +1157,7 @@ def _extract_transcription_segments(payload):
                 "end": end,
                 "text": text,
                 "confidence": _logprob_confidence(item.get("avg_logprob")),
+                "speaker": _normalize_speaker_id(item.get("speaker")),
             }
         )
     return rows
@@ -1170,66 +1191,143 @@ def _extract_transcription_words(payload):
                 "end": end,
                 "text": text,
                 "confidence": _logprob_confidence(item.get("avg_logprob")),
+                "speaker": _normalize_speaker_id(item.get("speaker")),
             }
         )
+    return words
+
+
+def _inherit_word_speakers_from_segments(words, segments):
+    """words[].speaker 缺失时按时间所处 segment/phrase 继承 diarization。
+
+    官方口径：Azure 只给 phrase 级 speaker，OpenRouter 把它贴到 segment 与
+    word——但 word 级可能缺失。缺失不得等于丢弃 diarization（三十八轮用户
+    指令），按 word 时间中点落入的 segment 继承。
+    """
+    for word in words:
+        if word.get("speaker"):
+            continue
+        midpoint = (float(word["start"]) + float(word["end"])) / 2.0
+        for segment in segments:
+            if float(segment["start"]) <= midpoint <= float(segment["end"]):
+                word["speaker"] = segment.get("speaker")
+                break
     return words
 
 
 def _api_transcription_rows(result, chunk):
     """Expand one verbose_json chunk result into reference rows with real timing.
 
-    相对时间戳以 chunk 音频切片起点（含 0.2s pad）为绝对偏移；无 segments 时
-    回退整块单行（下游 _distributed_words 兜底），words 有则作为 tokens 直通。
+    相对时间戳以 chunk 音频切片起点（含 pad）为绝对偏移。三十八轮起
+    **speaker change 是最高优先级的强制行边界**：一行绝不混合不同说话人的
+    字，每行携带自己的 speaker（S 命名，file-local）；words 缺 speaker 时
+    按时间所处 segment 继承 diarization。无 segments 时回退整块单行。
     """
     base = max(0.0, float(chunk["start"]))
     limit = max(base + 0.02, float(chunk["end"]))
-    words = result.get("words") or []
+    segments = list(result.get("segments") or [])
+    words = _inherit_word_speakers_from_segments(
+        [dict(word) for word in result.get("words") or []], segments
+    )
+
+    def _word_text(word):
+        return str(word.get("text") or word.get("word") or "")
+
+    def _clamped(rel_start, rel_end, lo):
+        start = max(lo, min(limit, base + float(rel_start)))
+        end = max(start + 0.02, min(limit, base + float(rel_end)))
+        return start, end
+
+    # 组 = [rel_start, rel_end, speaker, words, fallback_text, confidence]
+    groups: list[list] = []
+    for segment in segments:
+        seg_start = float(segment["start"])
+        seg_end = float(segment["end"])
+        seg_speaker = _normalize_speaker_id(segment.get("speaker"))
+        seg_words = [
+            word
+            for word in words
+            if seg_start - 0.05 <= float(word["start"]) < seg_end + 0.05
+        ]
+        if not seg_words:
+            groups.append(
+                [seg_start, seg_end, seg_speaker, [], segment.get("text", ""),
+                 float(segment.get("confidence", 0.78))]
+            )
+            continue
+        current = None
+        for word in seg_words:
+            speaker = _normalize_speaker_id(word.get("speaker")) or seg_speaker
+            if current is None or speaker != current[2]:
+                current = [
+                    float(word["start"]), float(word["end"]), speaker, [word],
+                    "", float(segment.get("confidence", 0.78)),
+                ]
+                groups.append(current)
+            else:
+                current[1] = max(current[1], float(word["end"]))
+                current[3].append(word)
+    if not groups:
+        current = None
+        for word in words:
+            speaker = _normalize_speaker_id(word.get("speaker"))
+            if current is None or speaker != current[2]:
+                current = [
+                    float(word["start"]), float(word["end"]), speaker, [word],
+                    "", float(word.get("confidence", 0.78)),
+                ]
+                groups.append(current)
+            else:
+                current[1] = max(current[1], float(word["end"]))
+                current[3].append(word)
+        if current is None:
+            text = clean_subtitle_text(str(result.get("text", "") or ""))
+            if content_only(text):
+                return [{"start": base, "end": limit, "text": text}]
+            return []
+
     rows = []
-    for segment in result.get("segments") or []:
-        start = max(base, min(limit, base + float(segment["start"])))
-        end = max(base + 0.02, min(limit, base + float(segment["end"])))
-        if end <= start or not content_only(segment["text"]):
+    floor = base
+    for rel_start, rel_end, speaker, group_words, fallback_text, confidence in groups:
+        # 整组落在块外（如提供方越界 segment）：丢弃，不得造 0.02s 垃圾行
+        if base + float(rel_start) >= limit - 0.02:
+            continue
+        start, end = _clamped(rel_start, rel_end, floor)
+        if end <= start:
+            continue
+        floor = end
+        if group_words:
+            text = clean_subtitle_text("".join(_word_text(w) for w in group_words))
+            tokens = []
+            for word in group_words:
+                token_start, token_end = _clamped(
+                    float(word["start"]), float(word["end"]), start
+                )
+                tokens.append(
+                    {
+                        "start": token_start,
+                        "end": token_end,
+                        "text": _word_text(word),
+                        "confidence": float(word.get("confidence", confidence)),
+                    }
+                )
+        else:
+            text = clean_subtitle_text(str(fallback_text or ""))
+            tokens = []
+        if not content_only(text):
             continue
         row = {
             "start": start,
             "end": end,
-            "text": segment["text"],
-            "confidence": float(segment.get("confidence", 0.78)),
+            "text": text,
+            "confidence": float(confidence),
         }
-        tokens = [
-            {
-                "start": max(start, min(end, base + float(word["start"]))),
-                "end": max(start + 0.02, min(end, base + float(word["end"]))),
-                "text": str(word.get("text") or word.get("word") or ""),
-                "confidence": float(word.get("confidence", row["confidence"])),
-            }
-            for word in words
-            if str(word.get("text") or word.get("word") or "")
-            and float(word["start"]) >= float(segment["start"]) - 0.05
-            and float(word["start"]) < float(segment["end"]) + 0.05
-        ]
+        if speaker:
+            row["speaker"] = str(speaker)
         if tokens:
             row["tokens"] = tokens
         rows.append(row)
-    if rows:
-        return rows
-    text = clean_subtitle_text(str(result.get("text", "") or ""))
-    if not content_only(text):
-        return []
-    row = {"start": base, "end": limit, "text": text}
-    tokens = [
-        {
-            "start": max(base, min(limit, base + float(word["start"]))),
-            "end": max(base + 0.02, min(limit, base + float(word["end"]))),
-            "text": str(word.get("text") or word.get("word") or ""),
-            "confidence": float(word.get("confidence", 0.78)),
-        }
-        for word in words
-        if str(word.get("text") or word.get("word") or "")
-    ]
-    if tokens:
-        row["tokens"] = tokens
-    return [row]
+    return rows
 
 
 def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):

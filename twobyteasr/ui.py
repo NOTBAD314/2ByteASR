@@ -237,18 +237,10 @@ ASR_API_PRESETS = {
         "model": "",
         "url": "",
     },
-    "openrouter": {
-        "short": "OpenRouter",
-        "label": "OpenRouter 转写（MAI）",
-        "protocol": "openai_transcription",
-        "model": "microsoft/mai-transcribe-2",
-        "url": "https://openrouter.ai/api/v1/audio/transcriptions",
-    },
-    # 三十七轮：OpenRouter JSON input_audio 通道（用户主动选择才启用）——
-    # verbose_json + segment/word 时间戳粒度，MAI-Transcribe-2 可返回字级
-    # 时间戳；与上面的 multipart 通道同端点不同请求体。
+    # 三十八轮：旧的 openrouter multipart 通道删除（用户验证字级通道可用后
+    # 要求移除）；settings 加载器把存量 provider=openrouter 迁移到字级通道。
     "openrouter_word": {
-        "short": "OpenRouter·字级",
+        "short": "OpenRouter",
         "label": "OpenRouter 转写（MAI · 字级时间戳）",
         "protocol": "openrouter_verbose_json",
         "model": "microsoft/mai-transcribe-2",

@@ -386,7 +386,10 @@ class StudioAssFlowMixin:
                 int(proj.render_settings.get("play_res_y", 1080)),
             )
             try:
-                compiled = compile_ass(proj)
+                # 三十八轮：隐藏的说话人轨不进预览/压制 ASS（与导出一致）。
+                from .studio_subtitle_export import _project_for_cues
+
+                compiled = compile_ass(_project_for_cues(proj, proj.visible_cues()))
                 dialogue_lines = [ln for ln in compiled.splitlines() if ln.startswith("Dialogue:")]
                 if cue:
                     # Find events whose text payload contains the cue text in

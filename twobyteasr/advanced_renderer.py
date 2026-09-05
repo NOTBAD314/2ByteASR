@@ -180,7 +180,12 @@ def _native_segment_project(project: SubtitleProject, start_ms: int, end_ms: int
     native, _advanced = split_renderer_cues(project)
     segment = deepcopy(project)
     segment.cues = []
+    # 三十八轮：隐藏的说话人轨不进高保真预览（与导出/压制一致）。
+    hidden = getattr(project, "hidden_speaker_ids", None)
+    hidden_ids = hidden() if callable(hidden) else frozenset()
     for source in native:
+        if source.speaker_id in hidden_ids:
+            continue
         if source.end_ms <= start_ms or source.start_ms >= end_ms:
             continue
         cue = deepcopy(source)

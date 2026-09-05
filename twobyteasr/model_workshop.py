@@ -475,45 +475,23 @@ MODELS = (
         adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
     WorkshopModel(
-        "mai_transcribe_2",
+        # 三十七轮：OpenRouter JSON input_audio + timestamp_granularities(word)
+        # 字级时间戳通道（三十八轮起是 OpenRouter 唯一通道，旧 multipart 已删）。
+        "mai_transcribe_2_word",
         "api",
         "MAI-Transcribe-2",
         "MA",
-        "OpenRouter 直连（默认）· 也可切 Azure 接口",
-        "在线 · 需 OpenRouter 或 Azure Key",
-        "不占本地空间",
-        "聚合入口 · 模型名可改",
-        "MAI-Transcribe-2 在线转写：默认走 OpenRouter 的音频转写接口；在设置里把服务商切到 Azure 后，填入 Azure 的部署地址与 Key 即可改走 Azure。",
-        (("启动速度", 95), ("本地占用", 98), ("通用性", 87)),
-        api_preset="openrouter",
-        # MAI 是微软模型：不用 OpenAI 花 logo，用 Microsoft 品牌图标
-        #（三十三轮用户指出）。
-        logo_asset=None,
-        icon_name="fa5b.microsoft",
-        icon_color="#ffffff",
-        icon_background="#0078d4",
-        languages=("多语言",),
-        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
-        adapter_bindings=(("primary", "api"), ("review", "api")),
-    ),
-    WorkshopModel(
-        # 三十七轮：同模型的字级时间戳通道——OpenRouter JSON input_audio +
-        # timestamp_granularities(word)，用户主动选择才启用（不换默认）。
-        "mai_transcribe_2_word",
-        "api",
-        "MAI-Transcribe-2 字级",
-        "MA",
-        "OpenRouter 字级时间戳通道 · 需手动选用",
+        "OpenRouter 字级时间戳 · 说话人分离",
         "在线 · 需 OpenRouter Key",
         "不占本地空间",
-        "字级时间戳 · 手动选用",
-        "与 MAI-Transcribe-2 同模型，但按 OpenRouter 官方 JSON 格式请求 word 级时间戳：字幕切句按每个字的真实时间对齐，不再按字数匀速推算；FireRedVAD 仍负责切块与静音兜底。需要在设置/密钥窗口把服务商选为「OpenRouter·字级」后才会使用。",
+        "字级时间戳 · 说话人分离",
+        "MAI-Transcribe-2 在线转写：按 OpenRouter 官方 JSON 格式请求 word 级时间戳与 Azure diarization——字幕切句按每个字的真实时间对齐，不同说话人强制分句并保留 Speaker 轨（可在工作台按说话人隐藏/重命名/设主播）；FireRedVAD 负责切块与静音兜底。",
         (("启动速度", 95), ("时间戳精度", 98), ("通用性", 87)),
         api_preset="openrouter_word",
         logo_asset=None,
         icon_name="fa5b.microsoft",
         icon_color="#ffffff",
-        icon_background="#005a9e",
+        icon_background="#0078d4",
         languages=("多语言",),
         asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
         adapter_bindings=(("primary", "api"), ("review", "api")),
@@ -753,7 +731,6 @@ CANONICAL_MODEL_ORDER = (
     "qwen_audio_asr_flash",
     "groq_api",
     "openai_api",
-    "mai_transcribe_2",
     "mai_transcribe_2_word",
     "custom_asr_api",
 )
@@ -1122,7 +1099,7 @@ _REFERENCE_INDICES = {
         "sensevoice": (78, 100), "paraformer": (87, 96), "whisper": (89, 80),
         "funasr_nano": (93, 68), "qwen_api": (88, 94), "groq_api": (86, 100),
         "openai_api": (95, 84), "custom_asr_api": (70, 70),
-        "mai_transcribe_2": (92, 90), "mai_transcribe_2_word": (93, 88),
+        "mai_transcribe_2_word": (93, 88),
         "qwen_audio_asr_flash": (93, 96),
         "firered_llm": (100, 70), "glm_asr_nano": (95, 90),
         "canary_qwen": (97, 100), "omni_asr_llm_7b": (92, 25),
@@ -1140,7 +1117,7 @@ _REFERENCE_INDICES = {
     "api": {
         "qwen_api": (91, 95), "qwen_audio_asr_flash": (93, 96),
         "groq_api": (88, 100), "openai_api": (96, 86),
-        "mai_transcribe_2": (92, 90), "mai_transcribe_2_word": (93, 88),
+        "mai_transcribe_2_word": (93, 88),
         "custom_asr_api": (70, 70),
     },
 }
@@ -5181,6 +5158,12 @@ class ModelPickerPanel(QWidget):
             card = ModelCard(model)
             card.selected.connect(self._select)
             card.action_requested.connect(self._perform_action)
+            # 三十八轮：主页选择弹窗此前没接"配置"红链的信号——点了没有任何
+            # 反应（工坊页有接，弹窗漏了）。转发给 controller 的同名信号，
+            # 由 MainWindow 打开对应服务商的密钥窗口。
+            card.api_configure_requested.connect(
+                self.controller.api_configure_requested.emit
+            )
             card.set_uninstall_available(False)
             card.setToolTip(model.description)
             self.cards[key] = card

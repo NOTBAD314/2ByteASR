@@ -647,13 +647,52 @@ class SetSpeakerCommand(SpeakerStateCommand):
         speaker = next((item for item in speakers if item.id == str(speaker_id)), None)
         if speaker is None:
             raise KeyError(f"speaker not found: {speaker_id}")
-        allowed = {"name", "color", "style_id"}
+        allowed = {"name", "color", "style_id", "hidden"}
         for key, value in changes.items():
             if key not in allowed:
                 raise AttributeError(key)
             setattr(speaker, key, copy.deepcopy(value))
         speaker.validate()
         super().__init__(project, speakers, project.cues, text, changed)
+
+
+class SetHostSpeakerCommand(SpeakerStateCommand):
+    """设定主讲（唯一）：清除其它 speaker 的 is_host（三十八轮）。"""
+
+    def __init__(
+        self,
+        project: SubtitleProject,
+        speaker_id: str,
+        changed: ChangedCallback | None = None,
+    ) -> None:
+        speakers = copy.deepcopy(project.speakers)
+        if not any(item.id == str(speaker_id) for item in speakers):
+            raise KeyError(f"speaker not found: {speaker_id}")
+        for item in speakers:
+            item.is_host = item.id == str(speaker_id)
+            item.validate()
+        super().__init__(
+            project, speakers, project.cues, "Set host speaker", changed
+        )
+
+
+class SetSpeakersVisibilityCommand(SpeakerStateCommand):
+    """批量设置说话人显示/隐藏（「仅保留此说话人」等，一步一撤销）。"""
+
+    def __init__(
+        self,
+        project: SubtitleProject,
+        hidden_ids: Iterable[str],
+        changed: ChangedCallback | None = None,
+    ) -> None:
+        hidden = {str(value) for value in hidden_ids}
+        speakers = copy.deepcopy(project.speakers)
+        for item in speakers:
+            item.hidden = item.id in hidden
+            item.validate()
+        super().__init__(
+            project, speakers, project.cues, "Set speaker visibility", changed
+        )
 
 
 class MergeSpeakerCommand(SpeakerStateCommand):

@@ -3031,6 +3031,12 @@ def attach_qwen_review_evidence(segments, qwen_chunks, legacy):
 
 def build_alternate_primary_segments(references, timeline_tokens, legacy, backend):
     """Convert any non-MOSS recognizer into the pipeline's primary segment contract."""
+    # 三十八轮：API diarization 的 file-local speaker（S00/S01…）经
+    # SpeakerIdentityResolver 缝隙透传（未来接 embedding/voice profile 时
+    # 在此映射为稳定身份，不动管线契约）。
+    from twobyteasr.speaker_identity import speaker_identity_resolver
+
+    resolver = speaker_identity_resolver()
     segments = []
     for row in sorted(references or [], key=lambda item: (float(item["start"]), float(item["end"]))):
         start = max(0.0, float(row.get("start", 0.0)))
@@ -3038,6 +3044,8 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         text = legacy.clean_subtitle_text(row.get("text", ""))
         if not legacy.content_only(text):
             continue
+        local_speaker = str(row.get("speaker") or "S00")
+        speaker = resolver.resolve("", local_speaker)
         row_tokens = list(row.get("tokens") or [])
         if not row_tokens:
             row_tokens = [
@@ -3068,9 +3076,11 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
                 text=text,
                 confidence=float(row.get("confidence", 0.78)),
                 words=words,
-                speaker="S00",
+                speaker=speaker,
                 moss_text=text,
-                moss_context="非 MOSS 主力模型，按单说话人模式生成",
+                moss_context="非 MOSS 主力模型，按单说话人模式生成"
+                if speaker == "S00"
+                else f"API diarization 说话人 {speaker}（file-local，未做身份推断）",
                 primary_source=str(row.get("source") or f"{backend}-primary"),
             )
         )

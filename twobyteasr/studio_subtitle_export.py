@@ -155,11 +155,13 @@ def export_subtitle_artifacts(
     target_dir = Path(directory)
     stem = Path(str(base_name or "subtitles")).stem.strip() or "subtitles"
     artifacts: list[SubtitleExportArtifact] = []
+    # 三十八轮：被隐藏的说话人轨不进成片/导出（编辑器内仍可见可改）。
+    visible_cues = project.visible_cues()
     scopes: list[tuple[str, SubtitleProject, str]] = []
     if options.speaker_mode in {"combined", "both"}:
-        scopes.append(("", project, stem))
+        scopes.append(("", _project_for_cues(project, visible_cues), stem))
     if options.speaker_mode in {"per_speaker", "both"}:
-        speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in project.cues))
+        speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in visible_cues))
         used_names: set[str] = set()
         for speaker_id in speaker_ids:
             # Stable edit-facing identity: video_S01.srt, video_S02.srt.
