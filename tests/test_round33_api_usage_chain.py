@@ -31,14 +31,14 @@ def test_endpoint_reads_provider_scoped_key(monkeypatch):
     endpoint = llm_config.qwen_asr_endpoint_from_settings(
         {
             "models": {
-                "qwen_asr_api_provider": "openrouter",
+                "qwen_asr_api_provider": "openrouter_word",
                 "qwen_asr_api_model": "microsoft/mai-transcribe-2",
                 "qwen_asr_api_url": "https://openrouter.ai/api/v1/audio/transcriptions",
             }
         }
     )
     assert endpoint["api_key"] == "sk-openrouter"
-    assert calls == [("openrouter", "https://openrouter.ai/api/v1/audio/transcriptions")], (
+    assert calls == [("openrouter_word", "https://openrouter.ai/api/v1/audio/transcriptions")], (
         "运行时必须读 provider-scoped key，不得再走 QWEN_ASR_API_KEY legacy 桶"
     )
 
@@ -49,7 +49,7 @@ def test_model_state_uses_card_provider_key(monkeypatch):
 
     from twobyteasr import model_workshop as mw
 
-    saved: dict[str, str] = {"openrouter": "sk-or", "dashscope_qwen_audio": "sk-dash"}
+    saved: dict[str, str] = {"openrouter_word": "sk-or", "dashscope_qwen_audio": "sk-dash"}
 
     def _fake_read(provider, base):
         return (saved.get(str(provider), ""), "scoped")
@@ -61,14 +61,14 @@ def test_model_state_uses_card_provider_key(monkeypatch):
             "models": {
                 "qwen_asr_backend": "off",
                 "primary_asr_backend": "api",
-                "qwen_asr_api_provider": "openrouter",
+                "qwen_asr_api_provider": "openrouter_word",
                 "qwen_asr_api_model": "microsoft/mai-transcribe-2",
                 "qwen_asr_api_url": "https://openrouter.ai/api/v1/audio/transcriptions",
             }
         },
     )
     by_key = {m.key: m for m in mw.MODELS}
-    assert page._model_state(by_key["mai_transcribe_2"], "primary") == "selected"
+    assert page._model_state(by_key["mai_transcribe_2_word"], "primary") == "selected"
     assert page._model_state(by_key["qwen_api"], "primary") == "configure"
     # 未存 key 的服务商卡不再误显"已配置"（此前读 legacy 桶全体误报）
     assert page._model_state(by_key["groq_api"], "primary") == "configure"
@@ -88,10 +88,10 @@ def test_mai_card_branding():
     from twobyteasr.model_workshop import MODELS
     from twobyteasr.ui import ASR_API_PRESETS
 
-    mai = next(m for m in MODELS if m.key == "mai_transcribe_2")
+    mai = next(m for m in MODELS if m.key == "mai_transcribe_2_word")
     assert mai.logo_asset is None, "MAI 是微软模型，不得复用 OpenAI logo"
     assert mai.icon_name == "fa5b.microsoft"
-    assert ASR_API_PRESETS["openrouter"]["model"] == "microsoft/mai-transcribe-2"
+    assert ASR_API_PRESETS["openrouter_word"]["model"] == "microsoft/mai-transcribe-2"
     assert ASR_API_PRESETS["azure"]["model"] == "microsoft/mai-transcribe-2"
 
 
@@ -101,7 +101,7 @@ def test_api_combo_label_shows_provider_and_model(monkeypatch):
 
     monkeypatch.setattr(llm_config, "read_api_key", lambda p, b: ("sk", "scoped"))
     label, ready = _api_combo_label(
-        {"qwen_asr_api_provider": "openrouter", "qwen_asr_api_model": "microsoft/mai-transcribe-2"}
+        {"qwen_asr_api_provider": "openrouter_word", "qwen_asr_api_model": "microsoft/mai-transcribe-2"}
     )
     # 组合卡窄列：模型 id 用最后一段（完整 id 在 api tab 副标题）
     assert "OpenRouter" in label and "mai-transcribe-2" in label
@@ -137,14 +137,14 @@ def test_persist_uses_scoped_existing_key(monkeypatch):
             "primary_asr_backend": "api",
             "qwen_asr_backend": "off",
             "firered_asr_backend": "off",
-            "qwen_asr_api_provider": "openrouter",
+            "qwen_asr_api_provider": "openrouter_word",
             "qwen_asr_api_protocol": "openai_transcription",
             "qwen_asr_api_model": "microsoft/mai-transcribe-2",
             "qwen_asr_api_url": "https://openrouter.ai/api/v1/audio/transcriptions",
         },
         qwen_key="",
     )
-    assert validated["models"]["qwen_asr_api_provider"] == "openrouter"
-    assert read_calls and read_calls[0][0] == "openrouter", (
+    assert validated["models"]["qwen_asr_api_provider"] == "openrouter_word"
+    assert read_calls and read_calls[0][0] == "openrouter_word", (
         "缺 key 校验必须按当前服务商读 scoped key（空 qwen_key 时沿用已存）"
     )

@@ -35,7 +35,7 @@ def test_api_tab_shows_all_online_models():
     online = {model.key for model in MODELS if model_is_online(model)}
     assert api_tab == online, f"API tab 与在线模型集不一致：{api_tab ^ online}"
     assert {"qwen_api", "groq_api", "openai_api", "custom_asr_api",
-            "mai_transcribe_2", "qwen_audio_asr_flash"} <= api_tab
+            "mai_transcribe_2_word", "qwen_audio_asr_flash"} <= api_tab
 
 
 def test_role_tabs_exclude_online_cards():
@@ -50,21 +50,23 @@ def test_role_tabs_exclude_online_cards():
 def test_role_picker_still_offers_api_models():
     by_key = {model.key: model for model in MODELS}
     # picker 用 _model_roles（能力语义）：API 卡仍可被选为主力/复核
+    # （三十八轮：旧 multipart 卡删除，OpenRouter 只剩字级通道卡）
     assert "primary" in _model_roles(by_key["qwen_api"])
-    assert "primary" in _model_roles(by_key["mai_transcribe_2"])
+    assert "primary" in _model_roles(by_key["mai_transcribe_2_word"])
     assert "primary" in _model_roles(by_key["qwen_audio_asr_flash"])
 
 
 def test_new_api_presets_registered():
     from twobyteasr.ui import ASR_API_PRESETS
 
-    assert ASR_API_PRESETS["openrouter"]["url"].startswith("https://openrouter.ai/")
-    assert ASR_API_PRESETS["openrouter"]["protocol"] == "openai_transcription"
+    assert ASR_API_PRESETS["openrouter_word"]["url"].startswith("https://openrouter.ai/")
+    assert ASR_API_PRESETS["openrouter_word"]["protocol"] == "openrouter_verbose_json"
+    assert "openrouter" not in ASR_API_PRESETS, "旧 multipart 通道已删除（三十八轮）"
     assert ASR_API_PRESETS["azure"]["protocol"] == "azure_transcription"
     assert ASR_API_PRESETS["dashscope_qwen_audio"]["model"] == "qwen-audio-3.0-asr-flash"
     assert ASR_API_PRESETS["dashscope_qwen_audio"]["protocol"] == "dashscope_multimodal"
     by_key = {model.key: model for model in MODELS}
-    assert by_key["mai_transcribe_2"].api_preset == "openrouter"
+    assert by_key["mai_transcribe_2_word"].api_preset == "openrouter_word"
     assert by_key["qwen_audio_asr_flash"].api_preset == "dashscope_qwen_audio"
 
 

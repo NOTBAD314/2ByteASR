@@ -69,10 +69,10 @@ def main() -> int:
     # 新卡可见 + 名称正确
     names = {m.key: m.name for m in MODELS}
     check("R2_new_cards_present",
-          {"mai_transcribe_2", "qwen_audio_asr_flash"} <= api_visible,
+          {"mai_transcribe_2_word", "qwen_audio_asr_flash"} <= api_visible,
           f"mai={names['mai_transcribe_2']} qaf={names['qwen_audio_asr_flash']}")
     elided = {}
-    for key in ("mai_transcribe_2", "qwen_audio_asr_flash"):
+    for key in ("mai_transcribe_2_word", "qwen_audio_asr_flash"):
         label = page._cards[key].title_label
         full = getattr(label, "_full_text", None) or label.toolTip() or label.text()
         fm = label.fontMetrics()
@@ -82,7 +82,7 @@ def main() -> int:
     check("R2_titles_not_elided", not elided, f"elided={elided}")
     badges = {
         key: page._cards[key].kind_badge.text()
-        for key in ("mai_transcribe_2", "qwen_api")
+        for key in ("mai_transcribe_2_word", "qwen_api")
     }
     check("R2_badge_compact", all(t == "在线" for t in badges.values()), f"{badges}")
 
@@ -106,7 +106,7 @@ def main() -> int:
     # --- 详情面板切到新卡 ----------------------------------------------------
     page._set_role("api")
     QTest.qWait(150)
-    page._view_model("mai_transcribe_2")
+    page._view_model("mai_transcribe_2_word")
     QTest.qWait(200)
     page.grab().save(str(SHOTS / "R5-mai-detail.png"))
     print("[R32H] shot R5-mai-detail.png", flush=True)

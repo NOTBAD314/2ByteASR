@@ -20,7 +20,7 @@ from twobyteasr.asr import (
 )
 
 OPENROUTER_ENDPOINT = {
-    "provider": "openrouter",
+    "provider": "openrouter_word",
     "protocol": "openai_transcription",
     "model": "microsoft/mai-transcribe-2",
     "url": "https://openrouter.ai/api/v1/audio/transcriptions",
@@ -239,7 +239,7 @@ def test_attach_review_completion_log_names_provider(monkeypatch, capsys):
     legacy.QWEN_ASR_TEXT_ALIGNMENT_PAD_SECONDS = 0.5
     legacy.RUNTIME_SETTINGS = {
         "models": {
-            "qwen_asr_api_provider": "openrouter",
+            "qwen_asr_api_provider": "openrouter_word",
             "qwen_asr_api_model": "microsoft/mai-transcribe-2",
             "qwen_asr_api_protocol": "openai_transcription",
             "qwen_asr_api_url": "https://openrouter.ai/api/v1/audio/transcriptions",
@@ -257,7 +257,7 @@ def test_pipeline_stage_label_logic_for_api_review(monkeypatch, capsys):
 
     settings = {
         "models": {
-            "qwen_asr_api_provider": "openrouter",
+            "qwen_asr_api_provider": "openrouter_word",
             "qwen_asr_api_model": "microsoft/mai-transcribe-2",
             "qwen_asr_api_protocol": "openai_transcription",
             "qwen_asr_api_url": "https://openrouter.ai/api/v1/audio/transcriptions",
@@ -275,7 +275,7 @@ def test_validate_endpoint_messages_are_provider_scoped():
     with pytest.raises(RuntimeError) as excinfo:
         validate_qwen_asr_endpoint(
             {
-                "provider": "openrouter",
+                "provider": "openrouter_word",
                 "protocol": "openai_transcription",
                 "model": "microsoft/mai-transcribe-2",
                 "url": "https://openrouter.ai/api/v1/audio/transcriptions",

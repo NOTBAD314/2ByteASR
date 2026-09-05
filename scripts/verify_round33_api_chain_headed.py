@@ -30,7 +30,7 @@ def main() -> int:
         "models": {
             "qwen_asr_backend": "off",
             "primary_asr_backend": "api",
-            "qwen_asr_api_provider": "openrouter",
+            "qwen_asr_api_provider": "openrouter_word",
             "qwen_asr_api_model": "microsoft/mai-transcribe-2",
             "qwen_asr_api_url": "https://openrouter.ai/api/v1/audio/transcriptions",
         }
@@ -56,9 +56,9 @@ def main() -> int:
     # MAI 图标：不再用 openai.png（用 fa5b.microsoft 回退）
     mai = next(m for m in MODELS if m.key == "mai_transcribe_2")
     check("R3_mai_icon", mai.logo_asset is None and mai.icon_name == "fa5b.microsoft")
-    icon = page._cards["mai_transcribe_2"].property("icon") if page._cards.get("mai_transcribe_2") else None
+    icon = page._cards["mai_transcribe_2_word"].property("icon") if page._cards.get("mai_transcribe_2") else None
     del icon
-    page._view_model("mai_transcribe_2")
+    page._view_model("mai_transcribe_2_word")
     QTest.qWait(200)
     card = page._cards.get("mai_transcribe_2")
     if card is not None:

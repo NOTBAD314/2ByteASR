@@ -32,7 +32,7 @@ def _api_page(monkeypatch):
             "models": {
                 "qwen_asr_backend": "off",
                 "primary_asr_backend": "api",
-                "qwen_asr_api_provider": "openrouter",
+                "qwen_asr_api_provider": "openrouter_word",
                 "qwen_asr_api_model": "microsoft/mai-transcribe-2",
                 "qwen_asr_api_url": "https://openrouter.ai/api/v1/audio/transcriptions",
             }
@@ -52,7 +52,7 @@ def test_api_tab_use_click_emits_backend(monkeypatch):
         assert False, "api 视角点击'使用'不得 KeyError（被 Qt 吞掉=无反应）"
     assert ("primary", "api") in events
     # 取消使用：把主力关掉
-    page._perform_action("mai_transcribe_2")
+    page._perform_action("mai_transcribe_2_word")
     assert ("primary", "none") in events
     page.deleteLater()
 
@@ -60,12 +60,12 @@ def test_api_tab_use_click_emits_backend(monkeypatch):
 def test_api_cards_have_configure_button(monkeypatch):
     _app()
     page = _api_page(monkeypatch)
-    card = page._cards["mai_transcribe_2"]
+    card = page._cards["mai_transcribe_2_word"]
     assert hasattr(card, "configure") and card.configure.isVisibleTo(card)
     fired: list = []
     page.api_configure_requested.connect(fired.append)
     card.configure.click()
-    assert fired == ["openrouter"]
+    assert fired == ["openrouter_word"]
     # 本地模型详情不显示配置按钮
     page._view_model("qwen_local")
     assert not page.detail_configure.isVisibleTo(page)
@@ -106,7 +106,7 @@ def test_asr_api_display_uses_provider_and_model():
 
     text = asr_api_display(
         {
-            "provider": "openrouter",
+            "provider": "openrouter_word",
             "model": "microsoft/mai-transcribe-2",
         }
     )
