@@ -65,7 +65,9 @@
   style_scope 一项均 stash 复现=存量）。headed 冒烟 `scripts/verify_round42_studio_recognition_headed.py`
   **8/8 PASS**（真窗口：方案全量/API 应用/词库真实点击/二级选择弹窗开+关恢复/后台芯片
   运行+失败态），截图 tmp/shots-round42/ 八张，视觉检查无重叠截断。
-- 待用户真机验证 + EXE 重建（本轮无新文件依赖，可与下轮合并重建）。
+- 待用户真机验证；**EXE 已重建入位 dist（a485a93，1380MB/15689 文件，staging 154s+
+  120s 冷启动冒烟+swap 后 18s 复验+identity Dirty=False）**。注：无工程状态下
+  WM_CLOSE 不退出与旧 dist 一致（frameless 存量行为，非本轮回归）。
 
 ## Tasks
 

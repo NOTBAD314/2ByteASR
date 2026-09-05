@@ -4,7 +4,8 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-05（第 48 次更新，四十二轮·Studio 识别五项：方案/词库/后台/API 卡死/MAI 404） · 分支 `feature/subtitle-studio`
-· HEAD 待提交（四十二轮）· **dist EXE=4cf24ee（四十一轮，四十二轮待重建随包）**。
+· HEAD a485a93 · **dist EXE=a485a93（四十二轮已重建入位：staging 增量 154s+120s 冷启动冒烟+swap 后
+18s 复验+identity Dirty=False；关闭行为与旧 dist 一致=存量）**。
 
 ## 一句话现状
 
@@ -453,7 +454,7 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
-四十二轮（2026-09-05）：**源码+测试+headed 完成，EXE 待重建**
+四十二轮（2026-09-05）：**完成（EXE 已重建入位 dist）**
 [`docs/exec-plans/active/2026-09-05-round42-studio-recognition-background.md`](exec-plans/active/2026-09-05-round42-studio-recognition-background.md)
 ——待用户真机验证（Studio 弹窗 API 方案/二级选择/词库勾选摘要/后台芯片+取消/失败原因可见/
 MAI 测试连接变绿）。
@@ -515,6 +516,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(四十二轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=a485a93 Dirty=False、389 源文件、1380MB/15689 文件）→120s 冷启动冒烟（存活；WM_CLOSE 不退=与旧 dist 一致的存量行为）→swap→18s 复验（存活+标题正确+identity 复核）全过
 - 2026-09-05(四十二轮) Studio 识别五项：MAI 测试连接 404=models_url 拿完整端点拼 /v1/models→端点后缀剥离；词库摘要不刷新=flags 吞 ItemIsSelectable（activated 永不发射，探针实证）；方案下拉 plan_options 同源+二级 ModelPickerPanel（retain+on_closed 恢复）；识别转后台（关弹窗+字幕列表芯片+取消信号+失败任务通知+保留编辑分支=autosave 代次对比+final delta 基线替换）；API 卡死=预检 QMessageBox 被弹窗盖住+singleShot 拿不到失败→同步 _start_run+_run_block_reason 落芯片；15:00 ParseError 实为旧 EXE；测试 15 新增+回归绿（存量 stash 复现）+headed 8/8；EXE 待重建
 
 - 2026-09-05(四十一轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=4cf24ee Dirty=False、1345.9MB/15686 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
