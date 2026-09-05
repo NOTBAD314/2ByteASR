@@ -81,6 +81,7 @@ class FakeFiletransRequests:
         self._result = result_payload if result_payload is not None else RESULT_PAYLOAD
         self._task_status = task_status
         self._cancel_first = cancel_first
+        self._poll_count = 0
 
     def post(self, url, **kwargs):
         self.posts.append((url, kwargs))
@@ -90,26 +91,22 @@ class FakeFiletransRequests:
             200,
             {
                 "output": {
-                    "task_id": "task-40",
+                    "task_id": f"task-{len(self.posts)}",
                     "task_status": "PENDING",
-                    "code": self._code,
-                    "message": self._message,
                 }
             },
         )
 
-    _code = ""
-    _message = ""
-
     def get(self, url, **kwargs):
         self.gets.append((url, kwargs))
         if "/tasks/" in url:
+            self._poll_count += 1
             if self._task_status == "FAILED":
                 return _Resp(
                     200,
                     {
                         "output": {
-                            "task_id": "task-40",
+                            "task_id": "task-1",
                             "task_status": "FAILED",
                             "message": "FILE_DOWNLOAD_FAILED",
                         }
@@ -119,7 +116,7 @@ class FakeFiletransRequests:
                 200,
                 {
                     "output": {
-                        "task_id": "task-40",
+                        "task_id": "task-1",
                         "task_status": "SUCCEEDED",
                         "results": [
                             {
@@ -242,6 +239,15 @@ def test_happy_path_rows_speakers_and_tokens(monkeypatch, media_file, capsys):
     # 官方要求：异步提交头
     assert submit[1]["headers"]["X-DashScope-Async"] == "enable"
 
+    # 四十一轮：合法参数契约——enable_words 不是本路线参数（词级 words 自动
+    # 返回）；parameters 必传；context 是数组 [{role, content:[{type,text}]}]。
+    assert "enable_words" not in body["parameters"]
+    assert body["parameters"] == {"diarization_enabled": True}
+    context_block = body["input"].get("context")
+    assert isinstance(context_block, list) and context_block[0]["role"] == "user"
+    assert context_block[0]["content"][0]["type"] == "input_text"
+    assert context_block[0]["content"][0]["text"]  # 上下文非空
+
     # 场景 5：成功后删除临时对象
     assert storage.deleted == [storage.uploads[0]]
     # 提交前做过 URL 可达性验证
@@ -357,14 +363,159 @@ def test_expired_or_forbidden_url_blocks_and_cleans_up():
 # ---------------------------------------------------------------- 场景 6/7
 
 
-def test_cleanup_on_qwen_task_failure(monkeypatch, media_file):
-    """场景 6：任务 FAILED → 抛错且临时对象已删除。"""
+def test_task_level_parameter_downgrade_retry(monkeypatch, media_file, capsys):
+    """四十一轮用户实录：提交 200 但执行期 InvalidParameter.ParseError——
+    提交侧 400 降级摸不到，必须任务级降级重提（撤 context → 撤 diarization）。"""
+    from twobyteasr.asr import _transcribe_qwen_filetrans
+
+    class _RetryFake(FakeFiletransRequests):
+        """第一次任务 FAILED(InvalidParameter.ParseError)；第二次成功。"""
+
+        def __init__(self):
+            super().__init__()
+            self._submits = 0
+
+        def post(self, url, **kwargs):
+            if not url.endswith("/cancel"):
+                self._submits += 1
+                self._fail_current = self._submits == 1
+            return super().post(url, **kwargs)
+
+        def get(self, url, **kwargs):
+            if "/tasks/" in url and getattr(self, "_fail_current", False):
+                return _Resp(
+                    200,
+                    {
+                        "output": {
+                            "task_id": "task-1",
+                            "task_status": "FAILED",
+                            "code": "InvalidParameter.ParseError",
+                            "message": "task parameter parse error",
+                        }
+                    },
+                )
+            return super().get(url, **kwargs)
+
+    fake = _RetryFake()
     storage = FakeStorage()
-    with pytest.raises(RuntimeError, match="filetrans 任务失败"):
-        _run_filetrans(
-            monkeypatch, media_file, FakeFiletransRequests(task_status="FAILED"), storage
-        )
+    import subtitle_core
+
+    monkeypatch.setattr(
+        subtitle_core,
+        "RUNTIME_SETTINGS",
+        {"models": {"qwen_asr_api_protocol": "dashscope_filetrans", "oss_auto_delete": True}},
+    )
+    rows = _transcribe_qwen_filetrans(
+        str(media_file),
+        _audio(),
+        endpoint=dict(FILETRANS_ENDPOINT),
+        requests_module=fake,
+        storage=storage,
+    )
+    assert rows, "第二次（无 context）必须成功返回行"
+    assert fake._submits == 2
+    submits = [kw["json"] for url, kw in fake.posts if not url.endswith("/cancel")]
+    assert "context" in submits[0]["input"]
+    assert "context" not in submits[1]["input"]
+    assert submits[1]["parameters"] == {"diarization_enabled": True}
+    out = capsys.readouterr().out
+    assert "降级为更保守参数重提" in out
+    # 临时对象只上传一次，最终删除
+    assert len(storage.uploads) == 1 and storage.deleted == [storage.uploads[0]]
+
+
+def test_hard_task_failure_not_retried_and_object_deleted(monkeypatch, media_file):
+    """场景 6 + 四十一轮：非参数类失败（FILE_DOWNLOAD_FAILED）不得降级重提
+    （避免烧 API 费用），立即抛错且临时对象删除。"""
+    fake = FakeFiletransRequests(task_status="FAILED")
+    storage = FakeStorage()
+    with pytest.raises(Exception, match="filetrans 任务失败"):
+        _run_filetrans(monkeypatch, media_file, fake, storage)
+    submits = [url for url, _kw in fake.posts if not url.endswith("/cancel")]
+    assert len(submits) == 1, "非 InvalidParameter 失败只提交一次"
     assert storage.deleted == [storage.uploads[0]]
+
+
+def test_filetrans_endpoint_migrated_to_workspace_domain():
+    """四十一轮：旧 dashscope 中心域名 → 工作台域名；用户自定义地址不动。"""
+    from twobyteasr.settings import DEFAULT_SETTINGS, _merge_known_settings
+
+    legacy_url = "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription"
+    payload = {
+        **DEFAULT_SETTINGS,
+        "models": {
+            **DEFAULT_SETTINGS["models"],
+            "qwen_asr_api_provider": "qwen_filetrans",
+            "qwen_asr_api_protocol": "dashscope_filetrans",
+            "qwen_asr_api_url": legacy_url,
+        },
+    }
+    merged, warnings = _merge_known_settings(DEFAULT_SETTINGS, payload)
+    assert merged["models"]["qwen_asr_api_url"].startswith(
+        "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/"
+    )
+    assert any("workspace domain" in str(item) for item in warnings)
+
+    custom = {**payload, "models": {**payload["models"], "qwen_asr_api_url": "https://my-own.example.com/x"}}
+    merged_custom, _warnings = _merge_known_settings(DEFAULT_SETTINGS, custom)
+    assert merged_custom["models"]["qwen_asr_api_url"] == "https://my-own.example.com/x"
+
+
+def test_api_key_dialog_keeps_saved_custom_url(monkeypatch):
+    """四十一轮："让用户能自行保存和确认 api 地址 而不是强制刷新"——
+    已保存 provider 的自定义地址打开配置弹窗时必须原样保留。"""
+    from PySide6.QtWidgets import QApplication, QDialog, QLineEdit
+
+    import subtitle_core as legacy
+    from twobyteasr import ui as ui_module
+    from twobyteasr.ui import MainWindow
+
+    custom_url = (
+        "https://my-workspace.cn-beijing.maas.aliyuncs.com"
+        "/api/v1/services/audio/asr/transcription"
+    )
+    captured = []
+
+    class _RecordingDialog(QDialog):
+        def exec(self):
+            captured.append(self)
+            return 0
+
+    original_dialog = ui_module.SpringDialog
+    ui_module.SpringDialog = _RecordingDialog
+    # 无 QApplication 直接建 QWidget = 静默崩溃（二十九轮教训）
+    QApplication.instance() or QApplication([])
+    window = MainWindow([], legacy, object(), None)
+    monkeypatch.setattr(
+        legacy,
+        "RUNTIME_SETTINGS",
+        {
+            **legacy.RUNTIME_SETTINGS,
+            "models": {
+                **legacy.RUNTIME_SETTINGS.get("models", {}),
+                "qwen_asr_api_provider": "qwen_filetrans",
+                "qwen_asr_api_protocol": "dashscope_filetrans",
+                "qwen_asr_api_model": "qwen-audio-3.0-asr-flash-filetrans",
+                "qwen_asr_api_url": custom_url,
+            },
+        },
+    )
+    try:
+        window.qwen_asr_api_url.setText(custom_url)
+        window._open_api_key_dialog_for_preset("qwen_filetrans")
+    finally:
+        ui_module.SpringDialog = original_dialog
+
+    assert captured, "弹窗必须被创建"
+    dialog = captured[0]
+    urls = [
+        edit.text()
+        for edit in dialog.findChildren(QLineEdit)
+        if edit.text().strip().startswith("https://")
+    ]
+    assert custom_url in urls, "用户保存的自定义地址不得被预设强制刷新"
+    window.close()
+    window.deleteLater()
 
 
 def test_cleanup_on_user_cancel(monkeypatch, media_file):
