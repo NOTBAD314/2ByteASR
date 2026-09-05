@@ -275,7 +275,26 @@ class FramelessPopupCombo(QComboBox):
         if self._popup.isVisible():
             self._popup.hide()
             return
+        # 四十轮：selectedFirst——模型/服务商长列表打开时当前选中项置于第一行，
+        # 用户不必滚动寻找（用户实录："点开后就应该是在第一行第一个"）。
+        if self.property("selectedFirst"):
+            self._move_current_to_front()
         self._popup.show_animated()
+
+    def _move_current_to_front(self):
+        index = self.currentIndex()
+        if index <= 0:
+            return
+        self.blockSignals(True)
+        try:
+            icon = self.itemIcon(index)
+            text = self.itemText(index)
+            data = self.itemData(index)
+            self.removeItem(index)
+            self.insertItem(0, icon, text, data)
+            self.setCurrentIndex(0)
+        finally:
+            self.blockSignals(False)
 
     def hidePopup(self):
         self._popup.hide()

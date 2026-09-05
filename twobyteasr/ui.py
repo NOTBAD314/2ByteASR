@@ -62,6 +62,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFormLayout,
     QFrame,
+    QGroupBox,
     QGraphicsDropShadowEffect,
     QGraphicsOpacityEffect,
     QHBoxLayout,
@@ -259,6 +260,16 @@ ASR_API_PRESETS = {
         "protocol": "dashscope_multimodal",
         "model": "qwen-audio-3.0-asr-flash",
         "url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+    },
+    # 四十轮：录音文件识别（异步 filetrans）——整段上传用户 OSS 临时对象，
+    # 预签名 HTTPS URL 提交 Qwen；词级时间戳 + 说话人分离（speaker_id）。
+    # 需要 OSS 配置（设置 → 云端 ASR 中转存储），AccessKey 走 DPAPI。
+    "qwen_filetrans": {
+        "short": "百炼 Filetrans",
+        "label": "阿里云 Qwen 录音文件识别（字级+说话人）",
+        "protocol": "dashscope_filetrans",
+        "model": "qwen-audio-3.0-asr-flash-filetrans",
+        "url": "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
     },
 }
 
@@ -2297,7 +2308,7 @@ def persist_asr_configuration(
         raise RuntimeError("ASR API 服务商选项无效。")
     if models["qwen_asr_api_protocol"] not in {
         "dashscope_multimodal", "openai_transcription", "azure_transcription",
-        "openrouter_verbose_json",
+        "openrouter_verbose_json", "dashscope_filetrans",
     }:
         raise RuntimeError("ASR API 协议选项无效。")
     if models["firered_asr_backend"] not in {"local", "qwen_aligner", "whisper_turbo", "paraformer", "off"}:
@@ -4617,6 +4628,9 @@ class MainWindow(QWidget):
         self.qwen_asr_api_provider.setCurrentIndex(
             max(0, self.qwen_asr_api_provider.findData(api_provider))
         )
+        # 四十轮：模型/服务商下拉打开时当前选中项置顶（免滚动寻找）。
+        self.primary_asr_backend.setProperty("selectedFirst", True)
+        self.qwen_asr_api_provider.setProperty("selectedFirst", True)
         self.qwen_asr_api_model = QLineEdit(
             settings["models"].get("qwen_asr_api_model", "qwen3-asr-flash")
         )
@@ -4763,6 +4777,8 @@ class MainWindow(QWidget):
         self._refresh_asr_summary()
         # Best-effort: prefill combo from cache on first paint if we have a base URL
         QTimer.singleShot(0, self._try_restore_asr_models_from_cache)
+        # 四十轮：每日一次的 OSS 临时对象过期清理（>48h），后台线程不阻塞启动。
+        QTimer.singleShot(20000, self._oss_startup_cleanup)
         # 识别增强入口已删除（批准图）：模型选择集中到识别方案角色卡；
         # 表单对象保留（逻辑引用），不再渲染到首页。
         self.asr_panel.hide()
@@ -6754,10 +6770,86 @@ class MainWindow(QWidget):
         for key, preset in ASR_API_PRESETS.items():
             provider.addItem(preset["label"], key)
         provider.setCurrentIndex(max(0, provider.findData(self.qwen_asr_api_provider.currentData())))
+        # 四十轮：下拉打开时当前选中项置于第一行（用户不必滚动寻找）。
+        provider.setProperty("selectedFirst", True)
         model = QLineEdit(self.qwen_asr_api_model.text())
         url = QLineEdit(self.qwen_asr_api_url.text())
         key_editor = QLineEdit()
         key_editor.setEchoMode(QLineEdit.EchoMode.Password)
+        # 四十轮：转写风格同源下拉（用户实录在配置弹窗里找不到设置页才有的
+        # 选项——"下拉的两个选项在哪呢？"）。保存时回写设置面板的同一控件。
+        style_combo = FramelessPopupCombo()
+        for style_label, style_value in (
+            ("清爽（去语气词，适合字幕/纪要）", "clean"),
+            ("逐字 verbatim（保留嗯/那个/口误，适合合规/质检）", "verbatim"),
+        ):
+            style_combo.addItem(style_label, style_value)
+        style_combo.setCurrentIndex(
+            max(0, style_combo.findData(self.api_transcribe_style.currentData()))
+        )
+        style_combo.setToolTip(self.api_transcribe_style.toolTip())
+        # 四十轮：OSS 临时中转存储（Qwen 录音文件识别需要公网 URL）。
+        # 只在选中 filetrans 服务时显示；凭据 DPAPI 保存，绝不明文进 settings。
+        oss_models = self.legacy.RUNTIME_SETTINGS.get("models", {})
+        from .llm_config import read_oss_credentials
+
+        saved_oss_id, saved_oss_secret = read_oss_credentials()
+        oss_group = QGroupBox("OSS 临时中转存储")
+        oss_form = QFormLayout(oss_group)
+        oss_form.setHorizontalSpacing(14)
+        oss_form.setVerticalSpacing(8)
+        oss_region = QLineEdit(str(oss_models.get("oss_region") or "cn-hangzhou"))
+        oss_endpoint = QLineEdit(
+            str(oss_models.get("oss_endpoint") or "https://oss-cn-hangzhou.aliyuncs.com")
+        )
+        oss_bucket = QLineEdit(str(oss_models.get("oss_bucket") or ""))
+        oss_bucket.setPlaceholderText("例如 2byte")
+        oss_prefix = QLineEdit(str(oss_models.get("oss_prefix") or "asr-temp/"))
+        oss_key_id = QLineEdit(saved_oss_id)
+        oss_key_id.setPlaceholderText("尚未保存，请输入 AccessKey ID（RAM 子账号即可）")
+        oss_secret = QLineEdit()
+        oss_secret.setEchoMode(QLineEdit.EchoMode.Password)
+        if saved_oss_secret:
+            oss_secret.setText(saved_oss_secret)
+            oss_secret.setPlaceholderText(
+                f"已保存（···{saved_oss_secret[-4:]}；修改后保存即覆盖）"
+            )
+        else:
+            oss_secret.setPlaceholderText("尚未保存，请输入 AccessKey Secret")
+        oss_ttl = QLineEdit(str(oss_models.get("oss_signed_url_ttl") or 86400))
+        oss_auto_delete = QCheckBox("识别结束后自动删除临时对象（48 小时后启动清理兜底）")
+        oss_auto_delete.setChecked(bool(oss_models.get("oss_auto_delete", True)))
+        oss_note = QLabel(
+            "音频会临时上传到你的 OSS 前缀并生成预签名 HTTPS 链接提交识别，结束后自动删除；"
+            "AccessKey 只在本机签名，不会发送给识别服务。"
+            "RAM 子账号最小权限：PutObject / GetObject / DeleteObject。"
+        )
+        oss_note.setObjectName("muted")
+        oss_note.setWordWrap(True)
+        secret_row = QHBoxLayout()
+        secret_row.setContentsMargins(0, 0, 0, 0)
+        secret_row.addWidget(oss_secret, 1)
+        secret_toggle = AnimatedButton("显示")
+        secret_toggle.setObjectName("outline")
+        secret_toggle.setCheckable(True)
+
+        def _toggle_secret(checked: bool):
+            oss_secret.setEchoMode(
+                QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
+            )
+            secret_toggle.setText("隐藏" if checked else "显示")
+
+        secret_toggle.toggled.connect(_toggle_secret)
+        secret_row.addWidget(secret_toggle)
+        oss_form.addRow("OSS Region", oss_region)
+        oss_form.addRow("OSS Endpoint", oss_endpoint)
+        oss_form.addRow("Bucket", oss_bucket)
+        oss_form.addRow("临时前缀", oss_prefix)
+        oss_form.addRow("AccessKey ID", oss_key_id)
+        oss_form.addRow("AccessKey Secret", secret_row)
+        oss_form.addRow("签名 URL 有效期（秒）", oss_ttl)
+        oss_form.addRow("", oss_auto_delete)
+        oss_form.addRow("", oss_note)
         from .llm_config import read_asr_api_key
 
         def _scoped_key(provider_key: str, base_url: str) -> str:
@@ -6775,6 +6867,7 @@ class MainWindow(QWidget):
 
         _sync_key_field()
         key_editor.setCursorPosition(0)
+        url.setCursorPosition(0)
 
         key_row = QHBoxLayout()
         key_row.setContentsMargins(0, 0, 0, 0)
@@ -6797,8 +6890,23 @@ class MainWindow(QWidget):
             if provider.currentData() != "custom":
                 model.setText(str(preset.get("model") or model.text()))
                 url.setText(str(preset.get("url") or url.text()))
+            # 长 URL 默认右滚会把 https:// 前缀滚出视野（视觉评审第 1 项）。
+            url.setCursorPosition(0)
             _sync_key_field()
             key_editor.setCursorPosition(0)
+            _sync_oss_visibility()
+
+        def _sync_oss_visibility():
+            uses_filetrans = str(provider.currentData()) == "qwen_filetrans"
+            oss_group.setVisible(uses_filetrans)
+            oss_test_button.setVisible(uses_filetrans)
+            status.clear()
+            if uses_filetrans:
+                dialog.resize(560, 720)
+            else:
+                # 自适应收缩：隐藏 OSS 区后不留大块空白（视觉评审第 3 项）。
+                dialog.adjustSize()
+                dialog.resize(max(520, dialog.width()), dialog.height())
 
         provider.currentIndexChanged.connect(provider_changed)
         form = QFormLayout()
@@ -6807,7 +6915,11 @@ class MainWindow(QWidget):
         form.addRow("API 模型", model)
         form.addRow("API 地址", url)
         form.addRow("API 密钥", key_row)
+        form.addRow("转写风格", style_combo)
         dialog_layout.addLayout(form)
+        # OSS 中转存储区（默认隐藏；选中 filetrans 服务时显示）
+        dialog_layout.addWidget(oss_group)
+        oss_group.hide()
         status = QLabel()
         status.setObjectName("muted")
         status.setWordWrap(True)
@@ -6816,6 +6928,10 @@ class MainWindow(QWidget):
         test_button = AnimatedButton("测试连接")
         test_button.setObjectName("outline")
         actions.addWidget(test_button)
+        oss_test_button = AnimatedButton("测试 OSS 连接")
+        oss_test_button.setObjectName("outline")
+        actions.addWidget(oss_test_button)
+        oss_test_button.hide()
         actions.addStretch(1)
         save_button = AnimatedButton("保存")
         save_button.setObjectName("primary")
@@ -6879,6 +6995,89 @@ class MainWindow(QWidget):
 
         test_button.clicked.connect(_run_test)
 
+        class _OssTestWorker(QThread):
+            finished_status = Signal(bool, str)
+
+            def __init__(self, region, endpoint, bucket, prefix, key_id, key_secret, ttl):
+                super().__init__()
+                self._values = (region, endpoint, bucket, prefix, key_id, key_secret, ttl)
+
+            def run(self):
+                from .temp_audio_storage import OssTemporaryStorage
+
+                region, endpoint, bucket, prefix, key_id, key_secret, ttl = self._values
+                try:
+                    try:
+                        ttl_value = int(ttl)
+                    except (TypeError, ValueError):
+                        ttl_value = 86400
+                    storage = OssTemporaryStorage(
+                        region=region,
+                        endpoint=endpoint,
+                        bucket=bucket,
+                        prefix=prefix,
+                        access_key_id=key_id,
+                        access_key_secret=key_secret,
+                        signed_url_ttl=ttl_value,
+                    )
+                except Exception as exc:
+                    self.finished_status.emit(False, f"OSS 配置无效：{exc}")
+                    return
+                result = storage.test_connection()
+                self.finished_status.emit(result.ok, result.message)
+
+        def _run_oss_test():
+            oss_test_button.setEnabled(False)
+            status.setText("正在测试 OSS（上传探针 → 预签名下载 → 删除）…")
+            worker = _OssTestWorker(
+                oss_region.text().strip(),
+                oss_endpoint.text().strip(),
+                oss_bucket.text().strip(),
+                oss_prefix.text().strip() or "asr-temp/",
+                oss_key_id.text().strip() or saved_oss_id,
+                oss_secret.text().strip() or saved_oss_secret,
+                oss_ttl.text().strip() or "86400",
+            )
+            worker.finished_status.connect(
+                lambda ok, text: (
+                    status.setText(text),
+                    status.setProperty("ok", ok),
+                    oss_test_button.setEnabled(True),
+                )
+            )
+            _worker_ref.append(worker)
+            worker.start()
+
+        oss_test_button.clicked.connect(_run_oss_test)
+
+        def _persist_oss_fields() -> str:
+            """保存 OSS 非密钥字段（settings）+ 凭据（DPAPI）。返回错误文案或空。"""
+            from .llm_config import save_oss_credentials
+
+            try:
+                ttl_value = int(oss_ttl.text().strip() or "86400")
+            except (TypeError, ValueError):
+                return "签名 URL 有效期必须是整数秒数。"
+            if not oss_endpoint.text().strip().lower().startswith("https://"):
+                return "OSS Endpoint 必须使用 https:// 开头。"
+            if not oss_bucket.text().strip():
+                return "OSS Bucket 不能为空。"
+            if oss_key_id.text().strip() or oss_secret.text().strip():
+                try:
+                    save_oss_credentials(oss_key_id.text().strip(), oss_secret.text().strip())
+                except Exception as exc:
+                    return f"OSS 凭据保存失败：{exc}"
+            models_patch = {
+                "oss_region": oss_region.text().strip() or "cn-hangzhou",
+                "oss_endpoint": oss_endpoint.text().strip(),
+                "oss_bucket": oss_bucket.text().strip(),
+                "oss_prefix": oss_prefix.text().strip() or "asr-temp/",
+                "oss_signed_url_ttl": ttl_value,
+                "oss_auto_delete": oss_auto_delete.isChecked(),
+            }
+            self.legacy.configure_runtime_asr(models_patch)
+            return ""
+
         def save():
             self.qwen_asr_api_provider.setCurrentIndex(
                 max(0, self.qwen_asr_api_provider.findData(provider.currentData()))
@@ -6886,13 +7085,38 @@ class MainWindow(QWidget):
             self.qwen_asr_api_model.setText(model.text().strip())
             self.qwen_asr_api_url.setText(url.text().strip())
             self.qwen_asr_api_key.setText(key_editor.text().strip())
+            style_index = self.api_transcribe_style.findData(style_combo.currentData())
+            if style_index >= 0:
+                self.api_transcribe_style.setCurrentIndex(style_index)
+            if str(provider.currentData()) == "qwen_filetrans":
+                oss_error = _persist_oss_fields()
+                if oss_error:
+                    status.setText(oss_error)
+                    status.setProperty("ok", False)
+                    return
             if self._save_asr_configuration(show_feedback=False):
                 self._refresh_workshop_after_asr_change()
                 dialog.accept()
 
         save_button.clicked.connect(save)
+        _sync_oss_visibility()
         key_editor.setFocus()
         dialog.exec()
+
+    def _oss_startup_cleanup(self):
+        """启动 20s 后在后台线程清理 OSS 临时对象（>48h），任何失败都静默。"""
+
+        def _run():
+            try:
+                from .temp_audio_storage import maybe_cleanup_stale_objects
+
+                maybe_cleanup_stale_objects(self.legacy.RUNTIME_SETTINGS)
+            except Exception:
+                pass
+
+        import threading
+
+        threading.Thread(target=_run, name="oss-cleanup", daemon=True).start()
 
     def _recognition_action_clicked(self):
         """Compatibility entry: basic model recovery stays on the home page."""

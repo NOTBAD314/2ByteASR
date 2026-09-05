@@ -497,6 +497,28 @@ MODELS = (
         adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
     WorkshopModel(
+        # 四十轮：Qwen 录音文件识别（异步 filetrans）——整段上传用户 OSS
+        # 临时对象，预签名 HTTPS URL 提交；词级时间戳 + speaker_id。
+        "qwen_audio_filetrans",
+        "api",
+        "Qwen-Audio 3.0 Filetrans",
+        "QF",
+        "阿里云录音文件识别 · 字级时间戳 · 说话人分离",
+        "在线 · 需百炼 Key + 用户 OSS",
+        "不占本地空间",
+        "词级时间戳 · 说话人分离",
+        "Qwen-Audio-3.0-ASR-Flash-Filetrans 录音文件识别：整段音频先上传到你的阿里云 OSS 临时前缀（凭据 DPAPI 加密，仅本机签名），再以预签名 HTTPS 链接提交异步转写；返回词级时间戳与 speaker_id（file-local，可在工作台按说话人管理），识别结束自动删除临时对象。适合超长音频与国内网络。",
+        (("中文识别", 93), ("时间戳精度", 92), ("长音频", 97)),
+        api_preset="qwen_filetrans",
+        logo_asset=None,
+        icon_name="fa5s.cloud-upload-alt",
+        icon_color="#ffffff",
+        icon_background="#c46a2b",
+        languages=("中文", "English", "多语言"),
+        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
+        adapter_bindings=(("primary", "api"), ("review", "api")),
+    ),
+    WorkshopModel(
         "custom_asr_api",
         "api",
         "OpenAI 兼容 ASR",
@@ -732,6 +754,7 @@ CANONICAL_MODEL_ORDER = (
     "groq_api",
     "openai_api",
     "mai_transcribe_2_word",
+    "qwen_audio_filetrans",
     "custom_asr_api",
 )
 
@@ -752,6 +775,7 @@ _SCENE_COPY = {
     "groq_api": "云端加速，需 Groq Key。",
     "openai_api": "通用云转写，需 OpenAI Key。",
     "mai_transcribe_2_word": "字级时间戳版，需手动选用。",
+    "qwen_audio_filetrans": "录音文件识别（OSS 中转），词级时间戳+说话人。",
     "custom_asr_api": "连接自备的兼容转写服务。",
 }
 
@@ -1101,6 +1125,7 @@ _REFERENCE_INDICES = {
         "openai_api": (95, 84), "custom_asr_api": (70, 70),
         "mai_transcribe_2_word": (93, 88),
         "qwen_audio_asr_flash": (93, 96),
+        "qwen_audio_filetrans": (94, 62),
         "firered_llm": (100, 70), "glm_asr_nano": (95, 90),
         "canary_qwen": (97, 100), "omni_asr_llm_7b": (92, 25),
     },
@@ -1118,6 +1143,7 @@ _REFERENCE_INDICES = {
         "qwen_api": (91, 95), "qwen_audio_asr_flash": (93, 96),
         "groq_api": (88, 100), "openai_api": (96, 86),
         "mai_transcribe_2_word": (93, 88),
+        "qwen_audio_filetrans": (94, 62),
         "custom_asr_api": (70, 70),
     },
 }
