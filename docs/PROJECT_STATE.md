@@ -3,11 +3,27 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 45 次更新，三十九轮·转写风格选项+Qwen-Audio 通道检查） · 分支 `feature/subtitle-studio`
-· HEAD 2ba5ba9 · **dist EXE=2ba5ba9（三十八+三十九轮全部修复都在：主页配置/diarization 说话人轨/转写风格；
-staging 重建+120s 冒烟+swap 后 18s 复验+identity Dirty=False）**。
+**快照**：2026-09-05（第 46 次更新，四十轮·OSS 临时中转+Qwen Filetrans+配置弹窗两项 UI 修复） · 分支 `feature/subtitle-studio`
+· HEAD 见 git log · **dist EXE 待本轮重建入位（三十九轮 EXE=2ba5ba9 仍在位）**。
 
 ## 一句话现状
+
+四十轮（2026-09-05，用户三指令全闭环）：**①转写风格可见性**——R39 把「转写风格」下拉加在设置页 ASR
+面板，但用户实际找的是模型工坊→卡片「配置」打开的 **API 服务配置弹窗**（图一）→ 同源下拉加进弹窗
+（保存回写设置面板）；**②下拉选中项置顶**——FramelessPopupCombo 新增 `selectedFirst` 属性
+（showPopup 前把当前项移到第 0 行），应用于 API 服务（设置页+弹窗）与主力转写模型；**③OSS 临时音频
+中转 + Qwen-Audio-3.0-ASR-Flash-Filetrans Provider**（用户完整规格）：`twobyteasr/temp_audio_storage.py`
+（TemporaryAudioStorage 抽象+OssTemporaryStorage：oss2 AuthV4、key=`asr-temp/{YYYYMMDD}/{uuid}.{ext}`
+不带本地文件名、V4 预签名 GET、test_connection 真实上传→GET→删除、cleanup_stale_objects >48h 每日一次）
++ preset `qwen_filetrans`（协议 `dashscope_filetrans`）：整段 WAV 上传→预签名 URL 可达性验证→提交
+（X-DashScope-Async，enable_words+diarization_enabled，context→parameters 三级 400 降级）→轮询
+（submit≠完成；每轮 poll 前查取消）→transcripts[].sentences[].words ms→s 复用 `_api_transcription_rows`
+（speaker_id 继承/说话人强制分行全继承三十八轮语义）→**try/finally 删除临时对象（成功/失败/取消都删，
+取消还尽力 cancel 云端任务）**；OSS 凭据 DPAPI（OSS_ACCESS_KEY_ID/SECRET，env 回退），settings 只存
+非密钥字段（默认按用户实例预填 cn-hangzhou/2byte/asr-temp//86400/自动删）；配置弹窗 OSS 分组框
+（filetrans 选中才显示）+「测试 OSS 连接」；日志红线：预签名 query 只能 `?[REDACTED]`、Secret/Key
+绝不出现；主力缓存签名 bump vad_10s_v3+protocol。守护 13（用户 10 场景全覆盖）+回归 91 绿；
+agy 视觉评审 86/100 四扣分项（地址截断/阶梯错位/空白/占位）修复后复审 10/9.8/10/10/9.8。
 
 三十九轮（2026-09-05，用户两指令）：**①转写风格选项**——设置页「转写风格」下拉（清爽 clean 默认|
 逐字 verbatim）：OpenRouter MAI 通道映射官方 `modelOptions.transcribeStyle`（**官方默认 verbatim→clean
@@ -466,6 +482,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-05(四十轮) OSS 临时中转+Qwen Filetrans+弹窗两项 UI 修复：转写风格下拉进 API 服务配置弹窗（用户在工坊"配置"里找不到）；FramelessPopupCombo selectedFirst 选中项置顶（API 服务/主力模型）；temp_audio_storage（AuthV4/uuid key/预签名/真实连通测试/>48h 清理）+preset qwen_filetrans 整段上传→提交→轮询→ms→s 复用行展开（speaker 继承）→try/finally 删对象（取消尽力 cancel 云端）；OSS 凭据 DPAPI+非密钥字段预填；日志 ?[REDACTED] 红线；缓存签名 v3+protocol；守护 13+回归 91 绿+agy 复审全过
 - 2026-09-05(三十九轮·EXE) EXE 重建入位 dist（含三十八轮积压）：用户端退出后重建 staging（identity=2ba5ba9 Dirty=False、1343MB/15638 文件）→120s 冒烟（存活+标题正确+干净退出）→swap→18s 复验+frozen identity 复核全过
 - 2026-09-05(三十九轮) 转写风格选项+Qwen-Audio 通道检查：api_transcribe_style（clean 默认|verbatim）设置/persist/endpoint 全链；OpenRouter MAI 映射官方 modelOptions.transcribeStyle（官方默认 verbatim→clean 显式传）；verbatim 本地门控孤立语气词保留；400 降级链四步（撤粒度→verbose→provider）；Qwen-Audio 同步协议无时间戳/speaker（官方 API 参考）→删文档外 enable_lid，字级只在 filetrans（公网 file_url 不适用）；守护 9+回归 111 绿
 - 2026-09-05(三十八轮) 主页配置修复+旧通道删除+diarization 说话人轨：主页弹窗"配置"无反应=ModelPickerPanel 漏接 api_configure_requested（ModelCard 加信号必须枚举两个宿主）；旧 openrouter multipart preset/卡删除+存量迁移 openrouter_word；speaker metadata 全链保留（S 命名 file-local+word 继承段 speaker+行/段零间隙强制切分+resolver 缝隙）；说话人面板+隐藏（导出/压制 ASS/高保真三 chokepoint）+试听/设主播/仅保留；守护 11+回归 120 绿；LIVE 带未过滤=KI-16

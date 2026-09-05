@@ -25,6 +25,7 @@
 | `moss_firered_pipeline.py` | MOSS/FireRed/声纹组合及 11 阶段媒体流程（根目录大模块，冻结历史布局） |
 | `twobyteasr/pipeline_runtime.py` | 通用并行调度、最终阶段调用顺序、事务输出与报告收尾 |
 | `twobyteasr/asr.py` + `asr_schema.py` | FireRed-AED 与 Qwen3-ASR 文字证据；结果 schema 契约（见下） |
+| `twobyteasr/temp_audio_storage.py` | OSS 临时音频中转（Qwen filetrans 专用）：上传/V4 预签名/删除/连通测试/>48h 清理；凭据只走 DPAPI，预签名 query 进日志必须 `?[REDACTED]` |
 | `twobyteasr/correction.py` / `correction_safety.py` | 校对门面、多 ASR 共识、数字保护与编辑裁决 |
 | `twobyteasr/polishing.py` | 云端受限校对（只读提示词约束：不改说话人/时间戳/词序） |
 | `twobyteasr/segmentation*.py` / `grouping.py` / `cue_cleanup.py` / `text_rules.py` | 断句、对齐、孤字清理、文本规范 |
@@ -47,6 +48,17 @@
 
 MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 14GB 显存，但争用使墙钟时间比两组顺序更长
 （结论以真实墙钟基准为准，不做纯单阶段速度优化）。
+
+### API 主力的两种时序语义（三十六/四十轮）
+
+- **短块通道**（openrouter_word/azure/openai/dashscope 同步协议）：FireRedVAD 先行 → 10s 短块
+  （切缝不互 pad，gap>1s 不合并）并发转写，块内 verbose_json 段/字时间戳展开为行。
+- **filetrans 通道**（dashscope_filetrans，四十轮）：**整段上传**用户 OSS（`asr-temp/{日期}/{uuid}`，
+  无本地文件名）→ V4 预签名 URL 提交异步任务（submit≠完成，轮询到终态）→ sentences/words ms→s
+  转 verbose_json 同构结构复用同一行展开（speaker_id 继承三十八轮语义）。主力缓存签名含协议
+  （`vad_10s_v3`+`api_protocol`），两语义不互访缓存。
+- 不变量：临时对象成功/失败/取消都删（取消先尽力 cancel 云端任务）；Qwen 只收预签名 URL，
+  绝不收 OSS 凭据字段；filetrans 退出增量主力集合（与 API 短块一致，全量先 VAD）。
 
 ## ASR 结果 schema 契约（P9A-R7.2 起冻结）
 
