@@ -166,6 +166,13 @@ class _DecoderWorker(QObject):
             or (not next_paused and drift > 80)
         ):
             player.setPosition(self._wanted_ms)
+            if next_paused and player.playbackState() == QMediaPlayer.PlaybackState.PausedState:
+                # 四十五轮（用户实录"导入视频显示不出来"根因）：WMF 后端在
+                # 暂停态 setPosition 通常不推送新帧——videoSink 停在旧 pts，
+                # 合成层因 pts 失配被判不可见。play/pause 对强制解码器渲染
+                # 一帧到 sink（音频输出恒关，无可闻副作用）。
+                player.play()
+                player.pause()
         if next_paused:
             if player.playbackState() != QMediaPlayer.PlaybackState.PausedState:
                 player.pause()

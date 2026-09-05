@@ -16,6 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from PySide6.QtGui import QColor
+
 
 PROJECT_SCHEMA_VERSION = 1
 PROJECT_SUFFIX = ".2byteproj"
@@ -195,6 +197,9 @@ class VideoClip:
     enabled: bool = True
     audio_enabled: bool = True
     transform: VideoTransform = field(default_factory=VideoTransform)
+    # ADR-0005（四十五轮）：素材效果——混合模式 + 绿幕抠像。缺省空=无效果
+    # （旧工程向后兼容）。序列化经 asdict 自动携带。
+    effects: dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> None:
         self.id = _clean_id(self.id, "video_clip.id")
@@ -214,6 +219,36 @@ class VideoClip:
         if isinstance(self.transform, Mapping):
             self.transform = VideoTransform(**dict(self.transform))
         self.transform.validate()
+        self.effects = normalize_clip_effects(self.effects)
+
+
+def normalize_clip_effects(value: object) -> dict[str, Any]:
+    """素材效果契约（ADR-0005）：blendMode + chromaKey，全部字段钳制。"""
+    effects = dict(value) if isinstance(value, Mapping) else {}
+    blend = str(effects.get("blendMode") or "normal")
+    if blend not in {"normal", "screen", "multiply", "overlay", "softLight", "addition"}:
+        blend = "normal"
+    effects["blendMode"] = blend
+    raw_key = effects.get("chromaKey")
+    key = dict(raw_key) if isinstance(raw_key, Mapping) else {}
+
+    def _unit(name: str, default: float) -> float:
+        try:
+            return max(0.0, min(1.0, float(key.get(name, default) or 0.0)))
+        except (TypeError, ValueError):
+            return default
+
+    color = str(key.get("color") or "#00FF00").strip()
+    if not QColor.isValidColor(color):
+        color = "#00FF00"
+    effects["chromaKey"] = {
+        "enabled": bool(key.get("enabled")),
+        "color": color,
+        "similarity": _unit("similarity", 0.32),
+        "smoothness": _unit("smoothness", 0.10),
+        "spillSuppression": bool(key.get("spillSuppression", True)),
+    }
+    return effects
 
 
 @dataclass

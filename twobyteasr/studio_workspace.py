@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
     QAbstractSpinBox,
     QButtonGroup,
     QCheckBox,
+    QFormLayout,
+    QGroupBox,
     QComboBox,
     QDoubleSpinBox,
     QFrame,
@@ -49,6 +51,7 @@ from .llm_config import (
 )
 from .cover_label import CoverPreviewLabel
 from .themed_icons import install_themed_tabs
+from .studio_widgets import ScrubDoubleSpinBox
 from .design.components import StatusBadge
 
 
@@ -1297,7 +1300,7 @@ class StudioWorkspaceBuilder:
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(12, 12, 12, 16)
         layout.setSpacing(9)
-        title = QLabel("视频 Transform")
+        title = QLabel("视频变换 · 素材效果")
         title.setObjectName("sectionTitle")
         layout.addWidget(title)
         page.video_transform_selection_label = QLabel("在时间线选择一个视频片段")
@@ -1308,8 +1311,9 @@ class StudioWorkspaceBuilder:
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(7)
 
-        def spin(name: str, minimum: float, maximum: float, suffix: str = "") -> QDoubleSpinBox:
-            control = QDoubleSpinBox()
+        def spin(name: str, minimum: float, maximum: float, suffix: str = "") -> ScrubDoubleSpinBox:
+            # ADR-0005（四十五轮）：数值行支持按住左右拖拽调值（Premiere 逻辑）。
+            control = ScrubDoubleSpinBox()
             control.setObjectName(name)
             control.setRange(minimum, maximum)
             control.setDecimals(2)
@@ -1343,7 +1347,67 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.addItem("拉伸", "stretch")
         page.video_fit_mode.activated.connect(page._video_transform_control_committed)
         grid.addWidget(page.video_fit_mode, len(controls), 1)
+        grid.addWidget(QLabel("混合模式"), len(controls) + 1, 0)
+        page.video_blend_mode = QComboBox()
+        for blend_label, blend_value in (
+            ("正常", "normal"),
+            ("屏幕", "screen"),
+            ("正片叠底", "multiply"),
+            ("叠加", "overlay"),
+            ("柔光", "softLight"),
+            ("线性减淡", "addition"),
+        ):
+            page.video_blend_mode.addItem(blend_label, blend_value)
+        page.video_blend_mode.activated.connect(page._video_effects_control_committed)
+        grid.addWidget(page.video_blend_mode, len(controls) + 1, 1)
         layout.addLayout(grid)
+
+        # ADR-0005（四十五轮）：绿幕抠像（Ultra Key）。
+        chroma_box = QGroupBox("绿幕抠像（Ultra Key）")
+        chroma_form = QFormLayout(chroma_box)
+        page.video_key_enabled = QCheckBox("启用抠像")
+        page.video_key_enabled.toggled.connect(page._video_effects_control_committed)
+        chroma_form.addRow("", page.video_key_enabled)
+        key_color_row = QHBoxLayout()
+        page.video_key_color = QPushButton()
+        page.video_key_color.setFixedSize(44, 24)
+        page.video_key_color.setCursor(Qt.CursorShape.PointingHandCursor)
+        page.video_key_color.setToolTip("点击选择键控颜色（默认抠绿）")
+        page.video_key_color.clicked.connect(page._video_key_color_clicked)
+        page.video_key_color_hex = QLabel("#00FF00")
+        key_color_row.addWidget(page.video_key_color)
+        key_color_row.addWidget(page.video_key_color_hex)
+        key_color_row.addStretch(1)
+        chroma_form.addRow("键控颜色", key_color_row)
+
+        def key_spin(name: str, maximum: float) -> ScrubDoubleSpinBox:
+            control = ScrubDoubleSpinBox()
+            control.setObjectName(name)
+            control.setRange(0.0, maximum)
+            control.setDecimals(0)
+            control.setSingleStep(1.0)
+            control.setSuffix(" %")
+            control.valueChanged.connect(page._video_effects_control_preview)
+            control.editingFinished.connect(page._video_effects_control_committed)
+            return control
+
+        page.video_key_similarity = key_spin("video_key_similarity", 100.0)
+        page.video_key_similarity.setValue(32)
+        page.video_key_similarity.setToolTip("颜色距离阈值：越大抠得越狠")
+        chroma_form.addRow("相似度", page.video_key_similarity)
+        page.video_key_smoothness = key_spin("video_key_smoothness", 100.0)
+        page.video_key_smoothness.setValue(10)
+        page.video_key_smoothness.setToolTip("边缘渐变带宽：越大过渡越柔和")
+        chroma_form.addRow("平滑度", page.video_key_smoothness)
+        page.video_key_spill = QCheckBox("抑制颜色溢出（边缘去绿边）")
+        page.video_key_spill.setChecked(True)
+        page.video_key_spill.toggled.connect(page._video_effects_control_committed)
+        chroma_form.addRow("", page.video_key_spill)
+        page.video_key_hint = QLabel("对叠加素材抠绿幕：选颜色→调相似度；预览即时生效。")
+        page.video_key_hint.setObjectName("contextEmpty")
+        page.video_key_hint.setWordWrap(True)
+        chroma_form.addRow("", page.video_key_hint)
+        layout.addWidget(chroma_box)
 
         page.video_audio_enabled = QCheckBox("此片段启用音频")
         page.video_audio_enabled.toggled.connect(page._video_clip_audio_toggled)
@@ -1369,7 +1433,11 @@ class StudioWorkspaceBuilder:
         page.video_audio_owner_label.setWordWrap(True)
         layout.addWidget(page.video_audio_owner_label)
         layout.addStretch(1)
-        for control in [*page.video_transform_controls, page.video_fit_mode, page.video_audio_enabled, page.video_audio_solo]:
+        for control in [
+            *page.video_transform_controls, page.video_fit_mode, page.video_audio_enabled, page.video_audio_solo,
+            page.video_blend_mode, page.video_key_enabled, page.video_key_color,
+            page.video_key_similarity, page.video_key_smoothness, page.video_key_spill,
+        ]:
             control.setEnabled(False)
         return panel
 

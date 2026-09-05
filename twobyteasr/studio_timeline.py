@@ -444,6 +444,11 @@ class WaveformTimeline(QWidget):
             # Never collapse extra lanes onto V1. Grow downward from the ruler
             # when the widget is still catching up to setMinimumHeight.
             y = self.RULER_HEIGHT
+        # 四十五轮：泳道顺序与渲染层级一致（Premiere 语义）——z 序越高的
+        # 轨道（列表越靠后）画在越上面的泳道，V1 永远是最底泳道。此前
+        # V1 顶/V2 底与"V2 盖在 V1 上"的合成顺序相反，跨轨拖拽的方向
+        # 直觉全反（用户实录"想把 V2 的视频移到 V1 上方却没反应"）。
+        ordered_ids = list(reversed(track_ids))
         return {
             track_id: QRectF(
                 0,
@@ -451,7 +456,7 @@ class WaveformTimeline(QWidget):
                 self.width(),
                 VIDEO_TRACK_HEIGHT,
             )
-            for index, track_id in enumerate(track_ids)
+            for index, track_id in enumerate(ordered_ids)
         }
 
     def _audio_track_rects(self) -> dict[str, QRectF]:
@@ -1098,13 +1103,11 @@ class WaveformTimeline(QWidget):
                     state="hover" if active else "normal",
                 )
             if track is None or not track.enabled or not track.clips:
-                header_font.setBold(False)
-                painter.setFont(header_font)
-                painter.setPen(QColor(palette.waveform_db_text))
-                painter.drawText(
-                    QRectF(118, rect.top(), 58, rect.height()),
-                    Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight,
-                    "无音轨",
+                # 四十五轮（agy 两轮评审）：空轨不再画文字提示（228px 轨头放不下
+                # 三个字，曾先后与图标穿模/被截断）——整行半透明压暗表达空态。
+                painter.fillRect(
+                    QRectF(0, rect.top(), self._content_right(), rect.height()),
+                    QColor(0, 0, 0, 90),
                 )
                 painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
                 continue
@@ -2098,6 +2101,7 @@ class WaveformTimeline(QWidget):
                             "clip_id": clip.id,
                             "mode": mode,
                             "origin_x": x,
+                            "origin_y": event.position().y(),
                             "origin_in": int(clip.timeline_in_ms),
                             "origin_out": int(clip.timeline_out_ms),
                             "origin_source_in": int(clip.source_in_ms),
@@ -2367,7 +2371,12 @@ class WaveformTimeline(QWidget):
             origin_out = int(drag["origin_out"])
             duration = origin_out - origin_in
             mode = str(drag["mode"])
-            if abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance():
+            if (
+                abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance()
+                # 四十五轮：纯纵向（跨轨换层）拖拽也必须触发——此前 moved 只看
+                # 水平位移，往别的泳道拖永远被当成点击（用户实录"拖拽没反应"）。
+                or abs(event.position().y() - float(drag.get("origin_y", event.position().y()))) >= QApplication.startDragDistance()
+            ):
                 drag["moved"] = True
             if mode == "move":
                 new_in = max(0, origin_in + delta_ms)

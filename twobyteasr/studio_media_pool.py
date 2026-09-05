@@ -307,6 +307,10 @@ def reassign_video_clip(
     target = track_by_id(project, target_track_id)
     if source.locked or target.locked:
         raise ValueError("source or target video track is locked")
+    # 四十五轮：主轨由剪辑时间轴（EditSequence）驱动，叠加片段不能搬进去
+    # ——会被下一次序列同步覆盖，用户看到的就是"拖过去了又消失"。
+    if target.id == primary_video_track_id(project):
+        raise ValueError("主轨（V1）由剪辑时间轴驱动，叠加片段请放在更高的轨道上")
     clip = next((item for item in source.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
@@ -525,6 +529,17 @@ def update_video_clip_transform(
         if name in allowed:
             setattr(clip.transform, name, value)
     clip.transform.validate()
+
+
+def set_video_clip_effects(project: SubtitleProject, track_id: str, clip_id: str, effects: Mapping[str, object]) -> None:
+    """ADR-0005（四十五轮）：写入素材效果（混合模式/绿幕抠像）。"""
+    from .studio_project import normalize_clip_effects
+
+    track = track_by_id(project, track_id)
+    clip = next((item for item in track.clips if item.id == clip_id), None)
+    if clip is None:
+        raise KeyError(clip_id)
+    clip.effects = normalize_clip_effects(dict(effects))
 
 
 def set_video_clip_audio_enabled(

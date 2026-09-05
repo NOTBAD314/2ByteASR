@@ -3,11 +3,12 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 50 次更新，四十四轮·429 根治+轨道代理+自动剪气口+ADR-0005） · 分支 `feature/subtitle-studio`
-· HEAD aafe3bf · **dist EXE=aafe3bf（四十四轮全部修复都在：429 节流+补扫/FLV 代理/自动剪气口；
-staging 80s+120s 冒烟+swap+18s 复验存活+标题正确+identity Dirty=False）**。
+**快照****快照**：2026-09-05（第 51 次更新，四十五轮·片段自由拖拽+ADR-0005 素材效果落地） · 分支 `feature/subtitle-studio`
+· HEAD 见 git log · **dist EXE 待重建（四十四/四十五轮随包）**。
 
 ## 一句话现状
+
+四十五轮（2026-09-05，用户两项+agy 评审三轮 9.4/10）：**①视频片段自由拖拽**——拖拽机制本就完整，但 moved 只看水平位移（纯纵向跨轨拖拽被当成点击）+泳道 V1顶/V2底与渲染层级相反（Premiere 是 V 序号大在上）→泳道反转（z 序越高越靠上，V1 永远最底）+纵向触发+`reassign_video_clip` 拒绝叠加片段进主轨（序列驱动会被覆盖）；**②"导入视频不显示"深层根因收尾**——WMF 后端暂停态 setPosition 不推新帧，叠加层 pts 恒停第 0 帧被判不可见（像素断言实证 polygons=0）→暂停态 seek 后 play/pause 对冲刷一帧；**③ADR-0005 落地**——`VideoClip.effects`（blendMode 6 值+chromaKey 契约全钳制，旧工程兼容）+numpy 色键（RGB 距离掩码→alpha，溢出抑制）+QPainter CompositionMode 混合+LRU 帧缓存；视频 tab 数值行全换 ScrubDoubleSpinBox（按住左右拖调值）+混合模式下拉+绿幕抠像组（取色/相似度/平滑/溢出）；效果 scrub 即时预览松手提交可撤销。单测 6 新增+p74 更新 21 绿；headed 5/5（**色键像素断言 before=75969→after=945**）；agy 三轮 6.5→9.4/10（抓出截图方法论问题/文案残留/穿模截断，全部修复）。
 
 四十四轮（2026-09-05，用户五项）：**①429 限流根治**——进程级自适应节流（429 指数抬高
 最小间隔+公共冷却，成功 20 次回落）+单请求 6 次指数退避（尊重 Retry-After）+**失败块
@@ -549,6 +550,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-05(四十五轮) 片段自由拖拽+ADR-0005：泳道反转（Premiere 语义 z 序高者在上，V1 最底）+纵向拖拽触发（moved 只看水平=跨轨拖拽被当点击）+主轨拒绝 reassign；WMF 暂停态 setPosition 不推帧=叠加层 pts 恒 0 判不可见（导入视频不显示收尾）→play/pause 冲刷；VideoClip.effects 契约（blend 6 值+chromaKey 钳制）+numpy 色键+CompositionMode 混合+LRU；视频 tab scrub 行+混合+抠像组；单测 6+21 绿+headed 5/5（色键 75969→945）+agy 9.4/10；EXE 待重建
 
 - 2026-09-05(四十四轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=aafe3bf Dirty=False、392 源文件、1380MB/15692 文件）→120s 冷启动冒烟→swap→18s 复验全过
 - 2026-09-05(四十四轮) 429 根治+轨道代理+自动剪气口+ADR-0005：ASR API 全请求过进程级自适应节流（429→间隔指数抬到 6s 封顶+冷却，成功回落）+6 次指数退避（Retry-After）+失败块补扫轮（≤4 轮串行重放，不再丢弃）；导入视频不显示=QMediaPlayer(WMF) 不支持 FLV→非主轨层优先 mp4 代理（代理管线首次接消费端）；轨道层级 reorder/z 序/绘制顺序 headed 实测翻转正常；studio_autocut 能量 VAD 剪气口（阈值+缓冲+预览+可撤销波纹删除）；素材效果子系统（scrub/色键/混合模式）落 ADR-0005；测试 6+headed 6/6；EXE 待重建

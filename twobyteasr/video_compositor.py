@@ -7,12 +7,13 @@ ClipTimeMapper source timestamps. Overlay players never write the clock.
 
 from __future__ import annotations
 
-from collections import deque
+from collections import OrderedDict, deque
 from dataclasses import asdict, dataclass, is_dataclass
 from pathlib import Path
 from time import perf_counter, perf_counter_ns
 from typing import Any, Mapping
 
+import numpy as np
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
@@ -20,6 +21,59 @@ from PySide6.QtWidgets import QWidget
 from .clip_time_mapper import frame_tolerance_ms
 from .audio_playback_graph import AudioPlaybackDecision, AudioPlaybackGraph
 from .secondary_video import SecondaryVideoSource, SourceState
+
+
+# ADR-0005（四十五轮）：混合模式 → QPainter 合成模式。
+_BLEND_COMPOSITION_MODES = {
+    "normal": QPainter.CompositionMode.CompositionMode_SourceOver,
+    "screen": QPainter.CompositionMode.CompositionMode_Screen,
+    "multiply": QPainter.CompositionMode.CompositionMode_Multiply,
+    "overlay": QPainter.CompositionMode.CompositionMode_Overlay,
+    "softLight": QPainter.CompositionMode.CompositionMode_SoftLight,
+    "addition": QPainter.CompositionMode.CompositionMode_Plus,
+}
+
+
+def _hex_rgb(color: str) -> tuple[int, int, int]:
+    value = QColor(str(color or "#00FF00"))
+    return value.red(), value.green(), value.blue()
+
+
+def apply_chroma_key(image: QImage, chroma: Mapping[str, Any]) -> QImage:
+    """numpy 色键：RGB 距离掩码 → alpha；similarity 内全透，smoothness 带内渐变。
+
+    spillSuppression：掩码边缘的绿色溢出钳制（g 不超过 max(r,b)+30）。
+    输入假定 Format_ARGB32（set_composition 已统一转换）。
+    """
+    similarity = max(0.0, min(1.0, float(chroma.get("similarity", 0.32) or 0.0)))
+    smoothness = max(0.0, min(1.0, float(chroma.get("smoothness", 0.10) or 0.0)))
+    key_r, key_g, key_b = _hex_rgb(str(chroma.get("color") or "#00FF00"))
+    spill = bool(chroma.get("spillSuppression", True))
+    width, height = image.width(), image.height()
+    if width <= 0 or height <= 0:
+        return image
+    source = image.convertToFormat(QImage.Format.Format_ARGB32)
+    pixels = np.frombuffer(
+        source.constBits(), dtype=np.uint8, count=source.sizeInBytes()
+    ).reshape(source.height(), source.bytesPerLine() // 4, 4)[:, :width, :].copy()
+    bgr = pixels[:, :, :3].astype(np.float32)
+    # ARGB32 在小端 Windows 上按字节序是 B,G,R,A。
+    blue = bgr[:, :, 0]
+    green = bgr[:, :, 1]
+    red = bgr[:, :, 2]
+    distance = np.sqrt(
+        (red - key_r) ** 2 + (green - key_g) ** 2 + (blue - key_b) ** 2
+    ) / 441.673
+    mask = np.clip((distance - similarity) / max(smoothness, 1e-3), 0.0, 1.0)
+    if spill:
+        edge = mask < 1.0
+        green[edge] = np.minimum(green[edge], np.maximum(red[edge], blue[edge]) + 30.0)
+        pixels[:, :, 1] = green.astype(np.uint8)
+    pixels[:, :, 3] = (pixels[:, :, 3].astype(np.float32) * mask).astype(np.uint8)
+    result = QImage(
+        pixels.tobytes(), width, height, source.bytesPerLine(), QImage.Format.Format_ARGB32
+    )
+    return result.copy()
 
 
 def _transform_dict(value: object) -> dict[str, Any]:
@@ -64,9 +118,30 @@ class VideoCompositionScene(QWidget):
         self._secondary_frame_timestamps_ns: list[int] = []
         self._samples: deque[CompositionSample] = deque(maxlen=512)
         self._project_ms = 0
+        # ADR-0005：色键结果按 (clip, pts, 参数签名) LRU——暂停/往复 scrub 命中。
+        self._chroma_cache: dict[str, OrderedDict[tuple, QImage]] = {}
         self.audio_graph = AudioPlaybackGraph()
         self.audio_decision = AudioPlaybackDecision("")
         self.hide()
+
+    def _chroma_keyed_image(self, clip_id: str, image: QImage, chroma: Mapping[str, Any], pts_ms: int) -> QImage:
+        signature = (
+            int(pts_ms),
+            str(chroma.get("color") or ""),
+            round(float(chroma.get("similarity", 0.32) or 0.0), 4),
+            round(float(chroma.get("smoothness", 0.10) or 0.0), 4),
+            bool(chroma.get("spillSuppression", True)),
+        )
+        cache = self._chroma_cache.setdefault(clip_id, OrderedDict())
+        hit = cache.get(signature)
+        if hit is not None:
+            cache.move_to_end(signature)
+            return hit
+        keyed = apply_chroma_key(image, chroma)
+        cache[signature] = keyed
+        while len(cache) > 6:
+            cache.popitem(last=False)
+        return keyed
 
     def _secondary_frame_arrived(self) -> None:
         self._secondary_frame_timestamps_ns.append(perf_counter_ns())
@@ -279,8 +354,17 @@ class VideoCompositionScene(QWidget):
                     polygon = matrix.map(QPolygonF(local))
                     self._layer_polygons[clip_id] = polygon
                     transform = _transform_dict(layer.get("transform"))
+                    effects = layer.get("effects") if isinstance(layer.get("effects"), Mapping) else {}
+                    chroma = effects.get("chromaKey") if isinstance(effects, Mapping) else None
+                    if isinstance(chroma, Mapping) and chroma.get("enabled"):
+                        image = self._chroma_keyed_image(clip_id, image, chroma, pts)
                     painter.save()
                     painter.setOpacity(max(0.0, min(1.0, float(transform.get("opacity", 1.0)))))
+                    blend = _BLEND_COMPOSITION_MODES.get(
+                        str((effects or {}).get("blendMode") or "normal")
+                    )
+                    if blend is not None and blend != QPainter.CompositionMode.CompositionMode_SourceOver:
+                        painter.setCompositionMode(blend)
                     painter.setTransform(matrix, combine=False)
                     painter.drawImage(local, image)
                     painter.restore()

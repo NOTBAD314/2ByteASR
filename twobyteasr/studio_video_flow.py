@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from PySide6.QtCore import QThread
 from PySide6.QtCore import Signal
-from PySide6.QtGui import (QCursor, QPixmap)
+from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtWidgets import (QInputDialog)
 from .audio_playback_graph import solo_track_ids
 from .studio_edit_commands import (delete_video_segments_command, razor_video_command, set_video_lock_command)
@@ -228,6 +228,7 @@ class StudioVideoFlowMixin:
             self.position_overlay.hide()
         if hasattr(self, "video_compositor"):
             self.video_compositor.set_selected_clip(str(clip_id))
+        self._video_effects_preview_overrides.pop(str(clip_id), None)
         self._refresh_video_transform_panel()
         self._show_context_panel()
         if hasattr(self, "video_transform_tab_index"):
@@ -271,22 +272,133 @@ class StudioVideoFlowMixin:
                 control.blockSignals(False)
             self._updating_video_transform_ui = False
 
+    # ------------------------------------- 素材效果（ADR-0005，四十五轮）
+
+    def _video_effects_values_from_controls(self) -> dict[str, object]:
+        from .studio_project import normalize_clip_effects
+
+        return normalize_clip_effects({
+            "blendMode": str(self.video_blend_mode.currentData() or "normal"),
+            "chromaKey": {
+                "enabled": self.video_key_enabled.isChecked(),
+                "color": str(self.video_key_color_hex.text() or "#00FF00"),
+                "similarity": self.video_key_similarity.value() / 100.0,
+                "smoothness": self.video_key_smoothness.value() / 100.0,
+                "spillSuppression": self.video_key_spill.isChecked(),
+            },
+        })
+
+    def _set_video_effects_controls(self, effects: Mapping[str, object]) -> None:
+        self._updating_video_transform_ui = True
+        controls = [
+            self.video_blend_mode, self.video_key_enabled, self.video_key_similarity,
+            self.video_key_smoothness, self.video_key_spill,
+        ]
+        for control in controls:
+            control.blockSignals(True)
+        try:
+            chroma = effects.get("chromaKey") if isinstance(effects, Mapping) else {}
+            chroma = chroma if isinstance(chroma, Mapping) else {}
+            index = self.video_blend_mode.findData(str(effects.get("blendMode") or "normal") if isinstance(effects, Mapping) else "normal")
+            self.video_blend_mode.setCurrentIndex(max(0, index))
+            self.video_key_enabled.setChecked(bool(chroma.get("enabled")))
+            color = QColor(str(chroma.get("color") or "#00FF00"))
+            if not color.isValid():
+                color = QColor("#00FF00")
+            self.video_key_color_hex.setText(color.name().upper())
+            self.video_key_color.setStyleSheet(
+                f"background: {color.name()}; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px;"
+            )
+            self.video_key_similarity.setValue(round(float(chroma.get("similarity", 0.32) or 0.0) * 100))
+            self.video_key_smoothness.setValue(round(float(chroma.get("smoothness", 0.10) or 0.0) * 100))
+            self.video_key_spill.setChecked(bool(chroma.get("spillSuppression", True)))
+        finally:
+            for control in controls:
+                control.blockSignals(False)
+            self._updating_video_transform_ui = False
+
+    def _video_effects_control_preview(self, *_args) -> None:
+        if getattr(self, "_updating_video_transform_ui", False):
+            return
+        _track, clip = self._selected_video_clip()
+        if clip is None:
+            return
+        self._video_effects_preview_overrides[clip.id] = self._video_effects_values_from_controls()
+        self._sync_video_compositor(int(self.timeline.playhead_ms))
+
+    def _video_effects_control_committed(self, *_args) -> None:
+        if getattr(self, "_updating_video_transform_ui", False):
+            return
+        track, clip = self._selected_video_clip()
+        if track is None or clip is None:
+            return
+        effects = self._video_effects_values_from_controls()
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import set_video_clip_effects
+
+        self._video_effects_preview_overrides.pop(clip.id, None)
+        self.undo_stack.push(
+            media_graph_command(
+                self.project,
+                "调整素材效果",
+                lambda working: set_video_clip_effects(working, track.id, clip.id, effects),
+            )
+        )
+        self._refresh_video_transform_panel()
+        self._sync_video_compositor(int(self.timeline.playhead_ms))
+
+    def _video_key_color_clicked(self) -> None:
+        from PySide6.QtWidgets import QColorDialog
+
+        current = QColor(str(self.video_key_color_hex.text() or "#00FF00"))
+        if not current.isValid():
+            current = QColor("#00FF00")
+        color = QColorDialog.getColor(current, self, "选择键控颜色（要抠掉的颜色）")
+        if not color.isValid():
+            return
+        self.video_key_color_hex.setText(color.name().upper())
+        self.video_key_color.setStyleSheet(
+            f"background: {color.name()}; border: 1px solid rgba(255,255,255,0.35); border-radius: 4px;"
+        )
+        self._video_effects_control_committed()
+
     def _refresh_video_transform_panel(self) -> None:
         if not hasattr(self, "video_transform_controls"):
             return
         track, clip = self._selected_video_clip()
         enabled = clip is not None
-        for control in [*self.video_transform_controls, self.video_fit_mode, self.video_audio_enabled]:
+        for control in [
+            *self.video_transform_controls, self.video_fit_mode, self.video_audio_enabled,
+            self.video_blend_mode, self.video_key_enabled, self.video_key_color,
+            self.video_key_similarity, self.video_key_smoothness, self.video_key_spill,
+        ]:
             control.setEnabled(enabled and not bool(track.locked if track else False))
         self.video_audio_solo.setEnabled(track is not None)
-        self.video_transform_selection_label.setText(
-            f"{track.id} · {clip.id}" if track is not None and clip is not None
-            else "在时间线选择一个视频片段"
-        )
+        # 四十五轮（agy 评审）：选中标签显示素材文件名与时间范围，不裸露
+        # 内部 clip hash（用户无从核对）。
+        if track is not None and clip is not None:
+            asset_name = ""
+            if self.project:
+                from .studio_media_pool import asset_by_id
+
+                try:
+                    asset = asset_by_id(self.project, clip.asset_id)
+                    asset_name = Path(str(asset.canonical_source)).stem
+                except (KeyError, OSError, ValueError):
+                    asset_name = ""
+            self.video_transform_selection_label.setText(
+                f"{track.id} · {asset_name or '素材'} · "
+                f"{clip.timeline_in_ms / 1000:.1f}s–{clip.timeline_out_ms / 1000:.1f}s"
+            )
+        else:
+            self.video_transform_selection_label.setText("在时间线选择一个视频片段")
         if clip is not None:
             values = dict(vars(clip.transform))
             values.update(self._video_transform_preview_overrides.get(clip.id, {}))
             self._set_video_transform_controls(values)
+            effects = dict(getattr(clip, "effects", {}) or {})
+            effects.update(self._video_effects_preview_overrides.get(clip.id, {}))
+            self._set_video_effects_controls(effects)
             self.video_audio_enabled.blockSignals(True)
             self.video_audio_enabled.setChecked(bool(clip.audio_enabled))
             self.video_audio_enabled.blockSignals(False)
@@ -991,6 +1103,8 @@ class StudioVideoFlowMixin:
             transform.update(
                 self._video_transform_preview_overrides.get(clip.id, {})
             )
+            effects = dict(getattr(clip, "effects", {}) or {})
+            effects.update(self._video_effects_preview_overrides.get(clip.id, {}))
             layers.append({
                 "key": "primary" if primary_route else f"{track.id}:{clip.id}",
                 "track_id": track.id,
@@ -1007,6 +1121,7 @@ class StudioVideoFlowMixin:
                 "mode": "primary" if primary_route else "multitrack",
                 "primary_media": bool(primary_route),
                 "transform": transform,
+                "effects": effects,
                 "audio_enabled": bool(clip.audio_enabled),
                 "track_muted": bool(track.muted),
             })

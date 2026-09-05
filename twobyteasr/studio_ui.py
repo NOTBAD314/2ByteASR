@@ -287,6 +287,7 @@ class SubtitleStudioPage(
         # from AudioEngine telemetry.
         self._audio_only_subtitle_active = False
         self._video_transform_preview_overrides: dict[str, dict[str, object]] = {}
+        self._video_effects_preview_overrides: dict[str, dict[str, object]] = {}
         if value is None:
             self.session.runtime = None
             self._revision_store = None

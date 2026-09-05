@@ -217,7 +217,8 @@ def test_p74d_add_track_button_creates_visible_v2_a2(tmp_path, monkeypatch):
     audio = page.timeline._audio_track_rects()
     assert "V2" in rects and not rects["V2"].isEmpty()
     assert "A2" in audio and not audio["A2"].isEmpty()
-    assert rects["V2"].top() >= rects["V1"].bottom() - 1
+    # 四十五轮：泳道顺序与渲染层级一致（Premiere 语义）——V2 在 V1 上方。
+    assert rects["V2"].bottom() <= rects["V1"].top() + 1
     assert page._multitrack_composition_active is False
     assert set(ids) - before
     page.close_page()
@@ -345,7 +346,8 @@ def test_p74d_short_timeline_does_not_stack_v2_on_v1(tmp_path, monkeypatch):
     else:
         page._add_video_track()
     rects = page.timeline._video_track_rects()
-    assert rects["V2"].top() >= rects["V1"].bottom() - 1
+    # 四十五轮：泳道顺序与渲染层级一致（Premiere 语义）——V2 在 V1 上方。
+    assert rects["V2"].bottom() <= rects["V1"].top() + 1
     audio = page.timeline._audio_track_rects()
     if "A1" in audio and "A2" in audio:
         assert audio["A2"].top() >= audio["A1"].bottom() - 1 or audio["A2"].top() >= rects["V2"].bottom() - 1
