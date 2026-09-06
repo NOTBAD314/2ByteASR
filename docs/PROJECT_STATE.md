@@ -3,11 +3,26 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-06（第 53 次更新，四十七轮·用户四图反馈批八项） · 分支 `feature/subtitle-studio`
-· HEAD 57c66f7 · **dist EXE=57c66f7（四十七轮全部随包：轨头图标擦除根治/mix_all 混音/V1V2 双向拖拽/HEVC 代理/图标统一；staging 增量 189s+120s 冷启动冒烟+swap+18s 复验）**。
+**快照**：2026-09-06（第 54 次更新，四十八轮·实测反馈四项+KI-18 布局敏感 AV） · 分支 `feature/subtitle-studio`
+· HEAD f30a772 · **dist EXE=f30a772（A2 图标补漏/拖拽=层级对调+交换指示/V2 不显示根治/主页回滚/argv 工程直开；staging 冒烟=argv 开真工程 120s+PrintWindow 抓图不崩+swap+复验）**。
 
 
 ## 一句话现状
+
+四十八轮（2026-09-06，用户跑四十七轮 EXE 实测四项，全闭环）：**①A2 图标擦除补漏**——泳道堆叠
+[V2,**A2**,V1,A1]，A2 音频行夹在视频区联合矩形内，悬停其 solo/皇冠命中快速路径 1（只补视频
+泳道）→ 补 `_paint_linked_audio_tracks`。**②拖拽换轨语义重做（agy 判定）**——用户要"谁当主
+画面"的层级支配权非序列插入：V2 片段拖到 V1 泳道=两轨 z 层对调（复用 reorder 命令可撤销）+
+双泳道高亮+「⇄ 松手交换 V1/V2 层级」交界指示条；轨道头 ⠿ 抓手+OpenHand 光标+tooltip+角色
+文字后缀。**③V2 完全不显示真根因**——`set_composition` 的 `track==base_id` 启发式在层列表缺
+主轨层时（播放头在 V1 空隙）把叠加层误判"mpv 已服务"跳过→只认 primary_media/源路径相等；
+HEVC MOV 端到端复现（libx265 样片→代理→painted=True）。**④主页回滚**——识别方案卡分档
+尺寸/方案行撑满/内容区布局恢复 927fdad 形态。**⑤argv 工程直开**（agy 发现 .2byteproj 被
+_supported_paths 丢弃回退首页，此前两轮工程冒烟实际未开工程）+延迟 800ms 等 splitter 定型。
+**KI-18**：dev 环境 open_project 触发 Qt6Widgets 6.9.2 固定偏移确定性 AV——同语义代码布局
+翻转实证（无逻辑 bug），offscreen 触发测试 skip，**EXE 布局独立经 argv 真工程 120s 冒烟裁
+定通过**。单测 67 绿+1 skip；EXE=f30a772 已入位。Deferred：splitter 恢复无窗口尺寸适配/
+轨道头⇅一键对调按钮/右键设主画面轨。
 
 四十七轮（2026-09-06，用户四张真机截图八项反馈，全闭环）：**①主页右上角删「双语」「剪辑
 助手」**——`_sync_navigation_chrome` 改编辑态显示（clip_assistant 曾是 hub 反显；bilingual
@@ -600,6 +615,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-06(四十八轮·EXE) EXE 重建入位 dist：f30a772（staging 增量 81s×3——含 argv 修复两次重打）→argv 开真工程 120s 冒烟（24 采样存活，PrintWindow 证工程链执行"素材离线"标题）→swap→18s 复验全过；dev headed verify 受阻于 KI-18 以单测+像素断言+EXE 真机替代
+- 2026-09-06(四十八轮) 实测反馈四项：A2 图标擦除=快速路径 1 漏音频行（泳道堆叠 A2 夹在视频联合矩形内）补画；拖拽换轨=层级对调语义（agy 判定，双泳道高亮+⇄指示条+抓手/光标/角色文字，撤销序列插入）；V2 不显示=compositor `track==base_id` 启发式在缺主轨层时误判 mpv 已服务（播放头在 V1 空隙必触发）→只认 primary_media/路径相等+HEVC 端到端复现验证；主页回滚 03bd900 紧凑化；argv .2byteproj 直开修复（此前工程冒烟未真开工程）。KI-18=dev 布局敏感 Qt AV（同语义布局翻转实证，无逻辑 bug；EXE 布局独立裁定通过）。单测 67 绿+1 skip
 - 2026-09-06(四十七轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=57c66f7 Dirty=False、398 源文件、1380MB/15694 文件、增量 189s）→argv 开工程 120s 冷启动冒烟（24 采样存活+标题正确+干净退出）→swap 换入→18s 复验全过
 - 2026-09-06(四十七轮) 用户四图反馈批八项：主页删双语/剪辑助手（编辑态才显示）；V2 轨头图标划过即消失=paintEvent 快速路径清背景不补画（_paint_video_lanes/_paint_video_lane_headers 双修，阴性对照证明探针有效）；Audio master 可取消→mix_all 全轨混音（mpv 出 base+引擎池出叠加层，多 solo 全响）；V1↔V2 双向拖拽（V2→V1 序列覆写插入 overwrite_insert_segment/V1→V2 提取，CompositeMediaCommand 单步撤销）；审核模式眼镜图标+工具行 themed role 统一；删面板头「字幕显示」文A按钮；V2 不显示根治=按编码判代理（HEVC MOV 直通 WMF 恒无帧）+同源强制代理（source==mpv 被跳过）；A1 空轨压暗不再盖轨头。单测 16 新增+回归 200+ 绿；headed 22/22；agy 8.2/10 四目标全确认
 
