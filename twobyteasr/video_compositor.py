@@ -225,14 +225,17 @@ class VideoCompositionScene(QWidget):
         overlays: list[dict[str, Any]] = []
         for layer in all_layers:
             source = str(layer.get("source_path") or "")
-            served_by_mpv = False
-            if mpv_source and source:
+            # 四十八轮（用户"V2 完全不显示"根因）：旧判定有 `elif track_id ==
+            # base_id and mpv_source: served_by_mpv = True` 的启发式——当层列
+            # 表里没有主轨层（播放头落在 V1 剪辑空隙 / 主轨 clips 未物化）时，
+            # 叠加层顶替成为 base，被误判"mpv 正在承载它"而直接跳过，叠加轨
+            # 永不渲染。改为只认显式 primary_media 标记或源路径与 mpv 相等。
+            served_by_mpv = bool(layer.get("primary_media"))
+            if not served_by_mpv and mpv_source and source:
                 try:
                     served_by_mpv = Path(source).resolve() == Path(mpv_source).resolve()
                 except (OSError, ValueError):
                     served_by_mpv = source == mpv_source
-            elif str(layer.get("track_id") or "") == base_id and mpv_source:
-                served_by_mpv = True
             if not served_by_mpv:
                 overlays.append(layer)
         if not overlays:

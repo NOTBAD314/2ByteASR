@@ -165,65 +165,13 @@ class StudioVideoFlowMixin:
         project = self.project
         if project is None:
             return
-        from .studio_media_commands import CompositeMediaCommand, media_graph_command
-        from .studio_media_pool import (
-            asset_by_id,
-            primary_video_track_id,
-            reassign_video_clip,
-            remove_video_clip,
-            track_by_id,
-        )
+        from .studio_media_commands import media_graph_command
+        from .studio_media_pool import reassign_video_clip
 
-        # 2026-09-06（四图反馈·图二）：拖进主轨（V1）= 序列覆写插入——
-        # segment 化进 EditSequence（总长不变），并把叠加轨上的原片段移除。
-        if target_track_id == primary_video_track_id(project):
-            source_track = track_by_id(project, source_track_id)
-            clip = next(
-                (item for item in source_track.clips if item.id == clip_id), None
-            )
-            if clip is None:
-                return
-            try:
-                asset = asset_by_id(project, clip.asset_id)
-            except KeyError:
-                self.save_state.setText("换轨未完成：片段素材已离线")
-                return
-            from .studio_edit_commands import EditSequenceCommand
-            from .studio_edit_sequence import (
-                overwrite_insert_segment,
-                remap_cues,
-                sequence_of,
-            )
-
-            before_sequence = sequence_of(project)
-            if before_sequence.video_track_locked:
-                self.save_state.setText("换轨未完成：主轨已锁定")
-                return
-            after_sequence = overwrite_insert_segment(
-                before_sequence,
-                source_path=str(asset.canonical_source),
-                source_in_ms=int(clip.source_in_ms),
-                source_out_ms=int(clip.source_out_ms),
-                at_ms=int(timeline_in_ms),
-            )
-            after_cues = remap_cues(project.cues, before_sequence, after_sequence)
-            # 子命令顺序：先 tracks（移除叠加片段）后 sequence（覆写+主轨同步），
-            # 保证 redo 终态的 V1 clips 与新序列一致。
-            graph_command = media_graph_command(
-                project,
-                "视频片段放入主轨",
-                lambda working: remove_video_clip(working, source_track_id, clip_id),
-            )
-            sequence_command = EditSequenceCommand(
-                project, after_sequence, after_cues, "视频片段放入主轨", self._sequence_changed
-            )
-            self.undo_stack.push(
-                CompositeMediaCommand("视频片段放入主轨", [graph_command, sequence_command])
-            )
-            if hasattr(self, "timeline"):
-                self.timeline.refresh_media_graph()
-                self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
-            return
+        # 四十八轮（用户反馈+agy 语义判定）：拖片段到主轨泳道不再走序列覆写
+        # 插入（用户明确否定"插入轨道"）——时间线侧已改为发射
+        # video_track_swap_requested（V1/V2 层级对调），此处理论上不再收到
+        # target=主轨 的调用；防御性兜底仍拒绝。
 
         def apply(working):
             reassign_video_clip(
@@ -244,6 +192,18 @@ class StudioVideoFlowMixin:
         if hasattr(self, "timeline"):
             self.timeline.refresh_media_graph()
             self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+
+    def _video_track_swap_requested(self, source_track_id: str, target_track_id: str) -> None:
+        """四十八轮：拖片段到主轨泳道松手 = 两条轨层级对调。
+
+        复用四十六轮的轨道换序命令（z_index+泳道同步、可撤销）。用户语义
+        （agy 判定）：要的是"谁当主画面/谁盖谁"的层级支配权，不是把片段
+        嵌进主轨剪辑时间轴。
+        """
+
+        self._video_track_reorder_to(source_track_id, target_track_id)
+        if hasattr(self, "save_state"):
+            self.save_state.setText(f"已交换 {source_track_id}/{target_track_id} 层级（可撤销）")
 
     def _video_segment_lift_requested(self, segment_id: str, target_track_id: str) -> None:
         """主轨 segment 纵向拖上叠加轨：提取为独立片段（序列 ripple 删除原段）。

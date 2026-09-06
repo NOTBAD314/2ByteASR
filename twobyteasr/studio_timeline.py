@@ -147,6 +147,9 @@ class WaveformTimeline(QWidget):
     video_clip_reassign_committed = Signal(str, str, str, int)
     # 2026-09-06（四图反馈·图二）：主轨 segment 纵向拖上叠加轨=提取为独立片段。
     video_segment_lift_requested = Signal(str, str)
+    # 四十八轮（用户"要更换V1和V2的轨道"+agy 语义判定）：拖片段跨到主轨泳道
+    # =两条轨层级对调（等效轨道头换序），不是序列插入。
+    video_track_swap_requested = Signal(str, str)
     video_clip_trim_committed = Signal(str, str, int, int)
     segment_selected = Signal(str)
     segment_selection_changed = Signal(object)
@@ -1101,6 +1104,7 @@ class WaveformTimeline(QWidget):
                 if self._hover_header_action and self._hover_header_action[0] == f"video:{primary_id}"
                 else ""
             ),
+            role_label=self._video_header_role(primary_id),
         )
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         for track in (item for item in tracks if item is not primary):
@@ -1122,6 +1126,7 @@ class WaveformTimeline(QWidget):
                     if self._hover_header_action and self._hover_header_action[0] == f"video:{track.id}"
                     else ""
                 ),
+                role_label=self._video_header_role(track.id),
             )
         if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
             highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
@@ -1136,6 +1141,52 @@ class WaveformTimeline(QWidget):
                 QRectF(0, highlight.top(), self._content_right(), highlight.height()),
                 QColor(palette.header_hover),
             )
+        swap_source = ""
+        swap_target = ""
+        if self._clip_drag and self._clip_drag.get("swap_target_id"):
+            # 四十八轮（agy 评审）：拖片段到主轨泳道=层级对调待定。反馈必须是
+            # 整轨级联动（双泳道高亮+交界指示条），只画幽灵片段会被读成
+            # "插入到这个时间点"——用户上一轮正是这么误解的。
+            swap_source = str(self._clip_drag.get("track_id") or "")
+            swap_target = str(self._clip_drag.get("swap_target_id") or "")
+        if swap_source and swap_target:
+            source_rect = video_rects.get(swap_source, QRectF())
+            target_rect = video_rects.get(swap_target, QRectF())
+            for rect in (source_rect, target_rect):
+                if rect.isEmpty():
+                    continue
+                painter.fillRect(
+                    QRectF(0, rect.top(), self._content_right(), rect.height()),
+                    QColor(58, 134, 255, 25),
+                )
+            if not source_rect.isEmpty() and not target_rect.isEmpty():
+                top = min(source_rect.bottom(), target_rect.bottom())
+                bottom = max(source_rect.top(), target_rect.top())
+                divider_y = round((top + bottom) / 2.0)
+                badge = QRectF(self._content_right() / 2.0 - 118, divider_y - 13, 236, 26)
+                painter.setPen(QPen(QColor("#3A86FF"), 1.5))
+                painter.setBrush(QColor(30, 30, 35, 220))
+                painter.drawRoundedRect(badge, 13, 13)
+                painter.setPen(QColor(Qt.GlobalColor.white))
+                painter.drawText(
+                    badge,
+                    Qt.AlignmentFlag.AlignCenter,
+                    f"⇄ 松手交换 {swap_source}/{swap_target} 层级",
+                )
+
+    def _video_header_role(self, track_id: str) -> str:
+        """四十八轮（agy）：轨道头角色徽标——用户不知道谁盖谁。"""
+
+        if not self.project:
+            return ""
+        from .studio_media_pool import primary_video_track_id
+
+        if track_id == primary_video_track_id(self.project):
+            return "主画面·底层"
+        tracks = list(self.project.video_tracks)
+        if len(tracks) > 1 and tracks and track_id == tracks[-1].id:
+            return "顶层·覆盖"
+        return ""
 
     def _paint_video_lane_headers(
         self,
@@ -1176,6 +1227,7 @@ class WaveformTimeline(QWidget):
                     if self._hover_header_action and self._hover_header_action[0] == f"video:{track_id}"
                     else ""
                 ),
+                role_label=self._video_header_role(track_id),
             )
 
     def _paint_linked_audio_tracks(
@@ -1421,6 +1473,11 @@ class WaveformTimeline(QWidget):
                 sequence=sequence,
                 visible_segments=visible_segments,
             )
+            # 四十八轮（用户实测"划过依旧消失"）：音频行 A2 夹在 V2/V1 视频泳道
+            # 之间——联合矩形天然包含 A2，悬停 A2 的 solo/master 图标命中的正是
+            # 本路径；此前只补画视频轨，A2 图标被背景清除后无人补画（用户截图
+            # 实证：muted 在、solo+皇冠消失）。音频轨头必须一起补画。
+            self._paint_linked_audio_tracks(painter, palette)
             x = self._time_to_x(self.playhead_ms)
             painter.setPen(QPen(QColor(palette.playhead), 1.5))
             painter.drawLine(round(x), round(video_rect.top()), round(x), round(video_rect.bottom()))
@@ -2277,6 +2334,8 @@ class WaveformTimeline(QWidget):
                             "origin_source_out": int(clip.source_out_ms),
                             "preview_in": int(clip.timeline_in_ms),
                             "preview_out": int(clip.timeline_out_ms),
+                            "target_track_id": "",
+                            "swap_target_id": "",
                             "moved": False,
                         }
                         self.interaction_changed.emit(True)
@@ -2534,6 +2593,7 @@ class WaveformTimeline(QWidget):
             return
         if self._track_reorder_drag:
             drag = self._track_reorder_drag
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
             if abs(event.position().y() - float(drag["origin_y"])) >= QApplication.startDragDistance():
                 drag["moved"] = True
             target = self._video_track_at(event.position().toPoint())
@@ -2611,7 +2671,18 @@ class WaveformTimeline(QWidget):
                         }
                         target_track = groups.get(audio_id, "")
                 if target_track:
-                    drag["target_track_id"] = target_track
+                    from .studio_media_pool import primary_video_track_id
+
+                    primary_now = primary_video_track_id(self.project) if self.project else ""
+                    if target_track == primary_now and str(drag["track_id"]) != primary_now:
+                        # 四十八轮：拖到主轨泳道=层级对调待定（agy 评审：整轨级
+                        # 联动反馈，不做"悄悄插入主轨时间轴"）。显示双泳道高亮+
+                        # 交界指示条；离开主轨泳道即取消。
+                        drag["swap_target_id"] = target_track
+                        drag["target_track_id"] = ""
+                    else:
+                        drag["target_track_id"] = target_track
+                        drag["swap_target_id"] = ""
             elif mode == "trim_left":
                 new_in = min(origin_out - 50, max(0, origin_in + delta_ms))
                 drag["preview_in"] = new_in
@@ -2680,6 +2751,18 @@ class WaveformTimeline(QWidget):
                         "more": "更多视频轨操作",
                     }
                     self.setToolTip(tooltips[action])
+                if (
+                    hovered is None
+                    and track_id
+                    and point.x() < 100
+                    and len(self.project.video_tracks if self.project else []) > 1
+                ):
+                    # 四十八轮（agy）：轨道头名称区（⠿ 抓手区）可按住上下拖=
+                    # 整轨换序。OpenHand 光标 + tooltip 是可拖拽的显式暗示。
+                    self.setCursor(Qt.CursorShape.OpenHandCursor)
+                    self.setToolTip(
+                        "按住上下拖动调整轨道层级（上层画面覆盖下层）；拖片段到另一条轨也能交换"
+                    )
                 speaker_rects, _translation, _waveform = self._track_layout()
                 for speaker_id, rect in speaker_rects.items() if hovered is None else ():
                     if not rect.contains(point):
@@ -2815,10 +2898,15 @@ class WaveformTimeline(QWidget):
                 self.seek_requested.emit(self._x_to_time(event.position().x()) / 1000.0)
             elif str(drag["mode"]) == "move":
                 source_track = str(drag["track_id"])
-                target_track = str(drag.get("target_track_id") or source_track)
-                if target_track != source_track:
+                if drag.get("swap_target_id"):
+                    # 四十八轮：拖到主轨泳道松手=V1/V2 层级对调（可撤销）。
+                    # 片段本身留在原轨原位——交换的是两条轨的层级。
+                    self.video_track_swap_requested.emit(
+                        source_track, str(drag["swap_target_id"])
+                    )
+                elif str(drag.get("target_track_id") or "") and str(drag["target_track_id"]) != source_track:
                     self.video_clip_reassign_committed.emit(
-                        source_track, target_track, str(drag["clip_id"]), int(drag["preview_in"])
+                        source_track, str(drag["target_track_id"]), str(drag["clip_id"]), int(drag["preview_in"])
                     )
                 else:
                     self.video_clip_move_committed.emit(

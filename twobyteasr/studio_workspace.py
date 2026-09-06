@@ -908,6 +908,7 @@ class StudioWorkspaceBuilder:
         page.timeline.video_track_reorder_requested.connect(page._video_track_reorder_to)
         page.timeline.video_clip_reassign_committed.connect(page._video_clip_reassign_committed)
         page.timeline.video_segment_lift_requested.connect(page._video_segment_lift_requested)
+        page.timeline.video_track_swap_requested.connect(page._video_track_swap_requested)
         page.timeline.video_clip_trim_committed.connect(page._video_clip_trim_committed)
         page.timeline.candidate_clicked.connect(page._on_candidate_clicked)
         page.highlight_panel.preview_requested.connect(lambda _flag: page._on_candidate_clicked(page.highlight_panel.current_id()))

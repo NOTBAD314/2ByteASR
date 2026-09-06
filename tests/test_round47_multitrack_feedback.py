@@ -256,39 +256,54 @@ def _overlay_project():
     return project
 
 
-def test_v2_clip_drop_to_primary_is_one_undo_step():
+def test_v2_clip_drag_onto_primary_lane_requests_track_swap():
+    """四十八轮：拖片段到主轨泳道=V1/V2 层级对调（不再序列覆写插入）。"""
+
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    from twobyteasr.studio_timeline import WaveformTimeline
+
+    QApplication.instance() or QApplication([])
     project = _overlay_project()
-    stack = QUndoStack()
+    timeline = WaveformTimeline()
+    timeline.resize(1200, 560)
+    timeline.set_project(project)
+    timeline.set_visible_window(0, 60_000)
     v2_clip = project.video_tracks[1].clips[0]
+    lane_v2 = timeline._video_track_rects()["V2"]
+    lane_v1 = timeline._video_track_rects()["V1"]
 
-    def graph_mutate(working):
-        remove_video_clip(working, "V2", v2_clip.id)
+    def mouse(kind, x, y):
+        event = QMouseEvent(
+            kind, QPointF(x, y),
+            Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        if kind == QMouseEvent.Type.MouseButtonPress:
+            timeline.mousePressEvent(event)
+        elif kind == QMouseEvent.Type.MouseButtonRelease:
+            timeline.mouseReleaseEvent(event)
+        else:
+            timeline.mouseMoveEvent(event)
 
-    graph_command = media_graph_command(project, "视频片段放入主轨", graph_mutate)
-    before_sequence = sequence_of(project)
-    after_sequence = overwrite_insert_segment(
-        before_sequence,
-        source_path="D:/overlay.mov",
-        source_in_ms=0,
-        source_out_ms=10_000,
-        at_ms=20_000,
+    swaps: list[tuple[str, str]] = []
+    reassigns: list[tuple] = []
+    timeline.video_track_swap_requested.connect(lambda a, b: swaps.append((a, b)))
+    timeline.video_clip_reassign_committed.connect(
+        lambda *args: reassigns.append(tuple(args))
     )
-    after_cues = remap_cues(project.cues, before_sequence, after_sequence)
-    sequence_command = EditSequenceCommand(
-        project, after_sequence, after_cues, "视频片段放入主轨", None
-    )
-    stack.push(CompositeMediaCommand("视频片段放入主轨", [graph_command, sequence_command]))
+    clip_mid = v2_clip.timeline_in_ms + (v2_clip.timeline_out_ms - v2_clip.timeline_in_ms) // 2
+    clip_x = timeline._time_to_x(clip_mid)
+    mouse(QMouseEvent.Type.MouseButtonPress, clip_x, lane_v2.center().y())
+    mouse(QMouseEvent.Type.MouseMove, clip_x, lane_v1.center().y())
+    mouse(QMouseEvent.Type.MouseButtonRelease, clip_x, lane_v1.center().y())
 
-    assert project.video_tracks[1].clips == []
-    segments = sequence_of(project).segments
-    assert "D:/overlay.mov" in {item.source_path for item in segments}
-    assert sequence_of(project).timeline_duration_ms == 60_000
-
-    stack.undo()
-    # 一次撤销：V2 片段回来、主轨序列恢复完整单源。
+    assert swaps == [("V2", "V1")]
+    assert reassigns == []
+    # 片段仍留在 V2（交换的是层级，不是片段位置）。
     assert len(project.video_tracks[1].clips) == 1
-    assert all(item.source_path != "D:/overlay.mov" for item in sequence_of(project).segments)
-    assert sequence_of(project).timeline_duration_ms == 60_000
 
 
 def test_primary_segment_lift_creates_overlay_clip_and_undoes():

@@ -7,7 +7,7 @@ import subprocess
 import threading
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRectF, Qt, Signal
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 
 from .studio_edit_sequence import (
@@ -181,6 +181,7 @@ def paint_video_track_header(
     muted: bool,
     locked: bool,
     hovered_action: str = "",
+    role_label: str = "",
 ) -> None:
     """Paint one video-lane header (id/name + eye/volume/lock/more icons).
 
@@ -192,6 +193,18 @@ def paint_video_track_header(
 
     _prime_platform_font_fallback()
 
+    # 四十八轮（agy）：最左 ⠿ 抓手=轨道头名称区可按住上下拖换序的可视暗示。
+    grip = QColor(palette.header_name)
+    grip.setAlpha(150)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(grip)
+    top = track.top()
+    painter.drawEllipse(QPointF(6, top + 12), 1.3, 1.3)
+    painter.drawEllipse(QPointF(11, top + 12), 1.3, 1.3)
+    painter.drawEllipse(QPointF(6, top + 18), 1.3, 1.3)
+    painter.drawEllipse(QPointF(11, top + 18), 1.3, 1.3)
+    painter.drawEllipse(QPointF(6, top + 24), 1.3, 1.3)
+    painter.drawEllipse(QPointF(11, top + 24), 1.3, 1.3)
     painter.setPen(QColor(palette.header_letter))
     letter = QFont(painter.font())
     letter.setPointSize(10)
@@ -211,7 +224,9 @@ def paint_video_track_header(
         QRectF(10, track.top() + 26, 118, 20),
         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
         painter.fontMetrics().elidedText(
-            str(track_name or track_id), Qt.TextElideMode.ElideRight, 114
+            (f"{track_name or track_id} · {role_label}" if role_label else str(track_name or track_id)),
+            Qt.TextElideMode.ElideRight,
+            114,
         ),
     )
     icons = {

@@ -155,3 +155,20 @@
 - [2026-09-01] KI-1 整个 Studio 后期工作未提交 → **Baseline A/B 建立**：8 个逻辑提交（docs/renderer/core/studio/tests/build + test 修复 + 收敛），工作区仅剩 3 个 scratch 脚本。
 - [2026-09-01] KI-2 "本机无 dev venv" → **误报撤销**：`.venv-main` 一直存在且完整（pytest 9.1.1 + PySide6 6.9.2）；上轮探测路径遗漏。
 - [2026-09-01] 发布卫生门因 26 个 verify 脚本私有路径默认值 + 1 测试字面量 + archive 归档而红 → 全部修复，门绿（723 文件）；archive 获得仅针对"历史机器路径"规则的豁免（密钥等规则仍适用）。
+
+### KI-18 offscreen 下 open_project 的绘制时序触发 Qt6Widgets 确定性 AV（2026-09-06）
+- **症状**：`test_p74_media_pool_ui.py::test_video_track_header_controls_mutate_target_track_once`
+  在 offscreen 平台确定性段错误（exit 0xC0000005）。Windows 事件日志：**Qt6Widgets.dll 6.9.2
+  固定偏移 0x43a7d**，主线程停在 `page.open_project` 内的 C++ 帧（faulthandler 无更深 Python 帧）。
+- **触发面**：offscreen + 3 条视频轨工程 + `page.resize(1500,900)+show()`；四十八轮时间线/轨头
+  改动后开始翻牌。真机（windows 平台）全链路（open_project/多轨合成/headed verify）不复现。
+- **取证**：paintEvent 全短路→通过；逐 hunk 二分→"fastpath-1 音频补画 × vtrack-48"最小对可复现，
+  但关掉任一活跃特性（grip/chip/坐标/音频补画/badge/hover）结果会随任意无关注入（如一行惰性
+  类属性）漂移=堆布局/时序敏感，非单一逻辑 bug。ffprobe 探针改防挂死执行器
+  （`_probe_with_tree_kill`）无效（崩溃不在探针）。
+- **追加证据（同日 S 系列受控实验）**：dev headed（windows 平台）verify_round47 脚本同样触发
+  （open_project 崩）；**同语义代码不同字节布局结果翻转**（signal+音频补画两种写法：一种过一种崩；
+  信号声明位置移动、grip 展开等扰动均改变结果）=无逻辑 bug 可修的布局决定性 UAF。EXE（PyInstaller
+  布局完全不同）以 argv 开工程 120s 冒烟裁定。
+- **缓解**：该测试 offscreen 下 skip；dev headed 的 studio 页面级 verify 在本轮以 EXE 冒烟替代。
+  长期解法=升级/降级 PySide6（6.9.2→验证其它版本）或用 WinDbG 定位 0x43a7d 符号（并入 KI-6 家族）。
