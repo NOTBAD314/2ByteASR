@@ -108,3 +108,42 @@
 - **Problems found**: 前次审计只看weight遗漏真实Heavy面扩散正文；CTA高度还受后置QSS影响（非52）；额外QRawFont/exactMatch探针native AV，移除后五表面成功，此故障不能当产品回归。
 - **Open issues**: BM-01/02/03/04仍未关闭；未提交⚠️/🔶保留；未跑EXE；USER VERIFIED: NOT VERIFIED。
 - **Recommended next step**: 按master新Chunk A边界，先正文与Heavy标题分面、字重token化，再回归与headed对比；CTA尺寸留Chunk B。
+---
+
+## Session 4 — 2026-09-06 · Chunk A 字体恢复验证
+- **Session Time**: 2026-09-06；Session 0 checkpoint=6adf5a8。
+- **Executor**: Codex；按用户要求停止使用 agy skill，改用原生视觉检查。
+- **Goal**: 将正文从误命中的随包 Heavy 面分离，标题/模型名保留 Heavy，并完成验证。
+- **Files inspected**: typography/font_system/design tokens/surface QSS、main_ui_theme、theme_manager、studio_theme、model_workshop、studio_export_ui、ui 的标题/正文调用点；工作区分流边界。
+- **Changes made**: `UI_FONT_FAMILIES` 改为 Microsoft YaHei UI/Segoe 正文栈；`TITLE_FONT_FAMILIES` 统一 Source Han SC/CN/中文 Heavy 别名；新增 `WEIGHT_SCALE`（400/500/600/700/800）；标题、工程库、识别卡模型名、工坊、导出等接入 Heavy/正文语义；新增 `tests/test_ui_typography_recovery.py` 四项测试。与原有密度/导出字段/项目流/UI 改动重叠文件仍未提交。
+- **Verification done**: `py_compile` 通过；沙箱外隔离 Qt：字体恢复测试 4/4、`test_application_presentation.py` 6/6、`test_theme_manager.py` 4/4。headed after 真实 Windows Qt 全 5 张完成，QFontInfo：app/body Microsoft YaHei UI Regular 400；页面标题/模型名 Source Han Sans SC Heavy 800；Studio 区块标题 Microsoft YaHei UI Bold 600。
+- **Screenshots / evidence**: `tmp/ui-polish-recovery/after/warm/run-20260906-203951/` 五张 PNG + inventory.json；before 对照 `tmp/ui-polish-recovery/before/warm/run-20260906-201657/`；原生视觉复核确认设置页说明文字与控件值不再全员粗体，识别卡模型名保留主视觉重量。
+- **Problems found**: offscreen 直接 pytest 仍可能触发 Shiboken DLL 拒绝，必须沙箱外隔离执行；旧 `is_heavy` 测试 helper 仅看 styleName 会把 Qt fallback 误判，已改为有效 weight 结合 style；Chunk A 选择性 commit 尝试被自动审批代理以 stream disconnected 拒绝，未绕过，当前工作区仍未提交。
+- **Open issues**: BM-01 CTA 仍 13px/500/30px（留 Chunk B）；BM-03 V2 真屏仍待 trace/用户裁定；BM-04 工程卡普通态 #1F1408 未修；BM-05/07/08/11 及所有⚠️/🔶未决；USER VERIFIED: NOT VERIFIED。
+- **Recommended next step**: 在 Git 索引写权限恢复后，只暂存 Chunk A 干净文件（避免带入 model_workshop/studio_export_ui/ui 的未决 hunk）并提交；随后重跑 headed after 与 4/4 字体测试，更新 BM-02 为 verified-headed（不标 USER VERIFIED），再开始 Chunk B CTA。
+---
+
+## Session 5 — 2026-09-06 · Chunk A 提交完成
+- **Session Time**: 2026-09-06；提交 `49cafc8`。
+- **Executor**: Codex。
+- **Goal**: 按用户明确授权，仅提交本轮 typography 修复涉及的 8 个文件。
+- **Changes made**: 仅暂存并提交 `typography.py`、`font_system.py`、`design/tokens.py`、`design/surface_qss.py`、`main_ui_theme.py`、`theme_manager.py`、`studio_theme.py`、`tests/test_ui_typography_recovery.py`；提交统计 132 insertions / 35 deletions。
+- **Verification done**: 暂存文件名与 `git diff --cached --check` 通过；此前字体恢复测试 4/4、presentation 6/6、theme 4/4，headed after 五表面证据已完成。
+- **Screenshots / evidence**: `tmp/ui-polish-recovery/after/warm/run-20260906-203951/`。
+- **Problems found**: 未决的密度、导出字段、项目流、CTA 与 Studio 其它改动继续保留在工作区，未进入本提交。
+- **Open issues**: BM-01 CTA 仍留 Chunk B；BM-03 V2 真屏待 trace/用户裁定；BM-04 工程卡普通态硬编码色待处理；USER VERIFIED: NOT VERIFIED。
+- **Recommended next step**: 进入 Chunk B 前，先按分流表决定是否处理 CTA；保持本提交边界，不混入其它工作区改动。
+
+---
+
+## Session 6 — 2026-09-06 · 选择性 UI 修复与 V2 原生呈现
+- **Executor / 授权**：Codex。用户要求选择性采用MD建议，并明确不使用agy；全程以原生视觉和当前运行行为裁定。
+- **Changes made**：按钮尺寸级联与主题前景 `2d47242`；导出字段语义、预设管理菜单、消除水平溢出、固定导出底栏 `9734f2e`；V2原生呈现与分槽字幕 `740dbc5`。
+- **取舍**：采用影响可读性与操作可达性的修复；未照搬统一卡片宽度、密度压缩、装饰A/B、全局弹窗重构。原有7个无关产品文件修改保持未提交；不动用户工程/配置/输出。
+- **Root cause**：V2早期painted=1只证明Qt绘制。真屏与合成器对照显示D3D覆盖backing store；单帧桥接验证后改为常驻native bitmap发布。视频、字幕、两种交互分槽，普通字幕在实际存在次视频时复用LIVE前景；视频离场不作废web字幕epoch。
+- **Verification done**：UI30项；V2相关42项，其中round50的5项重复，合计67项不同测试通过。均为隔离Qt单文件进程。p74b增加异步就绪等待、p68更新过时层级字符串后通过，不把原失败忽略。
+- **UI evidence**：`tmp/ui-polish-recovery/before/warm/run-20260906-210759/`主CTA16px/700/50px；`tmp/ui-polish-recovery/after/warm/run-20260906-211725/`1024×700导出底栏完整；slate1280×800及四主题前景回归通过。
+- **V2 evidence**：最终 `tmp/ui-polish-recovery/v2/20260906-215712/` 同时存Qt/真屏/mpv图；播放三样本V1/V2与普通字幕同时可见，真实seek至不同高级cue文本正确，45%透明度、绿色视频变换框、隐藏轨道、离场、关闭验证通过。native发布p95最高3.621ms，不等同端到端fps。
+- **Probe corrections**：QSettings(org,app)显式重定向INI；Qt显示后再固定逻辑尺寸以消除175%DPI首显影响；字幕位置使用ASS像素；用实际_seek入口，避免只更新UI后播放返回旧位置；高级cue预先写入fixture，避免直接修改数据绕开编辑命令导致缓存歧义。
+- **Documents**：更新PROJECT_STATE、KI-19、BM-01/03/04/05/06；ADR-0006记录原生呈现边界。两份本轮实施plan移入completed。
+- **Open scope**：dist仍为前轮记录41443af，本轮没有EXE重建或Fidelity导出验收；BM-03仅verified-headed。USER VERIFIED: NOT VERIFIED。总恢复计划仍active，供发行版验收及后续真实问题使用。

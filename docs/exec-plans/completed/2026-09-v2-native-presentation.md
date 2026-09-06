@@ -13,14 +13,14 @@
 - 相关语义/桥接/字幕回归通过；运行时验证透明度与帧更新，标清开发版/EXE范围。
 
 ## Current state
-UI 两里程碑已提交2d47242/9734f2e。V2原始证据在 `tmp/ui-polish-recovery/v2/20260906-212008/`；
-暂时桥接单帧后V2立即出现在真屏（`20260906-212705/native-bridge-proof-screen.png`）。
+已完成开发版验收，提交740dbc5。最终证据 `tmp/ui-polish-recovery/v2/20260906-215712/`。
+UI两里程碑2d47242/9734f2e。EXE与Fidelity导出不在本次实施范围。
 
 ## Tasks
 - [x] 复现、确认帧已解码、对照单帧 native bridge。
 - [x] 接通常驻视频位图发布与离场清理，明确槽位顺序。
 - [x] 验证普通字幕 promotion 与高级字幕在视频之上。
-- [ ] 回归、真屏/原生截图、性能采样，更新状态与问题矩阵，提交。
+- [x] 回归、真屏/原生截图、性能采样，更新状态与问题矩阵，提交。
 
 ## Findings
 - `VideoCompositionScene` 只绘制 Qt 子控件；mpv `--wid` D3D 输出覆盖该 backing store。
@@ -49,3 +49,5 @@ UI 两里程碑已提交2d47242/9734f2e。V2原始证据在 `tmp/ui-polish-recov
   真实seek切换到独立高级cue后新文本正确；45%透明度、视频绿色变换框在字幕之上均经原生读图。
   hidden/outside无视频槽，关闭后槽位空；native发布p95最高3.621ms。测试总计42项通过（5项与UI里程碑重复）。
   高级cue预先建入fixture，避免运行中直接改数据绕开编辑命令导致旧缓存混淆。Fidelity导出和EXE不在本次验收范围。
+- 验收逐条通过：V1/V2同显并更新、字幕/交互层顺序、隐藏/seek/close清理、42项相关回归。
+  已同步PROJECT_STATE、KI-19、BM-03及架构/ADR；保留发行版待重建范围，不宣称用户真人验收。

@@ -3,7 +3,23 @@
 > 维护规则：新发现的 bug/债务记到这里（或 active plan），解决后在条目上标 `[已解决 日期 证据]` 而不是直接删。
 > 分级：🔴 风险级 / 🟡 应还债 / ⚪ 待确认。
 
-（当前无 🔴 风险级条目——基线固化轮关闭了 KI-1/KI-2/KI-3，见"最近已解决"。）
+## 🔴 用户可见故障
+
+### KI-19 V2 合成器有帧，但原生视频窗口不显示 [开发版已解决 2026-09-06；EXE待验，BM-03]
+
+- 证据：`tmp/ui-polish-recovery/v2/20260906-212008/`。同一播放阶段，`playing-1-compositor.png`
+  有自行车 V2 图像，而 `playing-1-screen.png` 的真实窗口仍只有 V1。暂停/三次播放/再次暂停采样中
+  每帧935204不透明像素，PTS持续前进、播放帧龄18–26ms。五十轮“painted=1”不足以证明修复。
+- 已证实根因：原 `VideoCompositionScene(page.video)` 是 native `MpvCanvas` 的普通 Qt 子控件，只做
+  `QPainter(self)`；不像字幕/变换层那样调用 `publish_compositor_overlay`。`raise_()` 仅调整 Qt 子层，
+  不能让 backing-store 绘图覆盖 mpv 自己的 D3D 输出。
+- 字幕约束：随包 `tools/mpv/doc/manual.pdf` 的 `osd-overlay/z` 明确
+  raw bitmap OSD 高于全部内置字幕，简单桥接会把普通 ASS 字幕遮住；还须保持视频层混合/抠像及字幕前景顺序。
+- 修复 `740dbc5` / ADR-0006：V2/字幕/两种交互框分槽，经预乘BGRA发布；普通字幕在多轨时走LIVE前景，
+  视频离场不干扰web字幕epoch。最多约30fps发布，取消待发布帧后清理，旧媒体迟到帧由canvas拒收。
+- 已验 `tmp/ui-polish-recovery/v2/20260906-215712/`：V1/V2播放三样本、普通/高级LIVE、45%透明度、
+  视频变换框、真实seek退出片段、轨道隐藏、关闭后槽位空。42项相关回归通过。
+- 剩余范围：旧dist EXE未重建，不能称发行版已解决；Fidelity导出及跨原生V1的非normal混合不在本次验收范围。
 
 ## 🟡 应还债
 

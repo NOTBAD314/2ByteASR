@@ -1,5 +1,12 @@
 # 2026-09 UI Polish Recovery — 主交接报告（recovery-master）
 
+> **最新执行状态（2026-09-06 Session 6）**：本文旧审计段落按历史背景阅读；当前事实以 worklog 尾部与
+> PROJECT_STATE 为准。Chunk A 已提交49cafc8，按钮层级2d47242、导出表单/固定底栏9734f2e，30项回归通过。
+> 用户授权选择性采用建议并以原生视觉评审；本轮不采用 agy，也未照搬密度/全局重排建议。
+> BM-03 已修复开发版呈现边界，提交740dbc5；视频经原生bitmap桥接，字幕前景与变换框分槽。
+> 普通/高级LIVE、播放、透明度、轨道隐藏、seek离场、关闭均由真屏和mpv截图复验，累计67项不同测试通过。
+> EXE尚未重建；本轮两份实施计划已completed，未将全面视觉重排或原有未决diff强行纳入。
+
 > 角色定位：本文是「UI 恢复审计」的唯一主报告。任何后续执行者（GPT-6 或其它模型）接手前必读：
 > 1. 本文 → 2. `2026-09-ui-polish-bug-matrix.md` → 3. `docs/design/2026-09-ui-polish-guidelines.md`
 > → 4. 持续进度只看 `2026-09-ui-polish-recovery-worklog.md`（append-only，最新在尾部）。
@@ -236,6 +243,11 @@ PrintWindow 抓不到合成器半透明子层，真屏一直"待用户裁定"。
   标题/正文/密集时间线/主题切换验证。CTA 尺寸、卡密度、V2 均不在此 chunk。
 - [ ] Chunk A：字体语义与调用点落地 → 独立 offscreen 回归 → 同设置 headed 对比 +
   QFontInfo/密集区验证 → agy ≥8 → 文档与分块提交。
+
+**Chunk A 实施进度（2026-09-06）**：字体代码与测试已完成，headed after 已采集并通过原生
+视觉检查；新增测试 4/4（需沙箱外 Qt）。测试验证后的分块提交尝试再次被自动审批代理拒绝
+（stream disconnected），所以 Chunk A 代码仍在工作区，尚未形成 commit。不要将工作区状态
+误认为已提交；Session 0 的 checkpoint 仍为 `6adf5a8`。
 
 ### 2026-09-06 执行状态（Session 0 → Chunk A）
 

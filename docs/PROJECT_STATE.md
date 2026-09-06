@@ -3,13 +3,21 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-06（第 57 次更新，UI Recovery Session 0 准备；运行验证阻塞） · 分支 `feature/subtitle-studio`
-· 当前 HEAD 83dcdaa，原有 15 个产品/fixture 修改保留并备份，尚未提交；本轮无产品代码修改。
-**dist EXE=41443af（沿用前轮记录，本轮未重验/重建）**；五十轮进程内 painted=1、真屏待用户裁定。
-Qt 沙箱内 Shiboken DLL 拒绝访问，沙箱外测试申请被审批代理 HTTP 403 拒绝；Session 0/Chunk A 尚未完成。
+**快照**：2026-09-06（第 59 次更新，选择性 UI 恢复与 V2 原生呈现已验证） · 分支 `feature/subtitle-studio`
+字体恢复已提交 `49cafc8`；按钮层级 `2d47242`、导出字段/固定底栏 `9734f2e`。原有未决产品修改继续保留。
+**dist EXE=41443af（沿用前轮记录，本轮未重建）**。UI 与 V2 共67项不同的相关测试通过。
+V2修复提交 `740dbc5`：Qt合成经mpv原生位图显示，普通/高级LIVE字幕与变换框正确叠放；
+真实媒体、播放、透明度、seek离场、隐藏轨道、关闭均有真屏和mpv截图，BM-03升级 verified-headed。
+沙箱外隔离 Qt/Git 执行现可用，旧“审批阻塞/Chunk A 未提交”描述已过时。未声明EXE或用户真人验收通过。
 
 
 ## 一句话现状
+
+UI 恢复本轮：首页主 CTA 实际16px/700/50px；尺寸规则不再被旧 ID 覆盖，工程卡/导出主按钮前景按主题；
+导出字段在创建时分级，预设管理菜单化，范围文案可换行，开始导出固定于底栏。相关测试30项通过。
+V2呈现链开发版已修复，证据 `tmp/ui-polish-recovery/v2/20260906-215712/`；native发布p95最高3.621ms。
+本轮两份实施plan已归档 completed。恢复总计划保留 active，以跟踪EXE验收及未采纳的全面视觉重排建议；
+密度压缩、强制卡片等宽、装饰A/B、全局弹窗迁移未纳入本轮。既有无关产品diff保留。
 
 五十轮（2026-09-06，用户四项反馈，dev 全闭环+EXE 叠加三层根因根治）：**①V1/V2 同显**——dev 侧暂停态
 seek 丢失重试（WMF LoadingState 吞 setPosition+signature 去重早退）修复后 7/7；EXE 侧再挖三层：
@@ -757,3 +765,6 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 - 2026-08-18/19 P22 RC 冻结 + P25.2.6
 - 2026-08-13 全库审计闭环 + 环境锁 + DEEPSEEK/GROK 复审
 - 2026-08-02..15 早期产品轮
+
+- 2026-09-06(UI Recovery Chunk A)：字体恢复与headed证据完成；正文Microsoft YaHei UI Regular 400、标题/模型名Source Han Sans SC Heavy 800。字体4/4、presentation6/6、theme4/4；曾遇审批stream disconnected，后已提交49cafc8；BM-02=verified-headed，不等于真人验收。
+- 2026-09-06(Recovery Session 6)：2d47242按钮层级/前景、9734f2e导出字段/固定底栏、740dbc5 V2原生呈现；67项不同回归通过，warm/slate UI与真实媒体V2真屏复核通过，两份实施plan归档。EXE仍待重建验收。

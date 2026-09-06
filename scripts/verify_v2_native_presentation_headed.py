@@ -150,6 +150,6 @@ def main():
     win.hide()
     settle(.2)
     raise SystemExit(0 if results['playing_nonempty'] and results['playing_subtitles'] and results['advanced_text_current'] and results['cleaned_hidden_and_outside'] and not results['closed_overlay_ids'] else 1)
-    
+
 if __name__ == '__main__':
     main()
