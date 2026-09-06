@@ -277,6 +277,7 @@ def paint_video_track(
     enabled: bool = True,
     muted: bool = False,
     hovered_action: str = "",
+    role_label: str = "",
 ) -> None:
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     video_border = QColor(getattr(palette, "video_clip_border", "") or palette.clip_selected_border)
@@ -294,6 +295,7 @@ def paint_video_track(
         muted=muted,
         locked=locked,
         hovered_action=hovered_action or ("locked" if lock_hovered else ""),
+        role_label=role_label,
     )
 
     painter.save()
@@ -395,6 +397,7 @@ def paint_project_video_track(
     thumbnails: VideoThumbnailCache | None = None,
     request_missing_thumbnails: bool = True,
     hovered_action: str = "",
+    role_label: str = "",
     clip_preview: dict[str, tuple[int, int]] | None = None,
 ) -> None:
     accent_tokens = palette.speaker_accents or (palette.clip_selected_border,)
@@ -419,6 +422,7 @@ def paint_project_video_track(
         muted=video_track.muted,
         locked=video_track.locked,
         hovered_action=hovered_action,
+        role_label=role_label,
     )
     painter.save()
     painter.setClipRect(
