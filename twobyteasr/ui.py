@@ -5069,6 +5069,7 @@ class MainWindow(QWidget):
             self.studio_entry_recent.setText("最近：暂无工程")
 
     def _action_bar(self):
+        from .design.presentation import button_role
         # Idle only exposes actions that can be performed in the current
         # state. Closing the application remains the window close action;
         # a task-running stop control is owned by the progress page.
@@ -5086,13 +5087,13 @@ class MainWindow(QWidget):
         studio_button.setToolTip("进入已有字幕工程与后期工作台")
         studio_button.clicked.connect(lambda: self.open_studio_project())
         self.studio_footer_button = studio_button
-        studio_button.setMinimumHeight(52)
+        button_role(studio_button, "secondary", size="default")
         self.start_button = AnimatedButton("开始生成字幕")
         self.start_button.setObjectName("primary")
         install_themed_icon(self.start_button, "fa5s.play-circle", "on_accent")
         self.start_button.setIconSize(QSize(24, 24))
         self.start_button.setMinimumWidth(220)
-        self.start_button.setMinimumHeight(52)
+        button_role(self.start_button, "primary", size="large")
         self.start_button.setShortcut(QKeySequence("Ctrl+Return"))
         self.start_button.setToolTip("开始生成字幕 (Ctrl+Enter)")
         self.start_button.clicked.connect(self._start_run)
@@ -5117,7 +5118,7 @@ class MainWindow(QWidget):
         hero_text = QVBoxLayout()
         hero_text.setSpacing(2)
         title = QLabel("2ByteASR 正在制作字幕")
-        title.setStyleSheet("font-size: 22px; font-weight: 800;")
+        title.setStyleSheet(f"font-family: {TITLE_FONT_STACK}; font-size: 22px; font-weight: 800;")
         hero_text.addWidget(title)
         self.progress_context = QLabel("正在准备任务…")
         self.progress_context.setObjectName("muted")
@@ -5313,7 +5314,7 @@ class MainWindow(QWidget):
         summary_copy = QVBoxLayout()
         summary_copy.setSpacing(4)
         self.result_title = QLabel("任务完成")
-        self.result_title.setStyleSheet("font-size: 22px; font-weight: 800;")
+        self.result_title.setStyleSheet(f"font-family: {TITLE_FONT_STACK}; font-size: 22px; font-weight: 800;")
         summary_copy.addWidget(self.result_title)
         self.result_summary = QLabel("")
         self.result_summary.setObjectName("muted")

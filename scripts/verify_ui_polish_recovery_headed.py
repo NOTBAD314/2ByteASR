@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 import traceback
+import wave
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -23,6 +24,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--phase", choices=("before", "after"), default="before")
     parser.add_argument("--theme", choices=("warm", "slate", "plum", "lavender"), default="warm")
+    parser.add_argument("--width", type=int, default=1280)
+    parser.add_argument("--height", type=int, default=800)
     args = parser.parse_args()
     run = ROOT / "tmp" / "ui-polish-recovery" / args.phase / args.theme
     # Preserve baseline captures if the script is run more than once.
@@ -49,6 +52,7 @@ def main() -> int:
     app = win = export = None
     try:
         print("START Qt imports", flush=True)
+        from PySide6 import QtCore
         from PySide6.QtCore import QSettings
         from PySide6.QtGui import QFontInfo
         from PySide6.QtWidgets import QApplication, QLabel, QAbstractButton
@@ -57,6 +61,12 @@ def main() -> int:
         for scope, folder in ((QSettings.Scope.UserScope, "qsettings"),
                               (QSettings.Scope.SystemScope, "qsettings-system")):
             QSettings.setPath(QSettings.Format.IniFormat, scope, str(run / folder))
+        # The organization/application constructor defaults to NativeFormat
+        # even after setDefaultFormat. Route it explicitly to the fixture INI.
+        class IsolatedSettings(QSettings):
+            def __init__(self, *a, **kw):
+                super().__init__(str(run / "qt-settings.ini"), QSettings.Format.IniFormat)
+        QtCore.QSettings = IsolatedSettings
         from twobyteasr import settings as runtime_settings
         runtime_settings.stable_settings_root = lambda: run / "config"
         from twobyteasr import studio_project
@@ -79,7 +89,13 @@ def main() -> int:
         apply_theme(args.theme, app)
         print("START MainWindow", flush=True)
         import subtitle_core as legacy
-        win = MainWindow([], legacy, object(), None)
+        media_path = run / "ui-fixture.wav"
+        with wave.open(str(media_path), "wb") as media:
+            media.setnchannels(1)
+            media.setsampwidth(2)
+            media.setframerate(16000)
+            media.writeframes(b"\0\0" * 16000)
+        win = MainWindow([str(media_path)], legacy, object(), None)
         win.showNormal()
         win.resize(1600, 960)
 
@@ -101,6 +117,12 @@ def main() -> int:
 
         def capture(widget, name):
             widget.show()
+            if widget in (win, export):
+                # Windows can rescale the initial geometry on first show at
+                # non-100% DPI; size the already-created native window.
+                settle(150)
+                widget.showNormal()
+                widget.resize(args.width, args.height)
             widget.raise_()
             widget.activateWindow()
             settle()
@@ -126,6 +148,7 @@ def main() -> int:
         capture(win, "02-recognition")
         evidence["cta"] = font_record(win.start_button.font())
         evidence["cta"]["height"] = win.start_button.height()
+        evidence["cta"]["enabled"] = win.start_button.isEnabled()
         evidence["cta"]["own_stylesheet"] = win.start_button.styleSheet()
         evidence["main_window_own_stylesheet"] = win.styleSheet()
 
@@ -156,6 +179,15 @@ def main() -> int:
         export = StudioExportWorkspace(project, str(ass_path))
         export.resize(1600, 960)
         capture(export, "04-export")
+        from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit
+        evidence["export_layout"] = {
+            "settings_horizontal_overflow": export.settings_scroll.horizontalScrollBar().maximum(),
+            "preview_horizontal_overflow": export.preview_scroll.horizontalScrollBar().maximum(),
+            "fields": [{"name": name, "width": field.width(), "height": field.height(),
+                        "role": field.property("fieldWidth"), "visible": field.isVisible()}
+                       for name, field in vars(export).items()
+                       if isinstance(field, (QLineEdit, QComboBox, QAbstractSpinBox))],
+        }
         evidence["export_fixture"] = "real export widget; synthetic cue, no media/preview"
         evidence["completed"] = len(evidence["screenshots"]) == 5
     except Exception:

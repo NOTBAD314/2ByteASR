@@ -417,7 +417,7 @@ QToolButton#projectViewButton:hover, QToolButton#projectViewButton:checked {{
 QPushButton#hubPrimary, QPushButton#projectCardOpen {{ color: {theme.text_on_accent}; font-weight: 600; }}
 QPushButton#hubPrimary {{ background: {theme.accent}; border-color: {theme.accent}; }}
 QPushButton#hubPrimary:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}
-QPushButton#projectCardOpen {{ background: {theme.accent}; border-color: {theme.accent}; color: #1F1408; }}
+QPushButton#projectCardOpen {{ background: {theme.accent}; border-color: {theme.accent}; color: {theme.text_on_accent}; }}
 QPushButton#projectCardOpen:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; color: {theme.text_on_accent}; }}
 QPushButton#hubSecondary {{ color: {theme.accent}; border-color: {theme.border}; }}
 QPushButton#hubSecondary:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}

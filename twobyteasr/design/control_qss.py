@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
-from .tokens import CONTROL_HEIGHTS, RADIUS_SCALE
+from .tokens import BUTTON_SIZES, CONTROL_HEIGHTS, RADIUS_SCALE, WEIGHT_SCALE
 from .presentation import BUTTON_ALIASES
 
 if TYPE_CHECKING:
@@ -305,12 +305,20 @@ def build_button_qss(t) -> str:
         def rules(state, values):
             sheet.append(', '.join(s+state for s in selectors)+' { '+values+' }')
         padding = '0 4px' if role in {'icon','toolbar','toggle'} else '0 12px'
-        rules('',f'background: {bg}; color: {fg}; border: 1px solid {border}; border-radius: 8px; min-height: 28px; padding: {padding}; font-size: 13px; font-weight: 500;')
+        weight = WEIGHT_SCALE['bold' if role == 'primary' else 'semibold' if role == 'danger' else 'medium']
+        rules('',f'background: {bg}; color: {fg}; border: 1px solid {border}; border-radius: 8px; min-height: 28px; padding: {padding}; font-size: {14 if role == "primary" else 13}px; font-weight: {weight};')
         rules(':hover',f'background: {hover}; color: {fg}; border-color: {t.accent if role == "primary" else t.border_strong};')
         rules(':pressed',f'background: {pressed}; color: {fg}; border-color: {t.accent};')
-        rules(':checked',f'background: {pressed}; color: {t.text}; border-color: {t.accent};')
+        rules(':checked',f'background: {pressed}; color: {fg if role == "primary" else t.text}; border-color: {t.accent};')
         rules(':focus',f'border-color: {t.focus};')
         rules(':disabled',f'background: {t.panel}; color: {t.disabled}; border-color: {t.border};')
+        # A lone [controlSize] selector loses to legacy #primary/#studioTool
+        # rules. Qualify the same selectors so explicit sizes actually win.
+        for size, (height, font_size, horizontal_padding) in BUTTON_SIZES.items():
+            size_selectors = ', '.join(f'{s}[controlSize="{size}"]' for s in selectors)
+            pad = 4 if role in {'icon', 'toolbar', 'toggle'} else horizontal_padding
+            type_size = max(14, font_size) if role == 'primary' else font_size
+            sheet.append(f'{size_selectors} {{ min-height: {height}px; max-height: {height}px; padding: 0 {pad}px; font-size: {type_size}px; }}')
     for size, height in CONTROL_HEIGHTS.items():
-        sheet.append(f'QPushButton[controlSize="{size}"], QToolButton[controlSize="{size}"], QComboBox[controlSize="{size}"], QLineEdit[controlSize="{size}"], QAbstractSpinBox[controlSize="{size}"] {{ min-height: {height}px; max-height: {height}px; }}')
+        sheet.append(f'QComboBox[controlSize="{size}"], QLineEdit[controlSize="{size}"], QAbstractSpinBox[controlSize="{size}"] {{ min-height: {height}px; max-height: {height}px; }}')
     return '\n'.join(sheet)

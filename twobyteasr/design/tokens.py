@@ -17,6 +17,13 @@ if TYPE_CHECKING:
 SPACE_SCALE = (4, 8, 12, 16, 24, 32)
 RADIUS_SCALE = {"small": 4, "control": 8, "surface": 12, "modal": 16}
 CONTROL_HEIGHTS = {"compact": 28, "default": 36, "large": 44}
+# Button content height, type size and horizontal padding. Page CTAs opt in
+# to large; field heights keep their independent, denser scale.
+BUTTON_SIZES = {
+    "compact": (CONTROL_HEIGHTS["compact"], 13, 12),
+    "default": (CONTROL_HEIGHTS["default"], 13, 16),
+    "large": (48, 16, 24),
+}
 FIELD_WIDTHS = {"numeric": (80, 144), "compact": (120, 240),
                 "preferred": (180, 360), "large": (240, 520), "expanding": (120, 16777215)}
 
