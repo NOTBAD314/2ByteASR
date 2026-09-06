@@ -5164,6 +5164,12 @@ class ModelPickerPanel(QWidget):
     def refresh_theme_palette(self) -> None:
         self.setStyleSheet(build_workshop_qss())
 
+    def begin_session(self) -> None:
+        """Reset temporary pinning when the cached picker is opened again."""
+        self._pinned_keys.clear()
+        self.refresh()
+        self.scroll.verticalScrollBar().setValue(0)
+
     def _build(self):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
@@ -5187,6 +5193,7 @@ class ModelPickerPanel(QWidget):
         layout.addLayout(header)
 
         scroll = QScrollArea()
+        self.scroll = scroll
         scroll.setObjectName("workshopScroll")
         scroll.setWidgetResizable(True)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
@@ -5272,8 +5279,8 @@ class ModelPickerPanel(QWidget):
         self.current_badge.setText(
             f"Current: {selected_name}" if language == "en" else f"当前：{selected_name}"
         )
-        # Pin for this picker lifetime. Canceling a model must not move the
-        # button away under the pointer; a new picker starts from the catalog.
+        # Pin for this opening. Canceling a model must not move the button
+        # away under the pointer; begin_session restores catalog order.
         selected = [key for key, card in self.cards.items() if card.property("selected")]
         pinned = selected + [key for key in self._pinned_keys if key not in selected]
         ordered = pinned + [key for key in self.cards if key not in pinned]

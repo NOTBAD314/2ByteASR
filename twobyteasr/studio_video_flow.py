@@ -1153,14 +1153,13 @@ class StudioVideoFlowMixin:
             "track_muted": bool(track.muted) if track is not None else False,
         }
 
-    # WMF(QMediaPlayer) 能直接解的容器后缀与视频编码白名单。四图反馈·图四：
-    # iPhone MOV（HEVC/hvc1）此前按后缀白名单直通 WMF——Win10 无 HEVC 扩展时
-    # 解不出任何帧，叠加轨恒不可见（用户实录"V2 显示不出来"）。
+    # QMediaPlayer 直通的保守容器/编码白名单（保留历史常量名）。仅凭
+    # MOV 后缀不能保证 HEVC 可解；具体后端随 Qt 打包配置而异。
     _WMF_SAFE_OVERLAY_SUFFIXES = frozenset({".mp4", ".m4v", ".mov", ".webm", ".avi", ".wmv"})
     _WMF_SAFE_OVERLAY_CODECS = frozenset({"h264", "avc1", "avc3", "mpeg4", "mpeg2video"})
 
     def _overlay_playback_path(self, source_path: str, *, asset=None, force: bool = False) -> str:
-        """叠加轨的可播放路径：WMF 解不了的容器/编码换 mp4 代理。
+        """叠加轨的可播放路径：白名单外的容器/编码换 mp4 代理。
 
         代理由 GLOBAL_MEDIA_SERVICE 的 ffmpeg 管线生成（h264/aac、≤720p），
         manifest 落缓存目录。首次遇到 FLV 容器 / HEVC 等编码会发起生成并
@@ -1203,9 +1202,8 @@ class StudioVideoFlowMixin:
                 resolved = str(manifest.proxy_path)
             else:
                 GLOBAL_MEDIA_SERVICE.start_proxy(source_path)
-                # 五十轮 EXE 实证：代理"就绪后自动切换"依赖播放 tick 重建
-                # layers——暂停打开的工程没有 tick，永远停在原始路径（frozen
-                # 直通不出帧）。挂一次性重同步定时器轮询代理就绪。
+                # 暂停打开的工程没有播放 tick，需重同步定时器轮询
+                # 代理就绪，避免持续等待不可解的原始路径。
                 self._schedule_overlay_proxy_resync()
         except Exception:
             pass

@@ -6785,7 +6785,7 @@ class MainWindow(QWidget):
             # reparent to host body if needed
             if panel.parent() is not self._modal_host.body:
                 panel.setParent(self._modal_host.body)
-            panel.refresh()
+        panel.begin_session()
 
         def _after_close():
             # Selection changes already update the home controls through
