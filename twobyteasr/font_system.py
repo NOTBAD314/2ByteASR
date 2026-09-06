@@ -67,12 +67,13 @@ class ResolvedFontFace:
 
 
 SOURCE_HAN_FAMILY_ALIASES = (
-    "Source Han Sans CN Heavy",
     "Source Han Sans SC Heavy",
+    "Source Han Sans CN Heavy",
+    "思源黑体 Heavy",
     "思源黑体 CN Heavy",
     "思源黑体 SC Heavy",
-    "Source Han Sans CN",
     "Source Han Sans SC",
+    "Source Han Sans CN",
     "思源黑体 CN",
     "思源黑体 SC",
     "思源黑体",

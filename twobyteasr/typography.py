@@ -1,43 +1,39 @@
 """统一 UI 字体层级。
 
 正文优先 Microsoft YaHei UI（中文）+ Segoe UI Variable / Segoe UI
-（Latin / 数字）；页面与弹窗标题优先项目打包的思源黑体 CN Heavy。
+（Latin / 数字）；页面主标题优先项目打包的思源黑体 SC Heavy。
 后者只用于少量标题，避免把 Heavy 当作正文造成发虚、拥挤的问题。
 """
 
 from __future__ import annotations
 
-# 与 PySide6 无关的纯字符串/数值，可在任意模块安全导入。
-# Unified Chinese typography: prioritize bundled 思源黑体 CN / Source Han Sans CN.
-# Latin / UI fallbacks are kept for symbols and numbers.
+from .font_system import SOURCE_HAN_FAMILY_ALIASES
+
+# 与 PySide6 无关。随包 SC 只有 Heavy 面；将其放在正文栈首位，即使请求
+# weight=400，Qt 仍会选择 Heavy（Recovery Session 0 的 QFontInfo 实证）。
 UI_FONT_FAMILIES = (
-    "Source Han Sans SC",
-    "思源黑体",
     "Microsoft YaHei UI",
+    "Microsoft YaHei",
     "Segoe UI Variable",
     "Segoe UI",
     "Noto Sans CJK SC",
     "PingFang SC",
 )
-UI_FONT_STACK = (
-    '"Source Han Sans SC", "思源黑体", "Microsoft YaHei UI", '
-    '"Segoe UI Variable", "Segoe UI", "Noto Sans CJK SC", "PingFang SC", sans-serif'
-)
+UI_FONT_STACK = ", ".join(f'"{name}"' for name in UI_FONT_FAMILIES) + ", sans-serif"
 
-# Titles use the same CN-first stack; weight is controlled by QSS (Semibold/Bold).
-TITLE_FONT_STACK = (
-    '"Source Han Sans SC", "思源黑体", "Microsoft YaHei UI", '
-    '"Segoe UI Variable", "Segoe UI", sans-serif'
-)
+TITLE_FONT_FAMILIES = SOURCE_HAN_FAMILY_ALIASES + UI_FONT_FAMILIES
+TITLE_FONT_STACK = ", ".join(f'"{name}"' for name in TITLE_FONT_FAMILIES) + ", sans-serif"
 
-# 字重语义：不再使用 750/800/850 级 Heavy/Black 做正文与标题。
+# 数值在此定义，design.tokens.WEIGHT_SCALE 为 QSS 提供同源语义映射。
+# Heavy 只用于主视觉；区块标题 semibold、正文 regular。
 REGULAR = 400
 MEDIUM = 500
 SEMIBOLD = 600
 BOLD = 700
+HEAVY = 800
 
 # 字号语义（px）：
-#   PAGE_TITLE  页面大标题 21px semibold
+#   PAGE_TITLE  页面大标题 21px Heavy
 #   SECTION     分区标题   14px semibold
 #   BODY        正文       13px regular
 #   VALUE       重要数值   13px semibold

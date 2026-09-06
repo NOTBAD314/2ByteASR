@@ -38,6 +38,7 @@ from .ui_theme import (
     theme_definition,
 )
 from .qss_retheme import retheme_qss
+from .typography import UI_FONT_STACK
 
 
 # Product display name. Internal modules/classes/objectNames stay unchanged.
@@ -662,7 +663,7 @@ QFrame#playbackBar {{ background: #181b19; border-top: 1px solid #303430; color:
 QFrame#playbackBar QToolButton {{ min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0; }}
 QFrame#cueEditor, QFrame#cueListPanel {{ background: {SURFACE}; border: 0; }}
 QFrame#contextPanel {{ background: {SURFACE_MUTED}; border: 0; }}
-QLabel#sectionTitle {{ font-size: 14px; font-weight: 700; color: #252a27; }}
+QLabel#sectionTitle {{ font-family: {UI_FONT_STACK}; font-size: 14px; font-weight: 600; color: #252a27; }}
 QLabel#fieldLabel {{ color: #6b736e; font-size: 12px; font-weight: 600; }}
 QLabel#timelineTimecode {{ color: #39453e; font-family: Consolas; font-weight: 700; font-size: 13px; }}
 QPlainTextEdit#cueText {{

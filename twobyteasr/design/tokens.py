@@ -8,6 +8,7 @@ and as properties on ThemeDefinition.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
+from ..typography import REGULAR, MEDIUM, SEMIBOLD, BOLD, HEAVY
 
 if TYPE_CHECKING:
     from ..ui_theme import ThemeDefinition
@@ -19,7 +20,12 @@ CONTROL_HEIGHTS = {"compact": 28, "default": 36, "large": 44}
 FIELD_WIDTHS = {"numeric": (80, 144), "compact": (120, 240),
                 "preferred": (180, 360), "large": (240, 520), "expanding": (120, 16777215)}
 
-# Pixel sizes only. Brand typeface stays the project Chinese UI font.
+WEIGHT_SCALE = {
+    "regular": REGULAR, "medium": MEDIUM, "semibold": SEMIBOLD,
+    "bold": BOLD, "heavy": HEAVY,
+}
+
+# Pixel sizes and weights are separate: Heavy is reserved for title roles.
 TYPE_SCALE = {
     "display": 28,
     "heading1": 22,

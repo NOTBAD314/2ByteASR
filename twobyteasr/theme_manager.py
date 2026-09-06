@@ -78,6 +78,7 @@ def _palette(theme: ThemeDefinition) -> QPalette:
 
 def _global_qss(theme: ThemeDefinition) -> str:
     """Override semantic surfaces while retaining existing component geometry."""
+    from .design.tokens import WEIGHT_SCALE
     return f"""
 QMainWindow, QWidget#appRoot, QWidget#appContent, QStackedWidget,
 QStackedWidget > QWidget, QScrollArea, QAbstractScrollArea,
@@ -107,7 +108,7 @@ QFrame#recognitionRoleCard[role="review"] {{
     background: {theme.surface_muted}; border: 1px solid {theme.border};
 }}
 QFrame#recognitionRoleCard[role="primary"] QLabel#recognitionModelName {{
-    color: {theme.text}; font-weight: 850;
+    color: {theme.text}; font-weight: {WEIGHT_SCALE['heavy']};
 }}
 QLabel#contentHeroTitle, QLabel#sectionTitle, QLabel#pageSubtitle,
 QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle,

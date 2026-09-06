@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from twobyteasr.typography import TITLE_FONT_STACK, UI_FONT_STACK
+from twobyteasr.design.tokens import WEIGHT_SCALE
 from twobyteasr.ui_theme import (
     AMBER, CHARCOAL, CORAL, GREEN, GREEN_HOVER, GREEN_PRESSED,
     GREEN_SOFT, GREEN_SUBTLE, INK, MUTED, MUTED_LIGHT, SURFACE_MUTED,
@@ -46,7 +47,7 @@ QPushButton#windowControl:pressed {{ background: #e3ddd1; }}
 QPushButton#windowControlClose:pressed {{ background: #e2b9ae; color: #663229; }}
 QLabel#chromeBrandMark {{ color: {GREEN}; font-size: 11px; font-weight: 700; }}
 QLabel#headerSubtitle {{ color: {INK}; font-size: 14px; font-weight: 600; }}
-QLabel#headerSubtitle, QLabel#contentHeroTitle, QLabel#sectionTitle,
+QLabel#brand, QLabel#recognitionModelName, QLabel#contentHeroTitle, QLabel#sectionTitle,
 QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle {{
     font-family: {TITLE_FONT_STACK};
 }}
@@ -61,7 +62,7 @@ QLabel#headerStatus {{
     font-weight: 600;
 }}
 QLabel#pageSubtitle {{ color: #5f5d56; font-size: 13px; font-weight: 500; }}
-QLabel#contentHeroTitle {{ color: {INK}; font-size: 24px; font-weight: 700; }}
+QLabel#contentHeroTitle {{ color: {INK}; font-size: 24px; font-weight: {WEIGHT_SCALE['heavy']}; }}
 QFrame#contentRule {{ background: {LINE}; border: 0; }}
 QFrame#modalBackdrop {{
     /* Alpha is painted directly by _ModalBackdrop; never animate a graphics effect. */
@@ -159,7 +160,7 @@ QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{
 QLabel#recognitionModelName {{
     color: {INK};
     font-size: 28px;
-    font-weight: 800;
+    font-weight: {WEIGHT_SCALE['heavy']};
     border: 0;
     background: transparent;
 }}
@@ -848,12 +849,12 @@ QPushButton#accordionButton:hover {{ background: rgba(196, 171, 131, 0.12); }}
 QWidget#accordionHeader {{ border-radius: 10px; }}
 QWidget#accordionHeader:hover {{ background: rgba(196, 171, 131, 0.14); }}
 QLabel#accordionSummary {{ color: #8a857a; font-size: 11px; }}
-QLabel#brand {{ font-size: 22px; font-weight: 700; padding: 4px 7px; border-radius: 8px; }}
+QLabel#brand {{ font-size: 22px; font-weight: {WEIGHT_SCALE['heavy']}; padding: 4px 7px; border-radius: 8px; }}
 QLabel#brand:hover {{ background: #eee7d9; color: #365f3a; }}
 QLabel#title {{ font-size: 16px; font-weight: 600; }}
 QLabel#sectionTitle {{
     color: {INK};
-    font-size: 24px; font-weight: 800; /* Heavy/Bold for page titles per design tokens */
+    font-size: 24px; font-weight: {WEIGHT_SCALE['heavy']};
     padding: 0;
 }}
 QLabel#muted {{ color: {MUTED}; font-size: 12px; font-weight: 500; }}
