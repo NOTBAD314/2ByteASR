@@ -4,7 +4,7 @@
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
 **快照**：2026-09-06（第 53 次更新，四十七轮·用户四图反馈批八项） · 分支 `feature/subtitle-studio`
-· HEAD 待提交 · dist EXE=64bce08（四十六轮；四十七轮待重建）。
+· HEAD 57c66f7 · **dist EXE=57c66f7（四十七轮全部随包：轨头图标擦除根治/mix_all 混音/V1V2 双向拖拽/HEVC 代理/图标统一；staging 增量 189s+120s 冷启动冒烟+swap+18s 复验）**。
 
 
 ## 一句话现状
@@ -600,7 +600,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
-- 2026-09-06(四十七轮) 用户四图反馈批八项：主页删双语/剪辑助手（编辑态才显示）；V2 轨头图标划过即消失=paintEvent 快速路径清背景不补画（_paint_video_lanes/_paint_video_lane_headers 双修，阴性对照证明探针有效）；Audio master 可取消→mix_all 全轨混音（mpv 出 base+引擎池出叠加层，多 solo 全响）；V1↔V2 双向拖拽（V2→V1 序列覆写插入 overwrite_insert_segment/V1→V2 提取，CompositeMediaCommand 单步撤销）；审核模式眼镜图标+工具行 themed role 统一；删面板头「字幕显示」文A按钮；V2 不显示根治=按编码判代理（HEVC MOV 直通 WMF 恒无帧）+同源强制代理（source==mpv 被跳过）；A1 空轨压暗不再盖轨头。单测 16 新增+回归 200+ 绿；headed 22/22；agy 8.2/10 四目标全确认；EXE 待重建
+- 2026-09-06(四十七轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=57c66f7 Dirty=False、398 源文件、1380MB/15694 文件、增量 189s）→argv 开工程 120s 冷启动冒烟（24 采样存活+标题正确+干净退出）→swap 换入→18s 复验全过
+- 2026-09-06(四十七轮) 用户四图反馈批八项：主页删双语/剪辑助手（编辑态才显示）；V2 轨头图标划过即消失=paintEvent 快速路径清背景不补画（_paint_video_lanes/_paint_video_lane_headers 双修，阴性对照证明探针有效）；Audio master 可取消→mix_all 全轨混音（mpv 出 base+引擎池出叠加层，多 solo 全响）；V1↔V2 双向拖拽（V2→V1 序列覆写插入 overwrite_insert_segment/V1→V2 提取，CompositeMediaCommand 单步撤销）；审核模式眼镜图标+工具行 themed role 统一；删面板头「字幕显示」文A按钮；V2 不显示根治=按编码判代理（HEVC MOV 直通 WMF 恒无帧）+同源强制代理（source==mpv 被跳过）；A1 空轨压暗不再盖轨头。单测 16 新增+回归 200+ 绿；headed 22/22；agy 8.2/10 四目标全确认
 
 - 2026-09-05(四十六轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=64bce08 Dirty=False、394 源文件）→120s 冷启动冒烟→swap 换入
 - 2026-09-05(四十六轮) 叠加显示根治+轨道换序+面板重排：真机工程复现（FLV 主轨+1080p60 MP4 叠加，polys=0 不画）=播放中帧滞后 316ms>42ms 硬容差（四十五轮 360p 小帧假阴性）→帧龄判据（age≤600+delta≤1500）+暂停 seek 播放至目标帧自动暂停（替代 0ms play/pause 对，大文件 1-4s 落位）；轨道头名称区拖拽=整轨对调（z+泳道同步可撤销）；面板 Premiere 化（运动/混合/绿幕三组，双值同行）；headed 5/5+回归 21 绿+内置评审 8/10（agy 过期待重登）；EXE 待重建

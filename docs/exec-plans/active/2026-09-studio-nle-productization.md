@@ -657,3 +657,10 @@ QC 增量路由存在（consume_state_delta），但 legacy `changed()` 兼容�
 3. 字幕轨图标列（150/178/206）与视频轨图标列（132/156/180/204）无纵向栅格对齐。
 4. 「批量替换」被收进 overflow 菜单后主工具行不可见（hub 可见性逻辑与 overflow
    机制的交互，需产品确认常驻性）。
+
+### EXE（2026-09-06）
+
+- staging PyInstaller：identity=57c66f7 Dirty=False（398 源文件）、1380MB/15694 文件、增量 189s。
+- 冷启动冒烟：argv 开合成工程 120s（24 采样：进程存活、标题 `2ByteASR｜智能游戏字幕工作台`、
+  RSS ~350-360MB 稳定、干净 terminate）。
+- swap 入位 dist（无运行实例）+ 18s 复验（存活+标题）全过。
