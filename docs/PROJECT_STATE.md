@@ -3,8 +3,10 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-06（第 56 次更新，五十轮·V1/V2 同显三层根因+变换面板/gizmo） · 分支 `feature/subtitle-studio`
-· HEAD 41443af · **dist EXE=41443af 内容（c0fbbff+41443af：frozen 强制代理+暂停重试退避+判据对齐+主轨 gizmo+面板统一宽/等比链锁；EXE 进程内 painted=1 铁证，真屏待用户裁定；worktree 构建需拷 ignored 资产）**。
+**快照**：2026-09-06（第 57 次更新，UI Recovery Session 0 准备；运行验证阻塞） · 分支 `feature/subtitle-studio`
+· 当前 HEAD 83dcdaa，原有 15 个产品/fixture 修改保留并备份，尚未提交；本轮无产品代码修改。
+**dist EXE=41443af（沿用前轮记录，本轮未重验/重建）**；五十轮进程内 painted=1、真屏待用户裁定。
+Qt 沙箱内 Shiboken DLL 拒绝访问，沙箱外测试申请被审批代理 HTTP 403 拒绝；Session 0/Chunk A 尚未完成。
 
 
 ## 一句话现状
@@ -556,7 +558,7 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
-**UI Polish Recovery（2026-09-06，恢复审计完成待 GPT-6 执行）**
+**UI Polish Recovery（2026-09-06，Session 0 取证准备完成，Qt 验证与 checkpoint 提交受阻）**
 [`docs/exec-plans/active/2026-09-ui-polish-recovery-master.md`](exec-plans/active/2026-09-ui-polish-recovery-master.md)
 ——用户定调"保留大布局，修字体/轨道显示/CTA 层级/小元素"。核心诊断（代码级实证）：①首页 CTA
 塌权重=app 级三条 `QPushButton#primary` 级联、`control_qss`(13px/500) 最后拼接必胜（MainWindow
@@ -565,6 +567,10 @@ typography.py 弃 Heavy 与用户"思源黑体 Heavy 主视觉"诉求冲突、CN
 不显示=五十轮 EXE 修复真屏待裁定，trace 三分支可定位；④工作区 15 未提交文件已逐文件分流
 （✅保留/⚠️验证/🔶回议）。执行顺序/验收标准/禁忌项见 master §10-12 与
 `docs/design/2026-09-ui-polish-guidelines.md`；进度续记 recovery-worklog（append-only）。
+本轮补充：15 文件 AST/JSON 静态检查通过；原样副本/SHA256/完整与✅选择性补丁在
+`tmp/ui-polish-recovery/session0-entry/`。五界面/QFontInfo 探针已编写且 AST 通过，尚未运行。
+`.git/index.lock` 写入被沙箱拒绝，未生成 commit。字体产品修改等 before 基线通过后再开始。
+当前代码已把 `on_accent` 接到 `text_on_accent`，前轮“固定白”结论已纠正；工程卡局部硬编码仍待验证。
 
 **Studio NLE 产品化交接（2026-09-05，审计完成待 Astra 实施）**
 [`docs/exec-plans/active/2026-09-studio-nle-productization.md`](exec-plans/active/2026-09-studio-nle-productization.md)
@@ -646,6 +652,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-06(UI Recovery Session 0 准备)：用户授权接力；保存 15 原有修改与✅选择性补丁，静态解析通过；新五界面/字体探针待运行；纠正 on_accent 旧判断并读取随包 OTF 家族元数据。Qt DLL/审批代理 403/沙箱 Git 写权限阻塞，未提交、未截图、未开始 Chunk A；USER VERIFIED: NOT VERIFIED。
 
 - 2026-09-06(四十八轮·EXE) EXE 重建入位 dist：f30a772（staging 增量 81s×3——含 argv 修复两次重打）→argv 开真工程 120s 冒烟（24 采样存活，PrintWindow 证工程链执行"素材离线"标题）→swap→18s 复验全过；dev headed verify 受阻于 KI-18 以单测+像素断言+EXE 真机替代
 - 2026-09-06(四十八轮) 实测反馈四项：A2 图标擦除=快速路径 1 漏音频行（泳道堆叠 A2 夹在视频联合矩形内）补画；拖拽换轨=层级对调语义（agy 判定，双泳道高亮+⇄指示条+抓手/光标/角色文字，撤销序列插入）；V2 不显示=compositor `track==base_id` 启发式在缺主轨层时误判 mpv 已服务（播放头在 V1 空隙必触发）→只认 primary_media/路径相等+HEVC 端到端复现验证；主页回滚 03bd900 紧凑化；argv .2byteproj 直开修复（此前工程冒烟未真开工程）。KI-18=dev 布局敏感 Qt AV（同语义布局翻转实证，无逻辑 bug；EXE 布局独立裁定通过）。单测 67 绿+1 skip

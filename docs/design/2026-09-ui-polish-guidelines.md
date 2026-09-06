@@ -57,7 +57,7 @@
 
 - **前景规则（铁律）**：accent 变体的文字与图标颜色**只能**来自 `theme.text_on_accent`
   一个 token。`themed_icons.icon_role_color("on_accent")` 必须解析为 `text_on_accent`
-  （当前固定白=bug，BM-04）；任何 QSS/代码里 `#fff`/`white`/`#1F1408` 出现在 accent 按钮上
+  （2026-09-06 源码复核已满足；BM-04 残余在 `studio_theme.py` 工程卡普通态，runtime 待验证）；任何 QSS/代码里 `#fff`/`white`/`#1F1408` 出现在 accent 按钮上
   即违规。非 accent 变体前景用 `text`/`text_secondary`。
 - 禁止在控件里自行 `setIcon(_icon(x, "white"))` 这类字面色（工作区已开始迁移，收尾）。
 - 状态（hover/pressed/checked/disabled/focus）一律走 `build_button_qss` 状态机，不允许

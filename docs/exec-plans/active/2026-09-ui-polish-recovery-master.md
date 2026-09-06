@@ -218,6 +218,56 @@ PrintWindow 抓不到合成器半透明子层，真屏一直"待用户裁定"。
 
 ## 10. Recommended GPT-6 Execution Order（每轮一个 coherent chunk）
 
+### Session 0 完成 / Chunk A 开始（2026-09-06，完全访问权限恢复后）
+
+- ✅ checkpoint=`6adf5a8`（8 文件，66+/35-）；⚠️/🔶与导出字段扩张仍保留未提交。
+- 两个指定基线文件独立进程通过：presentation 6/6，theme_manager 4/4。
+- 五表面 before 完整：`tmp/ui-polish-recovery/before/warm/run-20260906-201657/`。
+  `inventory.json.completed=true`；真实 Windows Qt，字体注册顺序同生产。
+- **纠正前轮仅从 weight 推断字面的结论**：app/正文 requested=400，但 QFontInfo
+  family=`Source Han Sans SC`、style=`Heavy`；只随包 Heavy 面时，正文族首选 SC 也会命中 Heavy。
+  首页 CTA requested=500/style=Heavy/13px/**实际高度30px**（并非52px），交给 Chunk B。
+- agy 已实际读识别/设置截图：字体层级4.5、正文可读性5、整体字体5/10。
+  原文 `tmp/ui-polish-recovery/agy-before.txt`。本轮问题是 Heavy 扩散正文与层级缺失。
+- 探针修正：去掉额外 QRawFont/exactMatch 查询（该查询在本机发生 native AV），保留
+  QFontInfo family/style/weight/pixelSize；补齐合成工程必填 media。故障不是产品启动失败。
+- **Chunk A 实施边界**：统一 Source Han 别名；页面标题显式 Heavy；正文使用 Windows
+  Microsoft YaHei UI 常规面，避免只有 Heavy 的 SC 族优先级污染；字重 token 化；
+  标题/正文/密集时间线/主题切换验证。CTA 尺寸、卡密度、V2 均不在此 chunk。
+- [ ] Chunk A：字体语义与调用点落地 → 独立 offscreen 回归 → 同设置 headed 对比 +
+  QFontInfo/密集区验证 → agy ≥8 → 文档与分块提交。
+
+### 2026-09-06 执行状态（Session 0 → Chunk A）
+
+- 用户已明确授权按 Session 0 与其建议继续。入口 HEAD=`83dcdaa`，仍为 15 个原有修改文件
+  （+135/-82），暂存区为空；不回退任何原有修改。
+- [x] 核对分流表与当前 diff；✅ 实际为 7 个完整文件 + `studio_export_ui.py` 的路径/前景色
+  两个 hunk。该文件字段扩张 hunk、全部 ⚠️/🔶 改动留在工作区，不混入恢复快照。
+- [x] 原有 15 个修改保存完整补丁、逐文件副本与 SHA256 清单；✅ 项补丁单独拆出，
+  见 `tmp/ui-polish-recovery/session0-entry/`。Python AST/JSON 解析与 `git diff --check` 通过。
+- [ ] ✅ 项独立 checkpoint commit：补丁就绪，但写 `.git/index.lock` 被沙箱拒绝，
+  暂存区仍为空、HEAD 未变；只表示保存现有工作，不表示通过 runtime 验收。
+- [ ] 独立进程运行 `test_application_presentation.py`、`test_theme_manager.py`。
+- [ ] 真实启动字体注册路径下，采集工程首页/识别页/设置/导出/快捷键五张 before 图与
+  QFontInfo（requested/resolved family、style、weight、pixelSize）、窗口/DPR/源码身份。
+- [x] 探针已准备：`scripts/verify_ui_polish_recovery_headed.py --phase before --theme warm`。
+  配置、QSettings、合成内容全部隔离到 `tmp/ui-polish-recovery/`；AST 通过，**尚未运行**。
+  导出使用真实 widget + 无媒体合成 cue，不作为视频像素/V2 或端到端导出验收。
+- [ ] 基线完成后进入 Chunk A；此轮尚未修改产品字体，也没有进入 Chunk B–E。
+- **验证阻塞**：现有 `.venv-main` 存在，但沙箱内 `PySide6.QtCore` 导入因 Shiboken DLL
+  拒绝访问而失败。沙箱外隔离测试申请被自动审批拒绝：CC Switch 审批代理 HTTP 403，
+  当前 API key 无权使用 `codex-auto-review`。不以替代执行路径绕过；需恢复审批后再执行。
+- **当前代码纠正历史判断**：`themed_icons.icon_role_color("on_accent")` 已返回
+  `active.text_on_accent`，`test_application_presentation.py` 已有全主题断言。
+  因此本文 §1/§7 与 guidelines 中“目前固定白”只代表前次审计判断，不能作为本轮改代码依据。
+  `studio_theme.py:419` 的 `#projectCardOpen` 普通态仍硬编码 `#1F1408`，BM-04 保持 open；
+  本轮尚无测试通过或 headed/EXE 结论。
+- **字体资产静态证据**：直接读 OTF name table，name 1=`Source Han Sans SC Heavy`
+  /`思源黑体 Heavy`，name 2=`Regular`，name 16=`Source Han Sans SC`/`思源黑体`，
+  name 17=`Heavy`。不能用 name 2 的 Regular 推断实际是正文字重；Qt 解析仍待 QFontInfo。
+- **旧探针缺口**：`tmp/application_polish_inventory.py` 仅设 Microsoft YaHei UI，未调用
+  `_register_bundled_fonts()`；本轮新探针匹配生产启动顺序（注册→`_app_font()`→主题）。
+
 - **Session 0（半小时，纯取证）**：工作区分流表落袋（✅ 项单独一个 commit）；headed 抓
   首页/识别页/设置/导出/快捷键弹窗 5 张 before 截图入 `tmp/ui-polish-recovery/before/`；
   跑 `tests/test_application_presentation.py` + `test_theme_manager.py` 确认基线绿。
