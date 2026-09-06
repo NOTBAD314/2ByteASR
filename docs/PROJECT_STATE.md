@@ -3,11 +3,32 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-05（第 52 次更新，四十六轮·叠加显示根治+轨道头换序+面板 Premiere 重排） · 分支 `feature/subtitle-studio`
-· HEAD 64bce08 · **dist EXE=64bce08（四十六轮全部随包：帧龄判据/自动停帧/轨道换序/面板重排；staging 84s+120s 冒烟+swap）**。
+**快照**：2026-09-06（第 53 次更新，四十七轮·用户四图反馈批八项） · 分支 `feature/subtitle-studio`
+· HEAD 待提交 · dist EXE=64bce08（四十六轮；四十七轮待重建）。
 
 
 ## 一句话现状
+
+四十七轮（2026-09-06，用户四张真机截图八项反馈，全闭环）：**①主页右上角删「双语」「剪辑
+助手」**——`_sync_navigation_chrome` 改编辑态显示（clip_assistant 曾是 hub 反显；bilingual
+已进 overflow 菜单，加防回弹守卫）。**②V2 轨道头图标"划过即消失"根治**——paintEvent 两条
+快速路径（视频区 invalidation 只画播放头/头部列只补音频+说话人图标）在清背景后不补画视频轨
+图标；修=快速路径 1 经新 `_paint_video_lanes` 全量补画泳道、路径 2 补 `_paint_video_lane_headers`；
+**阴性对照证明探针有效**（禁用修复→真实 update(rect)+grabWindow 测得图标被擦）。**③Audio
+master 可取消+全轨混音**——`audio_master_mode` 新增 `mix_all`（皇冠再点=取消，`audio_master_track_id`
+返回空不再回退 primary）；`AudioPlaybackGraph` 无 master 时 mix 决策（mpv 出 base+叠加层走专用
+sink，首个复用常驻引擎、2+ 层池化上限 3；多 solo=被 solo 轨全响）；AudioMasterCommand 携带
+(track,mode) 可撤销；面板模式下拉加 "Mix All · 全轨混音"。**④片段 V1↔V2 双向拖拽**——V2 丢
+进 V1=`overwrite_insert_segment` 序列覆写插入（split 对齐边界、总长不变、外来 source_path
+合法化）；V1 segment 拖上 V2=提取（delete_segments 波纹+叠加轨建片段）；均 CompositeMediaCommand
+（EditSequenceCommand+media_graph 一次撤销）。**⑤审核模式补眼镜图标+工具行图标统一**——走
+themed role（随主题重着色，弃 GREEN 字面量；button_role 元组补 review/find_replace/clip_assistant）。
+**⑥工具面板头「字幕显示」（文A）按钮删除**（与工具栏双语重复）。**⑦V2 视频不显示根治**——
+叠加层可播放性改**按编码判定**（WMF 安全码白名单 h264/avc/mpeg4；iPhone HEVC MOV 此前按后缀
+直通=解不出帧恒不可见）+**同源强制代理**（V1/V2 同文件时 compositor 把 source==mpv 的层当已
+服务跳过→V2 直接不渲染）。⑧agy 评审 8.2/10 四目标全确认；顺手修 A1 空轨压暗盖轨头。单测 16
+新增+回归 200+ 绿；headed 22/22。遗留（进 plan Deferred）：00:00 手柄穿模轨头/音量滑块原生蓝/
+图标列栅格对齐/批量替换 overflow 可见性。
 
 四十六轮（2026-09-05，用户三项，真机工程完整复现）：**①"V2 只有声音没画面"根治**——用
 用户的真实 autosave 工程（61min FLV 主轨+桌面 1080p60 MP4 叠加）headed 复现：层收到、
@@ -498,6 +519,20 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+**Studio NLE 产品化交接（2026-09-05，审计完成待 Astra 实施）**
+[`docs/exec-plans/active/2026-09-studio-nle-productization.md`](exec-plans/active/2026-09-studio-nle-productization.md)
+——GLM 产品架构审计轮（代码走读+真实工程 headed 截图，无产品代码改动）：核心结论=用户持久化
+布局已收起全部侧面板（时间线是真正重心）+**叠加轨/transform/混合/绿幕导出链全丢**（video_tracks
+无 render 消费方，ADR-0005 决策 3 未实施）+时间线缺 scrub/吸附开关/JKL/TC 输入/InOut UI+
+视觉三体系并存（QSS 字面量 retheme/design tokens 无人用/视频 tab QGroupBox）+播放每 20ms
+全高重绘链。给 Astra 的第一轮建议=Timeline-First Professional Pass（交互+视觉+性能 vertical
+slice，零 schema 改动），P0-5 导出效果链独立成轮。
+
+2026-09-05 continuation 已完成首个交互切片：标尺 scrub（Shift+左键/中键保留平移）、时间轴吸附按钮与
+S 快捷键（`studio_state.timeline_snap_enabled` 持久化）、mm:ss.ms/hh:mm:ss.ms 时间码输入及小时位显示、
+ruler 主刻度对比背景。已做 Python 编译与 helper 断言；本机当前缺 PySide6/pytest，headed 与完整单测待在
+可运行开发环境复验，不能标记 USER VERIFIED。
+
 四十三轮（2026-09-05）：**完成（EXE 已换入 dist，60338e4）**
 [`docs/exec-plans/active/2026-09-05-round43-studio-recognition-feedback-batch.md`](exec-plans/active/2026-09-05-round43-studio-recognition-feedback-batch.md)
 ——待用户真机验证（词库 chips/零态卡/取消反馈/进度往返/API 全名/变换框/换工程残留；
@@ -564,6 +599,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-06(四十七轮) 用户四图反馈批八项：主页删双语/剪辑助手（编辑态才显示）；V2 轨头图标划过即消失=paintEvent 快速路径清背景不补画（_paint_video_lanes/_paint_video_lane_headers 双修，阴性对照证明探针有效）；Audio master 可取消→mix_all 全轨混音（mpv 出 base+引擎池出叠加层，多 solo 全响）；V1↔V2 双向拖拽（V2→V1 序列覆写插入 overwrite_insert_segment/V1→V2 提取，CompositeMediaCommand 单步撤销）；审核模式眼镜图标+工具行 themed role 统一；删面板头「字幕显示」文A按钮；V2 不显示根治=按编码判代理（HEVC MOV 直通 WMF 恒无帧）+同源强制代理（source==mpv 被跳过）；A1 空轨压暗不再盖轨头。单测 16 新增+回归 200+ 绿；headed 22/22；agy 8.2/10 四目标全确认；EXE 待重建
 
 - 2026-09-05(四十六轮·EXE) EXE 重建入位 dist：staging PyInstaller（identity=64bce08 Dirty=False、394 源文件）→120s 冷启动冒烟→swap 换入
 - 2026-09-05(四十六轮) 叠加显示根治+轨道换序+面板重排：真机工程复现（FLV 主轨+1080p60 MP4 叠加，polys=0 不画）=播放中帧滞后 316ms>42ms 硬容差（四十五轮 360p 小帧假阴性）→帧龄判据（age≤600+delta≤1500）+暂停 seek 播放至目标帧自动暂停（替代 0ms play/pause 对，大文件 1-4s 落位）；轨道头名称区拖拽=整轨对调（z+泳道同步可撤销）；面板 Premiere 化（运动/混合/绿幕三组，双值同行）；headed 5/5+回归 21 绿+内置评审 8/10（agy 过期待重登）；EXE 待重建

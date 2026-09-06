@@ -558,8 +558,16 @@ def set_video_clip_audio_enabled(
     sync_linked_av_contract(project)
 
 
+_AUDIO_MASTER_MODES = {"follow_active_video", "manual", "mix_all"}
+
+
 def audio_master_track_id(project: SubtitleProject) -> str:
     configured = str(project.studio_state.get("audio_master_track_id") or "")
+    # 2026-09-06（四图反馈·图二）：mix_all = 用户取消了唯一 Audio Master
+    #（皇冠再点一次）。此态下没有独占音频轨，全部未静音轨混音输出；
+    # 皇冠高亮与"当前声音"标签都以空 master 呈现。
+    if str(project.studio_state.get("audio_master_mode") or "") == "mix_all":
+        return ""
     track_ids = {track.id for track in (*project.video_tracks, *project.audio_tracks)}
     # If no playable video clip remains (common after migrating an audio-only
     # recognition project), a stale V1 setting must not mask the real A-track
@@ -594,13 +602,13 @@ def audio_master_track_id(project: SubtitleProject) -> str:
 
 def audio_master_mode(project: SubtitleProject) -> str:
     value = str(project.studio_state.get("audio_master_mode") or "follow_active_video")
-    return value if value in {"follow_active_video", "manual"} else "follow_active_video"
+    return value if value in _AUDIO_MASTER_MODES else "follow_active_video"
 
 
 def set_audio_master_mode(project: SubtitleProject, mode: str) -> None:
-    value = str(mode or "follow_active_video")
-    if value not in {"follow_active_video", "manual"}:
-        raise ValueError(f"unsupported audio master mode: {value}")
+    value = str(mode or "")
+    if value not in _AUDIO_MASTER_MODES:
+        raise ValueError(f"unsupported audio master mode: {mode}")
     project.studio_state["audio_master_mode"] = value
 
 
@@ -610,6 +618,8 @@ def effective_audio_master_track_id(
     *,
     selected_track_id: str = "",
 ) -> str:
+    if audio_master_mode(project) == "mix_all":
+        return ""
     if audio_master_mode(project) == "manual":
         return audio_master_track_id(project)
     visible = [str(item) for item in visible_track_ids if str(item)]

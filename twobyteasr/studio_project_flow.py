@@ -117,6 +117,9 @@ class StudioProjectFlowMixin:
         # late old-project synchronize call can overwrite the SILENT request.
         if hasattr(self, "audio_engine"):
             self.audio_engine.unload()
+        # 2026-09-06：mix_all 混音池（第 2+ 叠加层音频引擎）随工程一起关停。
+        if hasattr(self, "_silence_mix_audio_engines"):
+            self._silence_mix_audio_engines()
         generation = self.session.close(reason)
         self._studio_trace(
             "PROJECT_SESSION_CLOSED",
@@ -150,8 +153,18 @@ class StudioProjectFlowMixin:
             self.studio_library_button.setChecked(
                 bool(hub and not export_open)
             ) if hasattr(self.studio_library_button, "setChecked") else None
+        # 2026-09-06（用户四图反馈·图一）：双语/剪辑助手只在工程打开后的编辑态显示，
+        # 主页（hub）右上角不再出现这两个按钮。双语按钮若已被收进 overflow 菜单
+        # （_studio_toolbar_overflow_widgets，常驻隐藏），此处不得把它重新显示回工具栏。
+        editing = bool(not hub and not export_open)
+        overflow = set(
+            id(widget) for widget in getattr(self, "_studio_toolbar_overflow_widgets", ())
+        )
         if hasattr(self, "studio_clip_assistant_button"):
-            self.studio_clip_assistant_button.setVisible(bool(hub and not export_open))
+            self.studio_clip_assistant_button.setVisible(editing)
+        toggle = getattr(self, "bilingual_toggle_button", None)
+        if toggle is not None and id(toggle) not in overflow:
+            toggle.setVisible(editing)
 
     def dragEnterEvent(self, event) -> None:
         paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
@@ -189,11 +202,18 @@ class StudioProjectFlowMixin:
         *,
         skip_dirty_guard: bool = False,
     ) -> None:
-        return self.project_controller.open_project(
-            path,
-            single_shot_fn=QTimer.singleShot,
-            skip_dirty_guard=skip_dirty_guard,
-        )
+        from .ui_motion import atomic_layout, reveal_cue
+        with atomic_layout(self):
+            result = self.project_controller.open_project(
+                path,
+                single_shot_fn=QTimer.singleShot,
+                skip_dirty_guard=skip_dirty_guard,
+            )
+        if self.project is not None:
+            self._studio_trace('UI_READY', upper_sizes=self.upper_splitter.sizes(),
+                               workspace_sizes=self.workspace_splitter.sizes())
+            reveal_cue(self.studio_toolbar)
+        return result
 
     def _recovery_choice(self, candidate: Path) -> str:
         return self.project_controller._recovery_choice(candidate)

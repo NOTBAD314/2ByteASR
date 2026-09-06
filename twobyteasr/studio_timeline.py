@@ -37,6 +37,7 @@ from .studio_video_track import (
     paint_markers,
     paint_project_video_track,
     paint_video_track,
+    paint_video_track_header,
     video_track_header_action_at,
 )
 from .themed_icons import paint_cached_icon
@@ -144,6 +145,8 @@ class WaveformTimeline(QWidget):
     video_clip_selected = Signal(str, str)
     video_clip_move_committed = Signal(str, str, int)
     video_clip_reassign_committed = Signal(str, str, str, int)
+    # 2026-09-06（四图反馈·图二）：主轨 segment 纵向拖上叠加轨=提取为独立片段。
+    video_segment_lift_requested = Signal(str, str)
     video_clip_trim_committed = Signal(str, str, int, int)
     segment_selected = Signal(str)
     segment_selection_changed = Signal(object)
@@ -153,6 +156,7 @@ class WaveformTimeline(QWidget):
     selection_changed = Signal(object)
     interaction_changed = Signal(bool)
     subtitle_visibility_changed = Signal(str, bool)
+    snap_changed = Signal(bool)
 
     TRACK_HEADER_WIDTH = 228
     RULER_HEIGHT = 34
@@ -190,6 +194,8 @@ class WaveformTimeline(QWidget):
         self._drag = None
         self._pan_drag = None
         self._pan_drag_moved = False
+        self._scrub_drag = False
+        self.snap_enabled = True
         self._drag_preview: tuple[int, int] | None = None
         self._drag_speaker_preview = ""
         self._marquee_origin: QPoint | None = None
@@ -230,6 +236,7 @@ class WaveformTimeline(QWidget):
         self.selected_video_track_id = ""
         self.selected_video_clip_id = ""
         self._clip_drag: dict[str, object] | None = None
+        self._segment_drag: dict[str, object] | None = None
         self._track_reorder_drag: dict[str, object] | None = None
         self.thumbnail_requests_enabled = True
         self._thumbnails = VideoThumbnailCache(self)
@@ -663,6 +670,7 @@ class WaveformTimeline(QWidget):
             self.waveform_caches.clear()
             self.waveform_clip_keys.clear()
         self.project = project
+        self.snap_enabled = bool(project.studio_state.get("timeline_snap_enabled", True)) if project else True
         self.thumbnail_requests_enabled = True
         self._rebuild_cue_index()
         self.selected_video_track_id = (
@@ -745,6 +753,16 @@ class WaveformTimeline(QWidget):
         for x in {round(old_x), round(new_x)}:
             dirty = QRectF(x - 46, 0, 92, self._canvas_bottom() + 2)
             self.update(dirty.toAlignedRect())
+
+    def set_snap_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if enabled == self.snap_enabled:
+            return
+        self.snap_enabled = enabled
+        if self.project is not None:
+            self.project.studio_state["timeline_snap_enabled"] = enabled
+        self.snap_changed.emit(enabled)
+        self.update()
 
     def set_selected(self, cue_id: str) -> None:
         previous_ids = set(self.selected_ids)
@@ -935,6 +953,8 @@ class WaveformTimeline(QWidget):
         self.update()
 
     def _snap_time(self, value: int, moving_id: str) -> int:
+        if not self.snap_enabled:
+            return int(value)
         threshold_ms = max(25, round(8 * self.visible_duration_ms / max(1, self.width())))
         candidates = [self.playhead_ms]
         if self.project:
@@ -1033,6 +1053,131 @@ class WaveformTimeline(QWidget):
         if not dirty.isEmpty():
             self.update(dirty)
 
+    def _paint_video_lanes(
+        self,
+        painter: QPainter,
+        palette: TimelinePalette,
+        *,
+        sequence,
+        visible_segments,
+    ) -> None:
+        """Paint every video lane (headers + clips) in stable z order.
+
+        主渲染路径与视频区快速重绘路径共用——快速路径此前只画播放头，
+        局部 invalidation 命中时泳道内容（含轨道头图标）会被背景清除。
+        """
+
+        video_rects = self._video_track_rects()
+        tracks = list(self.project.video_tracks) if self.project else []
+        from .studio_media_pool import primary_video_track_id
+
+        primary_track_id = primary_video_track_id(self.project) if self.project else ""
+        primary = next(
+            (track for track in tracks if track.id == primary_track_id),
+            tracks[0] if tracks else None,
+        )
+        primary_id = primary.id if primary is not None else "V1"
+        paint_video_track(
+            painter,
+            sequence,
+            palette,
+            video_rects.get(primary_id, self._video_track_rect()),
+            self.TRACK_HEADER_WIDTH,
+            self._content_right(),
+            self._time_to_x,
+            self.selected_segment_id,
+            self._thumbnails,
+            sequence.video_track_locked,
+            self._hover_header_action == (f"video:{primary_id}", "locked"),
+            self.thumbnail_requests_enabled,
+            set(self.selected_segment_ids),
+            visible_segments,
+            track_id=primary_id,
+            track_name=primary.name if primary is not None else "视频",
+            enabled=primary.enabled if primary is not None else True,
+            muted=primary.muted if primary is not None else False,
+            hovered_action=(
+                self._hover_header_action[1]
+                if self._hover_header_action and self._hover_header_action[0] == f"video:{primary_id}"
+                else ""
+            ),
+        )
+        assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
+        for track in (item for item in tracks if item is not primary):
+            paint_project_video_track(
+                painter,
+                track,
+                assets,
+                palette,
+                video_rects[track.id],
+                self.TRACK_HEADER_WIDTH,
+                self._content_right(),
+                self._time_to_x,
+                selected_clip_id=self.selected_video_clip_id,
+                thumbnails=self._thumbnails,
+                request_missing_thumbnails=self.thumbnail_requests_enabled,
+                clip_preview=self._clip_drag_preview(),
+                hovered_action=(
+                    self._hover_header_action[1]
+                    if self._hover_header_action and self._hover_header_action[0] == f"video:{track.id}"
+                    else ""
+                ),
+            )
+        if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
+            highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
+            painter.fillRect(
+                QRectF(0, highlight.top(), self._content_right(), highlight.height()),
+                QColor(palette.header_hover),
+            )
+        if self._segment_drag and self._segment_drag.get("target_track_id"):
+            # 主轨 segment 上移的落点泳道高亮（与轨道换序同款提示）。
+            highlight = self._video_track_rect(str(self._segment_drag["target_track_id"]))
+            painter.fillRect(
+                QRectF(0, highlight.top(), self._content_right(), highlight.height()),
+                QColor(palette.header_hover),
+            )
+
+    def _paint_video_lane_headers(
+        self,
+        painter: QPainter,
+        palette: TimelinePalette,
+        dirty: QRect,
+    ) -> None:
+        """Repaint video-lane headers intersecting ``dirty`` (header-column fast path)."""
+
+        if self.project is None:
+            return
+        from .studio_media_pool import primary_video_track_id
+
+        sequence = sequence_of(self.project)
+        primary_id = primary_video_track_id(self.project)
+        tracks = {track.id: track for track in self.project.video_tracks}
+        for track_id, rect in self._video_track_rects().items():
+            lane_header = QRectF(rect.left(), rect.top(), self.TRACK_HEADER_WIDTH, rect.height())
+            if not lane_header.intersects(QRectF(dirty)):
+                continue
+            track = tracks.get(track_id)
+            is_primary = track_id == primary_id
+            paint_video_track_header(
+                painter,
+                palette,
+                rect,
+                track_id=track_id,
+                track_name=track.name if track is not None else track_id,
+                enabled=track.enabled if track is not None else True,
+                muted=track.muted if track is not None else False,
+                locked=(
+                    sequence.video_track_locked
+                    if is_primary
+                    else (track.locked if track is not None else False)
+                ),
+                hovered_action=(
+                    self._hover_header_action[1]
+                    if self._hover_header_action and self._hover_header_action[0] == f"video:{track_id}"
+                    else ""
+                ),
+            )
+
     def _paint_linked_audio_tracks(
         self,
         painter: QPainter,
@@ -1107,11 +1252,18 @@ class WaveformTimeline(QWidget):
             if track is None or not track.enabled or not track.clips:
                 # 四十五轮（agy 两轮评审）：空轨不再画文字提示（228px 轨头放不下
                 # 三个字，曾先后与图标穿模/被截断）——整行半透明压暗表达空态。
+                # 四十七轮 agy 评审：压暗只覆盖泳道画布，轨头列（0~228px）保持
+                # 与其它轨头一致的浅底——整列米白里一块黑=轨道控制列"被挖走"。
                 painter.fillRect(
-                    QRectF(0, rect.top(), self._content_right(), rect.height()),
+                    QRectF(
+                        self.TRACK_HEADER_WIDTH,
+                        rect.top(),
+                        self._content_right() - self.TRACK_HEADER_WIDTH,
+                        rect.height(),
+                    ),
                     QColor(0, 0, 0, 90),
                 )
-                painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
+                painter.drawLine(self.TRACK_HEADER_WIDTH, round(rect.bottom()), self._content_right(), round(rect.bottom()))
                 continue
 
             painter.save()
@@ -1214,70 +1366,14 @@ class WaveformTimeline(QWidget):
             sequence_runtime.visible_markers(visible_start, visible_end)
             if sequence_runtime is not None else None
         )
-        video_rects = self._video_track_rects()
         video_rect = self._video_tracks_rect()
         if sequence is not None:
-            tracks = list(self.project.video_tracks) if self.project else []
-            from .studio_media_pool import primary_video_track_id
-
-            primary_track_id = primary_video_track_id(self.project) if self.project else ""
-            primary = next(
-                (track for track in tracks if track.id == primary_track_id),
-                tracks[0] if tracks else None,
-            )
-            primary_id = primary.id if primary is not None else "V1"
-            paint_video_track(
+            self._paint_video_lanes(
                 painter,
-                sequence,
                 palette,
-                video_rects.get(primary_id, self._video_track_rect()),
-                self.TRACK_HEADER_WIDTH,
-                self._content_right(),
-                self._time_to_x,
-                self.selected_segment_id,
-                self._thumbnails,
-                sequence.video_track_locked,
-                self._hover_header_action == (f"video:{primary_id}", "locked"),
-                self.thumbnail_requests_enabled,
-                set(self.selected_segment_ids),
-                visible_segments,
-                track_id=primary_id,
-                track_name=primary.name if primary is not None else "视频",
-                enabled=primary.enabled if primary is not None else True,
-                muted=primary.muted if primary is not None else False,
-                hovered_action=(
-                    self._hover_header_action[1]
-                    if self._hover_header_action and self._hover_header_action[0] == f"video:{primary_id}"
-                    else ""
-                ),
+                sequence=sequence,
+                visible_segments=visible_segments,
             )
-            assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
-            for track in (item for item in tracks if item is not primary):
-                paint_project_video_track(
-                    painter,
-                    track,
-                    assets,
-                    palette,
-                    video_rects[track.id],
-                    self.TRACK_HEADER_WIDTH,
-                    self._content_right(),
-                    self._time_to_x,
-                    selected_clip_id=self.selected_video_clip_id,
-                    thumbnails=self._thumbnails,
-                    request_missing_thumbnails=self.thumbnail_requests_enabled,
-                    clip_preview=self._clip_drag_preview(),
-                    hovered_action=(
-                        self._hover_header_action[1]
-                        if self._hover_header_action and self._hover_header_action[0] == f"video:{track.id}"
-                        else ""
-                    ),
-                )
-            if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
-                highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
-                painter.fillRect(
-                    QRectF(0, highlight.top(), self._content_right(), highlight.height()),
-                    QColor(palette.header_hover),
-                )
             candidate_rect = self._candidate_lane_rect()
             if candidate_rect is not None:
                 def map_candidate_source(source_ms: int):
@@ -1310,12 +1406,21 @@ class WaveformTimeline(QWidget):
 
         dirty_rect = event.region().boundingRect()
         if (
-            not dirty_rect.isEmpty()
+            sequence is not None
+            and not dirty_rect.isEmpty()
             and dirty_rect.top() >= round(video_rect.top())
             and dirty_rect.bottom() <= round(video_rect.bottom())
         ):
-            # Razor/segment-selection invalidation is confined to V1. Avoid
-            # rebuilding cue text layouts and reading/drawing waveform LODs.
+            # Razor/segment-selection invalidation is confined to the video
+            # lanes. Avoid rebuilding cue text layouts and reading/drawing
+            # waveform LODs — but the lanes themselves (clips + headers) must
+            # be repainted, or the invalidated region erases them.
+            self._paint_video_lanes(
+                painter,
+                palette,
+                sequence=sequence,
+                visible_segments=visible_segments,
+            )
             x = self._time_to_x(self.playhead_ms)
             painter.setPen(QPen(QColor(palette.playhead), 1.5))
             painter.drawLine(round(x), round(video_rect.top()), round(x), round(video_rect.bottom()))
@@ -1332,7 +1437,11 @@ class WaveformTimeline(QWidget):
             # cleared above; repaint only the affected control icons.
             # Linked-audio controls share this custom-painted header. They
             # must be redrawn after the background clear or hover erases them.
+            # 2026-09-06（四图反馈·图二）：视频轨头图标同在此列——此前 V1/V2
+            # 轨道头图标在悬停/选中触发的局部重绘中被清空后无人补画，
+            # 用户看到"划过图标就消失"。
             self._paint_linked_audio_tracks(painter, palette)
+            self._paint_video_lane_headers(painter, palette, QRect(dirty_rect))
             for speaker_id, rect in speaker_rects.items():
                 if not rect.intersects(QRectF(dirty_rect)):
                     continue
@@ -1404,6 +1513,11 @@ class WaveformTimeline(QWidget):
                 label_left = round(x - label_width / 2)
                 label_left = max(self.TRACK_HEADER_WIDTH + 2, min(self._content_right() - label_width - 2, label_left))
                 if label_left >= last_label_right + 8:
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.setBrush(mix(palette.ruler, palette.header_hover, 0.32))
+                    painter.drawRoundedRect(QRectF(label_left, 2, label_width, 21), 3, 3)
+                    painter.setPen(QColor(palette.time_label))
+                    painter.setBrush(Qt.BrushStyle.NoBrush)
                     painter.drawText(
                         QRectF(label_left, 3, label_width, 20),
                         Qt.AlignmentFlag.AlignCenter,
@@ -1994,12 +2108,24 @@ class WaveformTimeline(QWidget):
     def mousePressEvent(self, event: QMouseEvent):
         point = event.position().toPoint()
         cue, _mode = self._cue_at(point)
-        ruler_pan = (
+        ruler_area = (
             event.button() == Qt.MouseButton.LeftButton
             and point.y() < self.RULER_HEIGHT
             and point.x() >= self.TRACK_HEADER_WIDTH
         )
+        ruler_pan = ruler_area and bool(event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
         middle_pan = event.button() == Qt.MouseButton.MiddleButton and cue is None
+        if ruler_area and not ruler_pan:
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            self._scrub_drag = True
+            self.interaction_changed.emit(True)
+            self.setCursor(Qt.CursorShape.SizeHorCursor)
+            milliseconds = self._x_to_time(event.position().x())
+            self.playhead_ms = milliseconds
+            self.seek_requested.emit(milliseconds / 1000.0)
+            self.update()
+            event.accept()
+            return
         if ruler_pan or middle_pan:
             self.setFocus(Qt.FocusReason.MouseFocusReason)
             self._pan_drag = (event.position().x(), self.visible_start_ms)
@@ -2095,6 +2221,24 @@ class WaveformTimeline(QWidget):
                     self.segment_selection_changed.emit(set(selected))
                     self.selected_video_clip_id = clicked_segment.id
                     self.video_clip_selected.emit(track_id, clicked_segment.id)
+                    if (
+                        clicked_segment.id in selected
+                        and self.tool_mode != "razor"
+                        and not sequence.video_track_locked
+                    ):
+                        # 2026-09-06（四图反馈·图二）：主轨 segment 也支持纵向
+                        # 拖拽——拖到叠加轨=提取为独立片段。纯点击（未移动）保持
+                        # 原有 seek 行为。
+                        self._segment_drag = {
+                            "segment_id": clicked_segment.id,
+                            "origin_x": event.position().x(),
+                            "origin_y": event.position().y(),
+                            "moved": False,
+                            "target_track_id": "",
+                        }
+                        self.interaction_changed.emit(True)
+                        self.update(video_rect.toAlignedRect())
+                        return
             else:
                 clip = self._video_clip_at(track_id, click_ms)
                 self.selected_video_clip_id = clip.id if clip is not None else ""
@@ -2409,6 +2553,34 @@ class WaveformTimeline(QWidget):
             self.update()
             event.accept()
             return
+        if self._segment_drag:
+            drag = self._segment_drag
+            if (
+                abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance()
+                or abs(event.position().y() - float(drag["origin_y"])) >= QApplication.startDragDistance()
+            ):
+                drag["moved"] = True
+            target = self._video_track_at(event.position().toPoint())
+            if not target:
+                # 音频行映射回所属视频轨（与轨道换序手势同款语义）。
+                audio_id = self._audio_track_at(event.position().toPoint())
+                if audio_id and self.project:
+                    groups = {
+                        group.audio_track_id: group.video_track_id
+                        for group in (getattr(self.project, "av_track_groups", None) or [])
+                    }
+                    target = groups.get(audio_id, "")
+            from .studio_media_pool import primary_video_track_id
+
+            primary_id = primary_video_track_id(self.project) if self.project else ""
+            if target and target != primary_id:
+                drag["target_track_id"] = target
+            else:
+                # 拖回主轨/拖出泳道 = 取消（主轨内水平移动不在本轮语义内）。
+                drag["target_track_id"] = ""
+            self.update()
+            event.accept()
+            return
         if self._clip_drag:
             drag = self._clip_drag
             content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
@@ -2429,6 +2601,15 @@ class WaveformTimeline(QWidget):
                 drag["preview_in"] = new_in
                 drag["preview_out"] = new_in + duration
                 target_track = self._video_track_at(event.position().toPoint())
+                if not target_track:
+                    # 音频行映射回所属视频轨——拖到 A1 泳道=放进对应视频轨。
+                    audio_id = self._audio_track_at(event.position().toPoint())
+                    if audio_id and self.project:
+                        groups = {
+                            group.audio_track_id: group.video_track_id
+                            for group in (getattr(self.project, "av_track_groups", None) or [])
+                        }
+                        target_track = groups.get(audio_id, "")
                 if target_track:
                     drag["target_track_id"] = target_track
             elif mode == "trim_left":
@@ -2440,6 +2621,15 @@ class WaveformTimeline(QWidget):
                 drag["preview_in"] = origin_in
                 drag["preview_out"] = new_out
             self.update()
+            event.accept()
+            return
+        if self._scrub_drag:
+            point = event.position().toPoint()
+            if point.x() >= self.TRACK_HEADER_WIDTH:
+                milliseconds = self._x_to_time(event.position().x())
+                self.playhead_ms = milliseconds
+                self.seek_requested.emit(milliseconds / 1000.0)
+                self.update()
             event.accept()
             return
         if self._pan_drag:
@@ -2476,7 +2666,7 @@ class WaveformTimeline(QWidget):
                     self.setToolTip({
                         "muted": "静音或恢复此音轨",
                         "solo": "独奏或取消独奏此音轨",
-                        "master": "设为唯一 Audio Master",
+                        "master": "设为唯一 Audio Master（再点一次 = 取消，全部轨道混音出声）",
                     }[audio_action])
                 track_id = self._video_track_at(point)
                 action = video_track_header_action_at(point.x()) if track_id else ""
@@ -2549,6 +2739,12 @@ class WaveformTimeline(QWidget):
         super().leaveEvent(event)
 
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton and self._scrub_drag:
+            self._scrub_drag = False
+            self.interaction_changed.emit(False)
+            self.setCursor(Qt.CursorShape.OpenHandCursor)
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self._razor_drag is not None:
             # Commit exactly what the screen shows. Re-deriving the split from
             # raw coordinates here (snap -> resolve again) allowed a few ms of
@@ -2594,6 +2790,19 @@ class WaveformTimeline(QWidget):
             if drag.get("moved") and drag.get("target_track_id"):
                 self.video_track_reorder_requested.emit(
                     str(drag["track_id"]), str(drag["target_track_id"])
+                )
+            self.update()
+            event.accept()
+            return
+        if self._segment_drag:
+            drag = self._segment_drag
+            self._segment_drag = None
+            self.interaction_changed.emit(False)
+            if not drag.get("moved"):
+                self.seek_requested.emit(self._x_to_time(event.position().x()) / 1000.0)
+            elif drag.get("target_track_id"):
+                self.video_segment_lift_requested.emit(
+                    str(drag["segment_id"]), str(drag["target_track_id"])
                 )
             self.update()
             event.accept()

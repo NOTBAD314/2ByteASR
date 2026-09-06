@@ -34,6 +34,7 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QSplitter,
     QStackedWidget,
+    QStackedLayout,
     QTabWidget,
     QTableView,
     QToolButton,
@@ -50,7 +51,7 @@ from .llm_config import (
     service_model_catalog,
 )
 from .cover_label import CoverPreviewLabel
-from .themed_icons import install_themed_tabs
+from .themed_icons import install_themed_tabs, install_themed_icon
 from .studio_widgets import ScrubDoubleSpinBox
 from .design.components import StatusBadge
 
@@ -221,6 +222,9 @@ class StudioWorkspaceBuilder:
         bar.addWidget(page.context_expand_button)
         page.review_mode_button = QPushButton("进入审核模式")
         page.review_mode_button.setObjectName("studioButton")
+        # 2026-09-06（用户四图反馈·图三）：审核模式此前是工具行里唯一无图标的
+        # 按钮；与行内其它工具按钮统一走 themed role 图标（随主题重着色）。
+        install_themed_icon(page.review_mode_button, "fa5s.glasses", "primary")
         page.review_mode_button.setCheckable(True)
         page.review_mode_button.setToolTip("R 进入 / 退出审核模式")
         page.review_mode_button.toggled.connect(page._set_review_mode)
@@ -279,9 +283,34 @@ class StudioWorkspaceBuilder:
         render = QPushButton("压制成片")
         page.studio_render_button = render
         render.setObjectName("studioPrimary")
-        render.setIcon(_icon("fa5s.film", "white"))
+        install_themed_icon(render, "fa5s.film", "on_accent")
         render.clicked.connect(page._open_render_dialog)
         bar.addWidget(render)
+        # Less frequent commands share one menu; their existing buttons retain
+        # signal/shortcut ownership and are used by the menu actions.
+        page._studio_toolbar_overflow_widgets = (shortcut_settings, open_button,
+            page.bilingual_toggle_button, find_replace)
+        overflow=page._tool_button('fa5s.ellipsis-h', '更多工作区操作', lambda: None)
+        overflow_menu=create_studio_menu(overflow)
+        def update_workspace_menu():
+            overflow_menu.clear()
+            for source in page._studio_toolbar_overflow_widgets:
+                action=overflow_menu.addAction(source.icon(), source.text() or source.toolTip())
+                action.setEnabled(source.isEnabled())
+                action.triggered.connect(lambda _checked=False, button=source: button.click())
+        overflow_menu.aboutToShow.connect(update_workspace_menu)
+        overflow.setMenu(overflow_menu);overflow.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        bar.addWidget(overflow)
+        from .design.presentation import button_role
+        for button, role, icon_name in (
+            (page.cue_list_toggle_button,'toggle','fa5s.list'),
+            (page.context_expand_button,'toggle','fa5s.columns'),
+            (page.speaker_manager_button,'ghost','fa5s.users'),
+            (page.review_mode_button,'secondary','fa5s.glasses'),
+            (find_replace,'secondary','fa5s.exchange-alt'),
+            (clip_assistant,'secondary','fa5s.film'),
+            (export,'secondary','fa5s.file-export'),(render,'primary','fa5s.film')):
+            button_role(button,role,icon=icon_name)
         # The application header is intentionally removed in Studio focus
         # mode. Keep the expected desktop controls in the Studio toolbar.
         controls = QFrame()
@@ -647,16 +676,9 @@ class StudioWorkspaceBuilder:
         context_title.setObjectName("sectionTitle")
         context_header.addWidget(context_title)
         context_header.addStretch(1)
-        display_menu = create_studio_menu(page)
-        display_menu.addAction(page.mono_display_action)
-        display_menu.addAction(page.bilingual_display_action)
-        display_button = QToolButton()
-        display_button.setObjectName("studioButton")
-        display_button.setText("字幕显示")
-        display_button.setIcon(_icon("fa5s.language"))
-        display_button.setMenu(display_menu)
-        display_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
-        context_header.addWidget(display_button)
+        # 2026-09-06（用户四图反馈·图四）：面板头的「字幕显示」（文A 图标）按钮删除
+        # ——与工具栏「双语」按钮重复；单语/双语切换与 AI 翻译入口都从工具栏走。
+        # mono/bilingual_display_action 保留：菜单语义动作仍被 _set_bilingual_mode 使用。
         collapse = page._tool_button("fa5s.chevron-right", "收起右侧面板", page._collapse_context_panel)
         context_header.addWidget(collapse)
         context_layout.addLayout(context_header)
@@ -670,7 +692,7 @@ class StudioWorkspaceBuilder:
         page.context_drawer.tabBar().setUsesScrollButtons(False)
         page.context_drawer.tabBar().setExpanding(True)
         page.context_drawer.tabBar().setElideMode(Qt.TextElideMode.ElideNone)
-        page.context_drawer.setIconSize(QSize(26, 26))
+        page.context_drawer.setIconSize(QSize(18, 18))
         page._context_tab_mode = ""
         page.context_drawer.addTab(self._scroll_context_panel(self._ai_panel()), QIcon(), "AI设计")
         page.context_drawer.addTab(self._scroll_context_panel(self._checks_panel()), QIcon(), "检查")
@@ -724,6 +746,9 @@ class StudioWorkspaceBuilder:
         timeline_layout.setContentsMargins(0, 0, 0, 0)
         timeline_layout.setSpacing(0)
         timeline_toolbar = QHBoxLayout()
+        # Parent controls as they are created; removing an unparented layout
+        # item during construction can invalidate its native style resources.
+        timeline_layout.addLayout(timeline_toolbar)
         timeline_toolbar.setContentsMargins(12, 6, 10, 6)
         timeline_title = QLabel("时间轴")
         timeline_title.setObjectName("sectionTitle")
@@ -770,10 +795,18 @@ class StudioWorkspaceBuilder:
         page.play_button = page._tool_button("fa5s.play", "播放或暂停 (Space)", page._toggle_playback)
         timeline_toolbar.addWidget(page.play_button)
         timeline_toolbar.addWidget(page._tool_button("fa5s.step-forward", "下一帧 (Right)", lambda: page._frame_step(False)))
-        page.position_label = QLabel("00:00.000")
+        page.position_label = QLabel("00:00:00.000")
         page.position_label.setObjectName("timelineTimecode")
-        page.position_label.setMinimumWidth(82)
+        page.position_label.setMinimumWidth(112)
         timeline_toolbar.addWidget(page.position_label)
+        page.timecode_input = QLineEdit()
+        page.timecode_input.setObjectName("timelineTimecodeInput")
+        page.timecode_input.setPlaceholderText("hh:mm:ss.ms")
+        page.timecode_input.setText("00:00:00.000")
+        page.timecode_input.setFixedWidth(124)
+        page.timecode_input.setToolTip("输入时间码并回车跳转（mm:ss.ms 或 hh:mm:ss.ms）")
+        page.timecode_input.returnPressed.connect(page._go_to_timecode)
+        timeline_toolbar.addWidget(page.timecode_input)
         page.speed_box = StudioComboBox()
         page.speed_box.setFixedWidth(68)
         for value in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0, 8.0):
@@ -809,7 +842,48 @@ class StudioWorkspaceBuilder:
         page.follow_playhead_toggle.setToolTip("播放时自动选择播放头所在字幕；手动点击其它字幕后会锁定选择，不被播放抢回")
         page.follow_playhead_toggle.toggled.connect(page._follow_toggle_changed)
         timeline_toolbar.addWidget(page.follow_playhead_toggle)
-        timeline_layout.addLayout(timeline_toolbar)
+        page.snap_toggle = QCheckBox("吸附")
+        page.snap_toggle.setChecked(True)
+        page.snap_toggle.setToolTip("拖动字幕时吸附到播放头、相邻边界和静音点（快捷键 S）")
+        page.snap_toggle.toggled.connect(page._toggle_timeline_snap)
+        timeline_toolbar.addWidget(page.snap_toggle)
+        # Keep editing / transport / view as three stable groups. Single-cue
+        # commands move into a menu without changing their callbacks.
+        hidden_timeline=[]
+        for i in range(timeline_toolbar.count()):
+            widget=timeline_toolbar.itemAt(i).widget()
+            if isinstance(widget,QToolButton) and widget.toolTip() in {
+                '拆分当前字幕 (Ctrl+Shift+S)', '与下一条合并 (Ctrl+Shift+M)',
+                '波纹向前合并 (Shift+Q)', '波纹向后合并 (Shift+W)',
+                '删除当前字幕 (Delete)', '智能修轴当前字幕',
+                '循环当前字幕（前后留 250/300ms）', 'AI 优化当前字幕', '重新识别当前字幕'}:
+                hidden_timeline.append(widget)
+        for widget in hidden_timeline:
+            timeline_toolbar.removeWidget(widget);widget.setParent(page);widget.hide()
+        page._timeline_overflow_widgets=hidden_timeline
+        cue_menu=create_studio_menu(page.cue_more_button)
+        def update_cue_menu():
+            cue_menu.clear()
+            for source in hidden_timeline:
+                action=cue_menu.addAction(source.icon(),source.toolTip())
+                action.setEnabled(source.isEnabled())
+                action.triggered.connect(lambda _checked=False, button=source:button.click())
+            cue_menu.addSeparator();cue_menu.addAction('所有字幕操作…',page._show_cue_more_menu)
+        cue_menu.aboutToShow.connect(update_cue_menu)
+        page.cue_more_button.clicked.disconnect()
+        page.cue_more_button.setMenu(cue_menu)
+        page.cue_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        timeline_toolbar.removeWidget(page.position_label);page.position_label.hide()
+        # Stripped groups leave empty dividers; one delimiter at each side of
+        # transport is enough and avoids isolated vertical lines.
+        for i in reversed(range(timeline_toolbar.count())):
+            widget=timeline_toolbar.itemAt(i).widget()
+            if isinstance(widget,QFrame) and not isinstance(widget,QLabel):
+                timeline_toolbar.removeWidget(widget);widget.hide()
+        timeline_toolbar.insertStretch(timeline_toolbar.indexOf(page.cue_more_button)+1,1)
+        timeline_toolbar.setSpacing(4)
+        page.waveform_toggle.setText('波形')
+        page.follow_playhead_toggle.setText('跟随')
         page.timeline = WaveformTimeline()
         page.timeline.interaction_changed.connect(
             page._resource_governor.set_dragging
@@ -818,6 +892,7 @@ class StudioWorkspaceBuilder:
         page.timeline.subtitle_visibility_changed.connect(page._subtitle_visibility_changed)
         page.timeline.selection_changed.connect(page._timeline_selection_changed)
         page.timeline.seek_requested.connect(page._seek)
+        page.timeline.snap_changed.connect(page.snap_toggle.setChecked)
         page.timeline.timing_changed.connect(page._timeline_timing_changed)
         page.timeline.speaker_changed.connect(page._timeline_speaker_changed)
         page.timeline.context_menu_requested.connect(page._show_timeline_menu)
@@ -832,6 +907,7 @@ class StudioWorkspaceBuilder:
         page.timeline.video_clip_move_committed.connect(page._video_clip_move_committed)
         page.timeline.video_track_reorder_requested.connect(page._video_track_reorder_to)
         page.timeline.video_clip_reassign_committed.connect(page._video_clip_reassign_committed)
+        page.timeline.video_segment_lift_requested.connect(page._video_segment_lift_requested)
         page.timeline.video_clip_trim_committed.connect(page._video_clip_trim_committed)
         page.timeline.candidate_clicked.connect(page._on_candidate_clicked)
         page.highlight_panel.preview_requested.connect(lambda _flag: page._on_candidate_clicked(page.highlight_panel.current_id()))
@@ -858,10 +934,15 @@ class StudioWorkspaceBuilder:
         page.workspace_splitter.setStretchFactor(0, 3)
         page.workspace_splitter.setStretchFactor(1, 2)
         page.workspace_splitter.setSizes([560, 380])
-        outer.addWidget(page.workspace_splitter, 1)
+        page.workspace_host = QWidget(page)
+        workspace_layers = QStackedLayout(page.workspace_host)
+        workspace_layers.setContentsMargins(0, 0, 0, 0)
+        workspace_layers.setStackingMode(QStackedLayout.StackingMode.StackAll)
+        workspace_layers.addWidget(page.workspace_splitter)
+        outer.addWidget(page.workspace_host, 1)
         page.export_workspace = None
 
-        page.studio_empty = QFrame(page)
+        page.studio_empty = QFrame(page.workspace_host)
         page.studio_empty.setObjectName("studioEmptyState")
         empty_layout = QVBoxLayout(page.studio_empty)
         empty_layout.setContentsMargins(0, 0, 0, 0)
@@ -891,13 +972,14 @@ class StudioWorkspaceBuilder:
         brand_row.setSpacing(10)
         from .main_ui_branding import HeaderMascot
         page.project_library_mascot = HeaderMascot(full_artwork=True)
-        brand_row.addWidget(page.project_library_mascot, 0, Qt.AlignmentFlag.AlignVCenter)
+        page.project_library_mascot.setParent(page.project_library_header)
+        page.project_library_mascot.hide()
         brand_text = QVBoxLayout()
         brand_text.setSpacing(1)
-        page.project_library_brand = QLabel("优兔泊")
+        page.project_library_brand = QLabel("工程库")
         page.project_library_brand.setObjectName("projectLibraryBrand")
         brand_text.addWidget(page.project_library_brand)
-        page.project_library_brand_meta = QLabel("创作工程库")
+        page.project_library_brand_meta = QLabel("继续编辑，或开始新的字幕创作。")
         page.project_library_brand_meta.setObjectName("projectLibraryBrandMeta")
         brand_text.addWidget(page.project_library_brand_meta)
         brand_row.addLayout(brand_text, 0)
@@ -918,7 +1000,7 @@ class StudioWorkspaceBuilder:
         header_actions_layout.addWidget(page.project_import_button)
         page.project_new_button = QPushButton("新建工程")
         page.project_new_button.setObjectName("hubPrimary")
-        page.project_new_button.setIcon(_icon("fa5s.file-video", "white"))
+        install_themed_icon(page.project_new_button, "fa5s.file-video", "on_accent")
         page.project_new_button.setCursor(Qt.CursorShape.PointingHandCursor)
         page.project_new_button.setMinimumHeight(42)
         page.project_new_button.setMinimumWidth(132)
@@ -930,14 +1012,16 @@ class StudioWorkspaceBuilder:
         intro_row.setSpacing(3)
         page.project_library_eyebrow = QLabel("工程库")
         page.project_library_eyebrow.setObjectName("projectLibraryEyebrow")
-        intro_row.addWidget(page.project_library_eyebrow)
+        page.project_library_eyebrow.setParent(page.project_library_header)
+        page.project_library_eyebrow.hide()
         page.project_library_title = QLabel("继续字幕编辑")
         page.project_library_title.setObjectName("projectLibraryTitle")
-        intro_row.addWidget(page.project_library_title)
+        page.project_library_title.setParent(page.project_library_header)
+        page.project_library_title.hide()
         page.project_library_subtitle = QLabel("打开已有工程，继续编辑字幕。")
         page.project_library_subtitle.setObjectName("projectLibrarySubtitle")
-        intro_row.addWidget(page.project_library_subtitle)
-        header_layout.addLayout(intro_row)
+        page.project_library_subtitle.setParent(page.project_library_header)
+        page.project_library_subtitle.hide()
         library_layout.addWidget(page.project_library_header)
 
         page.resume_hero = QFrame()
@@ -974,7 +1058,7 @@ class StudioWorkspaceBuilder:
         resume_actions.setSpacing(8)
         page.resume_continue_button = QPushButton("继续编辑")
         page.resume_continue_button.setObjectName("hubPrimary")
-        page.resume_continue_button.setIcon(_icon("fa5s.play", "white"))
+        install_themed_icon(page.resume_continue_button, "fa5s.play", "on_accent")
         page.resume_continue_button.setEnabled(False)
         page.resume_continue_button.clicked.connect(lambda: page._open_recent_project_card(getattr(page, "_resume_target", "")))
         resume_actions.addWidget(page.resume_continue_button)
@@ -1083,6 +1167,9 @@ class StudioWorkspaceBuilder:
         page.hub_loading_label.hide()
         library_layout.addWidget(page.hub_loading_label)
         library_layout.addStretch(1)
+        workspace_layers.addWidget(page.studio_empty)
+        workspace_layers.setCurrentWidget(page.studio_empty)
+        page.project_library_scroll.viewport().installEventFilter(page)
         page.studio_empty.show()
         page.studio_empty.raise_()
         QTimer.singleShot(0, page._refresh_studio_empty_state)
@@ -1090,6 +1177,10 @@ class StudioWorkspaceBuilder:
             page._set_editor_field_visible(field, visible)
         QTimer.singleShot(0, page._update_editor_compactness)
         QTimer.singleShot(0, page._update_cue_table_layout)
+        from .design.presentation import prepare_controls, field_width
+        prepare_controls(page)
+        for editor in (page.project_search,):
+            field_width(editor, 'preferred', size='compact')
         QTimer.singleShot(0, page._update_context_tab_labels)
 
     def _cue_list_panel(self) -> QFrame:
@@ -1458,6 +1549,8 @@ class StudioWorkspaceBuilder:
         page.video_audio_mode = QComboBox()
         page.video_audio_mode.addItem("Follow Active Video", "follow_active_video")
         page.video_audio_mode.addItem("Manual", "manual")
+        # 2026-09-06（四图反馈·图二）：全部混音=取消唯一 master，V1/V2 同时出声。
+        page.video_audio_mode.addItem("Mix All · 全轨混音", "mix_all")
         page.video_audio_mode.activated.connect(page._video_audio_mode_changed)
         mode_row.addWidget(page.video_audio_mode, 1)
         layout.addLayout(mode_row)

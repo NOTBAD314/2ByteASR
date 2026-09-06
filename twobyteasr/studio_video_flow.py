@@ -165,8 +165,65 @@ class StudioVideoFlowMixin:
         project = self.project
         if project is None:
             return
-        from .studio_media_commands import media_graph_command
-        from .studio_media_pool import reassign_video_clip
+        from .studio_media_commands import CompositeMediaCommand, media_graph_command
+        from .studio_media_pool import (
+            asset_by_id,
+            primary_video_track_id,
+            reassign_video_clip,
+            remove_video_clip,
+            track_by_id,
+        )
+
+        # 2026-09-06（四图反馈·图二）：拖进主轨（V1）= 序列覆写插入——
+        # segment 化进 EditSequence（总长不变），并把叠加轨上的原片段移除。
+        if target_track_id == primary_video_track_id(project):
+            source_track = track_by_id(project, source_track_id)
+            clip = next(
+                (item for item in source_track.clips if item.id == clip_id), None
+            )
+            if clip is None:
+                return
+            try:
+                asset = asset_by_id(project, clip.asset_id)
+            except KeyError:
+                self.save_state.setText("换轨未完成：片段素材已离线")
+                return
+            from .studio_edit_commands import EditSequenceCommand
+            from .studio_edit_sequence import (
+                overwrite_insert_segment,
+                remap_cues,
+                sequence_of,
+            )
+
+            before_sequence = sequence_of(project)
+            if before_sequence.video_track_locked:
+                self.save_state.setText("换轨未完成：主轨已锁定")
+                return
+            after_sequence = overwrite_insert_segment(
+                before_sequence,
+                source_path=str(asset.canonical_source),
+                source_in_ms=int(clip.source_in_ms),
+                source_out_ms=int(clip.source_out_ms),
+                at_ms=int(timeline_in_ms),
+            )
+            after_cues = remap_cues(project.cues, before_sequence, after_sequence)
+            # 子命令顺序：先 tracks（移除叠加片段）后 sequence（覆写+主轨同步），
+            # 保证 redo 终态的 V1 clips 与新序列一致。
+            graph_command = media_graph_command(
+                project,
+                "视频片段放入主轨",
+                lambda working: remove_video_clip(working, source_track_id, clip_id),
+            )
+            sequence_command = EditSequenceCommand(
+                project, after_sequence, after_cues, "视频片段放入主轨", self._sequence_changed
+            )
+            self.undo_stack.push(
+                CompositeMediaCommand("视频片段放入主轨", [graph_command, sequence_command])
+            )
+            if hasattr(self, "timeline"):
+                self.timeline.refresh_media_graph()
+                self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+            return
 
         def apply(working):
             reassign_video_clip(
@@ -186,6 +243,93 @@ class StudioVideoFlowMixin:
             return
         if hasattr(self, "timeline"):
             self.timeline.refresh_media_graph()
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+
+    def _video_segment_lift_requested(self, segment_id: str, target_track_id: str) -> None:
+        """主轨 segment 纵向拖上叠加轨：提取为独立片段（序列 ripple 删除原段）。
+
+        2026-09-06（四图反馈·图二）：EditSequence 是连续时间轴（无空洞），
+        提取后主轨尾部左移补位（与既有波纹删除语义一致）；新片段落在叠加轨
+        的原时间位。单命令可撤销。
+        """
+
+        project = self.project
+        if project is None:
+            return
+        from .studio_edit_commands import EditSequenceCommand
+        from .studio_edit_sequence import delete_segments, remap_cues, sequence_of
+        from .studio_media_commands import CompositeMediaCommand, media_graph_command
+        from .studio_media_pool import add_video_clip, track_by_id
+
+        before_sequence = sequence_of(project)
+        if before_sequence.video_track_locked:
+            self.save_state.setText("上移未完成：主轨已锁定")
+            return
+        segment = next(
+            (item for item in before_sequence.segments if item.id == str(segment_id)),
+            None,
+        )
+        if segment is None:
+            return
+        try:
+            track_by_id(project, target_track_id)
+        except KeyError:
+            return
+        source = str(segment.source_path or "")
+        asset = next(
+            (
+                item for item in project.media_pool
+                if str(Path(item.canonical_source).resolve() if item.canonical_source else "")
+                == (str(Path(source).resolve()) if source else "")
+            ),
+            None,
+        )
+        if asset is None:
+            self.save_state.setText("上移未完成：该段素材不在媒体池")
+            self.save_state.setToolTip(source)
+            return
+        after_sequence = delete_segments(before_sequence, [str(segment_id)])
+        after_cues = remap_cues(project.cues, before_sequence, after_sequence)
+        timeline_in = int(segment.timeline_in_ms)
+
+        def mutate(working):
+            target = track_by_id(working, target_track_id)
+            if target.locked:
+                raise ValueError(f"track {target_track_id} is locked")
+            duration = int(segment.source_out_ms) - int(segment.source_in_ms)
+            overlaps = [
+                item for item in target.clips
+                if int(item.timeline_in_ms) < timeline_in + duration
+                and int(item.timeline_out_ms) > timeline_in
+            ]
+            if overlaps:
+                raise ValueError(
+                    f"target track {target_track_id} already contains a clip at {timeline_in}..{timeline_in + duration}"
+                )
+            add_video_clip(
+                working,
+                target_track_id,
+                asset.asset_id,
+                timeline_in_ms=timeline_in,
+                source_in_ms=int(segment.source_in_ms),
+                source_out_ms=int(segment.source_out_ms),
+            )
+
+        try:
+            graph_command = media_graph_command(project, "片段上移到叠加轨", mutate)
+        except ValueError as exc:
+            self.save_state.setText(f"上移未完成：{exc}")
+            self.save_state.setToolTip(str(exc))
+            return
+        sequence_command = EditSequenceCommand(
+            project, after_sequence, after_cues, "片段上移到叠加轨", self._sequence_changed
+        )
+        self.undo_stack.push(
+            CompositeMediaCommand("片段上移到叠加轨", [graph_command, sequence_command])
+        )
+        if hasattr(self, "timeline"):
+            self.timeline.refresh_media_graph()
+            self.timeline.selected_video_clip_id = ""
             self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
 
     def _video_clip_trim_committed(
@@ -422,9 +566,12 @@ class StudioVideoFlowMixin:
             self.video_audio_master.setEnabled(mode == "manual" and bool(self.project.video_tracks))
             self.video_audio_mode.setEnabled(bool(self.project.video_tracks))
             master = next((item for item in self.project.video_tracks if item.id == master_id), None)
-            self.video_audio_owner_label.setText(
-                f"当前声音：{master_id or '-'} · {'静音' if master and master.muted else '启用'}"
-            )
+            if mode == "mix_all":
+                self.video_audio_owner_label.setText("当前声音：全轨混音（无唯一 Master）")
+            else:
+                self.video_audio_owner_label.setText(
+                    f"当前声音：{master_id or '-'} · {'静音' if master and master.muted else '启用'}"
+                )
         else:
             self.video_audio_master.setEnabled(False)
             self.video_audio_mode.setEnabled(False)
@@ -655,9 +802,21 @@ class StudioVideoFlowMixin:
             return
         if action == "master":
             from .studio_media_commands import AudioMasterCommand
+            from .studio_media_pool import audio_master_mode, audio_master_track_id
 
-            self.undo_stack.push(AudioMasterCommand(project, video_track_id))
+            # 2026-09-06（四图反馈·图二）：皇冠再点一次 = 取消唯一 Audio
+            # Master → 全轨混音（V1+V2 同时出声）。
+            current_master = audio_master_track_id(project)
+            if current_master == video_track_id:
+                self.undo_stack.push(
+                    AudioMasterCommand(project, video_track_id, mode="mix_all")
+                )
+            else:
+                self.undo_stack.push(
+                    AudioMasterCommand(project, video_track_id, mode="manual")
+                )
             self._refresh_video_transform_panel()
+            self._sync_video_compositor(int(self.timeline.playhead_ms))
             return
         if action in {"muted", "solo"}:
             self._video_track_action(video_track_id, action)
@@ -1031,16 +1190,32 @@ class StudioVideoFlowMixin:
             "track_muted": bool(track.muted) if track is not None else False,
         }
 
-    def _overlay_playback_path(self, source_path: str) -> str:
-        """叠加轨的可播放路径：QMediaPlayer 不支持的容器换 mp4 代理。
+    # WMF(QMediaPlayer) 能直接解的容器后缀与视频编码白名单。四图反馈·图四：
+    # iPhone MOV（HEVC/hvc1）此前按后缀白名单直通 WMF——Win10 无 HEVC 扩展时
+    # 解不出任何帧，叠加轨恒不可见（用户实录"V2 显示不出来"）。
+    _WMF_SAFE_OVERLAY_SUFFIXES = frozenset({".mp4", ".m4v", ".mov", ".webm", ".avi", ".wmv"})
+    _WMF_SAFE_OVERLAY_CODECS = frozenset({"h264", "avc1", "avc3", "mpeg4", "mpeg2video"})
+
+    def _overlay_playback_path(self, source_path: str, *, asset=None, force: bool = False) -> str:
+        """叠加轨的可播放路径：WMF 解不了的容器/编码换 mp4 代理。
 
         代理由 GLOBAL_MEDIA_SERVICE 的 ffmpeg 管线生成（h264/aac、≤720p），
-        manifest 落缓存目录。首次遇到 FLV 等容器会发起生成并立即返回原路径，
-        代理就绪后下一次合成同步自动使用代理（`_sync_multitrack_preview_at`
-        每个播放 tick 都会重建 layers）。
+        manifest 落缓存目录。首次遇到 FLV 容器 / HEVC 等编码会发起生成并
+        立即返回原路径，代理就绪后下一次合成同步自动使用代理
+        （`_sync_multitrack_preview_at` 每个播放 tick 都会重建 layers）。
+        ``force``：与 mpv 当前承载同源的叠加层也必须走代理——compositor 会把
+        source==mpv_path 的层当"mpv 已服务"跳过，V1/V2 同一文件时 V2 永远不渲染。
         """
+
         suffix = Path(source_path).suffix.lower()
-        if suffix in {".mp4", ".m4v", ".mov", ".webm", ".avi", ".wmv"}:
+        metadata = getattr(asset, "video_metadata", None) or {}
+        codec = str(metadata.get("codec") or "").lower()
+        codec_unsafe = bool(codec) and codec not in self._WMF_SAFE_OVERLAY_CODECS
+        if (
+            not force
+            and suffix in self._WMF_SAFE_OVERLAY_SUFFIXES
+            and not codec_unsafe
+        ):
             return source_path
         # 合成同步每个播放 tick 都会重建 layers——manifest 是磁盘读，做 5s 记忆。
         import time as _time
@@ -1118,11 +1293,13 @@ class StudioVideoFlowMixin:
                 primary_path = str(project.media.path)
             primary_route = track.id == primary_id and source_path == primary_path
             if not primary_route:
-                # 四十四轮：叠加轨解码走 QMediaPlayer（WMF 后端）——FLV 等
-                # 容器不支持，直接喂原始路径=画面永远出不来（用户实录"导入
-                # 视频显示不出来"）。优先用 h264/aac 的 mp4 代理；没有就发起
-                # 生成（本轮先用原路径，代理就绪后下一次同步自动换上）。
-                source_path = self._overlay_playback_path(source_path)
+                # 与主画面同源的叠加层强制走代理（force），否则 compositor 按
+                # "mpv 已服务"跳过该层——V1/V2 放同一个文件时 V2 不显示。
+                source_path = self._overlay_playback_path(
+                    source_path,
+                    asset=asset,
+                    force=source_path == primary_path,
+                )
             if primary_route:
                 mapped = timeline_to_source(sequence_of(project), int(timeline_ms))
                 if mapped is not None:
@@ -1269,13 +1446,18 @@ class StudioVideoFlowMixin:
             if standalone is not None and hasattr(self, "audio_engine"):
                 from .studio_media_pool import audio_master_track_id
                 master_track_id = audio_master_track_id(self.project)
-                if standalone.get("audio_only_source"):
+                if not master_track_id:
+                    # mix_all 取消了唯一 master——纯音频工程仍需要单一引擎出声，
+                    # 回退到 standalone 轨。
+                    master_track_id = str(standalone.get("track_id") or "")
+                elif standalone.get("audio_only_source"):
                     master_track_id = str(standalone.get("track_id") or master_track_id)
                 elif not any(
                     str(item.get("track_id") or "") == master_track_id
                     for item in audio_layers
                 ):
                     master_track_id = str(standalone.get("track_id") or master_track_id)
+                self._silence_mix_audio_engines()
                 self._audio_playback_graph.configure(master_track_id=master_track_id, solo_track_ids=())
                 decision = self._audio_playback_graph.decide(
                     audio_layers, base_track_id=master_track_id,
@@ -1304,13 +1486,18 @@ class StudioVideoFlowMixin:
             if standalone is not None and hasattr(self, "audio_engine"):
                 from .studio_media_pool import audio_master_track_id
                 master_track_id = audio_master_track_id(self.project)
-                if standalone.get("audio_only_source"):
+                if not master_track_id:
+                    # mix_all 取消了唯一 master——纯音频工程仍需要单一引擎出声，
+                    # 回退到 standalone 轨。
+                    master_track_id = str(standalone.get("track_id") or "")
+                elif standalone.get("audio_only_source"):
                     master_track_id = str(standalone.get("track_id") or master_track_id)
                 elif not any(
                     str(item.get("track_id") or "") == master_track_id
                     for item in audio_layers
                 ):
                     master_track_id = str(standalone.get("track_id") or master_track_id)
+                self._silence_mix_audio_engines()
                 self._audio_playback_graph.configure(master_track_id=master_track_id, solo_track_ids=())
                 decision = self._audio_playback_graph.decide(
                     audio_layers,
@@ -1333,6 +1520,7 @@ class StudioVideoFlowMixin:
                     )
                 return
             scene.suspend()
+            self._silence_mix_audio_engines()
             if hasattr(self, "audio_engine"):
                     self.audio_engine.synchronize(
                         None,
@@ -1400,13 +1588,32 @@ class StudioVideoFlowMixin:
             None,
         )
         if hasattr(self, "audio_engine"):
-            self.audio_engine.synchronize(
-                master_layer,
-                audible=decision.has_owner and not decision.mpv_output_enabled,
-                paused=paused,
-                transport_rate=rate,
-                volume=float(self.volume_slider.value()) / 100.0,
-            )
+            if decision.mix_mode:
+                # 2026-09-06（四图反馈·图二）：全轨混音——mpv 出 base（V1），
+                # 叠加层音频各走专用 sink；首个叠加层复用常驻引擎，其余进池。
+                overlays = list(decision.secondary_layers)
+                self.audio_engine.synchronize(
+                    overlays[0] if overlays else None,
+                    audible=bool(overlays),
+                    paused=paused,
+                    transport_rate=rate,
+                    volume=float(self.volume_slider.value()) / 100.0,
+                )
+                self._sync_mix_audio_engines(
+                    overlays[1:],
+                    paused=paused,
+                    rate=rate,
+                    volume=float(self.volume_slider.value()) / 100.0,
+                )
+            else:
+                self.audio_engine.synchronize(
+                    master_layer,
+                    audible=decision.has_owner and not decision.mpv_output_enabled,
+                    paused=paused,
+                    transport_rate=rate,
+                    volume=float(self.volume_slider.value()) / 100.0,
+                )
+                self._sync_mix_audio_engines(())
         scene.raise_()
         if hasattr(self, "advanced_cue_overlay") and self.advanced_cue_overlay.isVisible():
             self.advanced_cue_overlay.raise_()
@@ -1425,6 +1632,7 @@ class StudioVideoFlowMixin:
             scene = getattr(self, "video_compositor", None)
             if scene is not None:
                 scene.suspend()
+            self._silence_mix_audio_engines()
             if hasattr(self, "audio_engine"):
                 self.audio_engine.synchronize(
                     None,
@@ -1578,6 +1786,51 @@ class StudioVideoFlowMixin:
         self._apply_active_video_track_volume(str(target["track_id"]))
         return target, switched
 
+    def _sync_mix_audio_engines(self, layers, *, paused: bool = True, rate: float = 1.0, volume: float = 0.0) -> None:
+        """Keep one pooled StudioAudioEngine per extra mix layer (cap 3).
+
+        2026-09-06（四图反馈·图二）：常驻 audio_engine 负责首个叠加层，
+        这里只管第 2+ 层与空闲引擎回收。传空列表 = 全部卸载静音。
+        """
+
+        pool = getattr(self, "_mix_audio_engines", None)
+        if pool is None:
+            pool = {}
+            self._mix_audio_engines = pool
+        wanted: dict[str, dict] = {}
+        for layer in layers or ():
+            track_id = str(layer.get("track_id") or "")
+            if track_id and track_id not in wanted:
+                wanted[track_id] = dict(layer)
+        for track_id, engine in list(pool.items()):
+            if track_id not in wanted:
+                engine.unload()
+                engine.request_shutdown()
+                del pool[track_id]
+        for track_id, layer in wanted.items():
+            engine = pool.get(track_id)
+            if engine is None:
+                from .audio_engine import StudioAudioEngine
+
+                engine = StudioAudioEngine(self)
+                pool[track_id] = engine
+            engine.synchronize(
+                layer,
+                audible=True,
+                paused=paused,
+                transport_rate=rate,
+                volume=volume,
+            )
+
+    def _silence_mix_audio_engines(self) -> None:
+        pool = getattr(self, "_mix_audio_engines", None)
+        if not pool:
+            return
+        for engine in pool.values():
+            engine.unload()
+            engine.request_shutdown()
+        pool.clear()
+
     def _apply_active_video_track_volume(self, track_id: str) -> None:
         del track_id
         from .studio_media_pool import audio_master_track_id
@@ -1599,6 +1852,13 @@ class StudioVideoFlowMixin:
         if not volume_current and callable(post_volume) and post_volume(desired):
             self._active_video_preview_volume = desired
         if hasattr(self, "video_audio_owner_label"):
+            if decision.mix_mode and decision.mix_track_ids:
+                names = "+".join(decision.mix_track_ids)
+                telemetry = self.audio_engine.telemetry_snapshot() if hasattr(self, "audio_engine") else {}
+                self.video_audio_owner_label.setText(
+                    f"当前声音：{names} · 混音 · {telemetry.get('state', 'IDLE')}"
+                )
+                return
             master = next(
                 (item for item in self.project.video_tracks if item.id == master_id),
                 None,

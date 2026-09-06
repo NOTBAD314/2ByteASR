@@ -168,28 +168,70 @@ def media_graph_command(
     )
 
 
+class CompositeMediaCommand(QUndoCommand):
+    """One undo step over pre-built child commands.
+
+    2026-09-06（四图反馈·图二）：V1↔V2 跨轨拖拽同时改 EditSequence 与
+    video_tracks——两个域各有专属命令（EditSequenceCommand / media_graph），
+    组合命令让用户按一次 Ctrl+Z 完整回退。子命令必须先构建（各自的 before
+    快照在构建时捕获），redo 按序、undo 逆序。
+    """
+
+    def __init__(self, text: str, children: list[QUndoCommand]) -> None:
+        super().__init__(str(text))
+        self._children = [item for item in children if item is not None]
+
+    def redo(self) -> None:
+        for command in self._children:
+            command.redo()
+
+    def undo(self) -> None:
+        for command in reversed(self._children):
+            command.undo()
+
+
 class AudioMasterCommand(QUndoCommand):
-    def __init__(self, project: SubtitleProject, track_id: str) -> None:
-        super().__init__("设置 Audio Master Track")
-        from .studio_media_pool import audio_master_track_id, track_by_id
+    """Set or cancel the exclusive Audio Master track.
 
-        track_by_id(project, track_id)
+    2026-09-06（四图反馈·图二）：``mode="mix_all"`` 表示取消唯一 master
+    （皇冠再点一次）——全部未静音轨混音输出。undo 恢复原 (track, mode)。
+    """
+
+    def __init__(self, project: SubtitleProject, track_id: str, *, mode: str = "manual") -> None:
+        from .studio_media_pool import audio_master_mode, audio_master_track_id, track_by_id
+
+        mode = str(mode or "manual")
+        if mode == "manual":
+            track_by_id(project, str(track_id))
+        super().__init__(
+            "取消 Audio Master（全轨混音）" if mode == "mix_all" else "设置 Audio Master Track"
+        )
         self.project = project
-        self.before = audio_master_track_id(project)
-        self.after = str(track_id)
+        self.before_mode = audio_master_mode(project)
+        # mix_all 态下 audio_master_track_id() 返回空；undo 回 manual 时需要
+        # 恢复的是 studio_state 里仍保存的原始轨，故先切回 raw 读取。
+        self.before_track = self._raw_master(project)
+        self.after_mode = mode
+        self.after_track = str(track_id) if mode == "manual" else self._raw_master(project)
 
-    def _apply(self, value: str) -> None:
-        from .studio_media_pool import set_audio_master_track
+    @staticmethod
+    def _raw_master(project: SubtitleProject) -> str:
+        return str(project.studio_state.get("audio_master_track_id") or "")
+
+    def _apply(self, track_id: str, mode: str) -> None:
+        from .studio_media_pool import set_audio_master_mode, set_audio_master_track
 
         with state_for(self.project).transaction(
             self.project,
             action_id=self.text(),
             dirty=DirtyDomain.AUTOSAVE | DirtyDomain.VIDEO_TRACKS,
         ):
-            set_audio_master_track(self.project, value)
+            if track_id:
+                set_audio_master_track(self.project, track_id)
+            set_audio_master_mode(self.project, mode)
 
     def redo(self) -> None:
-        self._apply(self.after)
+        self._apply(self.after_track, self.after_mode)
 
     def undo(self) -> None:
-        self._apply(self.before)
+        self._apply(self.before_track, self.before_mode)

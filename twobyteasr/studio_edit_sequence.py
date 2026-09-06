@@ -785,6 +785,78 @@ def delete_segments(sequence: EditSequence, segment_ids: Iterable[str]) -> EditS
     return result
 
 
+def overwrite_insert_segment(
+    sequence: EditSequence,
+    *,
+    source_path: str,
+    source_in_ms: int,
+    source_out_ms: int,
+    at_ms: int,
+) -> EditSequence:
+    """Overwrite-insert a foreign clip as a main-track segment.
+
+    2026-09-06（四图反馈·图二）：V2 片段拖进主轨（V1）的序列语义——在
+    ``at_ms`` 处把 [at, at+duration) 的既有内容替换为外来素材段（Premiere
+    overwrite），总时间轴长度不变，后续段右移补位。segment 支持任意
+    source_path；主轨 mpv 源切换由多轨预览已有逻辑承载。
+    """
+
+    result = copy.deepcopy(sequence)
+    source_in = max(0, int(source_in_ms))
+    source_out = max(source_in + MIN_SEGMENT_MS, int(source_out_ms))
+    duration = source_out - source_in
+    start = max(0, min(int(at_ms), max(0, result.timeline_duration_ms)))
+    end = start + duration
+    # 对齐覆写边界到剪辑点（与 delete_timeline_range 同款 split 手法）。
+    if segment_at(result, start) and start not in {item.timeline_in_ms for item in result.segments}:
+        result = split_at_playhead(result, start)
+    if (
+        end < result.timeline_duration_ms
+        and segment_at(result, end)
+        and end not in {item.timeline_in_ms for item in result.segments}
+    ):
+        result = split_at_playhead(result, end)
+    result.segments = [
+        item for item in result.segments
+        if not (item.timeline_in_ms >= start and item.timeline_out_ms <= end)
+    ]
+    # 边界两侧被 split 出来的残余半段若与覆写区部分重叠，裁掉重叠部分。
+    trimmed: list[VideoSegment] = []
+    for item in result.segments:
+        if item.timeline_out_ms > start and item.timeline_in_ms < end:
+            overlap_left = max(item.timeline_in_ms, start) - item.timeline_in_ms
+            if item.timeline_in_ms < start and overlap_left >= MIN_SEGMENT_MS:
+                left = copy.deepcopy(item)
+                left.source_out_ms = left.source_in_ms + overlap_left
+                left.timeline_out_ms = item.timeline_in_ms + overlap_left
+                trimmed.append(left)
+            overlap_right = item.timeline_out_ms - min(item.timeline_out_ms, end)
+            if item.timeline_out_ms > end and overlap_right >= MIN_SEGMENT_MS:
+                right = copy.deepcopy(item)
+                right.id = f"seg-{uuid.uuid4().hex[:10]}"
+                right.source_in_ms = right.source_in_ms + (
+                    min(item.timeline_out_ms, end) - item.timeline_in_ms
+                )
+                trimmed.append(right)
+            continue
+        trimmed.append(item)
+    result.segments = trimmed
+    result.segments.append(
+        VideoSegment(
+            id=f"seg-{uuid.uuid4().hex[:10]}",
+            source_path=str(source_path or ""),
+            source_in_ms=source_in,
+            source_out_ms=source_out,
+            timeline_in_ms=start,
+            timeline_out_ms=end,
+        )
+    )
+    result.segments.sort(key=lambda item: (item.timeline_in_ms, item.id))
+    result.empty_timeline = not result.segments
+    result.normalize_timeline()
+    return result
+
+
 def ripple_cues(
     cues: Sequence[StudioCue],
     start_ms: int,

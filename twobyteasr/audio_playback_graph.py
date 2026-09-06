@@ -23,10 +23,15 @@ class AudioPlaybackDecision:
     source_path: str = ""
     source_ms: int = 0
     playback_rate: float = 1.0
+    # 2026-09-06（四图反馈·图二）：mix_all 取消唯一 master 后，全部未静音轨
+    # 同时出声——mpv 出 base 轨，其余叠加轨各走一个专用 sink。
+    mix_mode: bool = False
+    mix_track_ids: tuple[str, ...] = ()
+    secondary_layers: tuple[dict, ...] = ()
 
     @property
     def has_owner(self) -> bool:
-        return bool(self.audible_track_id)
+        return bool(self.audible_track_id) or bool(self.mix_track_ids)
 
 
 class AudioPlaybackGraph:
@@ -50,12 +55,20 @@ class AudioPlaybackGraph:
         base_track_id: str = "",
         volume: float = 1.0,
     ) -> AudioPlaybackDecision:
-        del volume  # volume is applied by the one selected sink, never used for ownership.
+        del volume  # volume is applied by the selected sinks, never for ownership.
         active = [dict(layer) for layer in layers]
         master = self.master_track_id
         if not master:
-            self.last_decision = AudioPlaybackDecision(master, reason="no-master")
-            return self.last_decision
+            if self.solo_track_ids:
+                # DAW 语义：多轨 solo = 所有被 solo 的轨同时出声（mix）。
+                return self._decide_mix(
+                    [layer for layer in active if str(layer.get("track_id") or "") in self.solo_track_ids],
+                    active,
+                    base_track_id,
+                    reason="mix-solo",
+                )
+            # 2026-09-06（四图反馈·图二）：无 master（皇冠已取消）= 全轨混音。
+            return self._decide_mix(active, active, base_track_id, reason="mix-all")
         if self.solo_track_ids and master not in self.solo_track_ids:
             self.last_decision = AudioPlaybackDecision(master, reason="master-not-soloed")
             return self.last_decision
@@ -86,6 +99,57 @@ class AudioPlaybackGraph:
             playback_rate=max(0.125, float(candidate.get("playback_rate") or 1.0)),
         )
         return self.last_decision
+
+    def _decide_mix(
+        self,
+        audible_layers: list[dict],
+        routing_layers: list[dict],
+        base_track_id: str,
+        *,
+        reason: str,
+    ) -> AudioPlaybackDecision:
+        """All audible layers sound together: base via mpv, overlays via sinks."""
+
+        audible = [
+            layer
+            for layer in audible_layers
+            if bool(layer.get("audio_enabled", True))
+            and not bool(layer.get("track_muted", False))
+        ]
+        del routing_layers
+        base = str(base_track_id or "")
+        base_layer = next(
+            (layer for layer in audible if str(layer.get("track_id") or "") == base),
+            None,
+        )
+        # 上限与渲染端引擎池一致：base(mpv) + 3 个叠加 sink。
+        overlays = [
+            layer for layer in audible if layer is not base_layer
+        ][:3]
+        mix_ids = tuple(
+            str(layer.get("track_id") or "")
+            for layer in ([base_layer] if base_layer is not None else []) + overlays
+            if str(layer.get("track_id") or "")
+        )
+        decision = AudioPlaybackDecision(
+            master_track_id="",
+            audible_track_id=base if base_layer is not None else "",
+            mpv_output_enabled=base_layer is not None
+            and bool(base_layer.get("source_path") or base_layer.get("primary_media")),
+            secondary_track_id="",
+            reason=reason if mix_ids else f"{reason}-silent",
+            source_path=str(base_layer.get("source_path") or "") if base_layer is not None else "",
+            source_ms=max(0, int(base_layer.get("source_ms") or 0)) if base_layer is not None else 0,
+            playback_rate=max(
+                0.125,
+                float(base_layer.get("playback_rate") or 1.0) if base_layer is not None else 1.0,
+            ),
+            mix_mode=True,
+            mix_track_ids=mix_ids,
+            secondary_layers=tuple(overlays),
+        )
+        self.last_decision = decision
+        return decision
 
 
 def solo_track_ids(project: Any) -> frozenset[str]:

@@ -170,7 +170,7 @@ def video_track_header_action_at(x: float) -> str:
     return ""
 
 
-def _paint_video_track_header(
+def paint_video_track_header(
     painter: QPainter,
     palette: TimelinePalette,
     track: QRectF,
@@ -182,6 +182,12 @@ def _paint_video_track_header(
     locked: bool,
     hovered_action: str = "",
 ) -> None:
+    """Paint one video-lane header (id/name + eye/volume/lock/more icons).
+
+    2026-09-06（四图反馈·图二）：公开为模块级入口——WaveformTimeline 的
+    头部列快速重绘路径（悬停/选中 invalidation）此前只重画音频轨与说话人轨
+    图标，视频轨图标被背景清除后无人补画，V1/V2 轨道头图标"划过即消失"。
+    """
     from .themed_icons import _prime_platform_font_fallback
 
     _prime_platform_font_fallback()
@@ -263,7 +269,7 @@ def paint_video_track(
         QRectF(header_width, track.top(), max(0.0, content_right - header_width), track.height()),
         mix(palette.track_background, video_fill, 0.18),
     )
-    _paint_video_track_header(
+    paint_video_track_header(
         painter,
         palette,
         track,
@@ -388,7 +394,7 @@ def paint_project_video_track(
         ),
         fill if video_track.enabled else mix(fill, palette.background, 0.62),
     )
-    _paint_video_track_header(
+    paint_video_track_header(
         painter,
         palette,
         track,
