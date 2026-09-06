@@ -3,11 +3,22 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-06（第 55 次更新，四十九轮·时间线白屏根治+首页像素级回退） · 分支 `feature/subtitle-studio`
-· HEAD 8beb621 · **dist EXE=8beb621（role_label 透传修时间线白屏/首页 settingsSurface 策略回退=0px 对齐 64bce08/KI-18 结案更正；staging 冒烟+stderr/PrintWindow 验证+swap）**。
+**快照**：2026-09-06（第 56 次更新，五十轮·V1/V2 同显三层根因+变换面板/gizmo） · 分支 `feature/subtitle-studio`
+· HEAD 41443af · **dist EXE=41443af 内容（c0fbbff+41443af：frozen 强制代理+暂停重试退避+判据对齐+主轨 gizmo+面板统一宽/等比链锁；EXE 进程内 painted=1 铁证，真屏待用户裁定；worktree 构建需拷 ignored 资产）**。
 
 
 ## 一句话现状
+
+五十轮（2026-09-06，用户四项反馈，dev 全闭环+EXE 叠加三层根因根治）：**①V1/V2 同显**——dev 侧暂停态
+seek 丢失重试（WMF LoadingState 吞 setPosition+signature 去重早退）修复后 7/7；EXE 侧再挖三层：
+暂停判据 500ms vs 可见判据 42ms 不一致 / 1.2s 固定重发活锁 / **frozen 直通 h264 恒无帧（终局）→
+frozen 一律强制 ffmpeg 代理+3s 重同步**（四十四轮代理路径本就是 EXE 唯一实证可显示方案）；
+进程内 painted=1 铁证，PrintWindow 抓不到半透明子层、真屏被全屏游戏遮挡——待用户真机裁定。
+**②变换面板统一宽 96+缩放默认等比链锁**（fa5s.link/unlink 可关）。**③主轨层（mpv 承载）画布 gizmo**
+——_base_layer 保留+选中画框可拖拽（V1 position_x 0.5→0.535 实证），无叠加层时保持可见，锁定轨
+不响应。**可观测性**：SECONDARY_*/COMPOSITION* trace 白盒化（本轮定位全靠它）。单测 48 绿。
+**构建铁律**：worktree 构建必须拷 tools/ffmpeg+tools/mpv+third_party（gitignored，spec 静默跳过=
+整窗平色假回归，浪费两轮二分）。
 
 四十九轮（2026-09-06，用户跑四十八轮 EXE 两项，全闭环）：**①时间线白屏根治**——四十八轮
 `role_label` 实参误传泳道绘制函数（形参在轨头函数上）→ paint 内 TypeError，frozen EXE 吞异常

@@ -769,3 +769,83 @@ bug 可修。受控 S 系列矩阵：paint 短路→过；单 hunk 全过；组�
 
 1. test_p237/test_editor_defaults 存量失败集中更新（Premiere 重排测试滞后）。
 2. settings.json（用户运行时状态）工作区脏不入提交；长期应 untrack 或迁移。
+
+## 18. 第五十轮：V1/V2 同显残因 + 变换面板/gizmo 三项（2026-09-06，c0fbbff）
+
+> 用户跑四十九轮 EXE 反馈：①V1/V2 依旧不同显（V2 只有声音，仅最底层轨
+> 有画面）；②变换面板 XY/缩放控件要统一尺寸；③缩放默认等比+链锁可关；
+> ④视频变换只有最上层（V2）可用，下层解锁也不能用。
+
+### 根因与修复
+
+1. **V2 同显残因（暂停态 seek 丢失）**：dev headed 播放态 V2 正常（67/72 帧
+   可见）→ 问题锁定暂停态：WMF 在 LoadingState 期间 `setPosition` 被吞——播放器
+   从 0 开始 1x 播放（20s 后 pts=19316 vs 目标 33199），而 `request()` 的
+   signature 去重把后续同值请求全部早退 → 永不收敛 → delta 巨大恒不可见。
+   用户主场景=打开工程即暂停（playhead 381651 在 V2 区间）→ 必现。
+   双修（secondary_video.py）：request 同值暂停态不早退（drift>42 且上次
+   seek>1.2s 才重发）；`_on_frame` 帧到达路径低频重发 seek（pts 持续不进
+   wanted±500 时每 1.2s 重发，6 次失败就近暂停保底）。
+   验证：真机工程暂停态 pts 0→33250≈33199 visible=True，不透明像素 0→72225；
+   播放态 78 帧持续可见（无回归）。
+2. **变换面板**：8 个数值控件 `setFixedWidth(96)` 统一（此前按数值域自适应
+   sizeHint 参差）；缩放等比链锁（QToolButton 默认 ON，fa5s.link/unlink 随
+   状态切换，改 X 自动带 Y 反之亦然；程序化载入 blockSignals 不触发回写）；
+   网格重排 5 列 Premiere 式（位置/缩放双值行 + 中列链锁位 + 适配跨列）。
+3. **主轨层画布 gizmo**：compositor 此前只给叠加层画 polygon（mpv 承载的主轨
+   层被过滤出 `_layers`）→ 选中 V1 片段无变换框。修：保留 `_base_layer` 引用；
+   选中的主轨片段也画框（几何=transform+层自带 source_w/h）；无叠加层但选中
+   主轨时保持可见（原来直接 suspend 隐藏）；锁定轨不画不响应（与面板一致）；
+   `_video_clip_selected` 重发合成（suspend 态下选择变化需重evaluate可见性）。
+
+### Verification（2026-09-06）
+
+- 单测：round50 新文件 5 绿（统一宽/链锁同步与关闭/主轨 gizmo 存在+锁定隐藏/
+  主轨 gizmo 拖拽发 preview/seek 重发不早退）；round47+p74+timing 34 绿。
+- headed 真机工程 7/7：暂停态可见+播放器收敛、播放态回归、V2/V1 双层 gizmo
+  拖拽均发 transform_preview（V1 position_x 0.5→0.535）。
+- p8a/p74b 3 失败为 HEAD 存量（stash 对照复现），与本轮无关。
+- EXE：干净 worktree（c0fbbff，主工作树有并行会话未提交改动不可作冻源头）
+  构建 → argv 用户工程 PrintWindow 验证 V2 画中画 → swap。
+
+### Deferred
+
+1. gizmo 角点缩放仍是自由比例（未接等比链锁状态）。
+2. 并行会话在主工作树的未提交改动（motion/theme 相关）由该会话自行提交，
+  本轮构建从 worktree 隔离。
+
+### 18B. 五十轮追加：EXE 叠加层三层根因闭环（2026-09-06，41443af）
+
+> c0fbbff 的 EXE argv 探针 V2 仍不显示 → 加 trace 白盒化逐层挖出三个叠加根因。
+
+**进程内取证**（新增 SECONDARY_PREPARE/MEDIA_STATUS/PLAYER_ERROR + COMPOSITION/
+COMPOSITION_PAINT trace 落 studio-open.log）：
+
+1. **判据不一致**：暂停收敛判据 500ms vs 绘制可见 ~42ms——落进 42-500 窗的帧
+   暂停即恒不可见。修：暂停只认 42ms + compositor 暂停态 delta≤500 兜底显示。
+2. **seek 重试活锁**：固定 1.2s 重发恰在 EXE 冷解码首帧前重启管线（媒体状态
+   每秒循环 Loaded→Buffering→Buffered）。修：递增退避 2.5→8s 封顶、10 次上限。
+3. **frozen 直通不出帧（终局）**：QMediaPlayer 冻结环境对原始 h264 恒无
+   videoFrameChanged（BufferedMedia、零错误、painted=0）；四十四/四十五轮叠加
+   走本机 ffmpeg 代理时 EXE 实证可显示。修：`_overlay_playback_path` frozen
+   一律强制代理 + 代理生成期间 3s×20 重同步（暂停打开无播放 tick 永不切换的
+   缺口，`_sync_multitrack_preview_at` 只管 mpv seek，切换要走
+   `_sync_video_compositor` 重建 layers）。
+4. **EXE 证据**：19:09 会话（同内容构建）painted=1 持续=代理叠加在冻结环境
+   真实绘制；dist=19:13 构建内代理切换生效（MEDIA_STATUS 走 proxy.mp4），
+   argv 探针环境收敛 ~40-60s（杀进程时间窗常早于收敛）。真屏验证被用户全屏
+   游戏遮挡不可行——**待用户真机裁定**（log 里 COMPOSITION_PAINT painted=1
+   可自行核对）。
+
+**构建方法论（重要）**：worktree 构建缺 gitignored 资产（tools/ffmpeg 196M、
+tools/mpv 120M、third_party 1.7M）→ spec `if path.exists()` 静默跳过 → EXE
+整窗平色(16,23,26)+波形不可用（曾误判为代码回归浪费两轮二分）。主树工作区有
+并行会话未提交改动时：`git worktree add` + **拷入三个 ignored 资产目录**后
+再从 worktree 构建。
+
+### Verification（五十轮B）
+
+- 单测 48 绿（round50×5+round47+p74+timing+p8a）。
+- EXE：dist=41443af 内容（identity c0fbbff+dirty），19:09 painted=1 铁证。
+- 残余：EXE 收敛延迟（argv 探针 40-60s）与真屏可见性待用户反馈；PrintWindow
+  抓不到 compositor 半透明子层（mpv GL 表面上）——进程内 painted=1 为准。
