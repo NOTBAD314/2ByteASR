@@ -213,7 +213,7 @@ class StudioAIFlowMixin:
             str(provider.currentData() or "custom"), AI_SERVICE_SPECS["custom"]
         )
         caps = set(spec.get("capabilities", ()))
-        label.setText(" · ".join(("Structured output", "Vision ✓" if "vision" in caps else "Text context")))
+        label.setText(" · ".join(("结构化输出", "支持图片" if "vision" in caps else "文字上下文")))
         try:
             selection = GLOBAL_PROVIDER_REGISTRY.selection(self.runtime_settings, stage="polish")
             configured, source = GLOBAL_PROVIDER_REGISTRY.credential(selection)
@@ -229,6 +229,12 @@ class StudioAIFlowMixin:
         settings_button = getattr(self, "ai_provider_settings", None)
         if settings_button is not None:
             settings_button.setVisible(not configured)
+        badge = getattr(self, "ai_provider_status", None)
+        if badge is not None:
+            badge.setVisible(bool(configured))
+        health = getattr(self, "ai_provider_health", None)
+        if health is not None:
+            health.hide()
 
     def _open_ai_provider_settings(self) -> None:
         """Open the one Home provider editor, then rebind its live settings."""
@@ -351,21 +357,18 @@ class StudioAIFlowMixin:
         if badge is not None and hasattr(badge, "set_state"):
             badge.set_state(mapped)
             badge.setText({
-                "SESSION READY": "● Session Ready",
-                "READY": "● Ready",
-                "REQUESTING": "● Checking",
-                "TIMEOUT": "● Timeout",
-                "SCHEMA ERROR": "● Schema Error",
-                "QUALITY LOW": "● Quality Low",
-                "FAILURE": "● Failed",
+                "SESSION READY": "● 会话就绪",
+                "READY": "● 已就绪",
+                "REQUESTING": "● 检测中",
+                "TIMEOUT": "● 连接超时",
+                "SCHEMA ERROR": "● 响应格式有误",
+                "QUALITY LOW": "● 方案质量待改进",
+                "FAILURE": "● 连接失败",
             }.get(mapped, f"● {mapped.title()}"))
         label = getattr(self, "ai_provider_health", None)
         if label is not None:
-            extra = f" · {message}" if str(message or "").strip() else ""
-            if mapped == "SESSION READY":
-                label.setText(f"会话状态：SESSION READY{extra}")
-            else:
-                label.setText(f"状态：{mapped}{extra}")
+            label.setText(str(message or ""))
+            label.setVisible(bool(str(message or "").strip()))
 
     def _commit_ai_design_provider_selection(
         self, *, persist: bool, provider_changed: bool = False

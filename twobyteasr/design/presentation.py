@@ -5,8 +5,8 @@ from PySide6.QtWidgets import QAbstractButton, QAbstractSpinBox, QComboBox, QLin
 from .tokens import CONTROL_HEIGHTS, FIELD_WIDTHS
 
 BUTTON_ALIASES = {
-    "primary": ("primary", "studioPrimary", "hubPrimary", "projectCardOpen", "compactPrimary"),
-    "secondary": ("outline", "softAction", "secondaryCTA", "studioButton", "hubSecondary", "studioFooterButton"),
+    "primary": ("primary", "studioPrimary", "hubPrimary", "projectCardOpen", "compactPrimary", "workshopPrimary"),
+    "secondary": ("outline", "softAction", "secondaryCTA", "studioButton", "hubSecondary", "studioFooterButton", "hubToolbarButton", "workshopSecondary"),
     "ghost": ("flat", "projectCardMore", "dialogSurfaceClose", "toolDialogClose"),
     "danger": ("danger", "dangerButton"),
     "toolbar": ("studioTool", "windowControl", "studioWindowControl", "windowControlClose", "studioWindowControlClose"),

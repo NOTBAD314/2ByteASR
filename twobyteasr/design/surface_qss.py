@@ -53,4 +53,10 @@ QFrame#workshopSidebar, QFrame#workshopDetail {{ background: {t.panel}; border: 
 QFrame#workshopComboCard, QFrame#workshopHealthCard {{ background: transparent; border: 0; border-top: 1px solid {t.border}; border-radius: 0; }}
 QFrame#workshopModelCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r['surface']}px; }}
 QFrame#workshopModelCard[selected="true"] {{ background: {t.surface}; border-color: {t.accent}; }}
+QDialog#shortcutSettings QTableWidget {{ background: {t.surface}; border: 0; }}
+QDialog#shortcutSettings QHeaderView::section {{ background: {t.panel}; color: {t.text_secondary}; border: 0; border-bottom: 1px solid {t.border}; padding: 8px; }}
+QDialog#shortcutSettings QKeySequenceEdit {{ background: {t.input_surface}; border: 1px solid {t.border}; border-radius: {r['small']}px; min-height: 24px; padding: 0 6px; }}
+QPushButton#workshopCardUninstall {{ color: {t.text_secondary}; background: transparent; border: 1px solid {t.border}; border-radius: {r['control']}px; }}
+QPushButton#workshopCardUninstall:hover {{ color: {t.text}; background: {t.selected}; border-color: {t.accent}; }}
+QPushButton#workshopCardUninstall:disabled {{ color: {t.disabled}; border-color: {t.border}; }}
 """

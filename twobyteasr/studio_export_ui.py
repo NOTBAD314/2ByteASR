@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 import os
 
-_ASSETS_ROOT = Path(__file__).resolve().parent / "assets"
+_ASSETS_ROOT = Path(__file__).resolve().parents[1] / "assets"
 _EXPORT_CHECK_ICON = (_ASSETS_ROOT / "check-dark.png").as_posix()
 _EXPORT_DOT_ICON = (_ASSETS_ROOT / "dot-dark.png").as_posix()
 
@@ -175,7 +175,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QLabel#exportSuccessTitle {{ font-size: 40px; font-weight: 850; color: {theme.text}; }}
         QLabel#exportSuccessName {{ font-size: 22px; font-weight: 650; color: {theme.text}; }}
         QPushButton#successOpenVideo {{
-            background: {theme.accent}; color: #ffffff; border: 1px solid {theme.accent_pressed};
+            background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid {theme.accent_pressed};
             border-radius: 14px; font-size: 22px; font-weight: 800; min-height: 58px;
         }}
         QPushButton#successOpenVideo:hover {{ background: {theme.accent_hover}; }}

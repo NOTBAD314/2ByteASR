@@ -104,11 +104,14 @@ class SwitchControl(QAbstractButton):
         self.update()
 
     def _animate_to_state(self, checked: bool):
+        from .ui_motion import MOTION_FAST_MS, motion_duration
         target = 1.0 if checked else 0.0
-        if not self.isVisible():
+        duration = motion_duration(MOTION_FAST_MS)
+        self._animation.stop()
+        if not self.isVisible() or not duration:
             self._set_progress(target)
             return
-        self._animation.stop()
+        self._animation.setDuration(duration)
         self._animation.setStartValue(self._progress)
         self._animation.setEndValue(target)
         self._animation.start()
@@ -155,7 +158,7 @@ class SwitchControl(QAbstractButton):
         else:
             fill, edge, thumb = off_fill, off_edge, off_thumb
         if not self.isEnabled():
-            fill, edge, thumb = QColor("#efede8"), QColor("#d2cec6"), QColor("#bcb8b0")
+            fill, edge, thumb = QColor(theme.panel), QColor(theme.border), QColor(theme.disabled)
         painter.setPen(QPen(edge, 1.4))
         painter.setBrush(fill)
         painter.drawRoundedRect(track, 12, 12)

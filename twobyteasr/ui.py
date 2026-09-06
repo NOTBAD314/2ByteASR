@@ -5089,7 +5089,7 @@ class MainWindow(QWidget):
         studio_button.setMinimumHeight(52)
         self.start_button = AnimatedButton("开始生成字幕")
         self.start_button.setObjectName("primary")
-        self.start_button.setIcon(_icon("fa5s.play-circle", "white"))
+        install_themed_icon(self.start_button, "fa5s.play-circle", "on_accent")
         self.start_button.setIconSize(QSize(24, 24))
         self.start_button.setMinimumWidth(220)
         self.start_button.setMinimumHeight(52)
@@ -5385,7 +5385,7 @@ class MainWindow(QWidget):
         primary_row.addStretch(1)
         self.burn_subtitle_result_button = AnimatedButton("压制字幕视频")
         self.burn_subtitle_result_button.setObjectName("primary")
-        self.burn_subtitle_result_button.setIcon(_icon("fa5s.film", "white"))
+        install_themed_icon(self.burn_subtitle_result_button, "fa5s.film", "on_accent")
         self.burn_subtitle_result_button.setMinimumSize(210, 48)
         self.burn_subtitle_result_button.setMaximumWidth(280)
         self.burn_subtitle_result_button.setToolTip("进入工作台调整字幕与样式，确认后再导出视频")
@@ -6858,9 +6858,20 @@ class MainWindow(QWidget):
         dialog_layout = QVBoxLayout(dialog)
         dialog_layout.setContentsMargins(18, 16, 18, 16)
         dialog_layout.setSpacing(10)
+        header = QHBoxLayout()
+        title = QLabel("在线识别服务")
+        title.setProperty("typography", "title")
+        header.addWidget(title, 1)
+        from .design.presentation import button_role
+        close_header = button_role(QPushButton("×"), "ghost")
+        close_header.setFixedSize(32, 32)
+        close_header.setAccessibleName("关闭在线识别设置")
+        close_header.clicked.connect(dialog.reject)
+        header.addWidget(close_header)
+        dialog_layout.addLayout(header)
         hint = QLabel(
             "在线识别会使用所选服务商；本地模型组合不需要 Key。\n"
-            "保存后密钥使用 Windows DPAPI 加密。"
+            "密钥会加密保存在本机。"
         )
         hint.setObjectName("muted")
         hint.setWordWrap(True)

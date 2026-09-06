@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
 )
 
 from .studio_theme import apply_secondary_surface_theme, build_secondary_surface_qss
+from .main_ui_dialogs import SpringDialog, DialogSurface
+from .design.presentation import button_role
 
 
 STUDIO_COMMANDS = {
@@ -137,7 +139,7 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         return page._dispatch_shortcut_sequence(sequence), 0
 
 
-class ShortcutSettingsDialog(QDialog):
+class ShortcutSettingsDialog(SpringDialog):
     def __init__(self, shortcuts: dict[str, str], parent=None):
         super().__init__(parent)
         self.setWindowTitle("Studio 快捷键")
@@ -148,15 +150,13 @@ class ShortcutSettingsDialog(QDialog):
         from .theme_manager import theme_key
 
         theme = theme_definition(theme_key())
-        self.setStyleSheet(
-            build_secondary_surface_qss(theme)
-            + "QTableWidget { background: " + theme.surface + "; border: 1px solid " + theme.border + "; gridline-color: " + theme.border + "; }"
-            + "QHeaderView::section { background: " + theme.selected + "; color: " + theme.text + "; border-bottom: 1px solid " + theme.border_strong + "; }"
-            + "QTableWidget::item { padding: 4px 8px; }"
-            + "QKeySequenceEdit { min-height: 30px; padding: 2px 6px; }"
-        )
+        self.setObjectName("shortcutSettings")
         self._editors: dict[str, QKeySequenceEdit] = {}
-        layout = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        surface = DialogSurface(self, title="Studio 快捷键", close_callback=self.reject)
+        outer.addWidget(surface)
+        layout = surface.body_layout
         search = QLineEdit()
         search.setPlaceholderText("搜索命令")
         layout.addWidget(search)
@@ -167,7 +167,8 @@ class ShortcutSettingsDialog(QDialog):
         self.table.verticalHeader().hide()
         # 2026-09-03 修复：此行原写在 self.table 创建之前，AttributeError 使
         # 快捷键设置窗口一打开即崩溃（用户实测"点开不了"）。
-        self.table.verticalHeader().setDefaultSectionSize(40)
+        self.table.verticalHeader().setDefaultSectionSize(36)
+        self.table.setShowGrid(False)
         for row, (command_id, (label, default)) in enumerate(STUDIO_COMMANDS.items()):
             item = QTableWidgetItem(label)
             item.setData(Qt.ItemDataRole.UserRole, command_id)
@@ -181,7 +182,7 @@ class ShortcutSettingsDialog(QDialog):
         self.conflict_label = QLabel("")
         self.conflict_label.setObjectName("studioSaveState")
         layout.addWidget(self.conflict_label)
-        actions = QHBoxLayout()
+        actions = surface.footer_layout
         reset = QPushButton("恢复默认")
         reset.clicked.connect(self._restore_defaults)
         actions.addWidget(reset)
@@ -194,8 +195,8 @@ class ShortcutSettingsDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         actions.addWidget(buttons)
-        layout.addLayout(actions)
         self._save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
+        button_role(self._save_button, "primary")
         search.textChanged.connect(self._filter)
         self._validate_conflicts()
 
