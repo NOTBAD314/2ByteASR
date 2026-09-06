@@ -1174,12 +1174,22 @@ class StudioVideoFlowMixin:
         metadata = getattr(asset, "video_metadata", None) or {}
         codec = str(metadata.get("codec") or "").lower()
         codec_unsafe = bool(codec) and codec not in self._WMF_SAFE_OVERLAY_CODECS
+        # 五十轮 EXE trace 实证：冻结环境下 QMediaPlayer 对"直通原始 h264"
+        # 恒不出帧（媒体状态走到 BufferedMedia、无错误、videoFrameChanged
+        # 不来=painted 恒 0）；四十四/四十五轮叠加层走本机 ffmpeg 生成的
+        # mp4 代理时 EXE 显示成功。frozen 一律强制代理，dev 保持直通（快）。
+        import sys as _sys
+
+        frozen = bool(getattr(_sys, "frozen", False))
         if (
             not force
+            and not frozen
             and suffix in self._WMF_SAFE_OVERLAY_SUFFIXES
             and not codec_unsafe
         ):
             return source_path
+        if frozen:
+            force = True
         # 合成同步每个播放 tick 都会重建 layers——manifest 是磁盘读，做 5s 记忆。
         import time as _time
 
@@ -1200,10 +1210,47 @@ class StudioVideoFlowMixin:
                 resolved = str(manifest.proxy_path)
             else:
                 GLOBAL_MEDIA_SERVICE.start_proxy(source_path)
+                # 五十轮 EXE 实证：代理"就绪后自动切换"依赖播放 tick 重建
+                # layers——暂停打开的工程没有 tick，永远停在原始路径（frozen
+                # 直通不出帧）。挂一次性重同步定时器轮询代理就绪。
+                self._schedule_overlay_proxy_resync()
         except Exception:
             pass
         cache[source_path] = (now, resolved)
         return resolved
+
+    def _schedule_overlay_proxy_resync(self) -> None:
+        """代理生成期间每 3s 重发一次合成同步，就绪即切代理（上限 ~60s）。"""
+
+        state = getattr(self, "_overlay_proxy_resync", None)
+        if state is None:
+            state = {"timer": None, "count": 0}
+            self._overlay_proxy_resync = state
+        if state["count"] >= 20:
+            return
+        timer = state["timer"]
+        if timer is not None and timer.isActive():
+            return
+        if timer is None:
+            from PySide6.QtCore import QTimer
+
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.timeout.connect(self._overlay_proxy_resync_fire)
+            state["timer"] = timer
+        state["count"] += 1
+        timer.start(3000)
+
+    def _overlay_proxy_resync_fire(self) -> None:
+        if getattr(self, "project", None) is None:
+            return
+        playhead = getattr(getattr(self, "timeline", None), "playhead_ms", 0)
+        try:
+            # 重建合成层（_sync_multitrack_preview_at 只管 mpv seek，不会重建
+            # layers——代理切换需要走 _sync_video_compositor）。
+            self._sync_video_compositor(int(playhead))
+        except Exception:
+            pass
 
     def _multitrack_preview_layers(self, timeline_ms: int) -> list[dict[str, object]]:
         """Resolve all active clips in stable V1 -> Vn paint order."""

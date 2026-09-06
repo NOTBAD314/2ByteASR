@@ -210,6 +210,7 @@ class VideoCompositionScene(QWidget):
     ) -> None:
         all_layers = [dict(layer) for layer in layers]
         self._project_ms = int(project_ms)
+        self._paused = bool(paused)
         if not all_layers:
             self.suspend()
             return
@@ -284,6 +285,29 @@ class VideoCompositionScene(QWidget):
             )
         self._layers = overlays
         self.setVisible(bool(overlays) or base_selected)
+        # 五十轮：合成决策落 trace（签名变化时一次）——EXE 内叠加层黑盒五轮，
+        # 现在从日志直接可见"哪些层进合成/谁被 mpv 服务/选了谁"。
+        signature = (
+            tuple((str(l.get("track_id")), str(l.get("clip_id"))) for l in overlays),
+            str((self._base_layer or {}).get("clip_id") or ""),
+            self._selected_clip_id,
+            bool(overlays),
+            base_selected,
+        )
+        if signature != getattr(self, "_last_composition_trace", None):
+            self._last_composition_trace = signature
+            from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+            GLOBAL_STUDIO_TRACE.emit(
+                "COMPOSITION",
+                {
+                    "overlays": len(overlays),
+                    "base_clip": str((self._base_layer or {}).get("clip_id") or ""),
+                    "selected": self._selected_clip_id,
+                    "visible": bool(overlays) or base_selected,
+                    "project_ms": self._project_ms,
+                },
+            )
         self.update()
 
     def suspend(self) -> None:
@@ -349,6 +373,7 @@ class VideoCompositionScene(QWidget):
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         self._layer_polygons.clear()
         now = perf_counter()
+        painted_overlays = 0
         for layer in self._layers:
             clip_id = str(layer.get("clip_id") or "")
             runtime = self._players.get(clip_id)
@@ -372,8 +397,12 @@ class VideoCompositionScene(QWidget):
                 # 增长 → 回落到 pts 精确匹配（冻结帧位置准确）。delta 上限
                 # 防止跨剪辑点错帧。
                 frame_fresh = 0.0 <= age <= 600.0 and delta <= 1500
-                if delta <= max(tolerance, 42) or pts < 0 or frame_fresh:
+                # 五十轮 EXE：暂停收敛帧可能落在 42-500ms 窗（就近暂停保底），
+                # 暂停态放宽到 500ms 兜底显示，避免"解出帧却恒不可见"。
+                paused_fallback = bool(getattr(self, "_paused", False)) and delta <= 500
+                if delta <= max(tolerance, 42) or pts < 0 or frame_fresh or paused_fallback:
                     visible = True
+                    painted_overlays += 1
                     local, matrix = self._layer_geometry(layer, image.width(), image.height())
                     polygon = matrix.map(QPolygonF(local))
                     self._layer_polygons[clip_id] = polygon
@@ -421,6 +450,24 @@ class VideoCompositionScene(QWidget):
         # 五十轮：选中的主轨片段（mpv 承载，不在叠加绘制循环里）也画变换框
         # ——否则只有最上层叠加层能在画布上拖拽/缩放（用户"下层的解锁了
         # 也不能使用"）。几何按层自带的源尺寸 + transform 计算。
+        # 每秒至多一条绘制摘要：EXE 侧"有层无帧/有帧不画"从此可从日志分辨。
+        if now - getattr(self, "_last_paint_trace", 0.0) >= 1.0:
+            self._last_paint_trace = now
+            from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+            GLOBAL_STUDIO_TRACE.emit(
+                "COMPOSITION_PAINT",
+                {
+                    "layers": len(self._layers),
+                    "painted": painted_overlays,
+                    "players": len(self._players),
+                    "visible": self.isVisible(),
+                    "w": int(self.width()),
+                    "h": int(self.height()),
+                    "poly_w": int(self._layer_polygons[self._selected_clip_id].boundingRect().width()) if (self._selected_clip_id and self._selected_clip_id in self._layer_polygons) else -1,
+                    "project_ms": self._project_ms,
+                },
+            )
         base = self._base_layer
         if base is not None and str(base.get("clip_id") or "") == self._selected_clip_id:
             if not bool(base.get("track_locked")):

@@ -64,7 +64,31 @@ class _DecoderWorker(QObject):
             return self.player
         self.player = QMediaPlayer()
         self.player.playbackStateChanged.connect(self._publish_playback_probe)
+        # 五十轮：EXE 内叠加层五轮"不显示"排查全靠外部分析——QMediaPlayer 的
+        # 错误与媒体状态从未被记录（dev 正常 EXE 黑盒）。落 trace 换永久白盒。
+        self.player.errorOccurred.connect(self._log_player_error)
+        self.player.mediaStatusChanged.connect(self._log_media_status)
         return self.player
+
+    def _log_player_error(self, code, message) -> None:
+        from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+        GLOBAL_STUDIO_TRACE.emit(
+            "SECONDARY_PLAYER_ERROR",
+            {
+                "path": self.path,
+                "code": str(getattr(code, "name", code)),
+                "error": str(message),
+            },
+        )
+
+    def _log_media_status(self, status) -> None:
+        from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+        GLOBAL_STUDIO_TRACE.emit(
+            "SECONDARY_MEDIA_STATUS",
+            {"path": self.path, "status": str(getattr(status, "name", status))},
+        )
 
     def _publish_playback_probe(self, *_args) -> None:
         state = self.player.playbackState().name if self.player is not None else "StoppedState"
@@ -114,6 +138,9 @@ class _DecoderWorker(QObject):
         self.state_changed.emit(self._state)
         player = self._ensure_player()
         if normalized != self.path:
+            from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+            GLOBAL_STUDIO_TRACE.emit("SECONDARY_PREPARE", {"path": normalized})
             self.path = normalized
             self._last_request_signature = None
             player.stop()
@@ -258,24 +285,31 @@ class _DecoderWorker(QObject):
             else int(self.player.position() if self.player is not None else self._wanted_ms)
         )
         if getattr(self, "_pending_pause_after_frame", False):
-            if abs(pts_ms - self._wanted_ms) <= 500:
+            # 五十轮 EXE 实证：暂停判据 500ms 与绘制可见判据（帧精确 ~42ms）
+            # 不一致——落进 42-500 窗的帧一暂停就恒不可见。暂停只认帧精确；
+            # 达不到就继续重试（WMF LoadingState 期间 setPosition 会被吞，
+            # 播放器从 0 开始 1x 播放，帧持续到达但 pts 永不接近 wanted）。
+            if abs(pts_ms - self._wanted_ms) <= 42:
                 self._pending_pause_after_frame = False
                 if self.player is not None:
                     self.player.pause()
             else:
-                # 五十轮（用户工程暂停态实录）：WMF 在 LoadingState 期间 setPosition
-                # 会被吞——播放器从 0 开始 1x 播放，帧持续到达但 pts 永不进入
-                # wanted±500，暂停/收敛都不发生 → 叠加层恒不可见。帧到达路径
-                # 低频重发 seek；多次仍不收敛则就近暂停保底（有帧总比黑着强）。
+                # EXE 实证（五十轮 trace）：固定 1.2s 重发=活锁——冷解码到首帧
+                # 需 >1.2s，下一次重发恰在帧到来前重启管线（媒体状态每秒循环
+                # Loaded→Buffering→Buffered）。递增退避给每次 seek 真正的
+                # 出帧窗口：2.5s → 5s → 7.5s → 8s 封顶。
                 now = perf_counter()
                 attempts = getattr(self, "_pending_pause_seek_attempts", 0)
-                if now - self._last_seek_attempt >= 1.2 and attempts < 6:
+                backoff = min(2.5 * max(1, attempts + 1), 8.0)
+                if now - self._last_seek_attempt >= backoff and attempts < 10:
                     self._pending_pause_seek_attempts = attempts + 1
                     self._last_seek_attempt = now
                     if self.player is not None:
                         self.player.setPosition(self._wanted_ms)
                         self.player.play()
-                elif attempts >= 6:
+                elif attempts >= 10:
+                    # 就近暂停保底（有近似帧总比黑着强；compositor 暂停态
+                    # 的 500ms 兜底可见窗会把它显示出来）。
                     self._pending_pause_after_frame = False
                     if self.player is not None:
                         self.player.pause()
