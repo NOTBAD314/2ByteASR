@@ -1,0 +1,135 @@
+"""A compact, sectioned settings surface; persistence stays in application_settings."""
+from pathlib import Path
+import os
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import (QCheckBox, QDialogButtonBox, QFrame, QHBoxLayout, QLabel,
+    QLineEdit, QListWidget, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
+from .main_ui_dialogs import SpringDialog
+from .studio_theme import StudioComboBox, apply_secondary_surface_theme
+from .theme_manager import available_themes, theme_key
+from .ui_theme import theme_display_label
+from .design.presentation import button_role, field_width
+from .build_identity import about_build_text, load_build_identity
+
+
+class ApplicationSettingsDialog(SpringDialog):
+    def __init__(self, parent, preferences, project_root, *, browse, clear_recent, reset_layout):
+        super().__init__(parent)
+        self.setObjectName('applicationSettings')
+        self.setWindowTitle('应用设置')
+        self.setMinimumSize(720, 560)
+        self.resize(860, 650)
+        outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
+        header=QFrame();header.setObjectName('settingsHeader')
+        h=QHBoxLayout(header);h.setContentsMargins(24,20,16,20)
+        title=QLabel('应用设置');title.setProperty('typography','title');h.addWidget(title)
+        h.addStretch()
+        close=button_role(QPushButton('×'),'ghost');close.setFixedSize(32,32);close.setToolTip('关闭设置')
+        close.clicked.connect(self.reject);h.addWidget(close);outer.addWidget(header)
+        # Native system move retains Windows snapping without geometry animation.
+        header.mousePressEvent=lambda e: self.windowHandle().startSystemMove() if e.button()==Qt.MouseButton.LeftButton and self.windowHandle() else None
+        body=QHBoxLayout();body.setContentsMargins(0,0,0,0);body.setSpacing(0)
+        self.navigation=QListWidget();self.navigation.setObjectName('settingsNavigation');self.navigation.setFixedWidth(160)
+        self.navigation.addItems(['工程与保存','Studio 与维护','外观','关于'])
+        body.addWidget(self.navigation)
+        self.pages=QStackedWidget();body.addWidget(self.pages,1);outer.addLayout(body,1)
+        self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
+
+        def page(title, description):
+            scroll=QScrollArea();scroll.setObjectName('settingsScroll');scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.Shape.NoFrame);scroll.viewport().setObjectName('settingsViewport')
+            content=QWidget();content.setObjectName('settingsPage');lay=QVBoxLayout(content)
+            lay.setContentsMargins(28,24,28,24);lay.setSpacing(16)
+            name=QLabel(title);name.setProperty('typography','section');lay.addWidget(name)
+            sub=QLabel(description);sub.setObjectName('settingsDescription');sub.setWordWrap(True);lay.addWidget(sub)
+            scroll.setWidget(content);self.pages.addWidget(scroll)
+            return lay
+
+        def section(lay):
+            frame=QFrame();frame.setObjectName('settingsSection')
+            rows=QVBoxLayout(frame);rows.setContentsMargins(0,16,0,0);rows.setSpacing(16)
+            lay.addWidget(frame)
+            return rows
+
+        def row(lay,title,control,note=''):
+            line=QHBoxLayout();line.setSpacing(16)
+            words=QVBoxLayout();words.setSpacing(4)
+            label=QLabel(title);label.setObjectName('settingsRowTitle');words.addWidget(label)
+            if note:
+                hint=QLabel(note);hint.setObjectName('settingsDescription');hint.setWordWrap(True);words.addWidget(hint)
+            line.addLayout(words,1);line.addWidget(control,0,Qt.AlignmentFlag.AlignVCenter);lay.addLayout(line)
+            return control
+
+        def toggle(checked):
+            control=QCheckBox();control.setChecked(bool(checked));return control
+
+        project=page('工程与保存','设置新工程的位置，以及工作中自动保存和恢复的方式。')
+        storage=section(project)
+        label=QLabel('默认工程位置');label.setObjectName('settingsRowTitle');storage.addWidget(label)
+        rootrow=QHBoxLayout();rootrow.setSpacing(8)
+        self.root_edit=field_width(QLineEdit(str(project_root)),'expanding');self.root_edit.setAccessibleName('默认工程保存位置')
+        rootrow.addWidget(self.root_edit,1)
+        choose=button_role(QPushButton('浏览…'),'secondary');choose.clicked.connect(lambda:browse(self,self.root_edit));rootrow.addWidget(choose)
+        storage.addLayout(rootrow)
+        reset=button_role(QPushButton('恢复默认位置'),'ghost')
+        reset.clicked.connect(lambda:self.root_edit.setText(str(Path(os.environ.get('LOCALAPPDATA',Path.home()/'AppData'/'Local'))/'2ByteASR'/'Projects')))
+        storage.addWidget(reset,0,Qt.AlignmentFlag.AlignLeft)
+        saving=section(project)
+        self.auto_save=toggle(preferences.get('autosave_enabled',True));self.auto_save.setAccessibleName('自动保存')
+        row(saving,'自动保存',self.auto_save,'在后台保留工作进度')
+        self.interval=field_width(StudioComboBox(),'compact')
+        for label,value in [('30 秒',30),('1 分钟',60),('2 分钟',120),('5 分钟',300)]:self.interval.addItem(label,value)
+        self.interval.setCurrentIndex(max(0,self.interval.findData(int(preferences.get('autosave_interval_seconds',60) or 60))))
+        row(saving,'保存间隔',self.interval)
+        self.interval.setEnabled(self.auto_save.isChecked());self.auto_save.toggled.connect(self.interval.setEnabled)
+        self.recovery_policy=field_width(StudioComboBox(),'preferred')
+        for label,value in [('每次询问','ask'),('恢复较新的自动保存','auto'),('打开正式保存','official')]:self.recovery_policy.addItem(label,value)
+        self.recovery_policy.setCurrentIndex(max(0,self.recovery_policy.findData(str(preferences.get('recovery_policy','ask')))))
+        row(saving,'打开工程时',self.recovery_policy)
+        project.addStretch()
+
+        studio=page('Studio 与维护','让工作区记住你的习惯。维护操作不会删除工程文件。')
+        layout=section(studio)
+        self.cover=toggle(preferences.get('auto_cover',True));self.cover.setAccessibleName('自动生成工程封面')
+        row(layout,'生成工程封面',self.cover,'从素材中生成工程库缩略图')
+        self.restore_layout_box=toggle(preferences.get('restore_layout',True));self.restore_layout_box.setAccessibleName('打开工程时恢复上次布局')
+        row(layout,'恢复上次工作区',self.restore_layout_box,'记住面板和时间线的布局')
+        maintenance=section(studio)
+        clear=button_role(QPushButton('清除记录'),'secondary');clear.clicked.connect(clear_recent)
+        row(maintenance,'最近使用记录',clear,'工程文件仍保留在原位置')
+        if callable(reset_layout):
+            reset_workspace=button_role(QPushButton('重置布局'),'secondary');reset_workspace.clicked.connect(reset_layout)
+            row(maintenance,'Studio 布局',reset_workspace,'恢复默认的面板位置与尺寸')
+        studio.addStretch()
+
+        appearance=page('外观','选择适合你的工作环境的主题与动态反馈。')
+        appearance_rows=section(appearance)
+        self.theme_combo=field_width(StudioComboBox(),'preferred')
+        for theme in available_themes():self.theme_combo.addItem(theme_display_label(theme),theme.key)
+        self.theme_combo.setCurrentIndex(max(0,self.theme_combo.findData(theme_key())))
+        row(appearance_rows,'界面主题',self.theme_combo)
+        self.reduce_motion_box=toggle(preferences.get('reduce_motion',False));self.reduce_motion_box.setAccessibleName('减少界面动画')
+        row(appearance_rows,'减少动态效果',self.reduce_motion_box,'保留状态反馈，关闭进入与展开动画')
+        appearance.addStretch()
+
+        about=page('2ByteASR','本地 AI 字幕与视频创作工具')
+        build=load_build_identity()
+        version=QLabel(f'版本 {build.app_version}');version.setProperty('typography','title');about.addWidget(version)
+        context=QLabel('构建信息可在排查问题时提供给支持人员。');context.setObjectName('settingsDescription');about.addWidget(context)
+        info=QLabel(about_build_text());info.setObjectName('buildIdentityLabel')
+        info.setWordWrap(True);info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);about.addWidget(info)
+        copy=button_role(QPushButton('复制构建信息'),'secondary')
+        from PySide6.QtWidgets import QApplication
+        copy.clicked.connect(lambda:QApplication.clipboard().setText(about_build_text()))
+        about.addWidget(copy,0,Qt.AlignmentFlag.AlignLeft);about.addStretch()
+        self.navigation.setCurrentRow(0)
+
+        footer=QFrame();footer.setObjectName('settingsFooter')
+        f=QHBoxLayout(footer);f.setContentsMargins(24,16,24,16);f.setSpacing(8)
+        hint=QLabel('保存后应用更改');hint.setProperty('typography','meta');f.addWidget(hint,1)
+        self.buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
+        save=self.buttons.button(QDialogButtonBox.StandardButton.Save);save.setText('保存更改');button_role(save,'primary')
+        cancel=self.buttons.button(QDialogButtonBox.StandardButton.Cancel);cancel.setText('取消');button_role(cancel,'secondary')
+        self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject)
+        f.addWidget(self.buttons);outer.addWidget(footer)
+        apply_secondary_surface_theme(self)

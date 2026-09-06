@@ -65,7 +65,7 @@ def icon_role_color(role: str, theme: ThemeDefinition | None = None) -> str:
         "secondary": active.text_secondary,
         "muted": active.text_muted,
         "disabled": active.disabled,
-        "on_accent": "#ffffff",
+        "on_accent": active.text_on_accent,
         "accent": active.accent,
         "window_control": active.text,
         "toolbar_primary": active.text,
@@ -76,7 +76,9 @@ def icon_role_color(role: str, theme: ThemeDefinition | None = None) -> str:
 
 def themed_icon(name: str, role: str = "primary", theme: ThemeDefinition | None = None) -> QIcon:
     _prime_platform_font_fallback()
-    return qta.icon(name, color=icon_role_color(role, _active_theme(theme)))
+    active = _active_theme(theme)
+    color = icon_role_color(role, active)
+    return qta.icon(name, color=color, color_active=color, color_disabled=active.disabled)
 
 
 def cached_icon_pixmap(

@@ -293,9 +293,12 @@ def studio_status_colors() -> dict[str, tuple[str, str]]:
 
 def build_secondary_surface_qss(theme: ThemeDefinition | None = None) -> str:
     active = _active_theme(theme)
+    from .design.control_qss import build_control_qss
+    from .design.surface_qss import build_surface_qss
     return _cached_qss(
         f"secondary:{active.key}",
-        lambda: retheme_qss(SECONDARY_SURFACE_QSS, active) + _secondary_theme_override(active),
+        lambda: retheme_qss(SECONDARY_SURFACE_QSS, active) + _secondary_theme_override(active)
+        + build_control_qss(active) + build_surface_qss(active),
     )
 
 
@@ -410,11 +413,11 @@ QToolButton#projectViewButton {{ color: {theme.text_muted}; }}
 QToolButton#projectViewButton:hover, QToolButton#projectViewButton:checked {{
     background: {theme.selected}; color: {theme.text}; border-color: {theme.accent};
 }}
-QPushButton#hubPrimary, QPushButton#projectCardOpen {{ color: #1F1408; font-weight: 700; }}
+QPushButton#hubPrimary, QPushButton#projectCardOpen {{ color: {theme.text_on_accent}; font-weight: 600; }}
 QPushButton#hubPrimary {{ background: {theme.accent}; border-color: {theme.accent}; }}
 QPushButton#hubPrimary:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; }}
 QPushButton#projectCardOpen {{ background: {theme.accent}; border-color: {theme.accent}; color: #1F1408; }}
-QPushButton#projectCardOpen:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; color: #1F1408; }}
+QPushButton#projectCardOpen:hover {{ background: {theme.accent_hover}; border-color: {theme.accent_hover}; color: {theme.text_on_accent}; }}
 QPushButton#hubSecondary {{ color: {theme.accent}; border-color: {theme.border}; }}
 QPushButton#hubSecondary:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
 QLabel#projectCardStatus {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border}; }}
@@ -449,15 +452,18 @@ QWidget#highlightAssistant QSpinBox {{
 def build_studio_qss(theme: ThemeDefinition | None = None) -> str:
     active = _active_theme(theme)
     from .design.control_qss import build_control_qss
+    from .design.surface_qss import build_surface_qss
 
     return _cached_qss(
         f"studio:{active.key}:p9a",
-        lambda: retheme_qss(STUDIO_QSS, active) + _studio_theme_override(active) + build_control_qss(active),
+        lambda: retheme_qss(STUDIO_QSS, active) + _studio_theme_override(active) + build_control_qss(active) + build_surface_qss(active),
     )
 
 
 def apply_secondary_surface_theme(widget: QWidget) -> QWidget:
     """Apply the Studio popup/dialog theme at the top-level ownership boundary."""
+    from .design.presentation import prepare_controls
+    prepare_controls(widget)
     widget.setStyleSheet(build_secondary_surface_qss())
     return widget
 

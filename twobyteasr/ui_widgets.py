@@ -394,60 +394,8 @@ def make_tile_row(tiles) -> QHBoxLayout:
 
 
 class AnimatedButton(QPushButton):
-    """Native button with restrained hover feedback for the flat warm theme."""
+    """Native state feedback without per-button graphics effects or shadows."""
 
     def __init__(self, text: str = "", parent=None):
         super().__init__(text, parent)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self._motion_shadow = QGraphicsDropShadowEffect(self)
-        self._motion_shadow.setBlurRadius(0)
-        self._motion_shadow.setOffset(0, 0)
-        self._motion_shadow.setColor(QColor(54, 50, 42, 0))
-        self.setGraphicsEffect(self._motion_shadow)
-        self._blur_motion = QPropertyAnimation(self._motion_shadow, b"blurRadius", self)
-        self._offset_motion = QPropertyAnimation(self._motion_shadow, b"offset", self)
-        self._color_motion = QPropertyAnimation(self._motion_shadow, b"color", self)
-        for animation in (self._blur_motion, self._offset_motion, self._color_motion):
-            animation.setEasingCurve(QEasingCurve.Type.OutCubic)
-
-    def _animate_elevation(self, blur: float, offset_y: float, alpha: int, duration: int):
-        # Reference surfaces are almost shadowless.  Motion remains perceptible
-        # without turning every control into a floating SaaS button.
-        blur = min(blur, 8)
-        offset_y = min(offset_y, 1)
-        alpha = min(alpha, 30)
-        if self.objectName() in {"flat", "accordionButton"}:
-            blur = min(blur, 4)
-            alpha = min(alpha, 18)
-        targets = (
-            (self._blur_motion, self._motion_shadow.blurRadius(), blur),
-            (self._offset_motion, self._motion_shadow.offset(), QPointF(0, offset_y)),
-            (self._color_motion, self._motion_shadow.color(), QColor(54, 50, 42, alpha)),
-        )
-        for animation, start, end in targets:
-            animation.stop()
-            animation.setDuration(duration)
-            animation.setStartValue(start)
-            animation.setEndValue(end)
-            animation.start()
-
-    def enterEvent(self, event):
-        if self.isEnabled():
-            self._animate_elevation(8, 1, 28, 160)
-        super().enterEvent(event)
-
-    def leaveEvent(self, event):
-        self._animate_elevation(0, 0, 0, 160)
-        super().leaveEvent(event)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self.isEnabled():
-            self._animate_elevation(3, 0, 20, 75)
-        super().mousePressEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        super().mouseReleaseEvent(event)
-        if self.isEnabled() and self.underMouse():
-            self._animate_elevation(8, 1, 28, 140)
-        else:
-            self._animate_elevation(0, 0, 0, 130)

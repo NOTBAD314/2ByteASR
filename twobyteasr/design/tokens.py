@@ -14,6 +14,10 @@ if TYPE_CHECKING:
 
 # Spec scale. ui_theme still has SPACE_5 = 20 for legacy callers.
 SPACE_SCALE = (4, 8, 12, 16, 24, 32)
+RADIUS_SCALE = {"small": 4, "control": 8, "surface": 12, "modal": 16}
+CONTROL_HEIGHTS = {"compact": 28, "default": 36, "large": 44}
+FIELD_WIDTHS = {"numeric": (80, 144), "compact": (120, 240),
+                "preferred": (180, 360), "large": (240, 520), "expanding": (120, 16777215)}
 
 # Pixel sizes only. Brand typeface stays the project Chinese UI font.
 TYPE_SCALE = {
@@ -46,8 +50,10 @@ def p9a_tokens(theme: ThemeDefinition) -> dict[str, str]:
         "text.secondary": theme.text_secondary,
         "text.muted": theme.text_muted,
         "text.disabled": theme.disabled,
+        "text.onAccent": theme.text_on_accent,
         "accent.primary": theme.accent,
         "accent.hover": theme.accent_hover,
+        "accent.pressed": theme.accent_pressed,
         "accent.soft": theme.accent_soft,
         "success": theme.success,
         "warning": theme.warning,

@@ -86,47 +86,10 @@ class DialogSurface(QFrame):
 
     def refresh_theme_palette(self) -> None:
         theme = _active_theme()
-        self.setStyleSheet(
-            f"""
-            QFrame#dialogSurface, QFrame#completionCard {{
-                background: {theme.surface};
-                border: 1px solid {theme.border};
-                border-radius: 8px;
-            }}
-            QFrame#dialogSurfaceHeader {{
-                background: {theme.surface};
-                border: 0;
-                border-bottom: 1px solid {theme.border};
-            }}
-            QLabel#dialogSurfaceTitle {{
-                color: {theme.text};
-                font-size: 14px;
-                font-weight: 700;
-                background: transparent;
-                border: 0;
-            }}
-            QPushButton#dialogSurfaceClose {{
-                color: {theme.text_muted};
-                background: transparent;
-                border: 0;
-                border-radius: 6px;
-                font-size: 21px;
-                padding: 0;
-            }}
-            QPushButton#dialogSurfaceClose:hover {{
-                color: {theme.text};
-                background: {theme.selected};
-            }}
-            QWidget#dialogSurfaceBody, QFrame#dialogSurfaceFooter {{
-                color: {theme.text};
-                background: {theme.surface};
-                border: 0;
-            }}
-            QFrame#dialogSurfaceFooter {{
-                border-top: 1px solid {theme.border};
-            }}
-            """
-        )
+        from .design.surface_qss import build_surface_qss
+        from .design.control_qss import build_control_qss
+        self.setStyleSheet(build_surface_qss(theme) + build_control_qss(theme))
+
 
 
 class SpringDialog(QDialog):
@@ -167,6 +130,8 @@ class SpringDialog(QDialog):
         super().paintEvent(event)
 
     def showEvent(self, event):
+        from .design.presentation import prepare_controls
+        prepare_controls(self)
         if getattr(self, "_applied_theme_key", None) != theme_key():
             self.refresh_theme_palette()
         apply_ui_language(self, current_language())

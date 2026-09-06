@@ -238,12 +238,14 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
         app.setPalette(_palette(theme))
         t = _trace_mark("app.setPalette", t)
         from .design.control_qss import build_control_qss
+        from .design.surface_qss import build_surface_qss
 
         app.setStyleSheet(
             retheme_qss(APP_QSS, theme)
             + _global_qss(theme)
             + build_secondary_surface_qss(theme)
             + build_control_qss(theme)
+            + build_surface_qss(theme)
         )
         t = _trace_mark("app.setStyleSheet", t)
 

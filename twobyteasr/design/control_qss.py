@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import TYPE_CHECKING
+from .tokens import CONTROL_HEIGHTS, RADIUS_SCALE
+from .presentation import BUTTON_ALIASES
 
 if TYPE_CHECKING:
     from ..ui_theme import ThemeDefinition
 
-_CHECK_ICON = (Path(__file__).resolve().parents[1] / "assets" / "check-dark.png").as_posix()
-_DOT_ICON = (Path(__file__).resolve().parents[1] / "assets" / "dot-dark.png").as_posix()
+_CHECK_ICON = (Path(__file__).resolve().parents[2] / "assets" / "check-dark.png").as_posix()
+_DOT_ICON = (Path(__file__).resolve().parents[2] / "assets" / "dot-dark.png").as_posix()
 
 
 def build_control_qss(theme: ThemeDefinition) -> str:
@@ -40,12 +42,12 @@ QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QAbstractSpinBox {{
     background: {bg3};
     color: {text};
     border: 1px solid {border_d};
-    border-radius: 6px;
-    min-height: 28px;
-    max-height: 32px;
+    border-radius: {RADIUS_SCALE['control']}px;
+    min-height: {CONTROL_HEIGHTS['compact']}px;
+    max-height: {CONTROL_HEIGHTS['default']}px;
     padding: 0 8px;
     selection-background-color: {accent};
-    selection-color: {bg0};
+    selection-color: {theme.text_on_accent};
 }}
 QPlainTextEdit, QTextEdit {{
     background: {bg3};
@@ -54,7 +56,7 @@ QPlainTextEdit, QTextEdit {{
     border-radius: 6px;
     padding: 8px;
     selection-background-color: {accent};
-    selection-color: {bg0};
+    selection-color: {theme.text_on_accent};
 }}
 QLineEdit:hover, QSpinBox:hover, QDoubleSpinBox:hover, QComboBox:hover,
 QAbstractSpinBox:hover, QPlainTextEdit:hover, QTextEdit:hover {{
@@ -280,4 +282,35 @@ QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{
     background: {bg1};
     border-color: {border};
 }}
-"""
+""" + build_button_qss(theme)
+
+
+def build_button_qss(t) -> str:
+    """All variants and legacy semantic names share one state specification."""
+    sheet = []
+    variants = {
+        "primary": (t.accent, t.text_on_accent, t.accent, t.accent_hover, t.accent_pressed),
+        "secondary": (t.surface_elevated, t.text, t.border, t.selected, t.accent_soft),
+        "ghost": ("transparent", t.text_secondary, "transparent", t.selected, t.accent_soft),
+        "danger": (t.danger_soft, t.danger, t.danger, t.danger_soft, t.selected),
+        "icon": ("transparent", t.text, "transparent", t.selected, t.accent_soft),
+        "toolbar": ("transparent", t.text_secondary, "transparent", t.selected, t.accent_soft),
+        "toggle": ("transparent", t.text_secondary, "transparent", t.selected, t.accent_soft),
+    }
+    # Plain Qt buttons inherit the secondary rule; variants follow it.
+    sheet.append(f"QPushButton {{ background: {t.surface_elevated}; color: {t.text}; border: 1px solid {t.border}; border-radius: 8px; min-height: 28px; padding: 0 12px; font-size: 13px; font-weight: 500; }}")
+    for role, (bg, fg, border, hover, pressed) in variants.items():
+        selectors=[f'{kind}[buttonRole="{role}"]' for kind in ('QPushButton','QToolButton')]
+        selectors += [f'{kind}#{name}' for name in BUTTON_ALIASES.get(role,()) for kind in ('QPushButton','QToolButton')]
+        def rules(state, values):
+            sheet.append(', '.join(s+state for s in selectors)+' { '+values+' }')
+        padding = '0 4px' if role in {'icon','toolbar','toggle'} else '0 12px'
+        rules('',f'background: {bg}; color: {fg}; border: 1px solid {border}; border-radius: 8px; min-height: 28px; padding: {padding}; font-size: 13px; font-weight: 500;')
+        rules(':hover',f'background: {hover}; color: {fg}; border-color: {t.accent if role == "primary" else t.border_strong};')
+        rules(':pressed',f'background: {pressed}; color: {fg}; border-color: {t.accent};')
+        rules(':checked',f'background: {pressed}; color: {t.text}; border-color: {t.accent};')
+        rules(':focus',f'border-color: {t.focus};')
+        rules(':disabled',f'background: {t.panel}; color: {t.disabled}; border-color: {t.border};')
+    for size, height in CONTROL_HEIGHTS.items():
+        sheet.append(f'QPushButton[controlSize="{size}"], QToolButton[controlSize="{size}"], QComboBox[controlSize="{size}"], QLineEdit[controlSize="{size}"], QAbstractSpinBox[controlSize="{size}"] {{ min-height: {height}px; max-height: {height}px; }}')
+    return '\n'.join(sheet)
