@@ -107,9 +107,16 @@ def test_export_workspace_compact_layout_scrolls_without_cta_overlap(tmp_path, m
     assert workspace.preview_scroll.verticalScrollBar().maximum() > 0
     summary = workspace.summary.parentWidget()
     summary_rect = summary.geometry().translated(summary.parentWidget().mapTo(workspace, summary.parentWidget().rect().topLeft()))
+    viewport = workspace.preview_scroll.viewport()
+    viewport_rect = viewport.rect().translated(viewport.mapTo(workspace, viewport.rect().topLeft()))
+    # The summary scrolls inside its viewport; export actions now stay in the
+    # fixed footer. Off-viewport geometry is clipped and cannot cover them.
+    summary_rect = summary_rect.intersected(viewport_rect)
     for button in (workspace.queue_button, workspace.export_button):
         button_rect = button.geometry().translated(button.parentWidget().mapTo(workspace, button.parentWidget().rect().topLeft()))
         assert not summary_rect.intersects(button_rect)
+        assert workspace.rect().contains(button_rect)
+        assert button_rect.top() > viewport_rect.bottom()
 
     workspace.deleteLater()
     app.processEvents()

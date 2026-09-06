@@ -11,6 +11,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 import os
+from .typography import TITLE_FONT_STACK
+from .design.tokens import WEIGHT_SCALE
+from .design.presentation import button_role, field_width
 
 _ASSETS_ROOT = Path(__file__).resolve().parents[1] / "assets"
 _EXPORT_CHECK_ICON = (_ASSETS_ROOT / "check-dark.png").as_posix()
@@ -20,7 +23,7 @@ from PySide6.QtCore import QSettings, QUrl, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QMouseEvent, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
-    QLineEdit, QPushButton, QProgressBar, QScrollArea, QSizePolicy, QSlider,
+    QGridLayout, QLineEdit, QMenu, QPushButton, QProgressBar, QScrollArea, QSizePolicy, QSlider,
     QRadioButton, QSpinBox, QSplitter, QStackedWidget, QTextEdit, QToolButton, QVBoxLayout,
     QWidget,
 )
@@ -102,7 +105,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QGroupBox {{ background: {theme.surface}; border: 1px solid {theme.border};
             border-radius: 10px; margin-top: 10px; padding-top: 8px; color: {theme.text}; }}
         QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 4px; color: {theme.text}; }}
-        QLabel#exportPageTitle {{ color: {theme.text}; }}
+        QLabel#exportPageTitle, QLabel#exportFailureTitle {{ color: {theme.text}; font-family: {TITLE_FONT_STACK}; font-weight: {WEIGHT_SCALE['heavy']}; }}
         QLabel#exportSummaryBody {{ color: {theme.text_secondary}; font-size: 13px; font-variant-numeric: tabular-nums; }}
         QLabel#exportRendererBadge {{
             background: {theme.accent_soft}; color: {theme.success}; border: 1px solid {theme.border};
@@ -117,8 +120,8 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         }}
         QToolButton#exportAdvancedToggle:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
         QToolButton#exportAdvancedToggle:checked {{ color: {theme.text}; border-color: {theme.accent}; }}
-        QPushButton#exportQueueButton {{ font-size: 17px; font-weight: 750; }}
-        QPushButton#exportStartButton {{ font-size: 19px; font-weight: 820; }}
+        QPushButton#exportQueueButton {{ font-size: 14px; font-weight: {WEIGHT_SCALE['medium']}; }}
+        QPushButton#exportStartButton {{ font-size: 16px; font-weight: {WEIGHT_SCALE['bold']}; color: {theme.text_on_accent}; }}
         QFrame#exportPreviewHost, QFrame#renderPreviewHost {{
             background: {theme.media}; border: 1px solid {theme.border_strong};
         }}
@@ -172,7 +175,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
             border-radius: 16px;
         }}
         QLabel#exportFailureTitle {{ color: {theme.danger}; }}
-        QLabel#exportSuccessTitle {{ font-size: 40px; font-weight: 850; color: {theme.text}; }}
+        QLabel#exportSuccessTitle {{ font-family: {TITLE_FONT_STACK}; font-size: 40px; font-weight: {WEIGHT_SCALE['heavy']}; color: {theme.text}; }}
         QLabel#exportSuccessName {{ font-size: 22px; font-weight: 650; color: {theme.text}; }}
         QPushButton#successOpenVideo {{
             background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid {theme.accent_pressed};
@@ -513,7 +516,7 @@ class StudioExportWorkspace(QWidget):
         self.trace_line.emit(f"[{record['time']}] {record['event']}  {json.dumps(record, ensure_ascii=False, default=str)}")
 
     def _combo(self, items) -> StudioComboBox:
-        combo = StudioComboBox()
+        combo = field_width(StudioComboBox(), "compact", size="compact")
         for label, value in items:
             combo.addItem(label, value)
         return combo
@@ -548,7 +551,7 @@ class StudioExportWorkspace(QWidget):
         header.addWidget(back)
         title = QLabel("导出字幕视频")
         title.setObjectName("exportPageTitle")
-        title.setStyleSheet("font-size:23px;font-weight:800")
+        title.setStyleSheet(f"font-size:23px;font-weight:{WEIGHT_SCALE['heavy']}")
         header.addWidget(title)
         header.addStretch(1)
         root.addLayout(header)
@@ -585,7 +588,10 @@ class StudioExportWorkspace(QWidget):
         footer = QHBoxLayout()
         self.status = QLabel()
         self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         footer.addWidget(self.status, 1)
+        # Export actions stay reachable even when either column must scroll.
+        footer.addLayout(self._export_actions)
         root.addLayout(footer)
         QTimer.singleShot(0, self._preset_changed)
         return page
@@ -595,12 +601,12 @@ class StudioExportWorkspace(QWidget):
         group.setLayout(form)
         stem = Path(self.project.media.path).stem
         suffix = str(self._settings.value("render/export_suffix", "_成片") or "_成片")
-        self.filename = QLineEdit(stem + suffix)
+        self.filename = field_width(QLineEdit(stem + suffix), "expanding", size="compact")
         self.filename.textChanged.connect(self._target_changed)
         form.addRow("文件名", self.filename)
         fallback = self.project_path.parent / "exports" if self.project_path else Path(self.project.media.path).parent
         saved = str(self._settings.value("render/last_export_directory", "") or "")
-        self.directory = QLineEdit(saved if saved and Path(saved).is_dir() else str(fallback))
+        self.directory = field_width(QLineEdit(saved if saved and Path(saved).is_dir() else str(fallback)), "expanding", size="compact")
         self.directory.textChanged.connect(self._target_changed)
         choose = QPushButton("选择")
         choose.clicked.connect(self._choose_directory)
@@ -617,6 +623,7 @@ class StudioExportWorkspace(QWidget):
         column.setSpacing(8)
         hint = QLabel("独立导出字幕文件，不会同时启动视频压制。")
         hint.setObjectName("cardMeta")
+        hint.setWordWrap(True)
         column.addWidget(hint)
 
         format_row = QHBoxLayout()
@@ -664,17 +671,17 @@ class StudioExportWorkspace(QWidget):
         column.addWidget(destination_label)
         self.subtitle_destination_group = QButtonGroup(self)
         self.subtitle_destination_modes = {}
-        destination_row = QHBoxLayout()
+        destination_row = QGridLayout()
         saved_mode = str(
             self._settings.value("subtitle/export_destination", "source") or "source"
         )
         if saved_mode not in {"source", "project", "custom"}:
             saved_mode = "source"
-        for label, mode in (
+        for index, (label, mode) in enumerate((
             ("与源媒体同目录", "source"),
             ("工程 exports", "project"),
             ("自定义位置", "custom"),
-        ):
+        )):
             radio = QRadioButton(label)
             radio.setChecked(mode == saved_mode)
             radio.toggled.connect(
@@ -684,18 +691,18 @@ class StudioExportWorkspace(QWidget):
             )
             self.subtitle_destination_group.addButton(radio)
             self.subtitle_destination_modes[mode] = radio
-            destination_row.addWidget(radio)
-        destination_row.addStretch(1)
+            destination_row.addWidget(radio, index // 2, index % 2)
         column.addLayout(destination_row)
 
-        self.subtitle_custom_directory = QLineEdit(
+        self.subtitle_custom_directory = field_width(QLineEdit(
             str(self._settings.value("subtitle/custom_directory", "") or "")
-        )
+        ), "expanding", size="compact")
         self.subtitle_custom_directory.setReadOnly(True)
         self.subtitle_custom_directory.setPlaceholderText("尚未选择自定义文件夹")
         self.subtitle_custom_choose = QPushButton("选择文件夹")
         self.subtitle_custom_choose.clicked.connect(self._choose_subtitle_custom_directory)
         custom_row = QHBoxLayout()
+        custom_row.setContentsMargins(0, 0, 0, 0)
         custom_row.addWidget(self.subtitle_custom_directory, 1)
         custom_row.addWidget(self.subtitle_custom_choose)
         self.subtitle_custom_host = QWidget()
@@ -706,7 +713,8 @@ class StudioExportWorkspace(QWidget):
         self.subtitle_export_status = QLabel()
         self.subtitle_export_status.setObjectName("cardMeta")
         self.subtitle_export_status.setWordWrap(True)
-        action_row.addWidget(self.subtitle_export_status, 1)
+        column.addWidget(self.subtitle_export_status)
+        action_row.addStretch(1)
         self.subtitle_open_folder = QPushButton("打开所在文件夹")
         self.subtitle_open_folder.clicked.connect(self._open_subtitle_export_folder)
         self.subtitle_open_folder.hide()
@@ -834,7 +842,7 @@ class StudioExportWorkspace(QWidget):
     def _video_settings(self, layout: QVBoxLayout) -> None:
         group, form = QGroupBox("视频"), QFormLayout()
         group.setLayout(form)
-        self.preset = StudioComboBox()
+        self.preset = field_width(StudioComboBox(), "preferred", size="compact")
         self._reload_preset_combo()
         persisted = str(self._settings.value("render/preset", "recommended") or "recommended")
         index = self.preset.findData(persisted)
@@ -842,15 +850,19 @@ class StudioExportWorkspace(QWidget):
         self.preset.currentIndexChanged.connect(self._preset_changed)
         preset_row = QHBoxLayout()
         preset_row.addWidget(self.preset, 1)
-        save_preset = QPushButton("保存预设")
-        save_preset.clicked.connect(self._save_current_preset)
-        save_as = QPushButton("另存为")
-        save_as.clicked.connect(self._save_preset_as)
-        delete_preset = QPushButton("删除自定义预设")
-        delete_preset.clicked.connect(self._delete_user_preset)
-        preset_row.addWidget(save_preset)
-        preset_row.addWidget(save_as)
-        preset_row.addWidget(delete_preset)
+        self.preset_menu_button = QToolButton()
+        self.preset_menu_button.setText("⋯")
+        button_role(self.preset_menu_button, "secondary", size="compact")
+        self.preset_menu_button.setAccessibleName("管理导出预设")
+        self.preset_menu_button.setToolTip("管理预设：保存、另存为、删除")
+        self.preset_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        preset_menu = QMenu(self.preset_menu_button)
+        preset_menu.addAction("保存预设", self._save_current_preset)
+        preset_menu.addAction("另存为…", self._save_preset_as)
+        preset_menu.addSeparator()
+        preset_menu.addAction("删除自定义预设", self._delete_user_preset)
+        self.preset_menu_button.setMenu(preset_menu)
+        preset_row.addWidget(self.preset_menu_button)
         form.addRow("导出预设", preset_row)
         self.codec = self._combo((("H.264", "h264"), ("HEVC / H.265", "hevc"), ("AV1", "av1")))
         self._apply_codec_capabilities()
@@ -862,6 +874,7 @@ class StudioExportWorkspace(QWidget):
         form.addRow("质量", self.quality)
         self.quality_hint = QLabel("推荐：适合普通上传")
         self.quality_hint.setObjectName("cardMeta")
+        self.quality_hint.setWordWrap(True)
         form.addRow("", self.quality_hint)
         resolutions = [("跟随源视频", (0, 0))]
         source_h = int(self.project.media.height or 0)
@@ -874,6 +887,8 @@ class StudioExportWorkspace(QWidget):
         form.addRow("分辨率", self.resolution)
         self.custom_resolution_width = QSpinBox(); self.custom_resolution_width.setRange(160, 7680); self.custom_resolution_width.setValue(max(1920, int(self.project.media.width or 0)))
         self.custom_resolution_height = QSpinBox(); self.custom_resolution_height.setRange(90, 4320); self.custom_resolution_height.setValue(max(1080, int(self.project.media.height or 0)))
+        field_width(self.custom_resolution_width, "numeric", size="compact")
+        field_width(self.custom_resolution_height, "numeric", size="compact")
         custom_resolution_row = QHBoxLayout(); custom_resolution_row.addWidget(self.custom_resolution_width)
         self.custom_resolution_separator = QLabel("×"); custom_resolution_row.addWidget(self.custom_resolution_separator); custom_resolution_row.addWidget(self.custom_resolution_height)
         self.custom_resolution_label = QLabel("自定义尺寸")
@@ -884,6 +899,7 @@ class StudioExportWorkspace(QWidget):
         self.fps.currentIndexChanged.connect(self._fps_changed)
         form.addRow("帧率", self.fps)
         self.custom_fps = QSpinBox(); self.custom_fps.setRange(1, 240); self.custom_fps.setValue(30); self.custom_fps.setSuffix(" fps")
+        field_width(self.custom_fps, "numeric", size="compact")
         self.custom_fps_label = QLabel("自定义帧率"); form.addRow(self.custom_fps_label, self.custom_fps)
         self.custom_fps.hide(); self.custom_fps_label.hide(); self.custom_fps.valueChanged.connect(self._target_changed)
         self.export_range = self._combo((("整个视频", "all"), ("入点到出点", "in_out")))
@@ -916,22 +932,26 @@ class StudioExportWorkspace(QWidget):
         layout.addWidget(self.advanced_button)
         self.advanced_panel, form = QGroupBox("质量控制"), QFormLayout()
         self.advanced_panel.setLayout(form)
-        self.encoder = StudioComboBox(); self._populate_encoders()
+        self.encoder = field_width(StudioComboBox(), "preferred", size="compact"); self._populate_encoders()
         form.addRow("编码器", self.encoder)
         self.encoder.currentIndexChanged.connect(self._encoder_changed)
         self.actual_encoder_hint = QLabel()
         self.actual_encoder_hint.setObjectName("cardMeta")
+        self.actual_encoder_hint.setWordWrap(True)
         form.addRow("", self.actual_encoder_hint)
-        self.rate_control = StudioComboBox()
+        self.rate_control = field_width(StudioComboBox(), "compact", size="compact")
         self.rate_control.currentIndexChanged.connect(self._rate_control_changed)
         form.addRow("质量控制方式", self.rate_control)
         self.quality_value = QSpinBox(); self.quality_value.setRange(0, 63); self.quality_value.setValue(20)
+        field_width(self.quality_value, "numeric", size="compact")
         self.quality_value_label = QLabel("质量")
         form.addRow(self.quality_value_label, self.quality_value)
         self.bitrate = QSpinBox(); self.bitrate.setRange(100, 200_000); self.bitrate.setValue(8000); self.bitrate.setSuffix(" kbps")
+        field_width(self.bitrate, "numeric", size="compact")
         self.bitrate_label = QLabel("目标码率")
         form.addRow(self.bitrate_label, self.bitrate)
         self.max_bitrate = QSpinBox(); self.max_bitrate.setRange(100, 300_000); self.max_bitrate.setValue(12000); self.max_bitrate.setSuffix(" kbps")
+        field_width(self.max_bitrate, "numeric", size="compact")
         self.max_bitrate_label = QLabel("最大码率")
         form.addRow(self.max_bitrate_label, self.max_bitrate)
         self.encoder_preset = self._combo((("最快", "fastest"), ("快速", "fast"), ("均衡（推荐）", "balanced"),
@@ -958,6 +978,7 @@ class StudioExportWorkspace(QWidget):
         self.pixel_format.setToolTip("影响颜色格式和兼容性。yuv420p 兼容性最好。")
         expert_form.addRow("Pixel Format", self.pixel_format)
         self.gop = QSpinBox(); self.gop.setRange(0, 600); self.gop.setSpecialValueText("自动")
+        field_width(self.gop, "numeric", size="compact")
         self.gop.setToolTip("关键帧间隔。一般无需手动修改。")
         expert_form.addRow("GOP", self.gop)
         self.expert_panel.hide()
@@ -1014,7 +1035,9 @@ class StudioExportWorkspace(QWidget):
         set_in, set_out, clear = QPushButton("设置入点  I"), QPushButton("设置出点  O"), QPushButton("清除范围")
         set_in.clicked.connect(self._set_in); set_out.clicked.connect(self._set_out); clear.clicked.connect(self._clear_range)
         actions.addWidget(set_in); actions.addWidget(set_out); actions.addStretch(1); actions.addWidget(clear); layout.addLayout(actions)
-        self.range_label = QLabel(); self.range_label.setObjectName("exportRangeLabel"); layout.addWidget(self.range_label)
+        self.range_label = QLabel(); self.range_label.setObjectName("exportRangeLabel")
+        self.range_label.setWordWrap(True)
+        layout.addWidget(self.range_label)
         self._summary_box(layout)
         cta = QHBoxLayout(); cta.addStretch(1)
         self.queue_button = QPushButton("加入队列")
@@ -1026,9 +1049,10 @@ class StudioExportWorkspace(QWidget):
         self.export_button.setObjectName("exportStartButton")
         self.export_button.setFixedSize(220, 58)
         self.export_button.setProperty("studioPrimary", True)
+        button_role(self.export_button, "primary", size="large")
         self.export_button.clicked.connect(self._start)
         cta.addWidget(self.export_button)
-        layout.addLayout(cta)
+        self._export_actions = cta
         self.preview_scroll = QScrollArea()
         self.preview_scroll.setObjectName("exportPreviewScroll")
         self.preview_scroll.viewport().setObjectName("exportPreviewViewport")
@@ -1045,7 +1069,7 @@ class StudioExportWorkspace(QWidget):
         header.setMaximumHeight(190)
         header_layout = QHBoxLayout(header); header_layout.setContentsMargins(22, 16, 22, 16)
         header_copy = QVBoxLayout()
-        title = QLabel("2ByteASR 正在压制字幕视频"); title.setStyleSheet("font-size:23px;font-weight:800")
+        title = QLabel("2ByteASR 正在压制字幕视频"); title.setStyleSheet(f"font-family:{TITLE_FONT_STACK};font-size:23px;font-weight:{WEIGHT_SCALE['heavy']}")
         header_copy.addWidget(title); header_copy.addWidget(QLabel("视频 1 / 1  ·  已完成 0 / 1"))
         header_layout.addLayout(header_copy, 1)
         self.render_percent = QLabel("…"); self.render_percent.setAlignment(Qt.AlignmentFlag.AlignCenter)

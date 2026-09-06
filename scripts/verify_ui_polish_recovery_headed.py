@@ -179,6 +179,17 @@ def main() -> int:
         export = StudioExportWorkspace(project, str(ass_path))
         export.resize(1600, 960)
         capture(export, "04-export")
+        evidence["export_initial_layout"] = {
+            "settings_horizontal_overflow": export.settings_scroll.horizontalScrollBar().maximum(),
+            "preview_horizontal_overflow": export.preview_scroll.horizontalScrollBar().maximum(),
+        }
+        export.subtitle_destination_modes["custom"].setChecked(True)
+        export.subtitle_custom_directory.setText(str(run / "exports"))
+        export.advanced_button.setChecked(True)
+        export.expert_button.setChecked(True)
+        settle()
+        export.settings_scroll.ensureWidgetVisible(export.quality_value)
+        capture(export, "06-export-advanced")
         from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit
         evidence["export_layout"] = {
             "settings_horizontal_overflow": export.settings_scroll.horizontalScrollBar().maximum(),
@@ -189,7 +200,7 @@ def main() -> int:
                        if isinstance(field, (QLineEdit, QComboBox, QAbstractSpinBox))],
         }
         evidence["export_fixture"] = "real export widget; synthetic cue, no media/preview"
-        evidence["completed"] = len(evidence["screenshots"]) == 5
+        evidence["completed"] = len(evidence["screenshots"]) == 6
     except Exception:
         evidence["error"] = traceback.format_exc()
         print(evidence["error"], flush=True)

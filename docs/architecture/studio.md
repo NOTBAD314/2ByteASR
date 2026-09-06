@@ -176,6 +176,13 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
 - AI 改写（`studio_ai`）产出 style_recipe / 文本建议；修辞 token 门控；AI 来源编辑不进入术语学习候选。
   AI Provider 只允许输出语义方向 + 结构化 graph（`visualGraph` 为唯一视觉事实源，禁 JSX/JS/ASS/可执行码）。
 - 压制导出（成片）链路 = `ExportWorkspace`（`studio_render_queue` + Remotion/ffmpeg），与预览渲染共用 recipe 事实源。
+- **导出表单与动作布局（2026-09-06 UI 恢复）**：字段在创建时声明 `field_width` 语义，
+  路径/文件名 expanding、短枚举 compact、预设/编码器 preferred、数值 numeric；主题刷新只换 QSS，
+  不批量重设字段宽度或表单换行。预设保存/另存为/删除经管理菜单保持可达；设置与预览独立滚动，
+  「加入队列/开始导出」由 setup page 固定底栏承载，避免小窗口滚动时主动作离屏。
+- **按钮规格（同轮）**：`BUTTON_SIZES` 与字段高度分开；页面主 CTA 显式 `primary + large`。
+  QSS 尺寸规则必须带与角色规则相同的 ID/属性限定，避免 legacy ID 覆盖单独 `[controlSize]`。
+  accent 主动作的文字/图标共用 `text_on_accent`，包含工程卡和导出入口。
 - **子进程纪律**：一切子进程必须经 `twobyteasr/processes.py`（`run_hidden_subprocess`/`popen_hidden_subprocess`，
   `CREATE_NO_WINDOW` + `.cmd/.bat` 经 `COMSPEC /d /s /c` 包装）；Studio 模块禁止直接 `subprocess.run/Popen`。
 
