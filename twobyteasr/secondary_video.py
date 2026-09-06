@@ -54,6 +54,7 @@ class _DecoderWorker(QObject):
         self._frame_delivery_pending = False
         self._latest_frame: tuple[int, int, int, QImage, str] | None = None
         self._last_request_signature: tuple[object, ...] | None = None
+        self._last_seek_attempt = 0.0
         self._shutdown_polls = 0
         self._shutdown_final_status = ""
         self._shutdown_on_worker_thread = True
@@ -148,10 +149,23 @@ class _DecoderWorker(QObject):
             next_video_enabled,
         )
         if signature == self._last_request_signature:
-            return
+            # 五十轮（用户工程暂停态实录）：prepare 刚 setSource 时 WMF 仍在
+            # LoadingState，首个 setPosition 会被吞——播放器从 0 开始 1x 播放，
+            # 而 signature 去重把后续 request 全部早退，永远到不了目标帧
+            # （pts 恒远小于 wanted → 叠加层恒不可见）。同值请求在暂停态不
+            # 早退：播放器尚未收敛且上次 seek 已超时则低频重发，保证收敛。
+            if not next_paused or self.player is None:
+                return
+            drift_now = abs(int(self.player.position()) - next_wanted_ms)
+            now = perf_counter()
+            if drift_now <= 42:
+                return
+            if self._pending_pause_after_frame and (now - self._last_seek_attempt) < 1.2:
+                return
+        else:
+            self._last_request_signature = signature
         generation_changed = next_generation != self._generation
         target_changed = next_wanted_ms != self._wanted_ms
-        self._last_request_signature = signature
         self._generation = next_generation
         self._wanted_ms = next_wanted_ms
         if abs(float(player.playbackRate()) - next_rate) > 0.0001:
@@ -165,6 +179,7 @@ class _DecoderWorker(QObject):
             (next_paused and (generation_changed or target_changed or drift > 20))
             or (not next_paused and drift > 80)
         ):
+            self._last_seek_attempt = perf_counter()
             player.setPosition(self._wanted_ms)
             if next_paused:
                 # 四十五轮首次尝试 play/pause 立即对——间隔 0ms WMF 来不及
@@ -172,6 +187,7 @@ class _DecoderWorker(QObject):
                 # 播放直到目标帧到达再自动暂停（_on_frame 检查 pts 接近
                 # wanted 即 pause）。音频输出恒关，多播的一小段无可闻副作用。
                 self._pending_pause_after_frame = True
+                self._pending_pause_seek_attempts = 0
                 player.play()
         if next_paused:
             if (
@@ -246,6 +262,23 @@ class _DecoderWorker(QObject):
                 self._pending_pause_after_frame = False
                 if self.player is not None:
                     self.player.pause()
+            else:
+                # 五十轮（用户工程暂停态实录）：WMF 在 LoadingState 期间 setPosition
+                # 会被吞——播放器从 0 开始 1x 播放，帧持续到达但 pts 永不进入
+                # wanted±500，暂停/收敛都不发生 → 叠加层恒不可见。帧到达路径
+                # 低频重发 seek；多次仍不收敛则就近暂停保底（有帧总比黑着强）。
+                now = perf_counter()
+                attempts = getattr(self, "_pending_pause_seek_attempts", 0)
+                if now - self._last_seek_attempt >= 1.2 and attempts < 6:
+                    self._pending_pause_seek_attempts = attempts + 1
+                    self._last_seek_attempt = now
+                    if self.player is not None:
+                        self.player.setPosition(self._wanted_ms)
+                        self.player.play()
+                elif attempts >= 6:
+                    self._pending_pause_after_frame = False
+                    if self.player is not None:
+                        self.player.pause()
         payload = (generation, self._wanted_ms, pts_ms, image, self.path)
         if self._frame_delivery_pending:
             self._latest_frame = payload

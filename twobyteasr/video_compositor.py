@@ -114,6 +114,9 @@ class VideoCompositionScene(QWidget):
         self._layers: list[dict[str, Any]] = []
         self._selected_clip_id = ""
         self._layer_polygons: dict[str, QPolygonF] = {}
+        # 五十轮：mpv 承载的主轨层（served_by_mpv）不参与叠加绘制，但要保留
+        # 引用——选中主轨片段时画布也要有变换框（此前只有叠加层可框选/拖拽）。
+        self._base_layer: dict[str, Any] | None = None
         self._drag: dict[str, Any] | None = None
         self._secondary_frame_timestamps_ns: list[int] = []
         self._samples: deque[CompositionSample] = deque(maxlen=512)
@@ -223,6 +226,7 @@ class VideoCompositionScene(QWidget):
         )
         mpv_source = str(mpv_path or "").strip()
         overlays: list[dict[str, Any]] = []
+        self._base_layer = None
         for layer in all_layers:
             source = str(layer.get("source_path") or "")
             # 四十八轮（用户"V2 完全不显示"根因）：旧判定有 `elif track_id ==
@@ -238,7 +242,13 @@ class VideoCompositionScene(QWidget):
                     served_by_mpv = source == mpv_source
             if not served_by_mpv:
                 overlays.append(layer)
-        if not overlays:
+            elif self._base_layer is None:
+                self._base_layer = layer
+        base_selected = (
+            self._base_layer is not None
+            and str(self._base_layer.get("clip_id") or "") == self._selected_clip_id
+        )
+        if not overlays and not base_selected:
             self.suspend()
             return
         decoder_layers = list(overlays)
@@ -273,7 +283,7 @@ class VideoCompositionScene(QWidget):
                 seek=bool(seeking or paused),
             )
         self._layers = overlays
-        self.setVisible(bool(overlays))
+        self.setVisible(bool(overlays) or base_selected)
         self.update()
 
     def suspend(self) -> None:
@@ -281,6 +291,7 @@ class VideoCompositionScene(QWidget):
             runtime.suspend()
         self._layers.clear()
         self._layer_polygons.clear()
+        self._base_layer = None
         self._drag = None
         self.hide()
 
@@ -297,16 +308,19 @@ class VideoCompositionScene(QWidget):
         self._players.clear()
         self._layers.clear()
         self._layer_polygons.clear()
+        self._base_layer = None
         self._drag = None
         self._secondary_frame_timestamps_ns.clear()
         self.hide()
 
-    def _layer_geometry(self, layer: Mapping[str, Any], image: QImage) -> tuple[QRectF, QTransform]:
+    def _layer_geometry(
+        self, layer: Mapping[str, Any], source_w: float = 0.0, source_h: float = 0.0
+    ) -> tuple[QRectF, QTransform]:
         transform = _transform_dict(layer.get("transform"))
         width = max(1.0, float(self.width()))
         height = max(1.0, float(self.height()))
-        source_w = max(1.0, float(image.width() or width))
-        source_h = max(1.0, float(image.height() or height))
+        source_w = max(1.0, float(source_w or width))
+        source_h = max(1.0, float(source_h or height))
         fit_mode = str(transform.get("fit_mode") or "contain")
         if fit_mode == "stretch":
             fitted_w, fitted_h = width, height
@@ -360,7 +374,7 @@ class VideoCompositionScene(QWidget):
                 frame_fresh = 0.0 <= age <= 600.0 and delta <= 1500
                 if delta <= max(tolerance, 42) or pts < 0 or frame_fresh:
                     visible = True
-                    local, matrix = self._layer_geometry(layer, image)
+                    local, matrix = self._layer_geometry(layer, image.width(), image.height())
                     polygon = matrix.map(QPolygonF(local))
                     self._layer_polygons[clip_id] = polygon
                     transform = _transform_dict(layer.get("transform"))
@@ -404,13 +418,40 @@ class VideoCompositionScene(QWidget):
                     visible=visible,
                 )
             )
+        # 五十轮：选中的主轨片段（mpv 承载，不在叠加绘制循环里）也画变换框
+        # ——否则只有最上层叠加层能在画布上拖拽/缩放（用户"下层的解锁了
+        # 也不能使用"）。几何按层自带的源尺寸 + transform 计算。
+        base = self._base_layer
+        if base is not None and str(base.get("clip_id") or "") == self._selected_clip_id:
+            if not bool(base.get("track_locked")):
+                local, matrix = self._layer_geometry(
+                    base, float(base.get("source_w") or 0.0), float(base.get("source_h") or 0.0)
+                )
+                polygon = matrix.map(QPolygonF(local))
+                self._layer_polygons[self._selected_clip_id] = polygon
+                painter.setPen(QPen(QColor("#50E3A4"), 2.0))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawPolygon(polygon)
+                handle = polygon.boundingRect().bottomRight()
+                painter.fillRect(
+                    QRectF(
+                        handle.x() - self.HANDLE_SIZE / 2,
+                        handle.y() - self.HANDLE_SIZE / 2,
+                        self.HANDLE_SIZE,
+                        self.HANDLE_SIZE,
+                    ),
+                    QColor("#50E3A4"),
+                )
         painter.end()
 
     def _selected_layer(self) -> dict[str, Any] | None:
-        return next(
-            (layer for layer in self._layers if str(layer.get("clip_id")) == self._selected_clip_id),
-            None,
-        )
+        for layer in self._layers:
+            if str(layer.get("clip_id")) == self._selected_clip_id:
+                return layer
+        base = self._base_layer
+        if base is not None and str(base.get("clip_id") or "") == self._selected_clip_id:
+            return base
+        return None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
         if event.button() != Qt.MouseButton.LeftButton:
@@ -418,6 +459,8 @@ class VideoCompositionScene(QWidget):
         layer = self._selected_layer()
         polygon = self._layer_polygons.get(self._selected_clip_id)
         if layer is None or polygon is None:
+            return
+        if bool(layer.get("track_locked")):
             return
         point = event.position()
         bounds = polygon.boundingRect()

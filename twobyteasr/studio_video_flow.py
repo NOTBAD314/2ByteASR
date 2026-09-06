@@ -332,6 +332,9 @@ class StudioVideoFlowMixin:
             self.position_overlay.hide()
         if hasattr(self, "video_compositor"):
             self.video_compositor.set_selected_clip(str(clip_id))
+            # 五十轮：选中主轨片段时 compositor 可能处于 suspend（无叠加层时
+            # 整体隐藏）——重发一次合成，让主轨变换框出现/消失即时生效。
+            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
         self._video_effects_preview_overrides.pop(str(clip_id), None)
         self._refresh_video_transform_panel()
         self._show_context_panel()
@@ -1274,6 +1277,7 @@ class StudioVideoFlowMixin:
                 "key": "primary" if primary_route else f"{track.id}:{clip.id}",
                 "track_id": track.id,
                 "track_name": track.name,
+                "track_locked": bool(getattr(track, "locked", False)),
                 "clip_id": clip.id,
                 "source_path": source_path,
                 "source_ms": int(source_ms),
@@ -1283,6 +1287,8 @@ class StudioVideoFlowMixin:
                 "timeline_out_ms": int(clip.timeline_out_ms),
                 "playback_rate": float(getattr(clip, "playback_rate", 1.0) or 1.0),
                 "fps": float((asset.video_metadata or {}).get("fps") or 0.0),
+                "source_w": float((asset.video_metadata or {}).get("width") or 0.0),
+                "source_h": float((asset.video_metadata or {}).get("height") or 0.0),
                 "mode": "primary" if primary_route else "multitrack",
                 "primary_media": bool(primary_route),
                 "transform": transform,

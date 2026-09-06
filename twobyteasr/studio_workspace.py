@@ -290,13 +290,25 @@ class StudioWorkspaceBuilder:
         # signal/shortcut ownership and are used by the menu actions.
         page._studio_toolbar_overflow_widgets = (shortcut_settings, open_button,
             page.bilingual_toggle_button, find_replace)
+        page._studio_compact_commands = (page.review_mode_button, page.speaker_manager_button)
         overflow=page._tool_button('fa5s.ellipsis-h', '更多工作区操作', lambda: None)
         overflow_menu=create_studio_menu(overflow)
         def update_workspace_menu():
             overflow_menu.clear()
-            for source in page._studio_toolbar_overflow_widgets:
+            sources = page._studio_toolbar_overflow_widgets
+            if page.width() < 1480:
+                sources += page._studio_compact_commands
+            for source in sources:
+                if source.menu() is not None:
+                    submenu = source.menu()
+                    submenu.setTitle(source.text())
+                    submenu.setIcon(source.icon())
+                    overflow_menu.addMenu(submenu)
+                    continue
                 action=overflow_menu.addAction(source.icon(), source.text() or source.toolTip())
                 action.setEnabled(source.isEnabled())
+                action.setCheckable(source.isCheckable())
+                action.setChecked(source.isChecked())
                 action.triggered.connect(lambda _checked=False, button=source: button.click())
         overflow_menu.aboutToShow.connect(update_workspace_menu)
         overflow.setMenu(overflow_menu);overflow.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -1414,6 +1426,9 @@ class StudioWorkspaceBuilder:
             control.setDecimals(2)
             control.setSingleStep(1.0)
             control.setSuffix(suffix)
+            # 五十轮（用户反馈）：XY/缩放/锚点全部数值控件统一宽度——
+            # 按各自数值域自适应 sizeHint 会导致同行控件参差。
+            control.setFixedWidth(96)
             control.valueChanged.connect(page._video_transform_control_preview)
             control.editingFinished.connect(page._video_transform_control_committed)
             return control
@@ -1429,47 +1444,76 @@ class StudioWorkspaceBuilder:
             ("锚点 Y", "video_anchor_y", 0.0, 100.0, "%"),
         )
         page.video_transform_controls = []
-        row = 0
-        for pair in ((0, 1), (2, 3)):
-            for col, index in enumerate(pair):
-                label, name, minimum, maximum, suffix = controls[index]
-                grid.addWidget(QLabel(label), row, col * 2)
-                control = spin(name, minimum, maximum, suffix)
-                setattr(page, name, control)
-                page.video_transform_controls.append(control)
-                grid.addWidget(control, row, col * 2 + 1)
-            row += 1
-        for index in (4, 5, 7):
+
+        def add_pair(row: int, first: int, second: int, middle: QWidget | None = None) -> None:
+            """同行双值（Premiere 式）：label c0 / spin c1 / [middle c2] / label c3 / spin c4。"""
+            label_a, name_a, min_a, max_a, suffix_a = controls[first]
+            grid.addWidget(QLabel(label_a), row, 0)
+            control_a = spin(name_a, min_a, max_a, suffix_a)
+            setattr(page, name_a, control_a)
+            page.video_transform_controls.append(control_a)
+            grid.addWidget(control_a, row, 1)
+            if middle is not None:
+                grid.addWidget(middle, row, 2)
+            label_b, name_b, min_b, max_b, suffix_b = controls[second]
+            grid.addWidget(QLabel(label_b), row, 3)
+            control_b = spin(name_b, min_b, max_b, suffix_b)
+            setattr(page, name_b, control_b)
+            page.video_transform_controls.append(control_b)
+            grid.addWidget(control_b, row, 4)
+
+        # 五十轮（用户反馈）：缩放默认等比（链锁 ON），改 X 自动带 Y；按钮可关闭。
+        page.video_scale_link = QToolButton()
+        page.video_scale_link.setCheckable(True)
+        page.video_scale_link.setChecked(True)
+        page.video_scale_link.setFixedSize(24, 24)
+        page.video_scale_link.setToolTip("等比缩放：锁定时修改 X/Y 任一值，另一值同步")
+        install_themed_icon(page.video_scale_link, "fa5s.link", "primary")
+
+        def _scale_link_toggled(checked: bool) -> None:
+            install_themed_icon(page.video_scale_link, "fa5s.link" if checked else "fa5s.unlink", "primary")
+
+        page.video_scale_link.toggled.connect(_scale_link_toggled)
+
+        add_pair(0, 0, 1)
+        add_pair(1, 2, 3, middle=page.video_scale_link)
+
+        def _sync_linked_scale(source: ScrubDoubleSpinBox, target: ScrubDoubleSpinBox) -> None:
+            if not page.video_scale_link.isChecked():
+                return
+            if getattr(page, "_updating_video_transform_ui", False):
+                return
+            target.blockSignals(True)
+            target.setValue(source.value())
+            target.blockSignals(False)
+
+        page.video_scale_x.valueChanged.connect(
+            lambda _v: _sync_linked_scale(page.video_scale_x, page.video_scale_y)
+        )
+        page.video_scale_y.valueChanged.connect(
+            lambda _v: _sync_linked_scale(page.video_scale_y, page.video_scale_x)
+        )
+        row = 2
+        for index in (4, 5):
             label, name, minimum, maximum, suffix = controls[index]
-            if index == 7:
-                # 锚点 X/Y 同行（Premiere 式双值行）。
-                anchor_label, anchor_name, a_min, a_max, a_suffix = controls[6]
-                grid.addWidget(QLabel(anchor_label), row, 0)
-                anchor_control = spin(anchor_name, a_min, a_max, a_suffix)
-                setattr(page, anchor_name, anchor_control)
-                page.video_transform_controls.append(anchor_control)
-                grid.addWidget(anchor_control, row, 1)
-                grid.addWidget(QLabel(label), row, 2)
-                control = spin(name, minimum, maximum, suffix)
-                setattr(page, name, control)
-                page.video_transform_controls.append(control)
-                grid.addWidget(control, row, 3)
-                row += 1
-                continue
             grid.addWidget(QLabel(label), row, 0)
             control = spin(name, minimum, maximum, suffix)
             setattr(page, name, control)
             page.video_transform_controls.append(control)
             grid.addWidget(control, row, 1)
             row += 1
+        # 锚点 X/Y 同行（Premiere 式双值行）。
+        add_pair(row, 6, 7)
+        row += 1
         grid.addWidget(QLabel("适配"), row, 0)
         page.video_fit_mode = QComboBox()
         page.video_fit_mode.addItem("完整显示", "contain")
         page.video_fit_mode.addItem("填满画布", "cover")
         page.video_fit_mode.addItem("拉伸", "stretch")
         page.video_fit_mode.activated.connect(page._video_transform_control_committed)
-        grid.addWidget(page.video_fit_mode, len(controls), 1)
-        grid.addWidget(QLabel("混合模式"), len(controls) + 1, 0)
+        grid.addWidget(page.video_fit_mode, row, 1, 1, 4)
+        row += 1
+        grid.addWidget(QLabel("混合模式"), row, 0)
         page.video_blend_mode = QComboBox()
         for blend_label, blend_value in (
             ("正常", "normal"),
@@ -1746,7 +1790,7 @@ class StudioWorkspaceBuilder:
         provider_grid = QGridLayout()
         provider_grid.setHorizontalSpacing(8)
         provider_grid.setVerticalSpacing(6)
-        provider_grid.addWidget(QLabel("Provider"), 0, 0)
+        provider_grid.addWidget(QLabel("服务商"), 0, 0)
         page.ai_provider = StudioComboBox()
         models = page.runtime_settings.get("models", {})
         current_service = get_active_service(page.runtime_settings)
@@ -1760,7 +1804,7 @@ class StudioWorkspaceBuilder:
             page.ai_provider.addItem(str(spec["label"]), service_id)
         page.ai_provider.setCurrentIndex(max(0, page.ai_provider.findData(current_service)))
         provider_grid.addWidget(page.ai_provider, 0, 1)
-        provider_grid.addWidget(QLabel("Model"), 1, 0)
+        provider_grid.addWidget(QLabel("模型"), 1, 0)
         page.ai_model = StudioComboBox()
         page.ai_model.setEditable(True)
         service = AI_SERVICE_SPECS.get(current_service, AI_SERVICE_SPECS["custom"])
@@ -1789,7 +1833,7 @@ class StudioWorkspaceBuilder:
         provider_grid.addWidget(page.ai_provider_credential, 4, 0)
         provider_grid.addWidget(page.ai_provider_settings, 4, 1)
         page.ai_provider_status = StatusBadge("REQUESTING")
-        page.ai_provider_status.setText("● Checking")
+        page.ai_provider_status.setText("● 检测中")
         provider_grid.addWidget(page.ai_provider_status, 5, 0, 1, 2)
         provider_layout.addLayout(provider_grid)
         page.ai_provider.currentIndexChanged.connect(page._ai_design_provider_changed)
