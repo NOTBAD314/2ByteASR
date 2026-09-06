@@ -1174,22 +1174,15 @@ class StudioVideoFlowMixin:
         metadata = getattr(asset, "video_metadata", None) or {}
         codec = str(metadata.get("codec") or "").lower()
         codec_unsafe = bool(codec) and codec not in self._WMF_SAFE_OVERLAY_CODECS
-        # 五十轮 EXE trace 实证：冻结环境下 QMediaPlayer 对"直通原始 h264"
-        # 恒不出帧（媒体状态走到 BufferedMedia、无错误、videoFrameChanged
-        # 不来=painted 恒 0）；四十四/四十五轮叠加层走本机 ffmpeg 生成的
-        # mp4 代理时 EXE 显示成功。frozen 一律强制代理，dev 保持直通（快）。
-        import sys as _sys
-
-        frozen = bool(getattr(_sys, "frozen", False))
+        # Decoder choice is based on the source, in both dev and EXE. Loading
+        # seeks are now replayed by SecondaryVideoSource and native display
+        # uses the mpv bitmap bridge; neither issue requires proxying h264.
         if (
             not force
-            and not frozen
             and suffix in self._WMF_SAFE_OVERLAY_SUFFIXES
             and not codec_unsafe
         ):
             return source_path
-        if frozen:
-            force = True
         # 合成同步每个播放 tick 都会重建 layers——manifest 是磁盘读，做 5s 记忆。
         import time as _time
 
@@ -1308,7 +1301,7 @@ class StudioVideoFlowMixin:
                 source_path = self._overlay_playback_path(
                     source_path,
                     asset=asset,
-                    force=source_path == primary_path,
+                    force=False,
                 )
             if primary_route:
                 mapped = timeline_to_source(sequence_of(project), int(timeline_ms))
@@ -1446,6 +1439,21 @@ class StudioVideoFlowMixin:
 
     def _sync_video_compositor(self, timeline_ms: int) -> None:
         scene = getattr(self, "video_compositor", None)
+        if scene is not None and self.project is not None:
+            from .studio_media_pool import primary_video_track_id
+            base_id = primary_video_track_id(self.project)
+            assets = {asset.asset_id: asset for asset in self.project.media_pool}
+            warm = []
+            for track in self.project.video_tracks:
+                if not track.enabled or track.id == base_id:
+                    continue
+                for clip in track.clips:
+                    if clip.enabled and 0 < clip.timeline_in_ms - timeline_ms <= 1500:
+                        asset = assets.get(clip.asset_id)
+                        if asset is not None and not asset.offline:
+                            warm.append({'clip_id': clip.id, 'source_ms': clip.source_in_ms,
+                                'source_path': self._overlay_playback_path(str(asset.canonical_source), asset=asset)})
+            scene.prewarm(warm)
         audio_layers = self._multitrack_audio_layers(timeline_ms)
         standalone = next(
             (item for item in audio_layers if item.get("audio_only_source")),

@@ -356,6 +356,7 @@ class _AudioEngineWorker(QObject):
         self._source_generation = 0
         self._ring_generation = 0
         self._session_generation = 0
+        self._transport_generation = None
         self._last_state = "IDLE"
         self._decoder_command: list[str] = []
         self._decoder_read_count = 0
@@ -858,6 +859,9 @@ class _AudioEngineWorker(QObject):
             if request_generation < self._session_generation:
                 return
             self._session_generation = request_generation
+            transport_generation = request.get('transport_generation')
+            discontinuity = transport_generation is not None and transport_generation != self._transport_generation
+            self._transport_generation = transport_generation
             source_path = str(request.get("source_path") or "")
             audible = bool(request.get("audible", False) and source_path)
             self._paused = bool(request.get("paused", True))
@@ -903,7 +907,7 @@ class _AudioEngineWorker(QObject):
                 and ring_generation == self._ring_generation
                 and self.device.has_produced_pcm()
             )
-            restart = decoder_restart_required(
+            restart = discontinuity or decoder_restart_required(
                 process_alive=self.process is not None and self.process.poll() is None,
                 same_source=self._source_path == source_path,
                 same_rate=abs(self._effective_rate - effective_rate) <= 0.001,
@@ -1020,6 +1024,8 @@ class StudioAudioEngine(QObject):
         self._shutdown_requested = False
         self._sync_inflight = False
         self._pending_sync: dict[str, Any] | None = None
+        self._last_source_request = None
+        self._request_generation = 0
         self._thread.start()
 
     @Slot(object)
@@ -1052,6 +1058,23 @@ class StudioAudioEngine(QObject):
         volume: float,
     ) -> None:
         payload = dict(layer or {})
+        now = time.monotonic()
+        target = int(payload.get('source_ms') or 0)
+        identity = (str(payload.get('source_path') or ''), str(payload.get('clip_id') or ''))
+        effective_rate = float(payload.get('playback_rate') or 1.) * float(transport_rate)
+        previous = self._last_source_request
+        if previous is not None:
+            prev_identity, prev_target, prev_at, prev_paused, prev_rate = previous
+            expected = prev_target + (0. if prev_paused else (now-prev_at)*1000*prev_rate)
+            if identity != prev_identity or abs(target-expected) > 250:
+                self._request_generation += 1
+        self._last_source_request = (identity, target, now, bool(paused), effective_rate)
+        owner = self.parent()
+        clock = getattr(getattr(owner, 'video', None), '_playback_clock', None)
+        # Clip changes and source discontinuities can precede the optimistic
+        # clock seek by one UI callback. Carry both epochs, persistently, so
+        # coalescing and source remaps cannot keep old queued PCM alive.
+        payload['transport_generation'] = (int(clock.generation) if clock is not None else 0, self._request_generation)
         payload.update({
             "audible": bool(audible),
             "paused": bool(paused),

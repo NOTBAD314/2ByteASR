@@ -1,0 +1,158 @@
+"""Opt-in frozen-build acceptance on a temporary copied project.
+
+No arbitrary code is loaded. The audit requires an output and project under
+cwd/tmp and isolated APPDATA/LOCALAPPDATA; normal launches do not run it.
+"""
+from __future__ import annotations
+import json, os, time
+from pathlib import Path
+
+def audit_directory() -> Path | None:
+    value = os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR', '')
+    if not value: return None
+    output = Path(value).resolve()
+    if not output.is_relative_to((Path.cwd()/'tmp').resolve()):
+        raise ValueError('Acceptance output must be under cwd/tmp')
+    project = Path(os.environ.get('TWOBYTEASR_STARTUP_PROJECT', '')).resolve()
+    if not project.is_file() or not project.is_relative_to(output):
+        raise ValueError('Acceptance requires its own copied project')
+    for key in ('LOCALAPPDATA', 'APPDATA'):
+        if not Path(os.environ.get(key, '')).resolve().is_relative_to(output):
+            raise ValueError('Acceptance requires isolated app data')
+    return output
+
+def isolate_acceptance_settings() -> None:
+    output = audit_directory()
+    if output is None: return
+    from PySide6 import QtCore
+    original = QtCore.QSettings
+    class AuditSettings(original):
+        def __init__(self, *args, **kwargs):
+            super().__init__(str(output/'qt.ini'), original.Format.IniFormat)
+    QtCore.QSettings = AuditSettings
+    from . import settings
+    settings.stable_settings_root = lambda: output/'config'
+
+def start_acceptance(window) -> None:
+    output = audit_directory()
+    if output is None: return
+    from PySide6.QtCore import QObject, QTimer, Qt
+    from PySide6.QtGui import QFontInfo
+    from .build_identity import load_build_identity
+
+    class Audit(QObject):
+        def __init__(self):
+            super().__init__(window)
+            self.timer=QTimer(self); self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+            self.timer.setInterval(16); self.timer.timeout.connect(self.tick)
+            self.started=time.perf_counter(); self.phase=-1; self.samples=[]; self.publications=[]; self.applied=[]
+            self.summary=[]; self.page=window.studio_page; self.ready=False
+            self.timer.start()
+
+        def fail(self, reason):
+            self.timer.stop(); (output/'acceptance.json').write_text(json.dumps({'error':reason}),encoding='utf8')
+
+        def begin(self):
+            self.ready=True; page=self.page; comp=page.video_compositor
+            clip=page.project.video_tracks[1].clips[0]; self.clip=clip
+            start=clip.timeline_in_ms; base=start+5000
+            self.phases=[('cold',base,False,3),('play',None,True,6),('forward',base+25000,True,6),
+                ('backward',base+10000,True,6),('pause',None,False,2),('resume',None,True,5),
+                ('entry',start-700,True,4)]
+            page._queue_advanced_preview_job=lambda *a,**kw:None
+            # Ensure direct h264 is tested from an empty secondary decoder pool.
+            comp.clear()
+            publish=page.video.publish_compositor_overlay
+            def measured_publish(slot,*a,**kw):
+                result=publish(slot,*a,**kw)
+                if slot==0: self.publications.append((self.phase,time.perf_counter(),tuple(p.pts_ms for p in comp._players.values())))
+                return result
+            page.video.publish_compositor_overlay=measured_publish
+            apply=page.video.controller.set_raw_overlay
+            def measured_apply(slot,*a,**kw):
+                result=apply(slot,*a,**kw)
+                if slot==0: self.applied.append((self.phase,time.perf_counter()))
+                return result
+            page.video.controller.set_raw_overlay=measured_apply
+            self.advance()
+
+        def advance(self):
+            if self.phase>=0:
+                rows=[r for r in self.samples if r['phase']==self.phase]
+                steady=[r for r in rows if r['ms']>1000 and r['video_lag'] is not None]
+                good=[r for r in rows if r['video_lag'] is not None and abs(r['video_lag'])<100]
+                pubs=[p for p in self.publications if p[0]==self.phase and p[1]-self.phase_start>1]
+                unique=[p for i,p in enumerate(pubs) if i==0 or p[2]!=pubs[i-1][2]]
+                applied=[p[1] for p in self.applied if p[0]==self.phase and p[1]-self.phase_start>1]
+                def p95(values):
+                    items=sorted(abs(v) for v in values if v is not None)
+                    return items[int(len(items)*.95)] if items else None
+                self.summary.append({'phase':self.phases[self.phase][0],
+                    'first_video_ms':good[0]['ms'] if good else None,
+                    'video_lag_p95':p95(r['video_lag'] for r in steady),
+                    'audio_lag_p95':p95(r['audio_lag'] for r in steady),
+                    'av_lag_p95':p95(r['av_lag'] for r in steady),
+                    'unique_video_fps':(len(unique)-1)/(unique[-1][1]-unique[0][1]) if len(unique)>1 else 0,
+                    'mpv_applied_fps':(len(applied)-1)/(applied[-1]-applied[0]) if len(applied)>1 else 0})
+            self.phase+=1
+            if self.phase>=len(self.phases): self.finish(); return
+            _,target,playing,_=self.phases[self.phase]
+            self.phase_start=time.perf_counter()
+            if bool(self.page.video.playback_position_snapshot().paused)==playing: self.page._toggle_playback()
+            if target is not None: self.page._seek(target/1000)
+
+        def tick(self):
+            try:
+                now=time.perf_counter()
+                if not self.ready:
+                    if now-self.started<5: return
+                    if self.page.project is None or len(self.page.project.video_tracks)<2:
+                        if now-self.started>15: self.fail('No two-track project opened')
+                        return
+                    self.begin();return
+                if now-self.phase_start>=self.phases[self.phase][3]: self.advance();return
+                player=self.page.video_compositor._players.get(self.clip.id)
+                audio=self.page.audio_engine.telemetry_snapshot()
+                active=any(str(l.get('clip_id'))==self.clip.id for l in self.page.video_compositor._layers)
+                target=self.clip.source_in_ms+round((self.page.timeline.playhead_ms-self.clip.timeline_in_ms)*self.clip.playback_rate)
+                pts=player.pts_ms if player is not None and active and not player.image.isNull() else None
+                estimate=audio.get('estimated_source_ms')
+                self.samples.append({'phase':self.phase,'ms':(now-self.phase_start)*1000,
+                    'video_lag':target-pts if pts is not None else None,'audio_lag':audio.get('drift_ms'),
+                    'av_lag':estimate-pts if estimate is not None and pts is not None else None,
+                    'audio_bytes':audio.get('sink_consumed_bytes'),'audio_generation':audio.get('source_generation')})
+            except Exception:
+                import traceback
+                self.fail(traceback.format_exc())
+
+        def finish(self):
+            self.timer.stop(); page=self.page
+            decoder_paths=[p.path for p in page.video_compositor._players.values()]
+            if not page.video.playback_position_snapshot().paused: page._toggle_playback()
+            output.joinpath('acceptance-progress.json').write_text(json.dumps(self.summary),encoding='utf8')
+            def capture():
+                page.video.controller.screenshot_to_file(output/'native-video.png')
+                page._video_clip_selected(page.project.video_tracks[1].id,self.clip.id)
+                window.grab().save(str(output/'studio-panel.png'))
+                rect=window.frameGeometry()
+                window.screen().grabWindow(0,rect.x(),rect.y(),rect.width(),rect.height()).save(str(output/'studio-screen.png'))
+                window._return_to_settings()
+                from .ui_motion import recognition_launch_cue
+                QTimer.singleShot(350, finish_home)
+            def finish_home():
+                window.grab().save(str(output/'home.png'))
+                from .application_settings_ui import ApplicationSettingsDialog
+                dialog=ApplicationSettingsDialog(window,{},output/'projects',browse=lambda *a:None,clear_recent=lambda:None,reset_layout=None)
+                dialog.navigation.setCurrentRow(3);dialog.show()
+                def done():
+                    dialog.grab().save(str(output/'advanced-settings.png'));dialog.reject()
+                    info=QFontInfo(window.start_button.font())
+                    result={'runtime':'frozen' if getattr(__import__('sys'),'frozen',False) else 'dev',
+                        'build':vars(load_build_identity()),'summary':self.summary,'samples':self.samples,
+                        'font':{'family':info.family(),'weight':int(info.weight()),'size':info.pixelSize()},
+                        'decoder_paths':decoder_paths}
+                    (output/'acceptance.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
+                    page.close_page();window.hide()
+                QTimer.singleShot(450,done)
+            QTimer.singleShot(350,capture)
+    window._acceptance_audit=Audit()

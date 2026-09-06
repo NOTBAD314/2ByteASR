@@ -179,6 +179,10 @@ def main() -> int:
         )
         from twobyteasr.runtime_paths import bootstrap_runtime_paths
 
+        if os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR'):
+            from twobyteasr.studio_acceptance_audit import isolate_acceptance_settings
+            isolate_acceptance_settings()
+
         runtime_paths = bootstrap_runtime_paths(install_root=application_root(), persist=True)
         build_identity = load_build_identity()
         identity_path = write_launch_identity(build_identity)

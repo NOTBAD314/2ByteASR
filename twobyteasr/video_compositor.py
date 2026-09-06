@@ -112,6 +112,7 @@ class VideoCompositionScene(QWidget):
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground, True)
         self.setMouseTracking(True)
         self._players: dict[str, SecondaryVideoSource] = {}
+        self._warm_ids: set[str] = set()
         self._layers: list[dict[str, Any]] = []
         self._selected_clip_id = ""
         self._layer_polygons: dict[str, QPolygonF] = {}
@@ -127,11 +128,14 @@ class VideoCompositionScene(QWidget):
         self.audio_graph = AudioPlaybackGraph()
         self.audio_decision = AudioPlaybackDecision("")
         self._native_frames: tuple[QImage, QImage] | None = None
+        self._rendered_frames: tuple[QImage, QImage] | None = None
         self._native_publish_timer = QTimer(self)
         self._native_publish_timer.setSingleShot(True)
+        self._native_publish_timer.setTimerType(Qt.TimerType.PreciseTimer)
         self._native_publish_timer.timeout.connect(self._publish_native_frames)
         self._last_native_publish = 0.0
         self._native_publish_ms: deque[float] = deque(maxlen=512)
+        self._native_publish_times: deque[float] = deque(maxlen=1200)
         self.hide()
 
     @property
@@ -152,6 +156,7 @@ class VideoCompositionScene(QWidget):
                 publish(slot, frame, self.geometry(), source_bounds=frame.rect(),
                         context={"caller": "video_compositor", "project_ms": self._project_ms})
         self._last_native_publish = perf_counter()
+        self._native_publish_times.append(self._last_native_publish)
         self._native_publish_ms.append((self._last_native_publish - start) * 1000)
 
     def hideEvent(self, event) -> None:
@@ -188,11 +193,20 @@ class VideoCompositionScene(QWidget):
         self._secondary_frame_timestamps_ns.append(perf_counter_ns())
         if len(self._secondary_frame_timestamps_ns) > 1_200:
             del self._secondary_frame_timestamps_ns[:200]
-        self.update()
+        if self.isVisible() and callable(getattr(self.parentWidget(), 'publish_compositor_overlay', None)):
+            # WM_PAINT is coalesced with the rest of the editor and can run
+            # at 30–40Hz even when QVideoSink delivers 60Hz. Native video
+            # publication follows decoded frames, independently of Qt paint.
+            self._render_composition()
+            self._native_publish_timer.stop()
+            self._publish_native_frames()
+        else:
+            self.update()
 
     def reset_performance_samples(self) -> None:
         self._secondary_frame_timestamps_ns.clear()
         self._native_publish_ms.clear()
+        self._native_publish_times.clear()
 
     def performance_snapshot(self) -> dict[str, object]:
         timestamps = self._secondary_frame_timestamps_ns
@@ -219,12 +233,37 @@ class VideoCompositionScene(QWidget):
             "players": len(self._players),
             "layers": len(self._layers),
             "native_publish_count": len(self._native_publish_ms),
+            "native_publish_fps": round((len(self._native_publish_times)-1)/(self._native_publish_times[-1]-self._native_publish_times[0]), 3)
+            if len(self._native_publish_times)>1 else 0.,
             "native_publish_p95_ms": round(float(np.percentile(self._native_publish_ms, 95)), 3)
             if self._native_publish_ms else None,
         }
 
     def telemetry(self) -> list[dict[str, object]]:
         return [asdict(item) for item in self._samples]
+
+    def prewarm(self, layers: list[Mapping[str, Any]]) -> None:
+        """Decode imminent clip entry frames without presenting or playing audio."""
+        upcoming = list(layers[:2])
+        self._warm_ids = {str(layer['clip_id']) for layer in upcoming}
+        for layer in upcoming:
+            clip_id = str(layer['clip_id'])
+            runtime = self._players.get(clip_id)
+            if runtime is None:
+                runtime = SecondaryVideoSource(self)
+                runtime.frame_updated.connect(self._secondary_frame_arrived)
+                self._players[clip_id] = runtime
+            runtime.prepare(str(layer['source_path']))
+            runtime.request_frame(int(layer['source_ms']), paused=True, seek=True,
+                                  audio_output_enabled=False, video_output_enabled=True)
+        active = {str(layer['clip_id']) for layer in self._layers} | self._warm_ids
+        idle = [key for key in self._players if key not in active]
+        # Keep a few loaded decoders for backward/forward seeks, bounded by
+        # clip count rather than retaining a whole project of native players.
+        for key in idle[:-2]:
+            runtime = self._players.pop(key)
+            runtime.frame_updated.disconnect(self._secondary_frame_arrived)
+            runtime.release(); runtime.deleteLater()
 
     def set_selected_clip(self, clip_id: str) -> None:
         self._selected_clip_id = str(clip_id or "")
@@ -278,7 +317,7 @@ class VideoCompositionScene(QWidget):
             # 叠加层顶替成为 base，被误判"mpv 正在承载它"而直接跳过，叠加轨
             # 永不渲染。改为只认显式 primary_media 标记或源路径与 mpv 相等。
             served_by_mpv = bool(layer.get("primary_media"))
-            if not served_by_mpv and mpv_source and source:
+            if "primary_media" not in layer and not served_by_mpv and mpv_source and source:
                 try:
                     served_by_mpv = Path(source).resolve() == Path(mpv_source).resolve()
                 except (OSError, ValueError):
@@ -297,13 +336,8 @@ class VideoCompositionScene(QWidget):
         decoder_layers = list(overlays)
         active_ids = {str(layer["clip_id"]) for layer in decoder_layers}
         for clip_id in tuple(self._players):
-            if clip_id not in active_ids:
-                runtime = self._players.pop(clip_id)
-                runtime.frame_updated.disconnect(self._secondary_frame_arrived)
-                runtime.release()
-                delete_later = getattr(runtime, "deleteLater", None)
-                if callable(delete_later):
-                    delete_later()
+            if clip_id not in active_ids and clip_id not in self._warm_ids:
+                self._players[clip_id].suspend()
         for layer in decoder_layers:
             clip_id = str(layer["clip_id"])
             runtime = self._players.get(clip_id)
@@ -319,7 +353,7 @@ class VideoCompositionScene(QWidget):
             runtime.request_frame(
                 int(layer.get("source_ms") or 0),
                 paused=paused,
-                rate=rate,
+                rate=rate * float(layer.get("playback_rate") or 1.0),
                 volume=0.0,
                 audio_output_enabled=False,
                 video_output_enabled=True,
@@ -350,11 +384,13 @@ class VideoCompositionScene(QWidget):
                     "project_ms": self._project_ms,
                 },
             )
-        self.update()
+        if paused or not overlays:
+            self.update()
 
     def suspend(self) -> None:
-        for runtime in self._players.values():
-            runtime.suspend()
+        for key, runtime in self._players.items():
+            if key not in self._warm_ids:
+                runtime.suspend()
         self._layers.clear()
         self._layer_polygons.clear()
         self._base_layer = None
@@ -372,6 +408,7 @@ class VideoCompositionScene(QWidget):
             if callable(delete_later):
                 delete_later()
         self._players.clear()
+        self._warm_ids.clear()
         self._layers.clear()
         self._layer_polygons.clear()
         self._base_layer = None
@@ -411,6 +448,15 @@ class VideoCompositionScene(QWidget):
         return local, matrix
 
     def paintEvent(self, event) -> None:
+        self._render_composition()
+        if self._rendered_frames is not None:
+            painter = QPainter(self)
+            for frame in self._rendered_frames:
+                if not frame.isNull(): painter.drawImage(0, 0, frame)
+        if not self._native_publish_timer.isActive():
+            self._native_publish_timer.start(0)
+
+    def _render_composition(self) -> None:
         # Native --wid video bypasses Qt's backing store. Render once into
         # shared rasters, then mirror them to mpv at a bounded cadence.
         frame = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
@@ -543,17 +589,11 @@ class VideoCompositionScene(QWidget):
                 )
         painter.end()
         gizmo.end()
-        widget_painter = QPainter(self)
-        widget_painter.drawImage(0, 0, frame)
-        widget_painter.drawImage(0, 0, handles)
-        widget_painter.end()
         self._native_frames = (
             frame if painted_overlays else QImage(),
             handles if has_handles else QImage(),
         )
-        if not self._native_publish_timer.isActive():
-            delay = max(0, round(1000 / 30 - (perf_counter() - self._last_native_publish) * 1000))
-            self._native_publish_timer.start(delay)
+        self._rendered_frames = self._native_frames
 
     def _selected_layer(self) -> dict[str, Any] | None:
         for layer in self._layers:

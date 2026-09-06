@@ -8825,6 +8825,9 @@ def run_desktop_app(
                     QTimer.singleShot(9000, _leave_studio_for_audit)
 
         QTimer.singleShot(250, _open_studio_for_audit)
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR'):
+        from .studio_acceptance_audit import start_acceptance
+        QTimer.singleShot(1500, lambda: start_acceptance(window))
     try:
         app.exec()
         return int(window.result_exit_code)

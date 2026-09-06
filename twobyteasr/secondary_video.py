@@ -55,6 +55,10 @@ class _DecoderWorker(QObject):
         self._latest_frame: tuple[int, int, int, QImage, str] | None = None
         self._last_request_signature: tuple[object, ...] | None = None
         self._last_seek_attempt = 0.0
+        self._pending_pause_after_frame = False
+        self._last_paused = True
+        self._source_loaded = False
+        self._pending_load_request = None
         self._shutdown_polls = 0
         self._shutdown_final_status = ""
         self._shutdown_on_worker_thread = True
@@ -89,6 +93,17 @@ class _DecoderWorker(QObject):
             "SECONDARY_MEDIA_STATUS",
             {"path": self.path, "status": str(getattr(status, "name", status))},
         )
+        if status in (QMediaPlayer.MediaStatus.LoadedMedia, QMediaPlayer.MediaStatus.BufferedMedia) and not self._source_loaded:
+            self._source_loaded = True
+            self._state = SourceState.READY
+            self.state_changed.emit(self._state)
+            self.prepared.emit(self.path, True, "")
+            pending, self._pending_load_request = self._pending_load_request, None
+            if pending is not None:
+                # setPosition during LoadingMedia may be discarded by Qt.
+                # Apply the newest clock request as soon as the source loads.
+                self._last_request_signature = None
+                self.request(*pending)
 
     def _publish_playback_probe(self, *_args) -> None:
         state = self.player.playbackState().name if self.player is not None else "StoppedState"
@@ -143,11 +158,10 @@ class _DecoderWorker(QObject):
             GLOBAL_STUDIO_TRACE.emit("SECONDARY_PREPARE", {"path": normalized})
             self.path = normalized
             self._last_request_signature = None
+            self._source_loaded = False
+            self._pending_load_request = None
             player.stop()
             player.setSource(QUrl.fromLocalFile(normalized))
-        self._state = SourceState.READY
-        self.state_changed.emit(self._state)
-        self.prepared.emit(normalized, True, "")
 
     @Slot(int, int, bool, float, float, bool, bool)
     def request(
@@ -163,6 +177,10 @@ class _DecoderWorker(QObject):
         player = self.player
         if player is None or not self.path:
             return
+        if not self._source_loaded:
+            self._pending_load_request = (source_ms, generation, paused, rate, volume, audio_output_enabled, video_output_enabled)
+            self._set_video_output_enabled(bool(video_output_enabled))
+            return
         next_generation = int(generation)
         next_wanted_ms = max(0, int(source_ms))
         next_paused = bool(paused)
@@ -175,6 +193,7 @@ class _DecoderWorker(QObject):
             round(next_rate, 4), round(next_volume, 4), next_audio_enabled,
             next_video_enabled,
         )
+        first_request = self._last_request_signature is None
         if signature == self._last_request_signature:
             # 五十轮（用户工程暂停态实录）：prepare 刚 setSource 时 WMF 仍在
             # LoadingState，首个 setPosition 会被吞——播放器从 0 开始 1x 播放，
@@ -193,6 +212,10 @@ class _DecoderWorker(QObject):
             self._last_request_signature = signature
         generation_changed = next_generation != self._generation
         target_changed = next_wanted_ms != self._wanted_ms
+        pause_changed = next_paused != self._last_paused
+        self._last_paused = next_paused
+        if not next_paused:
+            self._pending_pause_after_frame = False
         self._generation = next_generation
         self._wanted_ms = next_wanted_ms
         if abs(float(player.playbackRate()) - next_rate) > 0.0001:
@@ -203,8 +226,10 @@ class _DecoderWorker(QObject):
             self._set_video_output_enabled(next_video_enabled)
         drift = abs(int(player.position()) - self._wanted_ms)
         if (
-            (next_paused and (generation_changed or target_changed or drift > 20))
-            or (not next_paused and drift > 80)
+            first_request or generation_changed
+            or (next_paused and (target_changed or drift > 42))
+            or (pause_changed and drift > 42)
+            or (not next_paused and drift > 160 and perf_counter() - self._last_seek_attempt > 0.8)
         ):
             self._last_seek_attempt = perf_counter()
             player.setPosition(self._wanted_ms)
@@ -237,6 +262,8 @@ class _DecoderWorker(QObject):
         self._generation += 1
         self._latest_frame = None
         self._last_request_signature = None
+        self._pending_pause_after_frame = False
+        self._pending_load_request = None
         if self.player is not None:
             self.player.pause()
         self._set_audio_output_enabled(False)
@@ -275,15 +302,19 @@ class _DecoderWorker(QObject):
         generation = self._generation
         if not frame.isValid():
             return
-        image = frame.toImage()
-        if image.isNull():
-            return
         start = int(frame.startTime())
         pts_ms = (
             start // 1000
             if start >= 0
             else int(self.player.position() if self.player is not None else self._wanted_ms)
         )
+        # A backend may deliver old queued frames after setPosition. Do not
+        # relabel them as the new generation or spend a readback on them.
+        if abs(pts_ms - self._wanted_ms) > 500 and perf_counter() - self._last_seek_attempt < 1.0:
+            return
+        image = frame.toImage()
+        if image.isNull():
+            return
         if getattr(self, "_pending_pause_after_frame", False):
             # 五十轮 EXE 实证：暂停判据 500ms 与绘制可见判据（帧精确 ~42ms）
             # 不一致——落进 42-500 窗的帧一暂停就恒不可见。暂停只认帧精确；
@@ -352,7 +383,7 @@ class SecondaryVideoSource(QObject):
         self.image = QImage()
         self.pts_ms = -1
         self.requested_ms = 0
-        self.frame_age_ms = 0.0
+        self.frame_interval_ms = 0.0
         self.audio_output_attached = False
         self.video_output_attached = False
         self.playback_state = "StoppedState"
@@ -424,8 +455,7 @@ class SecondaryVideoSource(QObject):
             now = perf_counter()
             self.image = image
             self.pts_ms = int(pts_ms)
-            self.requested_ms = int(requested_ms)
-            self.frame_age_ms = (now - self._last_frame_ts) * 1000.0 if self._last_frame_ts else 0.0
+            self.frame_interval_ms = (now - self._last_frame_ts) * 1000.0 if self._last_frame_ts else 0.0
             self._last_frame_ts = now
             self.path = str(path)
             self.samples.append(
@@ -433,7 +463,7 @@ class SecondaryVideoSource(QObject):
                     "generation": int(generation),
                     "requested_ms": int(requested_ms),
                     "pts_ms": int(pts_ms),
-                    "age_ms": round(self.frame_age_ms, 3),
+                    "interval_ms": round(self.frame_interval_ms, 3),
                     "path": str(path),
                 }
             )
@@ -452,6 +482,10 @@ class SecondaryVideoSource(QObject):
         self._pending_path = normalized
         self.state = SourceState.PREPARING
         self._prepare_call.emit(normalized)
+
+    @property
+    def frame_age_ms(self) -> float:
+        return (perf_counter() - self._last_frame_ts) * 1000.0 if self._last_frame_ts else float('inf')
 
     def request_frame(
         self,

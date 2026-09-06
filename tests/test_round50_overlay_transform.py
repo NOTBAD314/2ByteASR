@@ -216,6 +216,7 @@ def test_secondary_request_same_signature_allows_paused_reassert():
     worker.player = _FakePlayer()  # type: ignore[assignment]
     worker.path = "clip.mp4"
     worker._state = SourceState.READY
+    worker._source_loaded = True
     worker.request(33_199, generation=1, paused=True, rate=1.0, volume=0.0,
                    audio_output_enabled=False, video_output_enabled=True)
     assert worker._wanted_ms == 33_199
