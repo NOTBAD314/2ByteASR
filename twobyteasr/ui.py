@@ -8746,13 +8746,24 @@ def run_desktop_app(
     app._instance_guard = instance_guard
     app.aboutToQuit.connect(instance_guard.release)
     media_paths = MainWindow._supported_paths(initial_paths)
-    if select_media and not media_paths:
+    # 四十八轮（agy EXE 评审发现）：argv 里的 .2byteproj 工程此前被
+    # _supported_paths（只认媒体后缀）丢弃 → 传工程启动回退识别首页。
+    # 工程参数直接进 Studio 编辑态（与"最近工程卡片"同一条 open_studio_project 链）。
+    startup_project_path = ""
+    for raw_path in initial_paths or ():
+        candidate = Path(str(raw_path)).expanduser()
+        if candidate.is_file() and candidate.suffix.lower() in {".2byteasrproj", ".2byteproj"}:
+            startup_project_path = str(candidate.resolve())
+            break
+    if select_media and not media_paths and not startup_project_path:
         media_paths = _select_media_paths()
         if not media_paths:
             instance_guard.release()
             return 0
     _startup_mark("SETTINGS_LOADED")
     window = MainWindow(media_paths, legacy, pipeline, startup_self_test)
+    if startup_project_path:
+        window.open_studio_project(startup_project_path, mode="edit", source="argv")
     _startup_mark("MAIN_WINDOW_CREATED")
 
     class _FirstPaintProbe(QObject):
