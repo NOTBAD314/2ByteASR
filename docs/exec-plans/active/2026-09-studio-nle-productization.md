@@ -724,3 +724,48 @@ bug 可修。受控 S 系列矩阵：paint 短路→过；单 hunk 全过；组�
    用户 hub 主路径自匹配不受影响）。
 2. agy 建议：轨道头分界线"⇅ 一键对调"按钮（比拖拽更防误触）、片段右键"设为主
    画面轨"。
+
+## 17. 第四十九轮：时间线白屏根治 + 首页像素级回退（2026-09-06，8beb621）
+
+> 用户跑四十八轮 EXE（f30a772）：①首页"还是一样的 没有回退到昨天的版本"；
+> ②"Studio内时间轴甚至完全消失了"。要求 glm5.3-flash 协作并确保完成。
+
+### 时间线白屏（KI-18 真相结案）
+
+- **根因**：四十八轮 `role_label` 实参传给了泳道绘制函数
+  `paint_video_track`/`paint_project_video_track`（形参在轨头函数上）→ paint 内
+  TypeError；frozen EXE 吞 paint 异常=整片白屏。**EXE stderr 落盘抓到铁证**
+  （tmp/round49/exe_stderr.txt 同法取证）。
+- **KI-18 "布局敏感 UAF"证伪**：S 系列二分的"同语义不同布局翻转"实为
+  checkout/cp 造成 timeline×vtrack 文件版本组合错乱（带参调用×无参实现）；
+  paint 内 TypeError 在 offscreen/dev 特定栈下以段错误浮出。三副面孔：
+  EXE 白屏 / offscreen 段错误 / dev 回溯。
+- **修**：两个泳道函数补 role_label 透传；KI-18 skip 移除，p74 文件 34 绿
+  （含原 skip 测试）；dev headed 12 项过；agy 确认时间线完整渲染
+  （标尺/播放头/泳道/四图标/⠿抓手/角色文字全在）。
+
+### 首页回退（像素级 0 差异达成）
+
+- **方法**：worktree 双版本抓图（grab_home.py，3840×2090）+ 像素 diff + 提交
+  二分。链路：927fdad==64bce08（0px）→ 03bd900=1.549% → hunk 级二分定位。
+- **总根因**：03bd900 把 `settingsSurface`（**首页内容宿主**，左栏+方案卡都在
+  内）垂直策略 `MinimumExpanding`→`Maximum` → 首页塌缩自然高度+大片空白。
+  单行=1.604%/1.614% 全部回归。连带回退 profile_row spacing 8→7、主 CTA/
+  压制按钮图标回 `_icon(white)`。
+- **误诊排除**：surface_qss.py 的 #recognitionRoleCard 等选择器（app 级 QSS）
+  对 MainWindow 恒不渲染（窗口级样式表优先）——摘除前后 0px 差异实证；
+  已摘除并在文件内注明首页外观归 ui.py 所有。
+- **验证**：工作树 vs 64bce08 基线 = **0px / max-delta 0**（全图 8025600 像素）。
+
+### Verification
+
+- 34 绿（p74+round47+timing，含移除 KI-18 skip）；test_studio_ui 3 失败均为
+  存量（KI 表新增行：p237 字段集合/editor_defaults 可见性，5879af0 即败或被
+  KI-18 崩溃掩蔽，与本轮增量无关）。
+- EXE：8beb621 重建入 dist-staging → 冒烟 → swap；PrintWindow+stderr 验证
+  时间线渲染与首页外观（见下方 EXE 验证记录）。
+
+### Deferred
+
+1. test_p237/test_editor_defaults 存量失败集中更新（Premiere 重排测试滞后）。
+2. settings.json（用户运行时状态）工作区脏不入提交；长期应 untrack 或迁移。

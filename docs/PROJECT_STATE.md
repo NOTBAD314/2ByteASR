@@ -3,11 +3,22 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-06（第 54 次更新，四十八轮·实测反馈四项+KI-18 布局敏感 AV） · 分支 `feature/subtitle-studio`
-· HEAD f30a772 · **dist EXE=f30a772（A2 图标补漏/拖拽=层级对调+交换指示/V2 不显示根治/主页回滚/argv 工程直开；staging 冒烟=argv 开真工程 120s+PrintWindow 抓图不崩+swap+复验）**。
+**快照**：2026-09-06（第 55 次更新，四十九轮·时间线白屏根治+首页像素级回退） · 分支 `feature/subtitle-studio`
+· HEAD 8beb621 · **dist EXE=8beb621（role_label 透传修时间线白屏/首页 settingsSurface 策略回退=0px 对齐 64bce08/KI-18 结案更正；staging 冒烟+stderr/PrintWindow 验证+swap）**。
 
 
 ## 一句话现状
+
+四十九轮（2026-09-06，用户跑四十八轮 EXE 两项，全闭环）：**①时间线白屏根治**——四十八轮
+`role_label` 实参误传泳道绘制函数（形参在轨头函数上）→ paint 内 TypeError，frozen EXE 吞异常
+=时间线整片白屏（stderr 落盘取证）；修=泳道函数补透传。**KI-18"布局敏感 UAF"证伪结案**——
+S 系列二分的"布局翻转"实为 checkout/cp 致 timeline×vtrack 文件组合错乱（带参调用×无参实现），
+同一 TypeError 三副面孔：EXE 白屏/offscreen 段错误/dev 回溯；skip 移除 34 绿。**②首页像素级
+回退 64bce08**——worktree 双版本抓图+提交二分：总根因=03bd900 把 `settingsSurface`（首页内容
+宿主）垂直策略 MinimumExpanding→Maximum（首页塌缩+大片空白，单行=全部 1.6% 回归）；连带
+spacing/图标回退；app 级 surface_qss 首页选择器对 MainWindow 恒不渲染（窗口级优先）实证摘除。
+**验证**：工作树首页 vs 64bce08=0px/max-delta 0；dev headed 时间线 12 项过+agy 确认完整渲染；
+EXE=8beb621 入位 dist。存量新记：test_p237/editor_defaults（5879af0 即败或被 KI-18 掩蔽）。
 
 四十八轮（2026-09-06，用户跑四十七轮 EXE 实测四项，全闭环）：**①A2 图标擦除补漏**——泳道堆叠
 [V2,**A2**,V1,A1]，A2 音频行夹在视频区联合矩形内，悬停其 solo/皇冠命中快速路径 1（只补视频

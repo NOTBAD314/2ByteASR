@@ -70,6 +70,7 @@
 | AI Style V4 fixture 待重建 | test_p65_runtime_repair（provider payload）、test_p74_visual_design_graph（v4 context）、test_p8b_art_direction（direction 顺序 + 修复上限） | **裁决全部 C（契约演进，非产品 bug）**：Provider 输出契约已演进为 ArtDirectionSpec→VisualDesignGraph V4 + P24 六维家族硬门（ART_DIRECTION_MISMATCH 等）；旧 fixture 的 V3 形状/跨家族配对被设计拒绝（LOCAL_FALLBACK 正常工作）。fixture 重建归入 0.2.0 发布就绪计划的 AI 轨道 |
 | 存量断言失败（2026-09-03 确认） | test_provider_transport_unification::test_custom_service_keeps_flat_transport_authority | 2026-09-02“无历史选择默认服务=Grok 账号”（用户指定）与旧期望 `custom` 冲突；产品行为符合设计，测试期望待更新（与 2026-09-03 云端预检轮无关，HEAD 复现） |
 | 存量断言失败（2026-09-03 剃刀/合并轮 HEAD 复现） | test_studio_ui::test_selected_style_scope_isolated_from_unselected_cues（style_id 未得 `default-scope-` 前缀，appearance_override 已更新）；test_studio_cue_controller::test_cue_page_wrappers_are_single_call_delegations（某 wrapper 含 Assign/If 多语句）；test_p25_2_12_2_hub / test_p25_2_12_3_review_ui 信号 census（缺 ai_web_theme_signal/ai_refine_signal/ai_stream_line_signal/ai_web_adjust_signal 等 web 主题轮新信号）；test_p4_stage_fixes::test_p51_ai_design_uses_user_endpoint（models 为空） | 全部在干净 HEAD（ca1ae67/32ef3a6）复现、与本轮改动无关（stash 对照实证）。信号 census 与 wrapper AST 守卫属“测试滞后于演进”同族，待集中更新 |
+| 存量断言失败（2026-09-06 四十九轮 HEAD 复现） | test_studio_ui::test_p237_style_fields_are_uniform_and_scrub_is_wheel_safe（uniform 字段集合差 28↔38）；test_studio_ui::test_editor_defaults_collapsed_and_keeps_metadata_reachable（ai_optimize_button isVisibleTo=False） | 两者在 5879af0 即失败/被 KI-18 崩溃掩蔽（role_label 修复后露出断言面），与本轮增量无关（工作树未动 style_panel/studio_ui）；疑似四十六轮 Premier 重排后测试滞后，待集中更新 |
 
 **语义裁决结论（13 项，0 UNKNOWN / 0 PRODUCT BUG）**：全部为测试滞后于有意契约演进——统一 GLM 路由改写入时扇出（activate/update_active_profile 双前缀事务写，读取以 active profile 为真相源）、Antigravity 加 installed-print 就绪探针（2ByteASR_OK）、预览 worker 接入 resource governor/runtime-cache/job_kind、描边层数以工程样式（outline2_width）为真相源、placement 编入 recipe、环境修复 live 缺失时由 registry 稳定根接管、mixin/信号 census 演进（MRO 守卫改为按意图断言）。9 项已同步修绿。
 
@@ -156,19 +157,18 @@
 - [2026-09-01] KI-2 "本机无 dev venv" → **误报撤销**：`.venv-main` 一直存在且完整（pytest 9.1.1 + PySide6 6.9.2）；上轮探测路径遗漏。
 - [2026-09-01] 发布卫生门因 26 个 verify 脚本私有路径默认值 + 1 测试字面量 + archive 归档而红 → 全部修复，门绿（723 文件）；archive 获得仅针对"历史机器路径"规则的豁免（密钥等规则仍适用）。
 
-### KI-18 offscreen 下 open_project 的绘制时序触发 Qt6Widgets 确定性 AV（2026-09-06）
-- **症状**：`test_p74_media_pool_ui.py::test_video_track_header_controls_mutate_target_track_once`
-  在 offscreen 平台确定性段错误（exit 0xC0000005）。Windows 事件日志：**Qt6Widgets.dll 6.9.2
-  固定偏移 0x43a7d**，主线程停在 `page.open_project` 内的 C++ 帧（faulthandler 无更深 Python 帧）。
-- **触发面**：offscreen + 3 条视频轨工程 + `page.resize(1500,900)+show()`；四十八轮时间线/轨头
-  改动后开始翻牌。真机（windows 平台）全链路（open_project/多轨合成/headed verify）不复现。
-- **取证**：paintEvent 全短路→通过；逐 hunk 二分→"fastpath-1 音频补画 × vtrack-48"最小对可复现，
-  但关掉任一活跃特性（grip/chip/坐标/音频补画/badge/hover）结果会随任意无关注入（如一行惰性
-  类属性）漂移=堆布局/时序敏感，非单一逻辑 bug。ffprobe 探针改防挂死执行器
-  （`_probe_with_tree_kill`）无效（崩溃不在探针）。
-- **追加证据（同日 S 系列受控实验）**：dev headed（windows 平台）verify_round47 脚本同样触发
-  （open_project 崩）；**同语义代码不同字节布局结果翻转**（signal+音频补画两种写法：一种过一种崩；
-  信号声明位置移动、grip 展开等扰动均改变结果）=无逻辑 bug 可修的布局决定性 UAF。EXE（PyInstaller
-  布局完全不同）以 argv 开工程 120s 冒烟裁定。
-- **缓解**：该测试 offscreen 下 skip；dev headed 的 studio 页面级 verify 在本轮以 EXE 冒烟替代。
-  长期解法=升级/降级 PySide6（6.9.2→验证其它版本）或用 WinDbG 定位 0x43a7d 符号（并入 KI-6 家族）。
+### KI-18 【已结案·结论更正 2026-09-06 四十九轮】paint 内 role_label TypeError 被栈形态掩蔽成"布局敏感 AV"
+- **最终根因**：四十八轮给轨头绘制函数加 `role_label` 形参时，`studio_timeline._paint_video_lanes`
+  把 `role_label=` 传给了**泳道**绘制函数 `paint_video_track`/`paint_project_video_track`（参数在
+  轨头函数 `paint_video_track_header` 上）→ 每次 paint 抛 `TypeError: unexpected keyword argument
+  'role_label'`。**EXE（frozen）吞掉 paint 异常 = 时间线整片白屏**（用户四十九轮"时间轴完全消失"）；
+  offscreen/dev 特定栈下同一 TypeError 以段错误（0xC0000005，Qt6Widgets.dll 0x43a7d）浮出。
+- **原"布局敏感 UAF"结论证伪**：S 系列二分实验里的"同语义不同布局结果翻转"，实为 checkout/cp
+  造成 timeline（带参调用版）× studio_video_track（无参版）**文件组合错乱**——不同组合=TypeError
+  与否翻转，被误读为堆布局决定性。"任意无关注入改变结果"同理（改变了文件版本组合）。
+- **修复（8beb621）**：两个泳道绘制函数补 `role_label` 透传形参；offscreen skip 移除，
+  `test_video_track_header_controls_mutate_target_track_once` 等 34 测试绿；dev headed 12 项过；
+  EXE stderr 取证无 TypeError。
+- **方法论沉淀**：①paint 内 Python 异常的三副面孔（EXE 白屏/offscreen 段错误/dev 正常回溯），
+  排查时优先 stderr 落盘；②二分实验若涉及跨文件调用签名，**必须先证明每个组合点文件版本自洽**，
+  否则"布局敏感"是文件组合噪声。
