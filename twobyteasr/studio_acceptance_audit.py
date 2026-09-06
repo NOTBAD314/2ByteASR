@@ -32,6 +32,12 @@ def isolate_acceptance_settings() -> None:
     QtCore.QSettings = AuditSettings
     from . import settings
     settings.stable_settings_root = lambda: output/'config'
+    from . import studio_project
+    preferences=output/'studio-settings.json'
+    preferences.write_text(json.dumps({'recent_projects': [], 'project_root': str(output/'projects'),
+        'studio_preferences': {'autosave_enabled': False, 'auto_cover': False, 'recovery_policy': 'official'}}))
+    studio_project.studio_settings_path=lambda *a:preferences
+    studio_project.project_library_root=lambda *a:output/'projects'
 
 def start_acceptance(window) -> None:
     output = audit_directory()
@@ -88,6 +94,7 @@ def start_acceptance(window) -> None:
                     items=sorted(abs(v) for v in values if v is not None)
                     return items[int(len(items)*.95)] if items else None
                 self.summary.append({'phase':self.phases[self.phase][0],
+                    'performance':self.page.video_compositor.performance_snapshot(),
                     'first_video_ms':good[0]['ms'] if good else None,
                     'video_lag_p95':p95(r['video_lag'] for r in steady),
                     'audio_lag_p95':p95(r['audio_lag'] for r in steady),
@@ -98,6 +105,7 @@ def start_acceptance(window) -> None:
             if self.phase>=len(self.phases): self.finish(); return
             _,target,playing,_=self.phases[self.phase]
             self.phase_start=time.perf_counter()
+            self.page.video_compositor.reset_performance_samples()
             if bool(self.page.video.playback_position_snapshot().paused)==playing: self.page._toggle_playback()
             if target is not None: self.page._seek(target/1000)
 
@@ -136,9 +144,14 @@ def start_acceptance(window) -> None:
                 window.grab().save(str(output/'studio-panel.png'))
                 rect=window.frameGeometry()
                 window.screen().grabWindow(0,rect.x(),rect.y(),rect.width(),rect.height()).save(str(output/'studio-screen.png'))
-                window._return_to_settings()
+                window._switch_page(1)
                 from .ui_motion import recognition_launch_cue
-                QTimer.singleShot(350, finish_home)
+                recognition_launch_cue(window.pages.currentWidget())
+                def capture_launch():
+                    window.grab().save(str(output/'launch-transition.png'))
+                    window._return_to_settings()
+                    QTimer.singleShot(350,finish_home)
+                QTimer.singleShot(180,capture_launch)
             def finish_home():
                 window.grab().save(str(output/'home.png'))
                 from .application_settings_ui import ApplicationSettingsDialog

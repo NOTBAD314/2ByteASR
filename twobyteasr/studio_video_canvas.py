@@ -437,7 +437,9 @@ class MpvCanvas(QFrame):
                     retained=bool(int(overlay_id) in self._active_compositor_overlays),
                 )
             return False
-        cropped = image.copy(bounds).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
+        # Full video rasters are already premultiplied and exactly bounded.
+        # Keep their implicit buffer instead of cloning it twice per frame.
+        cropped = (image if bounds == image.rect() else image.copy(bounds)).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         scale_x = target_rect.width() / max(1, image.width())
         scale_y = target_rect.height() / max(1, image.height())
         display_rect = QRect(
@@ -460,7 +462,7 @@ class MpvCanvas(QFrame):
         with self._overlay_file_lock:
             slot = 1 - self._compositor_overlay_slots.get(int(overlay_id), 1)
             path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-{slot}.rgba"
-            path.write_bytes(cropped.constBits().tobytes())
+            path.write_bytes(cropped.constBits())
             try:
                 geometry = {
                     "x": display_rect.x(),

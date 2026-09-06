@@ -56,6 +56,7 @@ class _DecoderWorker(QObject):
         self._last_request_signature: tuple[object, ...] | None = None
         self._last_seek_attempt = 0.0
         self._pending_pause_after_frame = False
+        self._held_pts_ms = None
         self._last_paused = True
         self._source_loaded = False
         self._pending_load_request = None
@@ -228,10 +229,11 @@ class _DecoderWorker(QObject):
         if (
             first_request or generation_changed
             or (next_paused and (target_changed or drift > 42))
-            or (pause_changed and drift > 42)
+            or (pause_changed and (not next_paused or drift > 42))
             or (not next_paused and drift > 160 and perf_counter() - self._last_seek_attempt > 0.8)
         ):
             self._last_seek_attempt = perf_counter()
+            self._held_pts_ms = None
             player.setPosition(self._wanted_ms)
             if next_paused:
                 # 四十五轮首次尝试 play/pause 立即对——间隔 0ms WMF 来不及
@@ -312,6 +314,13 @@ class _DecoderWorker(QObject):
         # relabel them as the new generation or spend a readback on them.
         if abs(pts_ms - self._wanted_ms) > 500 and perf_counter() - self._last_seek_attempt < 1.0:
             return
+        if self._last_paused and not self._pending_pause_after_frame and self._held_pts_ms is not None:
+            # pause() does not retract frames already queued by the backend.
+            # Keep the nearest target frame instead of drifting several frames
+            # forward while the user sees a stationary playhead.
+            if abs(pts_ms-self._wanted_ms) >= abs(self._held_pts_ms-self._wanted_ms):
+                return
+            self._held_pts_ms = pts_ms
         image = frame.toImage()
         if image.isNull():
             return
@@ -322,6 +331,7 @@ class _DecoderWorker(QObject):
             # 播放器从 0 开始 1x 播放，帧持续到达但 pts 永不接近 wanted）。
             if abs(pts_ms - self._wanted_ms) <= 42:
                 self._pending_pause_after_frame = False
+                self._held_pts_ms = pts_ms
                 if self.player is not None:
                     self.player.pause()
             else:
@@ -406,7 +416,10 @@ class SecondaryVideoSource(QObject):
             self._worker.frame_consumed, Qt.ConnectionType.DirectConnection
         )
         self._worker.prepared.connect(self._on_prepared, Qt.ConnectionType.QueuedConnection)
-        self._worker.frame_ready.connect(self._on_frame, Qt.ConnectionType.QueuedConnection)
+        # Both objects live on the GUI thread. A second queued hop here lets
+        # the Windows event dispatcher coalesce decoded frames behind paint
+        # and timer batches (about 50fps in a real app.exec loop).
+        self._worker.frame_ready.connect(self._on_frame, Qt.ConnectionType.AutoConnection)
         self._worker.playback_probe.connect(
             self._on_playback_probe, Qt.ConnectionType.QueuedConnection
         )

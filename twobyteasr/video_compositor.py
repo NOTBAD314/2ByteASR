@@ -136,6 +136,7 @@ class VideoCompositionScene(QWidget):
         self._last_native_publish = 0.0
         self._native_publish_ms: deque[float] = deque(maxlen=512)
         self._native_publish_times: deque[float] = deque(maxlen=1200)
+        self._composition_render_ms: deque[float] = deque(maxlen=512)
         self.hide()
 
     @property
@@ -207,6 +208,7 @@ class VideoCompositionScene(QWidget):
         self._secondary_frame_timestamps_ns.clear()
         self._native_publish_ms.clear()
         self._native_publish_times.clear()
+        self._composition_render_ms.clear()
 
     def performance_snapshot(self) -> dict[str, object]:
         timestamps = self._secondary_frame_timestamps_ns
@@ -237,6 +239,8 @@ class VideoCompositionScene(QWidget):
             if len(self._native_publish_times)>1 else 0.,
             "native_publish_p95_ms": round(float(np.percentile(self._native_publish_ms, 95)), 3)
             if self._native_publish_ms else None,
+            "render_p95_ms": round(float(np.percentile(self._composition_render_ms, 95)), 3)
+            if self._composition_render_ms else None,
         }
 
     def telemetry(self) -> list[dict[str, object]]:
@@ -457,14 +461,15 @@ class VideoCompositionScene(QWidget):
             self._native_publish_timer.start(0)
 
     def _render_composition(self) -> None:
+        render_start = perf_counter()
         # Native --wid video bypasses Qt's backing store. Render once into
         # shared rasters, then mirror them to mpv at a bounded cadence.
         frame = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
         frame.fill(Qt.GlobalColor.transparent)
-        handles = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
-        handles.fill(Qt.GlobalColor.transparent)
+        handles = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied) if self._selected_clip_id else QImage()
+        if not handles.isNull(): handles.fill(Qt.GlobalColor.transparent)
         painter = QPainter(frame)
-        gizmo = QPainter(handles)
+        gizmo = QPainter(handles) if not handles.isNull() else None
         has_handles = False
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         self._layer_polygons.clear()
@@ -588,12 +593,13 @@ class VideoCompositionScene(QWidget):
                     QColor("#50E3A4"),
                 )
         painter.end()
-        gizmo.end()
+        if gizmo is not None: gizmo.end()
         self._native_frames = (
             frame if painted_overlays else QImage(),
             handles if has_handles else QImage(),
         )
         self._rendered_frames = self._native_frames
+        self._composition_render_ms.append((perf_counter() - render_start) * 1000)
 
     def _selected_layer(self) -> dict[str, Any] | None:
         for layer in self._layers:
