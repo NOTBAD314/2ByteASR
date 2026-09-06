@@ -1405,14 +1405,15 @@ class StudioWorkspaceBuilder:
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(12, 12, 12, 16)
         layout.setSpacing(9)
-        title = QLabel("视频变换 · 素材效果")
+        title = QLabel("视频")
         title.setObjectName("sectionTitle")
         layout.addWidget(title)
         page.video_transform_selection_label = QLabel("在时间线选择一个视频片段")
+        page.video_transform_selection_label.setObjectName("videoSelectionSummary")
         page.video_transform_selection_label.setWordWrap(True)
         layout.addWidget(page.video_transform_selection_label)
 
-        motion_box = QGroupBox("运动")
+        motion_box = QGroupBox("画面位置与大小")
         grid = QGridLayout(motion_box)
         grid.setContentsMargins(10, 6, 10, 8)
         grid.setHorizontalSpacing(8)
@@ -1446,21 +1447,25 @@ class StudioWorkspaceBuilder:
         page.video_transform_controls = []
 
         def add_pair(row: int, first: int, second: int, middle: QWidget | None = None) -> None:
-            """同行双值（Premiere 式）：label c0 / spin c1 / [middle c2] / label c3 / spin c4。"""
+            """Labels above paired fields fit the narrow inspector without clipping."""
             label_a, name_a, min_a, max_a, suffix_a = controls[first]
-            grid.addWidget(QLabel(label_a), row, 0)
+            first_box = QVBoxLayout(); first_box.setSpacing(3)
+            first_box.addWidget(QLabel(label_a))
             control_a = spin(name_a, min_a, max_a, suffix_a)
             setattr(page, name_a, control_a)
             page.video_transform_controls.append(control_a)
-            grid.addWidget(control_a, row, 1)
+            first_box.addWidget(control_a)
+            grid.addLayout(first_box, row, 0)
             if middle is not None:
-                grid.addWidget(middle, row, 2)
+                grid.addWidget(middle, row, 1, Qt.AlignmentFlag.AlignBottom)
             label_b, name_b, min_b, max_b, suffix_b = controls[second]
-            grid.addWidget(QLabel(label_b), row, 3)
+            second_box = QVBoxLayout(); second_box.setSpacing(3)
+            second_box.addWidget(QLabel(label_b))
             control_b = spin(name_b, min_b, max_b, suffix_b)
             setattr(page, name_b, control_b)
             page.video_transform_controls.append(control_b)
-            grid.addWidget(control_b, row, 4)
+            second_box.addWidget(control_b)
+            grid.addLayout(second_box, row, 2)
 
         # 五十轮（用户反馈）：缩放默认等比（链锁 ON），改 X 自动带 Y；按钮可关闭。
         page.video_scale_link = QToolButton()
@@ -1494,13 +1499,13 @@ class StudioWorkspaceBuilder:
             lambda _v: _sync_linked_scale(page.video_scale_y, page.video_scale_x)
         )
         row = 2
-        for index in (4, 5):
+        for index in (4,):
             label, name, minimum, maximum, suffix = controls[index]
             grid.addWidget(QLabel(label), row, 0)
             control = spin(name, minimum, maximum, suffix)
             setattr(page, name, control)
             page.video_transform_controls.append(control)
-            grid.addWidget(control, row, 1)
+            grid.addWidget(control, row, 2)
             row += 1
         # 锚点 X/Y 同行（Premiere 式双值行）。
         add_pair(row, 6, 7)
@@ -1511,9 +1516,8 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.addItem("填满画布", "cover")
         page.video_fit_mode.addItem("拉伸", "stretch")
         page.video_fit_mode.activated.connect(page._video_transform_control_committed)
-        grid.addWidget(page.video_fit_mode, row, 1, 1, 4)
+        grid.addWidget(page.video_fit_mode, row, 1, 1, 2)
         row += 1
-        grid.addWidget(QLabel("混合模式"), row, 0)
         page.video_blend_mode = QComboBox()
         for blend_label, blend_value in (
             ("正常", "normal"),
@@ -1525,15 +1529,18 @@ class StudioWorkspaceBuilder:
         ):
             page.video_blend_mode.addItem(blend_label, blend_value)
         page.video_blend_mode.activated.connect(page._video_effects_control_committed)
-        blend_box = QGroupBox("混合")
+        blend_box = QGroupBox("透明度与叠加")
         blend_layout = QFormLayout(blend_box)
         blend_layout.setContentsMargins(10, 6, 10, 8)
+        page.video_opacity = spin('video_opacity', 0., 100., '%')
+        page.video_transform_controls.append(page.video_opacity)
+        blend_layout.addRow('不透明度', page.video_opacity)
         blend_layout.addRow("混合模式", page.video_blend_mode)
         layout.addWidget(motion_box)
         layout.addWidget(blend_box)
 
         # ADR-0005（四十五轮）：绿幕抠像（Ultra Key）。
-        chroma_box = QGroupBox("绿幕抠像（Ultra Key）")
+        chroma_box = QGroupBox("绿幕抠像")
         chroma_form = QFormLayout(chroma_box)
         page.video_key_enabled = QCheckBox("启用抠像")
         page.video_key_enabled.toggled.connect(page._video_effects_control_committed)
@@ -1576,38 +1583,42 @@ class StudioWorkspaceBuilder:
         page.video_canvas_hint = QLabel("选中叠加片段后，可在视频画面里直接拖动/缩放该素材（角点手柄）。")
         page.video_canvas_hint.setObjectName("contextEmpty")
         page.video_canvas_hint.setWordWrap(True)
-        layout.addWidget(page.video_canvas_hint)
+        grid.addWidget(page.video_canvas_hint, row, 0, 1, 3)
         page.video_key_hint = QLabel("对叠加素材抠绿幕：选颜色→调相似度；预览即时生效。")
         page.video_key_hint.setObjectName("contextEmpty")
         page.video_key_hint.setWordWrap(True)
         chroma_form.addRow("", page.video_key_hint)
         layout.addWidget(chroma_box)
 
+        audio_box = QGroupBox("声音与混音")
+        audio_layout = QVBoxLayout(audio_box)
+        audio_layout.setSpacing(10)
         page.video_audio_enabled = QCheckBox("此片段启用音频")
         page.video_audio_enabled.toggled.connect(page._video_clip_audio_toggled)
-        layout.addWidget(page.video_audio_enabled)
+        audio_layout.addWidget(page.video_audio_enabled)
         page.video_audio_solo = QCheckBox("Solo 此轨")
         page.video_audio_solo.toggled.connect(page._video_audio_solo_toggled)
-        layout.addWidget(page.video_audio_solo)
+        audio_layout.addWidget(page.video_audio_solo)
         mode_row = QHBoxLayout()
-        mode_row.addWidget(QLabel("Audio Master Mode"))
+        mode_row.addWidget(QLabel("混音方式"))
         page.video_audio_mode = QComboBox()
-        page.video_audio_mode.addItem("Follow Active Video", "follow_active_video")
-        page.video_audio_mode.addItem("Manual", "manual")
+        page.video_audio_mode.addItem("跟随当前画面", "follow_active_video")
+        page.video_audio_mode.addItem("指定声音轨", "manual")
         # 2026-09-06（四图反馈·图二）：全部混音=取消唯一 master，V1/V2 同时出声。
-        page.video_audio_mode.addItem("Mix All · 全轨混音", "mix_all")
+        page.video_audio_mode.addItem("所有轨道混音", "mix_all")
         page.video_audio_mode.activated.connect(page._video_audio_mode_changed)
         mode_row.addWidget(page.video_audio_mode, 1)
-        layout.addLayout(mode_row)
+        audio_layout.addLayout(mode_row)
         master_row = QHBoxLayout()
-        master_row.addWidget(QLabel("Audio Master Track"))
+        master_row.addWidget(QLabel("声音主轨"))
         page.video_audio_master = QComboBox()
         page.video_audio_master.activated.connect(page._video_audio_master_changed)
         master_row.addWidget(page.video_audio_master, 1)
-        layout.addLayout(master_row)
+        audio_layout.addLayout(master_row)
         page.video_audio_owner_label = QLabel("当前声音：-")
         page.video_audio_owner_label.setWordWrap(True)
-        layout.addWidget(page.video_audio_owner_label)
+        audio_layout.addWidget(page.video_audio_owner_label)
+        layout.addWidget(audio_box)
         layout.addStretch(1)
         for control in [
             *page.video_transform_controls, page.video_fit_mode, page.video_audio_enabled, page.video_audio_solo,

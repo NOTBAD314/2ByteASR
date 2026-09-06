@@ -160,6 +160,9 @@ def main() -> int:
             clear_recent=lambda: None, reset_layout=lambda: None,
         )
         capture(settings, "03-settings")
+        if settings.advanced_controls:
+            settings.navigation.setCurrentRow(3)
+            capture(settings, "07-advanced-settings")
         settings.reject()
         settle()
 
@@ -200,7 +203,7 @@ def main() -> int:
                        if isinstance(field, (QLineEdit, QComboBox, QAbstractSpinBox))],
         }
         evidence["export_fixture"] = "real export widget; synthetic cue, no media/preview"
-        evidence["completed"] = len(evidence["screenshots"]) == 6
+        evidence["completed"] = len(evidence["screenshots"]) >= 6
     except Exception:
         evidence["error"] = traceback.format_exc()
         print(evidence["error"], flush=True)

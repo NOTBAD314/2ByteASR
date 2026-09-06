@@ -13,8 +13,10 @@ from .build_identity import about_build_text, load_build_identity
 
 
 class ApplicationSettingsDialog(SpringDialog):
-    def __init__(self, parent, preferences, project_root, *, browse, clear_recent, reset_layout):
+    def __init__(self, parent, preferences, project_root, *, browse, clear_recent, reset_layout, advanced_owner=None):
         super().__init__(parent)
+        if advanced_owner is None and parent is not None and hasattr(parent.window(), 'advanced_disclosure'):
+            advanced_owner = parent.window()
         self.setObjectName('applicationSettings')
         self.setWindowTitle('应用设置')
         self.setMinimumSize(720, 560)
@@ -111,6 +113,38 @@ class ApplicationSettingsDialog(SpringDialog):
         self.reduce_motion_box=toggle(preferences.get('reduce_motion',False));self.reduce_motion_box.setAccessibleName('减少界面动画')
         row(appearance_rows,'减少动态效果',self.reduce_motion_box,'保留状态反馈，关闭进入与展开动画')
         appearance.addStretch()
+
+        self.advanced_controls = {}
+        if advanced_owner is not None:
+            self.navigation.insertItem(3, '高级设置')
+            advanced = page('高级设置', '调整本批识别、输出和缓存策略。保存后生效。')
+            groups = (
+                ('识别范围', (('dialogue_coverage', '对白覆盖', '控制角色与主播对白的保留范围'),
+                            ('expected_speakers', '预计说话人数', '不确定时保留自动'))),
+                ('额外输出', (('review_track', '疑似漏字复核轨', '单独保留需要人工核查的片段'),
+                            ('jianying_txt', '剪映文稿 TXT', '输出到素材所在文件夹'),
+                            ('speaker_tracks', '分主播 SRT', '按说话人分别导出字幕'))),
+                ('缓存与覆盖', (('refresh_polish', '刷新字幕校对缓存', '重新校对，不复用此前结果'),
+                              ('refresh_group', '刷新全文断句缓存', '重新进行 AI 断句'),
+                              ('overwrite', '已有字幕', '选择遇到已有结果时的处理方式'))),
+            )
+            from PySide6.QtWidgets import QComboBox
+            for group_name, entries in groups:
+                group = section(advanced)
+                group_title = QLabel(group_name); group_title.setProperty('typography', 'section'); group.addWidget(group_title)
+                for key, title, note in entries:
+                    source = getattr(advanced_owner, key)
+                    if isinstance(source, QComboBox):
+                        control = field_width(StudioComboBox(), 'preferred')
+                        for i in range(source.count()): control.addItem(source.itemText(i), source.itemData(i))
+                        control.setCurrentIndex(source.currentIndex())
+                    else:
+                        control = toggle(source.isChecked())
+                    control.setEnabled(source.isEnabled())
+                    control.setAccessibleName(title)
+                    self.advanced_controls[key] = control
+                    row(group, title, control, note)
+            advanced.addStretch()
 
         about=page('2ByteASR','本地 AI 字幕与视频创作工具')
         build=load_build_identity()

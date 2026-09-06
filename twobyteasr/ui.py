@@ -3693,6 +3693,11 @@ class MainWindow(QWidget):
         self.app_settings_button.setToolTip("应用设置（界面主题、工程库、自动保存）")
         self.app_settings_button.clicked.connect(self._open_application_settings)
         row.addWidget(self.app_settings_button)
+        from .design.presentation import button_role
+        for button in (self.subtitle_studio_button, self.model_workshop_button, self.app_settings_button):
+            button_role(button, "secondary", size="default")
+            button.setProperty("homeNavigation", True)
+            button.setIconSize(QSize(20, 20))
         self.language_combo = FramelessPopupCombo()
         self.language_combo.setMinimumWidth(100)
         self.language_combo.setMaximumWidth(160)  # soft for CN labels
@@ -3760,6 +3765,8 @@ class MainWindow(QWidget):
 
     def _page_changed(self, index: int):
         current = self.pages.widget(index)
+        self.content_layout.setContentsMargins(*( (0, 0, 0, 0) if current is self.studio_page else (18, 12, 18, 14) ))
+        self.content_layout.setSpacing(0 if current is self.studio_page else 12)
         self.app_header.setVisible(current is not self.studio_page)
         self.model_workshop_button.setVisible(current is self.settings_scroll)
         self.subtitle_studio_button.setVisible(current is not self.studio_page)
@@ -4046,7 +4053,7 @@ class MainWindow(QWidget):
                 return
         self.open_studio_project(target, mode="edit", source="studio_recognition")
 
-    def _open_application_settings(self):
+    def _open_application_settings(self, initial_section=None):
         """One shared settings entry for every workspace (Recognition/Library/Studio)."""
         from .application_settings import open_application_settings
 
@@ -4056,6 +4063,7 @@ class MainWindow(QWidget):
             on_saved=getattr(studio_page, "_after_application_settings_saved", None),
             reset_layout=getattr(studio_page, "_reset_studio_layout_preferences", None),
             refresh_library=getattr(studio_page, "_refresh_visible_library", None),
+            initial_section=initial_section,
         )
 
     def _open_recognition_history(self):
@@ -4134,57 +4142,12 @@ class MainWindow(QWidget):
         self.workshop_page.restore_active_navigation()
 
     def _open_task_settings_from_workshop(self):
-        """Host the existing task/cache controls in one workshop-owned dialog."""
-        dialog = SpringDialog(self)
-        dialog.setWindowTitle("高级设置 / 任务设置")
-        dialog.setWindowIcon(_app_icon())
-        dialog.resize(860, 560)
-        layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
-        title = QLabel("高级设置 / 任务设置")
-        title.setObjectName("termLibraryTitle")
-        layout.addWidget(title)
-        note = QLabel("统一管理对白覆盖、复核轨、说话人数、缓存刷新和已有字幕覆盖策略。")
-        note.setObjectName("muted")
-        layout.addWidget(note)
-        for panel in (self.advanced_disclosure, self.advanced_panel):
-            panel.setVisible(True)
-            panel.set_expanded(True, animate=False)
-            layout.addWidget(panel)
-        reset_teach = AnimatedButton("重置教学提示")
-        reset_teach.setObjectName("outline")
-        reset_teach.setIcon(_icon("fa5s.redo"))
-        reset_teach.setToolTip("让 Studio、剃刀和优先审核的一次性提示重新显示")
-        reset_teach.clicked.connect(self._reset_teach_hints)
-        layout.addWidget(reset_teach, 0, Qt.AlignmentFlag.AlignLeft)
-        layout.addStretch(1)
-        close = AnimatedButton("完成")
-        close.setObjectName("primary")
-        close.clicked.connect(dialog.accept)
-        layout.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
-        dialog.exec()
-        mode = str(self.dialogue_coverage.currentData() or "all_dialogue")
-        self.legacy.RUNTIME_SETTINGS.setdefault("switches", {})[
-            "dialogue_coverage_mode"
-        ] = mode
-        try:
-            validated, _path, _warnings = save_runtime_settings(
-                self.legacy.RUNTIME_SETTINGS
-            )
-            self.legacy.RUNTIME_SETTINGS = validated
-        except Exception:
-            pass
-        for panel in (self.advanced_disclosure, self.advanced_panel):
-            layout.removeWidget(panel)
-            panel.setParent(self.settings_page_widget)
-            panel.set_expanded(False, animate=False)
-            panel.hide()
-        self.workshop_page.restore_active_navigation()
+        self._open_application_settings(initial_section="高级设置")
 
     def _reset_teach_hints(self) -> None:
         self.studio_page._teach_hints.reset()
         self.term_hint.setText("教学提示已重置；下次进入相应功能时会再次显示。")
+        self.term_hint.setVisible(bool(self.term_hint.text()))
 
     def _open_qwen_api_from_workshop(self):
         self._apply_asr_api_preset("dashscope")
@@ -4458,6 +4421,12 @@ class MainWindow(QWidget):
         self.choose_media_button.setIcon(_icon("fa5s.folder-open"))
         self.choose_media_button.clicked.connect(self._choose_media)
         media_row.addWidget(self.choose_media_button)
+        self.clear_single_media_button = QToolButton()
+        self.clear_single_media_button.setAutoRaise(True)
+        self.clear_single_media_button.setIcon(_icon("fa5s.times"))
+        self.clear_single_media_button.setToolTip("移除素材")
+        self.clear_single_media_button.clicked.connect(self._clear_media_paths)
+        media_row.addWidget(self.clear_single_media_button)
         layout.addWidget(self.media_frame)
         # A visible input list keeps multi-file ingestion reversible. The drop
         # card remains the primary action; rows expose type/status and removal.
@@ -4468,33 +4437,34 @@ class MainWindow(QWidget):
         self.media_input_list_layout.setSpacing(4)
         self.media_input_list.hide()
         layout.addWidget(self.media_input_list)
-        layout.addSpacing(12)
+        layout.addSpacing(4)
         studio_entry = QFrame()
         studio_entry.setObjectName("studioEntryCard")
-        entry_layout = QHBoxLayout(studio_entry)
+        entry_layout = QVBoxLayout(studio_entry)
         entry_layout.setContentsMargins(16, 12, 16, 12)
+        entry_layout.setSpacing(8)
         entry_text = QVBoxLayout()
         entry_title = QLabel("字幕工作台")
         entry_title.setObjectName("studioEntryTitle")
         entry_text.addWidget(entry_title)
-        entry_hint = QLabel("继续校对、调整时间轴、字幕样式与导出")
+        entry_hint = QLabel("校对字幕 · 编辑视频 · 设计样式 · 导出成片")
         entry_hint.setObjectName("studioEntryHint")
+        entry_hint.setWordWrap(True)
         entry_text.addWidget(entry_hint)
         self.studio_entry_recent = QLabel("最近：暂无工程")
         self.studio_entry_recent.setObjectName("studioEntryHint")
-        entry_text.addWidget(self.studio_entry_recent)
+        self.studio_entry_recent.setParent(studio_entry)
+        self.studio_entry_recent.hide()
         entry_layout.addLayout(entry_text, 1)
-        entry_open = AnimatedButton("打开工作台")
+        entry_open = AnimatedButton("进入优兔泊 Studio  →")
         entry_open.setObjectName("studioEntryPrimary")
         entry_open.setIcon(_icon("fa5s.closed-captioning"))
         entry_open.clicked.connect(lambda: self.open_studio_project())
+        from .design.presentation import button_role
+        button_role(entry_open, "secondary", size="large")
+        self.studio_entry_open = entry_open
         entry_layout.addWidget(entry_open)
         self.studio_entry_card = studio_entry
-        # The persistent footer is the single secondary Studio entry. Keep
-        # this legacy widget available for compatibility but remove it from
-        # the homepage layout so it cannot compete with the header action.
-        studio_entry.setParent(page)
-        studio_entry.hide()
         self._refresh_studio_entry_card()
         surface = QFrame()
         surface.setObjectName("settingsSurface")
@@ -4512,17 +4482,19 @@ class MainWindow(QWidget):
         content_profile.setObjectName("homeContentProfile")
         self.content_profile_card = content_profile
         profile_layout = QVBoxLayout(content_profile)
-        profile_layout.setContentsMargins(16, 14, 16, 16)
-        profile_layout.setSpacing(8)
+        profile_layout.setContentsMargins(14, 12, 14, 12)
+        profile_layout.setSpacing(6)
         current_eyebrow = QLabel("内容与术语")
         current_eyebrow.setObjectName("muted")
-        profile_layout.addWidget(current_eyebrow)
+        current_eyebrow.setParent(content_profile)
+        current_eyebrow.hide()
         self.current_content_title = QLabel("通用内容")
         self.current_content_title.setObjectName("contentHeroTitle")
         profile_layout.addWidget(self.current_content_title)
         name_label = QLabel("游戏 / 内容名称")
         name_label.setStyleSheet("font-weight: 600;")
-        profile_layout.addWidget(name_label)
+        name_label.setParent(content_profile)
+        name_label.hide()
         self.game_box = EditableHistoryCombo()
         choices = []
         seen = set()
@@ -4584,6 +4556,7 @@ class MainWindow(QWidget):
         term_hint.setObjectName("muted")
         term_hint.setWordWrap(True)
         profile_layout.addWidget(term_hint)
+        term_hint.hide()
         self.term_hint = term_hint
         # The batch glossary is a compact subsection of the same content
         # profile; it is not a second competing homepage card.
@@ -4608,8 +4581,8 @@ class MainWindow(QWidget):
         self.glossary_chips_layout.setSpacing(6)
         batch_layout.addLayout(self.glossary_chips_layout)
         profile_layout.addWidget(batch_glossary)
-        profile_layout.addStretch(1)
-        left.addWidget(content_profile, 1)
+        left.addWidget(content_profile, 0)
+        left.addWidget(studio_entry, 1)
 
         right = QVBoxLayout()
         right.setSpacing(8)
@@ -4688,12 +4661,12 @@ class MainWindow(QWidget):
         self.run_next_action.hide()
         self.recognition_action = AnimatedButton("")
         self.recognition_action.hide()
-        surface_layout.addLayout(left, 44)
+        surface_layout.addLayout(left, 34)
         divider = QFrame()
         divider.setFrameShape(QFrame.Shape.VLine)
         divider.setStyleSheet(f"color: {LINE};")
         surface_layout.addWidget(divider)
-        surface_layout.addLayout(right, 56)
+        surface_layout.addLayout(right, 66)
         layout.addWidget(surface)
 
         settings = self.legacy.RUNTIME_SETTINGS
@@ -5094,12 +5067,15 @@ class MainWindow(QWidget):
         self.start_button.setIconSize(QSize(24, 24))
         self.start_button.setMinimumWidth(220)
         button_role(self.start_button, "primary", size="large")
+        self.start_button.setProperty("homeGenerate", True)
+        self.start_button.setMinimumWidth(320)
         self.start_button.setShortcut(QKeySequence("Ctrl+Return"))
         self.start_button.setToolTip("开始生成字幕 (Ctrl+Enter)")
         self.start_button.clicked.connect(self._start_run)
-        bar_layout.addWidget(studio_button)
-        bar_layout.addSpacing(10)
-        bar_layout.addSpacing(8)
+        # The dedicated Studio card owns this entrance; retain the attribute
+        # for callers without a second competing footer action.
+        studio_button.setParent(bar)
+        studio_button.hide()
         bar_layout.addWidget(self.start_button)
         self.action_bar = bar
         return bar
@@ -5870,8 +5846,9 @@ class MainWindow(QWidget):
             if widget is not None:
                 widget.deleteLater()
         self._media_input_cards = {}
-        host.setVisible(bool(self.media_paths))
-        if self.media_paths:
+        host.setVisible(len(self.media_paths) > 1)
+        self.clear_single_media_button.setVisible(len(self.media_paths) == 1)
+        if len(self.media_paths) > 1:
             header = QFrame(host)
             header_layout = QHBoxLayout(header)
             header_layout.setContentsMargins(4, 0, 4, 0)
@@ -7338,6 +7315,7 @@ class MainWindow(QWidget):
         self.term_hint.setText(
             translate("已从本批词库移除", current_language())
         )
+        self.term_hint.setVisible(bool(self.term_hint.text()))
 
     def _pick_glossaries(self):
         """打开可搜索的多选词库选择器。 P0: use ModalHost (no native window), skeleton first."""
@@ -7358,6 +7336,7 @@ class MainWindow(QWidget):
                     if current_language() == "en"
                     else f"本批已启用 {len(chosen)} 个词库"
                 )
+                self.term_hint.setVisible(bool(self.term_hint.text()))
 
         self._modal_host.show_content(
             picker,
@@ -7571,6 +7550,7 @@ class MainWindow(QWidget):
         if self.legacy.add_learned_mapping(game_name, value, value):
             self.term_input.clear()
             self.term_hint.setText(f"已添加术语：{value}（可在“术语库与学习记录”中删除）")
+            self.term_hint.setVisible(bool(self.term_hint.text()))
         else:
             QMessageBox.information(self, "添加术语", "该术语已存在或内容为空。")
 
@@ -7896,6 +7876,8 @@ class MainWindow(QWidget):
             self.workflow.set_active(0)
             if not getattr(self, "_studio_recognition_context", None):
                 self._switch_page(1)
+                from .ui_motion import recognition_launch_cue
+                recognition_launch_cue(self.pages.currentWidget())
             self.worker.start()
             launched = True
         finally:

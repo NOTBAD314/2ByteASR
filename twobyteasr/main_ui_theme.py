@@ -16,6 +16,7 @@ QWidget {{
     color: {INK};
     font-family: {UI_FONT_STACK};
     font-size: 13px;
+    font-weight: 500;
 }}
 QMainWindow, QWidget#appRoot {{ background: {IVORY}; }}
 QWidget#appRoot {{ border: 1px solid {LINE}; border-radius: 12px; }}
@@ -153,10 +154,10 @@ QFrame#recognitionRoleCard[role="review"] QLabel#recognitionRoleIcon {{
     background: {GREEN};
     color: #ffffff;
 }}
-QLabel#recognitionRoleLabel {{ color: {INK}; font-size: 18px; font-weight: 650; }}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleLabel {{ font-size: 14px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleLabel {{ font-size: 19px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{ font-size: 20px; }}
+QLabel#recognitionRoleLabel {{ color: {INK}; font-family: {TITLE_FONT_STACK}; font-size: 20px; font-weight: 800; }}
+QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleLabel {{ font-size: 16px; }}
+QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleLabel {{ font-size: 23px; }}
+QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{ font-size: 26px; }}
 QLabel#recognitionModelName {{
     color: {INK};
     font-size: 28px;
@@ -164,9 +165,9 @@ QLabel#recognitionModelName {{
     border: 0;
     background: transparent;
 }}
-QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 18px; }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 32px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelName {{ font-size: 34px; }}
+QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 22px; }}
+QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 36px; }}
+QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelName {{ font-size: 40px; }}
 QLabel#recognitionModelDescription {{
     color: {MUTED}; font-size: 14px; font-weight: 500;
     background: transparent; border: 0;

@@ -102,6 +102,7 @@ def open_application_settings(
     on_saved=None,
     reset_layout=None,
     refresh_library=None,
+    initial_section=None,
 ) -> bool:
     """Open the shared Application Settings dialog.
 
@@ -111,6 +112,8 @@ def open_application_settings(
     """
     from .application_settings_ui import ApplicationSettingsDialog
     preferences = read_studio_preferences()
+    owner = parent.window()
+    advanced_owner = owner if hasattr(owner, 'advanced_disclosure') else None
 
     def _clear_recent():
         clear_recent_project_metadata()
@@ -120,11 +123,15 @@ def open_application_settings(
     dialog = ApplicationSettingsDialog(
         parent, preferences, project_library_root(), browse=_choose_hub_project_root,
         clear_recent=_clear_recent, reset_layout=reset_layout,
+        advanced_owner=advanced_owner,
     )
     root_edit, auto_save, interval = dialog.root_edit, dialog.auto_save, dialog.interval
     cover, restore_layout_box = dialog.cover, dialog.restore_layout_box
     recovery_policy, theme_combo = dialog.recovery_policy, dialog.theme_combo
     reduce_motion_box = dialog.reduce_motion_box
+    if isinstance(initial_section, str):
+        matches = dialog.navigation.findItems(initial_section, Qt.MatchFlag.MatchExactly)
+        if matches: dialog.navigation.setCurrentItem(matches[0])
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return False
     previous_root = str(project_library_root())
@@ -135,6 +142,23 @@ def open_application_settings(
         bool(reduce_motion_box.isChecked()),
     )
     QApplication.instance().setProperty("reduceMotion", bool(reduce_motion_box.isChecked()))
+    if advanced_owner is not None:
+        from PySide6.QtWidgets import QComboBox
+        from .settings import save_runtime_settings
+        for key, control in dialog.advanced_controls.items():
+            target = getattr(advanced_owner, key)
+            if isinstance(control, QComboBox):
+                target.setCurrentIndex(control.currentIndex())
+            else:
+                target.setChecked(control.isChecked())
+        runtime = advanced_owner.legacy.RUNTIME_SETTINGS
+        switches = runtime.setdefault('switches', {})
+        switches['dialogue_coverage_mode'] = str(advanced_owner.dialogue_coverage.currentData() or 'all_dialogue')
+        for name, key in (('review_track', 'output_review_track'), ('jianying_txt', 'output_jianying_txt'), ('speaker_tracks', 'output_speaker_tracks')):
+            switches[key] = getattr(advanced_owner, name).isChecked()
+        for name, key in (('refresh_polish', 'force_refresh_polish'), ('refresh_group', 'force_refresh_group')):
+            runtime.setdefault('cache', {})[key] = getattr(advanced_owner, name).isChecked()
+        advanced_owner.legacy.RUNTIME_SETTINGS, _, _ = save_runtime_settings(runtime)
     if callable(on_saved):
         on_saved()
     # A moved project root invalidates the visible library; refresh it only

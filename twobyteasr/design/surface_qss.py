@@ -18,7 +18,7 @@ QListWidget#settingsNavigation::item {{ height: 36px; padding: 0 12px; border-ra
 QListWidget#settingsNavigation::item:selected {{ background: {t.accent_soft}; color: {t.text}; border: 0; }}
 QWidget#settingsPage, QScrollArea#settingsScroll, QWidget#settingsViewport {{ background: {t.surface}; }}
 QFrame#settingsSection {{ background: transparent; border: 0; border-top: 1px solid {t.border}; border-radius: 0; }}
-QLabel#settingsDescription {{ color: {t.text_secondary}; font-size: 12px; font-weight: 400; }}
+QLabel#settingsDescription {{ color: {t.text_secondary}; font-size: 13px; font-weight: 500; }}
 QLabel#settingsRowTitle {{ color: {t.text}; font-size: 13px; font-weight: 500; }}
 QLabel#buildIdentityLabel {{ background: {t.panel}; color: {t.text_secondary}; padding: 16px;
     border: 1px solid {t.border}; border-radius: {r['control']}px; font-size: 12px; font-weight: 400; }}
@@ -46,6 +46,23 @@ QToolButton#recentProjectCard:focus {{ border: 2px solid {t.accent}; }}
 QTabWidget#contextDrawer QTabBar::tab {{ min-width: 36px; max-width: 88px; min-height: 32px; padding: 2px 4px; font-size: 12px; }}
 QTabWidget#contextDrawer[tabMode="icon"] QTabBar::tab {{ min-width: 36px; max-width: 44px; min-height: 32px; padding: 2px 4px; }}
 QFrame#settingsSurface {{ background: transparent; border: 0; border-radius: 0; }}
+QPushButton#softAction[homeNavigation="true"] {{ min-height: 38px; padding: 0 16px;
+    border-radius: 13px; font-size: 15px; font-weight: 500; background: {t.accent_soft}; }}
+QFrame#studioEntryCard {{ background: {t.accent_soft}; border: 1px solid {t.border}; border-radius: 20px; }}
+QLabel#studioEntryTitle {{ font-family: {TITLE_FONT_STACK}; color: {t.text}; font-size: 26px; font-weight: 800; }}
+QLabel#studioEntryHint {{ color: {t.text_secondary}; font-size: 13px; font-weight: 500; background: transparent; }}
+QPushButton#studioEntryPrimary[buttonRole="secondary"] {{ background: {t.surface}; color: {t.accent}; border-radius: 16px;
+    min-height: 48px; font-size: 17px; padding: 0 12px; }}
+QPushButton#studioEntryPrimary[buttonRole="secondary"]:hover {{ background: {t.selected}; border-color: {t.accent}; }}
+QPushButton#primary[homeGenerate="true"][buttonRole="primary"] {{ min-height: 64px; padding: 0 30px;
+    border-radius: 23px; border: 0; border-bottom: 4px solid {t.accent_pressed};
+    font-family: {TITLE_FONT_STACK}; font-size: 23px; font-weight: 800;
+    background: {t.accent}; color: {t.text_on_accent}; }}
+QPushButton#primary[homeGenerate="true"][buttonRole="primary"]:hover {{ background: {t.accent_hover}; }}
+QPushButton#primary[homeGenerate="true"][buttonRole="primary"]:pressed {{ background: {t.accent_pressed};
+    border-bottom: 1px solid {t.accent_pressed}; padding-top: 3px; }}
+QPushButton#primary[homeGenerate="true"][buttonRole="primary"]:disabled {{ background: {t.accent_soft};
+    color: {t.text_secondary}; border-bottom-color: {t.border}; }}
 /* 四十九轮：#homeContentProfile/#recognitionRoleCard/#accordion 三组选择器曾把
    识别首页从无边框通栏布局改成 boxed 卡片并钳制图标尺寸（用户"主页变丑"），
    已摘除；识别首页外观归 ui.py 内联 QSS 所有，勿在此文件重建。 */

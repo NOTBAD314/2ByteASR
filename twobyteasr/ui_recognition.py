@@ -287,7 +287,7 @@ class RecognitionRoleCard(QFrame):
             QSizePolicy.Policy.Minimum,
             QSizePolicy.Policy.Fixed,
         )
-        self._apply_identity_balance(profile != "compact")
+        self._apply_identity_balance(False)
         self.icon_label.setFixedSize(config["icon"], config["icon"])
         self.description_label.setVisible(profile != "compact")
         import qtawesome as qta
@@ -316,7 +316,11 @@ class RecognitionRoleCard(QFrame):
         """Keep the two-line identity slot valid after application QSS changes."""
         self.model_label.ensurePolished()
         metrics = QFontMetrics(self.model_label.font())
-        self.model_label.setFixedHeight(metrics.lineSpacing() * 2)
+        # Long online model names wrap naturally; reserve two rows as the
+        # common baseline, with a third only when the actual label needs it.
+        width = max(80, self.width() - self.layout().contentsMargins().left() - self.layout().contentsMargins().right())
+        height = metrics.boundingRect(0, 0, width, 2000, Qt.TextFlag.TextWordWrap, self.model_label.text()).height()
+        self.model_label.setFixedHeight(max(metrics.lineSpacing() * 2, height))
 
     def _apply_identity_balance(self, centered: bool):
         centered = bool(centered)

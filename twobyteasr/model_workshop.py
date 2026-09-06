@@ -2095,7 +2095,15 @@ for _source, _token in (
 
 def _workshop_theme_override(theme) -> str:
     """Pin Workshop-owned surfaces and text to the semantic theme contract."""
+    from .typography import TITLE_FONT_STACK, UI_FONT_STACK
+    from .design.tokens import WEIGHT_SCALE
     return f"""
+QLabel#workshopPageTitle, QLabel#workshopDetailTitle, QLabel#technicalDetailsTitle {{
+    font-family: {TITLE_FONT_STACK}; font-weight: {WEIGHT_SCALE['heavy']};
+}}
+QLabel#workshopModelTitle, QLabel#technicalDetailsHeading {{
+    font-family: {UI_FONT_STACK}; font-weight: {WEIGHT_SCALE['semibold']};
+}}
 QWidget#modelWorkshopRoot {{ background: {theme.app_background}; color: {theme.text}; }}
 QFrame#workshopSidebar {{
     background: {theme.surface_muted}; color: {theme.text};
@@ -2253,7 +2261,7 @@ class ModelCard(QFrame):
         self.setProperty("selected", False)
         self.setProperty("recommended", bool(getattr(model, "recommended", False)))
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setMinimumHeight(192)
+        self.setMinimumHeight(176)
         self._compact = None
         self._root = QVBoxLayout(self)
         self._root.setContentsMargins(16, 13, 16, 13)
@@ -2439,15 +2447,15 @@ class ModelCard(QFrame):
             return
         self._compact = compact
         if compact:
-            self._root.setContentsMargins(14, 12, 14, 12)
+            self._root.setContentsMargins(16, 8, 16, 8)
             self._root.setSpacing(8)
             self._row.setSpacing(12)
             self.action_host.setMinimumWidth(94)
             self.action_host.setMaximumWidth(122)
             self.action.setMinimumWidth(82)
         else:
-            self._root.setContentsMargins(16, 13, 16, 13)
-            self._root.setSpacing(10)
+            self._root.setContentsMargins(16, 8, 16, 8)
+            self._root.setSpacing(8)
             self._row.setSpacing(16)
             self.action_host.setMinimumWidth(108)
             self.action_host.setMaximumWidth(138)
@@ -4211,21 +4219,23 @@ class ModelWorkshopPage(QWidget):
 
     def apply_density(self, comfortable: bool):
         """Responsive typography only. Do NOT force fixed widths that break free resize (P0)."""
+        from .typography import TITLE_FONT_STACK
+        from .design.tokens import WEIGHT_SCALE
         comfortable = bool(comfortable)
         if self._density_comfortable is comfortable:
             return
         self._density_comfortable = comfortable
         # Sidebar/detail widths are now set via SizePolicy + max in _build_*; keep only font scaling here.
         self.page_title.setStyleSheet(
-            f"font-family: 'Source Han Sans SC', '思源黑体', 'Microsoft YaHei UI'; "
-            f"font-size: {24 if comfortable else 21}px; font-weight: 700;"
+            f"font-family: {TITLE_FONT_STACK}; "
+            f"font-size: {24 if comfortable else 21}px; font-weight: {WEIGHT_SCALE['heavy']};"
         )
         self.detail_title.setStyleSheet(
-            f"font-family: 'Source Han Sans SC', '思源黑体', 'Microsoft YaHei UI'; "
-            f"font-size: {24 if comfortable else 21}px; font-weight: 700;"
+            f"font-family: {TITLE_FONT_STACK}; "
+            f"font-size: {24 if comfortable else 21}px; font-weight: {WEIGHT_SCALE['heavy']};"
         )
         for card in self._cards.values():
-            card.setMinimumHeight(202 if comfortable else 192)
+            card.setMinimumHeight(176)
 
     def update_runtime_settings(self, runtime_settings: dict):
         self.runtime_settings = runtime_settings
@@ -5143,6 +5153,7 @@ class ModelPickerPanel(QWidget):
         self.controller = controller
         self.role = role if role in self.ROLE_LABELS else "primary"
         self.cards: dict[str, ModelCard] = {}
+        self._pinned_keys: list[str] = []
         self.setStyleSheet(build_workshop_qss())
         self._build()
         self.controller.models_refreshed.connect(self.refresh)
@@ -5182,6 +5193,7 @@ class ModelPickerPanel(QWidget):
         host = QWidget()
         host.setObjectName("workshopScrollHost")
         cards_layout = QVBoxLayout(host)
+        self.cards_layout = cards_layout
         cards_layout.setContentsMargins(0, 0, 0, 0)
         cards_layout.setSpacing(10)  # P0-2: consistent 8-12px spacing in picker too
         by_key = {model.key: model for model in MODELS}
@@ -5237,6 +5249,8 @@ class ModelPickerPanel(QWidget):
             text, enabled = self.controller._action_text(card.model, state)
             if state == "selected":
                 selected_name = card.model.name
+                if key not in self._pinned_keys:
+                    self._pinned_keys.append(key)
             elif state == "missing":
                 text = "下载并安装"
             card.action.setText(translate(text, language))
@@ -5258,3 +5272,13 @@ class ModelPickerPanel(QWidget):
         self.current_badge.setText(
             f"Current: {selected_name}" if language == "en" else f"当前：{selected_name}"
         )
+        # Pin for this picker lifetime. Canceling a model must not move the
+        # button away under the pointer; a new picker starts from the catalog.
+        selected = [key for key, card in self.cards.items() if card.property("selected")]
+        pinned = selected + [key for key in self._pinned_keys if key not in selected]
+        ordered = pinned + [key for key in self.cards if key not in pinned]
+        for index, key in enumerate(ordered):
+            card = self.cards[key]
+            if self.cards_layout.itemAt(index).widget() is not card:
+                self.cards_layout.removeWidget(card)
+                self.cards_layout.insertWidget(index, card)

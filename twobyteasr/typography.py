@@ -1,17 +1,16 @@
 """统一 UI 字体层级。
 
-正文优先 Microsoft YaHei UI（中文）+ Segoe UI Variable / Segoe UI
-（Latin / 数字）；页面主标题优先项目打包的思源黑体 SC Heavy。
-后者只用于少量标题，避免把 Heavy 当作正文造成发虚、拥挤的问题。
+正文使用随包思源黑体 Medium，重点使用 Heavy。显式指定两个字面，
+避免只有 Heavy 的机器把所有正文替换为 Heavy，或回退到过细的系统字体。
 """
 
 from __future__ import annotations
 
 from .font_system import SOURCE_HAN_FAMILY_ALIASES
 
-# 与 PySide6 无关。随包 SC 只有 Heavy 面；将其放在正文栈首位，即使请求
-# weight=400，Qt 仍会选择 Heavy（Recovery Session 0 的 QFontInfo 实证）。
 UI_FONT_FAMILIES = (
+    "Source Han Sans SC Medium",
+    "思源黑体 Medium",
     "Microsoft YaHei UI",
     "Microsoft YaHei",
     "Segoe UI Variable",
@@ -82,13 +81,10 @@ def density_tokens(comfortable: bool) -> dict[str, int]:
 
 
 def application_font():
-    """QApplication 主字体：Windows 优先 Microsoft YaHei UI，常规字重。
-
-    不要用 Black/Heavy 作全局默认——正文与标题的字重由 QSS 按语义控制。
-    """
+    """随包 Medium 作为正文默认；标题通过独立 Heavy 字面覆盖。"""
     from PySide6.QtGui import QFont
 
     font = QFont(UI_FONT_FAMILIES[0], 9)
     font.setFamilies(list(UI_FONT_FAMILIES))
-    font.setWeight(QFont.Weight.Normal)
+    font.setWeight(QFont.Weight.Medium)
     return font

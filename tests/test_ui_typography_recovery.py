@@ -16,12 +16,12 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(theme_manager, "_settings", lambda: QSettings(str(tmp_path / "theme.ini"), QSettings.Format.IniFormat))
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     path = Path(__file__).resolve().parents[1] / "assets/fonts/SourceHanSansSC-Heavy.otf"
-    font_id = QFontDatabase.addApplicationFont(str(path))
-    assert font_id >= 0
+    font_ids = [QFontDatabase.addApplicationFont(str(p)) for p in (path, path.with_name('SourceHanSansSC-Medium.otf'))]
+    assert all(i >= 0 for i in font_ids)
     from twobyteasr.typography import application_font
     app.setFont(application_font())
     yield app
-    QFontDatabase.removeApplicationFont(font_id)
+    for font_id in font_ids: QFontDatabase.removeApplicationFont(font_id)
 
 
 def is_heavy(font):
@@ -35,7 +35,8 @@ def is_heavy(font):
 
 
 def test_registered_heavy_does_not_become_application_body(app):
-    assert app.font().weight() == 400
+    assert app.font().weight() == 500
+    assert 'Source Han' in QFontInfo(app.font()).family()
     assert not is_heavy(app.font()), QFontInfo(app.font()).family()
 
 
@@ -57,7 +58,8 @@ def test_title_and_body_resolve_different_faces_across_theme_switches(app):
             assert is_heavy(title.font()), (key, QFontInfo(title.font()).family())
             assert title.font().weight() >= 800
             assert not is_heavy(body.font()), key
-            assert body.font().weight() == 400
+            assert body.font().weight() == 500
+            assert 'Source Han' in QFontInfo(body.font()).family()
             assert title.font().pixelSize() > body.font().pixelSize()
     finally:
         root.close()
