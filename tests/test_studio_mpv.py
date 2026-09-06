@@ -7,6 +7,8 @@ import pytest
 
 from twobyteasr.studio_mpv import (
     _MpvCommandActor,
+    ADVANCED_OVERLAY_ID,
+    TRANSFORM_OVERLAY_ID,
     MpvCommandError,
     MpvController,
     MpvUnavailableError,
@@ -440,15 +442,15 @@ def test_transform_chrome_posts_are_deferred_behind_foreground(tmp_path):
     controller._actor = actor
 
     assert controller.post_raw_overlay(
-        1, overlay, x=0, y=0, width=2, height=2, stride=8,
+        TRANSFORM_OVERLAY_ID, overlay, x=0, y=0, width=2, height=2, stride=8,
     )
     assert controller.post_set_subtitle_visible(False)
     assert controller.post_raw_overlay(
-        0, overlay, x=0, y=0, width=2, height=2, stride=8,
+        ADVANCED_OVERLAY_ID, overlay, x=0, y=0, width=2, height=2, stride=8,
     )
 
     assert [key for _callback, key in actor.posts] == [
-        "overlay:1", "subtitle-visibility", "overlay:0",
+        f"overlay:{TRANSFORM_OVERLAY_ID}", "subtitle-visibility", f"overlay:{ADVANCED_OVERLAY_ID}",
     ]
     assert actor.deferred == [True, False, False]
     assert actor.foreground == [False, True, True]

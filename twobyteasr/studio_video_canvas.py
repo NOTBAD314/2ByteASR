@@ -20,7 +20,10 @@ from PySide6.QtWidgets import QFrame, QSizePolicy
 from .media_time import MediaTimeMapping
 from .playback_clock import PlaybackClock, PlaybackPositionSnapshot, backward_replay_windows
 from .runtime_trace import GLOBAL_STUDIO_TRACE
-from .studio_mpv import MpvController, MpvUnavailableError
+from .studio_mpv import (
+    MpvController, MpvUnavailableError, VIDEO_OVERLAY_ID, ADVANCED_OVERLAY_ID,
+    TRANSFORM_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID,
+)
 from .studio_project import studio_data_root
 
 # 二十七轮：web-live 发布线程的重活半成品（解码+ARGB32+bbox）。放
@@ -28,11 +31,10 @@ from .studio_project import studio_data_root
 from .live_web_preview import _decode_frame  # noqa: E402  (import order: const before class)
 
 class MpvCanvas(QFrame):
-    # mpv's legacy overlay-add command only accepts IDs in its compact OSD
-    # slot range. Slot 0 is the rendered subtitle; slot 1 is the interaction
-    # chrome and therefore composes above it.
-    ADVANCED_OVERLAY_ID = 0
-    TRANSFORM_OVERLAY_ID = 1
+    VIDEO_OVERLAY_ID = VIDEO_OVERLAY_ID
+    ADVANCED_OVERLAY_ID = ADVANCED_OVERLAY_ID
+    TRANSFORM_OVERLAY_ID = TRANSFORM_OVERLAY_ID
+    VIDEO_TRANSFORM_OVERLAY_ID = VIDEO_TRANSFORM_OVERLAY_ID
     position_changed = Signal(float)
     playback_state_changed = Signal(bool)
     video_display_size_changed = Signal(int, int)
@@ -261,8 +263,8 @@ class MpvCanvas(QFrame):
                 cropped = image.copy(bounds)
                 if cropped.isNull():
                     continue
-                if cropped.format() != QImage.Format.Format_ARGB32:
-                    cropped = cropped.convertToFormat(QImage.Format.Format_ARGB32)
+                if cropped.format() != QImage.Format.Format_ARGB32_Premultiplied:
+                    cropped = cropped.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
                 # 全帧显示矩形按裁剪比例映射到子矩形（纯 QRect 数学，无线程
                 # 依赖）。
                 scale_x = full_rect.width() / max(1, image.width())
@@ -379,9 +381,8 @@ class MpvCanvas(QFrame):
         if image.isNull():
             self.remove_compositor_overlay(overlay_id, context=context)
             return False
-        # mpv overlay-add accepts BGRA; QImage::Format_ARGB32 is stored as
-        # bytewise B,G,R,A on little-endian Windows.
-        image = image.convertToFormat(QImage.Format.Format_ARGB32)
+        # mpv requires premultiplied BGRA (also Qt's native raster format).
+        image = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         clamped_opacity = max(0.0, min(1.0, float(opacity)))
         if clamped_opacity <= 0.001:
             if str(phase or "").upper() == "AFTER_CUE":
@@ -436,7 +437,7 @@ class MpvCanvas(QFrame):
                     retained=bool(int(overlay_id) in self._active_compositor_overlays),
                 )
             return False
-        cropped = image.copy(bounds).convertToFormat(QImage.Format.Format_ARGB32)
+        cropped = image.copy(bounds).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         scale_x = target_rect.width() / max(1, image.width())
         scale_y = target_rect.height() / max(1, image.height())
         display_rect = QRect(
@@ -500,8 +501,8 @@ class MpvCanvas(QFrame):
             return False
         # 二十七轮：作废 web-live 快速通道的在途帧（否则发布线程可能在 remove
         # 之后把旧帧重新 add 回 mpv——用户看到"已消失的特效字又闪回来"）。
-        self._web_live_epoch += 1
         if overlay_id == int(self.ADVANCED_OVERLAY_ID):
+            self._web_live_epoch += 1
             # 二十八轮：会话门——清场即关会话；迟到帧在 publish 入口被拒，
             # 直到下一次首帧 begin 重开。
             self._web_live_overlay_active = False

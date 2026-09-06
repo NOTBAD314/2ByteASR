@@ -17,6 +17,12 @@ from typing import Any, Callable, Iterable
 
 from .processes import popen_hidden_subprocess
 
+# mpv bitmap slots compose in ascending order, above native ASS (ADR-0006).
+VIDEO_OVERLAY_ID = 0
+ADVANCED_OVERLAY_ID = 1
+TRANSFORM_OVERLAY_ID = 2
+VIDEO_TRANSFORM_OVERLAY_ID = 3
+
 
 class MpvUnavailableError(RuntimeError):
     pass
@@ -963,8 +969,8 @@ class MpvController:
         return self._post(
             lambda: self.set_raw_overlay(overlay, target, **geometry),
             coalesce_key=f"overlay:{overlay}",
-            foreground=overlay == 0,
-            deferred=overlay != 0,
+            foreground=overlay == ADVANCED_OVERLAY_ID,
+            deferred=overlay != ADVANCED_OVERLAY_ID,
         )
 
     def post_remove_overlay(self, overlay_id: int) -> bool:
@@ -972,8 +978,8 @@ class MpvController:
         return self._post(
             lambda: self.remove_overlay(overlay),
             coalesce_key=f"overlay:{overlay}",
-            foreground=overlay == 0,
-            deferred=overlay != 0,
+            foreground=overlay == ADVANCED_OVERLAY_ID,
+            deferred=overlay != ADVANCED_OVERLAY_ID,
         )
 
     def load(self, media_path: str | os.PathLike[str]) -> None:

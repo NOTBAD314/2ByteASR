@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QImage, QUndoStack
 from PySide6.QtTest import QTest
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QPushButton
 
 from twobyteasr.single_instance import SingleInstanceGuard
@@ -296,6 +297,9 @@ def test_multitrack_promotes_native_subtitle_to_live_foreground(tmp_path, monkey
     monkeypatch.setattr(
         page.video_compositor, "set_composition", lambda *_args, **_kwargs: None,
     )
+    monkeypatch.setattr(
+        type(page.video_compositor), "has_video_overlays", property(lambda _self: True),
+    )
     page.resize(1400, 850)
     page.show()
     page.open_project(path)
@@ -315,7 +319,10 @@ def test_multitrack_promotes_native_subtitle_to_live_foreground(tmp_path, monkey
     page._sync_video_compositor(1_000)
     assert page._multitrack_composition_active
     page._activate_selected_advanced_if_needed(force=True)
-    APP.processEvents()
+    # LIVE rasterization runs off the GUI thread; wait for its ready signal.
+    deadline = time.monotonic() + 5
+    while page.advanced_cue_overlay._source.isNull() and time.monotonic() < deadline:
+        QTest.qWait(20)
     trace = page.ensure_active_subtitle_renderer(reason="p74b-test")
 
     assert trace["canonical_renderer_route"] == "native"
@@ -324,7 +331,7 @@ def test_multitrack_promotes_native_subtitle_to_live_foreground(tmp_path, monkey
     assert trace["foreground_owner_count"] == 1
     assert trace["native_track_visible"] is False
     assert trace["advanced_canvas_visible"] is True
-    assert trace["z_order"] == "mpv V1 < Qt V2+ < subtitle foreground < transform"
+    assert trace["z_order"] == "mpv V1 < bitmap V2+ < subtitle foreground < transform"
 
     page.close_page()
     page.deleteLater()

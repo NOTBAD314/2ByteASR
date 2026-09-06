@@ -9,5 +9,6 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 | [0002](0002-playback-single-truth-source.md) | Studio 播放单一真相源 | Accepted | `playback_clock` 是唯一呈现时钟权威，transport 同源派生 |
 | [0003](0003-dual-renderer-live-fidelity.md) | 双渲染器视觉管线 | Accepted | LIVE Qt 近似无条件立即发布，Remotion Fidelity 后台接管；近似 > 缺失 |
 | [0004](0004-offscreen-qt-test-strategy.md) | Qt offscreen 测试与分层验收策略 | Accepted | 合成测试 offscreen 锁语义；UI/视觉结论必须 headed 像素验证 |
+| [0006](0006-native-video-compositor-presentation.md) | 多轨视频原生呈现 | Accepted | Qt 合成经 mpv 位图显示，次视频/字幕/交互分槽，隐藏时清理 |
 
 新增 ADR：复制编号模式 `NNNN-slug.md`，含 状态/背景/决策/后果/证据。

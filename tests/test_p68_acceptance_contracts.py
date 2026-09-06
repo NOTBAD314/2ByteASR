@@ -242,7 +242,7 @@ def test_transform_overlay_above_advanced_canvas(monkeypatch, tmp_path):
         getattr(page.advanced_cue_overlay._snapshot, "cue_id", None),
     )
     assert trace["transform_visible"] is True
-    assert trace["z_order"] == "mpv < advanced < transform"
+    assert trace["z_order"] == "mpv V1 < bitmap V2+ < subtitle foreground < transform"
     assert page.video.ADVANCED_OVERLAY_ID < page.video.TRANSFORM_OVERLAY_ID
     assert page.advanced_cue_overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
     assert not page.position_overlay.testAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)

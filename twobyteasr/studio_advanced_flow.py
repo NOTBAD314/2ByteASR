@@ -1871,14 +1871,12 @@ class StudioAdvancedFlowMixin:
             and not getattr(self, "_empty_playback_state", False)
         )
         canvas = getattr(self, "advanced_cue_overlay", None)
-        # Audio-only playback can cross a short timeline gap before the
-        # follow-selection callback runs. Ensure the active ProjectClock cue
-        # owns a matching LIVE snapshot before committing foreground pixels.
+        # A new video overlay or an audio-only gap can change ownership while
+        # the cue stays selected. Ensure it has a matching foreground raster.
         if (
-            audio_only_promotion
+            (audio_only_promotion or compositor_promotion)
             and canvas is not None
-            and getattr(canvas, "_snapshot", None) is not None
-            and getattr(canvas._snapshot, "cue_id", "") != cue.id
+            and getattr(getattr(canvas, "_snapshot", None), "cue_id", "") != cue.id
         ):
             self._advanced_active_cue_id = cue.id
             self._schedule_advanced_preview(
@@ -2192,5 +2190,5 @@ class StudioAdvancedFlowMixin:
             ),
             "mpv_compositor_overlay_ids": compositor_overlays,
             "video_device_pixel_ratio": float(self.video.devicePixelRatioF()),
-            "z_order": "mpv V1 < Qt V2+ < subtitle foreground < transform",
+            "z_order": "mpv V1 < bitmap V2+ < subtitle foreground < transform",
         }

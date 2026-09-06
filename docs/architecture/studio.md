@@ -5,6 +5,12 @@
 
 ## 组成
 
+2026-09 原生呈现修正（[ADR-0006](../adr/0006-native-video-compositor-presentation.md)）：
+`VideoCompositionScene` 合成次视频后通过 `MpvCanvas.publish_compositor_overlay` 发布到 mpv，
+仅 Qt paint/grab 不足以覆盖 `--wid` D3D 画面。槽位为视频0、字幕1、字幕交互2、视频交互3，
+统一输出预乘 BGRA。视频发布合并至最多约30fps；隐藏/离场取消待发布帧并清理槽位。
+合成器有次视频时普通字幕复用 LIVE 前景，否则恢复 native ASS；以真实屏幕和 mpv 截图双验。
+
 Subtitle Studio 是独立编辑工作台：视频预览（mpv）、当前 cue 编辑器、波形时间轴、cue 列表、
 样式面板、AI 改写流、术语/说话人管理、复查（Review）与压制导出（ExportWorkspace）。
 

@@ -14,13 +14,14 @@ from time import perf_counter, perf_counter_ns
 from typing import Any, Mapping
 
 import numpy as np
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
 from .clip_time_mapper import frame_tolerance_ms
 from .audio_playback_graph import AudioPlaybackDecision, AudioPlaybackGraph
 from .secondary_video import SecondaryVideoSource, SourceState
+from .studio_mpv import VIDEO_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID
 
 
 # ADR-0005（四十五轮）：混合模式 → QPainter 合成模式。
@@ -125,7 +126,44 @@ class VideoCompositionScene(QWidget):
         self._chroma_cache: dict[str, OrderedDict[tuple, QImage]] = {}
         self.audio_graph = AudioPlaybackGraph()
         self.audio_decision = AudioPlaybackDecision("")
+        self._native_frames: tuple[QImage, QImage] | None = None
+        self._native_publish_timer = QTimer(self)
+        self._native_publish_timer.setSingleShot(True)
+        self._native_publish_timer.timeout.connect(self._publish_native_frames)
+        self._last_native_publish = 0.0
+        self._native_publish_ms: deque[float] = deque(maxlen=512)
         self.hide()
+
+    @property
+    def has_video_overlays(self) -> bool:
+        return bool(self._layers)
+
+    def _publish_native_frames(self) -> None:
+        frames, self._native_frames = self._native_frames, None
+        owner = self.parentWidget()
+        publish = getattr(owner, "publish_compositor_overlay", None)
+        if not self.isVisible() or frames is None or not callable(publish):
+            return
+        start = perf_counter()
+        for slot, frame in zip((VIDEO_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID), frames):
+            if frame.isNull():
+                owner.remove_compositor_overlay(slot, force=True)
+            else:
+                publish(slot, frame, self.geometry(), source_bounds=frame.rect(),
+                        context={"caller": "video_compositor", "project_ms": self._project_ms})
+        self._last_native_publish = perf_counter()
+        self._native_publish_ms.append((self._last_native_publish - start) * 1000)
+
+    def hideEvent(self, event) -> None:
+        # Cancel queued work before clearing: a late decoder frame must not
+        # resurrect a hidden track or an old project's bitmap.
+        self._native_publish_timer.stop()
+        self._native_frames = None
+        remove = getattr(self.parentWidget(), "remove_compositor_overlay", None)
+        if callable(remove):
+            remove(VIDEO_OVERLAY_ID, force=True)
+            remove(VIDEO_TRANSFORM_OVERLAY_ID, force=True)
+        super().hideEvent(event)
 
     def _chroma_keyed_image(self, clip_id: str, image: QImage, chroma: Mapping[str, Any], pts_ms: int) -> QImage:
         signature = (
@@ -154,6 +192,7 @@ class VideoCompositionScene(QWidget):
 
     def reset_performance_samples(self) -> None:
         self._secondary_frame_timestamps_ns.clear()
+        self._native_publish_ms.clear()
 
     def performance_snapshot(self) -> dict[str, object]:
         timestamps = self._secondary_frame_timestamps_ns
@@ -179,6 +218,9 @@ class VideoCompositionScene(QWidget):
             "interval_p95_ms": round(p95, 3) if p95 is not None else None,
             "players": len(self._players),
             "layers": len(self._layers),
+            "native_publish_count": len(self._native_publish_ms),
+            "native_publish_p95_ms": round(float(np.percentile(self._native_publish_ms, 95)), 3)
+            if self._native_publish_ms else None,
         }
 
     def telemetry(self) -> list[dict[str, object]]:
@@ -369,7 +411,15 @@ class VideoCompositionScene(QWidget):
         return local, matrix
 
     def paintEvent(self, event) -> None:
-        painter = QPainter(self)
+        # Native --wid video bypasses Qt's backing store. Render once into
+        # shared rasters, then mirror them to mpv at a bounded cadence.
+        frame = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        frame.fill(Qt.GlobalColor.transparent)
+        handles = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        handles.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(frame)
+        gizmo = QPainter(handles)
+        has_handles = False
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         self._layer_polygons.clear()
         now = perf_counter()
@@ -422,11 +472,12 @@ class VideoCompositionScene(QWidget):
                     painter.drawImage(local, image)
                     painter.restore()
                     if clip_id == self._selected_clip_id:
-                        painter.setPen(QPen(QColor("#50E3A4"), 2.0))
-                        painter.setBrush(Qt.BrushStyle.NoBrush)
-                        painter.drawPolygon(polygon)
+                        has_handles = True
+                        gizmo.setPen(QPen(QColor("#50E3A4"), 2.0))
+                        gizmo.setBrush(Qt.BrushStyle.NoBrush)
+                        gizmo.drawPolygon(polygon)
                         handle = polygon.boundingRect().bottomRight()
-                        painter.fillRect(
+                        gizmo.fillRect(
                             QRectF(
                                 handle.x() - self.HANDLE_SIZE / 2,
                                 handle.y() - self.HANDLE_SIZE / 2,
@@ -476,11 +527,12 @@ class VideoCompositionScene(QWidget):
                 )
                 polygon = matrix.map(QPolygonF(local))
                 self._layer_polygons[self._selected_clip_id] = polygon
-                painter.setPen(QPen(QColor("#50E3A4"), 2.0))
-                painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.drawPolygon(polygon)
+                has_handles = True
+                gizmo.setPen(QPen(QColor("#50E3A4"), 2.0))
+                gizmo.setBrush(Qt.BrushStyle.NoBrush)
+                gizmo.drawPolygon(polygon)
                 handle = polygon.boundingRect().bottomRight()
-                painter.fillRect(
+                gizmo.fillRect(
                     QRectF(
                         handle.x() - self.HANDLE_SIZE / 2,
                         handle.y() - self.HANDLE_SIZE / 2,
@@ -490,6 +542,18 @@ class VideoCompositionScene(QWidget):
                     QColor("#50E3A4"),
                 )
         painter.end()
+        gizmo.end()
+        widget_painter = QPainter(self)
+        widget_painter.drawImage(0, 0, frame)
+        widget_painter.drawImage(0, 0, handles)
+        widget_painter.end()
+        self._native_frames = (
+            frame if painted_overlays else QImage(),
+            handles if has_handles else QImage(),
+        )
+        if not self._native_publish_timer.isActive():
+            delay = max(0, round(1000 / 30 - (perf_counter() - self._last_native_publish) * 1000))
+            self._native_publish_timer.start(delay)
 
     def _selected_layer(self) -> dict[str, Any] | None:
         for layer in self._layers:

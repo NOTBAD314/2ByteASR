@@ -1486,7 +1486,7 @@ class StudioVideoFlowMixin:
                 )
             return
         layers = self._multitrack_preview_layers(timeline_ms)
-        self._multitrack_composition_active = len(layers) >= 2
+        self._multitrack_composition_active = False
         if not layers:
             audio_layers = self._multitrack_audio_layers(timeline_ms)
             standalone = next(
@@ -1593,6 +1593,7 @@ class StudioVideoFlowMixin:
             project_ms=int(timeline_ms),
             mpv_path=str(getattr(self.video, "_media_path", "") or ""),
         )
+        self._multitrack_composition_active = scene.has_video_overlays
         master_layer = next(
             (
                 layer for layer in audio_layers
