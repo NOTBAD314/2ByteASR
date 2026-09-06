@@ -556,6 +556,16 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+**UI Polish Recovery（2026-09-06，恢复审计完成待 GPT-6 执行）**
+[`docs/exec-plans/active/2026-09-ui-polish-recovery-master.md`](exec-plans/active/2026-09-ui-polish-recovery-master.md)
+——用户定调"保留大布局，修字体/轨道显示/CTA 层级/小元素"。核心诊断（代码级实证）：①首页 CTA
+塌权重=app 级三条 `QPushButton#primary` 级联、`control_qss`(13px/500) 最后拼接必胜（MainWindow
+从无窗口级样式表，8beb621"窗口级优先"论据被证伪）；②字重体系无治理（TYPE_SCALE 无字重维度、
+typography.py 弃 Heavy 与用户"思源黑体 Heavy 主视觉"诉求冲突、CN/SC 族名混用）；③V2 播放
+不显示=五十轮 EXE 修复真屏待裁定，trace 三分支可定位；④工作区 15 未提交文件已逐文件分流
+（✅保留/⚠️验证/🔶回议）。执行顺序/验收标准/禁忌项见 master §10-12 与
+`docs/design/2026-09-ui-polish-guidelines.md`；进度续记 recovery-worklog（append-only）。
+
 **Studio NLE 产品化交接（2026-09-05，审计完成待 Astra 实施）**
 [`docs/exec-plans/active/2026-09-studio-nle-productization.md`](exec-plans/active/2026-09-studio-nle-productization.md)
 ——GLM 产品架构审计轮（代码走读+真实工程 headed 截图，无产品代码改动）：核心结论=用户持久化
