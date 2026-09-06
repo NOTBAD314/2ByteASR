@@ -8766,7 +8766,7 @@ def run_desktop_app(
         # 首帧后再开工程：窗口刚 show 时 splitter 尺寸未定，立即打开会把
         # 时间线宿主压扁（EXE 实测 39px）。等布局稳定后走同一条编辑链。
         QTimer.singleShot(
-            150,
+            800,
             lambda: window.open_studio_project(startup_project_path, mode="edit", source="argv"),
         )
     _startup_mark("MAIN_WINDOW_CREATED")
