@@ -664,3 +664,63 @@ QC 增量路由存在（consume_state_delta），但 legacy `changed()` 兼容�
 - 冷启动冒烟：argv 开合成工程 120s（24 采样：进程存活、标题 `2ByteASR｜智能游戏字幕工作台`、
   RSS ~350-360MB 稳定、干净 terminate）。
 - swap 入位 dist（无运行实例）+ 18s 复验（存活+标题）全过。
+
+---
+
+## 16. 第四十八轮：用户实测反馈四项（2026-09-06）
+
+> 用户跑四十七轮 EXE 后实测：①划过图标依旧消失（A2 音频行）；②拖 V2 到 V1
+> "不能换轨"——要的是换轨不是插入；③V2 在上应占满视频层但完全不显示；
+> ④主页变丑要回原样。要求用 agy 视觉模型参与讨论。
+
+### 根因与修复
+
+1. **A2 图标擦除（47 轮修复的漏网路径）**：泳道堆叠 [V2,**A2**,V1,A1]——A2 音频行
+   夹在视频区联合矩形内部，悬停其 solo/master 图标命中的是快速路径 1（只补视频
+   泳道）→ A2 图标被清后无人补画（用户截图实证 muted 在/solo+皇冠消失）。
+   修=快速路径 1 补 `_paint_linked_audio_tracks`。
+2. **拖拽换轨语义（agy 判定=层级对调）**：用户原话"并不是要插入轨道 而是要更换
+   V1和V2的轨道"=画面主次支配权。V2 片段拖到 V1 泳道=两轨 z 层对调（复用四十六
+   轮 reorder 命令，可撤销）+双泳道高亮+交界「⇄ 松手交换 V1/V2 层级」指示条；
+   撤销 47 轮的序列覆写插入。可发现性：轨道头 ⠿ 抓手+OpenHand/ClosedHand 光标
+   +tooltip+角色文字后缀（主画面·底层/顶层·覆盖；不用圆角 chip——见 KI-18）。
+3. **V2 完全不显示（真根因）**：`set_composition` 的 served_by_mpv 有
+   `elif track==base_id and mpv_source: served=True` 启发式——层列表缺主轨层时
+   （播放头在 V1 剪辑空隙/主轨 clips 未物化）叠加层顶替成 base 被误判"mpv 已
+   服务"直接跳过 → 永不渲染。修=只认显式 primary_media 或源路径相等。
+   HEVC MOV 端到端复现验证（testsrc2→libx265/hvc1）：探针 codec=hevc→mp4 代理
+   生成→合成 painted=True（53667 像素）。
+4. **主页回滚**：03bd900 的识别方案卡压缩（图标 68→36/等边距/方案行不撑满/内容
+   区顶对齐）全部回退到 927fdad 形态。
+5. **argv 工程直开（agy EXE 评审发现）**：EXE argv 传 .2byteproj 被
+   _supported_paths 丢弃回退识别首页（此前两轮"工程冒烟"其实没开工程）→ 修 +
+   延迟 800ms 等 splitter 定型。
+
+### KI-18（dev 布局敏感 Qt AV，重大排查记录）
+
+dev 环境（offscreen+windows 均触发）`open_project` 确定性 Qt6Widgets.dll 6.9.2
+偏移 0x43a7d 段错误。**同语义代码不同字节布局结果翻转**（signal+音频补画两种
+写法一过一崩；信号声明移位/grip 展开等扰动均改变结果）=布局决定性 UAF，无逻辑
+bug 可修。受控 S 系列矩阵：paint 短路→过；单 hunk 全过；组合必崩。**EXE
+（PyInstaller 布局独立）argv 开真工程 120s+PrintWindow 抓图全程不崩**（素材
+离线标题证明工程链执行）→ 发布裁定通过。影响：offscreen 触发测试 skip
+（test_p74_media_pool_ui 单测）；dev headed studio 页面级 verify 受阻，本轮以
+单测 67 绿+HEVC 像素断言+EXE 真机抓图替代。长期：PySide6 升降级/WinDbG 符号。
+
+### Verification（2026-09-06）
+
+- 单测：round47+48 文件 67 绿+1 skip（KI-18）；swap 手势信号断言（拖 V2 片段到
+  V1 泳道→video_track_swap_requested("V2","V1")，不再 reassign）。
+- 回归：timeline_tool_interaction/p8a/p8c/commands/p74 全绿。
+- HEVC 复现：tmp/round48/repro_hevc_overlay.py painted=True。
+- EXE：staging f30a772 argv 开工程 120s 冒烟+PrintWindow 抓图不崩；swap 入位
+  dist+18s 复验过。
+- agy：拖拽语义判定（层级对调+整轨级反馈+可发现性四改造）已吸收实现；EXE
+  视觉终评受阻于 KI-18/argv 布局（见下），待用户真机反馈。
+
+### Deferred（本轮新增）
+
+1. splitter 布局恢复不做窗口尺寸适配（argv/跨显示器场景时间线被压扁——真实
+   用户 hub 主路径自匹配不受影响）。
+2. agy 建议：轨道头分界线"⇅ 一键对调"按钮（比拖拽更防误触）、片段右键"设为主
+   画面轨"。
