@@ -128,6 +128,8 @@ from .autosave_deadline import AutosaveDeadline
 from .studio_theme import STUDIO_COMMANDS
 from .studio_helpers import (
     _format_ms,
+    format_timeline_timecode,
+    parse_timeline_timecode,
     media_relink_warning,
     probe_media_identity,
     render_style_sample,
@@ -872,6 +874,7 @@ class SubtitleStudioPage(
             "reverse": lambda: self._shuttle(-1),
             "pause": lambda: self._shuttle(0),
             "forward": lambda: self._shuttle(1),
+            "toggle_snap": lambda: self.snap_toggle.setChecked(not self.snap_toggle.isChecked()),
             "split": self._split_current,
             "merge": self._merge_next,
             "merge_previous": lambda: self.cue_controller.merge_with_neighbor(-1),
@@ -913,6 +916,10 @@ class SubtitleStudioPage(
 
     def eventFilter(self, watched, event) -> bool:
         event_type = event.type()
+        scroll = getattr(self, 'project_library_scroll', None)
+        if scroll is not None and watched is scroll.viewport() and event_type == QEvent.Type.Resize:
+            if self.project is None and hasattr(self, '_hub_card_widgets'):
+                self._refresh_studio_empty_state()
         if event_type not in self._FILTERED_EVENT_TYPES:
             return False
         if event_type in (QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseButtonPress):
@@ -1329,11 +1336,10 @@ class SubtitleStudioPage(
         full = ("AI设计", "检查", "样式", "视频", "剪辑助手", "素材")
         medium = ("AI", "检查", "样式", "视频", "剪辑", "素材")
         width = max(1, drawer.width())
-        # Measured needs (logical px): icon tier 432, medium 442, full 487.
-        # Thresholds add headroom so the sixth tab is never pushed out.
-        if width >= 510:
+        # Compact glyphs leave room for readable labels in the default drawer.
+        if width >= 460:
             labels, mode, icon_only = full, "full", False
-        elif width >= 460:
+        elif width >= 370:
             labels, mode, icon_only = medium, "medium", False
         else:
             labels, mode, icon_only = ("", "", "", "", "", ""), "icon", True
@@ -1364,10 +1370,7 @@ class SubtitleStudioPage(
         if getattr(self, "_review_mode", False):
             QTimer.singleShot(0, self._refresh_review_summary_strip)
         if hasattr(self, "studio_empty"):
-            origin = self.workspace_splitter.mapTo(self, QPoint(0, 0))
-            self.studio_empty.setGeometry(
-                origin.x(), origin.y(), self.workspace_splitter.width(), self.workspace_splitter.height()
-            )
+            # workspace_host's StackAll layout owns both page rectangles.
             if self.project is None and not getattr(self, "_hub_refresh_pending", False):
                 self._hub_refresh_pending = True
                 def refresh_hub() -> None:
@@ -1376,6 +1379,8 @@ class SubtitleStudioPage(
                 QTimer.singleShot(0, refresh_hub)
 
     def _show_teach_hint(self, key: str) -> None:
+        if self.project is None:
+            return
         messages = {
             "studio": "Space：播放 / 暂停    Q / W：快速调整字幕边界    双击时间轴字幕：直接编辑",
             "razor": "C：剃刀（按住拖动看两句预览，松开切开）    V：返回选择",
@@ -1539,7 +1544,7 @@ class SubtitleStudioPage(
         # Structural V1 edits only alter the video lane and the playhead. Keep
         # subtitle tracks/waveform out of the dirty region.
         self.timeline.update(self.timeline._video_track_rect().toAlignedRect())
-        self.position_label.setText(_format_ms(mapped_ms))
+        self.position_label.setText(format_timeline_timecode(mapped_ms))
         duration = timeline_duration_ms(self.project) if self.project else 0
         if duration:
             self.position_slider.setValue(round(mapped_ms * 1000 / duration))
@@ -1711,6 +1716,25 @@ class SubtitleStudioPage(
             merge_button.setChecked(mode == "merge")
         if mode == "razor":
             self._show_teach_hint("razor")
+
+    def _toggle_timeline_snap(self, enabled: bool) -> None:
+        self.timeline.set_snap_enabled(bool(enabled))
+        if self.project:
+            self._schedule_autosave()
+
+    def _go_to_timecode(self) -> None:
+        milliseconds = parse_timeline_timecode(
+            self.timecode_input.text() if hasattr(self, "timecode_input") else ""
+        )
+        if milliseconds is None:
+            if hasattr(self, "timecode_input"):
+                self.timecode_input.setToolTip("时间码格式：mm:ss.ms 或 hh:mm:ss.ms")
+            return
+        duration = timeline_duration_ms(self.project) if self.project else 0
+        milliseconds = min(max(0, milliseconds), max(0, int(duration or milliseconds)))
+        if hasattr(self, "timecode_input"):
+            self.timecode_input.setText(format_timeline_timecode(milliseconds))
+        self._seek(milliseconds / 1000.0)
 
     def _merge_pair_clicked(self, prior_cue_id: str, clicked_cue_id: str) -> None:
         """Merge tool two-click semantics: first click selects the anchor,
@@ -1921,6 +1945,7 @@ class SubtitleStudioPage(
                 "scroll_ms": self.timeline.visible_start_ms,
                 "bilingual_mode": self.bilingual_button.isChecked(),
                 "follow_playhead": self.follow_playhead_toggle.isChecked(),
+                "timeline_snap_enabled": bool(self.timeline.snap_enabled),
                 "timeline_tool": self.timeline.tool_mode,
                 "layout": {
                     "upper_sizes": self.upper_splitter.sizes(),
@@ -1960,6 +1985,9 @@ class SubtitleStudioPage(
             left = max(380, sizes[0])
             context = min(430, max(380, round(total * 0.22)))
             self.upper_splitter.setSizes([left, max(420, total - left - context), context])
+        from .ui_motion import reveal_cue
+        if getattr(self, '_project_view_state', '') == 'open':
+            reveal_cue(self.context_panel)
 
     def _collapse_context_panel(self) -> None:
         self._last_context_tab = self.context_drawer.currentIndex()

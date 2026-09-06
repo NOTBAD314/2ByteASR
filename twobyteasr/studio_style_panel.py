@@ -103,8 +103,11 @@ class StudioStylePanelMixin:
         return FillEditorDialog(*args, **kwargs)
 
     @staticmethod
-    def _style_icon(name: str, color: str = INK):
-        return _icon(name, color)
+    def _style_icon(name: str, color: str | None = None):
+        if color is not None:
+            return _icon(name, color)
+        from .themed_icons import themed_icon
+        return themed_icon(name)
 
     @staticmethod
     def _style_field(label: str, control: QWidget) -> QWidget:

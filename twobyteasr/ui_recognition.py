@@ -267,10 +267,10 @@ class RecognitionRoleCard(QFrame):
             return False
 
         config = {
-            "compact": {"margins": (16, 14, 16, 12), "spacing": 7, "icon": 44, "glyph": 20, "gap": 0, "minimum": 228},
-            "normal": {"margins": (18, 18, 18, 14), "spacing": 9, "icon": 56, "glyph": 26, "gap": 4, "minimum": 288},
-            "large": {"margins": (20, 20, 20, 16), "spacing": 10, "icon": 68, "glyph": 32, "gap": 7, "minimum": 342},
-            "extra_large": {"margins": (22, 22, 22, 17), "spacing": 11, "icon": 68, "glyph": 32, "gap": 8, "minimum": 376},
+            "compact": {"margins": (16, 12, 16, 12), "spacing": 8, "icon": 32, "glyph": 16, "gap": 0, "minimum": 228},
+            "normal": {"margins": (16, 16, 16, 16), "spacing": 8, "icon": 36, "glyph": 18, "gap": 0, "minimum": 256},
+            "large": {"margins": (16, 16, 16, 16), "spacing": 8, "icon": 36, "glyph": 18, "gap": 0, "minimum": 256},
+            "extra_large": {"margins": (16, 16, 16, 16), "spacing": 8, "icon": 36, "glyph": 18, "gap": 0, "minimum": 256},
         }[profile]
         self._responsive_profile = profile
         self._responsive_apply_count += 1
@@ -284,7 +284,7 @@ class RecognitionRoleCard(QFrame):
             QSizePolicy.Policy.Minimum,
             QSizePolicy.Policy.Fixed,
         )
-        self._apply_identity_balance(profile != "compact")
+        self._apply_identity_balance(False)
         self.icon_label.setFixedSize(config["icon"], config["icon"])
         self.description_label.setVisible(profile != "compact")
         import qtawesome as qta

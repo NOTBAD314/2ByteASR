@@ -6,7 +6,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from PySide6.QtCore import (QTimer)
 from .studio_edit_sequence import (sequence_of, timeline_duration_ms)
-from .studio_helpers import _format_ms
+from .studio_helpers import _format_ms, format_timeline_timecode
 from .studio_sequence_mapper import (source_to_timeline, timeline_to_source)
 from .studio_widgets import _icon
 from .style_recipe import (recipe_payload_for_style, route_recipe)
@@ -134,7 +134,10 @@ class StudioPlaybackFlowMixin:
             self.advanced_cue_overlay.sync_time(
                 milliseconds, paused=bool(getattr(self.video, "_paused", True)),
             )
-        self.position_label.setText(_format_ms(milliseconds))
+        self.position_label.setText(format_timeline_timecode(milliseconds))
+        timecode_input = getattr(self, "timecode_input", None)
+        if timecode_input is not None and not timecode_input.hasFocus():
+            timecode_input.setText(format_timeline_timecode(milliseconds))
         self.timeline.set_playhead(milliseconds)
         deferred_follow = bool(
             defer_follow

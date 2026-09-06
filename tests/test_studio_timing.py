@@ -10,6 +10,7 @@ from twobyteasr.studio_commands import BatchTimingCommand, set_cues_timing_offse
 from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject
 from twobyteasr.studio_timing import CueSelectionModel, loop_region, recommend_many, snap_candidates
 from twobyteasr.studio_ui import WaveformTimeline
+from twobyteasr.studio_helpers import format_timeline_timecode, parse_timeline_timecode
 
 
 def _project():
@@ -58,6 +59,33 @@ def test_snap_candidates_report_semantic_source():
     project = _project()
     candidates = snap_candidates(project, project.cues[0], 1055, edge="start", threshold_ms=20)
     assert candidates and candidates[0][1] == "首字/末字时间"
+
+
+def test_transport_timecode_round_trip_supports_hours_and_minutes_only():
+    assert format_timeline_timecode(3_723_004) == "01:02:03.004"
+    assert parse_timeline_timecode("01:02:03.004") == 3_723_004
+    assert parse_timeline_timecode("02:03.004") == 123_004
+    assert parse_timeline_timecode("01:60.000") is None
+
+
+def test_timeline_scrub_emits_seek_and_snap_can_be_disabled():
+    app = QApplication.instance() or QApplication([])
+    timeline = WaveformTimeline()
+    timeline.resize(900, 300)
+    timeline.set_project(_project())
+    timeline.show()
+    app.processEvents()
+    seeks = []
+    timeline.seek_requested.connect(seeks.append)
+    x = round(timeline._time_to_x(5_000))
+    QTest.mousePress(timeline, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(x, 10))
+    QTest.mouseMove(timeline, QPoint(x + 20, 10), 10)
+    QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier, QPoint(x + 20, 10))
+    assert seeks and seeks[-1] > 5.0
+    assert timeline._snap_time(1_990, "b") == 2_000
+    timeline.set_snap_enabled(False)
+    assert timeline._snap_time(1_990, "b") == 1_990
+    timeline.deleteLater()
 
 
 def test_timeline_marquee_selects_visible_cues_in_both_directions():

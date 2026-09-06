@@ -495,9 +495,10 @@ class StudioStyleController:
         preset_more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         preset_row.addWidget(preset_more)
         preset_layout.addLayout(preset_row)
-        page.style_library_button = QPushButton("打开 Style Library")
+        page.style_library_button = QPushButton("打开样式库")
         page.style_library_button.setObjectName("studioButton")
-        page.style_library_button.setIcon(page._style_icon("fa5s.swatchbook"))
+        from .themed_icons import install_themed_icon
+        install_themed_icon(page.style_library_button, "fa5s.swatchbook")
         page.style_library_button.clicked.connect(page._open_style_library)
         preset_layout.addWidget(page.style_library_button)
         layout.addWidget(preset_card)

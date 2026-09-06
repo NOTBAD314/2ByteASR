@@ -58,6 +58,37 @@ def _format_ms(milliseconds: int) -> str:
     return f"{minutes:02d}:{seconds:02d}.{millis:03d}"
 
 
+def format_timeline_timecode(milliseconds: int) -> str:
+    """Format the Studio transport clock with an explicit hours field."""
+    total = max(0, int(milliseconds))
+    hours, remainder = divmod(total, 3_600_000)
+    minutes, remainder = divmod(remainder, 60_000)
+    seconds, millis = divmod(remainder, 1000)
+    return f"{hours:02d}:{minutes:02d}:{seconds:02d}.{millis:03d}"
+
+
+def parse_timeline_timecode(value: str) -> int | None:
+    """Parse hh:mm:ss.ms or mm:ss.ms transport input."""
+    text = str(value or "").strip()
+    if not text:
+        return None
+    parts = text.split(":")
+    if len(parts) not in (2, 3):
+        return None
+    try:
+        seconds_part = parts[-1].replace(",", ".")
+        seconds = float(seconds_part)
+        if not 0 <= seconds < 60:
+            return None
+        minutes = int(parts[-2])
+        hours = int(parts[-3]) if len(parts) == 3 else 0
+        if minutes < 0 or hours < 0 or (len(parts) == 3 and minutes >= 60):
+            return None
+    except (TypeError, ValueError):
+        return None
+    return round((hours * 3600 + minutes * 60 + seconds) * 1000)
+
+
 
 def _preview_color(value: object, fallback: str = "#FFFFFFFF") -> QColor:
     """Resolve legacy #RRGGBB, Qt #AARRGGBB, and recipe color values."""

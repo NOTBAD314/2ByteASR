@@ -48,6 +48,7 @@ STUDIO_COMMANDS = {
     "reverse": ("反向播放", "J"),
     "pause": ("暂停", "K"),
     "forward": ("正向播放", "L"),
+    "toggle_snap": ("切换时间轴吸附", "S"),
     "split": ("拆分当前字幕", "Ctrl+Shift+S"),
     "merge": ("与下一条合并", "Ctrl+Shift+M"),
     "confirm_review": ("确认当前审核", "Enter"),

@@ -134,16 +134,14 @@ class StudioHubMixin:
         chrome = 22 + 16 + 18
         aspect = float(getattr(self, "_resume_cover_aspect", 16 / 9) or (16 / 9))
         aspect = max(1.2, min(2.0, aspect))
-        columns, card_width, _gap = self._library_grid_metrics(
-            getattr(self, "project_library_scroll", self).viewport().width()
-            if hasattr(self, "project_library_scroll") else visible + 84
-        )
-        card_cover_h = round(max(220, card_width - 20) * 9 / 16)
-        floor_h = round(card_cover_h * 1.25)
-        # Wide windows should grow the 16:9 preview instead of leaving a
-        # small poster in a large hero. Cap so the library still scrolls.
-        max_h = min(480, max(floor_h, round(visible * 0.28)))
-        preview_h = max(floor_h, min(max_h, round((visible - info_min - chrome) / aspect)))
+        has_cover = bool(getattr(self, "_resume_has_cover", False))
+        self.resume_preview.setVisible(has_cover)
+        if not has_cover:
+            # Empty artwork carries no information. Let project titles and
+            # the recent grid occupy the first screen instead of a giant CC.
+            self.resume_hero.setFixedHeight(224)
+            return
+        preview_h = min(280, max(192, round(visible * 0.20)))
         preview_w = round(preview_h * aspect)
         if preview_w + info_min + chrome > visible:
             preview_w = max(200, visible - info_min - chrome)
@@ -152,6 +150,15 @@ class StudioHubMixin:
         self.resume_hero.setFixedHeight(preview_h + 32)
 
     def _refresh_studio_empty_state(self) -> None:
+        if getattr(self, '_hub_layout_refreshing', False):
+            return
+        self._hub_layout_refreshing = True
+        try:
+            self._rebuild_project_library()
+        finally:
+            self._hub_layout_refreshing = False
+
+    def _rebuild_project_library(self) -> None:
         if not hasattr(self, "studio_empty"):
             return
         self.studio_empty.setVisible(self.project is None)
@@ -173,17 +180,21 @@ class StudioHubMixin:
         while self.all_projects_layout.count():
             item = self.all_projects_layout.takeAt(0)
             if item and item.widget() is not None:
+                item.widget().hide()
                 item.widget().deleteLater()
         while self.project_list_layout.count():
             item = self.project_list_layout.takeAt(0)
             if item and item.widget() is not None:
+                item.widget().hide()
                 item.widget().deleteLater()
         self._hub_card_widgets = []
         card_items: list[QToolButton] = []
         viewport_width = self.project_library_scroll.viewport().width() if hasattr(self, "project_library_scroll") else self.width()
         columns, card_width, gap = self._library_grid_metrics(viewport_width)
         for column in range(8):
-            self.all_projects_layout.setColumnMinimumWidth(column, card_width if column < columns else 0)
+            # Each grid cell contains an entire flex row, not one card. Giving
+            # unused grid columns a card width doubled the minimum width.
+            self.all_projects_layout.setColumnMinimumWidth(column, 0)
             self.all_projects_layout.setColumnStretch(column, 0)
         for index, record in enumerate(records):
             card = self._build_project_card(record, card_width)
@@ -219,6 +230,7 @@ class StudioHubMixin:
         self.resume_hero.setVisible(bool(records) and not query)
         self._sync_resume_hero_geometry()
         self._set_project_library_view(getattr(self, "_project_library_view_mode", "card"), refresh=False)
+        self._hub_viewport_width = self.project_library_scroll.viewport().width()
 
     def _project_status(self, record: dict[str, object]) -> tuple[str, str]:
         path = Path(str(record.get("path", "")))
@@ -314,6 +326,8 @@ class StudioHubMixin:
         actions.setSpacing(6)
         open_button = QPushButton("继续编辑")
         open_button.setObjectName("projectCardOpen")
+        from .design.presentation import button_role
+        button_role(open_button, 'primary', icon='fa5s.play')
         open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         open_button.setMinimumHeight(34)
         open_button.clicked.connect(lambda _checked=False, target=str(path): self._open_recent_project_card(target))
@@ -373,6 +387,7 @@ class StudioHubMixin:
         if not hasattr(self, "resume_title"):
             return
         if not record:
+            self._resume_has_cover = False
             self._resume_target = ""
             self.resume_title.setText("还没有打开过工程")
             self.resume_meta.setText("导入视频或打开 .2byteproj，开始你的第一批字幕。")
@@ -399,6 +414,7 @@ class StudioHubMixin:
         self.resume_continue_button.setEnabled(enabled)
         self.resume_details_button.setEnabled(enabled)
         source = self._cover_source_pixmap(record)
+        self._resume_has_cover = not source.isNull()
         if source.isNull():
             source = self._placeholder_cover(640, 360)
             self._resume_cover_aspect = 16 / 9
@@ -558,12 +574,13 @@ class StudioHubMixin:
             return
         self._project_opening_path = str(project_path.resolve())
         self._project_view_state = "loading"
-        self._set_hub_toolbar_mode(False)
         self.save_state.setText("正在打开…")
         self.hub_loading_label.setText("正在打开工程…")
         self.hub_loading_label.show()
         self.studio_empty.setEnabled(False)
-        QApplication.processEvents()
+        # Paint the existing, stable Hub. Never drain an event loop between
+        # changing toolbar visibility and restoring the destination layout.
+        self.hub_loading_label.repaint()
         host = self.window()
         if host is not self and hasattr(host, "open_studio_project"):
             host.open_studio_project(str(project_path), mode="edit", source="recent_card")
@@ -586,6 +603,8 @@ class StudioHubMixin:
 
     def _set_hub_toolbar_mode(self, hub: bool) -> None:
         """Keep project-only actions out of the project-free Hub header."""
+        if hub and hasattr(self, "teach_banner"):
+            self.teach_banner.hide()
         if hasattr(self, "studio_toolbar"):
             self.studio_toolbar.setProperty("hubMode", bool(hub))
             self.studio_toolbar.style().unpolish(self.studio_toolbar)
@@ -613,6 +632,8 @@ class StudioHubMixin:
             self.studio_library_button.setVisible(True)
         if hasattr(self, "_sync_navigation_chrome"):
             self._sync_navigation_chrome()
+        for widget in getattr(self, '_studio_toolbar_overflow_widgets', ()):
+            widget.hide()
 
     def _show_hub_preferences(self) -> None:
         from .application_settings import open_application_settings

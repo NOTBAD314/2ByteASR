@@ -55,6 +55,7 @@ from twobyteasr.model_storage import ModelStorageDialog
 from twobyteasr.processes import popen_hidden_subprocess, run_hidden_subprocess
 from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation
 from twobyteasr.ui_theme import WORKSHOP_TOKENS
+from twobyteasr.themed_icons import install_themed_icon
 from twobyteasr.ui_widgets import CategoryChip, PillLabel, StatusBadge
 
 
@@ -2234,7 +2235,9 @@ def build_workshop_qss(theme=None) -> str:
     from .ui_theme import theme_definition
 
     active = theme or theme_definition(theme_key())
-    return retheme_qss(WORKSHOP_QSS, active) + _workshop_theme_override(active)
+    from .design.control_qss import build_control_qss
+    from .design.surface_qss import build_surface_qss
+    return retheme_qss(WORKSHOP_QSS, active) + _workshop_theme_override(active) + build_control_qss(active) + build_surface_qss(active)
 
 
 class ModelCard(QFrame):
@@ -3984,11 +3987,11 @@ class ModelWorkshopPage(QWidget):
 
         self.ai_segmentation_button = QPushButton("AI 模型 / 智能断句")
         self.ai_segmentation_button.setObjectName("workshopSecondary")
-        self.ai_segmentation_button.setIcon(_icon("fa5s.project-diagram", WORKSHOP_TOKENS["green"]))
+        install_themed_icon(self.ai_segmentation_button, "fa5s.project-diagram")
         self.ai_segmentation_button.clicked.connect(self.ai_segmentation_requested)
         self.task_settings_button = QPushButton("高级设置 / 任务设置")
         self.task_settings_button.setObjectName("workshopSecondary")
-        self.task_settings_button.setIcon(_icon("fa5s.sliders-h", WORKSHOP_TOKENS["green"]))
+        install_themed_icon(self.task_settings_button, "fa5s.sliders-h")
         self.task_settings_button.clicked.connect(self.task_settings_requested)
 
         search_row = QHBoxLayout()
@@ -4177,14 +4180,14 @@ class ModelWorkshopPage(QWidget):
         layout.addWidget(self.detail_action)
         self.detail_docs = QPushButton("查看技术说明")
         self.detail_docs.setObjectName("workshopSecondary")
-        self.detail_docs.setIcon(_icon("fa5s.file-alt", WORKSHOP_TOKENS["icon"]))
+        install_themed_icon(self.detail_docs, "fa5s.file-alt")
         self.detail_docs.clicked.connect(self._show_technical_details)
         layout.addWidget(self.detail_docs)
         # API 模型详情：显式配置入口（三十四轮——配置完成后没有再次编辑
         # key/模型/地址的办法）。
         self.detail_configure = QPushButton("配置密钥与接口")
         self.detail_configure.setObjectName("workshopSecondary")
-        self.detail_configure.setIcon(_icon("fa5s.key", WORKSHOP_TOKENS["icon"]))
+        install_themed_icon(self.detail_configure, "fa5s.key")
         self.detail_configure.setCursor(Qt.CursorShape.PointingHandCursor)
         self.detail_configure.clicked.connect(self._configure_current_api)
         layout.addWidget(self.detail_configure)
@@ -4801,6 +4804,11 @@ class ModelWorkshopPage(QWidget):
         if state == "missing":
             action_text = f"{translate('下载', language)} {model.name}"
         self.detail_action.setText(translate(action_text, language))
+        from .design.presentation import button_role
+        self.detail_action.setObjectName('studioButton' if state == 'selected' else 'studioPrimary')
+        button_role(self.detail_action, 'secondary' if state == 'selected' else 'primary')
+        self.detail_action.style().unpolish(self.detail_action)
+        self.detail_action.style().polish(self.detail_action)
         self.detail_action.setEnabled(enabled)
         manageable = bool(
             model.download_key

@@ -1380,17 +1380,22 @@ class CollapsibleFrame(QFrame):
         self.chevron.setIconSize(QSize(14, 14))
 
     def set_expanded(self, expanded: bool, animate: bool = True):
+        from .ui_motion import MOTION_PANEL_MS, motion_duration
         self._expanded = bool(expanded)
         # 留 6px 余量：不同系统字体度量差异会导致 sizeHint 低估、内容被截
         target = self.content.sizeHint().height() + 6 if expanded else 0
         self.content.setVisible(True)
         self.content.setMinimumHeight(0)
-        if animate:
+        duration = motion_duration(MOTION_PANEL_MS)
+        if animate and duration and self.isVisible() and target <= 360:
             self.animation.stop()
-            self.animation.setStartValue(self.content.maximumHeight())
+            self.animation.setDuration(duration)
+            self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+            self.animation.setStartValue(min(self.content.height(), self.content.maximumHeight(), 360))
             self.animation.setEndValue(target)
             self.animation.start()
         else:
+            self.animation.stop()
             self.content.setMaximumHeight(target)
         self._refresh_header()
         self.toggled.emit(bool(expanded))
@@ -3215,6 +3220,8 @@ class ModalHost(QFrame):
         if content.parentWidget() is not self.body:
             content.setParent(self.body)
         self.body_lay.addWidget(content, 1)
+        from .design.presentation import prepare_controls
+        prepare_controls(content)
         content.show()
 
         # The body belongs to the shared host, not to any hosted page.  Restore
@@ -3779,17 +3786,14 @@ class MainWindow(QWidget):
         widget = self.pages.widget(target) if isinstance(target, int) else target
         if widget is None or self.pages.currentWidget() is widget:
             return
-        self.setUpdatesEnabled(False)
-        try:
+        from .ui_motion import atomic_layout, reveal_cue
+        with atomic_layout(self):
             widget.ensurePolished()
             self.pages.setCurrentWidget(widget)
             self.pages.layout().activate()
             if hasattr(self, "content_layout"):
                 self.content_layout.activate()
-        finally:
-            self.setUpdatesEnabled(True)
-            self.pages.update()
-            self.update()
+        reveal_cue(self.app_header if self.app_header.isVisible() else self.studio_page.studio_toolbar)
 
     def _update_bottom_bar_visibility(self, index: int = None):
         # Bottom CTA is only relevant on the main settings page (index 0).
@@ -4495,7 +4499,7 @@ class MainWindow(QWidget):
         surface = QFrame()
         surface.setObjectName("settingsSurface")
         # P0 Resize: allow vertical growth on tall windows; keep a sensible minimum for density.
-        surface.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
+        surface.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         surface.setMinimumHeight(320)
         self.settings_surface = surface
         surface_layout = QHBoxLayout(surface)
@@ -4605,7 +4609,8 @@ class MainWindow(QWidget):
         batch_layout.addLayout(self.glossary_chips_layout)
         profile_layout.addWidget(batch_glossary)
         profile_layout.addStretch(1)
-        left.addWidget(content_profile, 1)
+        left.addWidget(content_profile, 0, Qt.AlignmentFlag.AlignTop)
+        left.addStretch(1)
 
         right = QVBoxLayout()
         right.setSpacing(8)
@@ -4629,20 +4634,23 @@ class MainWindow(QWidget):
         recognition_note.setObjectName("pageSubtitle")
         recognition_note.hide()
         profile_row = QHBoxLayout()
-        profile_row.setSpacing(7)
+        profile_row.setSpacing(8)
         profile_label = QLabel("当前方案")
         profile_label.setObjectName("fieldLabel")
         profile_row.addWidget(profile_label)
         self.project_profile_combo = FramelessPopupCombo()
         self.project_profile_combo.setObjectName("projectProfileCombo")
+        from .design.presentation import field_width, button_role
+        field_width(self.project_profile_combo, 'preferred')
         self.project_profile_combo.setToolTip("保存并复用模型、词库、样式、输出与审核设置")
         self.project_profile_combo.currentIndexChanged.connect(self._project_profile_selected)
-        profile_row.addWidget(self.project_profile_combo, 1)
+        profile_row.addWidget(self.project_profile_combo)
         self.project_profile_manage = AnimatedButton("")
         self.project_profile_manage.setObjectName("softAction")
         self.project_profile_manage.setIcon(_icon("fa5s.ellipsis-h"))
         self.project_profile_manage.setToolTip("管理 Project / Game Profile")
         self.project_profile_manage.setFixedSize(34, 32)
+        button_role(self.project_profile_manage, 'icon', icon='fa5s.ellipsis-h', size='compact')
         self.project_profile_manage.clicked.connect(self._show_project_profile_menu)
         profile_row.addWidget(self.project_profile_manage)
         self.profile_recommendation = QLabel("")
@@ -4657,16 +4665,18 @@ class MainWindow(QWidget):
         plan_row.addWidget(plan_label)
         self.recognition_mode_combo = FramelessPopupCombo()
         self.recognition_mode_combo.setObjectName("recognitionPlanCombo")
+        field_width(self.recognition_mode_combo, 'compact')
         for plan in plan_options():
             self.recognition_mode_combo.addItem(plan.label, plan.key)
         self.recognition_mode_combo.setToolTip("新手只需选择目标；高级用户可切换到自定义并继续使用模型卡")
         self.recognition_mode_combo.currentIndexChanged.connect(self._apply_recognition_plan_from_ui)
-        plan_row.addWidget(self.recognition_mode_combo, 1)
+        plan_row.addWidget(self.recognition_mode_combo)
         self.recognition_plan_hint = QLabel("")
         self.recognition_plan_hint.setObjectName("muted")
         self.recognition_plan_hint.setWordWrap(True)
         self.recognition_plan_hint.hide()
-        plan_row.addLayout(profile_row, 1)
+        plan_row.addLayout(profile_row)
+        plan_row.addStretch(1)
         right.addLayout(plan_row)
         # 识别方案：三张角色模型卡（批准图核心区）
         from twobyteasr.ui_recognition import RecognitionPlanWidget
@@ -5085,7 +5095,7 @@ class MainWindow(QWidget):
         studio_button.setMinimumHeight(52)
         self.start_button = AnimatedButton("开始生成字幕")
         self.start_button.setObjectName("primary")
-        self.start_button.setIcon(_icon("fa5s.play-circle", "white"))
+        install_themed_icon(self.start_button, "fa5s.play-circle", "on_accent")
         self.start_button.setIconSize(QSize(24, 24))
         self.start_button.setMinimumWidth(220)
         self.start_button.setMinimumHeight(52)
@@ -5381,7 +5391,7 @@ class MainWindow(QWidget):
         primary_row.addStretch(1)
         self.burn_subtitle_result_button = AnimatedButton("压制字幕视频")
         self.burn_subtitle_result_button.setObjectName("primary")
-        self.burn_subtitle_result_button.setIcon(_icon("fa5s.film", "white"))
+        install_themed_icon(self.burn_subtitle_result_button, "fa5s.film", "on_accent")
         self.burn_subtitle_result_button.setMinimumSize(210, 48)
         self.burn_subtitle_result_button.setMaximumWidth(280)
         self.burn_subtitle_result_button.setToolTip("进入工作台调整字幕与样式，确认后再导出视频")

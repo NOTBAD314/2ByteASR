@@ -42,4 +42,25 @@ QLabel#projectCardMeta, QLabel#resumeProjectMeta {{ font-size: 12px; font-weight
 QToolButton#recentProjectCard, QFrame#resumeProjectCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r['surface']}px; }}
 QToolButton#recentProjectCard:hover {{ background: {t.surface}; border-color: {t.accent}; }}
 QToolButton#recentProjectCard:focus {{ border: 2px solid {t.accent}; }}
+QTabWidget#contextDrawer QTabBar::tab {{ min-width: 36px; max-width: 88px; min-height: 32px; padding: 2px 4px; font-size: 12px; }}
+QTabWidget#contextDrawer[tabMode="icon"] QTabBar::tab {{ min-width: 36px; max-width: 44px; min-height: 32px; padding: 2px 4px; }}
+QFrame#settingsSurface {{ background: transparent; border: 0; border-radius: 0; }}
+QFrame#homeContentProfile {{ background: {t.panel}; border: 0; border-radius: {r['surface']}px; }}
+QFrame#recognitionRoleCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r['surface']}px; }}
+QFrame#recognitionRoleCard:hover, QFrame#recognitionRoleCard:focus {{ border-color: {t.accent}; }}
+QFrame#recognitionRoleCard[density] QLabel#recognitionRoleIcon {{
+    min-width: 32px; max-width: 36px; min-height: 32px; max-height: 36px; border-radius: {r['control']}px;
+}}
+QFrame#recognitionRoleCard[density] QLabel#recognitionRoleLabel {{ font-size: 14px; font-weight: 600; }}
+QFrame#recognitionRoleCard[density] QLabel#recognitionModelName {{ font-size: 22px; font-weight: 650; }}
+QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ font-size: 20px; }}
+QFrame#recognitionRoleCard[density] QLabel#recognitionModelDescription {{ font-size: 12px; font-weight: 400; color: {t.text_secondary}; }}
+QFrame#accordion {{ background: {t.panel}; border: 1px solid {t.border}; border-radius: {r['control']}px; }}
+QPushButton#accordionButton {{ background: transparent; border: 0; min-height: 32px; padding: 4px 8px; font-size: 14px; font-weight: 600; }}
+QLabel#accordionSummary {{ color: {t.text_secondary}; font-size: 12px; font-weight: 400; }}
+QFrame#workshopContent {{ background: transparent; border: 0; }}
+QFrame#workshopSidebar, QFrame#workshopDetail {{ background: {t.panel}; border: 0; border-radius: {r['surface']}px; }}
+QFrame#workshopComboCard, QFrame#workshopHealthCard {{ background: transparent; border: 0; border-top: 1px solid {t.border}; border-radius: 0; }}
+QFrame#workshopModelCard {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: {r['surface']}px; }}
+QFrame#workshopModelCard[selected="true"] {{ background: {t.surface}; border-color: {t.accent}; }}
 """

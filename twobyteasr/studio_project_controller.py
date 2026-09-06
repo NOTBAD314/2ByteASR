@@ -557,6 +557,7 @@ class StudioProjectController:
         page.continuous_review_toggle.setChecked(bool(studio_state.get("continuous_review", False)))
         page.continuous_review_toggle.blockSignals(False)
         page.follow_playhead_toggle.setChecked(bool(studio_state.get("follow_playhead", True)))
+        page.snap_toggle.setChecked(bool(studio_state.get("timeline_snap_enabled", True)))
         page._set_timeline_tool(str(studio_state.get("timeline_tool", "selection")))
         layout_state = studio_state.get("layout", {})
         restored_workspace_sizes = False
@@ -602,8 +603,21 @@ class StudioProjectController:
                         field,
                         bool(editor_fields.get(field, page._editor_field_visibility[field])),
                     )
+        # QSplitter defers hide/show geometry. Commit visibility first, then
+        # restore ratios against the final available rectangle before media IO.
+        from .ui_motion import settle_layout
+        page._show_teach_hint("studio")
+        settle_layout(page)
+        if isinstance(layout_state, dict):
+            for splitter, key, count in ((page.upper_splitter, 'upper_sizes', 3),
+                                         (page.workspace_splitter, 'workspace_sizes', 2),
+                                         (page.center_splitter, 'center_sizes', 2)):
+                sizes = layout_state.get(key)
+                if isinstance(sizes, list) and len(sizes) == count:
+                    splitter.setSizes([max(0, int(value)) for value in sizes])
+                    splitter.refresh()
         if not restored_workspace_sizes:
-            single_shot_fn(0, page._apply_default_workspace_layout)
+            page._apply_default_workspace_layout()
         mark_hydration("layout_restore")
         saved_cue_id = str(studio_state.get("last_selected_cue") or "")
         valid_cue_ids = {cue.id for cue in project.cues}
