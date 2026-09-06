@@ -3,12 +3,14 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-06（第 59 次更新，选择性 UI 恢复与 V2 原生呈现已验证） · 分支 `feature/subtitle-studio`
+**快照**：2026-09-06（第 60 次更新，验收 EXE 已重建并通过冷启动） · 分支 `feature/subtitle-studio`
 字体恢复已提交 `49cafc8`；按钮层级 `2d47242`、导出字段/固定底栏 `9734f2e`。原有未决产品修改继续保留。
-**dist EXE=41443af（沿用前轮记录，本轮未重建）**。UI 与 V2 共67项不同的相关测试通过。
+**dist EXE=67524ea + 当前7个既有产品diff，2026-09-06 22:34:29 CST 构建**。UI与V2此前67项不同测试通过。
+SourceSHA256=`8292b46b0523ee6ffcc18f823b196849e64e18ef08c0e07f98618d30e5ca44ab`，401源码文件。
+真实EXE隔离冷启动到INTERACTIVE，frozen构建指纹匹配、首屏可见。用户正在准备验收，尚未声明EXE完整V2视觉回归通过。
 V2修复提交 `740dbc5`：Qt合成经mpv原生位图显示，普通/高级LIVE字幕与变换框正确叠放；
 真实媒体、播放、透明度、seek离场、隐藏轨道、关闭均有真屏和mpv截图，BM-03升级 verified-headed。
-沙箱外隔离 Qt/Git 执行现可用，旧“审批阻塞/Chunk A 未提交”描述已过时。未声明EXE或用户真人验收通过。
+沙箱外隔离 Qt/Git 执行现可用，旧“审批阻塞/Chunk A 未提交”描述已过时。用户真人验收待反馈。
 
 
 ## 一句话现状
@@ -16,7 +18,7 @@ V2修复提交 `740dbc5`：Qt合成经mpv原生位图显示，普通/高级LIVE�
 UI 恢复本轮：首页主 CTA 实际16px/700/50px；尺寸规则不再被旧 ID 覆盖，工程卡/导出主按钮前景按主题；
 导出字段在创建时分级，预设管理菜单化，范围文案可换行，开始导出固定于底栏。相关测试30项通过。
 V2呈现链开发版已修复，证据 `tmp/ui-polish-recovery/v2/20260906-215712/`；native发布p95最高3.621ms。
-本轮两份实施plan已归档 completed。恢复总计划保留 active，以跟踪EXE验收及未采纳的全面视觉重排建议；
+本轮两份实施plan已归档 completed。恢复总计划保留 active，以跟踪用户EXE验收及未采纳的全面视觉重排建议；
 密度压缩、强制卡片等宽、装饰A/B、全局弹窗迁移未纳入本轮。既有无关产品diff保留。
 
 五十轮（2026-09-06，用户四项反馈，dev 全闭环+EXE 叠加三层根因根治）：**①V1/V2 同显**——dev 侧暂停态
@@ -768,3 +770,4 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 - 2026-09-06(UI Recovery Chunk A)：字体恢复与headed证据完成；正文Microsoft YaHei UI Regular 400、标题/模型名Source Han Sans SC Heavy 800。字体4/4、presentation6/6、theme4/4；曾遇审批stream disconnected，后已提交49cafc8；BM-02=verified-headed，不等于真人验收。
 - 2026-09-06(Recovery Session 6)：2d47242按钮层级/前景、9734f2e导出字段/固定底栏、740dbc5 V2原生呈现；67项不同回归通过，warm/slate UI与真实媒体V2真屏复核通过，两份实施plan归档。EXE仍待重建验收。
+- 2026-09-06(Recovery Session 7)：按用户要求重建dist/2ByteASR/2ByteASR.exe，隔离frozen冷启动及构建指纹核对通过；旧包备份tmp/ui-recovery-exe/run-20260906-223429/previous-build。构建日志/首屏/指纹在同目录，等待用户验收。公开发布卫生门仍有既有round46验证脚本本机路径问题。

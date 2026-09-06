@@ -147,3 +147,14 @@
 - **Probe corrections**：QSettings(org,app)显式重定向INI；Qt显示后再固定逻辑尺寸以消除175%DPI首显影响；字幕位置使用ASS像素；用实际_seek入口，避免只更新UI后播放返回旧位置；高级cue预先写入fixture，避免直接修改数据绕开编辑命令导致缓存歧义。
 - **Documents**：更新PROJECT_STATE、KI-19、BM-01/03/04/05/06；ADR-0006记录原生呈现边界。两份本轮实施plan移入completed。
 - **Open scope**：dist仍为前轮记录41443af，本轮没有EXE重建或Fidelity导出验收；BM-03仅verified-headed。USER VERIFIED: NOT VERIFIED。总恢复计划仍active，供发行版验收及后续真实问题使用。
+
+---
+
+## Session 7 — 2026-09-06 · 用户验收 EXE 重建
+- **授权/范围**：用户明确要求“重建exe我先验收”；构建当前工作区，不新增产品改动。
+- **构建**：已完成 `scripts/build_desktop_exe.ps1 -Clean`；Git67524ea + 当前7个既有产品diff，SourceSHA256=8292b46b0523ee6ffcc18f823b196849e64e18ef08c0e07f98618d30e5ca44ab，401源码文件。
+- **产物**：dist/2ByteASR，1350.3MiB；mpv、ffmpeg/ffprobe、Node、renderer/third_party均已核对。
+- **旧版备份**：tmp/ui-recovery-exe/run-20260906-223429/previous-build。实际旧包元数据是c0fbbff（非文档沿用的41443af），以读取的构建指纹为准。
+- **验证进行中**：源码编译通过；release hygiene因既有scripts/verify_round46_headed.py含本机路径失败，记录为公开发布前问题，不将此本地验收包称为正式发布。接下来隔离配置冷启动，核对frozen指纹及首页首帧。
+- **验证结果**：真实dist EXE两次冷启动成功；最后进程166380写出的packaged=true、SourceSHA256与包内元数据一致，并到INTERACTIVE；首页真实截图已读。stderr为空。截图helper修正DPI坐标并按本次PID过滤里程碑，避免旧trace误判。
+- **交付**：`dist/2ByteASR/2ByteASR.exe`；SHA256=`68cf90ea2dd31ed3eb95032d1ff8643568becf4aed1ab377999426475ae39448`。证据 `tmp/ui-recovery-exe/run-20260906-223429/smoke-result.json` 与 `frozen-home.png`。仅冷启动验收通过，V2完整打包行为由用户接下来验收；未替用户声明USER VERIFIED。
