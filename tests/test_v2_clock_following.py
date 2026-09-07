@@ -51,6 +51,24 @@ def test_prewarm_zero_timestamp_starts_first_frame_decode(app):
     assert worker._pending_pause_after_frame
     assert worker.player.state==QMediaPlayer.PlaybackState.PlayingState
 
+def test_pause_keeps_nearest_frame_despite_backend_preroll_queue(app):
+    worker=_DecoderWorker(); worker.player=Player(); worker.path='fixture.mp4'; worker._source_loaded=True
+    frames=[]
+    def receive(generation,target,pts,image,path):
+        frames.append(pts);worker.frame_consumed()
+    worker.frame_ready.connect(receive)
+    request(worker,20000)
+    class Frame:
+        def __init__(self,pts):self.pts=pts
+        def isValid(self):return True
+        def startTime(self):return self.pts*1000
+        def toImage(self):
+            image=QImage(8,8,QImage.Format.Format_ARGB32);image.fill(0xffffffff);return image
+    for pts in (20017,20033,20050,20000,20017):worker._on_frame(Frame(pts))
+    assert frames==[20017,20000]
+    request(worker,20000,paused=False)
+    assert worker.player.seeks==[20000,20000]
+
 def test_late_frame_cannot_rewind_requested_time_and_age_grows(app,monkeypatch):
     from twobyteasr import secondary_video
     now=[10.]
