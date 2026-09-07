@@ -60,7 +60,13 @@ class StudioProjectFlowMixin:
 
     def _close_project_session(self, reason: str = "") -> int:
         """Unified A→Home/B boundary; services persist, project work does not."""
+        from time import perf_counter
+
+        from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+        close_t0 = perf_counter()
         previous_path = str(self.project_path or "")
+        self._composition_keep_resynced = False
         self._cancel_media_ingest()
         self._resource_governor.set_dragging(False)
         self._resource_governor.set_playback(False)
@@ -95,11 +101,26 @@ class StudioProjectFlowMixin:
         self._loop_region_ms = None
         self._audio_playback_graph = AudioPlaybackGraph()
         self._audio_playback_decision = self._audio_playback_graph.last_decision
+        t_timers = perf_counter()
         if hasattr(self, "video_compositor"):
+            # 关闭链分段计时：返回主页楔死类问题（2026-09-07 用户实录）从
+            # trace 直接看到卡在哪一段，不再靠复现猜。
+            players = len(getattr(self.video_compositor, "_players", {}) or {})
             self.video_compositor.clear()
             self.video_compositor.suspend()
+            GLOBAL_STUDIO_TRACE.emit(
+                "PROJECT_CLOSE_STEP",
+                step="compositor_clear", players=players,
+                duration_ms=round((perf_counter() - t_timers) * 1000, 1),
+            )
+        t_compositor = perf_counter()
         if hasattr(self, "video"):
             self.video.unload_project_media()
+            GLOBAL_STUDIO_TRACE.emit(
+                "PROJECT_CLOSE_STEP",
+                step="video_unload",
+                duration_ms=round((perf_counter() - t_compositor) * 1000, 1),
+            )
         # 四十三轮：Qt 侧高级字幕画布也要清——只卸 mpv overlay 的话，画布
         # QLabel 里旧工程的最后一帧像素会浮在新工程视频上方（用户实录
         # "上一个工程的字幕卡在上面但字幕没显示"）。
@@ -121,6 +142,12 @@ class StudioProjectFlowMixin:
         if hasattr(self, "_silence_mix_audio_engines"):
             self._silence_mix_audio_engines()
         generation = self.session.close(reason)
+        GLOBAL_STUDIO_TRACE.emit(
+            "PROJECT_CLOSE_STEP",
+            step="done",
+            reason=str(reason or ""),
+            duration_ms=round((perf_counter() - close_t0) * 1000, 1),
+        )
         self._studio_trace(
             "PROJECT_SESSION_CLOSED",
             reason=str(reason or ""),

@@ -1667,6 +1667,24 @@ class StudioVideoFlowMixin:
         if hasattr(self, "position_overlay") and self.position_overlay.isVisible():
             self.position_overlay.raise_()
 
+    def _resync_compositor_after_keep(self, timeline_ms: int) -> None:
+        """keep-mpv 早退路径仍要让合成器退役已结束的叠加层。
+
+        播放头越过 graph 尾部（V3 的 clip 排最尾）时层列表已经为空，但传输层
+        保持挂载（EOF 黑屏恢复链）。此前这里直接 return None 跳过了
+        `_sync_video_compositor`——合成器 `_layers` 永不刷新，mpv 里最后一次
+        发布的 VIDEO_OVERLAY 位图（已结束 clip 的最后一帧）永久残留，用户
+        实录"V3 播完后画面钉死，跳转几次才消失"。按 tick 去重：离开 tail/degenerate
+        状态（正常 target / gap / 工程会话关闭）后自动复位。
+        """
+        if getattr(self, "_composition_keep_resynced", False):
+            return
+        self._composition_keep_resynced = True
+        try:
+            self._sync_video_compositor(int(timeline_ms))
+        except Exception:  # noqa: BLE001 - keep-mpv 兜底路径绝不向上抛
+            pass
+
     def _activate_multitrack_preview(
         self,
         timeline_ms: int,
@@ -1704,6 +1722,7 @@ class StudioVideoFlowMixin:
                     media_path=media_path,
                     playhead_ms=int(timeline_ms),
                 )
+                self._resync_compositor_after_keep(timeline_ms)
                 return None
             # Natural EOF / playhead past the graph tail: the clip lookup is
             # half-open ([in, out)), so t == timeline_out_ms resolves to "gap"
@@ -1724,8 +1743,10 @@ class StudioVideoFlowMixin:
                     graph_end_ms=int(graph_end_ms),
                     playhead_ms=int(timeline_ms),
                 )
+                self._resync_compositor_after_keep(timeline_ms)
                 return None
             if self._active_video_preview_key != "__gap__":
+                self._composition_keep_resynced = False
                 suspend = getattr(self.video, "suspend_media_async", None)
                 if callable(suspend):
                     suspend()
@@ -1829,6 +1850,7 @@ class StudioVideoFlowMixin:
                     f"多轨合成 · 当前声音 {master_id}"
                 )
         target["switch_seek_posted"] = switch_seek_posted
+        self._composition_keep_resynced = False
         self._sync_video_compositor(timeline_ms)
         self._apply_active_video_track_volume(str(target["track_id"]))
         return target, switched

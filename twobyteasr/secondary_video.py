@@ -79,6 +79,11 @@ class _DecoderWorker(QObject):
     shutdown_complete = Signal()
     _convert_call = Signal(int, int, int, object, str)
 
+    # 播放中转换速率上限（每播放器）：合成器只需要显示级帧率，倍速播放时
+    # WMF 以速率×供帧（2x=120fps/层），全量 toImage 是 GUI/转换线程的主要
+    # 开销。暂停与 seek 收敛不受限（需要精确帧）。
+    MIN_CONVERT_INTERVAL_S = 1.0 / 62.0
+
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.player: QMediaPlayer | None = None
@@ -99,6 +104,7 @@ class _DecoderWorker(QObject):
         self._shutdown_polls = 0
         self._shutdown_final_status = ""
         self._shutdown_on_worker_thread = True
+        self._last_convert_ts = 0.0
         # Set by the façade when a conversion thread is wired in; a bare
         # worker (unit tests) converts inline with the original semantics.
         self._conversion_enabled = False
@@ -113,7 +119,6 @@ class _DecoderWorker(QObject):
         self.player.errorOccurred.connect(self._log_player_error)
         self.player.mediaStatusChanged.connect(self._log_media_status)
         return self.player
-
     def _log_player_error(self, code, message) -> None:
         from .runtime_trace import GLOBAL_STUDIO_TRACE
 
@@ -200,6 +205,7 @@ class _DecoderWorker(QObject):
             self._last_request_signature = None
             self._source_loaded = False
             self._pending_load_request = None
+            self._last_convert_ts = 0.0
             player.stop()
             player.setSource(QUrl.fromLocalFile(normalized))
 
@@ -305,6 +311,7 @@ class _DecoderWorker(QObject):
         self._last_request_signature = None
         self._pending_pause_after_frame = False
         self._pending_load_request = None
+        self._last_convert_ts = 0.0
         if self.player is not None:
             self.player.pause()
         self._set_audio_output_enabled(False)
@@ -379,6 +386,16 @@ class _DecoderWorker(QObject):
             if abs(pts_ms-self._wanted_ms) >= abs(self._held_pts_ms-self._wanted_ms):
                 return
             self._held_pts_ms = pts_ms
+        # 播放中转换限速（多轨倍速卡顿主因之一）：WMF 在 2x/4x 下以 2x/4x
+        # 速率供帧，全量 toImage 转换（~4-8ms/帧·层）直接吃满 GUI/转换线程。
+        # 合成器消费不超过显示速率，超限帧在转换前丢弃（零成本）。暂停态与
+        # seek 收敛（_last_paused=True 且 _pending_pause_after_frame）需要
+        # 精确帧，不受限。
+        if not self._last_paused:
+            now = perf_counter()
+            if 0.0 < self._last_convert_ts and (now - self._last_convert_ts) < self.MIN_CONVERT_INTERVAL_S:
+                return
+            self._last_convert_ts = now
         if self._conversion_enabled:
             # 2026-09-07（双轨轮）：1440p60 的 toImage 回读在 GUI 线程是
             # 心跳 p95 40ms+ 的主因；下沉到纯计算转换线程，控制面不动。
@@ -479,12 +496,13 @@ class SecondaryVideoSource(QObject):
             return
         # Control plane (QMediaPlayer/QVideoSink and the seek/pause state
         # machine) stays on the GUI thread — the teardown model proven over
-        # fifty rounds. Cross-thread frame.toImage() (whole worker or a
-        # converter hop alike) keeps WMF-backed samples alive past their
-        # session and wedges session teardown against the GIL (2026-09-07
-        # close hang), so conversion runs inline by default. The stateless
-        # converter stays available behind an env flag for the planned
-        # map+memcpy off-thread pipeline.
+        # fifty rounds. Cross-thread frame.toImage() keeps WMF-backed samples
+        # alive past their session unless teardown DRAINS the converter first
+        # (2026-09-07 close hang; release() enforces that order: stop routing
+        # → drop queued conversions → join the converter thread → only then
+        # unload the WMF session). The converter stays on by default for the
+        # ~8ms/frame readback offload; TWOBYTEASR_INLINE_FRAME_CONVERT=1
+        # forces the fully inline path as an escape hatch.
         worker = _DecoderWorker(self)
         self._worker = worker
         worker._conversion_enabled = os.environ.get("TWOBYTEASR_INLINE_FRAME_CONVERT") != "1"
@@ -641,20 +659,34 @@ class SecondaryVideoSource(QObject):
             return
         self._started = False
         worker = self._worker
+        converter = self._converter
         converter_thread = self._convert_thread
         self._worker = None
         self._convert_thread = None
         self._converter = None
         if worker is not None:
+            # 2026-09-07 返回主页楔死根治（顺序即契约）：
+            # ① generation 已 bump + 停路由 → 新帧不再进转换队列；
+            # ② removePostedEvents 把仍在队列里的转换调用（携带 WMF 样本的
+            #    QVideoFrame）在 GUI 线程就地析构——此时会话仍然存活；
+            # ③ quit+wait 等**在途**转换完成，样本释放进活会话；
+            # ④ 最后才能 worker.shutdown() 卸载 WMF 会话——此后不可能再有
+            #    样本越会话存活（原实现 ④ 在 ②③ 之前，转换在途时卸会话 =
+            #    会话析构与 GIL 编组互等 = 返回主页/换工程偶发卡死）。
             worker._conversion_enabled = False
-            # GUI-thread teardown of the control plane (the fifty-round
-            # model): disconnect sinks, defer-delete the WMF objects on this
-            # loop. No QThread ever finishes while owning a media session,
-            # which is what wedged the GIL at close on 2026-09-07.
+            if converter is not None and converter_thread is not None:
+                try:
+                    from PySide6.QtCore import QCoreApplication
+
+                    QCoreApplication.removePostedEvents(converter)
+                except (RuntimeError, AttributeError):
+                    pass
+                converter_thread.quit()
+                converter_thread.wait(1000)
             worker.shutdown()
             self.shutdown_acknowledged = True
             worker.deleteLater()
-        if converter_thread is not None:
+        elif converter_thread is not None:
             converter_thread.quit()
             converter_thread.wait(1000)
         self.thread_forced_termination = False

@@ -104,6 +104,9 @@ class VideoCompositionScene(QWidget):
     transform_committed = Signal(str, str, object)
 
     HANDLE_SIZE = 14.0
+    # 渲染合帧下限：多轨播放时每个播放器独立供帧（2x 下合计可达 N×120 次/秒），
+    # 合成+发布只需要显示级速率。到达突发合并为单次全量渲染。
+    MIN_RENDER_INTERVAL_S = 0.012
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -144,6 +147,12 @@ class VideoCompositionScene(QWidget):
         self._native_publish_ms: deque[float] = deque(maxlen=512)
         self._native_publish_times: deque[float] = deque(maxlen=1200)
         self._composition_render_ms: deque[float] = deque(maxlen=512)
+        self._render_timer = QTimer(self)
+        self._render_timer.setSingleShot(True)
+        self._render_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._render_timer.timeout.connect(self._render_timer_fired)
+        self._render_dirty = False
+        self._last_render_ts = 0.0
         self.hide()
 
     @property
@@ -176,6 +185,8 @@ class VideoCompositionScene(QWidget):
         # Cancel queued work before clearing: a late decoder frame must not
         # resurrect a hidden track or an old project's bitmap.
         self._native_publish_timer.stop()
+        self._render_timer.stop()
+        self._render_dirty = False
         self._native_frames = None
         self._published_handles_signature = None
         remove = getattr(self.parentWidget(), "remove_compositor_overlay", None)
@@ -211,11 +222,39 @@ class VideoCompositionScene(QWidget):
             # WM_PAINT is coalesced with the rest of the editor and can run
             # at 30–40Hz even when QVideoSink delivers 60Hz. Native video
             # publication follows decoded frames, independently of Qt paint.
-            self._render_composition()
-            self._native_publish_timer.stop()
-            self._publish_native_frames()
+            # 渲染合帧：到达间隔小于 MIN_RENDER_INTERVAL_S 的帧合并为一次
+            # 渲染（定时到点补渲最后一次到达），多轨/倍速下渲染+发布次数
+            # 与轨数解耦、被钉在显示级速率。
+            now = perf_counter()
+            elapsed = now - self._last_render_ts
+            if elapsed >= self.MIN_RENDER_INTERVAL_S:
+                self._render_and_publish()
+            else:
+                self._render_dirty = True
+                if not self._render_timer.isActive():
+                    self._render_timer.start(
+                        int(max(1.0, (self.MIN_RENDER_INTERVAL_S - elapsed) * 1000))
+                    )
         else:
             self.update()
+
+    def _render_and_publish(self) -> None:
+        self._render_dirty = False
+        self._last_render_ts = perf_counter()
+        self._render_composition()
+        self._native_publish_timer.stop()
+        self._publish_native_frames()
+
+    def _render_timer_fired(self) -> None:
+        if not self._render_dirty:
+            return
+        self._render_dirty = False
+        if not (
+            self.isVisible()
+            and callable(getattr(self.parentWidget(), 'publish_compositor_overlay', None))
+        ):
+            return
+        self._render_and_publish()
 
     def reset_performance_samples(self) -> None:
         self._secondary_frame_timestamps_ns.clear()
