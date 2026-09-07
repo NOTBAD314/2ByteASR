@@ -3,7 +3,7 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-07（第 63 次更新，播放稳定性/性能+UI 一致性批完成 headed 验证，EXE 重建中） · 分支 `feature/subtitle-studio`
+**快照**：2026-09-07（第 63 次更新，播放稳定性/性能+UI 一致性批完成，EXE 8f242df 已入位 dist） · 分支 `feature/subtitle-studio`
 
 本轮（用户十项反馈一次修完，plan：`docs/exec-plans/active/2026-09-playback-lifecycle-ui-batch.md`）：
 **P0-1 视频 clip 尾部残留根治**——三条同族路径收口（tail/degenerate keep-mpv 早退补合成器 resync +
@@ -18,7 +18,10 @@ headed 1x 双叠加合成发布 30.5fps、2x 合帧 46/56；**UI 批**——时�
 （烘焙色根因）、紧凑列表整行可点重设计。agy 五轮视觉评审全项通过（两轮抓出行塌陷/图标不可见并修复）。
 回归：新 3 项+播放链 6 文件 52 项+主题/UI 12 文件绿（p25/p0 两文件 6 项存量失败顺手转绿）；失败均 HEAD
 存量 stash 对照。新记 KI-21（关联音轨 clip 范围数据面）、KI-22（offscreen 思源度量膨胀 harness 陷阱）。
-提交 694b381+801b577+8f242df。EXE 重建中（Clean），旧包备份 dist-prev-8f242df-prebuild；
+提交 694b381+801b577+8f242df+60f3e57。**EXE 已重建入位 dist（8f242df，2026-09-07 23:40 CST）**：
+1362.1MB/407 源码文件，SourceSHA256=`f43a6b729da337b660613e62785f5eb28238bea6c5ab855b06f4246e73f8070f`；
+frozen 冒烟：argv 开合成三轨工程存活 24/24 采样（120s）+ identity SHA 一致；旧包备份
+dist-prev-8f242df-prebuild（9a7d18a 版，隔代 7bc24e8 备份已清理）。
 证据 `tmp/round52-feedback/`（verify_playback.log / verify_lifecycle.log / shots/ / crops/）。
 待用户真机验收（尤其暗色新主题与暗色下工程库图标）。
 
