@@ -51,6 +51,26 @@
 
 ## 🟡 应还债
 
+### KI-21 关联音轨 clip 时间范围可长于视频 clip（五十二轮 2026-09-07）
+
+- 症状（headed 实录）：V1 0-9s/V2 2-6s/V3 5-9s 合成工程，播放头越过 graph 尾（9s）后
+  `_multitrack_preview_target` 落入 **audio-only 兜底**（`preview_key=audio-only:audio-asset-*`），
+  说明某关联音轨的 clip 在 9s 后仍"活跃"——关联音轨 clip 的 timeline_out 似乎按素材时长
+  （10s）而非视频 clip 的 timeline_out（5-9s）生成。
+- 后果：掩盖 tail-keep 分支（该路径的 TAIL_KEEP trace 不触发）；且 audio-only 目标会触发
+  mpv 向音频素材重绑。视觉残留已由五十二轮不变量修复（无视频层⇒场景必 suspend，
+  commit 8f242df），但音频语义（clip 出点后音轨是否应继续出声/重绑）未裁决。
+- 待办：核对 `_ensure_linked_av_contract` 音轨 clip 范围生成；决定 audio-only 兜底在
+  "存在健康视频 graph 但播放头已越过其尾部"时是否应该让位给 tail-keep。
+
+### KI-22 offscreen 思源黑体 QSS 度量膨胀（五十二轮 2026-09-07，harness 陷阱）
+
+- 症状：QSS `font-family` 指定思源黑体（含回退 YaHei）时，offscreen 平台时间轴工具栏
+  最小宽度测得 ~3400px（同字号真实屏 ~1300px），布局断言/截图在 offscreen 不可信。
+- 影响：仅测试/截图 harness；真机渲染正常（用户截图工具栏完整）。
+- 规避：截图脚本剥离思源字体栈（`tmp/round52-feedback/shoot_ui.py` 的
+  `_system_metric_qss`）；布局结论一律走 headed 或真机。
+
 ### KI-4 Provider 真人验收门未全闭
 - **[2026-09-02 已根治] Antigravity 150s 超时**：根因为 CLI 传输层 poll-then-communicate 管道
   死锁——等待循环不读 stdout/stderr，agy 输出超过 OS 管道缓冲后阻塞在写、`poll()` 永不返回。

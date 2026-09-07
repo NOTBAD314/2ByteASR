@@ -3,23 +3,33 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-07（第 62 次更新，Studio 视觉与性能修订已完成冻结验证并交付） · 分支 `feature/subtitle-studio`
+**快照**：2026-09-07（第 63 次更新，播放稳定性/性能+UI 一致性批完成 headed 验证，EXE 重建中） · 分支 `feature/subtitle-studio`
 
-本轮：首页识别卡重心居中、长模型名统一高度，工作台加入缓存封面/时间轴底纹；视频面板改为圆角分组和同行 XY；
-时间轴取消六点抓手并以蓝/绿区分 V2/V1。素材路径及静态波形缓存消除了播放期间重复磁盘查询；Hub 后台扫描，页面只收敛可见布局。
-导出借用视频画布时按当前尺寸等比重排 V2、禁用视频及字幕编辑框、正确归还原网格并断开临时监听。
-隔离 dev headed（1200+ cue 实际素材）Studio 入口 117–127ms、工程首轮就绪 528–554ms、导出 332–380ms；
-V2 约59.4fps、帧间隔p95 26ms。数字为本机测试，不承诺所有负载恒定60fps；音频时钟所有权不变。
-证据 `tmp/studio-polish/20260907-120151/`、`20260907-120815/`。首次首页 agy 8.2/10；后续含真实媒体的外部评审被自动审批拦截，改为本地视觉/程序化验收。
-72 项不同回归通过；旧 UI 测试文件同进程原生堆异常，13 条逐项独立进程全部通过。真人体验仍待用户反馈。
-当前 `dist/2ByteASR/2ByteASR.exe` 已替换为 `9a7d18a` + 保留的 6 文件工作树版本，2026-09-07 12:19:50 CST 构建。
+本轮（用户十项反馈一次修完，plan：`docs/exec-plans/active/2026-09-playback-lifecycle-ui-batch.md`）：
+**P0-1 视频 clip 尾部残留根治**——三条同族路径收口（tail/degenerate keep-mpv 早退补合成器 resync +
+audio-only 兜底分支补场景 suspend，不变量"无视频层⇒场景必 suspend"），headed 实录 1x/2x/暂停 seek
+越过最尾 clip end 全清、seek 回场重入场；**P0-2 返回主页楔死根治**——8636ab8 引入的转换极性反转 bug
+（注释称默认 inline、代码默认跨线程=五十一轮楔死根因回流）以确定性 drain 修复（removePostedEvents→join
+转换线程→再卸 WMF 会话），播放态 5 轮往返 hub close 0.6-0.8s 无楔死 + 关闭链 PROJECT_CLOSE_STEP 分段
+trace；**P1 多轨倍速**——播放态转换限速（≤62fps/层，暂停/seek 收敛不受限）+ 合成渲染合帧（12ms 下限），
+headed 1x 双叠加合成发布 30.5fps、2x 合帧 46/56；**UI 批**——时间码 chip（等宽+总时长层级）、「剪辑」tab
+统一视频 tab 圆角分组卡语言、plum 主题整体重设为"暖夜炭/奶油绿"（key 保留，settings 兼容）、typography
+全档 +1（body14/small13/caption12）、工程库 toolbar 40px 统一+视图切换图标 install_themed_icon 注册
+（烘焙色根因）、紧凑列表整行可点重设计。agy 五轮视觉评审全项通过（两轮抓出行塌陷/图标不可见并修复）。
+回归：新 3 项+播放链 6 文件 52 项+主题/UI 12 文件绿（p25/p0 两文件 6 项存量失败顺手转绿）；失败均 HEAD
+存量 stash 对照。新记 KI-21（关联音轨 clip 范围数据面）、KI-22（offscreen 思源度量膨胀 harness 陷阱）。
+提交 694b381+801b577+8f242df。EXE 重建中（Clean），旧包备份 dist-prev-8f242df-prebuild；
+证据 `tmp/round52-feedback/`（verify_playback.log / verify_lifecycle.log / shots/ / crops/）。
+待用户真机验收（尤其暗色新主题与暗色下工程库图标）。
+
+上次 EXE 交付记录（第62次快照）：
+Studio 视觉与性能修订（首页识别卡/工作台缓存封面/视频面板圆角分组/V2蓝绿区分/波形缓存/导出画布借用）。
+`dist/2ByteASR/2ByteASR.exe` = `9a7d18a` + 6 文件工作树版本，2026-09-07 12:19:50 CST 构建。
 EXE SHA256=`7d620da0a75c031f95c56a2836830bac367f59a9dd03ab522b6ad6b0bc38ef3c`；
 SourceSHA256=`71c55b2527665c79ae58162378a20f74bf56bf1f67a9a8ea07337f6fcbb71ae1`（405文件）。
-冻结验收 `tmp/studio-polish-build/20260907-121949/audit-warm-122415/`：不同帧 59.8–60.2fps，冷首帧229ms、
-双向seek106/126ms、恢复20ms；片段入场额外约147ms。播放音视频相对差p95最高91ms、恢复25ms，未改音频所有权。
-导出只读、无编辑框、等比边界与归还画布通过。旧版完整备份 `tmp/studio-polish-build/20260907-121949/previous-build/`。
-替换到原位置后再次冻结验证（`audit-slate-122836`）通过：冷首帧179ms、seek108/86ms、不同帧60.0–60.1fps，导出入口271ms，音视频相对差p95≤54ms。
-对应完成计划 `docs/exec-plans/completed/2026-09-studio-visual-performance-polish.md`。下面保留上一版 EXE 的历史记录。
+冻结验收 `tmp/studio-polish-build/20260907-121949/`：不同帧 59.8–60.2fps，冷首帧179-229ms、
+双向seek86-126ms；`audit-slate-122836` 复验通过。旧版完整备份 `previous-build/`。
+对应完成计划 `docs/exec-plans/completed/2026-09-studio-visual-performance-polish.md`。
 
 上次 EXE 交付记录（第61次快照）：
 用户新反馈落实于 `9f0e867`、`fd9153d`、`c45dc87`、`89961e3`：思源Medium/Heavy、首页主要入口、
@@ -706,6 +716,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-07（五十二轮）：clip尾部残留三路径收口（tail/degenerate resync+audio-only suspend）+返回主页楔死（转换极性bug确定性drain）+多轨倍速合帧限速+UI批（时间码/剪辑tab/暖夜炭暗色/typography/工程库）；headed矩阵+生命周期5轮+agy五轮全过；694b381+801b577+8f242df，KI-21/22新记，EXE重建中。
 - 2026-09-07（EXE重建）：六轮构建定位frozen退出楔死=Qt ffmpeg媒体后端×NVIDIA驱动内核卡死（停放+硬终止缓解，KI-20不挡启动）；dist=7bc24e8，旧包备份dist-prev-3f5f10a；打开/播放/关闭链frozen验证过。
 - 2026-09-07（Studio音频/双轨/关停）：单一音频会话+FLV索引预载+时间轴p95 37ms+seek V2不消失+关停楔死根治（跨线程toImage禁用）；暖纸整卡/控件对比对齐/删快速分析/新建轨道；agy重启用；d95c9e5+8636ab8。
 - 2026-09-07（Studio视觉与性能）：首页重心/工作台、同行XY圆角视频面板、V2蓝色轨道去六点抓手；缓存重复路径解析/波形并后台扫描Hub，导出等比只读。72项回归、暖/暗headed与冻结验证；9a7d18a包已替换dist，冷首帧229ms、常态约60fps，旧包完整备份。

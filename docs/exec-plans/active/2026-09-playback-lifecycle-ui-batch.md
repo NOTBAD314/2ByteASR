@@ -77,28 +77,61 @@ project_sort（默认高）/project_search（min-height 36）/view_switcher（32
 
 ## Tasks / Progress
 
-- [x] 根因定位（P0-1/P0-2/P2-4/P2-5/P2-6 见上）
-- [ ] T1 P0-1 修复 + 场景测试
-- [ ] T2 P0-2 修复（drain 顺序 + 极性 + trace）
-- [ ] T3 P1 性能（转换限速/渲染合帧/光栅复用/空发布去重）
-- [ ] T4 P2-4 时间显示重设计
-- [ ] T5 P2-5 剪辑 tab token 统一
-- [ ] T6 P2-6 暗色调色板重设（plum→暖夜炭，key 不变）
-- [ ] T7 P2-7 typography 层级
-- [ ] T8 P3-8/9 toolbar + 图标
-- [ ] T9 P3-10 紧凑列表重设计
-- [ ] T10 验证矩阵（播放场景/生命周期/四主题/回归）+ agy 评审
-- [ ] 文档收尾（PROJECT_STATE/架构文档）
+- [x] 根因定位（P0-1/P0-2/P2-4/P2-5/P2-6 见上；P0-1 headed 追加发现第三条路径：
+      audio-only 兜底分支不 suspend 场景）
+- [x] T1 P0-1 修复（tail/degenerate 补 resync + audio-only 分支 suspend）+ 单测 + headed
+- [x] T2 P0-2 修复（drain 顺序 + 极性注释对齐 + 关闭链 PROJECT_CLOSE_STEP trace）
+- [x] T3 P1 性能（转换限速 ≤62fps/层 + 渲染合帧 12ms + headed 实测 1x 30.5fps/2x 合帧）
+- [x] T4 P2-4 时间码重设计（MONO_FONT_STACK chip + 总时长 muted，agy 达标）
+- [x] T5 P2-5 剪辑 tab token 统一（QFrame#contextPanel 前缀压特异度，agy 达标）
+- [x] T6 P2-6 暗色重设（plum→暖夜炭/奶油绿，key 保留；timeline 调色板同步；
+      HighlightedText text_on_accent 化）
+- [x] T7 P2-7 typography（TYPE_SCALE+APP_QSS+内联 全档 +1，层级 14/13/12）
+- [x] T8 P3-8/9 toolbar 40px 统一 + install_themed_icon 注册（烘焙色根因）
+- [x] T9 P3-10 紧凑列表整行可点（QToolButton Expanding 修塌陷）
+- [x] T10 验证矩阵（headed 播放矩阵全绿 + 生命周期 5 轮 + agy 五轮评审 + 回归无新增失败）
+- [x] 文档收尾（PROJECT_STATE/KNOWN_ISSUES）
+
+## 验证证据（层级：offscreen 单测 / headed 真窗口 / agy 视觉）
+
+- `tests/test_round52_playback_lifecycle.py` 3 项（tail resync 语义/释放顺序契约/转换限速）
+- headed `tmp/round52-feedback/verify_playback.log`：1x/2x/暂停 seek 越过 9s
+  → layers=0 + active=[]；seek 回场重发布；1x 双叠加 30.5fps；2x 46 发布/56 到达
+- headed `tmp/round52-feedback/verify_lifecycle.log`：播放态（players=2 活跃）往返 ×5，
+  hub close 0.6-0.8s / close_page 0.4s / exit=0
+- agy 五轮（`tmp/round52-feedback/shots/`+`crops/`）：传输条/剪辑tab/暗色/列表/图标
+  全项通过；行塌陷与图标不可见两轮抓出并修复
+- 回归：播放链 6 文件 52 项 + 主题/hub/home/UI 12 文件——失败均为 HEAD 存量
+  （stash 对照：p68 6/p74 1/p1 7→5/p25 3→0/p0 2→0/ui_design 1/ui_polish 1/perf 1）
+
+## Findings（本轮新知）
+
+1. **残留三副面孔同族**：tail/degenerate 早退跳过 resync + audio-only 兜底分支不
+   suspend。后者触发条件：关联音轨 clip 时间范围可比视频 clip 长（数据面见 KI-21），
+   播放头越过后 target 落 audio-only，掩盖 tail 分支。
+2. **secondary_video 转换极性 bug（8636ab8）**：注释宣称默认 inline、代码 `!= "1"`
+   默认跨线程——五十一轮 close 楔死结论被静默反转。本轮以确定性 drain（removePostedEvents
+   → join → 再卸 WMF 会话）保住跨线程性能同时根治竞态。
+3. **视图切换图标"看不见"根因**：`_icon()` 在创建时烘焙主题色，未走
+   install_themed_icon 注册——切主题不重着色，暗色 hub 下残留深色图标。
+4. **offscreen 思源字体度量膨胀**：QSS font-family 指定思源黑体时工具栏最小宽
+   ~3400px（同为 14px），截图/布局断言在 offscreen 不可信（记 KNOWN_ISSUES）。
+5. QSS 同特异度时后拼接者胜：`_studio_theme_override` 在 `surface_qss` 之前拼接，
+   `QFrame#contextPanel QGroupBox`（surface_qss）压过同特异度的 highlightAssistant
+   规则——跨模块样式覆盖必须显式提高特异度（QFrame#contextPanel 前缀）。
+6. 截图 harness 陷阱：未 show() 的 page 布局退化（timelineHost 640 默认宽）；
+   `_refresh_studio_empty_state`/`_rebuild_project_library`（后台扫描回调）都会把
+   hub 遮罩弹回；被杀实例的 autosave 会把工程存丢轨。
 
 ## Decisions
 
 - plum key 保留（settings 兼容），调色板值重设为暖夜炭+奶油+低饱和绿，label 更名；
       lavender/slate 不动。
-- 跨线程转换默认保持 ON（HEAD 既成事实 + 性能），以**确定性 drain**（先停路由→
-  converter quit/wait→再卸 WMF 会话）根治楔死；`TWOBYTEASR_INLINE_FRAME_CONVERT=1`
-  逃生门保留，另加 `TWOBYTEASR_CROSS_THREAD_FRAME_CONVERT=1` 显式开关。
+- 跨线程转换默认保持 ON（HEAD 既成事实 + 性能），以**确定性 drain**根治楔死；
+      `TWOBYTEASR_INLINE_FRAME_CONVERT=1` 逃生门保留。
 - P1 采用"转换限速 + 渲染合帧"而非解码架构重写：WMF 解码本身不可丢帧，限速点放在
-  toImage 转换（显示上限 ~62fps/层），2x/4x/8x 下成本封顶。
+  toImage 转换（≤62fps/层），2x/4x/8x 下成本封顶。
+- 时间码总时长用去毫秒短形态（`/ 3:13:52`），压传输条占宽。
 
 ## Blockers
 
