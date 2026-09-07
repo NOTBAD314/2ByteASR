@@ -311,6 +311,7 @@ class StudioProjectController:
         media_path: Path,
         *,
         add_to_timeline: bool = False,
+        target_track_id: str = "",
     ) -> None:
         project = self.session.project
         if project is not None:
@@ -319,6 +320,7 @@ class StudioProjectController:
                 media_path,
                 add_to_pool=not primary,
                 add_to_timeline=bool(add_to_timeline and not primary),
+                **({"target_track_id": target_track_id} if target_track_id else {}),
             )
 
     def _open_or_create_media_project(
@@ -362,6 +364,23 @@ class StudioProjectController:
         self.page._begin_media_ingest(media_path)
 
     def open_project(
+        self, path: str | os.PathLike[str], *, single_shot_fn,
+        skip_dirty_guard: bool = False,
+    ) -> None:
+        from .ui_motion import reveal_cue
+        page = self.page
+        # Contents already settle the visible splitters once. A second full
+        # widget-tree pass here used to delay every project transition.
+        result = self._open_project_contents(
+            path, single_shot_fn=single_shot_fn, skip_dirty_guard=skip_dirty_guard
+        )
+        if page.project is not None and page._project_view_state == "open":
+            page._studio_trace("UI_READY", upper_sizes=page.upper_splitter.sizes(),
+                               workspace_sizes=page.workspace_splitter.sizes())
+            reveal_cue(page.studio_toolbar)
+        return result
+
+    def _open_project_contents(
         self,
         path: str | os.PathLike[str],
         *,

@@ -170,32 +170,8 @@ class StylePropertyRow(QFrame):
 
     def paintEvent(self, event) -> None:
         super().paintEvent(event)
-        if not self._tint_colors:
-            return
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        rect = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
-        gradient = QLinearGradient(rect.topLeft(), rect.topRight())
-        if len(self._tint_colors) == 1:
-            color = QColor(self._tint_colors[0])
-            color.setAlpha(34)
-            gradient.setColorAt(0.0, color)
-            transparent = QColor(color)
-            transparent.setAlpha(0)
-            gradient.setColorAt(0.78, transparent)
-            gradient.setColorAt(1.0, transparent)
-        else:
-            for index, value in enumerate(self._tint_colors):
-                color = QColor(value)
-                color.setAlpha(30)
-                gradient.setColorAt(index / max(1, len(self._tint_colors)), color)
-            transparent = QColor(self._tint_colors[-1])
-            transparent.setAlpha(0)
-            gradient.setColorAt(1.0, transparent)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(gradient)
-        painter.drawRoundedRect(rect, 8, 8)
-        painter.end()
+        # The chip owns the actual style color. Keep the surrounding control
+        # on the shared surface, even for white or multicolor subtitle fills.
 
     def set_expanded(self, expanded: bool) -> None:
         expanded = bool(expanded)

@@ -4441,6 +4441,7 @@ class MainWindow(QWidget):
         from .home_studio_entry import StudioEntryCard
         studio_entry = StudioEntryCard()
         studio_entry.setObjectName("studioEntryCard")
+        studio_entry.clicked.connect(lambda: self.open_studio_project())
         entry_layout = QVBoxLayout(studio_entry)
         entry_layout.setContentsMargins(20, 20, 20, 16)
         entry_layout.setSpacing(8)
@@ -4461,7 +4462,8 @@ class MainWindow(QWidget):
         self.studio_entry_recent.setObjectName("studioEntryHint")
         self.studio_entry_recent.setWordWrap(True)
         entry_text.addWidget(self.studio_entry_recent)
-        for label in (entry_title, entry_hint, self.studio_entry_recent):
+        for label in (entry_eyebrow, entry_title, entry_hint, self.studio_entry_recent):
+            label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
             label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         entry_text.addStretch(1)
         entry_layout.addLayout(entry_text, 1)

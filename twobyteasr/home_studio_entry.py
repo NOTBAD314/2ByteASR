@@ -1,7 +1,7 @@
 """A quiet, cached project-cover backdrop for the Home Studio entrance."""
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt
+from PySide6.QtCore import QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame
 
@@ -9,11 +9,48 @@ from .theme_manager import theme_key
 from .ui_theme import theme_definition
 
 
+def studio_paper_colors(theme):
+    """Paper has its own warm identity, independent of selection/accent."""
+    if QColor(theme.app_background).lightnessF() < .5:
+        return "#554537", "#66523F", "#B89970", "#FFF0D1", "#E0C8A5"
+    return "#F2E3C4", "#F8EBD2", "#BE9A60", "#46351F", "#78603F"
+
+
 class StudioEntryCard(QFrame):
+    clicked = Signal()
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._cover = QImage()
         self._cover_key = None
+        self._pressed = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setAccessibleName("进入字幕工作台")
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._pressed = True
+            event.accept()
+        else:
+            super().mousePressEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        activate = self._pressed and event.button() == Qt.MouseButton.LeftButton and self.rect().contains(event.position().toPoint())
+        self._pressed = False
+        if activate:
+            event.accept()
+            self.clicked.emit()
+        else:
+            super().mouseReleaseEvent(event)
+
+    def keyPressEvent(self, event):
+        if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space):
+            if not event.isAutoRepeat():
+                self.clicked.emit()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
 
     def set_cover_path(self, path: str) -> None:
         target = Path(path) if path else None
@@ -37,11 +74,18 @@ class StudioEntryCard(QFrame):
     def paintEvent(self, event):
         super().paintEvent(event)
         theme = theme_definition(theme_key())
+        paper, highlight, edge, ink, muted = studio_paper_colors(theme)
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
         clip = QPainterPath(); clip.addRoundedRect(rect, 18, 18)
         p.setClipPath(clip)
+        # Quiet horizontal fibres are cheap to paint and stay behind the text.
+        p.setPen(QPen(QColor(edge), .5))
+        p.setOpacity(.07)
+        for y in range(8, self.height(), 5):
+            p.drawLine(0, y, self.width(), y)
+        p.setOpacity(1)
         if not self._cover.isNull():
             factor = max(rect.width()/self._cover.width(), rect.height()/self._cover.height())
             w, h = self._cover.width()*factor, self._cover.height()*factor
@@ -49,20 +93,20 @@ class StudioEntryCard(QFrame):
             p.drawImage(QRectF(rect.center().x()-w/2, rect.center().y()-h/2, w, h), self._cover)
             p.setOpacity(1)
             fade = QLinearGradient(rect.topLeft(), rect.bottomRight())
-            start = QColor(theme.accent_soft); start.setAlpha(200)
-            end = QColor(theme.accent_soft); end.setAlpha(0)
+            start = QColor(paper); start.setAlpha(220)
+            end = QColor(paper); end.setAlpha(20)
             fade.setColorAt(0, start); fade.setColorAt(1, end)
             p.fillRect(rect, fade)
         # A restrained timeline motif also gives empty libraries a visual identity.
         if self.height() > 260:
             p.setOpacity(.18)
-            p.setPen(QPen(QColor(theme.accent), 2))
-            p.setBrush(QColor(theme.surface))
+            p.setPen(QPen(QColor(edge), 2))
+            p.setBrush(QColor(highlight))
             x, y = self.width()*.52, self.height()*.32
             w, h = self.width()*.6, self.height()*.46
             p.drawRoundedRect(QRectF(x, y, w, h), 16, 16)
             p.setPen(Qt.PenStyle.NoPen)
-            p.setBrush(QColor(theme.accent))
+            p.setBrush(QColor(muted))
             for index, length in enumerate((.65, .82)):
                 p.drawRoundedRect(QRectF(x+18+index*9, y+h*.45+index*22, w*length, 14), 5, 5)
             for index in range(20):

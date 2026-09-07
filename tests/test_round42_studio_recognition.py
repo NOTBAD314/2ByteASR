@@ -169,20 +169,23 @@ def test_recognition_dispatch_closes_sheet_and_starts_chip(monkeypatch, tmp_path
     page.recognition_requested.connect(
         lambda action, media, project: emitted.append((action, media, project))
     )
-    # 快速分析：无需确认替换。
+    # Existing final subtitles require the existing replace confirmation.
     controls["start"].click()
+    assert not emitted
+    from PySide6.QtWidgets import QPushButton, QRadioButton
+    assert not controls["start"].parentWidget().findChildren(QRadioButton)
+    controls["confirm"].findChild(QPushButton).click()
     _app().processEvents()
-    assert emitted and emitted[0][0] == "start_analysis"
+    assert emitted and emitted[0][0] == "start_final"
     # 状态进左侧字幕列表芯片：可见、运行中、取消按钮可见。
     assert page._recognition_running is True
     assert page.recognition_chip.isVisibleTo(page.recognition_chip.parentWidget())
     assert page.recognition_chip_label.text().startswith("识别中")
     assert page.recognition_cancel_button.isVisibleTo(page.recognition_chip)
     options = page.recognition_request_options()
-    assert options["purpose"] == "analysis"
+    assert options["purpose"] == "final"
     assert options["enabled_glossary_ids"] == []
-    # 分析用途不记录替换基线。
-    assert page._recognition_replace_baseline_ids is None
+    assert page._recognition_replace_baseline_ids == {"cue-old"}
     page.close_page()
 
 
@@ -296,7 +299,7 @@ def test_recognition_zero_state_card_runs_in_no_cue_window(monkeypatch, tmp_path
     )
     controls["start"].click()
     _app().processEvents()
-    assert emitted == ["start_analysis"]
+    assert emitted == ["start_final"]
     card = page.recognition_zero_card
     assert card.isVisibleTo(page.cue_zero_state)
     assert page.recognition_zero_label.text().startswith("识别中")

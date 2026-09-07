@@ -165,6 +165,8 @@ class StudioProjectFlowMixin:
         toggle = getattr(self, "bilingual_toggle_button", None)
         if toggle is not None and id(toggle) not in overflow:
             toggle.setVisible(editing)
+        for button in getattr(self, "_studio_compact_commands", ()):
+            button.setVisible(editing and self.width() >= 1480)
 
     def dragEnterEvent(self, event) -> None:
         paths = [Path(url.toLocalFile()) for url in event.mimeData().urls() if url.isLocalFile()]
@@ -182,13 +184,14 @@ class StudioProjectFlowMixin:
             self.open_project(projects[0])
         elif media:
             if self.project is not None:
-                timeline_point = self.timeline.mapFrom(
-                    self,
-                    event.position().toPoint(),
-                )
+                target = self._choose_media_drop_target()
+                if target is None:
+                    event.ignore()
+                    return
                 self.project_controller._attach_media_to_current(
                     media[0],
-                    add_to_timeline=self.timeline.rect().contains(timeline_point),
+                    add_to_timeline=target != "pool",
+                    target_track_id=target if target != "pool" else "",
                 )
             else:
                 self._open_or_create_media_project(media[0])
@@ -202,18 +205,9 @@ class StudioProjectFlowMixin:
         *,
         skip_dirty_guard: bool = False,
     ) -> None:
-        from .ui_motion import atomic_layout, reveal_cue
-        with atomic_layout(self):
-            result = self.project_controller.open_project(
-                path,
-                single_shot_fn=QTimer.singleShot,
-                skip_dirty_guard=skip_dirty_guard,
-            )
-        if self.project is not None:
-            self._studio_trace('UI_READY', upper_sizes=self.upper_splitter.sizes(),
-                               workspace_sizes=self.workspace_splitter.sizes())
-            reveal_cue(self.studio_toolbar)
-        return result
+        return self.project_controller.open_project(
+            path, single_shot_fn=QTimer.singleShot, skip_dirty_guard=skip_dirty_guard
+        )
 
     def _recovery_choice(self, candidate: Path) -> str:
         return self.project_controller._recovery_choice(candidate)

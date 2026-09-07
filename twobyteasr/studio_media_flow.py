@@ -29,6 +29,24 @@ from .waveform_cache import (WaveformCache, generate_progressive_waveform_cache)
 class StudioMediaFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _choose_media_drop_target(self):
+        """Choose before ingest; cancellation must not mutate the project."""
+        from PySide6.QtWidgets import QInputDialog
+        from .studio_media_pool import primary_video_track_id
+        project = self.project
+        if project is None:
+            return None
+        choices = [("新建视频轨道", "new")]
+        primary_id = primary_video_track_id(project)
+        choices.extend((f"{track.id} · {track.name}", track.id)
+                       for track in project.video_tracks
+                       if track.id != primary_id and not track.locked)
+        choices.append(("只加入素材库", "pool"))
+        label, accepted = QInputDialog.getItem(
+            self, "添加视频", "将视频放到播放头位置", [label for label, _ in choices], 0, False,
+        )
+        return dict(choices).get(label) if accepted else None
+
     def import_media_dialog(self) -> None:
         return self.project_controller.import_media_dialog()
 
@@ -272,6 +290,7 @@ class StudioMediaFlowMixin:
         *,
         add_to_pool: bool = False,
         add_to_timeline: bool = False,
+        target_track_id: str = "",
     ) -> None:
         project = self.project
         if project is None:
@@ -285,6 +304,8 @@ class StudioMediaFlowMixin:
         self._pending_media_mode = (
             "timeline" if add_to_timeline else "pool" if add_to_pool else "primary"
         )
+        self._pending_media_track_id = str(target_track_id)
+        self._pending_media_timeline_ms = int(self.timeline.playhead_ms)
         self._studio_trace("FFPROBE_START", media_path=str(source), generation=generation)
         self._waveform_generation += 1
         self._set_media_ingest_state("LOADING")
@@ -475,11 +496,12 @@ class StudioMediaFlowMixin:
                 if pending_mode == "timeline":
                     from .studio_media_pool import primary_video_track_id
 
-                    selected_track_id = str(
+                    requested_track_id = getattr(self, "_pending_media_track_id", "")
+                    selected_track_id = requested_track_id or str(
                         working.studio_state.get("selected_video_track_id") or ""
                     )
                     primary_id = primary_video_track_id(working)
-                    track = next(
+                    track = create_video_track(working) if requested_track_id == "new" else next(
                         (
                             item
                             for item in working.video_tracks
@@ -500,8 +522,9 @@ class StudioMediaFlowMixin:
                         working,
                         track.id,
                         asset.asset_id,
-                        timeline_in_ms=int(self.timeline.playhead_ms),
+                        timeline_in_ms=int(getattr(self, "_pending_media_timeline_ms", self.timeline.playhead_ms)),
                     )
+                    working.studio_state["selected_video_track_id"] = track.id
 
             self.undo_stack.push(
                 media_graph_command(
@@ -666,28 +689,6 @@ class StudioMediaFlowMixin:
         media.setWordWrap(True)
         layout.addWidget(media)
 
-        purpose_card = QFrame()
-        purpose_card.setObjectName("contextCard")
-        purpose_layout = QVBoxLayout(purpose_card)
-        purpose_layout.setContentsMargins(12, 10, 12, 10)
-        purpose_layout.setSpacing(7)
-        purpose_layout.addWidget(QLabel("用途"))
-        purpose_row = QHBoxLayout()
-        analysis_choice = QRadioButton("快速分析字幕")
-        final_choice = QRadioButton("最终字幕")
-        analysis_choice.setChecked(True)
-        purpose_group = QButtonGroup(sheet)
-        purpose_group.addButton(analysis_choice)
-        purpose_group.addButton(final_choice)
-        purpose_row.addWidget(analysis_choice, 1)
-        purpose_row.addWidget(final_choice, 1)
-        purpose_layout.addLayout(purpose_row)
-        purpose_hint = QLabel("分析稿只供剪辑助手理解内容，不替换正式字幕。")
-        purpose_hint.setObjectName("studioSaveState")
-        purpose_hint.setWordWrap(True)
-        purpose_layout.addWidget(purpose_hint)
-        layout.addWidget(purpose_card)
-
         plan_row = QHBoxLayout()
         plan_row.addWidget(QLabel("识别方案"))
         plan = QComboBox()
@@ -696,7 +697,7 @@ class StudioMediaFlowMixin:
         for entry in plan_options():
             plan.addItem(entry.label, entry.key)
         plan.addItem("当前主页方案", "home")
-        plan.setCurrentIndex(plan.findData("speed"))
+        plan.setCurrentIndex(plan.findData("home"))
         plan_row.addWidget(plan, 1)
         layout.addLayout(plan_row)
 
@@ -867,7 +868,7 @@ class StudioMediaFlowMixin:
         scope_note.setObjectName("studioSaveState")
         scope_note.setWordWrap(True)
         layout.addWidget(scope_note)
-        start = QPushButton("生成快速分析字幕")
+        start = QPushButton("识别字幕")
         start.setObjectName("studioPrimary")
         start.setMinimumHeight(42)
         start.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -957,26 +958,15 @@ class StudioMediaFlowMixin:
 
             open_fn(role, on_closed=_restore)
 
-        def refresh_purpose() -> None:
-            is_analysis = analysis_choice.isChecked()
-            purpose_hint.setText(
-                "分析稿只供剪辑助手理解内容，不替换正式字幕。"
-                if is_analysis
-                else "最终字幕会替换当前正式字幕稿；样式、剪辑、候选和 Undo 历史保持。"
-            )
-            start.setText("生成快速分析字幕" if is_analysis else "识别并替换当前字幕")
-            scope_note.setText(
-                "速度模式：仅主力 ASR、必要时间轴与本地断句；跳过复核和云端校对。"
-                if is_analysis
-                else f"当前正式字幕 {len(project.cues)} 条。点击后会先确认替换范围。"
-            )
-            confirm_row.hide()
-            if is_analysis and str(plan.currentData()) == "quality":
-                plan.setCurrentIndex(plan.findData("speed"))
+        scope_note.setText(
+            f"当前字幕 {len(project.cues)} 条；识别结果将替换字幕，保留样式和剪辑。"
+            if project.cues else "使用所选方案生成工程字幕。"
+        )
+        start.setText("识别并替换当前字幕" if project.cues else "识别字幕")
 
         def request_options() -> dict:
             return {
-                "purpose": "analysis" if analysis_choice.isChecked() else "final",
+                "purpose": "final",
                 "recognition_plan": str(plan.currentData() or "custom"),
                 "models": {
                     "primary": str(primary_model.currentData() or ""),
@@ -986,7 +976,7 @@ class StudioMediaFlowMixin:
                 "enabled_glossary_ids": (
                     _glossary_checked_ids() if glossary_entries else []
                 ),
-                "replace_policy": "analysis_only" if analysis_choice.isChecked() else "replace_cues",
+                "replace_policy": "replace_cues",
             }
 
         def dispatch(action: str) -> None:
@@ -1021,10 +1011,10 @@ class StudioMediaFlowMixin:
             self.recognition_requested.emit(action, media_path, project_path)
 
         def start_clicked() -> None:
-            if final_choice.isChecked() and project.cues:
+            if project.cues:
                 confirm_row.show()
                 return
-            dispatch("start_analysis" if analysis_choice.isChecked() else "start_final")
+            dispatch("start_final")
 
         advanced_toggle.toggled.connect(
             lambda checked: (
@@ -1033,8 +1023,6 @@ class StudioMediaFlowMixin:
             )
         )
         plan.currentIndexChanged.connect(lambda _index: apply_plan())
-        analysis_choice.toggled.connect(lambda _checked: refresh_purpose())
-        final_choice.toggled.connect(lambda _checked: refresh_purpose())
         for combo in (primary_model, timeline_model, review_model):
             combo.currentIndexChanged.connect(
                 lambda _index: plan.setCurrentIndex(plan.findData("custom"))
@@ -1045,7 +1033,6 @@ class StudioMediaFlowMixin:
         confirm_replace.clicked.connect(lambda: dispatch("start_final"))
         configure.clicked.connect(lambda: dispatch("configure"))
         apply_plan()
-        refresh_purpose()
         # 四处引用旧 sheet 状态对象的地方都已改走左侧芯片；重建弹窗前清理
         # 上一张 retain 的 sheet，避免反复开关累积孤儿控件。
         previous_sheet = getattr(self, "_recognition_sheet", None)
@@ -1054,8 +1041,6 @@ class StudioMediaFlowMixin:
             previous_sheet.deleteLater()
         self._recognition_sheet = sheet
         self._recognition_controls = {
-            "analysis": analysis_choice,
-            "final": final_choice,
             "plan": plan,
             "primary": primary_model,
             "timeline": timeline_model,

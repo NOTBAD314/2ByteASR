@@ -104,7 +104,7 @@ def test_set_audio_master_mode_rejects_unknown_mode():
     raise AssertionError("unknown audio master mode must raise")
 
 
-def test_graph_mix_all_routes_base_to_mpv_and_overlays_to_sinks():
+def test_graph_mix_all_routes_every_lane_to_one_studio_sink():
     graph = AudioPlaybackGraph()
     graph.configure(master_track_id="", solo_track_ids=())
     decision = graph.decide(
@@ -112,10 +112,10 @@ def test_graph_mix_all_routes_base_to_mpv_and_overlays_to_sinks():
         base_track_id="V1",
     )
     assert decision.mix_mode is True
-    assert decision.mpv_output_enabled is True
+    assert decision.mpv_output_enabled is False
     assert decision.audible_track_id == "V1"
     assert decision.mix_track_ids == ("V1", "V2")
-    assert [item["track_id"] for item in decision.secondary_layers] == ["V2"]
+    assert [item["track_id"] for item in decision.secondary_layers] == ["V1", "V2"]
     assert decision.has_owner is True
 
 
@@ -127,7 +127,7 @@ def test_graph_mix_all_drops_muted_layers():
         base_track_id="V1",
     )
     assert decision.mix_track_ids == ("V1",)
-    assert decision.secondary_layers == ()
+    assert [item["track_id"] for item in decision.secondary_layers] == ["V1"]
 
 
 def test_graph_multiple_solos_mix_soloed_tracks():
@@ -153,7 +153,7 @@ def test_graph_single_master_semantics_unchanged():
     assert decision.audible_track_id == "V2"
     assert decision.mpv_output_enabled is False
     assert decision.secondary_layers == ()
-    assert decision.reason == "studio-sink-external"
+    assert decision.reason == "studio-sink"
 
 
 def test_audio_master_command_toggles_to_mix_all_and_back():

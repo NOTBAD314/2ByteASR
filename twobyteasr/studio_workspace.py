@@ -1515,7 +1515,16 @@ class StudioWorkspaceBuilder:
             control = spin(name, minimum, maximum, suffix)
             setattr(page, name, control)
             page.video_transform_controls.append(control)
-            grid.addWidget(control, row, 1, Qt.AlignmentFlag.AlignLeft)
+            single = QWidget()
+            single_layout = QHBoxLayout(single)
+            single_layout.setContentsMargins(0, 0, 0, 0)
+            single_layout.setSpacing(6)
+            axis_spacer = QLabel("")
+            axis_spacer.setObjectName("videoAxisLabel")
+            single_layout.addWidget(axis_spacer)
+            single_layout.addWidget(control)
+            single_layout.addStretch(1)
+            grid.addWidget(single, row, 1)
             row += 1
         # 锚点 X/Y 同行（Premiere 式双值行）。
         add_pair(row, 6, 7)

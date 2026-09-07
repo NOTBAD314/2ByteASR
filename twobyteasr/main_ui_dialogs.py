@@ -22,7 +22,7 @@ from .qss_retheme import retheme_qss
 from .studio_theme import build_secondary_surface_qss
 from .theme_manager import theme_key
 from .ui_theme import ThemeDefinition, theme_definition
-from .ui_motion import MOTION_STANDARD_MS, motion_duration
+from .ui_motion import MOTION_FAST_MS, MOTION_STANDARD_MS, motion_duration
 
 
 def _active_theme() -> ThemeDefinition:
@@ -130,6 +130,7 @@ class SpringDialog(QDialog):
         super().paintEvent(event)
 
     def showEvent(self, event):
+        self._exit_pending = False
         from .design.presentation import prepare_controls
         prepare_controls(self)
         if getattr(self, "_applied_theme_key", None) != theme_key():
@@ -180,6 +181,25 @@ class SpringDialog(QDialog):
             group.start()
         else:
             self.setWindowOpacity(1.0)
+
+    def done(self, result):
+        duration = motion_duration(MOTION_FAST_MS)
+        if not duration or not self.isVisible():
+            return super().done(result)
+        if getattr(self, "_exit_pending", False):
+            return
+        self._exit_pending = True
+        entrance = getattr(self, "_entrance_motion", None)
+        if entrance is not None:
+            entrance.stop()
+        animation = QPropertyAnimation(self, b"windowOpacity", self)
+        animation.setDuration(duration)
+        animation.setStartValue(self.windowOpacity())
+        animation.setEndValue(0.0)
+        animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        animation.finished.connect(lambda: QDialog.done(self, result))
+        self._exit_motion = animation
+        animation.start()
 
     def hideEvent(self, event):
         if self._modal_backdrop is not None:

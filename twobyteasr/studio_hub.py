@@ -65,9 +65,9 @@ from .ui_theme import theme_definition, theme_display_label
 # the live viewport instead of hard breakpoints, so a 16:9 window gains its
 # 4th column as soon as real space exists for it.
 _GRID_GAP = 24
-_GRID_TARGET_CARD_WIDTH = 356
-_GRID_MIN_CARD_WIDTH = 300
-_GRID_MAX_CARD_WIDTH = 460
+_GRID_TARGET_CARD_WIDTH = 320
+_GRID_MIN_CARD_WIDTH = 280
+_GRID_MAX_CARD_WIDTH = 380
 
 
 class _ProjectCard(QToolButton):

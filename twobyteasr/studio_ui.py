@@ -1360,6 +1360,8 @@ class SubtitleStudioPage(
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
+        if hasattr(self, "_studio_compact_commands"):
+            self._sync_navigation_chrome()
         self._update_editor_compactness()
         self._update_cue_table_layout()
         drawer = getattr(self, "context_drawer", None)
@@ -2370,9 +2372,14 @@ class SubtitleStudioPage(
         self.export_workspace.render_succeeded.connect(lambda path: self._render_succeeded(path, False))
         self.layout().addWidget(self.export_workspace, 1)
         self.workspace_splitter.hide()
+        self.workspace_host.hide()
         self.export_workspace.show()
         self.studio_render_button.setEnabled(False)
         self._sync_navigation_chrome()
+
+        from .ui_motion import settle_layout, reveal_cue
+        settle_layout(self)
+        reveal_cue(self.export_workspace)
 
     def _close_export_workspace(self) -> None:
         if self.export_workspace is not None:
@@ -2388,6 +2395,7 @@ class SubtitleStudioPage(
             self.video_compositor.set_selected_clip(self.timeline.selected_video_clip_id)
         if hasattr(self, "workspace_splitter"):
             self.workspace_splitter.show()
+            self.workspace_host.show()
         if hasattr(self, "studio_render_button"):
             self.studio_render_button.setEnabled(True)
         self._cancel_scrub()
@@ -2712,4 +2720,3 @@ class SubtitleStudioPage(
         )
         self._close_thread.start()
         return visible_response_ms
-
