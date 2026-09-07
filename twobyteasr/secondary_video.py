@@ -28,6 +28,19 @@ class SourceState:
     RELEASED = "RELEASED"
 
 
+# App-exit parking lot: the MainWindow sets this during the final close so
+# secondary players are disconnected but never destroyed (destruction wedges
+# the frozen ffmpeg media backend on the GUI thread; os._exit ends the
+# process instead). Project switches keep the normal unload+deleteLater.
+_DEFER_MEDIA_DESTRUCTION = False
+_PARKED_MEDIA_OBJECTS: list[tuple[object, object]] = []
+
+
+def set_defer_media_destruction(enabled: bool) -> None:
+    global _DEFER_MEDIA_DESTRUCTION
+    _DEFER_MEDIA_DESTRUCTION = bool(enabled)
+
+
 @dataclass(frozen=True)
 class SecondaryFrame:
     generation: int
@@ -306,18 +319,6 @@ class _DecoderWorker(QObject):
         sink = self.sink
         self.player = None
         self.sink = None
-        if player is not None:
-            # Frozen runs the ffmpeg media backend; destroying a loaded
-            # QMediaPlayer via deleteLater alone wedges its destructor in
-            # QThread::wait forever (2026-09-07 packaged close-linger).
-            # Unload the session first — the documented Multimedia teardown.
-            try:
-                player.pause()
-                player.setVideoSink(None)
-                player.stop()
-                player.setSource(QUrl())
-            except RuntimeError:
-                pass
         if sink is not None:
             try:
                 sink.videoFrameChanged.disconnect(self._on_frame)
@@ -328,11 +329,30 @@ class _DecoderWorker(QObject):
                 player.playbackStateChanged.disconnect(self._publish_playback_probe)
             except (RuntimeError, TypeError):
                 pass
-        for media_object in (sink, player):
-            if media_object is not None:
-                media_object.deleteLater()
+        if _DEFER_MEDIA_DESTRUCTION and player is not None:
+            # 2026-09-07（打包关停滞留，ffmpeg 后端）：会话卸载（stop/setSource）
+            # 与 DeferredDelete 析构都会在 GUI 线程上楔进媒体后端/显卡驱动
+            # （native 栈：~QMediaPlayer→QThread::wait / av_hwframe_ctx→
+            # D3D11CreateDevice→OpenAdapter10）。应用退出路径改为"停放"：
+            # 只断信号、保引用，进程由 os._exit 终止；工程切换不受影响。
+            _PARKED_MEDIA_OBJECTS.append((sink, player))
+            self._shutdown_final_status = "ParkedForProcessExit"
+        else:
+            if player is not None:
+                # Unload the session before the deferred delete — destroying
+                # a loaded player wedges its destructor in QThread::wait.
+                try:
+                    player.pause()
+                    player.setVideoSink(None)
+                    player.stop()
+                    player.setSource(QUrl())
+                except RuntimeError:
+                    pass
+            for media_object in (sink, player):
+                if media_object is not None:
+                    media_object.deleteLater()
+            self._shutdown_final_status = "DeferredDelete" if player is not None else "NoPlayer"
         self._shutdown_polls = 1 if player is not None else 0
-        self._shutdown_final_status = "DeferredDelete" if player is not None else "NoPlayer"
         self.path = ""
         self._state = SourceState.RELEASED
         self.state_changed.emit(self._state)

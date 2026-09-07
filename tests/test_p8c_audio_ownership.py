@@ -243,3 +243,42 @@ def test_secondary_shutdown_defers_windows_video_backend_detach():
         for entry in player.unloaded
     )
     assert worker._shutdown_final_status == "DeferredDelete"
+
+
+def test_secondary_shutdown_parks_media_objects_for_app_exit():
+    from twobyteasr import secondary_video
+
+    class SignalProbe:
+        def disconnect(self, _callback):
+            return None
+
+    class ParkProbe:
+        playbackStateChanged = SignalProbe()
+
+        def pause(self):
+            self.paused = True
+
+        def stop(self):
+            raise AssertionError("parked players must not touch the media session")
+
+        def setVideoSink(self, _sink):
+            raise AssertionError("parked players must not touch the media session")
+
+        def setSource(self, _source):
+            raise AssertionError("parked players must not touch the media session")
+
+        def deleteLater(self):
+            raise AssertionError("parked players must not be deleted")
+
+    worker = _DecoderWorker()
+    player = ParkProbe()
+    worker.player = player
+    secondary_video.set_defer_media_destruction(True)
+    parked_before = len(secondary_video._PARKED_MEDIA_OBJECTS)
+    try:
+        worker.shutdown()
+    finally:
+        secondary_video.set_defer_media_destruction(False)
+    assert worker._shutdown_final_status == "ParkedForProcessExit"
+    assert len(secondary_video._PARKED_MEDIA_OBJECTS) == parked_before + 1
+    assert secondary_video._PARKED_MEDIA_OBJECTS[-1][1] is player

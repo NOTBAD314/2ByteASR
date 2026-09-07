@@ -8390,6 +8390,11 @@ class MainWindow(QWidget):
             event.ignore()
             self._studio_close_pending = True
             self._studio_close_cleanup_done = False
+            # 窗口关闭=应用退出意图：停放次级播放器（frozen ffmpeg 后端的
+            # 会话卸载/析构会在 GUI 线程楔进驱动；进程由 os._exit 终止）。
+            from .secondary_video import set_defer_media_destruction
+
+            set_defer_media_destruction(True)
             response_started = time.perf_counter()
             trace_close = getattr(studio, "_studio_trace", None)
             if callable(trace_close):
