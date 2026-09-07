@@ -219,6 +219,28 @@ def main() -> int:
             initial_paths=sys.argv[1:],
         )
         _append_startup_log(f"run_desktop_app returned {rc}")
+    except SystemExit as exit_request:
+        # Allow intentional exits from inside the app, but still hard-terminate:
+        # 2026-09-07（打包关停滞留）——run_desktop_app 以 SystemExit 结束时若直接
+        # 放行，Py_Finalize→PySide 清理会楔在 ~QMediaPlayer/驱动线程上。
+        rc = exit_request.code if isinstance(exit_request.code, int) else 0
+        _append_startup_log(f"run_desktop_app raised SystemExit({rc})")
+    except Exception as exc:
+        _write_full_traceback(exc)
+        _show_error(
+            "2ByteASR 启动失败",
+            "运行环境不完整（可能上次配置中断或修复失败），无法启动工作台。\n\n"
+            "请双击 setup_2byteasr.bat 重新完成配置，或在配置器中点击“重新检查”。\n"
+            "已下载的内容会自动续传、不会重复下载。\n\n"
+            "详细错误已写入 2byteasr-startup.log。\n\n"
+            f"详细信息：\n{exc}",
+        )
+        rc = 1
+    finally:
+        try:
+            _append_startup_log("=== 2ByteASR cold start exit ===")
+        except Exception:
+            pass
         # 2026-09-07（打包关停滞留）：主窗口完整关闭后，解释器/CRT/DLL 拆卸链
         # （Py_Finalize→~QGuiApplication→QThreadPool 等待；ExitProcess 的 DLL
         # detach 与媒体后端/显卡驱动工作线程在堆锁上互等）在 frozen 上必楔。
@@ -235,25 +257,7 @@ def main() -> int:
             ctypes.windll.kernel32.TerminateProcess(handle, int(rc) & 0xFFFFFFFF)
         except Exception:
             os._exit(int(rc))
-    except SystemExit:
-        # Allow intentional exits from inside the app to propagate.
-        raise
-    except Exception as exc:
-        _write_full_traceback(exc)
-        _show_error(
-            "2ByteASR 启动失败",
-            "运行环境不完整（可能上次配置中断或修复失败），无法启动工作台。\n\n"
-            "请双击 setup_2byteasr.bat 重新完成配置，或在配置器中点击“重新检查”。\n"
-            "已下载的内容会自动续传、不会重复下载。\n\n"
-            "详细错误已写入 2byteasr-startup.log。\n\n"
-            f"详细信息：\n{exc}",
-        )
-        return 1
-    finally:
-        try:
-            _append_startup_log("=== 2ByteASR cold start exit ===")
-        except Exception:
-            pass
+    return rc
 
 
 if __name__ == "__main__":
