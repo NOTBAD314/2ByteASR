@@ -31,12 +31,13 @@
 ## Findings
 - 当前主轨通过 mpv 出声，叠加轨通过各自 Qt sink，符合用户看到两个 Windows 音量应用的现象。
 - 复制用户同名长 FLV 与 60fps MP4 到 tmp，建立隔离工程，在 V2 约88.5%缩放、1.25°旋转且选中的场景复现。旧播放模块基线 `tmp/studio-audio-motion/20260907-152622`：时间轴间隔 p95 93.83ms、最大231.96ms，尽管平均57.47fps，证实平均fps不足以验收。
-- 第一轮优化 `20260907-153056`：时间轴 p95 46.55ms、最大127.03ms（含暂停收尾样本），59.19fps。静态手柄缓存、减少重复合成/原生位图传输有效，仍继续处理主线程 QVideoFrame.toImage。该轮导出画幅及不可拖动断言通过。
-- 解码线程轮 `20260907-161534`：toImage 移出 GUI 后合成 fps 55.3、render_p95 6.65ms；seek 期间 V2 恒可见、约 400ms 收敛（"V2 消失一阵"修复）；但音频 seek 后漂移 -30~-50ms 稳态、连跳 -137→-178ms 渐增。
-- 异步发布+漂移补偿轮 `20260907-163913`：`_estimated_source_ms` 扣除 sink 未渲染缓冲后，简单 seek 漂移 -2~-31ms、连跳 ±10~33ms（不再渐增）；视频 overlay 写盘+投递下沉专用线程（GUI 侧 publish p95 5.64→0.22ms，按 caller="video_compositor" 门控，字幕/特效与测试宿主保持同步）；心跳 p95 29.18ms、playhead p95 39.6ms（目标仍差，残余在合成栅格 render_p95 5.05ms 与每帧 trace/deepcopy）。
-- **退出楔死根因（两轮复现）**：`QThread.wait` 实证释放 GIL（57ms 干净返回）；真死锁是 ABBA——worker 在 shutdown 的 `disconnect` 持 GIL 等 WMF 发射锁，WMF 发射线程持发射锁等 GIL，GIL 永久楔死（表现为 close 清理 `Thread.start()` 永不 bootstrap、~121 原生线程排队抢 GIL）。修复=release 先 `_suspend_call`+50ms 排空窗再 shutdown，worker shutdown 先 `player.pause()` 再断连；绝不 `terminate()`（被杀线程持 GIL 同样楔死）。
-- FLV 后台无损索引缓存已生成并通过时长/音视频相对起点检查；测量脚本支持从上一轮预置缓存（测稳态）；缓存命中后 seek ~400ms 收敛。冷缓存首次仍需后台 remux（1.4GB 级分钟级），属已知代价。
-- 既有脏基线（HEAD 即失败，非本轮引入）：p9a_r4 两项、r5 lifecycle、p9b publish_gap、p68 五项（transform_drag/analysis_purpose/ai_preview×2/ai_recipe）。
+- 第一轮优化 `20260907-153056`：时间轴 p95 46.55ms。静态手柄缓存、减少重复合成有效。
+- 解码线程轮 `20260907-161534`（worker 整体上 QThread）：合成提速、seek 期间 V2 恒可见 ~400ms 收敛；但 close 楔死复现。
+- 异步发布+漂移补偿轮 `20260907-163913`：`_estimated_source_ms` 扣除 sink 未渲染缓冲，seek 漂移收敛且不再渐增；视频 overlay 写盘+投递下沉专用线程（GUI 侧 publish p95 5.64→0.22ms）。
+- **关停楔死完整链条（消融实验定案）**：①`QThread.wait` 实证释放 GIL（干净 57ms 返回）非元凶；②worker 关停槽 51ms 完整跑完（文件级时间戳实证）非元凶；③close 清理线程 `Thread.start()` 恒卡 = GIL 已被楔死的表现而非原因；④begin_close_page 第一步即抛错跳过全部拆解时进程干净退出 → 毒源在 WMF 拆解本身；⑤**跨线程 `frame.toImage()`（无论整个 worker 还是转换 hop）使 WMF-backed QVideoFrame/IMFSample 寿命越过会话终结，会话析构与回调编组互等 GIL** → 楔死/原生崩溃两副面孔；⑥消融 A（转换内联+异步发布保留）= 干净退出 EXIT_CODE=0。终局结构=控制面（player/sink/seek 状态机）回 GUI 线程（五十轮验证模型）+ 转换内联 + 清理线程预孵化于任何 WMF 拆解之前（事件交接）+ 绝不 terminate。
+- 终局数字 `20260907-174140`：playhead p95 37.5ms（基线 82~93）、fps 59.7、underruns 0、seek 漂移 ±10~85ms 无渐增、EXIT_CODE=0。转换线程保留在 `TWOBYTEASR_INLINE_FRAME_CONVERT` 旗标后，后续做 map+memcpy(GUI)→numpy 转换(worker) 的安全管线可再拿回 ~8ms。
+- FLV：IndexedMediaCache 后台无损 remux；测量脚本从上一轮预置缓存测稳态；缓存命中 seek ~400ms。冷缓存首次需后台 remux（1.4GB 分钟级），已知代价。
+- 既有脏基线（HEAD 即失败，非本轮引入）：p9a_r4 两项、r5 lifecycle、p9b publish_gap、p68 五项、test_studio_ui KI 崩溃+两断言（HEAD 模式逐字符一致）。
 
 ## Decisions
 - 保留既有未提交修改，新增代码按可验证里程碑提交。
@@ -49,7 +50,12 @@
 
 ## Progress
 - 2026-09-07：建立计划并备份入口差异，开始审计。
-- 2026-09-07：暖纸整卡、控件对齐与对比、最终字幕、新轨道选择已实施；plum 本地截图已检查。新增统一 PCM 混音与 FLV 索引缓存，进入真实媒体回归。
-- 2026-09-07：按用户新指示重写 `.agents/skills/agy-visual-review/SKILL.md`，保留旧名兼容入口，明确今后默认不调用 agy/外部评审，由当前助手做本地验收。
-- 2026-09-07（晚）：agy 四图分析完成（确认混音器双条目 2ByteASR=14/MPV=55、输入框对比度 1.3-1.5:1、旋转框左偏 24-32px、牛皮纸色相 34-38° 方向）；解码线程迁移落地，生命周期 31 测 + 全相关回归 99/99 通过；headed 测量脚本支持预置 FLV 索引缓存（测稳态）。
+- 2026-09-07：暖纸整卡、控件对齐与对比、最终字幕、新轨道选择已实施；新增统一 PCM 混音与 FLV 索引缓存，进入真实媒体回归。
+- 2026-09-07（晚）：agy 重启用（覆盖早间停用指示）；四图分析完成；解码线程→消融定位→终局结构（控制面回 GUI+转换内联+清理线程预孵化）；契约测试修正（p9a_r6 自相矛盾、p8c 生命周期、p68 识别弹窗/缩略图门控）；逐文件回归全绿（合并进程崩溃与 test_studio_ui F 模式均与 HEAD 一致）；真实媒体 headed 终局 EXIT_CODE=0。
+- 2026-09-07（晚）：分块提交 d95c9e5（UI 里程碑）+ 8636ab8（播放/音频/关停里程碑）。
+
+## Remaining
+- [ ] 冻结包（EXE）进程内验收与 dist 入位。
+- [ ] map+memcpy→numpy 安全转换管线（拿回跨线程转换收益，需 YUV 色彩正确性验证）。
+- [ ] 双主题 agy 审美复核截图归档。
 

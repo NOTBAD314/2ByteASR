@@ -593,6 +593,20 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 
 ## 正在进行
 
+**Studio 音频/双轨流畅度修订（2026-09-07，源代码+headed 验收完成，EXE 冻结验收待做）**
+[`docs/exec-plans/active/2026-09-studio-audio-motion-followup.md`](exec-plans/active/2026-09-studio-audio-motion-followup.md)
+——真人反馈批：①首页工作台改暖牛皮纸整卡可点（独立于绿色选中态）②**音频统一**=mpv 永不开声
+（--aid=no），全轨单 ffmpeg PCM 混音→单一应用 sink（Windows 混音器不再双条目），缓冲 200→60ms，
+seek 漂移 -40~-180ms→±10~85ms 不再渐增 ③FLV 后台无损 remux 索引缓存（IndexedMediaCache，
+传输边界采纳），命中后 seek ~400ms ④时间轴 p95 82~93→37ms（播头 16ms Precise+时间轴静态缓存
++seek 代际+overlay 写盘/投递下沉专用线程）⑤seek 期间 V2 恒可见 ~400ms 收敛 ⑥**关停楔死根治**
+（三轮消融）：跨线程 frame.toImage() 使 WMF 样本越会话存活→会话析构与 GIL 编组互等；终局=控制面
+回 GUI+转换内联+close 清理线程预孵化+事件交接，headed 实测 EXIT_CODE=0 ⑦识别弹窗删快速分析
+（恒最终字幕）⑧拖入可选新建 V3/V4 轨道。agy 已按用户指示重新启用（覆盖同日早间停用），四图分析
++双主题审美复核通过。提交 d95c9e5（UI）+8636ab8（播放/音频/关停）。剩余：EXE 冻结进程内验收、
+map+memcpy 安全转换管线（拿回跨线程转换 ~8ms）。
+
+
 **UI Polish Recovery（2026-09-06，Session 0 取证准备完成，Qt 验证与 checkpoint 提交受阻）**
 [`docs/exec-plans/active/2026-09-ui-polish-recovery-master.md`](exec-plans/active/2026-09-ui-polish-recovery-master.md)
 ——用户定调"保留大布局，修字体/轨道显示/CTA 层级/小元素"。核心诊断（代码级实证）：①首页 CTA
@@ -688,6 +702,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-07（Studio音频/双轨/关停）：单一音频会话+FLV索引预载+时间轴p95 37ms+seek V2不消失+关停楔死根治（跨线程toImage禁用）；暖纸整卡/控件对比对齐/删快速分析/新建轨道；agy重启用；d95c9e5+8636ab8。
 - 2026-09-07（Studio视觉与性能）：首页重心/工作台、同行XY圆角视频面板、V2蓝色轨道去六点抓手；缓存重复路径解析/波形并后台扫描Hub，导出等比只读。72项回归、暖/暗headed与冻结验证；9a7d18a包已替换dist，冷首帧229ms、常态约60fps，旧包完整备份。
 
 - 2026-09-07（首页层级与V2同步）：Medium正文/Heavy重点、首页CTA与Studio入口、缓存选择器会话置顶、高级设置整合和视频面板；92项回归、真实窗口与冻结包核验，89961e3包入位dist；V2常态约60fps，首次播放一次48fps波动保留跟踪。
