@@ -11,6 +11,7 @@ Never bypass the real GUI via direct MainWindow construction in acceptance.
 from __future__ import annotations
 
 import os
+import ctypes
 import hashlib
 import importlib.util
 import json
@@ -251,11 +252,11 @@ def main() -> int:
         except Exception:
             pass
         try:
-            import ctypes
-
             handle = ctypes.windll.kernel32.GetCurrentProcess()
             ctypes.windll.kernel32.TerminateProcess(handle, int(rc) & 0xFFFFFFFF)
-        except Exception:
+            _append_startup_log(f"terminate issued rc={rc}")
+        except Exception as exc:
+            _append_startup_log(f"terminate failed: {exc}; os._exit")
             os._exit(int(rc))
     return rc
 
