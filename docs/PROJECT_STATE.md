@@ -603,8 +603,12 @@ seek 漂移 -40~-180ms→±10~85ms 不再渐增 ③FLV 后台无损 remux 索引
 （三轮消融）：跨线程 frame.toImage() 使 WMF 样本越会话存活→会话析构与 GIL 编组互等；终局=控制面
 回 GUI+转换内联+close 清理线程预孵化+事件交接，headed 实测 EXIT_CODE=0 ⑦识别弹窗删快速分析
 （恒最终字幕）⑧拖入可选新建 V3/V4 轨道。agy 已按用户指示重新启用（覆盖同日早间停用），四图分析
-+双主题审美复核通过。提交 d95c9e5（UI）+8636ab8（播放/音频/关停）。剩余：EXE 冻结进程内验收、
-map+memcpy 安全转换管线（拿回跨线程转换 ~8ms）。
++双主题审美复核通过。提交 d95c9e5（UI）+8636ab8（播放/音频/关停）。**EXE 已重建入位 dist（7bc24e8，2026-09-07）**：
+frozen 打开双轨工程验证通过（mpv 走索引缓存时钟正常、V2 合成绘制、字幕 LIVE 管线、
+identity=git 7bc24e8）；关闭链完整+硬终止已尽，唯 frozen 退出残留 0% CPU 僵尸进程=KI-20
+（NVIDIA 驱动×Qt ffmpeg 媒体后端内核卡死，TerminateProcess 亦无法收割；不挡二次启动，
+实测在场二次启动正常）。剩余：map+memcpy 安全转换管线（拿回跨线程转换 ~8ms）、KI-20 待
+Qt 升级或叠加层解码进程化。
 
 
 **UI Polish Recovery（2026-09-06，Session 0 取证准备完成，Qt 验证与 checkpoint 提交受阻）**
@@ -702,6 +706,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-07（EXE重建）：六轮构建定位frozen退出楔死=Qt ffmpeg媒体后端×NVIDIA驱动内核卡死（停放+硬终止缓解，KI-20不挡启动）；dist=7bc24e8，旧包备份dist-prev-3f5f10a；打开/播放/关闭链frozen验证过。
 - 2026-09-07（Studio音频/双轨/关停）：单一音频会话+FLV索引预载+时间轴p95 37ms+seek V2不消失+关停楔死根治（跨线程toImage禁用）；暖纸整卡/控件对比对齐/删快速分析/新建轨道；agy重启用；d95c9e5+8636ab8。
 - 2026-09-07（Studio视觉与性能）：首页重心/工作台、同行XY圆角视频面板、V2蓝色轨道去六点抓手；缓存重复路径解析/波形并后台扫描Hub，导出等比只读。72项回归、暖/暗headed与冻结验证；9a7d18a包已替换dist，冷首帧229ms、常态约60fps，旧包完整备份。
 

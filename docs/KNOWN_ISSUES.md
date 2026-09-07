@@ -5,6 +5,24 @@
 
 ## 🔴 用户可见故障
 
+### KI-20 frozen 退出后残留僵尸进程（五十一轮 2026-09-07，驱动级卡死）
+
+- 症状：打包 EXE 打开过含 V2 叠加轨的工程后关闭窗口——应用层关闭链 100% 完成
+  （trace：CLOSE_CLEANUP_COMPLETE、autosave clean、mpv 62ms 退出、单实例锁已释放），
+  但进程以 0% CPU 僵尸形态留在 Task Manager。
+- 根因（native 栈三轮实证）：Qt **ffmpeg 媒体后端**（dev/frozen 同为默认）的
+  `~QMediaPlayer` 在 Py_Finalize→PySide 清理路径上 `QThread::wait` 永等其后端线程；
+  该线程卡在 `av_hwframe_ctx→D3D11CreateDevice→OpenAdapter10`（NVIDIA 驱动内核路径），
+  **TerminateProcess 已发出仍无法收割**（内核不可抢占等待）。WMF 后端同楔于
+  Py_Finalize 的 `~QGuiApplication→QThreadPool::waitForDone`。
+- 已做缓解（`9766959`+`0ffe15f`+`1869bc1`+`7bc24e8`）：应用退出时停放次级播放器
+  （不卸载不析构，只断信号）+ run_desktop_app 返回后 flush+TerminateProcess 硬终止
+  ——把僵尸的可见面降到最低；**不挡二次启动**（互斥体句柄已关、QLocalServer 已关，
+  僵尸在场时二次启动实测正常起窗写 identity）。
+- 影响面：仅 Task Manager 可见；无窗口/无托盘/0 CPU/不占单实例。登录重启清掉。
+- 待办方向：Qt 升级后回归验证 `~QMediaPlayer` 收敛；或叠加层解码整体改走自托管
+  ffmpeg 进程（与音频混音同构，进程退出即收割），彻底绕开 in-process 媒体后端。
+
 ### KI-19 V2 合成器有帧，但原生视频窗口不显示 [开发版/EXE已验证解决 2026-09-07，BM-03]
 
 - 证据：`tmp/ui-polish-recovery/v2/20260906-212008/`。同一播放阶段，`playing-1-compositor.png`
