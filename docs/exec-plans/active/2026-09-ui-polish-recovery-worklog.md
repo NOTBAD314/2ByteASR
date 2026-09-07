@@ -158,3 +158,20 @@
 - **验证进行中**：源码编译通过；release hygiene因既有scripts/verify_round46_headed.py含本机路径失败，记录为公开发布前问题，不将此本地验收包称为正式发布。接下来隔离配置冷启动，核对frozen指纹及首页首帧。
 - **验证结果**：真实dist EXE两次冷启动成功；最后进程166380写出的packaged=true、SourceSHA256与包内元数据一致，并到INTERACTIVE；首页真实截图已读。stderr为空。截图helper修正DPI坐标并按本次PID过滤里程碑，避免旧trace误判。
 - **交付**：`dist/2ByteASR/2ByteASR.exe`；SHA256=`68cf90ea2dd31ed3eb95032d1ff8643568becf4aed1ab377999426475ae39448`。证据 `tmp/ui-recovery-exe/run-20260906-223429/smoke-result.json` 与 `frozen-home.png`。仅冷启动验收通过，V2完整打包行为由用户接下来验收；未替用户声明USER VERIFIED。
+
+---
+
+## Session 8 — 2026-09-06 至 09-07 · 用户四图反馈落实并重建
+- **授权/取舍**：按用户新反馈增强字体与首页密度、模型排序、主要入口与轻动画、统一设置及Studio面板；原生读图，未用agy。
+- **交付改动**：真实思源Medium正文/Heavy重点；64px圆润生成按钮与480ms轻过场、专门Studio入口、顶部重要按钮；
+  选择器当前模型置顶，本次取消保持，缓存面板重开重置排序；应用设置纳入原高级选项；Studio去侧边距、视频功能分组。
+- **V2**：Loaded后回放最新seek、首帧预热、暂停保留最近帧、恢复清预滚；音频源映射/时钟双代际清旧PCM。
+  取消WM_PAINT限速和重复Qt队列、去掉整帧多余拷贝；EXE直接解原始H264，非白名单源仍代理。
+- **验证**：92项不同回归全部通过；四主题真实字体、1280×800与1600×960界面；普通/高级LIVE与透明度45%、变换框、隐藏、离场、关闭通过。
+  UI/同步最终冻结证据 `tmp/home-v2-exe/audit-20260907-090259/`；完整图层真屏与mpv图 `tmp/ui-polish-recovery/v2/20260907-085647/`。
+- **指标/限制**：最终包复测首帧215ms、双向seek69/60ms；不同帧59.8–60.3fps，视频/音频相对项目时钟误差p95≤88/73ms，二者差≤59ms。
+  同包前次090033首次播放曾48fps/视频p95落后328ms，重跑未复现，保留为KI-20；不宣称所有负载60fps或声卡外部端到端精度。
+- **构建**：89961e3加6个既有产品diff，2026-09-07 08:56:19 CST，403源码文件；当前源码指纹与包内/运行时一致。
+  SourceSHA256=`1a48abc9f2c7d3b1fe52e6e38297d54856fa13575f1b7a8292a529db41629ec3`。
+  `dist/2ByteASR/2ByteASR.exe` SHA256=`64ed892d95c6e00b20808393b85a45d708574d84de2b7c038e80c5e29ad5d39b`；
+  旧包保留 `tmp/home-v2-exe/build-20260907-085616/previous-build`。用户数据未修改；真人验收待反馈。

@@ -41,6 +41,12 @@ model_root     = 开发机仓库内 models/（persisted；发布版在用户目�
   开发环境复现不了）。方式：EXE 进程内审计模块（`twobyteasr/p9a_r*_packaged_audit.py` 等）+
   EXE argv 自动开跑（带参启动直接执行指定流程，无 GUI 阻塞）。
 - 历史教训：frozen 环境里 Qwen finally-torch 吞结果、路径断裂（editable 安装路径）等只存在于打包形态。
+- UI/V2 可用 `studio_acceptance_audit.py` 进入正常 `QApplication.exec` 内审计。
+  仅显式设置 `TWOBYTEASR_ACCEPTANCE_DIR` 时启用；输出必须位于 `cwd/tmp`，启动工程副本、
+  APPDATA 和 LOCALAPPDATA 必须位于此次输出目录。启动前重定向 QSettings 与应用设置，普通启动无此行为。
+  保存冷首帧/双向seek/暂停恢复/入场的PTS与音频时钟差、不同帧和实际mpv提交率，以及原生/真屏/UI截图。
+- 字体资产随主包包含思源黑体 `SourceHanSansSC-Medium.otf` 和 `SourceHanSansSC-Heavy.otf`；
+  正文与普通控件默认Medium，标题及主要动作Heavy，启动时注册真实字面，不依赖系统安装。
 
 ## 已知技术债
 

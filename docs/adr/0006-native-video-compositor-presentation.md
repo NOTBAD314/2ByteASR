@@ -30,4 +30,7 @@ QPainter 的跨原生 V1 混合模式能力不因接线扩大；本次验收为 
 脚本 `scripts/verify_v2_native_presentation_headed.py --project <两视频轨工程副本>` 隔离配置及工程，
 同时保存 Qt 图、真实屏幕和 mpv 原生截图。普通/高级 LIVE、45%视频透明度、轨道隐藏、离场和关闭覆盖。
 语义验证见 test_video_native_presentation、test_studio_mpv、test_round27_web_live_fast_publish、
-test_round50_overlay_transform 和 p68/p74b 的相关回归。EXE 仍需重新构建后独立验收。
+test_round50_overlay_transform 和 p68/p74b 的相关回归。
+2026-09-07冻结进程内验收 `tmp/home-v2-exe/audit-20260907-000616/`：
+真实1080p60次视频不同帧发布约60fps，mpv实际提交58.4–60.3fps，冷首帧223ms、双向seek50/55ms。
+无需强制代理；源码首帧归因和frozen实际表现均已核验。显示扫描/声卡外部端到端延迟不在该指标内。
