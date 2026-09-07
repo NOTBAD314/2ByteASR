@@ -14,7 +14,7 @@ from time import perf_counter, perf_counter_ns
 from typing import Any, Mapping
 
 import numpy as np
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QPen, QPolygonF, QTransform
 from PySide6.QtWidgets import QWidget
 
@@ -115,6 +115,10 @@ class VideoCompositionScene(QWidget):
         self._warm_ids: set[str] = set()
         self._layers: list[dict[str, Any]] = []
         self._selected_clip_id = ""
+        self._interaction_enabled = True
+        self._video_aspect = 16 / 9
+        if parent is not None:
+            parent.installEventFilter(self)
         self._layer_polygons: dict[str, QPolygonF] = {}
         # 五十轮：mpv 承载的主轨层（served_by_mpv）不参与叠加绘制，但要保留
         # 引用——选中主轨片段时画布也要有变换框（此前只有叠加层可框选/拖拽）。
@@ -270,12 +274,44 @@ class VideoCompositionScene(QWidget):
             runtime.release(); runtime.deleteLater()
 
     def set_selected_clip(self, clip_id: str) -> None:
-        self._selected_clip_id = str(clip_id or "")
+        selected = str(clip_id or "") if self._interaction_enabled else ""
+        if selected == self._selected_clip_id:
+            return
+        self._selected_clip_id = selected
         self.setAttribute(
             Qt.WidgetAttribute.WA_TransparentForMouseEvents,
             not bool(self._selected_clip_id),
         )
         self.update()
+
+    def set_interaction_enabled(self, enabled: bool) -> None:
+        """Export borrows the canvas for viewing, with no editing handles."""
+        self._interaction_enabled = bool(enabled)
+        self._drag = None
+        if not enabled:
+            self.set_selected_clip("")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents,
+                          not enabled or not bool(self._selected_clip_id))
+
+    def set_video_size(self, width: int, height: int) -> None:
+        self._video_aspect = max(1, int(width)) / max(1, int(height))
+        self._sync_viewport_geometry()
+
+    def _sync_viewport_geometry(self) -> None:
+        owner = self.parentWidget()
+        if owner is None:
+            return
+        width, height = owner.width(), owner.height()
+        fitted_w = min(width, height * self._video_aspect)
+        fitted_h = fitted_w / self._video_aspect
+        self.setGeometry(QRectF((width-fitted_w)/2, (height-fitted_h)/2,
+                               fitted_w, fitted_h).toRect())
+
+    def eventFilter(self, watched, event) -> bool:
+        if watched is self.parentWidget() and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
+            self._sync_viewport_geometry()
+            self.update()
+        return super().eventFilter(watched, event)
 
     def set_composition(
         self,
@@ -456,7 +492,7 @@ class VideoCompositionScene(QWidget):
         if self._rendered_frames is not None:
             painter = QPainter(self)
             for frame in self._rendered_frames:
-                if not frame.isNull(): painter.drawImage(0, 0, frame)
+                if not frame.isNull(): painter.drawImage(self.rect(), frame)
         if not self._native_publish_timer.isActive():
             self._native_publish_timer.start(0)
 
@@ -464,7 +500,15 @@ class VideoCompositionScene(QWidget):
         render_start = perf_counter()
         # Native --wid video bypasses Qt's backing store. Render once into
         # shared rasters, then mirror them to mpv at a bounded cadence.
-        frame = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied)
+        # Do not rasterize a 1080p overlay into a 4K bitmap only to write it to
+        # disk sixty times a second. mpv scales the preview to the viewport;
+        # editing coordinates and export resolution remain unchanged.
+        raster_size = self.size()
+        if raster_size.width() > 1920 or raster_size.height() > 1080:
+            raster_size = raster_size.scaled(1920, 1080, Qt.AspectRatioMode.KeepAspectRatio)
+        raster_scale = QTransform.fromScale(raster_size.width()/max(1, self.width()),
+                                           raster_size.height()/max(1, self.height()))
+        frame = QImage(raster_size, QImage.Format.Format_ARGB32_Premultiplied)
         frame.fill(Qt.GlobalColor.transparent)
         handles = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied) if self._selected_clip_id else QImage()
         if not handles.isNull(): handles.fill(Qt.GlobalColor.transparent)
@@ -519,7 +563,7 @@ class VideoCompositionScene(QWidget):
                     )
                     if blend is not None and blend != QPainter.CompositionMode.CompositionMode_SourceOver:
                         painter.setCompositionMode(blend)
-                    painter.setTransform(matrix, combine=False)
+                    painter.setTransform(matrix * raster_scale, combine=False)
                     painter.drawImage(local, image)
                     painter.restore()
                     if clip_id == self._selected_clip_id:
@@ -611,7 +655,7 @@ class VideoCompositionScene(QWidget):
         return None
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        if event.button() != Qt.MouseButton.LeftButton:
+        if not self._interaction_enabled or event.button() != Qt.MouseButton.LeftButton:
             return
         layer = self._selected_layer()
         polygon = self._layer_polygons.get(self._selected_clip_id)

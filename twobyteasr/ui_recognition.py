@@ -253,6 +253,11 @@ class RecognitionRoleCard(QFrame):
         self.status_badge.style().unpolish(self.status_badge)
         self.status_badge.style().polish(self.status_badge)
         self.status_badge.update()
+        self._sync_model_slot_height()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._sync_model_slot_height()
 
     def apply_responsive_profile(self, profile: str):
         """Apply one of three bounded density profiles.
@@ -287,7 +292,7 @@ class RecognitionRoleCard(QFrame):
             QSizePolicy.Policy.Minimum,
             QSizePolicy.Policy.Fixed,
         )
-        self._apply_identity_balance(False)
+        self._apply_identity_balance(profile != "compact")
         self.icon_label.setFixedSize(config["icon"], config["icon"])
         self.description_label.setVisible(profile != "compact")
         import qtawesome as qta
@@ -314,13 +319,21 @@ class RecognitionRoleCard(QFrame):
 
     def _sync_model_slot_height(self) -> None:
         """Keep the two-line identity slot valid after application QSS changes."""
+        parent = self.parentWidget()
+        sync = getattr(parent, "_sync_identity_height", None)
+        if callable(sync):
+            sync()
+        else:
+            self.model_label.setFixedHeight(self._required_model_slot_height())
+
+    def _required_model_slot_height(self) -> int:
         self.model_label.ensurePolished()
         metrics = QFontMetrics(self.model_label.font())
         # Long online model names wrap naturally; reserve two rows as the
         # common baseline, with a third only when the actual label needs it.
         width = max(80, self.width() - self.layout().contentsMargins().left() - self.layout().contentsMargins().right())
         height = metrics.boundingRect(0, 0, width, 2000, Qt.TextFlag.TextWordWrap, self.model_label.text()).height()
-        self.model_label.setFixedHeight(max(metrics.lineSpacing() * 2, height))
+        return max(metrics.lineSpacing() * 2, height)
 
     def _apply_identity_balance(self, centered: bool):
         centered = bool(centered)
@@ -334,10 +347,9 @@ class RecognitionRoleCard(QFrame):
             QSizePolicy.Policy.Minimum,
             QSizePolicy.Policy.Expanding if centered else QSizePolicy.Policy.Fixed,
         )
-        # In the normal/large profiles the identity block should sit slightly
-        # below optical center. More stretch above than below avoids a large
-        # empty band between the model name and the status/footer area.
-        layout.setStretch(self._leading_space_index, 2 if centered else 0)
+        # Balance the identity block between equal flexible spaces; the
+        # fixed footer keeps model names near the optical center of the card.
+        layout.setStretch(self._leading_space_index, 1 if centered else 0)
         layout.setStretch(self._body_stretch_index, 1)
         layout.invalidate()
         return True
@@ -366,6 +378,17 @@ class RecognitionPlanWidget(QWidget):
 
     def apply_density(self, comfortable: bool):
         self._update_responsive_profile(comfortable)
+
+    def _sync_identity_height(self) -> None:
+        if not self.cards or getattr(self, "_syncing_identity_height", False):
+            return
+        self._syncing_identity_height = True
+        try:
+            height = max(card._required_model_slot_height() for card in self.cards.values())
+            for card in self.cards.values():
+                card.model_label.setFixedHeight(height)
+        finally:
+            self._syncing_identity_height = False
 
     def retranslate(self, language: str | None = None):
         for card in self.cards.values():

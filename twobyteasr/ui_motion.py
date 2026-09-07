@@ -45,7 +45,10 @@ def motion_duration(token_ms: int) -> int:
 def settle_layout(root: QWidget) -> None:
     """Drain geometry work only. Never run timers, input, network or paint."""
     root.ensurePolished()
-    widgets = [root, *root.findChildren(QWidget)]
+    # Hidden pages can contain thousands of controls. They do not participate
+    # in this transition's geometry and will settle naturally when shown.
+    widgets = [root, *(widget for widget in root.findChildren(QWidget)
+                       if widget.isVisibleTo(root))]
     for widget in widgets:
         if widget.layout() is not None:
             widget.layout().activate()

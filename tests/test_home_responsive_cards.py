@@ -6,6 +6,7 @@ import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtGui import QFontMetrics  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -25,10 +26,10 @@ def test_recognition_cards_use_bounded_height_profiles_without_repolish_storm():
     plan.show()
 
     expected = (
-        (240, "compact", 44, 14, 18),
-        (330, "normal", 56, 18, 28),
-        (410, "large", 68, 19, 32),
-        (520, "extra_large", 68, 20, 34),
+        (240, "compact", 44, 16, 22),
+        (330, "normal", 56, 20, 28),
+        (410, "large", 68, 23, 36),
+        (520, "extra_large", 68, 26, 40),
     )
     for height, profile, icon_size, role_size, model_size in expected:
         plan.resize(1200, height)
@@ -71,7 +72,7 @@ def test_recognition_cards_use_actual_card_width_even_when_window_is_tall():
     assert all(card._identity_centered for card in plan.cards.values())
     for card in plan.cards.values():
         layout = card.layout()
-        assert layout.stretch(card._leading_space_index) == 2
+        assert layout.stretch(card._leading_space_index) == 1
         assert layout.stretch(card._body_stretch_index) == 1
 
     plan.close()
@@ -92,9 +93,13 @@ def test_recognition_cards_keep_shared_identity_and_bottom_row_tracks():
         app.processEvents()
 
         cards = tuple(plan.cards.values())
-        assert {card.model_label.height() for card in cards} == {
-            QFontMetrics(cards[0].model_label.font()).lineSpacing() * 2
-        }
+        assert len({card.model_label.height() for card in cards}) == 1
+        for card in cards:
+            label = card.model_label
+            metrics = QFontMetrics(label.font())
+            required = metrics.boundingRect(0, 0, label.width(), 2000,
+                                             Qt.TextFlag.TextWordWrap, label.text()).height()
+            assert label.height() >= max(required, metrics.lineSpacing()*2)
         for attr in ("icon_label", "role_label", "model_label", "status_badge", "change_hint"):
             assert len({getattr(card, attr).mapTo(plan, getattr(card, attr).rect().topLeft()).y() for card in cards}) == 1
 

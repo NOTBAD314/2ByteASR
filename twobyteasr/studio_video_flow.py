@@ -1243,6 +1243,27 @@ class StudioVideoFlowMixin:
         except Exception:
             pass
 
+    def _preview_media_path(self, path: str) -> str:
+        """Resolve source identity once per project/path, never per video frame.
+
+        Windows resolve() opens every path component. On a recording drive it
+        can consume the whole frame budget even though the path never changes.
+        Relinks use a new key; reopening a project discards the cache.
+        """
+        if getattr(self, "_preview_path_project", None) is not self.project:
+            self._preview_path_project = self.project
+            self._preview_resolved_paths = {}
+        cache = getattr(self, "_preview_resolved_paths", None)
+        if cache is None:
+            cache = self._preview_resolved_paths = {}
+        key = str(path)
+        if key not in cache:
+            try:
+                cache[key] = str(Path(key).resolve())
+            except (OSError, ValueError):
+                cache[key] = key
+        return cache[key]
+
     def _multitrack_preview_layers(self, timeline_ms: int) -> list[dict[str, object]]:
         """Resolve all active clips in stable V1 -> Vn paint order."""
 
@@ -1286,12 +1307,8 @@ class StudioVideoFlowMixin:
                     reason="preview_layer",
                 )
             )
-            try:
-                source_path = str(Path(asset.canonical_source).resolve())
-                primary_path = str(Path(project.media.path).resolve())
-            except (OSError, ValueError):
-                source_path = str(asset.canonical_source)
-                primary_path = str(project.media.path)
+            source_path = self._preview_media_path(asset.canonical_source)
+            primary_path = self._preview_media_path(project.media.path)
             primary_route = track.id == primary_id and source_path == primary_path
             if not primary_route:
                 # 与主画面同源的叠加层强制走代理（force），否则 compositor 按
@@ -1550,7 +1567,7 @@ class StudioVideoFlowMixin:
                 )
             return
         if hasattr(self, "position_overlay"):
-            scene.setGeometry(self.position_overlay._content_rect().toRect())
+            scene.set_video_size(self.position_overlay.video_width, self.position_overlay.video_height)
         from .studio_media_pool import effective_audio_master_track_id
 
         base_track_id = str(layers[0].get("track_id") or "")

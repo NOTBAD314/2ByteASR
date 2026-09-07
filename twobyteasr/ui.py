@@ -4438,30 +4438,39 @@ class MainWindow(QWidget):
         self.media_input_list.hide()
         layout.addWidget(self.media_input_list)
         layout.addSpacing(4)
-        studio_entry = QFrame()
+        from .home_studio_entry import StudioEntryCard
+        studio_entry = StudioEntryCard()
         studio_entry.setObjectName("studioEntryCard")
         entry_layout = QVBoxLayout(studio_entry)
-        entry_layout.setContentsMargins(16, 12, 16, 12)
+        entry_layout.setContentsMargins(20, 20, 20, 16)
         entry_layout.setSpacing(8)
         entry_text = QVBoxLayout()
+        entry_text.setSpacing(8)
+        entry_text.addStretch(1)
+        entry_eyebrow = QLabel("字幕与视频编辑")
+        entry_eyebrow.setObjectName("studioEntryEyebrow")
+        entry_text.addWidget(entry_eyebrow, 0, Qt.AlignmentFlag.AlignLeft)
         entry_title = QLabel("字幕工作台")
         entry_title.setObjectName("studioEntryTitle")
         entry_text.addWidget(entry_title)
-        entry_hint = QLabel("校对字幕 · 编辑视频 · 设计样式 · 导出成片")
+        entry_hint = QLabel("校对每一句，剪出好片段。\n字幕、画面与样式，在这里一起完成。")
         entry_hint.setObjectName("studioEntryHint")
         entry_hint.setWordWrap(True)
         entry_text.addWidget(entry_hint)
         self.studio_entry_recent = QLabel("最近：暂无工程")
         self.studio_entry_recent.setObjectName("studioEntryHint")
-        self.studio_entry_recent.setParent(studio_entry)
-        self.studio_entry_recent.hide()
+        self.studio_entry_recent.setWordWrap(True)
+        entry_text.addWidget(self.studio_entry_recent)
+        for label in (entry_title, entry_hint, self.studio_entry_recent):
+            label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        entry_text.addStretch(1)
         entry_layout.addLayout(entry_text, 1)
         entry_open = AnimatedButton("进入优兔泊 Studio  →")
         entry_open.setObjectName("studioEntryPrimary")
         entry_open.setIcon(_icon("fa5s.closed-captioning"))
         entry_open.clicked.connect(lambda: self.open_studio_project())
         from .design.presentation import button_role
-        button_role(entry_open, "secondary", size="large")
+        button_role(entry_open, "primary", size="large")
         self.studio_entry_open = entry_open
         entry_layout.addWidget(entry_open)
         self.studio_entry_card = studio_entry
@@ -5040,6 +5049,9 @@ class MainWindow(QWidget):
             self.studio_entry_recent.setText(f"最近：{records[0].get('name', '未命名工程')}")
         else:
             self.studio_entry_recent.setText("最近：暂无工程")
+        card = getattr(self, "studio_entry_card", None)
+        if card is not None:
+            card.set_cover_path(str(records[0].get("cover_path") or "") if records else "")
 
     def _action_bar(self):
         from .design.presentation import button_role

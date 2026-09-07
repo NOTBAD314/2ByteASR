@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
+from time import perf_counter
 from pathlib import Path
 
 import qtawesome as qta
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -149,14 +151,62 @@ class StudioHubMixin:
         self.resume_preview.setFixedSize(preview_w, preview_h)
         self.resume_hero.setFixedHeight(preview_h + 32)
 
-    def _refresh_studio_empty_state(self) -> None:
+    def _refresh_studio_empty_state(self, *, rescan: bool = True) -> None:
         if getattr(self, '_hub_layout_refreshing', False):
             return
         self._hub_layout_refreshing = True
         try:
             self._rebuild_project_library()
+            if rescan:
+                self._request_library_scan()
         finally:
             self._hub_layout_refreshing = False
+
+    def _request_library_scan(self) -> None:
+        """Read project/recovery metadata off the GUI thread; keep cards usable."""
+        if self.project is not None:
+            return
+        if getattr(self, "_hub_scan_pending", False):
+            self._hub_scan_again = True
+            return
+        now = perf_counter()
+        if now - getattr(self, "_hub_scan_started", -10.0) < 1.0:
+            timer = getattr(self, "_hub_scan_timer", None)
+            if timer is None:
+                timer = self._hub_scan_timer = QTimer(self)
+                timer.setSingleShot(True)
+                timer.timeout.connect(self._request_library_scan)
+            if not timer.isActive():
+                timer.start(max(1, round((1.0 - now + self._hub_scan_started) * 1000)))
+            return
+        if not getattr(self, "_hub_scan_connected", False):
+            self.library_records_ready_signal.connect(self._library_scan_ready)
+            self._hub_scan_connected = True
+        self._hub_scan_pending = True
+        self._hub_scan_started = now
+
+        def scan():
+            try:
+                records = self._project_library_records()
+            except (OSError, ValueError, TypeError):
+                records = None
+            try:
+                self.library_records_ready_signal.emit(records)
+            except RuntimeError:
+                pass  # The window may have been closed while files were read.
+
+        threading.Thread(target=scan, name="studio-library-scan", daemon=True).start()
+
+    def _library_scan_ready(self, records) -> None:
+        self._hub_scan_pending = False
+        if getattr(self, "_hub_scan_again", False):
+            self._hub_scan_again = False
+            self._request_library_scan()
+        if records is None:
+            return
+        self._hub_library_records = records
+        if self.project is None:
+            self._rebuild_project_library()
 
     def _rebuild_project_library(self) -> None:
         if not hasattr(self, "studio_empty"):
@@ -164,7 +214,8 @@ class StudioHubMixin:
         self.studio_empty.setVisible(self.project is None)
         if self.project is not None:
             return
-        records = self._project_library_records()
+        records = getattr(self, "_hub_library_records", None)
+        records = list(self.recent_project_records() if records is None else records)
         query = self.project_search.text().strip().casefold() if hasattr(self, "project_search") else ""
         if query:
             records = [record for record in records if query in str(record.get("name", "")).casefold()
@@ -176,6 +227,13 @@ class StudioHubMixin:
             records.sort(key=lambda record: str(record.get("created_at", "")), reverse=True)
         else:
             records.sort(key=lambda record: (str(record.get("last_opened", "")), str(record.get("updated_at", ""))), reverse=True)
+        viewport_width = self.project_library_scroll.viewport().width() if hasattr(self, "project_library_scroll") else self.width()
+        columns, card_width, gap = self._library_grid_metrics(viewport_width)
+        signature = (repr(records), query, sort_mode, columns, card_width, theme_key())
+        if signature == getattr(self, "_hub_render_signature", None):
+            self._sync_resume_hero_geometry()
+            return
+        self._hub_render_signature = signature
         self._update_resume_project(records[0] if records and not query else None)
         while self.all_projects_layout.count():
             item = self.all_projects_layout.takeAt(0)
@@ -189,8 +247,6 @@ class StudioHubMixin:
                 item.widget().deleteLater()
         self._hub_card_widgets = []
         card_items: list[QToolButton] = []
-        viewport_width = self.project_library_scroll.viewport().width() if hasattr(self, "project_library_scroll") else self.width()
-        columns, card_width, gap = self._library_grid_metrics(viewport_width)
         for column in range(8):
             # Each grid cell contains an entire flex row, not one card. Giving
             # unused grid columns a card width doubled the minimum width.

@@ -1402,6 +1402,7 @@ class StudioWorkspaceBuilder:
     def _video_transform_panel(self) -> QWidget:
         page = self.page
         panel = QWidget()
+        panel.setObjectName("videoInspector")
         layout = QVBoxLayout(panel)
         layout.setContentsMargins(12, 12, 12, 16)
         layout.setSpacing(9)
@@ -1413,11 +1414,13 @@ class StudioWorkspaceBuilder:
         page.video_transform_selection_label.setWordWrap(True)
         layout.addWidget(page.video_transform_selection_label)
 
-        motion_box = QGroupBox("画面位置与大小")
+        motion_box = QGroupBox("运动")
+        motion_box.setObjectName("videoInspectorSection")
         grid = QGridLayout(motion_box)
         grid.setContentsMargins(10, 6, 10, 8)
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(7)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(10)
+        grid.setColumnStretch(1, 1)
 
         def spin(name: str, minimum: float, maximum: float, suffix: str = "") -> ScrubDoubleSpinBox:
             # ADR-0005（四十五轮）：数值行支持按住左右拖拽调值（Premiere 逻辑）。
@@ -1447,28 +1450,35 @@ class StudioWorkspaceBuilder:
         page.video_transform_controls = []
 
         def add_pair(row: int, first: int, second: int, middle: QWidget | None = None) -> None:
-            """Labels above paired fields fit the narrow inspector without clipping."""
+            """Keep both axes together, independent of the drawer width."""
             label_a, name_a, min_a, max_a, suffix_a = controls[first]
-            first_box = QVBoxLayout(); first_box.setSpacing(3)
-            first_box.addWidget(QLabel(label_a))
+            grid.addWidget(QLabel(label_a.split()[0]), row, 0)
+            pair = QWidget()
+            pair.setObjectName("videoAxisPair")
+            fields = QHBoxLayout(pair)
+            fields.setContentsMargins(0, 0, 0, 0)
+            fields.setSpacing(6)
+            axis_x = QLabel("X"); axis_x.setObjectName("videoAxisLabel")
+            fields.addWidget(axis_x)
             control_a = spin(name_a, min_a, max_a, suffix_a)
             setattr(page, name_a, control_a)
             page.video_transform_controls.append(control_a)
-            first_box.addWidget(control_a)
-            grid.addLayout(first_box, row, 0)
-            if middle is not None:
-                grid.addWidget(middle, row, 1, Qt.AlignmentFlag.AlignBottom)
+            fields.addWidget(control_a)
             label_b, name_b, min_b, max_b, suffix_b = controls[second]
-            second_box = QVBoxLayout(); second_box.setSpacing(3)
-            second_box.addWidget(QLabel(label_b))
+            axis_y = QLabel("Y"); axis_y.setObjectName("videoAxisLabel")
+            fields.addWidget(axis_y)
             control_b = spin(name_b, min_b, max_b, suffix_b)
             setattr(page, name_b, control_b)
             page.video_transform_controls.append(control_b)
-            second_box.addWidget(control_b)
-            grid.addLayout(second_box, row, 2)
+            fields.addWidget(control_b)
+            if middle is not None:
+                fields.addWidget(middle)
+            fields.addStretch(1)
+            grid.addWidget(pair, row, 1)
 
         # 五十轮（用户反馈）：缩放默认等比（链锁 ON），改 X 自动带 Y；按钮可关闭。
         page.video_scale_link = QToolButton()
+        page.video_scale_link.setObjectName("videoScaleLink")
         page.video_scale_link.setCheckable(True)
         page.video_scale_link.setChecked(True)
         page.video_scale_link.setFixedSize(24, 24)
@@ -1505,7 +1515,7 @@ class StudioWorkspaceBuilder:
             control = spin(name, minimum, maximum, suffix)
             setattr(page, name, control)
             page.video_transform_controls.append(control)
-            grid.addWidget(control, row, 2)
+            grid.addWidget(control, row, 1, Qt.AlignmentFlag.AlignLeft)
             row += 1
         # 锚点 X/Y 同行（Premiere 式双值行）。
         add_pair(row, 6, 7)
@@ -1516,7 +1526,7 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.addItem("填满画布", "cover")
         page.video_fit_mode.addItem("拉伸", "stretch")
         page.video_fit_mode.activated.connect(page._video_transform_control_committed)
-        grid.addWidget(page.video_fit_mode, row, 1, 1, 2)
+        grid.addWidget(page.video_fit_mode, row, 1)
         row += 1
         page.video_blend_mode = QComboBox()
         for blend_label, blend_value in (
@@ -1530,6 +1540,7 @@ class StudioWorkspaceBuilder:
             page.video_blend_mode.addItem(blend_label, blend_value)
         page.video_blend_mode.activated.connect(page._video_effects_control_committed)
         blend_box = QGroupBox("透明度与叠加")
+        blend_box.setObjectName("videoInspectorSection")
         blend_layout = QFormLayout(blend_box)
         blend_layout.setContentsMargins(10, 6, 10, 8)
         page.video_opacity = spin('video_opacity', 0., 100., '%')
@@ -1541,7 +1552,9 @@ class StudioWorkspaceBuilder:
 
         # ADR-0005（四十五轮）：绿幕抠像（Ultra Key）。
         chroma_box = QGroupBox("绿幕抠像")
+        chroma_box.setObjectName("videoInspectorSection")
         chroma_form = QFormLayout(chroma_box)
+        chroma_form.setContentsMargins(10, 6, 10, 8)
         page.video_key_enabled = QCheckBox("启用抠像")
         page.video_key_enabled.toggled.connect(page._video_effects_control_committed)
         chroma_form.addRow("", page.video_key_enabled)
@@ -1580,10 +1593,10 @@ class StudioWorkspaceBuilder:
         page.video_key_spill.setChecked(True)
         page.video_key_spill.toggled.connect(page._video_effects_control_committed)
         chroma_form.addRow("", page.video_key_spill)
-        page.video_canvas_hint = QLabel("选中叠加片段后，可在视频画面里直接拖动/缩放该素材（角点手柄）。")
+        page.video_canvas_hint = QLabel("拖动数值快速调节；也可在画面中拖动、缩放片段。")
         page.video_canvas_hint.setObjectName("contextEmpty")
         page.video_canvas_hint.setWordWrap(True)
-        grid.addWidget(page.video_canvas_hint, row, 0, 1, 3)
+        grid.addWidget(page.video_canvas_hint, row, 0, 1, 2)
         page.video_key_hint = QLabel("对叠加素材抠绿幕：选颜色→调相似度；预览即时生效。")
         page.video_key_hint.setObjectName("contextEmpty")
         page.video_key_hint.setWordWrap(True)
@@ -1591,6 +1604,7 @@ class StudioWorkspaceBuilder:
         layout.addWidget(chroma_box)
 
         audio_box = QGroupBox("声音与混音")
+        audio_box.setObjectName("videoInspectorSection")
         audio_layout = QVBoxLayout(audio_box)
         audio_layout.setSpacing(10)
         page.video_audio_enabled = QCheckBox("此片段启用音频")
@@ -1634,7 +1648,8 @@ class StudioWorkspaceBuilder:
         area.setObjectName("contextScroll")
         area.viewport().setObjectName("contextViewport")
         area.viewport().setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        panel.setObjectName("contextContent")
+        if not panel.objectName():
+            panel.setObjectName("contextContent")
         panel.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         panel.setMinimumWidth(0)
         panel.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)

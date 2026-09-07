@@ -440,6 +440,11 @@ class StudioExportWorkspace(QWidget):
         origin_parent = preview_widget.parentWidget() if preview_widget else None
         self._preview_origin_layout = origin_parent.layout() if origin_parent else None
         self._preview_origin_index = self._preview_origin_layout.indexOf(preview_widget) if self._preview_origin_layout else -1
+        self._preview_origin_cell = (
+            self._preview_origin_layout.getItemPosition(self._preview_origin_index)
+            if self._preview_origin_index >= 0 and hasattr(self._preview_origin_layout, "getItemPosition")
+            else None
+        )
         self.setObjectName("studioExportWorkspace")
         self._compact_layout = None
         self._apply_workspace_theme()
@@ -1872,7 +1877,17 @@ class StudioExportWorkspace(QWidget):
     def release_preview(self) -> None:
         if not self._preview_widget or not self._preview_origin_layout or self._preview_origin_layout.indexOf(self._preview_widget) >= 0: return
         self.preview_host_layout.removeWidget(self._preview_widget); self.render_preview_layout.removeWidget(self._preview_widget)
-        self._preview_origin_layout.insertWidget(max(0, self._preview_origin_index), self._preview_widget, 1); self._preview_widget.show()
+        if self._preview_origin_cell is not None:
+            self._preview_origin_layout.addWidget(self._preview_widget, *self._preview_origin_cell)
+        else:
+            self._preview_origin_layout.insertWidget(max(0, self._preview_origin_index), self._preview_widget, 1)
+        for signal, callback in ((self._preview_widget.position_changed, self._preview_position_changed),
+                                 (self._preview_widget.playback_state_changed, self._preview_state_changed)):
+            try:
+                signal.disconnect(callback)
+            except (RuntimeError, TypeError):
+                pass
+        self._preview_widget.show()
 
     def _back(self) -> None:
         if self._running:

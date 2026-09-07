@@ -34,6 +34,9 @@ HUB_METHODS = (
 )
 
 STUDIO_SIGNALS = {
+    "library_records_ready_signal",
+    "recognition_cancel_requested",
+    "recognition_detail_requested",
     "return_requested",
     "recognition_requested",
     "cover_ready_signal",

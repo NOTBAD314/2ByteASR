@@ -213,6 +213,7 @@ class SubtitleStudioPage(
     recognition_detail_requested = Signal()
 
     cover_ready_signal = Signal(str, str)
+    library_records_ready_signal = Signal(object)
 
     waveform_ready_signal = Signal(int, str, str, object)
 
@@ -919,7 +920,7 @@ class SubtitleStudioPage(
         scroll = getattr(self, 'project_library_scroll', None)
         if scroll is not None and watched is scroll.viewport() and event_type == QEvent.Type.Resize:
             if self.project is None and hasattr(self, '_hub_card_widgets'):
-                self._refresh_studio_empty_state()
+                self._refresh_studio_empty_state(rescan=False)
         if event_type not in self._FILTERED_EVENT_TYPES:
             return False
         if event_type in (QEvent.Type.MouseButtonDblClick, QEvent.Type.MouseButtonPress):
@@ -1375,7 +1376,7 @@ class SubtitleStudioPage(
                 self._hub_refresh_pending = True
                 def refresh_hub() -> None:
                     self._hub_refresh_pending = False
-                    self._refresh_studio_empty_state()
+                    self._refresh_studio_empty_state(rescan=False)
                 QTimer.singleShot(0, refresh_hub)
 
     def _show_teach_hint(self, key: str) -> None:
@@ -2354,7 +2355,10 @@ class SubtitleStudioPage(
             return
         self._cancel_scrub()
         if self.export_workspace is not None:
+            self.export_workspace.release_preview()
             self.export_workspace.deleteLater()
+        self.video_compositor.set_interaction_enabled(False)
+        self.position_overlay.hide()
         self.export_workspace = StudioExportWorkspace(
             self.project,
             str(self._preview_path),
@@ -2380,6 +2384,8 @@ class SubtitleStudioPage(
             self.export_workspace.hide()
             self.export_workspace.deleteLater()
             self.export_workspace = None
+            self.video_compositor.set_interaction_enabled(True)
+            self.video_compositor.set_selected_clip(self.timeline.selected_video_clip_id)
         if hasattr(self, "workspace_splitter"):
             self.workspace_splitter.show()
         if hasattr(self, "studio_render_button"):

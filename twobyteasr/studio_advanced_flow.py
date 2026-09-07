@@ -1999,6 +1999,7 @@ class StudioAdvancedFlowMixin:
         transform = getattr(self, "position_overlay", None)
         transform_should_show = bool(
             transform is not None
+            and getattr(self, "export_workspace", None) is None
             and page_ready
             and cue_inside
             and bool(getattr(self.video, "_paused", True))

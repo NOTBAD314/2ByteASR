@@ -34,6 +34,20 @@ QFrame#contextPanel QGroupBox {{ background: transparent; border: 0; border-top:
     border-radius: 0; margin-top: 20px; padding: 16px 0 8px; font-weight: 600; color: {t.text}; }}
 QFrame#contextPanel QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top left;
     left: 0; padding: 0; color: {t.text}; }}
+QWidget#videoInspector QLabel, QWidget#videoInspector QGroupBox,
+QWidget#videoInspector QDoubleSpinBox, QWidget#videoInspector QComboBox,
+QWidget#videoInspector QCheckBox {{ font-family: {UI_FONT_STACK}; font-weight: 600; color: {t.text}; }}
+QWidget#videoInspector QLabel#videoSelectionSummary {{ background: {t.accent_soft};
+    border-radius: 9px; padding: 10px; font-size: 12px; color: {t.text}; }}
+QWidget#videoInspector QLabel#videoAxisLabel {{ color: {t.text_secondary}; font-size: 11px; min-width: 10px; }}
+QWidget#videoInspector QGroupBox#videoInspectorSection {{ background: {t.surface};
+    border: 1px solid {t.border}; border-radius: 12px; margin-top: 16px; padding: 14px 0 8px;
+    font-weight: 700; }}
+QWidget#videoInspector QGroupBox#videoInspectorSection::title {{ left: 12px; padding: 0 5px; }}
+QWidget#videoInspector QDoubleSpinBox, QWidget#videoInspector QComboBox {{ font-weight: 600; }}
+QWidget#videoInspector QToolButton#videoScaleLink {{ border: 0; border-radius: 7px; background: transparent; }}
+QWidget#videoInspector QToolButton#videoScaleLink:checked {{ background: {t.accent_soft}; }}
+QWidget#videoInspector QLabel#contextEmpty {{ color: {t.text_secondary}; font-weight: 500; font-size: 11px; }}
 QFrame#timelineHost {{ background: {t.timeline}; border: 0; border-top: 1px solid {t.border}; }}
 QLabel#projectLibraryBrand {{ font-family: {TITLE_FONT_STACK}; font-size: {TYPE_SCALE['display']}px; font-weight: {WEIGHT_SCALE['heavy']}; }}
 QLabel#projectLibraryTitle {{ font-family: {TITLE_FONT_STACK}; font-size: {TYPE_SCALE['heading1']}px; font-weight: {WEIGHT_SCALE['heavy']}; }}
@@ -48,7 +62,9 @@ QTabWidget#contextDrawer[tabMode="icon"] QTabBar::tab {{ min-width: 36px; max-wi
 QFrame#settingsSurface {{ background: transparent; border: 0; border-radius: 0; }}
 QPushButton#softAction[homeNavigation="true"] {{ min-height: 38px; padding: 0 16px;
     border-radius: 13px; font-size: 15px; font-weight: 500; background: {t.accent_soft}; }}
-QFrame#studioEntryCard {{ background: {t.accent_soft}; border: 1px solid {t.border}; border-radius: 20px; }}
+QFrame#studioEntryCard {{ background: {t.accent_soft}; border: 2px solid {t.accent}; border-radius: 20px; }}
+QLabel#studioEntryEyebrow {{ color: {t.accent}; font-size: 12px; font-weight: 700;
+    background: transparent; border: 0; }}
 QLabel#studioEntryTitle {{ font-family: {TITLE_FONT_STACK}; color: {t.text}; font-size: 26px; font-weight: 800; }}
 QLabel#studioEntryHint {{ color: {t.text_secondary}; font-size: 13px; font-weight: 500; background: transparent; }}
 QPushButton#studioEntryPrimary[buttonRole="secondary"] {{ background: {t.surface}; color: {t.accent}; border-radius: 16px;

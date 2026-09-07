@@ -672,6 +672,7 @@ class WaveformTimeline(QWidget):
             self.cache = None
             self.waveform_caches.clear()
             self.waveform_clip_keys.clear()
+            getattr(self, "_waveform_envelope_cache", {}).clear()
         self.project = project
         self.snap_enabled = bool(project.studio_state.get("timeline_snap_enabled", True)) if project else True
         self.thumbnail_requests_enabled = True
@@ -1230,6 +1231,50 @@ class WaveformTimeline(QWidget):
                 role_label=self._video_header_role(track_id),
             )
 
+    def _waveform_envelope(self, cache, source_in, source_out, pixels, left, right, rect):
+        """Reuse static waveforms while only the playhead moves (no disk read)."""
+        paths = getattr(self, "_waveform_envelope_cache", None)
+        if paths is None:
+            paths = self._waveform_envelope_cache = {}
+        key = (id(cache), source_in, source_out, pixels, left, right, rect.top(), rect.height())
+        cached = paths.get(key)
+        if cached is not None:
+            return cached[1]
+        try:
+            _level, pairs = cache.read_window(source_in, source_out, pixels)
+        except (OSError, ValueError):
+            return None
+        if not len(pairs):
+            return None
+        center = rect.center().y()
+        amplitude = rect.height() * 0.36
+        peak = max(0.001, float(max(abs(pairs[:, 0]).max(), abs(pairs[:, 1]).max())))
+        gain = min(4.0, 0.72 / peak)
+        stride = max(1, round(len(pairs) / max(1, pixels / 2)))
+        x_scale = max(1.0, right - left) / max(1, len(pairs))
+        upper: list[tuple[float, float]] = []
+        lower: list[tuple[float, float]] = []
+        for index in range(0, len(pairs), stride):
+            group = pairs[index:min(len(pairs), index + stride)]
+            high = max(float(pair[1]) for pair in group)
+            low = min(float(pair[0]) for pair in group)
+            x = left + index * x_scale
+            upper.append((x, center - high * gain * amplitude))
+            lower.append((x, center - low * gain * amplitude))
+        if not upper:
+            return None
+        envelope = QPainterPath()
+        envelope.moveTo(*upper[0])
+        for point in upper[1:]:
+            envelope.lineTo(*point)
+        for point in reversed(lower):
+            envelope.lineTo(*point)
+        envelope.closeSubpath()
+        paths[key] = (cache, envelope)
+        while len(paths) > 32:
+            paths.pop(next(iter(paths)))
+        return envelope
+
     def _paint_linked_audio_tracks(
         self,
         painter: QPainter,
@@ -1345,36 +1390,10 @@ class WaveformTimeline(QWidget):
                 left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(overlap_in))
                 right = min(self._content_right(), self._time_to_x(overlap_out))
                 pixels = max(1, round(right - left))
-                try:
-                    _level, pairs = cache.read_window(source_in, source_out, pixels)
-                except (OSError, ValueError):
-                    continue
-                if not len(pairs):
+                envelope = self._waveform_envelope(cache, source_in, source_out, pixels, left, right, rect)
+                if envelope is None:
                     continue
                 center = rect.center().y()
-                amplitude = rect.height() * 0.36
-                peak = max(0.001, float(max(abs(pairs[:, 0]).max(), abs(pairs[:, 1]).max())))
-                gain = min(4.0, 0.72 / peak)
-                stride = max(1, round(len(pairs) / max(1, pixels / 2)))
-                x_scale = max(1.0, right - left) / max(1, len(pairs))
-                upper: list[tuple[float, float]] = []
-                lower: list[tuple[float, float]] = []
-                for index in range(0, len(pairs), stride):
-                    group = pairs[index:min(len(pairs), index + stride)]
-                    high = max(float(pair[1]) for pair in group)
-                    low = min(float(pair[0]) for pair in group)
-                    x = left + index * x_scale
-                    upper.append((x, center - high * gain * amplitude))
-                    lower.append((x, center - low * gain * amplitude))
-                if not upper:
-                    continue
-                envelope = QPainterPath()
-                envelope.moveTo(*upper[0])
-                for point in upper[1:]:
-                    envelope.lineTo(*point)
-                for point in reversed(lower):
-                    envelope.lineTo(*point)
-                envelope.closeSubpath()
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(rgba_color(palette.waveform))
                 painter.drawPath(envelope)
@@ -1467,12 +1486,6 @@ class WaveformTimeline(QWidget):
             # lanes. Avoid rebuilding cue text layouts and reading/drawing
             # waveform LODs — but the lanes themselves (clips + headers) must
             # be repainted, or the invalidated region erases them.
-            self._paint_video_lanes(
-                painter,
-                palette,
-                sequence=sequence,
-                visible_segments=visible_segments,
-            )
             # 四十八轮（用户实测"划过依旧消失"）：音频行 A2 夹在 V2/V1 视频泳道
             # 之间——联合矩形天然包含 A2，悬停 A2 的 solo/master 图标命中的正是
             # 本路径；此前只补画视频轨，A2 图标被背景清除后无人补画（用户截图

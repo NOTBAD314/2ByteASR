@@ -144,6 +144,28 @@ def start_acceptance(window) -> None:
                 window.grab().save(str(output/'studio-panel.png'))
                 rect=window.frameGeometry()
                 window.screen().grabWindow(0,rect.x(),rect.y(),rect.width(),rect.height()).save(str(output/'studio-screen.png'))
+                before=time.perf_counter(); page._open_render_dialog()
+                self.export_sync_ms=(time.perf_counter()-before)*1000
+                QTimer.singleShot(450,capture_export)
+            def capture_export():
+                try:
+                    comp=page.video_compositor
+                    assert not comp._interaction_enabled and not comp._selected_clip_id
+                    assert not page.position_overlay.isVisible()
+                    assert page.video.rect().contains(comp.geometry())
+                    self.export_probe={'sync_ms':self.export_sync_ms,
+                        'canvas':page.video.rect().getRect(),'overlay':comp.geometry().getRect(),
+                        'read_only':True}
+                    page.video.controller.screenshot_to_file(output/'export-native.png')
+                    window.grab().save(str(output/'export.png'))
+                    page._close_export_workspace()
+                    assert comp._interaction_enabled
+                    assert page.video.parentWidget().layout().indexOf(page.video)>=0
+                except Exception:
+                    import traceback
+                    self.fail(traceback.format_exc());return
+                capture_launch_transition()
+            def capture_launch_transition():
                 window._switch_page(1)
                 from .ui_motion import recognition_launch_cue
                 recognition_launch_cue(window.pages.currentWidget())
@@ -163,7 +185,7 @@ def start_acceptance(window) -> None:
                     result={'runtime':'frozen' if getattr(__import__('sys'),'frozen',False) else 'dev',
                         'build':vars(load_build_identity()),'summary':self.summary,'samples':self.samples,
                         'font':{'family':info.family(),'weight':int(info.weight()),'size':info.pixelSize()},
-                        'decoder_paths':decoder_paths}
+                        'decoder_paths':decoder_paths,'export_preview':self.export_probe}
                     (output/'acceptance.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
                     page.close_page();window.hide()
                 QTimer.singleShot(450,done)

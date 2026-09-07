@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import subprocess
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
@@ -139,12 +140,17 @@ class VideoThumbnailCache(QObject):
             self.updated.emit(key)
 
     @staticmethod
-    def _key(source_path: str, source_ms: int, width: int) -> str:
+    @lru_cache(maxsize=256)
+    def _source_digest(source_path: str) -> str:
         try:
             normalized_path = str(Path(source_path).resolve())
         except (OSError, ValueError):
             normalized_path = str(Path(source_path))
-        digest = hashlib.sha1(normalized_path.encode("utf-8", "replace")).hexdigest()[:16]
+        return hashlib.sha1(normalized_path.encode("utf-8", "replace")).hexdigest()[:16]
+
+    @staticmethod
+    def _key(source_path: str, source_ms: int, width: int) -> str:
+        digest = VideoThumbnailCache._source_digest(source_path)
         time_bucket = max(0, int(source_ms)) // 250 * 250
         return f"{digest}-{time_bucket}-{int(width)}"
 
@@ -170,6 +176,17 @@ def video_track_header_action_at(x: float) -> str:
     return ""
 
 
+def video_track_accent(palette: TimelinePalette, track_id: str) -> QColor:
+    if track_id == "V1":
+        return QColor(palette.clip_selected_border)
+    accents = palette.speaker_accents or (palette.clip_selected_border,)
+    try:
+        index = int(track_id.lstrip("V"))
+    except ValueError:
+        index = 2
+    return QColor(accents[index % len(accents)])
+
+
 def paint_video_track_header(
     painter: QPainter,
     palette: TimelinePalette,
@@ -193,38 +210,36 @@ def paint_video_track_header(
 
     _prime_platform_font_fallback()
 
-    # 四十八轮（agy）：最左 ⠿ 抓手=轨道头名称区可按住上下拖换序的可视暗示。
-    grip = QColor(palette.header_name)
-    grip.setAlpha(150)
+    # The track name remains draggable; a color rail replaces the six-dot
+    # grip, which collided with the V number in compact timeline lanes.
+    accent = video_track_accent(palette, track_id)
+    painter.fillRect(QRectF(0, track.top(), 228, track.height()), mix(palette.header, accent, 0.09))
     painter.setPen(Qt.PenStyle.NoPen)
-    painter.setBrush(grip)
-    top = track.top()
-    painter.drawEllipse(QPointF(6, top + 12), 1.3, 1.3)
-    painter.drawEllipse(QPointF(11, top + 12), 1.3, 1.3)
-    painter.drawEllipse(QPointF(6, top + 18), 1.3, 1.3)
-    painter.drawEllipse(QPointF(11, top + 18), 1.3, 1.3)
-    painter.drawEllipse(QPointF(6, top + 24), 1.3, 1.3)
-    painter.drawEllipse(QPointF(11, top + 24), 1.3, 1.3)
-    painter.setPen(QColor(palette.header_letter))
+    painter.setBrush(accent)
+    painter.drawRoundedRect(QRectF(4, track.top()+9, 3, track.height()-18), 1.5, 1.5)
+    painter.setBrush(mix(palette.header, accent, 0.18))
+    painter.drawRoundedRect(QRectF(13, track.top()+7, 34, 23), 6, 6)
+    painter.setPen(QColor(palette.header_name))
     letter = QFont(painter.font())
     letter.setPointSize(10)
     letter.setBold(True)
+    letter.setItalic(False)
     painter.setFont(letter)
     painter.drawText(
-        QRectF(10, track.top() + 6, 118, 22),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+        QRectF(13, track.top() + 7, 34, 23),
+        Qt.AlignmentFlag.AlignCenter,
         str(track_id),
     )
     painter.setPen(QColor(palette.header_name))
     name_font = QFont(painter.font())
     name_font.setPointSize(8)
-    name_font.setBold(False)
+    name_font.setWeight(QFont.Weight.Medium)
     painter.setFont(name_font)
     painter.drawText(
-        QRectF(10, track.top() + 26, 118, 20),
+        QRectF(13, track.top() + 31, 114, 20),
         Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
         painter.fontMetrics().elidedText(
-            (f"{track_name or track_id} · {role_label}" if role_label else str(track_name or track_id)),
+            (role_label if track_name in ("", track_id) else str(track_name)),
             Qt.TextElideMode.ElideRight,
             114,
         ),
@@ -400,9 +415,8 @@ def paint_project_video_track(
     role_label: str = "",
     clip_preview: dict[str, tuple[int, int]] | None = None,
 ) -> None:
-    accent_tokens = palette.speaker_accents or (palette.clip_selected_border,)
-    accent = QColor(accent_tokens[video_track.z_index % len(accent_tokens)])
-    fill = mix(palette.track_background, accent, 0.24)
+    accent = video_track_accent(palette, video_track.id)
+    fill = mix(palette.track_background, accent, 0.13)
     painter.fillRect(
         QRectF(
             header_width,
@@ -459,7 +473,7 @@ def paint_project_video_track(
             )
         )
         painter.setBrush(
-            mix(fill, accent, 0.2).lighter(112 if index % 2 == 0 else 103)
+            mix(palette.track_background, accent, 0.46 if not palette.dark else 0.42)
         )
         painter.drawRoundedRect(block, 4, 4)
         source = asset.canonical_source if asset else ""
