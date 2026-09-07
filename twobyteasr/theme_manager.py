@@ -69,7 +69,9 @@ def _palette(theme: ThemeDefinition) -> QPalette:
         QPalette.ColorRole.ToolTipText: theme.text,
         QPalette.ColorRole.PlaceholderText: theme.text_muted,
         QPalette.ColorRole.Highlight: theme.accent,
-        QPalette.ColorRole.HighlightedText: "#ffffff",
+        # 五十二轮：浅色 accent（暖夜炭绿/岩灰橘）上白字对比不足——
+        # 选中项文字颜色与 QSS 的 text_on_accent 契约对齐。
+        QPalette.ColorRole.HighlightedText: theme.text_on_accent,
     }
     for role, value in colors.items():
         palette.setColor(role, QColor(value))
@@ -102,11 +104,18 @@ QFrame#recognitionRoleCard[role="primary"] {{
     background: {theme.accent_soft}; border: 2px solid {theme.primary_role};
 }}
 QFrame#recognitionRoleCard[role="timeline"] {{
-    background: {theme.surface_elevated}; border: 1px solid {theme.secondary_role};
+    background: {theme.warning_soft}; border: 1px solid {theme.warning};
 }}
 QFrame#recognitionRoleCard[role="review"] {{
     background: {theme.surface_muted}; border: 1px solid {theme.border};
 }}
+/* 五十二轮：暗色 accent（夜炭绿/岩灰橘）亮度高，图标/徽章上的固定白字
+   对比不足——与 QSS text_on_accent 契约对齐（暖色主题仍为白字，不变）。 */
+QLabel#recognitionRoleIcon {{ color: {theme.text_on_accent}; }}
+QFrame#recognitionRoleCard[role="timeline"] QLabel#recognitionRoleIcon {{
+    background: {theme.warning};
+}}
+QLabel#recognitionStatusWarn {{ color: {theme.text_on_accent}; }}
 QFrame#recognitionRoleCard[role="primary"] QLabel#recognitionModelName {{
     color: {theme.text}; font-weight: {WEIGHT_SCALE['heavy']};
 }}

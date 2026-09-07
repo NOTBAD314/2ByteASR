@@ -152,7 +152,7 @@ class ThemeDefinition:
     def overlay_scrim(self) -> str:
         return {
             "warm": "rgba(41, 42, 39, 92)",
-            "plum": "rgba(18, 10, 20, 150)",
+            "plum": "rgba(16, 15, 12, 160)",
             "lavender": "rgba(15, 14, 28, 150)",
             "slate": "rgba(9, 14, 16, 150)",
         }.get(self.key, "rgba(0, 0, 0, 140)")
@@ -234,15 +234,19 @@ THEMES = {
         warning=AMBER, warning_soft=AMBER_SOFT, danger=CORAL, danger_soft="#f7e8e3", shell=SURFACE, shell_border=BORDER,
         focus=BORDER_ACTIVE, disabled="#99958d",
     ),
+    # 五十二轮重设（用户："暗色被强行反色的感觉，不一定继续紫色"）：key 保留
+    # "plum" 以兼容已保存的 settings，调色板本体改为与 warm 同源的暗色伙伴——
+    # 暖夜炭底 + 奶油文字 + 低饱和绿功能色，surface 层级/border 对比按暗色
+    # 独立设计，不再复用亮色体系的映射结果。
     "plum": ThemeDefinition(
-        key="plum", label="Plum + Coral", labels={"zh": "梅紫 / 珊瑚", "en": "Plum + Coral", "ja": "プラム / コーラル"},
-        app_background="#2b202e", surface="#4b354c", surface_elevated="#60465d",
-        panel="#3b2a3d", input_surface="#563f57", selected="#795978",
-        timeline="#352638", media="#17131b", border="#82647e", border_strong="#9a7894",
-        text="#fff5f1", text_secondary="#e7d8e0", text_muted="#d1bfcb", accent="#f47c68", accent_hover="#ff927c",
-        accent_pressed="#dd6957", accent_soft="#6a4b63", success="#90c6a0",
-        warning="#f1bf73", warning_soft="#6c5054", danger="#ef816f", danger_soft="#6c4453", shell="#2b202e", shell_border="#82647e",
-        focus="#9a7894", disabled="#8a7587",
+        key="plum", label="Warm Night / Cream", labels={"zh": "暖夜炭 / 奶油绿", "en": "Warm Night / Cream", "ja": "ウォームナイト / クリーム"},
+        app_background="#262420", surface="#302c26", surface_elevated="#3a352d",
+        panel="#2b2722", input_surface="#201d19", selected="#3b4634",
+        timeline="#242220", media="#161411", border="#46413a", border_strong="#5b5548",
+        text="#f1ebdc", text_secondary="#d7cfba", text_muted="#a59d89", accent="#8fb98c", accent_hover="#a0c99d",
+        accent_pressed="#7ba67a", accent_soft="#37402e", success="#8fb98c",
+        warning="#c9a25e", warning_soft="#3f3828", danger="#c98573", danger_soft="#45322c", shell="#211f1b", shell_border="#46413a",
+        focus="#9db892", disabled="#857e6e",
     ),
     "lavender": ThemeDefinition(
         key="lavender", label="Lavender Workspace", labels={"zh": "薰衣草工作区", "en": "Lavender Workspace", "ja": "ラベンダー・ワークスペース"},

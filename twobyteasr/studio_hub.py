@@ -397,46 +397,108 @@ class StudioHubMixin:
         layout.addLayout(actions)
         return card
 
+    @staticmethod
+    def _library_edited_time(record: dict[str, object]) -> str:
+        """最近编辑时间的短形态（本地时区 MM-DD HH:MM），读不到留空。"""
+        from datetime import datetime
+
+        for key in ("last_opened", "modified", "updated_at"):
+            raw = str(record.get(key) or "")
+            if not raw:
+                continue
+            try:
+                stamp = datetime.fromisoformat(raw)
+            except ValueError:
+                continue
+            if stamp.tzinfo is not None:
+                stamp = stamp.astimezone()
+            return stamp.strftime("%m-%d %H:%M")
+        return ""
+
     def _add_project_list_row(self, record: dict[str, object]) -> None:
+        """五十二轮重设计：整行即打开目标（大点击区），次级操作收进右缘。
+
+        层级：缩略图 → 工程名 + 状态 chip（主）→ 字幕数/时长/媒体/编辑时间
+        （metadata）→ 打开 pill + 更多菜单（次级）。此前只有「继续编辑」按钮
+        可点、行内信息挤成一团。
+        """
         path = Path(str(record.get("path", "")))
         source_path = Path(str(record.get("source_media") or ""))
         name = str(record.get("name") or path.stem)
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
         status_text, status_key = self._project_status(record)
-        row = QFrame()
+        row = QToolButton()
         row.setObjectName("projectListRow")
-        row.setMinimumHeight(78)
+        # QToolButton 默认 Fixed 尺寸策略会把整行压成 sizeHint 宽（~20px 塌陷）；
+        # 行必须横向铺满、高度由内容+QSS min-height 决定。
+        row.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        row.setMinimumHeight(76)
+        row.setCursor(Qt.CursorShape.PointingHandCursor)
+        row.setToolTip(
+            f"{name}\n{source_path if str(source_path) else '无源媒体'}\n{path}\n点击任意位置继续编辑"
+        )
+        row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        row.customContextMenuRequested.connect(
+            lambda _pos, target=str(path): self._recent_project_menu(target)
+        )
+        row.clicked.connect(
+            lambda _checked=False, target=str(path): self._open_recent_project_card(target)
+        )
         layout = QHBoxLayout(row)
-        layout.setContentsMargins(10, 8, 10, 8)
-        layout.setSpacing(12)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(14)
         cover = QLabel()
         cover.setObjectName("projectCardCover")
-        cover.setFixedSize(112, 63)
-        cover.setPixmap(self._cover_pixmap(record, 112, 63))
+        cover.setFixedSize(104, 58)
+        cover.setPixmap(self._cover_pixmap(record, 104, 58))
         cover.setScaledContents(True)
-        layout.addWidget(cover)
+        layout.addWidget(cover, 0, Qt.AlignmentFlag.AlignVCenter)
         text = QVBoxLayout()
-        text.setSpacing(2)
+        text.setSpacing(4)
+        title_row = QHBoxLayout()
+        title_row.setSpacing(8)
         title = QLabel(name)
         title.setObjectName("projectListTitle")
         title.setWordWrap(False)
         title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        text.addWidget(title)
-        meta = QLabel(f"{count} 条字幕 · {_library_duration(duration)} · {source_path.name or '无源媒体'}")
-        meta.setObjectName("projectListMeta")
-        text.addWidget(meta)
-        layout.addLayout(text, 1)
+        title_row.addWidget(title, 1)
         status = QLabel(status_text)
         status.setObjectName("projectCardStatus")
         status.setProperty("status", status_key)
-        layout.addWidget(status)
-        open_button = QPushButton("继续编辑")
-        open_button.setObjectName("projectCardOpen")
+        title_row.addWidget(status, 0, Qt.AlignmentFlag.AlignVCenter)
+        text.addLayout(title_row)
+        meta_bits = [
+            f"{count} 条字幕",
+            _library_duration(duration),
+            source_path.name or "无源媒体",
+        ]
+        edited = self._library_edited_time(record)
+        if edited:
+            meta_bits.append(f"编辑 {edited}")
+        meta = QLabel(" · ".join(meta_bits))
+        meta.setObjectName("projectListMeta")
+        meta.setWordWrap(False)
+        text.addWidget(meta)
+        layout.addLayout(text, 1)
+        open_button = QPushButton("打开")
+        open_button.setObjectName("projectRowOpen")
         open_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        open_button.setMinimumHeight(34)
-        open_button.clicked.connect(lambda _checked=False, target=str(path): self._open_recent_project_card(target))
-        layout.addWidget(open_button)
+        open_button.setMinimumHeight(32)
+        open_button.setToolTip("继续编辑该工程")
+        open_button.clicked.connect(
+            lambda _checked=False, target=str(path): self._open_recent_project_card(target)
+        )
+        layout.addWidget(open_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        more = QToolButton()
+        more.setObjectName("projectCardMore")
+        more.setIcon(self._tool_button("fa5s.ellipsis-h", "工程操作", lambda target=str(path): self._recent_project_menu(target)).icon())
+        more.setCursor(Qt.CursorShape.PointingHandCursor)
+        more.setToolTip("更多操作")
+        more.clicked.connect(
+            lambda _checked=False, target=str(path): self._recent_project_menu(target)
+        )
+        layout.addWidget(more, 0, Qt.AlignmentFlag.AlignVCenter)
         self.project_list_layout.addWidget(row)
 
     def _update_resume_project(self, record: dict[str, object] | None) -> None:

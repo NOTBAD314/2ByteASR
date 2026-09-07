@@ -38,7 +38,7 @@ from .ui_theme import (
     theme_definition,
 )
 from .qss_retheme import retheme_qss
-from .typography import UI_FONT_STACK
+from .typography import MONO_FONT_STACK, UI_FONT_STACK
 
 
 # Product display name. Internal modules/classes/objectNames stay unchanged.
@@ -340,6 +340,12 @@ QFrame#styleSection QDoubleSpinBox:focus, QFrame#styleSection QLineEdit:focus {{
     border-color: {theme.accent}; background: {control};
 }}
 QSpinBox, QDoubleSpinBox {{ background: {control}; color: {theme.text}; border: 1px solid {theme.border_strong}; }}
+QLineEdit#timelineTimecodeInput {{
+    background: {theme.input_surface}; color: {theme.text}; border: 1px solid {theme.border_strong};
+}}
+QLineEdit#timelineTimecodeInput:hover {{ background: {theme.surface_elevated}; border-color: {theme.focus}; }}
+QLineEdit#timelineTimecodeInput:focus {{ border: 1px solid {theme.accent}; background: {theme.input_surface}; }}
+QLabel#timelineDuration {{ color: {theme.text_muted}; }}
 QToolButton#styleEmphasis, QToolButton#styleAnchor {{
     background: {control}; color: {theme.text}; border: 1px solid {theme.border};
 }}
@@ -369,8 +375,7 @@ QLineEdit#cueSearch, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit#cueText
     selection-background-color: {theme.accent};
 }}
 QLabel#sectionTitle, QLabel#fieldLabel, QLabel#cardTitle, QLabel#contextValue,
-QLabel#styleSectionHeader, QLabel#stylePanelHeaderTitle {{ color: {theme.text}; }}
-QLabel#styleSectionHint, QLabel#stylePanelHeaderMeta, QLabel#fieldLabel,
+QLabel#styleSectionHeader, QLabel#stylePanelHeaderTitle {{ color: {theme.text}; }}QLabel#styleSectionHint, QLabel#stylePanelHeaderMeta, QLabel#fieldLabel,
 QLabel#cardMeta, QLabel#projectLibrarySubtitle {{ color: {theme.text_muted}; }}
 QToolButton#studioTool, QPushButton#studioButton {{ color: {theme.text}; border-color: transparent; }}
 QToolButton#studioTool:hover, QPushButton#studioButton:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
@@ -407,7 +412,16 @@ QLabel#projectLibraryBrandMeta, QLabel#projectLibrarySubtitle, QLabel#resumeProj
 QLabel#projectCardMeta, QLabel#projectListMeta {{ color: {theme.text_muted}; }}
 QLabel#projectLibraryEyebrow, QLabel#resumeProjectEyebrow {{ color: {theme.accent}; }}
 QFrame#resumeProjectCard, QFrame#projectCard,
-QFrame#projectListRow, QFrame#projectCardMedia {{ background: {theme.surface}; border-color: {theme.border}; }}
+QToolButton#projectListRow, QFrame#projectCardMedia {{ background: {theme.surface}; border-color: {theme.border}; }}
+QToolButton#projectListRow:hover {{ background: {theme.surface_elevated}; border-color: {theme.accent}; }}
+QLabel#projectListTitle {{ color: {theme.text}; }}
+QComboBox#projectSort {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border_strong}; }}
+QComboBox#projectSort:hover {{ border-color: {theme.accent}; }}
+QLineEdit#projectLibrarySearch {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border_strong}; }}
+QLineEdit#projectLibrarySearch:focus {{ border-color: {theme.accent}; }}
+QFrame#projectViewSwitcher {{ background: {theme.panel}; border-color: {theme.border}; }}
+QPushButton#projectRowOpen {{ color: {theme.text}; border-color: {theme.border_strong}; }}
+QPushButton#projectRowOpen:hover {{ background: {theme.accent}; border-color: {theme.accent}; color: {theme.text_on_accent}; }}
 QFrame#resumeProjectPreview {{ background: transparent; border: 0; }}
 QLabel#resumeProjectPreviewImage, QLabel#projectCardCover {{ background: {theme.media}; }}
 QToolButton#projectViewButton {{ color: {theme.text_muted}; }}
@@ -423,7 +437,7 @@ QPushButton#hubSecondary {{ color: {theme.accent}; border-color: {theme.border};
 QPushButton#hubSecondary:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
 QLabel#projectCardStatus {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border}; }}
 QFrame#highlightCandidateCard {{
-    background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 7px;
+    background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 7px;
 }}
 QLabel#highlightGrade {{
     background: {theme.accent_soft}; color: {theme.accent}; border: 1px solid {theme.accent};
@@ -431,21 +445,36 @@ QLabel#highlightGrade {{
 }}
 QLabel#highlightTitle {{ color: {theme.text}; font-size: 14px; font-weight: 800; }}
 QLabel#highlightReason {{ color: {theme.text}; font-size: 13px; }}
-QLabel#highlightEvidence {{ color: {theme.text}; font-size: 13px; background: {theme.surface_muted}; padding: 6px; }}
+QLabel#highlightEvidence {{ color: {theme.text_secondary}; font-size: 13px; background: {theme.panel}; border-radius: 5px; padding: 6px; }}
 QLabel#highlightDetails {{ color: {theme.text_muted}; padding-top: 4px; }}
-QWidget#highlightAssistant QGroupBox {{
-    background: {theme.surface_elevated}; color: {theme.text};
-    border: 1px solid {theme.border}; border-radius: 6px;
+QWidget#highlightAssistant {{ background: transparent; }}
+/* 五十二轮（用户反馈）：剪辑 tab 曾用 surface_elevated（warm=纯白）+radius 6
+   的孤立卡片系统，与相邻 tab 不是一个视觉体系。统一到 t.surface+radius 12
+   分组卡（对齐视频 tab 的 videoInspectorSection 语言）。选择器挂上
+   QFrame#contextPanel 以压过 surface_qss 的同名扁平规则（同特异度时后拼
+   接者胜）。 */
+QFrame#contextPanel QWidget#highlightAssistant QGroupBox {{
+    background: {theme.surface}; color: {theme.text};
+    border: 1px solid {theme.border}; border-radius: 12px; margin-top: 16px;
 }}
-QWidget#highlightAssistant QGroupBox::title {{
-    color: {theme.text}; background: {theme.surface_elevated};
+QFrame#contextPanel QWidget#highlightAssistant QGroupBox::title {{
+    color: {theme.text}; background: {theme.surface}; subcontrol-origin: margin;
+    left: 12px; padding: 0 5px;
 }}
-QWidget#highlightAssistant QLabel {{ color: {theme.text_secondary}; }}
-QWidget#highlightAssistant QLabel#sectionTitle,
-QWidget#highlightAssistant QLabel#highlightTitle {{ color: {theme.text}; }}
-QWidget#highlightAssistant QComboBox,
-QWidget#highlightAssistant QSpinBox {{
+QFrame#contextPanel QWidget#highlightAssistant QLabel {{ color: {theme.text_secondary}; }}
+QFrame#contextPanel QWidget#highlightAssistant QLabel#sectionTitle,
+QFrame#contextPanel QWidget#highlightAssistant QLabel#highlightTitle {{ color: {theme.text}; }}
+QFrame#contextPanel QWidget#highlightAssistant QComboBox,
+QFrame#contextPanel QWidget#highlightAssistant QSpinBox,
+QFrame#contextPanel QWidget#highlightAssistant QDoubleSpinBox {{
     background: {theme.surface_input}; color: {theme.text}; border-color: {theme.border};
+    selection-background-color: {theme.accent};
+}}
+QFrame#contextPanel QWidget#highlightAssistant QPushButton#studioButton {{
+    background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border};
+}}
+QFrame#contextPanel QWidget#highlightAssistant QPushButton#studioButton:hover {{
+    background: {theme.selected}; border-color: {theme.accent};
 }}
 """
 
@@ -665,7 +694,21 @@ QFrame#cueEditor, QFrame#cueListPanel {{ background: {SURFACE}; border: 0; }}
 QFrame#contextPanel {{ background: {SURFACE_MUTED}; border: 0; }}
 QLabel#sectionTitle {{ font-family: {UI_FONT_STACK}; font-size: 14px; font-weight: 600; color: #252a27; }}
 QLabel#fieldLabel {{ color: #6b736e; font-size: 12px; font-weight: 600; }}
-QLabel#timelineTimecode {{ color: #39453e; font-family: Consolas; font-weight: 700; font-size: 13px; }}
+QLabel#timelineTimecode {{ color: #39453e; font-family: {MONO_FONT_STACK}; font-weight: 700; font-size: 13px; }}
+/* 五十二轮：时间码是编辑器高频读数——tabular 等宽、清晰但不抢播放主视觉。
+   当前时间（可输入 chip）+ 总时长（muted）构成信息层级。 */
+QLineEdit#timelineTimecodeInput {{
+    background: #fffefa; color: #39453e; border: 1px solid #d5d1c8; border-radius: 8px;
+    min-height: 34px; min-width: 118px; max-width: 132px; padding: 0 8px;
+    font-family: {MONO_FONT_STACK}; font-size: 15px; font-weight: 700;
+    letter-spacing: 0.3px; selection-background-color: {STUDIO_ACCENT};
+}}
+QLineEdit#timelineTimecodeInput:hover {{ border-color: #9fbd9f; background: #fffdf8; }}
+QLineEdit#timelineTimecodeInput:focus {{ border: 1px solid #71987a; background: #fffdf8; }}
+QLabel#timelineDuration {{
+    color: {STUDIO_MUTED}; font-family: {MONO_FONT_STACK};
+    font-size: 12px; font-weight: 600; padding: 0 2px 0 6px;
+}}
 QPlainTextEdit#cueText {{
     background: #fffefa; border: 1px solid #cbd2c9; border-radius: {STUDIO_RADIUS}px;
     padding: 9px; selection-background-color: {STUDIO_ACCENT}; font-size: 15px;
@@ -829,15 +872,21 @@ QPushButton#hubToolbarButton {{
 }}
 QPushButton#hubToolbarButton:hover {{ background: {HUB_SELECTED}; color: {HUB_TEXT}; border-color: {HUB_CORAL}; }}
 QToolButton#projectViewButton {{
-    background: transparent; color: {HUB_TEXT_MUTED}; border: 1px solid transparent; border-radius: 7px;
-    min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; padding: 0;
+    background: transparent; color: {HUB_TEXT}; border: 1px solid transparent; border-radius: 8px;
+    min-width: 36px; max-width: 36px; min-height: 36px; max-height: 36px; padding: 0;
 }}
 QToolButton#projectViewButton:hover {{ background: {HUB_SELECTED}; color: {HUB_TEXT}; }}
 QToolButton#projectViewButton:checked {{ background: {HUB_CORAL}; color: white; border-color: {HUB_CORAL}; }}
-QFrame#projectViewSwitcher {{ background: {HUB_SURFACE_MUTED}; border: 1px solid {HUB_BORDER}; border-radius: 9px; }}
+QFrame#projectViewSwitcher {{ background: {HUB_SURFACE_MUTED}; border: 1px solid {HUB_BORDER}; border-radius: 10px; }}
+QComboBox#projectSort {{
+    background: {HUB_INPUT}; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER};
+    border-radius: 10px; min-height: 40px; padding: 0 12px; font-weight: 600;
+}}
+QComboBox#projectSort:hover {{ border-color: {HUB_CORAL}; }}
+QComboBox#projectSort::drop-down {{ border: 0; width: 24px; }}
 QLineEdit#projectLibrarySearch {{
-    background: {HUB_INPUT}; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER}; border-radius: 8px;
-    min-height: 36px; padding: 0 10px; selection-background-color: {HUB_CORAL};
+    background: {HUB_INPUT}; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER}; border-radius: 10px;
+    min-height: 40px; padding: 0 12px; selection-background-color: {HUB_CORAL}; font-size: 13px;
 }}
 QLineEdit#projectLibrarySearch:focus {{ border-color: {HUB_CORAL}; }}
 QLabel#projectLibrarySectionTitle {{ color: {HUB_TEXT}; font-size: 16px; font-weight: 800; }}
@@ -861,8 +910,18 @@ QPushButton#projectCardOpen:hover {{ background: {HUB_CORAL_HOVER}; border-color
 QPushButton#projectCardOpen:pressed {{ background: {HUB_CORAL_PRESSED}; border-color: {HUB_CORAL_PRESSED}; color: white; }}
 QToolButton#projectCardMore {{ background: transparent; color: {HUB_TEXT_MUTED}; border: 0; min-width: 26px; max-width: 26px; min-height: 26px; max-height: 26px; padding: 0; }}
 QToolButton#projectCardMore:hover {{ background: {HUB_SELECTED}; color: {HUB_TEXT}; border-radius: 5px; }}
-QFrame#projectListRow {{ background: {HUB_SURFACE}; border: 1px solid {HUB_BORDER}; border-radius: 8px; }}
-QFrame#projectListRow:hover {{ background: {HUB_SURFACE_ELEVATED}; border-color: {HUB_CORAL}; }}
-QLabel#projectListTitle {{ color: {HUB_TEXT}; font-size: 13px; font-weight: 750; }}
-QLabel#projectListMeta {{ color: {HUB_TEXT_MUTED}; font-size: 11px; }}
+QToolButton#projectListRow {{
+    background: {HUB_SURFACE}; border: 1px solid {HUB_BORDER}; border-radius: 10px; padding: 0;
+    text-align: left; min-height: 76px;
+}}
+QToolButton#projectListRow:hover {{ background: {HUB_SURFACE_ELEVATED}; border-color: {HUB_CORAL}; }}
+QToolButton#projectListRow:pressed {{ background: {HUB_SELECTED}; }}
+QLabel#projectListTitle {{ color: {HUB_TEXT}; font-size: 15px; font-weight: 650; }}
+QLabel#projectListMeta {{ color: {HUB_TEXT_MUTED}; font-size: 12px; }}
+QPushButton#projectRowOpen {{
+    background: transparent; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER}; border-radius: 8px;
+    min-height: 32px; padding: 2px 14px; font-size: 12px; font-weight: 700;
+}}
+QPushButton#projectRowOpen:hover {{ background: {HUB_CORAL}; border-color: {HUB_CORAL}; color: #ffffff; }}
+QPushButton#projectRowOpen:pressed {{ background: {HUB_CORAL_PRESSED}; border-color: {HUB_CORAL_PRESSED}; color: #ffffff; }}
 """

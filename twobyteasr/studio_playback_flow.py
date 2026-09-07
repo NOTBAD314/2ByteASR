@@ -157,6 +157,7 @@ class StudioPlaybackFlowMixin:
         if self.follow_playhead_toggle.isChecked() and not self._editing_has_focus():
             self.timeline.reveal_playhead(milliseconds)
         duration = timeline_duration_ms(self.project) if self.project else 0
+        self._sync_timeline_duration_label(duration)
         if duration and not self.position_slider.isSliderDown():
             self.position_slider.setValue(round(milliseconds * 1000 / duration))
         if (
@@ -172,6 +173,30 @@ class StudioPlaybackFlowMixin:
                 )
             else:
                 self._follow_playhead_selection(milliseconds)
+
+    def _sync_timeline_duration_label(self, duration_ms: int) -> None:
+        """播放头 tick 上的廉价同步：文本变化才 setText。
+
+        总时长用去毫秒短形态（hh:mm:ss / mm:ss）：当前时间已带毫秒，总时长
+        只需定位参照，紧凑排版把传输条占用压到最小（窄窗口友好）。
+        """
+        label = getattr(self, "timeline_duration_label", None)
+        if label is None:
+            return
+        try:
+            if int(getattr(self, "_timeline_duration_label_ms", -1)) == int(duration_ms):
+                return
+        except (AttributeError, ValueError):
+            pass
+        self._timeline_duration_label_ms = int(duration_ms)
+        if duration_ms <= 0:
+            label.setText("")
+            return
+        seconds = int(duration_ms) // 1000
+        hours, remainder = divmod(seconds, 3600)
+        minutes, secs = divmod(remainder, 60)
+        text = f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
+        label.setText(f"/ {text}")
 
     def _finish_deferred_seek_feedback(self, milliseconds: int) -> None:
         previous = self.selected_cue_id

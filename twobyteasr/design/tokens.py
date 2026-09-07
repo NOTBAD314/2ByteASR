@@ -33,15 +33,17 @@ WEIGHT_SCALE = {
 }
 
 # Pixel sizes and weights are separate: Heavy is reserved for title roles.
+# 五十二轮（用户"正文/说明偏小，缩成一团"）：正文/次级/角标整体 +1px，
+# 建立 body 14 > small 13 > caption 12 的可读层级（2K/4K 高 DPI 下更明显）。
 TYPE_SCALE = {
     "display": 28,
     "heading1": 22,
     "heading2": 18,
     "section": 14,
-    "body": 13,
-    "small": 12,
-    "caption": 11,
-    "mono": 12,
+    "body": 14,
+    "small": 13,
+    "caption": 12,
+    "mono": 13,
 }
 
 

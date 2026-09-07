@@ -20,6 +20,17 @@ UI_FONT_FAMILIES = (
 )
 UI_FONT_STACK = ", ".join(f'"{name}"' for name in UI_FONT_FAMILIES) + ", sans-serif"
 
+# 时间码/数值等宽栈：编辑器高频读数必须 tabular（数字跳动不位移）。
+MONO_FONT_FAMILIES = (
+    "Cascadia Mono",
+    "Consolas",
+    "JetBrains Mono",
+    "SF Mono",
+    "Menlo",
+    "DejaVu Sans Mono",
+)
+MONO_FONT_STACK = ", ".join(f'"{name}"' for name in MONO_FONT_FAMILIES) + ", monospace"
+
 TITLE_FONT_FAMILIES = SOURCE_HAN_FAMILY_ALIASES + UI_FONT_FAMILIES
 TITLE_FONT_STACK = ", ".join(f'"{name}"' for name in TITLE_FONT_FAMILIES) + ", sans-serif"
 

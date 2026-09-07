@@ -15,7 +15,7 @@ APP_QSS = f"""
 QWidget {{
     color: {INK};
     font-family: {UI_FONT_STACK};
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
 }}
 QMainWindow, QWidget#appRoot {{ background: {IVORY}; }}
@@ -30,7 +30,7 @@ QFrame#windowTitleBar {{
     background: {SURFACE};
     border: 0;
 }}
-QLabel#windowChromeTitle {{ color: {MUTED}; font-size: 11px; font-weight: 500; }}
+QLabel#windowChromeTitle {{ color: {MUTED}; font-size: 12px; font-weight: 500; }}
 QPushButton#windowControl, QPushButton#windowControlClose {{
     background: transparent;
     color: #494943;
@@ -46,7 +46,7 @@ QPushButton#windowControl:hover {{ background: #eee9df; }}
 QPushButton#windowControlClose:hover {{ background: #f1d9d1; color: #7b4035; }}
 QPushButton#windowControl:pressed {{ background: #e3ddd1; }}
 QPushButton#windowControlClose:pressed {{ background: #e2b9ae; color: #663229; }}
-QLabel#chromeBrandMark {{ color: {GREEN}; font-size: 11px; font-weight: 700; }}
+QLabel#chromeBrandMark {{ color: {GREEN}; font-size: 12px; font-weight: 700; }}
 QLabel#headerSubtitle {{ color: {INK}; font-size: 14px; font-weight: 600; }}
 QLabel#brand, QLabel#recognitionModelName, QLabel#contentHeroTitle, QLabel#sectionTitle,
 QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle {{
@@ -59,10 +59,10 @@ QLabel#headerStatus {{
     border: 0;
     border-radius: 10px;
     padding: 4px 9px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
 }}
-QLabel#pageSubtitle {{ color: #5f5d56; font-size: 13px; font-weight: 500; }}
+QLabel#pageSubtitle {{ color: #5f5d56; font-size: 14px; font-weight: 500; }}
 QLabel#contentHeroTitle {{ color: {INK}; font-size: 24px; font-weight: {WEIGHT_SCALE['heavy']}; }}
 QFrame#contentRule {{ background: {LINE}; border: 0; }}
 QFrame#modalBackdrop {{
@@ -169,17 +169,17 @@ QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionModelName {{ fon
 QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelName {{ font-size: 36px; }}
 QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelName {{ font-size: 40px; }}
 QLabel#recognitionModelDescription {{
-    color: {MUTED}; font-size: 14px; font-weight: 500;
+    color: {MUTED}; font-size: 15px; font-weight: 500;
     background: transparent; border: 0;
 }}
-QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelDescription {{ font-size: 15px; }}
-QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelDescription {{ font-size: 16px; }}
+QFrame#recognitionRoleCard[density="large"] QLabel#recognitionModelDescription {{ font-size: 16px; }}
+QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionModelDescription {{ font-size: 17px; }}
 QLabel#recognitionKindBadge {{
     background: #efe8da;
     color: #5b564c;
     border-radius: 8px;
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }}
 QLabel#recognitionStatusGood {{
@@ -187,7 +187,7 @@ QLabel#recognitionStatusGood {{
     color: {GREEN};
     border-radius: 8px;
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
 }}
 QLabel#recognitionStatusWarn {{
@@ -195,7 +195,7 @@ QLabel#recognitionStatusWarn {{
     color: #ffffff;
     border-radius: 8px;
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
 }}
 QLabel#recognitionStatusMuted {{
@@ -203,7 +203,7 @@ QLabel#recognitionStatusMuted {{
     color: {MUTED};
     border-radius: 8px;
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
 }}
 QPushButton#recognitionRecovery {{
@@ -212,18 +212,18 @@ QPushButton#recognitionRecovery {{
     border: 1px solid #c4d3ba;
     border-radius: 8px;
     padding: 4px 10px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }}
 QPushButton#recognitionRecovery:hover {{ background: #dcead2; }}
-QLabel#recognitionChangeHint {{ color: {MUTED}; font-size: 11px; }}
+QLabel#recognitionChangeHint {{ color: {MUTED}; font-size: 12px; }}
 QPushButton#glossaryChip {{
     background: {GREEN_SOFT};
     color: {GREEN};
     border: 1px solid #c4d3ba;
     border-radius: 12px;
     padding: 4px 10px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }}
 QPushButton#glossaryChip:hover {{ background: #f3e3dd; color: {CORAL}; border-color: #d8b3a9; }}
@@ -241,8 +241,8 @@ QLabel#settingTileIcon {{
     background: {GREEN_SOFT};
     border-radius: 12px;
 }}
-QLabel#settingTileTitle {{ color: {INK}; font-size: 15px; font-weight: 600; }}
-QLabel#settingTileSummary {{ color: {MUTED}; font-size: 12px; }}
+QLabel#settingTileTitle {{ color: {INK}; font-size: 16px; font-weight: 600; }}
+QLabel#settingTileSummary {{ color: {MUTED}; font-size: 13px; }}
 QLabel#settingTileChevron {{ color: #9a948a; font-size: 18px; }}
 QListWidget#glossaryPickerList::item {{
     padding: 6px 8px;
@@ -271,12 +271,12 @@ QLabel#smartSourceBadge {{
     color: white;
     border-radius: 8px;
     padding: 1px 7px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 600;
 }}
 QLabel#smartStep {{
     color: {MUTED};
-    font-size: 12px;
+    font-size: 13px;
     padding: 2px 0;
 }}
 QLabel#smartStep[active="true"] {{
@@ -284,7 +284,7 @@ QLabel#smartStep[active="true"] {{
     font-weight: 700;
 }}
 QLabel#smartDialogTitle {{ color: {INK}; font-size: 24px; font-weight: 700; }}
-QLabel#smartBreadcrumb {{ color: {MUTED}; font-size: 11px; }}
+QLabel#smartBreadcrumb {{ color: {MUTED}; font-size: 12px; }}
 QFrame#smartStepper {{
     background: {PARCHMENT};
     border: 1px solid {LINE};
@@ -313,7 +313,7 @@ QLabel#smartAiPill {{
     color: {GREEN};
     border-radius: 8px;
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }}
 QFrame#smartAiWarn {{
@@ -368,7 +368,7 @@ QLabel#homeCardTitle {{
 }}
 QLabel#homeGlossaryStatus {{
     color: #3d4639;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }}
 QFrame#termLibrarySidebar {{
@@ -411,7 +411,7 @@ QFrame#termReferencePanel {{
 }}
 QLabel#termReferencePolicy {{
     color: #6c6961;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 400;
 }}
 QLabel#termLibraryTitle {{
@@ -430,7 +430,7 @@ QLabel#termLibraryBadge {{
     border: 1px solid #d4e0ce;
     border-radius: 9px;
     padding: 3px 9px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 700;
 }}
 QFrame#recognitionRoleCard[density="large"] QLabel#recognitionKindBadge,
@@ -444,12 +444,12 @@ QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionStatusWarn,
 QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionStatusMuted {{ font-size: 16px; }}
 QLabel#termLibrarySectionTitle {{
     color: {INK};
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }}
 QLabel#termLearnedTitle {{
     color: #3f3b34;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 600;
 }}
 QLabel#termEmptyTitle {{
@@ -459,7 +459,7 @@ QLabel#termEmptyTitle {{
 }}
 QLabel#termEmptyHint {{
     color: {MUTED};
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 400;
 }}
 QLabel#categoryChip {{
@@ -468,20 +468,20 @@ QLabel#categoryChip {{
     border: 1px solid #d4e1cf;
     border-radius: 9px;
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
 }}
 QLabel#statusBadgeGood {{
     background: {GREEN_SOFT}; color: {GREEN}; border-radius: 9px;
-    padding: 3px 8px; font-size: 11px; font-weight: 600;
+    padding: 3px 8px; font-size: 12px; font-weight: 600;
 }}
 QLabel#statusBadgeWarn {{
     background: #f7edd9; color: #8f6228; border-radius: 9px;
-    padding: 3px 8px; font-size: 11px; font-weight: 600;
+    padding: 3px 8px; font-size: 12px; font-weight: 600;
 }}
 QLabel#statusBadgeMuted {{
     background: #efebe3; color: {MUTED}; border-radius: 9px;
-    padding: 3px 8px; font-size: 11px; font-weight: 600;
+    padding: 3px 8px; font-size: 12px; font-weight: 600;
 }}
 QListWidget#termGameList {{
     background: transparent;
@@ -513,20 +513,20 @@ QFrame#termGameRow[selected="true"] {{
     background: #e6efe2;
     border: 1px solid #9fb994;
 }}
-QLabel#termGameRowName {{ color: {INK}; font-size: 13px; font-weight: 600; }}
-QLabel#termGameRowCount {{ color: {MUTED}; font-size: 11px; font-weight: 500; }}
+QLabel#termGameRowName {{ color: {INK}; font-size: 14px; font-weight: 600; }}
+QLabel#termGameRowCount {{ color: {MUTED}; font-size: 12px; font-weight: 500; }}
 QLabel#termGameRowType {{
     background: #eee8dc;
     color: #746d61;
     border-radius: 7px;
     padding: 1px 6px;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 500;
 }}
 QLabel#termGameRowIcon {{ background: transparent; border: 0; }}
 QFrame#termGameRow[selected="true"] QLabel#termGameRowName {{ color: {GREEN}; }}
-QLabel#termSidebarSync {{ color: {MUTED}; font-size: 10px; font-weight: 500; }}
-QLabel#termQuickAddTitle {{ color: {INK}; font-size: 12px; font-weight: 600; }}
+QLabel#termSidebarSync {{ color: {MUTED}; font-size: 11px; font-weight: 500; }}
+QLabel#termQuickAddTitle {{ color: {INK}; font-size: 13px; font-weight: 600; }}
 QTableView#termMappingTable {{
     background: {SURFACE};
     border: 1px solid {LINE};
@@ -605,9 +605,9 @@ QLabel#dropOverlayTitle {{
     color: {INK}; font-size: 22px; font-weight: 700;
 }}
 QLabel#dropOverlayHint {{
-    color: {MUTED}; font-size: 13px;
+    color: {MUTED}; font-size: 14px;
 }}
-QLabel#dropHint {{ color: {MUTED}; font-size: 12px; }}
+QLabel#dropHint {{ color: {MUTED}; font-size: 13px; }}
 QFrame#endpointCard {{
     background: {SURFACE};
     border: 1px solid {LINE};
@@ -628,11 +628,11 @@ QLabel#progressPercent {{
     background: {GREEN}; color: white; border-radius: 15px;
     font-size: 16px; font-weight: 700; padding: 6px 12px;
 }}
-QLabel#stageEyebrow {{ color: {AMBER}; font-size: 12px; font-weight: 600; }}
+QLabel#stageEyebrow {{ color: {AMBER}; font-size: 13px; font-weight: 600; }}
 QLabel#stageLarge {{ font-size: 18px; font-weight: 600; }}
 QLabel#consoleBadge {{
     background: #e9dfcf; color: #5b4a36; border-radius: 9px;
-    padding: 4px 9px; font-size: 11px; font-weight: 700;
+    padding: 4px 9px; font-size: 12px; font-weight: 700;
 }}
 QListWidget#eventFeed {{
     background: #fffaf1; border: 0; border-radius: 11px; padding: 5px;
@@ -643,7 +643,7 @@ QListWidget#eventFeed::item {{
 }}
 QTextEdit#consoleLog {{
     background: #30332f; color: #edf0e9; border: 0; border-radius: 9px;
-    padding: 9px; font-family: "Cascadia Mono", "Microsoft YaHei UI"; font-size: 12px;
+    padding: 9px; font-family: "Cascadia Mono", "Microsoft YaHei UI"; font-size: 13px;
     selection-background-color: #6d8d67;
 }}
 QTextEdit#resultFiles {{
@@ -651,7 +651,7 @@ QTextEdit#resultFiles {{
 }}
 QTextEdit#resultConsole {{
     background: #30332f; color: #edf0e9; border: 0; border-radius: 9px;
-    padding: 9px; font-family: "Cascadia Mono", "Microsoft YaHei UI"; font-size: 12px;
+    padding: 9px; font-family: "Cascadia Mono", "Microsoft YaHei UI"; font-size: 13px;
 }}
 QLineEdit, QPlainTextEdit, QListWidget {{
     background: {SURFACE};
@@ -822,7 +822,7 @@ QPushButton#presetCard {{
     border-radius: 14px;
     padding: 15px 13px;
     min-height: 68px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 600;
 }}
 QPushButton#presetCard:hover {{
@@ -849,7 +849,7 @@ QPushButton#accordionButton {{
 QPushButton#accordionButton:hover {{ background: rgba(196, 171, 131, 0.12); }}
 QWidget#accordionHeader {{ border-radius: 10px; }}
 QWidget#accordionHeader:hover {{ background: rgba(196, 171, 131, 0.14); }}
-QLabel#accordionSummary {{ color: #8a857a; font-size: 11px; }}
+QLabel#accordionSummary {{ color: #8a857a; font-size: 12px; }}
 QLabel#brand {{ font-size: 22px; font-weight: {WEIGHT_SCALE['heavy']}; padding: 4px 7px; border-radius: 8px; }}
 QLabel#brand:hover {{ background: #eee7d9; color: #365f3a; }}
 QLabel#title {{ font-size: 16px; font-weight: 600; }}
@@ -858,7 +858,7 @@ QLabel#sectionTitle {{
     font-size: 24px; font-weight: {WEIGHT_SCALE['heavy']};
     padding: 0;
 }}
-QLabel#muted {{ color: {MUTED}; font-size: 12px; font-weight: 500; }}
+QLabel#muted {{ color: {MUTED}; font-size: 13px; font-weight: 500; }}
 QLabel#statusGood {{ color: {GREEN}; font-weight: 600; }}
 QLabel#statusWarn {{ color: {AMBER}; font-weight: 600; }}
 QLabel#statusBad {{ color: {CORAL}; font-weight: 700; }}

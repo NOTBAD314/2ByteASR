@@ -834,7 +834,7 @@ class CompletionDialog(SpringDialog):
         self.status_badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_badge.setStyleSheet(
             f"color: {self.accent}; background: {self.tint}; border: 1px solid {self.accent}; "
-            "border-radius: 11px; padding: 3px 10px; font-size: 11px; font-weight: 800;"
+            "border-radius: 11px; padding: 3px 10px; font-size: 12px; font-weight: 800;"
         )
         self.card.header_layout.insertWidget(
             self.card.header_layout.count() - 1,
@@ -878,14 +878,14 @@ class CompletionDialog(SpringDialog):
         self.details_label.setVisible(bool(details))
         self.details_label.setStyleSheet(
             f"color: {theme.text}; background: {self.tint}; border: 1px solid {theme.border}; border-radius: 12px; "
-            "padding: 10px 12px; font-size: 12px;"
+            "padding: 10px 12px; font-size: 13px;"
         )
         card_layout.addWidget(self.details_label)
 
         footer = self.card.footer_layout
         footer.setSpacing(12)
         hint = QLabel("任务结果已同步到工作台")
-        hint.setStyleSheet(f"color: {theme.text_muted}; font-size: 11px; border: 0; background: transparent;")
+        hint.setStyleSheet(f"color: {theme.text_muted}; font-size: 12px; border: 0; background: transparent;")
         footer.addWidget(hint)
         footer.addStretch(1)
         self.confirm_button = AnimatedButton("知道了")
@@ -1000,7 +1000,7 @@ class ProgressPhaseCard(QFrame):
         self.subtitle_label = QLabel(subtitle)
         self.subtitle_label.setObjectName("muted")
         self.state_label = QLabel("等待")
-        self.state_label.setStyleSheet("font-size: 11px; font-weight: 700;")
+        self.state_label.setStyleSheet("font-size: 12px; font-weight: 700;")
         text_layout.addWidget(self.title_label)
         text_layout.addWidget(self.subtitle_label)
         text_layout.addWidget(self.state_label)
@@ -1034,7 +1034,7 @@ class ProgressPhaseCard(QFrame):
         self.icon_label.setStyleSheet(
             f"background: {theme.surface_elevated}; border: 2px solid {icon_color}; border-radius: 21px;"
         )
-        self.state_label.setStyleSheet(f"color: {icon_color}; font-size: 11px; font-weight: 800;")
+        self.state_label.setStyleSheet(f"color: {icon_color}; font-size: 12px; font-weight: 800;")
 
     def refresh_theme_palette(self) -> None:
         self._repaint_state()
@@ -1728,7 +1728,7 @@ class EndpointEditor(QFrame):
             QFrame#endpointCard QLabel {{ color: {theme.text}; background: transparent; }}
             QFrame#endpointCard QLabel#endpointTitle {{ color: {accent}; font-size: 15px; font-weight: 700; }}
             QFrame#endpointCard QLabel#endpointSectionLabel {{
-                color: {theme.text_muted}; font-size: 11px; font-weight: 700;
+                color: {theme.text_muted}; font-size: 12px; font-weight: 700;
                 padding-top: 4px; border: 0;
             }}
             QFrame#endpointCard QLineEdit, QFrame#endpointCard QComboBox {{
@@ -5802,7 +5802,7 @@ class MainWindow(QWidget):
         theme = _active_theme_definition()
         self.media_name.setStyleSheet(f"font-weight: 700; color: {theme.text};")
         self.media_drop_hint.setStyleSheet(
-            f"color: {theme.text_secondary}; font-size: 12px;"
+            f"color: {theme.text_secondary}; font-size: 13px;"
         )
         if hasattr(self, "media_origin_label"):
             self.media_origin_label.setStyleSheet(
@@ -6329,7 +6329,7 @@ class MainWindow(QWidget):
             "• Key 存在哪里：本机 Windows DPAPI 加密存储（secrets.dat），不会明文。"
         )
         bullets.setWordWrap(True)
-        bullets.setStyleSheet("font-size: 12px; line-height: 1.35;")
+        bullets.setStyleSheet("font-size: 13px; line-height: 1.35;")
         v.addWidget(bullets)
 
         # Actions row

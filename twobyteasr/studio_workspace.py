@@ -815,10 +815,15 @@ class StudioWorkspaceBuilder:
         page.timecode_input.setObjectName("timelineTimecodeInput")
         page.timecode_input.setPlaceholderText("hh:mm:ss.ms")
         page.timecode_input.setText("00:00:00.000")
-        page.timecode_input.setFixedWidth(124)
+        page.timecode_input.setFixedWidth(128)
         page.timecode_input.setToolTip("输入时间码并回车跳转（mm:ss.ms 或 hh:mm:ss.ms）")
         page.timecode_input.returnPressed.connect(page._go_to_timecode)
         timeline_toolbar.addWidget(page.timecode_input)
+        # 五十二轮：当前时间/总时长构成读数层级——当前可输入（chip）、总时长 muted。
+        page.timeline_duration_label = QLabel("")
+        page.timeline_duration_label.setObjectName("timelineDuration")
+        page.timeline_duration_label.setToolTip("时间轴总时长（当前时间可编辑跳转）")
+        timeline_toolbar.addWidget(page.timeline_duration_label)
         page.speed_box = StudioComboBox()
         page.speed_box.setFixedWidth(68)
         for value in (0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 4.0, 8.0):
@@ -1101,12 +1106,18 @@ class StudioWorkspaceBuilder:
         library_layout.addWidget(page.resume_hero)
 
         library_toolbar = QHBoxLayout()
+        library_toolbar.setSpacing(10)
         page.all_projects_heading = QLabel("最近工程")
         page.all_projects_heading.setObjectName("projectLibrarySectionTitle")
         page.all_projects_heading.setAlignment(Qt.AlignmentFlag.AlignLeft)
         library_toolbar.addWidget(page.all_projects_heading)
         library_toolbar.addStretch(1)
+        # 五十二轮：排序/搜索/视图切换统一为一个 toolbar——同高(40)、同圆角(10)、
+        # 同基线，整组不再高低不齐。
         page.project_sort = StudioComboBox()
+        page.project_sort.setObjectName("projectSort")
+        page.project_sort.setMinimumHeight(40)
+        page.project_sort.setMinimumWidth(128)
         page.project_sort.addItem("最近使用", "recent")
         page.project_sort.addItem("最近创建", "created")
         page.project_sort.addItem("名称", "name")
@@ -1116,7 +1127,8 @@ class StudioWorkspaceBuilder:
         page.project_search.setObjectName("projectLibrarySearch")
         page.project_search.setPlaceholderText("搜索工程...")
         page.project_search.setClearButtonEnabled(True)
-        page.project_search.setMaximumWidth(260)
+        page.project_search.setMinimumHeight(40)
+        page.project_search.setMaximumWidth(280)
         page.project_search.addAction(_icon("fa5s.search"), QLineEdit.ActionPosition.LeadingPosition)
         page.project_search.textChanged.connect(lambda _text: page._refresh_studio_empty_state())
         library_toolbar.addWidget(page.project_search)
@@ -1129,7 +1141,10 @@ class StudioWorkspaceBuilder:
         view_switcher_layout.setSpacing(2)
         page.project_card_view_button = QToolButton()
         page.project_card_view_button.setObjectName("projectViewButton")
-        page.project_card_view_button.setIcon(_icon("fa5s.th-large"))
+        # 五十二轮：视图切换图标走 themed role 注册（随主题重着色）。此前
+        # _icon() 在创建时烘焙主题色、切主题不刷新——暗色 hub 下残留深色
+        # 图标≈不可见（用户"卡片/列表切换图标几乎看不见"根因）。
+        install_themed_icon(page.project_card_view_button, "fa5s.th-large")
         page.project_card_view_button.setToolTip("卡片视图")
         page.project_card_view_button.setCheckable(True)
         page.project_card_view_button.clicked.connect(lambda: page._set_project_library_view("card"))
@@ -1137,7 +1152,7 @@ class StudioWorkspaceBuilder:
         view_switcher_layout.addWidget(page.project_card_view_button)
         page.project_list_view_button = QToolButton()
         page.project_list_view_button.setObjectName("projectViewButton")
-        page.project_list_view_button.setIcon(_icon("fa5s.list"))
+        install_themed_icon(page.project_list_view_button, "fa5s.list")
         page.project_list_view_button.setToolTip("紧凑列表视图")
         page.project_list_view_button.setCheckable(True)
         page.project_list_view_button.clicked.connect(lambda: page._set_project_library_view("list"))
