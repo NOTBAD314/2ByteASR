@@ -219,16 +219,22 @@ def main() -> int:
             initial_paths=sys.argv[1:],
         )
         _append_startup_log(f"run_desktop_app returned {rc}")
-        # 2026-09-07（打包关停滞留）：主窗口完整关闭后，解释器拆卸阶段会卡在
-        # ~QGuiApplication → QThreadPool::waitForDone（媒体后端/显卡驱动的工作
-        # 线程在拆卸期不退出；WMF 与 ffmpeg 后端都复现）。应用层关闭链（含
-        # autosave/actor 关停）此时已 100% 完成——直接终止进程，跳过拆卸死锁。
+        # 2026-09-07（打包关停滞留）：主窗口完整关闭后，解释器/CRT/DLL 拆卸链
+        # （Py_Finalize→~QGuiApplication→QThreadPool 等待；ExitProcess 的 DLL
+        # detach 与媒体后端/显卡驱动工作线程在堆锁上互等）在 frozen 上必楔。
+        # 应用层关闭链（含 autosave/actor 关停）此时已 100% 完成——硬终止进程。
         try:
             sys.stdout.flush()
             sys.stderr.flush()
         except Exception:
             pass
-        os._exit(int(rc))
+        try:
+            import ctypes
+
+            handle = ctypes.windll.kernel32.GetCurrentProcess()
+            ctypes.windll.kernel32.TerminateProcess(handle, int(rc) & 0xFFFFFFFF)
+        except Exception:
+            os._exit(int(rc))
     except SystemExit:
         # Allow intentional exits from inside the app to propagate.
         raise
