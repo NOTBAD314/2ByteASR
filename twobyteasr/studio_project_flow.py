@@ -110,16 +110,21 @@ class StudioProjectFlowMixin:
             self.video_compositor.suspend()
             GLOBAL_STUDIO_TRACE.emit(
                 "PROJECT_CLOSE_STEP",
-                step="compositor_clear", players=players,
-                duration_ms=round((perf_counter() - t_timers) * 1000, 1),
+                {
+                    "step": "compositor_clear",
+                    "players": players,
+                    "duration_ms": round((perf_counter() - t_timers) * 1000, 1),
+                },
             )
         t_compositor = perf_counter()
         if hasattr(self, "video"):
             self.video.unload_project_media()
             GLOBAL_STUDIO_TRACE.emit(
                 "PROJECT_CLOSE_STEP",
-                step="video_unload",
-                duration_ms=round((perf_counter() - t_compositor) * 1000, 1),
+                {
+                    "step": "video_unload",
+                    "duration_ms": round((perf_counter() - t_compositor) * 1000, 1),
+                },
             )
         # 四十三轮：Qt 侧高级字幕画布也要清——只卸 mpv overlay 的话，画布
         # QLabel 里旧工程的最后一帧像素会浮在新工程视频上方（用户实录
@@ -144,9 +149,11 @@ class StudioProjectFlowMixin:
         generation = self.session.close(reason)
         GLOBAL_STUDIO_TRACE.emit(
             "PROJECT_CLOSE_STEP",
-            step="done",
-            reason=str(reason or ""),
-            duration_ms=round((perf_counter() - close_t0) * 1000, 1),
+            {
+                "step": "done",
+                "reason": str(reason or ""),
+                "duration_ms": round((perf_counter() - close_t0) * 1000, 1),
+            },
         )
         self._studio_trace(
             "PROJECT_SESSION_CLOSED",

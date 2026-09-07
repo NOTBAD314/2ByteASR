@@ -1566,6 +1566,12 @@ class StudioVideoFlowMixin:
                     transport_rate=float(getattr(self, "_shuttle_speed", 1.0) or 1.0),
                     volume=float(self.volume_slider.value()) / 100.0,
                 )
+                # 五十二轮（headed 实录）：播放头越过 graph 尾后目标可能落入
+                # audio-only 兜底（关联音轨 clip 范围可比视频 clip 长），此分支
+                # 曾直接 return——叠加层场景保留 stale _layers 与已发布 overlay
+                # 位图=「clip 播完最后一帧残留」的另一条路径。不变量：无视频层
+                # ⇒ 场景必 suspend。
+                scene.suspend()
                 if hasattr(self, "video_audio_owner_label"):
                     self.video_audio_owner_label.setText(
                         f"当前声音：{decision.audible_track_id or master_track_id or '-'} · "
