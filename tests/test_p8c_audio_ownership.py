@@ -209,17 +209,20 @@ def test_secondary_shutdown_defers_windows_video_backend_detach():
     class PlayerProbe:
         playbackStateChanged = SignalProbe()
 
+        def __init__(self):
+            self.unloaded = []
+
         def pause(self):
             self.paused = True
 
         def stop(self):
-            raise AssertionError("synchronous player stop must not run")
+            self.unloaded.append("stop")
 
-        def setVideoSink(self, _sink):
-            raise AssertionError("synchronous video detach must not run")
+        def setVideoSink(self, sink):
+            self.unloaded.append(("setVideoSink", sink))
 
-        def setSource(self, _source):
-            raise AssertionError("synchronous source detach must not run")
+        def setSource(self, source):
+            self.unloaded.append(("setSource", source))
 
         def deleteLater(self):
             self.deleted = True
@@ -231,4 +234,12 @@ def test_secondary_shutdown_defers_windows_video_backend_detach():
 
     assert player.deleted is True
     assert getattr(player, "paused", False) is True
+    # 2026-09-07（打包关停滞留）：frozen 的 ffmpeg 媒体后端在带会话析构时
+    # 死等解码线程——shutdown 必须先主动卸载媒体会话再延迟删除。
+    assert "stop" in player.unloaded
+    assert ("setVideoSink", None) in player.unloaded
+    assert any(
+        isinstance(entry, tuple) and entry[0] == "setSource" and str(entry[1]) == ""
+        for entry in player.unloaded
+    )
     assert worker._shutdown_final_status == "DeferredDelete"

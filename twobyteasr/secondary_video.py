@@ -307,8 +307,15 @@ class _DecoderWorker(QObject):
         self.player = None
         self.sink = None
         if player is not None:
+            # Frozen runs the ffmpeg media backend; destroying a loaded
+            # QMediaPlayer via deleteLater alone wedges its destructor in
+            # QThread::wait forever (2026-09-07 packaged close-linger).
+            # Unload the session first — the documented Multimedia teardown.
             try:
                 player.pause()
+                player.setVideoSink(None)
+                player.stop()
+                player.setSource(QUrl())
             except RuntimeError:
                 pass
         if sink is not None:

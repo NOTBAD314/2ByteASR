@@ -210,8 +210,14 @@ def test_secondary_request_same_signature_allows_paused_reassert():
         def play(self):
             self.state = "PlayingState"
 
+        def stop(self):
+            self.state = "StoppedState"
+
         def setVideoSink(self, sink):
             self._sink = sink
+
+        def setSource(self, source):
+            self._source = source
 
     worker.player = _FakePlayer()  # type: ignore[assignment]
     worker.path = "clip.mp4"
