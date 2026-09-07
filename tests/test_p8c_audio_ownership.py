@@ -239,7 +239,7 @@ def test_secondary_shutdown_defers_windows_video_backend_detach():
     assert "stop" in player.unloaded
     assert ("setVideoSink", None) in player.unloaded
     assert any(
-        isinstance(entry, tuple) and entry[0] == "setSource" and str(entry[1]) == ""
+        isinstance(entry, tuple) and entry[0] == "setSource" and bool(entry[1].isEmpty())
         for entry in player.unloaded
     )
     assert worker._shutdown_final_status == "DeferredDelete"
