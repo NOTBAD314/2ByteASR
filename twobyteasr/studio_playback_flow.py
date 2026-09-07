@@ -4,7 +4,7 @@ and visual route preparation for Subtitle Studio."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from PySide6.QtCore import (QTimer)
+from PySide6.QtCore import QTimer, Qt
 from .studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from .studio_helpers import _format_ms, format_timeline_timecode
 from .studio_sequence_mapper import (source_to_timeline, timeline_to_source)
@@ -91,7 +91,8 @@ class StudioPlaybackFlowMixin:
             return timer
         try:
             timer = QTimer(self)
-            timer.setInterval(20)
+            timer.setInterval(16)
+            timer.setTimerType(Qt.TimerType.PreciseTimer)
             timer.timeout.connect(lambda: self._flush_pending_playhead())
             self._playhead_flush_timer = timer
             return timer

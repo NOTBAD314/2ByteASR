@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import os
 import queue
 import threading
 import time
@@ -92,6 +93,11 @@ class MpvCanvas(QFrame):
         # 专用线程（最新帧获胜；epoch 在 overlay 移除时递增作废在途帧）。
         self._web_fast_queue: "queue.Queue[object]" = queue.Queue()
         self._web_live_epoch = 0
+        # 双轨轮：视频叠加层（1440p 全幅位图）走同样的异步通道——GUI 线程
+        # 每帧同步写 ~14MB 再投递曾是心跳 p95 40ms+ 的主因之一。
+        self._video_fast_queue: "queue.Queue[object]" = queue.Queue()
+        self._video_overlay_epoch = 0
+        self._video_overlay_thread: threading.Thread | None = None
         # 二十八轮：会话门——exit 清场（canvas hideEvent → REMOVE ovl=0）后、
         # worker 退出前，回放泵仍会吐迟到帧；epoch 已 bump 但迟到帧带**新**
         # epoch 入队照样复活 overlay → libass 恢复被消抖循环无限押后（用户
@@ -297,6 +303,53 @@ class MpvCanvas(QFrame):
             except (OSError, RuntimeError, ValueError):
                 continue
 
+    def _ensure_video_overlay_publisher(self) -> None:
+        if self._video_overlay_thread is not None and self._video_overlay_thread.is_alive():
+            return
+        self._video_overlay_thread = threading.Thread(
+            target=self._video_overlay_publisher_run,
+            daemon=True,
+            name="studio-video-overlay-publisher",
+        )
+        self._video_overlay_thread.start()
+
+    def _video_overlay_publisher_run(self) -> None:
+        """Write one overlay raster + post it per job, newest frame wins.
+
+        Slot rotation stays inside this single consumer, so a queued frame can
+        never overwrite the file mpv is still reading.
+        """
+        while True:
+            item = self._video_fast_queue.get()
+            if item is None:
+                return
+            epoch, overlay_id, image, display_rect, context = item
+            if epoch != self._video_overlay_epoch:
+                continue  # overlay 已被移除/隐藏：在途帧作废
+            controller = self.controller
+            if controller is None or not controller.running or image.isNull():
+                continue
+            try:
+                with self._overlay_file_lock:
+                    self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
+                    slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
+                    path = self._compositor_overlay_dir / f"overlay-{overlay_id}-{slot}.rgba"
+                    path.write_bytes(image.constBits().tobytes())
+                    posted = controller.post_raw_overlay(
+                        overlay_id, path,
+                        x=display_rect.x(), y=display_rect.y(),
+                        width=image.width(), height=image.height(),
+                        stride=image.bytesPerLine(),
+                        display_width=display_rect.width(),
+                        display_height=display_rect.height(),
+                    )
+                if posted:
+                    self._compositor_overlay_slots[overlay_id] = slot
+                    self._active_compositor_overlays.add(overlay_id)
+                    self._compositor_overlay_contexts[overlay_id] = context
+            except (OSError, RuntimeError, ValueError):
+                continue
+
     def begin_web_live_overlays(self) -> None:
         """开启一个 web-live overlay 会话：作废上一会话在途帧。"""
         self._web_live_epoch += 1
@@ -458,7 +511,30 @@ class MpvCanvas(QFrame):
             max(1, round(display_rect.width() * dpr)),
             max(1, round(display_rect.height() * dpr)),
         )
-        self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
+        if (
+            str((context or {}).get("caller", "")) == "video_compositor"
+            and os.environ.get("TWOBYTEASR_SYNC_OVERLAY_PUBLISH") != "1"
+            and self.controller is not None
+            and self.controller.running
+            and callable(getattr(self.controller, "post_raw_overlay", None))
+        ):
+            # 双轨轮：大位图视频层的写盘+投递全部下沉到专用线程；GUI 只做
+            # 上面的几何计算与门控。队列深度封顶 2（丢旧帧），mpv 端由 actor
+            # 的 overlay:{id} 合并键保序。字幕/特效 overlay 与测试宿主保持同步。
+            while self._video_fast_queue.qsize() >= 2:
+                try:
+                    self._video_fast_queue.get_nowait()
+                except queue.Empty:
+                    break
+            self._ensure_video_overlay_publisher()
+            self._video_fast_queue.put((
+                int(self._video_overlay_epoch), int(overlay_id), cropped,
+                QRect(display_rect), dict(context or {}),
+            ))
+            return True
+        if not getattr(self, "_compositor_directory_ready", False):
+            self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
+            self._compositor_directory_ready = True
         with self._overlay_file_lock:
             slot = 1 - self._compositor_overlay_slots.get(int(overlay_id), 1)
             path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-{slot}.rgba"
@@ -508,6 +584,9 @@ class MpvCanvas(QFrame):
             # 二十八轮：会话门——清场即关会话；迟到帧在 publish 入口被拒，
             # 直到下一次首帧 begin 重开。
             self._web_live_overlay_active = False
+        if overlay_id in (int(self.VIDEO_OVERLAY_ID), int(self.VIDEO_TRANSFORM_OVERLAY_ID)):
+            # 双轨轮：作废视频异步通道的在途帧（同 web-live 语义）。
+            self._video_overlay_epoch += 1
         if self.controller and self.controller.running:
             try:
                 post = getattr(self.controller, "post_remove_overlay", None)
@@ -822,7 +901,10 @@ class MpvCanvas(QFrame):
             self._media_has_video = bool(has_video)
 
     def set_external_clock_enabled(self, enabled: bool) -> None:
-        self._external_clock_enabled = bool(enabled and self._external_clock_provider)
+        enabled = bool(enabled and self._external_clock_provider)
+        if enabled == self._external_clock_enabled:
+            return
+        self._external_clock_enabled = enabled
         self._external_clock_sequence = -1
         self._external_clock_source_generation = -1
 

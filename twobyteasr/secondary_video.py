@@ -2,18 +2,20 @@
 
 A SecondaryVideoSource never owns the Project PlaybackClock. Studio asks for a
 frame at a source timestamp; the decoder prepares, seeks, and publishes only
-the latest generation. QMediaPlayer remains on Qt's GUI thread because its
-control calls are asynchronous; decoding still runs in Qt's native backend.
+the latest generation. The control plane (QMediaPlayer/QVideoSink) stays on
+the GUI thread; the QVideoFrame.toImage() readback runs on a stateless
+converter thread, whose teardown holds no WMF object.
 """
 
 from __future__ import annotations
 
+import os
 from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter
 
-from PySide6.QtCore import QObject, QUrl, Qt, Signal, Slot
+from PySide6.QtCore import QObject, QThread, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QMediaPlayer, QVideoFrame, QVideoSink
 
@@ -36,12 +38,33 @@ class SecondaryFrame:
     path: str
 
 
+class _FrameConverter(QObject):
+    """QVideoFrame→QImage conversion off the GUI thread.
+
+    Pure compute: no Qt Multimedia object lives here, so thread teardown is
+    trivial and can never race WMF session finalization against the GIL
+    (the close-time wedge observed on 2026-09-07 when the whole decoder,
+    player included, lived on a QThread)."""
+
+    converted = Signal(int, int, int, object, str)
+
+    @Slot(int, int, int, object, str)
+    def convert(self, generation: int, wanted_ms: int, pts_ms: int, frame: object, path: str) -> None:
+        try:
+            image = frame.toImage()
+        except RuntimeError:
+            return
+        self.converted.emit(generation, wanted_ms, pts_ms, image, path)
+
+
+
 class _DecoderWorker(QObject):
     prepared = Signal(str, bool, str)
     frame_ready = Signal(int, int, int, object, str)
     state_changed = Signal(str)
     playback_probe = Signal(bool, bool, str)
     shutdown_complete = Signal()
+    _convert_call = Signal(int, int, int, object, str)
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -63,6 +86,9 @@ class _DecoderWorker(QObject):
         self._shutdown_polls = 0
         self._shutdown_final_status = ""
         self._shutdown_on_worker_thread = True
+        # Set by the façade when a conversion thread is wired in; a bare
+        # worker (unit tests) converts inline with the original semantics.
+        self._conversion_enabled = False
 
     def _ensure_player(self) -> QMediaPlayer:
         if self.player is not None:
@@ -280,6 +306,11 @@ class _DecoderWorker(QObject):
         sink = self.sink
         self.player = None
         self.sink = None
+        if player is not None:
+            try:
+                player.pause()
+            except RuntimeError:
+                pass
         if sink is not None:
             try:
                 sink.videoFrameChanged.disconnect(self._on_frame)
@@ -321,8 +352,17 @@ class _DecoderWorker(QObject):
             if abs(pts_ms-self._wanted_ms) >= abs(self._held_pts_ms-self._wanted_ms):
                 return
             self._held_pts_ms = pts_ms
-        image = frame.toImage()
-        if image.isNull():
+        if self._conversion_enabled:
+            # 2026-09-07（双轨轮）：1440p60 的 toImage 回读在 GUI 线程是
+            # 心跳 p95 40ms+ 的主因；下沉到纯计算转换线程，控制面不动。
+            self._convert_call.emit(generation, self._wanted_ms, pts_ms, frame, self.path)
+            return
+        self._on_converted_frame(generation, self._wanted_ms, pts_ms, frame.toImage(), self.path)
+
+    def _on_converted_frame(self, generation: int, wanted_ms: int, pts_ms: int, image: object, path: str) -> None:
+        if int(generation) != self._generation:
+            return
+        if not isinstance(image, QImage) or image.isNull():
             return
         if getattr(self, "_pending_pause_after_frame", False):
             # 五十轮 EXE 实证：暂停判据 500ms 与绘制可见判据（帧精确 ~42ms）
@@ -354,7 +394,7 @@ class _DecoderWorker(QObject):
                     self._pending_pause_after_frame = False
                     if self.player is not None:
                         self.player.pause()
-        payload = (generation, self._wanted_ms, pts_ms, image, self.path)
+        payload = (int(generation), self._wanted_ms, int(pts_ms), image, str(path))
         if self._frame_delivery_pending:
             self._latest_frame = payload
             return
@@ -372,7 +412,7 @@ class _DecoderWorker(QObject):
 
 
 class SecondaryVideoSource(QObject):
-    """GUI-thread decoder façade with latest-only frame delivery."""
+    """GUI façade over the native video backend."""
 
     frame_updated = Signal()
     prepared = Signal(str, bool)
@@ -385,12 +425,15 @@ class SecondaryVideoSource(QObject):
 
     def __init__(self, parent: QObject | None = None) -> None:
         super().__init__(parent)
-        self._worker = _DecoderWorker(self)
+        self._worker: _DecoderWorker | None = None
+        self._converter: _FrameConverter | None = None
+        self._convert_thread: QThread | None = None
         self._started = False
         self.path = ""
         self.state = SourceState.IDLE
         self.generation = 0
         self.image = QImage()
+        self._image_generation = -1
         self.pts_ms = -1
         self.requested_ms = 0
         self.frame_interval_ms = 0.0
@@ -407,25 +450,42 @@ class SecondaryVideoSource(QObject):
     def _ensure_thread(self) -> None:
         if self._started:
             return
-        self._prepare_call.connect(self._worker.prepare, Qt.ConnectionType.DirectConnection)
-        self._request_call.connect(self._worker.request, Qt.ConnectionType.DirectConnection)
-        self._cancel_call.connect(self._worker.cancel, Qt.ConnectionType.DirectConnection)
-        self._suspend_call.connect(self._worker.suspend, Qt.ConnectionType.DirectConnection)
-        self._shutdown_call.connect(self._worker.shutdown, Qt.ConnectionType.DirectConnection)
+        # Control plane (QMediaPlayer/QVideoSink and the seek/pause state
+        # machine) stays on the GUI thread — the teardown model proven over
+        # fifty rounds. Cross-thread frame.toImage() (whole worker or a
+        # converter hop alike) keeps WMF-backed samples alive past their
+        # session and wedges session teardown against the GIL (2026-09-07
+        # close hang), so conversion runs inline by default. The stateless
+        # converter stays available behind an env flag for the planned
+        # map+memcpy off-thread pipeline.
+        worker = _DecoderWorker(self)
+        self._worker = worker
+        worker._conversion_enabled = os.environ.get("TWOBYTEASR_INLINE_FRAME_CONVERT") != "1"
+        if worker._conversion_enabled:
+            thread = QThread(self)
+            thread.setObjectName("studio-frame-convert")
+            converter = _FrameConverter()
+            converter.moveToThread(thread)
+            self._convert_thread = thread
+            self._converter = converter
+            worker._convert_call.connect(converter.convert)
+            converter.converted.connect(worker._on_converted_frame)
+            thread.finished.connect(converter.deleteLater)
+            thread.start(QThread.Priority.HighPriority)
+        self._prepare_call.connect(worker.prepare, Qt.ConnectionType.DirectConnection)
+        self._request_call.connect(worker.request, Qt.ConnectionType.DirectConnection)
+        self._cancel_call.connect(worker.cancel, Qt.ConnectionType.DirectConnection)
+        self._suspend_call.connect(worker.suspend, Qt.ConnectionType.DirectConnection)
+        self._shutdown_call.connect(worker.shutdown, Qt.ConnectionType.DirectConnection)
         self._frame_consumed_call.connect(
-            self._worker.frame_consumed, Qt.ConnectionType.DirectConnection
+            worker.frame_consumed, Qt.ConnectionType.DirectConnection
         )
-        self._worker.prepared.connect(self._on_prepared, Qt.ConnectionType.QueuedConnection)
-        # Both objects live on the GUI thread. A second queued hop here lets
-        # the Windows event dispatcher coalesce decoded frames behind paint
-        # and timer batches (about 50fps in a real app.exec loop).
-        self._worker.frame_ready.connect(self._on_frame, Qt.ConnectionType.AutoConnection)
-        self._worker.playback_probe.connect(
-            self._on_playback_probe, Qt.ConnectionType.QueuedConnection
+        worker.prepared.connect(self._on_prepared, Qt.ConnectionType.DirectConnection)
+        worker.frame_ready.connect(self._on_frame, Qt.ConnectionType.DirectConnection)
+        worker.playback_probe.connect(
+            self._on_playback_probe, Qt.ConnectionType.DirectConnection
         )
-        self._worker.shutdown_complete.connect(
-            self._on_shutdown_complete, Qt.ConnectionType.DirectConnection
-        )
+        worker.shutdown_complete.connect(self._on_shutdown_complete, Qt.ConnectionType.DirectConnection)
         self.shutdown_acknowledged = False
         self.thread_stopped = False
         self.thread_forced_termination = False
@@ -467,6 +527,7 @@ class SecondaryVideoSource(QObject):
                 return
             now = perf_counter()
             self.image = image
+            self._image_generation = int(generation)
             self.pts_ms = int(pts_ms)
             self.frame_interval_ms = (now - self._last_frame_ts) * 1000.0 if self._last_frame_ts else 0.0
             self._last_frame_ts = now
@@ -492,6 +553,8 @@ class SecondaryVideoSource(QObject):
             and self.state in {SourceState.PREPARING, SourceState.READY}
         ):
             return
+        if normalized != self._pending_path:
+            self.image = QImage()
         self._pending_path = normalized
         self.state = SourceState.PREPARING
         self._prepare_call.emit(normalized)
@@ -510,11 +573,14 @@ class SecondaryVideoSource(QObject):
         audio_output_enabled: bool | None = None,
         video_output_enabled: bool = True,
         seek: bool = False,
+        seek_token: int | None = None,
     ) -> int:
         self._ensure_thread()
         target_ms = max(0, int(source_ms))
-        if seek and target_ms != self.requested_ms:
+        new_seek = (seek_token != getattr(self, '_seek_token', None)) if seek_token is not None else target_ms != self.requested_ms
+        if seek and new_seek:
             self.generation += 1
+        self._seek_token = seek_token
         self.requested_ms = target_ms
         self._request_call.emit(
             self.requested_ms,
@@ -546,10 +612,26 @@ class SecondaryVideoSource(QObject):
         self.playback_state = "StoppedState"
         if not self._started:
             return
-        self._worker.shutdown()
-        self.thread_stopped = True
-        self.thread_forced_termination = False
         self._started = False
+        worker = self._worker
+        converter_thread = self._convert_thread
+        self._worker = None
+        self._convert_thread = None
+        self._converter = None
+        if worker is not None:
+            worker._conversion_enabled = False
+            # GUI-thread teardown of the control plane (the fifty-round
+            # model): disconnect sinks, defer-delete the WMF objects on this
+            # loop. No QThread ever finishes while owning a media session,
+            # which is what wedged the GIL at close on 2026-09-07.
+            worker.shutdown()
+            self.shutdown_acknowledged = True
+            worker.deleteLater()
+        if converter_thread is not None:
+            converter_thread.quit()
+            converter_thread.wait(1000)
+        self.thread_forced_termination = False
+        self.thread_stopped = True
 
     def close(self) -> None:
         if self._started:

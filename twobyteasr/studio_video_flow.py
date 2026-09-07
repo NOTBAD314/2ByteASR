@@ -1253,6 +1253,7 @@ class StudioVideoFlowMixin:
         if getattr(self, "_preview_path_project", None) is not self.project:
             self._preview_path_project = self.project
             self._preview_resolved_paths = {}
+            self._preview_indexed_paths = {}
         cache = getattr(self, "_preview_resolved_paths", None)
         if cache is None:
             cache = self._preview_resolved_paths = {}
@@ -1262,7 +1263,21 @@ class StudioVideoFlowMixin:
                 cache[key] = str(Path(key).resolve())
             except (OSError, ValueError):
                 cache[key] = key
-        return cache[key]
+        resolved = cache[key]
+        if not resolved.lower().endswith(".flv"):
+            return resolved
+        from .indexed_media import GLOBAL_INDEXED_MEDIA
+        indexed = GLOBAL_INDEXED_MEDIA.resolve(resolved)
+        active = getattr(self, "_preview_indexed_paths", None)
+        if active is None:
+            active = self._preview_indexed_paths = {}
+        video = getattr(self, "video", None)
+        clock = getattr(video, "_playback_clock", None)
+        # Adopt a completed cache at a transport boundary, never interrupt
+        # uninterrupted playback just because a background copy has finished.
+        if bool(getattr(video, "_paused", True)) or bool(getattr(clock, "exact_seek_pending", False)):
+            active[resolved] = indexed
+        return active.get(resolved, resolved)
 
     def _multitrack_preview_layers(self, timeline_ms: int) -> list[dict[str, object]]:
         """Resolve all active clips in stable V1 -> Vn paint order."""
@@ -1388,6 +1403,8 @@ class StudioVideoFlowMixin:
                 asset = assets.get(clip.asset_id)
                 if asset is None or asset.offline:
                     break
+                if (asset.audio_metadata or {}).get("has_audio") is False:
+                    break
                 source_ms = int(clip.source_in_ms) + round(
                     (int(timeline_ms) - int(clip.timeline_in_ms))
                     * float(getattr(clip, "playback_rate", 1.0) or 1.0)
@@ -1396,7 +1413,7 @@ class StudioVideoFlowMixin:
                     "track_id": track.id,
                     "track_name": track.name,
                     "clip_id": clip.id,
-                    "source_path": str(asset.canonical_source),
+                    "source_path": self._preview_media_path(str(asset.canonical_source)),
                     "source_ms": max(int(clip.source_in_ms), source_ms),
                     "source_in_ms": int(clip.source_in_ms),
                     "source_out_ms": int(clip.source_out_ms),
@@ -1613,6 +1630,7 @@ class StudioVideoFlowMixin:
             audio_decision=decision,
             audio_layers=audio_layers,
             seeking=bool(snapshot.seeking or snapshot.exact_seek_pending),
+            seek_generation=snapshot.playback_generation,
             project_ms=int(timeline_ms),
             mpv_path=str(getattr(self.video, "_media_path", "") or ""),
         )
@@ -1626,22 +1644,14 @@ class StudioVideoFlowMixin:
         )
         if hasattr(self, "audio_engine"):
             if decision.mix_mode:
-                # 2026-09-06（四图反馈·图二）：全轨混音——mpv 出 base（V1），
-                # 叠加层音频各走专用 sink；首个叠加层复用常驻引擎，其余进池。
-                overlays = list(decision.secondary_layers)
-                self.audio_engine.synchronize(
-                    overlays[0] if overlays else None,
-                    audible=bool(overlays),
+                # One mixed PCM stream and one WASAPI session for every lane.
+                self.audio_engine.synchronize_mix(
+                    decision.secondary_layers,
                     paused=paused,
                     transport_rate=rate,
                     volume=float(self.volume_slider.value()) / 100.0,
                 )
-                self._sync_mix_audio_engines(
-                    overlays[1:],
-                    paused=paused,
-                    rate=rate,
-                    volume=float(self.volume_slider.value()) / 100.0,
-                )
+                self._silence_mix_audio_engines()
             else:
                 self.audio_engine.synchronize(
                     master_layer,
@@ -1650,7 +1660,7 @@ class StudioVideoFlowMixin:
                     transport_rate=rate,
                     volume=float(self.volume_slider.value()) / 100.0,
                 )
-                self._sync_mix_audio_engines(())
+                self._silence_mix_audio_engines()
         scene.raise_()
         if hasattr(self, "advanced_cue_overlay") and self.advanced_cue_overlay.isVisible():
             self.advanced_cue_overlay.raise_()
@@ -1760,14 +1770,14 @@ class StudioVideoFlowMixin:
             mapping,
             has_video=target.get("mode") != "audio_only",
         )
-        self.video.set_external_clock_enabled(False)
+        self.video.set_external_clock_enabled(target.get("mode") == "audio_only")
         self.video.set_project_time_mapping(
             enabled=target.get("mode") == "multitrack",
             timeline_in_ms=int(target.get("timeline_in_ms") or 0),
             source_in_ms=int(target.get("source_in_ms") or 0),
             playback_rate=float(target.get("playback_rate") or 1.0),
         )
-        switched = key != self._active_video_preview_key
+        switched = key != self._active_video_preview_key or source_path != self._active_video_preview_source_path
         switch_seek_posted = False
         if switched:
             current_path = str(getattr(self.video, "_media_path", "") or "")
@@ -1822,42 +1832,6 @@ class StudioVideoFlowMixin:
         self._sync_video_compositor(timeline_ms)
         self._apply_active_video_track_volume(str(target["track_id"]))
         return target, switched
-
-    def _sync_mix_audio_engines(self, layers, *, paused: bool = True, rate: float = 1.0, volume: float = 0.0) -> None:
-        """Keep one pooled StudioAudioEngine per extra mix layer (cap 3).
-
-        2026-09-06（四图反馈·图二）：常驻 audio_engine 负责首个叠加层，
-        这里只管第 2+ 层与空闲引擎回收。传空列表 = 全部卸载静音。
-        """
-
-        pool = getattr(self, "_mix_audio_engines", None)
-        if pool is None:
-            pool = {}
-            self._mix_audio_engines = pool
-        wanted: dict[str, dict] = {}
-        for layer in layers or ():
-            track_id = str(layer.get("track_id") or "")
-            if track_id and track_id not in wanted:
-                wanted[track_id] = dict(layer)
-        for track_id, engine in list(pool.items()):
-            if track_id not in wanted:
-                engine.unload()
-                engine.request_shutdown()
-                del pool[track_id]
-        for track_id, layer in wanted.items():
-            engine = pool.get(track_id)
-            if engine is None:
-                from .audio_engine import StudioAudioEngine
-
-                engine = StudioAudioEngine(self)
-                pool[track_id] = engine
-            engine.synchronize(
-                layer,
-                audible=True,
-                paused=paused,
-                transport_rate=rate,
-                volume=volume,
-            )
 
     def _silence_mix_audio_engines(self) -> None:
         pool = getattr(self, "_mix_audio_engines", None)

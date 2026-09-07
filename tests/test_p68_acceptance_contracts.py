@@ -177,7 +177,11 @@ def test_project_open_waveform_async(monkeypatch, tmp_path):
 
 
 def test_project_open_does_not_regenerate_thumbnail():
-    source = inspect.getsource(StudioProjectController.open_project)
+    # 2026-09-07：open_project 拆为薄包装（入场动效），实际装载在
+    # _open_project_contents——缩略图门控行随迁。
+    source = inspect.getsource(StudioProjectController.open_project) + inspect.getsource(
+        StudioProjectController._open_project_contents
+    )
     assert "thumbnail_requests_enabled = False" in source
     assert "_ensure_project_cover" not in source
     assert "generate_thumbnail" not in source
@@ -353,8 +357,13 @@ def test_recognition_dialog_supports_profile_models_termbases(monkeypatch, tmp_p
     assert {box.text() for box in boxes} == {"洛克王国", "绝区零"}
     # 三十一轮：默认不选任何词库（不再沿用主页全局记忆的默认勾选）
     assert all(not box.isChecked() for box in boxes)
-    assert controls["analysis"].isChecked()
-    assert controls["start"].text() == "生成快速分析字幕"
+    # 2026-09-07（双轨反馈）：快速分析用途已删——识别弹窗恒为最终字幕。
+    assert "analysis" not in controls
+    assert controls["start"].text() in ("识别字幕", "识别并替换当前字幕")
+    sheet = page._recognition_sheet
+    from PySide6.QtWidgets import QRadioButton
+
+    assert not sheet.findChildren(QRadioButton)
     page.close_page()
 
 

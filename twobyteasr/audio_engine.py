@@ -171,6 +171,24 @@ def build_audio_decode_command(
     ]
 
 
+def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
+                            sample_rate=SAMPLE_RATE, channels=CHANNELS, pcm_format="s16le"):
+    """Align each input at the same project instant before a single PCM mix."""
+    command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin"]
+    filters = []
+    for index, layer in enumerate(layers):
+        command += ["-ss", f"{max(0, int(layer.get('source_ms', 0)))/1000:.6f}",
+                    "-i", str(layer['source_path'])]
+        rate = max(.125, float(layer.get('playback_rate') or 1.) * transport_rate)
+        filters.append(f"[{index}:a:0]asetpts=PTS-STARTPTS,{_atempo_chain(rate)},"
+                       f"aresample={sample_rate}[a{index}]")
+    inputs = ''.join(f"[a{i}]" for i in range(len(layers)))
+    filters.append(f"{inputs}amix=inputs={len(layers)}:duration=longest:dropout_transition=0:normalize=0[mix]")
+    return command + ["-filter_complex_threads", "1", "-filter_complex", ';'.join(filters),
+                      "-map", "[mix]", "-vn", "-sn", "-dn", "-f", pcm_format,
+                      "-ac", str(channels), "-ar", str(sample_rate), "pipe:1"]
+
+
 def trim_startup_pcm(
     payload: bytes, *, chunk_source_ms: float, requested_source_ms: float,
     effective_rate: float, bytes_per_second: int, bytes_per_frame: int,
@@ -371,6 +389,9 @@ class _AudioEngineWorker(QObject):
         self._decoder_returncode: int | None = None
         self._audio_wakeup_count = 0
         self._audio_gate_trace_count = 0
+        self._mix_layers = ()
+        self._mix_identity = ()
+        self._transport_rate = 1.0
 
     def _ensure_sink(self) -> bool:
         if self.sink is not None and self.device is not None:
@@ -404,7 +425,7 @@ class _AudioEngineWorker(QObject):
             Qt.ConnectionType.QueuedConnection,
         )
         self.sink = QAudioSink(output, audio_format, self)
-        self.sink.setBufferSize(spec.bytes_per_second // 5)
+        self.sink.setBufferSize(spec.bytes_per_second * 60 // 1000)
         # PySide 6.9 on Windows cannot marshal QAudio::State through its Python
         # meta-call layer reliably. Playback does not depend on this advisory
         # signal; queue depth/processed bytes provide the underrun evidence.
@@ -496,7 +517,23 @@ class _AudioEngineWorker(QObject):
 
     def _estimated_source_ms(self) -> float:
         processed = float(self.sink.processedUSecs()) / 1000.0 if self.sink is not None and self._sink_started else 0.0
-        return float(self._source_start_ms) + processed * self._effective_rate
+        # processedUSecs counts audio handed to the platform, which still
+        # holds up to one sink buffer unrendered.  Without this compensation
+        # the estimate runs ahead by the buffer depth (steady -40ms drift
+        # measured on 2026-09-07) and every decoder restart gap reads as
+        # growing audio lead.
+        fill_ms = 0.0
+        if self.sink is not None and self._sink_started:
+            spec = self._output_spec
+            bytes_per_second = spec.bytes_per_second if spec is not None else BYTES_PER_SECOND
+            try:
+                total = int(self.sink.bufferSize())
+                free = int(self.sink.bytesFree())
+                fill_ms = max(0, total - free) * 1000.0 / max(1, bytes_per_second)
+            except (RuntimeError, ValueError):
+                fill_ms = 0.0
+        rendered = max(0.0, processed - fill_ms)
+        return float(self._source_start_ms) + rendered * self._effective_rate
 
     def _adopt_source_start_metadata(self) -> float | None:
         """Publish first-PCM timing before evaluating a sync request.
@@ -716,6 +753,12 @@ class _AudioEngineWorker(QObject):
             channels=self._output_spec.channels if self._output_spec is not None else CHANNELS,
             pcm_format=self._output_spec.ffmpeg_format if self._output_spec is not None else "s16le",
         )
+        if len(self._mix_layers) > 1:
+            command = build_audio_mix_command(
+                self.ffmpeg_path, self._mix_layers, transport_rate=self._transport_rate,
+                sample_rate=self._output_spec.sample_rate, channels=self._output_spec.channels,
+                pcm_format=self._output_spec.ffmpeg_format,
+            )
         self._decoder_command = list(command)
         startupinfo = None
         creationflags = 0
@@ -862,6 +905,12 @@ class _AudioEngineWorker(QObject):
             transport_generation = request.get('transport_generation')
             discontinuity = transport_generation is not None and transport_generation != self._transport_generation
             self._transport_generation = transport_generation
+            mix_layers = tuple(request.get("mix_layers") or ())
+            mix_identity = tuple((item.get("clip_id"), item.get("source_path"), item.get("playback_rate", 1.0))
+                                 for item in mix_layers)
+            discontinuity = discontinuity or mix_identity != self._mix_identity
+            self._mix_layers, self._mix_identity = mix_layers, mix_identity
+            self._transport_rate = float(request.get("transport_rate") or 1.)
             source_path = str(request.get("source_path") or "")
             audible = bool(request.get("audible", False) and source_path)
             self._paused = bool(request.get("paused", True))
@@ -1047,6 +1096,13 @@ class StudioAudioEngine(QObject):
                             sink_consumed_bytes=int(payload.get("sink_consumed_bytes") or 0),
                             source_path=str(payload.get("source_path") or ""),
                         )
+
+    def synchronize_mix(self, layers, *, paused: bool, transport_rate: float, volume: float) -> None:
+        audible = [dict(layer) for layer in layers if layer.get("source_path")]
+        anchor = dict(audible[0]) if audible else {}
+        anchor["mix_layers"] = audible
+        self.synchronize(anchor, audible=bool(audible), paused=paused,
+                         transport_rate=transport_rate, volume=volume)
 
     def synchronize(
         self,

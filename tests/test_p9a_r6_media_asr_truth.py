@@ -129,10 +129,11 @@ def test_seek_trace_contains_all_time_domains():
     canvas.deleteLater()
 
 
-def test_primary_mpv_startup_owns_audio_decode():
+def test_primary_mpv_startup_never_opens_audio_device():
     args = mpv_startup_arguments("mpv.exe", 123, r"\\.\pipe\fixture")
-    assert "--aid=auto" in args
-    assert "--aid=no" not in args
+    assert "--aid=no" in args
+    assert "--aid=auto" not in args
+    assert "--video-sync=display-resample" in args
 
 
 def test_audio_engine_has_no_continuous_clock_timer():
@@ -246,7 +247,8 @@ def test_runtime_fingerprint_reports_p9a_r6_symbols():
 
     features = runtime_fingerprint_payload()["features"]
     assert features["P9A_R6_CANONICAL_MEDIA_TIME_PRESENT"] is True
-    assert features["P9A_R6_MPV_PRIMARY_AUDIO_PRESENT"] is True
+    assert features["P9A_R6_MPV_PRIMARY_AUDIO_PRESENT"] is False
+    assert features["STUDIO_SINGLE_AUDIO_SESSION_PRESENT"] is True
     assert features["P9A_R6_WAVEFORM_ORIGIN_PRESENT"] is True
     assert features["P9A_R6_MODEL_AUDIT_PRESENT"] is True
 

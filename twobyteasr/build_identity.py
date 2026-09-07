@@ -375,6 +375,9 @@ def runtime_fingerprint_payload(identity: BuildIdentity | None = None) -> dict[s
             "P9A_R6_MPV_PRIMARY_AUDIO_PRESENT": "--aid=auto" in mpv.mpv_startup_arguments(
                 "mpv.exe", 1, r"\\.\pipe\2byteasr-fingerprint"
             ),
+            "STUDIO_SINGLE_AUDIO_SESSION_PRESENT": "--aid=no" in mpv.mpv_startup_arguments(
+                "mpv.exe", 1, r"\\.\pipe\2byteasr-fingerprint"
+            ) and callable(getattr(importlib.import_module("twobyteasr.audio_engine").StudioAudioEngine, "synchronize_mix", None)),
             "P9A_R6_WAVEFORM_ORIGIN_PRESENT": "sample_timeline_origin_ms" in (
                 getattr(getattr(waveform, "WaveformMetadata", object), "__dataclass_fields__", {})
             ),

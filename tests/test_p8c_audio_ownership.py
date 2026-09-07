@@ -39,7 +39,7 @@ def test_audio_graph_selects_exactly_one_output_owner():
     assert second.audible_track_id == "V2"
     assert second.mpv_output_enabled is False
     assert second.secondary_track_id == ""
-    assert second.reason == "studio-sink-external"
+    assert second.reason == "studio-sink"
 
 
 def test_audio_graph_mute_and_solo_never_fall_through_to_another_track():
@@ -167,17 +167,22 @@ def test_repeated_paused_request_does_not_create_a_new_seek_generation():
     assert moved == first + 1
 
 
-def test_secondary_release_destroys_media_objects_without_a_custom_qthread():
+def test_secondary_release_destroys_media_objects_on_gui_thread():
     app = QApplication.instance() or QApplication([])
     source = SecondaryVideoSource()
     source._ensure_thread()
-    source._worker.path = "fixture.mp4"
+    worker = source._worker
+    convert_thread = source._convert_thread
+    assert convert_thread.isRunning()
+    worker.path = "fixture.mp4"
 
     source.release()
 
-    assert source._worker.path == ""
-    assert source._worker.player is None
-    assert source._worker.sink is None
+    assert source._worker is None
+    assert worker.path == ""
+    assert worker.player is None
+    assert worker.sink is None
+    assert not convert_thread.isRunning()
     assert source.shutdown_acknowledged is True
     assert source.thread_stopped is True
     app.processEvents()
@@ -204,6 +209,9 @@ def test_secondary_shutdown_defers_windows_video_backend_detach():
     class PlayerProbe:
         playbackStateChanged = SignalProbe()
 
+        def pause(self):
+            self.paused = True
+
         def stop(self):
             raise AssertionError("synchronous player stop must not run")
 
@@ -222,4 +230,5 @@ def test_secondary_shutdown_defers_windows_video_backend_detach():
     worker.shutdown()
 
     assert player.deleted is True
+    assert getattr(player, "paused", False) is True
     assert worker._shutdown_final_status == "DeferredDelete"

@@ -99,11 +99,10 @@ def mpv_startup_arguments(
         "--hwdec=auto-safe",
         "--vo=gpu-next",
         "--gpu-api=d3d11",
-        "--video-sync=audio",
+        "--video-sync=display-resample",
         "--audio-pitch-correction=yes",
-        # mpv owns primary media audio and the A/V master clock.  The Studio
-        # AudioEngine is enabled only for explicitly selected secondary lanes.
-        "--aid=auto",
+        # All audible lanes share Studio's PCM mix; mpv never opens WASAPI.
+        "--aid=no",
         f"--wid={int(window_id)}",
         f"--input-ipc-server={ipc_path}",
     ]
@@ -954,7 +953,7 @@ class MpvController:
         **geometry: Any,
     ) -> bool:
         overlay = int(overlay_id)
-        target = str(Path(path).resolve())
+        target = os.path.abspath(path)
         command: list[Any] = [
             "overlay-add", overlay, int(geometry["x"]), int(geometry["y"]),
             target, 0, str(geometry.get("pixel_format", "bgra")),

@@ -133,6 +133,9 @@ class VideoCompositionScene(QWidget):
         self.audio_decision = AudioPlaybackDecision("")
         self._native_frames: tuple[QImage, QImage] | None = None
         self._rendered_frames: tuple[QImage, QImage] | None = None
+        # A paint can arrive before the first update_layers (fresh scene,
+        # offscreen first exposure); paintEvent must not raise on _paused.
+        self._paused = True
         self._native_publish_timer = QTimer(self)
         self._native_publish_timer.setSingleShot(True)
         self._native_publish_timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -155,6 +158,11 @@ class VideoCompositionScene(QWidget):
             return
         start = perf_counter()
         for slot, frame in zip((VIDEO_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID), frames):
+            if slot == VIDEO_TRANSFORM_OVERLAY_ID:
+                signature = (frame.cacheKey(), self.geometry().getRect())
+                if signature == getattr(self, '_published_handles_signature', None):
+                    continue
+                self._published_handles_signature = signature
             if frame.isNull():
                 owner.remove_compositor_overlay(slot, force=True)
             else:
@@ -169,6 +177,7 @@ class VideoCompositionScene(QWidget):
         # resurrect a hidden track or an old project's bitmap.
         self._native_publish_timer.stop()
         self._native_frames = None
+        self._published_handles_signature = None
         remove = getattr(self.parentWidget(), "remove_compositor_overlay", None)
         if callable(remove):
             remove(VIDEO_OVERLAY_ID, force=True)
@@ -328,6 +337,7 @@ class VideoCompositionScene(QWidget):
         seeking: bool = False,
         project_ms: int = 0,
         mpv_path: str = "",
+        seek_generation: int | None = None,
     ) -> None:
         all_layers = [dict(layer) for layer in layers]
         self._project_ms = int(project_ms)
@@ -398,6 +408,7 @@ class VideoCompositionScene(QWidget):
                 audio_output_enabled=False,
                 video_output_enabled=True,
                 seek=bool(seeking or paused),
+                seek_token=seek_generation if seeking else None,
             )
         self._layers = overlays
         self.setVisible(bool(overlays) or base_selected)
@@ -438,15 +449,20 @@ class VideoCompositionScene(QWidget):
         self.hide()
 
     def clear(self) -> None:
+        probe = self._close_probe
         for runtime in self._players.values():
+            probe("clear-before-disconnect")
             try:
                 runtime.frame_updated.disconnect(self._secondary_frame_arrived)
             except (RuntimeError, TypeError):
                 pass
+            probe("clear-before-release")
             runtime.release()
+            probe("clear-after-release")
             delete_later = getattr(runtime, "deleteLater", None)
             if callable(delete_later):
                 delete_later()
+            probe("clear-after-deleteLater")
         self._players.clear()
         self._warm_ids.clear()
         self._layers.clear()
@@ -454,7 +470,25 @@ class VideoCompositionScene(QWidget):
         self._base_layer = None
         self._drag = None
         self._secondary_frame_timestamps_ns.clear()
+        probe("clear-before-hide")
         self.hide()
+        probe("clear-after-hide")
+
+    def _close_probe(self, step: str) -> None:
+        import os
+
+        if os.environ.get("TWOBYTEASR_CLOSE_GIL_PROBE") != "1":
+            return
+        try:
+            from time import perf_counter
+
+            with open(
+                os.path.join(os.environ["LOCALAPPDATA"], "close-gil-probe.log"),
+                "a", encoding="utf8",
+            ) as fh:
+                fh.write(f"gui step={step} t={perf_counter():.3f}\n")
+        except OSError:
+            pass
 
     def _layer_geometry(
         self, layer: Mapping[str, Any], source_w: float = 0.0, source_h: float = 0.0
@@ -488,7 +522,8 @@ class VideoCompositionScene(QWidget):
         return local, matrix
 
     def paintEvent(self, event) -> None:
-        self._render_composition()
+        if self._paused or not self._layers or self._rendered_frames is None:
+            self._render_composition()
         if self._rendered_frames is not None:
             painter = QPainter(self)
             for frame in self._rendered_frames:
@@ -510,11 +545,8 @@ class VideoCompositionScene(QWidget):
                                            raster_size.height()/max(1, self.height()))
         frame = QImage(raster_size, QImage.Format.Format_ARGB32_Premultiplied)
         frame.fill(Qt.GlobalColor.transparent)
-        handles = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied) if self._selected_clip_id else QImage()
-        if not handles.isNull(): handles.fill(Qt.GlobalColor.transparent)
         painter = QPainter(frame)
-        gizmo = QPainter(handles) if not handles.isNull() else None
-        has_handles = False
+        selected_polygon = None
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
         self._layer_polygons.clear()
         now = perf_counter()
@@ -545,7 +577,8 @@ class VideoCompositionScene(QWidget):
                 # 五十轮 EXE：暂停收敛帧可能落在 42-500ms 窗（就近暂停保底），
                 # 暂停态放宽到 500ms 兜底显示，避免"解出帧却恒不可见"。
                 paused_fallback = bool(getattr(self, "_paused", False)) and delta <= 500
-                if delta <= max(tolerance, 42) or pts < 0 or frame_fresh or paused_fallback:
+                holding_seek = getattr(runtime, "_image_generation", generation) != generation
+                if delta <= max(tolerance, 42) or pts < 0 or frame_fresh or paused_fallback or holding_seek:
                     visible = True
                     painted_overlays += 1
                     local, matrix = self._layer_geometry(layer, image.width(), image.height())
@@ -567,20 +600,7 @@ class VideoCompositionScene(QWidget):
                     painter.drawImage(local, image)
                     painter.restore()
                     if clip_id == self._selected_clip_id:
-                        has_handles = True
-                        gizmo.setPen(QPen(QColor("#50E3A4"), 2.0))
-                        gizmo.setBrush(Qt.BrushStyle.NoBrush)
-                        gizmo.drawPolygon(polygon)
-                        handle = polygon.boundingRect().bottomRight()
-                        gizmo.fillRect(
-                            QRectF(
-                                handle.x() - self.HANDLE_SIZE / 2,
-                                handle.y() - self.HANDLE_SIZE / 2,
-                                self.HANDLE_SIZE,
-                                self.HANDLE_SIZE,
-                            ),
-                            QColor("#50E3A4"),
-                        )
+                        selected_polygon = polygon
             self._samples.append(
                 CompositionSample(
                     project_ms=self._project_ms,
@@ -622,25 +642,27 @@ class VideoCompositionScene(QWidget):
                 )
                 polygon = matrix.map(QPolygonF(local))
                 self._layer_polygons[self._selected_clip_id] = polygon
-                has_handles = True
+                selected_polygon = polygon
+        painter.end()
+        handle_key = (self.width(), self.height(), self._selected_clip_id,
+                      tuple((point.x(), point.y()) for point in selected_polygon) if selected_polygon else ())
+        if handle_key != getattr(self, '_handle_raster_key', None):
+            handles = QImage(self.size(), QImage.Format.Format_ARGB32_Premultiplied) if selected_polygon else QImage()
+            if not handles.isNull():
+                handles.fill(Qt.GlobalColor.transparent)
+                gizmo = QPainter(handles)
                 gizmo.setPen(QPen(QColor("#50E3A4"), 2.0))
                 gizmo.setBrush(Qt.BrushStyle.NoBrush)
-                gizmo.drawPolygon(polygon)
-                handle = polygon.boundingRect().bottomRight()
-                gizmo.fillRect(
-                    QRectF(
-                        handle.x() - self.HANDLE_SIZE / 2,
-                        handle.y() - self.HANDLE_SIZE / 2,
-                        self.HANDLE_SIZE,
-                        self.HANDLE_SIZE,
-                    ),
-                    QColor("#50E3A4"),
-                )
-        painter.end()
-        if gizmo is not None: gizmo.end()
+                gizmo.drawPolygon(selected_polygon)
+                handle = selected_polygon.boundingRect().bottomRight()
+                gizmo.fillRect(QRectF(handle.x()-self.HANDLE_SIZE/2, handle.y()-self.HANDLE_SIZE/2,
+                                     self.HANDLE_SIZE, self.HANDLE_SIZE), QColor("#50E3A4"))
+                gizmo.end()
+            self._handle_raster_key, self._handle_raster = handle_key, handles
+        handles = self._handle_raster
         self._native_frames = (
             frame if painted_overlays else QImage(),
-            handles if has_handles else QImage(),
+            handles,
         )
         self._rendered_frames = self._native_frames
         self._composition_render_ms.append((perf_counter() - render_start) * 1000)

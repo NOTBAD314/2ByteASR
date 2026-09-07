@@ -2502,6 +2502,137 @@ class SubtitleStudioPage(
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
         started = perf_counter()
+        # 2026-09-07（双轨轮）：清理线程必须在任何 WMF 拆解开始**之前**孵化。
+        # 在 video_compositor.clear() 的媒体会话终结窗口里新建 Python 线程会与
+        # WMF 回调编组争用 GIL，形成不可恢复的楔死（close 永不完成、后续任何
+        # Python 线程无法 bootstrap）。线程先起来等交接事件，GUI 拆解完再放行。
+        handover = threading.Event()
+        handover_state: dict[str, object] = {}
+
+        def cleanup() -> None:
+            handover.wait()
+            autosave_revision = handover_state.get("autosave_revision")
+            autosave_path = handover_state.get("autosave_path")
+            detached_player = handover_state.get("detached_player")
+            phases: dict[str, float | str | bool] = {}
+            cleanup_started = perf_counter()
+
+            def cleanup_step(step: str) -> None:
+                # Keep the last safe teardown boundary visible when a native
+                # multimedia backend fails during process shutdown.
+                self._studio_trace("CLOSE_CLEANUP_STEP", step=str(step))
+
+            def phase(name: str, phase_started: float) -> None:
+                phases[name] = round((perf_counter() - phase_started) * 1000.0, 3)
+
+            phase_started = perf_counter()
+            cleanup_step("ass_begin")
+            ass_actor = self._ass_actor
+            self._ass_actor = None
+            self._ass_worker_running = False
+            if ass_actor is not None:
+                ass_actor.close()
+            phase("ass_shutdown_ms", phase_started)
+
+            phase_started = perf_counter()
+            cleanup_step("autosave_begin")
+            existing_autosave = self._autosave_thread
+            if existing_autosave is not None and existing_autosave.is_alive():
+                existing_autosave.join(timeout=2.0)
+            if autosave_revision is not None:
+                acquired = self._autosave_write_lock.acquire(timeout=2.0)
+                if acquired:
+                    try:
+                        if save_autosave is not _ORIGINAL_SAVE_AUTOSAVE:
+                            save_autosave(autosave_revision, autosave_path)
+                        else:
+                            save_autosave_revision(autosave_revision, autosave_path)
+                        phases["autosave_status"] = "saved"
+                    except Exception as exc:
+                        phases["autosave_status"] = f"failed:{type(exc).__name__}"
+                    finally:
+                        self._autosave_write_lock.release()
+                else:
+                    phases["autosave_status"] = "lock_timeout"
+            else:
+                phases["autosave_status"] = "clean"
+            phase("autosave_shutdown_ms", phase_started)
+
+            phase_started = perf_counter()
+            cleanup_step("provider_begin")
+            phases["provider_idle"] = GLOBAL_PROVIDER_SERVICE.shutdown(timeout=1.0)
+            phase("provider_shutdown_ms", phase_started)
+
+            phase_started = perf_counter()
+            cleanup_step("proxy_begin")
+            phases["proxy_idle"] = GLOBAL_MEDIA_SERVICE.wait_for_idle(timeout=1.0)
+            phase("proxy_shutdown_ms", phase_started)
+
+            phase_started = perf_counter()
+            cleanup_step("waveform_begin")
+            with self._waveform_inflight_lock:
+                waveform_threads = tuple(self._waveform_threads)
+            waveform_deadline = time.monotonic() + 1.0
+            for worker in waveform_threads:
+                if worker is threading.current_thread() or not worker.is_alive():
+                    continue
+                worker.join(timeout=max(0.0, waveform_deadline - time.monotonic()))
+            phases["waveform_threads_alive"] = sum(
+                worker.is_alive() for worker in waveform_threads
+            )
+            phase("waveform_shutdown_ms", phase_started)
+
+            phase_started = perf_counter()
+            cleanup_step("renderer_begin")
+            try:
+                self._advanced_preview_cache.renderer_service.shutdown(timeout=2.0)
+            except Exception as exc:
+                phases["renderer_status"] = f"failed:{type(exc).__name__}"
+            advanced_thread = self._advanced_preview_thread
+            if (
+                advanced_thread is not None
+                and advanced_thread.is_alive()
+                and threading.current_thread() is not advanced_thread
+            ):
+                advanced_thread.join(timeout=1.0)
+            phases["advanced_thread_alive"] = bool(
+                advanced_thread is not None and advanced_thread.is_alive()
+            )
+            phase("renderer_shutdown_ms", phase_started)
+
+            phase_started = perf_counter()
+            cleanup_step("audio_begin")
+            if hasattr(self, "audio_engine"):
+                phases["audio_idle"] = self.audio_engine.wait_for_shutdown(timeout=1.5)
+                phases["audio_state"] = str(
+                    self.audio_engine.telemetry_snapshot().get("state", "")
+                )
+            phase("audio_shutdown_ms", phase_started)
+
+            phase_started = perf_counter()
+            cleanup_step("mpv_begin")
+            if detached_player is not None:
+                try:
+                    detached_player.close()
+                except Exception as exc:
+                    phases["mpv_status"] = f"failed:{type(exc).__name__}"
+            phase("mpv_shutdown_ms", phase_started)
+            cleanup_step("complete")
+            phases["cleanup_total_ms"] = round(
+                (perf_counter() - cleanup_started) * 1000.0, 3
+            )
+            self.last_close_profile.update(phases)
+            self._close_complete = True
+            self._studio_trace("CLOSE_CLEANUP_COMPLETE", **phases)
+            try:
+                self.close_ready_signal.emit(dict(self.last_close_profile))
+            except RuntimeError:
+                pass
+        # Hatch BEFORE any WMF teardown below; it idles on the handover event.
+        self._close_thread = threading.Thread(
+            target=cleanup, daemon=True, name="studio-close-cleanup"
+        )
+        self._close_thread.start()
 
         def close_checkpoint(step: str) -> None:
             self._studio_trace(
@@ -2509,6 +2640,20 @@ class SubtitleStudioPage(
                 step=str(step),
                 elapsed_ms=round((perf_counter() - started) * 1000.0, 3),
             )
+            if os.environ.get("TWOBYTEASR_CLOSE_GIL_PROBE") == "1":
+                import threading as _threading
+
+                probe = _threading.Thread(target=lambda: None, daemon=True)
+                probe.start()
+                probe.join(timeout=1.0)
+                with open(
+                    os.path.join(os.environ["LOCALAPPDATA"], "close-gil-probe.log"),
+                    "a", encoding="utf8",
+                ) as fh:
+                    fh.write(
+                        f"{'OK' if not probe.is_alive() else 'WEDGED'} step={step} "
+                        f"elapsed={round((perf_counter() - started) * 1000.0, 1)}ms\n"
+                    )
 
         close_checkpoint("begin")
         self._resource_governor.set_dragging(False)
@@ -2546,11 +2691,15 @@ class SubtitleStudioPage(
         if hasattr(self, "advanced_cue_overlay"):
             self.advanced_cue_overlay.hide()
             self.advanced_cue_overlay.close()
+        close_checkpoint("advanced_overlay_closed")
         if hasattr(self, "video_compositor"):
             self.video_compositor.clear()
+            close_checkpoint("compositor_cleared")
             self.video_compositor.close()
+        close_checkpoint("compositor_closed")
         if hasattr(self, "audio_engine"):
             self.audio_engine.request_shutdown()
+        close_checkpoint("audio_shutdown_requested")
         self._visual_ownership.commit(VisualOwner.NONE)
         self.video.set_native_subtitle_visible(False)
         if hasattr(self, "position_overlay"):
@@ -2600,6 +2749,10 @@ class SubtitleStudioPage(
         )
 
         def cleanup() -> None:
+            handover.wait()
+            autosave_revision = handover_state.get("autosave_revision")
+            autosave_path = handover_state.get("autosave_path")
+            detached_player = handover_state.get("detached_player")
             phases: dict[str, float | str | bool] = {}
             cleanup_started = perf_counter()
 
@@ -2715,8 +2868,10 @@ class SubtitleStudioPage(
             except RuntimeError:
                 pass
 
-        self._close_thread = threading.Thread(
-            target=cleanup, daemon=True, name="studio-close-cleanup"
+        handover_state.update(
+            autosave_revision=autosave_revision,
+            autosave_path=autosave_path,
+            detached_player=detached_player,
         )
-        self._close_thread.start()
+        handover.set()
         return visible_response_ms

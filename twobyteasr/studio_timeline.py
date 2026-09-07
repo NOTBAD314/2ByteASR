@@ -15,6 +15,8 @@ from PySide6.QtGui import (
     QMouseEvent,
     QPainter,
     QPainterPath,
+    QPaintEvent,
+    QPixmap,
     QPen,
     QTextOption,
     QWheelEvent,
@@ -756,7 +758,7 @@ class WaveformTimeline(QWidget):
         new_x = self._time_to_x(self.playhead_ms)
         for x in {round(old_x), round(new_x)}:
             dirty = QRectF(x - 46, 0, 92, self._canvas_bottom() + 2)
-            self.update(dirty.toAlignedRect())
+            super().update(dirty.toAlignedRect())
 
     def set_snap_enabled(self, enabled: bool) -> None:
         enabled = bool(enabled)
@@ -1405,9 +1407,35 @@ class WaveformTimeline(QWidget):
             painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
         painter.restore()
 
+    def update(self, *args):
+        # Every edit/hover/theme update invalidates the static timeline. The
+        # transport cursor calls QWidget.update directly and reuses it.
+        self._static_timeline_cache = None
+        super().update(*args)
+
     def paintEvent(self, event):
         palette = self._timeline_palette()
+        dpr = self.devicePixelRatioF()
+        key = (self.width(), self.height(), dpr, repr(palette), self.font().key())
+        cached = getattr(self, "_static_timeline_cache", None)
+        if cached is None or cached[0] != key:
+            image = QPixmap(max(1, round(self.width()*dpr)), max(1, round(self.height()*dpr)))
+            image.setDevicePixelRatio(dpr)
+            image.fill(Qt.GlobalColor.transparent)
+            backing = QPainter(image)
+            backing.setFont(self.font())
+            self._paint_timeline_contents(backing, QPaintEvent(self.rect()), palette)
+            backing.end()
+            self._static_timeline_cache = (key, image)
+        else:
+            image = cached[1]
         painter = QPainter(self)
+        painter.drawPixmap(0, 0, image)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self._paint_transport_cursor(painter, palette)
+        painter.end()
+
+    def _paint_timeline_contents(self, painter, event, palette):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.fillRect(self.rect(), QColor(palette.background))
         painter.fillRect(
@@ -1858,6 +1886,16 @@ class WaveformTimeline(QWidget):
         painter.restore()
 
         self._paint_linked_audio_tracks(painter, palette)
+        if self._marquee_rect is not None:
+            painter.setPen(QPen(QColor(palette.selection_rect), 1.3, Qt.PenStyle.DashLine))
+            painter.setBrush(rgba_color(palette.selection_fill))
+            painter.drawRect(self._marquee_rect)
+        if self.tool_mode == "razor":
+            self._paint_razor_preview(painter, palette)
+        elif self.tool_mode == "merge":
+            self._paint_merge_preview(painter, palette)
+
+    def _paint_transport_cursor(self, painter, palette):
         x = self._time_to_x(self.playhead_ms)
         painter.setPen(QPen(QColor(palette.playhead), 1.5))
         painter.drawLine(round(x), 0, round(x), self._canvas_bottom())
@@ -1874,14 +1912,6 @@ class WaveformTimeline(QWidget):
         label_font.setPointSize(8)
         painter.setFont(label_font)
         painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, playhead_label)
-        if self._marquee_rect is not None:
-            painter.setPen(QPen(QColor(palette.selection_rect), 1.3, Qt.PenStyle.DashLine))
-            painter.setBrush(rgba_color(palette.selection_fill))
-            painter.drawRect(self._marquee_rect)
-        if self.tool_mode == "razor":
-            self._paint_razor_preview(painter, palette)
-        elif self.tool_mode == "merge":
-            self._paint_merge_preview(painter, palette)
 
     # ------------------------------------------------------------------
     # Razor / merge tool previews

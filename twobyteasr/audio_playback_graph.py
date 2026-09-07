@@ -15,16 +15,14 @@ from typing import Any, Iterable, Mapping
 class AudioPlaybackDecision:
     master_track_id: str
     audible_track_id: str = ""
-    # True when the resident mpv instance is decoding the selected primary
-    # stream.  A non-primary external lane still uses the dedicated sink.
+    # Compatibility field; Studio owns every audible output, including V1.
     mpv_output_enabled: bool = False
     secondary_track_id: str = ""
     reason: str = "no-active-audio"
     source_path: str = ""
     source_ms: int = 0
     playback_rate: float = 1.0
-    # 2026-09-06（四图反馈·图二）：mix_all 取消唯一 master 后，全部未静音轨
-    # 同时出声——mpv 出 base 轨，其余叠加轨各走一个专用 sink。
+    # Mix inputs share one application sink and are synchronized together.
     mix_mode: bool = False
     mix_track_ids: tuple[str, ...] = ()
     secondary_layers: tuple[dict, ...] = ()
@@ -86,14 +84,12 @@ class AudioPlaybackGraph:
             self.last_decision = AudioPlaybackDecision(master, reason="master-inactive-or-muted")
             return self.last_decision
         track_id = str(candidate.get("track_id") or "")
-        is_base = track_id == str(base_track_id or "")
-        mpv_primary = bool(is_base and (candidate.get("source_path") or candidate.get("primary_media")))
         self.last_decision = AudioPlaybackDecision(
             master_track_id=master,
             audible_track_id=track_id,
-            mpv_output_enabled=mpv_primary,
+            mpv_output_enabled=False,
             secondary_track_id="",
-            reason="mpv-primary" if mpv_primary else "studio-sink-external",
+            reason="studio-sink",
             source_path=str(candidate.get("source_path") or ""),
             source_ms=max(0, int(candidate.get("source_ms") or 0)),
             playback_rate=max(0.125, float(candidate.get("playback_rate") or 1.0)),
@@ -108,7 +104,7 @@ class AudioPlaybackGraph:
         *,
         reason: str,
     ) -> AudioPlaybackDecision:
-        """All audible layers sound together: base via mpv, overlays via sinks."""
+        """Resolve all audible inputs for one application-owned mix sink."""
 
         audible = [
             layer
@@ -122,10 +118,10 @@ class AudioPlaybackGraph:
             (layer for layer in audible if str(layer.get("track_id") or "") == base),
             None,
         )
-        # 上限与渲染端引擎池一致：base(mpv) + 3 个叠加 sink。
+        # Every lane contributes to the same PCM stream and hardware clock.
         overlays = [
             layer for layer in audible if layer is not base_layer
-        ][:3]
+        ]
         mix_ids = tuple(
             str(layer.get("track_id") or "")
             for layer in ([base_layer] if base_layer is not None else []) + overlays
@@ -134,8 +130,7 @@ class AudioPlaybackGraph:
         decision = AudioPlaybackDecision(
             master_track_id="",
             audible_track_id=base if base_layer is not None else "",
-            mpv_output_enabled=base_layer is not None
-            and bool(base_layer.get("source_path") or base_layer.get("primary_media")),
+            mpv_output_enabled=False,
             secondary_track_id="",
             reason=reason if mix_ids else f"{reason}-silent",
             source_path=str(base_layer.get("source_path") or "") if base_layer is not None else "",
@@ -146,7 +141,7 @@ class AudioPlaybackGraph:
             ),
             mix_mode=True,
             mix_track_ids=mix_ids,
-            secondary_layers=tuple(overlays),
+            secondary_layers=tuple(([base_layer] if base_layer is not None else []) + overlays),
         )
         self.last_decision = decision
         return decision
