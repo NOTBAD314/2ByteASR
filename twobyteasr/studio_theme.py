@@ -322,10 +322,10 @@ QTabWidget#contextDrawer[tabMode="icon"] QTabBar::tab {{
 }}
 QFrame#styleSection {{ background: {theme.surface}; border: 1px solid {theme.border}; }}
 QToolButton#styleSectionHeader {{ color: {theme.text}; }}
-QLabel#styleFieldLabel, QLabel#stylePropertyRowSummary, QLabel#stylePropertyRowChevron {{ color: {theme.text_muted}; }}
-QLabel#stylePropertyRowTitle {{ color: {theme.text}; }}
-QFrame#stylePropertyRow {{ background: {theme.surface}; border: 1px solid {theme.border}; }}
-QFrame#stylePropertyRow[expanded="true"] {{ background: {theme.surface}; border-color: {theme.accent}; }}
+QLabel#styleFieldLabel {{ color: {theme.text_muted}; }}
+
+
+
 QFrame#styleSection QComboBox, QFrame#styleSection QSpinBox, QFrame#styleSection QDoubleSpinBox,
 QFrame#styleSection QLineEdit, QFrame#styleSection QToolButton#styleColorButton {{
     background: {control}; color: {theme.text}; border: 1px solid {theme.border_strong};
@@ -340,18 +340,12 @@ QFrame#styleSection QDoubleSpinBox:focus, QFrame#styleSection QLineEdit:focus {{
     border-color: {theme.accent}; background: {control};
 }}
 QSpinBox, QDoubleSpinBox {{ background: {control}; color: {theme.text}; border: 1px solid {theme.border_strong}; }}
-QLineEdit#timelineTimecodeInput {{
-    background: {theme.input_surface}; color: {theme.text}; border: 1px solid {theme.border_strong};
-}}
-QLineEdit#timelineTimecodeInput:hover {{ background: {theme.surface_elevated}; border-color: {theme.focus}; }}
-QLineEdit#timelineTimecodeInput:focus {{ border: 1px solid {theme.accent}; background: {theme.input_surface}; }}
-QLabel#timelineDuration {{ color: {theme.text_muted}; }}
-QToolButton#styleEmphasis, QToolButton#styleAnchor {{
-    background: {control}; color: {theme.text}; border: 1px solid {theme.border};
-}}
-QToolButton#styleEmphasis:checked, QToolButton#styleAnchor:checked {{
-    background: {theme.selected}; color: {theme.accent}; border-color: {theme.accent};
-}}
+
+
+
+
+
+
 QFrame#studioToolbar {{ background: {theme.shell}; border-color: {theme.shell_border}; }}
 QFrame#studioToolbar[hubMode="true"] {{ background: {theme.shell}; border-color: {theme.shell_border}; }}
 QFrame#studioTeachBanner, QFrame#cueListPanel, QFrame#cueEditor, QFrame#contextCard {{
@@ -375,7 +369,8 @@ QLineEdit#cueSearch, QComboBox, QSpinBox, QDoubleSpinBox, QPlainTextEdit#cueText
     selection-background-color: {theme.accent};
 }}
 QLabel#sectionTitle, QLabel#fieldLabel, QLabel#cardTitle, QLabel#contextValue,
-QLabel#styleSectionHeader, QLabel#stylePanelHeaderTitle {{ color: {theme.text}; }}QLabel#styleSectionHint, QLabel#stylePanelHeaderMeta, QLabel#fieldLabel,
+QLabel#styleSectionHeader, QLabel#stylePanelHeaderTitle {{ color: {theme.text}; }}
+QLabel#styleSectionHint, QLabel#stylePanelHeaderMeta, QLabel#fieldLabel,
 QLabel#cardMeta, QLabel#projectLibrarySubtitle {{ color: {theme.text_muted}; }}
 QToolButton#studioTool, QPushButton#studioButton {{ color: {theme.text}; border-color: transparent; }}
 QToolButton#studioTool:hover, QPushButton#studioButton:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
@@ -483,10 +478,11 @@ def build_studio_qss(theme: ThemeDefinition | None = None) -> str:
     active = _active_theme(theme)
     from .design.control_qss import build_control_qss
     from .design.surface_qss import build_surface_qss
+    from .design.studio_qss import build_studio_component_qss
 
     return _cached_qss(
         f"studio:{active.key}:p9a",
-        lambda: retheme_qss(STUDIO_QSS, active) + _studio_theme_override(active) + build_control_qss(active) + build_surface_qss(active),
+        lambda: retheme_qss(STUDIO_QSS, active) + _studio_theme_override(active) + build_control_qss(active) + build_surface_qss(active) + build_studio_component_qss(active),
     )
 
 
@@ -697,18 +693,10 @@ QLabel#fieldLabel {{ color: #6b736e; font-size: 12px; font-weight: 600; }}
 QLabel#timelineTimecode {{ color: #39453e; font-family: {MONO_FONT_STACK}; font-weight: 700; font-size: 13px; }}
 /* 五十二轮：时间码是编辑器高频读数——tabular 等宽、清晰但不抢播放主视觉。
    当前时间（可输入 chip）+ 总时长（muted）构成信息层级。 */
-QLineEdit#timelineTimecodeInput {{
-    background: #fffefa; color: #39453e; border: 1px solid #d5d1c8; border-radius: 8px;
-    min-height: 34px; min-width: 118px; max-width: 132px; padding: 0 8px;
-    font-family: {MONO_FONT_STACK}; font-size: 15px; font-weight: 700;
-    letter-spacing: 0.3px; selection-background-color: {STUDIO_ACCENT};
-}}
-QLineEdit#timelineTimecodeInput:hover {{ border-color: #9fbd9f; background: #fffdf8; }}
-QLineEdit#timelineTimecodeInput:focus {{ border: 1px solid #71987a; background: #fffdf8; }}
-QLabel#timelineDuration {{
-    color: {STUDIO_MUTED}; font-family: {MONO_FONT_STACK};
-    font-size: 12px; font-weight: 600; padding: 0 2px 0 6px;
-}}
+
+
+
+
 QPlainTextEdit#cueText {{
     background: #fffefa; border: 1px solid #cbd2c9; border-radius: {STUDIO_RADIUS}px;
     padding: 9px; selection-background-color: {STUDIO_ACCENT}; font-size: 15px;
@@ -736,8 +724,8 @@ QLineEdit#cueSearch:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus
 QWidget#studioMediaPoolPanel {{ background: {SURFACE_MUTED}; }}
 QLabel#mediaPoolMeta {{ color: {STUDIO_MUTED}; font-size: 11px; }}
 QLabel#mediaPoolPreviewContract {{ color: {STUDIO_MUTED}; background: {GREEN_SUBTLE}; border: 1px solid {BORDER}; border-radius: {STUDIO_RADIUS}px; padding: 6px 8px; font-size: 11px; }}
-QLineEdit#mediaPoolSearch {{ background: {STYLE_INPUT_SURFACE}; color: {INK}; border: 1px solid #d5d1c8; border-radius: {STUDIO_RADIUS}px; min-height: 32px; padding: 0 8px; selection-background-color: {STUDIO_ACCENT}; }}
-QLineEdit#mediaPoolSearch:focus {{ border-color: #71987a; }}
+
+
 QTreeWidget#mediaPoolAssets {{ background: {SURFACE}; color: {INK}; border: 1px solid {BORDER}; border-radius: {STUDIO_RADIUS}px; outline: 0; }}
 QTreeWidget#mediaPoolAssets::item {{ min-height: 34px; padding: 2px 4px; border-bottom: 1px solid #eee8de; }}
 QTreeWidget#mediaPoolAssets::item:hover {{ background: #f5f1e9; }}
@@ -753,21 +741,21 @@ QLabel#styleFieldLabel {{ color: #68716a; font-size: 11px; font-weight: 600; }}
 QFrame#stylePanelHeader {{ background: transparent; border: 0; border-bottom: 1px solid {BORDER}; border-radius: 0; }}
 QLabel#stylePanelHeaderTitle {{ color: #2f5f3b; font-size: 12px; font-weight: 800; }}
 QLabel#stylePanelHeaderMeta {{ color: #6d756e; font-size: 11px; }}
-QToolButton#styleAnchor {{ background: #fffefa; border: 1px solid #d8d2c8; border-radius: 4px; min-width: 30px; max-width: 30px; min-height: 25px; max-height: 25px; padding: 0; }}
-QToolButton#styleAnchor:hover {{ background: #edf2eb; border-color: #b9c8b9; }}
-QToolButton#styleAnchor:checked {{ background: #dfeadf; border-color: #76a080; color: #27623e; }}
-QToolButton#styleEmphasis {{ background: #fffefa; border: 1px solid #d8d2c8; border-radius: 4px; min-width: 31px; max-width: 31px; min-height: 36px; max-height: 36px; padding: 0; font-weight: 700; }}
-QToolButton#styleEmphasis:checked {{ background: #dfeadf; border-color: #76a080; color: #27623e; }}
-QToolButton#motionPreset {{ background: #fffefa; border: 1px solid #ddd7cc; border-radius: 6px; min-height: 32px; padding: 0 8px; color: #515953; text-align: left; }}
-QToolButton#motionPreset:hover {{ background: #f0f4ed; border-color: #aabdab; color: #315f3d; }}
-QToolButton#motionPreset:checked {{ background: #dfeadf; border-color: #76a080; color: #27623e; font-weight: 700; }}
-QFrame#stylePropertyRow {{ background: {STYLE_INPUT_SURFACE}; border: 1px solid #d5d1c8; border-radius: 8px; }}
-QFrame#stylePropertyRow:hover {{ border-color: #aabdab; }}
-QFrame#stylePropertyRow[expanded="true"] {{ border-color: {GREEN}; background: #fffefa; }}
-QLabel#stylePropertyRowTitle {{ background: transparent; color: {INK}; font-size: 12px; font-weight: 700; }}
-QLabel#stylePropertyRowSummary {{ background: transparent; color: #6d756e; font-size: 11px; }}
-QLabel#stylePropertyRowChevron {{ background: transparent; color: #6d756e; font-size: 12px; }}
-QWidget#stylePropertyRowContent {{ background: transparent; border: 0; }}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{ width: 0px; border: 0; }}
 QSpinBox, QDoubleSpinBox {{ padding-right: 8px; background: #fffaf2; }}
 QFrame#styleSection QComboBox, QFrame#styleSection QSpinBox, QFrame#styleSection QDoubleSpinBox,

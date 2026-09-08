@@ -325,53 +325,19 @@ class StudioRevisionStore:
 
     def _capture_persistence(self, generation: int) -> PersistenceRevision:
         project = self.project
+        state = getattr(project, '_studio_state_runtime', None)
+        if state is not None and state._active is not None:
+            raise RuntimeError("不能在媒体编辑事务提交前捕获保存快照")
+        from .studio_media_pool import validate_media_graph
+        validate_media_graph(project)
         return PersistenceRevision(
             generation=int(generation),
             project_id=str(project.project_id),
             schema_version=int(project.schema_version or PROJECT_SCHEMA_VERSION),
             created_at=str(project.created_at), updated_at=str(project.updated_at),
             media=MediaDTO.capture(project.media),
-            media_pool=freeze_json([
-                {
-                    "asset_id": asset.asset_id,
-                    "canonical_source": asset.canonical_source,
-                    "display_name": asset.display_name,
-                    "fingerprint": asset.fingerprint,
-                    "duration_ms": asset.duration_ms,
-                    "video_metadata": asset.video_metadata,
-                    "audio_metadata": asset.audio_metadata,
-                    "proxy_identity": asset.proxy_identity,
-                    "offline": asset.offline,
-                    "relink_state": asset.relink_state,
-                }
-                for asset in project.media_pool
-            ]),
-            video_tracks=freeze_json([
-                {
-                    "id": track.id,
-                    "name": track.name,
-                    "clips": [
-                        {
-                            "id": clip.id,
-                            "asset_id": clip.asset_id,
-                            "source_in_ms": clip.source_in_ms,
-                            "source_out_ms": clip.source_out_ms,
-                            "timeline_in_ms": clip.timeline_in_ms,
-                            "timeline_out_ms": clip.timeline_out_ms,
-                            "enabled": clip.enabled,
-                            "audio_enabled": clip.audio_enabled,
-                            "transform": asdict(clip.transform),
-                        }
-                        for clip in track.clips
-                    ],
-                    "enabled": track.enabled,
-                    "muted": track.muted,
-                    "locked": track.locked,
-                    "z_index": track.z_index,
-                    "kind": track.kind,
-                }
-                for track in project.video_tracks
-            ]),
+            media_pool=freeze_json([asdict(asset) for asset in project.media_pool]),
+            video_tracks=freeze_json([asdict(track) for track in project.video_tracks]),
             audio_tracks=freeze_json([asdict(track) for track in project.audio_tracks]),
             av_track_groups=freeze_json([asdict(group) for group in project.av_track_groups]),
             cues=self._cues, speakers=self._speakers, styles=self._styles,

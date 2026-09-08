@@ -1292,6 +1292,9 @@ def project_backup_path(path: str | os.PathLike[str]) -> Path:
 
 
 def save_project(project: SubtitleProject, path: str | os.PathLike[str]) -> Path:
+    runtime = getattr(project, "_studio_state_runtime", None)
+    if runtime is not None and runtime._active is not None:
+        raise RuntimeError("不能在媒体编辑事务提交前保存工程")
     target = Path(path)
     if target.suffix.lower() != PROJECT_SUFFIX:
         target = target.with_suffix(PROJECT_SUFFIX)
@@ -1323,7 +1326,18 @@ def load_project(path: str | os.PathLike[str]) -> SubtitleProject:
         payload = json.loads(project_path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         raise ProjectValidationError(f"could not read project {project_path}: {exc}") from exc
-    return SubtitleProject.from_dict(payload)
+    from .media_graph_integrity import validate_autosave_integrity, graph_counts
+    try:
+        expected = validate_autosave_integrity(payload)
+        project = SubtitleProject.from_dict(payload)
+        if expected is not None:
+            actual = graph_counts({key: [asdict(x) for x in getattr(project, key)]
+                                   for key in ("media_pool", "video_tracks", "audio_tracks", "av_track_groups")})
+            if actual != expected["counts"]:
+                raise ValueError("恢复时媒体轨道或片段数量发生变化，拒绝不完整恢复。")
+        return project
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ProjectValidationError(str(exc)) from exc
 
 
 def _project_media_candidates(project: SubtitleProject) -> list[str]:
@@ -1626,6 +1640,8 @@ def save_autosave(
         "saved_at": _utc_now(),
         "project_path": str(Path(project_path).resolve()) if project_path else "",
     }
+    from .media_graph_integrity import graph_integrity
+    payload["autosave"]["media_graph_integrity"] = graph_integrity(payload)
     _atomic_json_write(target, payload)
     return target
 
@@ -1634,6 +1650,7 @@ def save_autosave_revision(
     revision: object,
     project_path: str | os.PathLike[str] | None = None,
     base: str | os.PathLike[str] | None = None,
+    *, session_id: str = "",
 ) -> tuple[Path, dict[str, float]]:
     """Persist an immutable DTO without reconstructing a mutable project."""
 
@@ -1648,11 +1665,30 @@ def save_autosave_revision(
     payload["autosave"] = {
         "saved_at": _utc_now(),
         "project_path": str(Path(project_path).resolve()) if project_path else "",
+        "session_id": session_id,
+        "generation": int(getattr(revision, "generation", 0)),
     }
+    from .media_graph_integrity import graph_integrity
+    payload["autosave"]["media_graph_integrity"] = graph_integrity(payload)
     serialize_started = time.perf_counter()
     content = json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     serialize_ms = (time.perf_counter() - serialize_started) * 1000.0
     target = _autosave_path_for_identity(str(payload.get("project_id") or ""), project_path, base)
+    if session_id:
+        if not session_id.isalnum():
+            raise ValueError("invalid autosave session id")
+        target = target.with_name(f"{target.stem}.{session_id}{target.suffix}")
+        # Writers from one page are serialized by its write lock. A shutdown
+        # flush may win that lock before an already captured background write.
+        if target.is_file():
+            try:
+                previous = json.loads(target.read_text(encoding="utf-8"))
+                previous_meta = previous.get("autosave") or {}
+                if int(previous_meta.get("generation", -1)) > int(getattr(revision, "generation", 0)):
+                    return target, dict(materialize_ms=materialize_ms, serialize_ms=serialize_ms,
+                                        persist_ms=0., fsync_ms=0.)
+            except (OSError, ValueError, TypeError):
+                pass
     phases = _atomic_json_blob_write(target, content)
     phases.update({
         "materialize_ms": materialize_ms,
@@ -1683,13 +1719,18 @@ def recoverable_autosave(
 ) -> Path | None:
     target = Path(project_path)
     project = load_project(target)
-    candidate = autosave_path(project, target, base)
-    if not candidate.is_file():
-        return None
-    if not target.is_file() or candidate.stat().st_mtime_ns <= target.stat().st_mtime_ns:
-        return None
-    if candidate.stat().st_mtime_ns > target.stat().st_mtime_ns:
-        return candidate
+    canonical = autosave_path(project, target, base)
+    candidates = [canonical, *canonical.parent.glob(f"{canonical.stem}.*{PROJECT_SUFFIX}")]
+    candidates = sorted((x for x in candidates if x.is_file()), key=lambda x: x.stat().st_mtime_ns, reverse=True)
+    for candidate in candidates:
+        if candidate.stat().st_mtime_ns <= target.stat().st_mtime_ns:
+            continue
+        try:
+            recovered = load_project(candidate)
+            if recovered.project_id == project.project_id:
+                return candidate
+        except (OSError, ValueError, TypeError):
+            continue
     return None
 
 

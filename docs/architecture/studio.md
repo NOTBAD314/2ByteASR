@@ -5,12 +5,20 @@
 
 ## 组成
 
+2026-09-08 播放进程化、导出与一致性修订：
+- 默认`secondary_video`转发至`secondary_video_process`；`video_decode_pipe`控制线程拥有ffmpeg子进程，rawvideo BGRA管道提供背压，完成帧邮箱容量1。seek/换源/变速推进epoch，旧帧不发布；有限重试与看门狗，关闭kill/join。旧Qt后端仅留在显式legacy对照测试，生产不加载。
+- 叠加解码直接读原始素材，不再依赖WMF兼容转码。主时钟仍属mpv/PlaybackClock；预览尺寸上限1080p。非normal混合或V1抠像时，将V1也纳入合成以取得真实底色。
+- `studio_performance`提供Ctrl+Shift+P性能页，500ms采集时钟、逐片段解码、合成及autosave统计，支持复制JSON，隐藏即停采样。发布fps为最近2秒窗口，P95为有界历史样本，均不等同显示器扫描帧率。
+- `video_export`在导出创建/入队时捕获完整视频图，按片段时间映射与层级逐帧共用预览几何/RGB抠像/混合算子，FFV1范围中间视频进入Native或Advanced最终链。临时文件与进程随取消/异常清理；保留原音频行为，成本为额外CPU与临时磁盘。
+- revision捕获禁止活动编辑事务，完整dataclass图经不可变DTO再写盘。autosave按页会话隔离，锁内generation防迟到写；信封校验完整图摘要和恢复前后轨/clip数量。旧格式兼容；跨实例只保留独立快照，不自动合并。
+- `design/studio_qss.py`以`StudioComponentTokens`生成时间码、样式属性折叠组、运动预设、媒体搜索与性能页样式；对应选择器从legacy和retheme覆盖层移除。剩余低频legacy规则继续渐进迁移。
+
 2026-09 原生呈现修正（[ADR-0006](../adr/0006-native-video-compositor-presentation.md)）：
 `VideoCompositionScene` 合成次视频后通过 `MpvCanvas.publish_compositor_overlay` 发布到 mpv，
 仅 Qt paint/grab 不足以覆盖 `--wid` D3D 画面。槽位为视频0、字幕1、字幕交互2、视频交互3，
 统一输出预乘 BGRA。视频新帧直接发布，避免WM_PAINT合并限速，目标跟随源60fps；隐藏/离场清理槽位。
-次视频加载完成才执行最新seek；暂停保留最近目标帧，恢复时单次seek清掉预滚队列。
-片段入场前1.5s预热，有限保留解码器；同GUI线程到帧不额外排队，整帧位图避免重复拷贝。
+次视频按最新源时间请求帧；暂停保持目标帧，恢复沿唯一时钟推进需求。
+片段入场前1.5s预热，有限保留解码器；GUI定时读取最新完整帧后拥有独立QImage。
 音频同步携带项目时钟代际与源映射代际，向后seek和同源剪辑跳变也会清理旧PCM队列。
 合成器有次视频时普通字幕复用 LIVE 前景，否则恢复 native ASS；以真实屏幕和 mpv 截图双验。
 
@@ -113,7 +121,7 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
    （入场位移/出场/粒子/逐字阶梯）+ 十节格式（含 ===APPEARANCE=== 外观意图，字体栈指引
    像素字体 "Cubic 11"/"俐方体11号"）。headed 验证：`scripts/verify_web_theme_headed.py`、
    `scripts/verify_round18_theme_first_headed.py`。
-7. AI 视觉验收可用本机 agy（GLM）无头读图评审（用户指定通路；见记忆 agy-glm-vision-qa-loop）。
+7. 视觉验收由GPT/Codex直接读图并做审美判断；用户2026-09-08明确停止agy通路，旧skill要求不再适用。
 8. **渐变字描边只能用四向 drop-shadow filter**：background-clip:text 透明填充上叠 text-shadow
    在 Chromium 会黑字（十八轮实证，旧生成主题集体中坑）。
 9. **AI 字幕工坊**（`studio_web_theme_workshop.py`，十八轮）：对话式二修 UI——真实演示带
@@ -178,7 +186,7 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
      `_recognition_replace_baseline_ids`，final delta 一次性消费）。
 - **`EditSequence` 是时间线唯一事实源**：Timeline 绘制/播放/导出/保存共用；运行态经 `EditSequenceRuntime`，
   仅在保存/autosave 边界序列化；`edl://` 协议可播，磁盘 `.edl` 文件 mpv 0.41 不识别（只走协议）。
-  编辑导出 = 单次 FFmpeg `trim/setpts/concat`。
+  无视频图的旧任务沿用FFmpeg `trim/setpts/concat`；当前视频图任务由`video_export`逐帧消费后接入字幕链。
 - 说话人/样式/工程结构变更共享统一 Undo 栈，并原子刷新时间轴、列表与已存工程。
 - **交互编辑命令走稀疏 splice（2026-09-03）**：拆分/合并/删除/新增 cue 由 `SpliceCuesCommand`
   （`studio_commands.py`）只存受影响 cue 的私有拷贝并对 `project.cues` 做连续段替换，配合

@@ -3,7 +3,18 @@
 > 维护规则：每个里程碑完成时更新本文件（快照 + 健康度 + 变更日志加一行）。
 > 新 Agent 首读顺序：`AGENTS.md` → 本文件 → `docs/exec-plans/active/`。
 
-**快照**：2026-09-07（第 63 次更新，播放稳定性/性能+UI 一致性批完成，EXE 8f242df 已入位 dist） · 分支 `feature/subtitle-studio`
+**视觉验收偏好（2026-09-08 用户最新明确指示）**：不再使用 agy 评审。GPT/Codex 后续均使用自身视觉、审美和判断；此前 agy skill/文档中的通路要求已被本指示取代。
+
+**快照**：2026-09-08（第 64 次更新，播放进程化/视频图导出/诊断/恢复一致性/设计参数化源码验收完成，EXE重建验收中） · 分支 `feature/subtitle-studio`
+
+本轮五项请求（计划：`docs/exec-plans/active/2026-09-playback-export-recovery-design.md`）：
+叠加解码已改为自托管ffmpeg进程+有界BGRA管道，代际隔离、有限重试、关闭回收；V2/V3、变换、透明度、六种混合、绿幕通过完整视频图进入Native/Advanced成片。
+Ctrl+Shift+P打开性能页并复制时钟/合成/逐clip解码/保存数据。autosave捕获完整dataclass媒体图，活动编辑事务延期，会话分文件，generation防迟到写，摘要与恢复轨/clip数双校验，旧工程格式兼容。
+时间码、样式折叠组、运动预设、媒体搜索等高频组件迁入`design/studio_qss.py`，四主题共用参数。12项真实导出测试、5项保存故障注入、2项诊断/设计及既有相关回归通过；解码3项真实进程测试通过。
+headed证据`tmp/pipeline-headed/20260908-103058/`：三轨1×/2×发布约63fps、合成P95约4ms，双向seek62/78ms，关闭297ms且子进程全回收。该发布计数不代表显示器实际帧率。四主题与原生mpv截图由自身视觉验收，用户真实操作反馈尚未采集。
+导出增加无损临时合成阶段，耗时/磁盘开销相应增加；不在本轮扩展音频图导出或跨实例编辑合并。
+
+上次交付记录（第63次快照，以下是当时行为；Qt叠加解码与代理约定已被本轮替代）：
 
 本轮（用户十项反馈一次修完，plan：`docs/exec-plans/active/2026-09-playback-lifecycle-ui-batch.md`）：
 **P0-1 视频 clip 尾部残留根治**——三条同族路径收口（tail/degenerate keep-mpv 早退补合成器 resync +

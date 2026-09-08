@@ -434,6 +434,7 @@ class SubtitleStudioPage(
         self._ass_worker_running = False
         self._ass_profile: list[dict[str, object]] = []
         self._autosave_generation = 0
+        self._autosave_session_id = uuid.uuid4().hex
         self._autosave_worker_running = False
         self._autosave_thread: threading.Thread | None = None
         self._autosave_write_lock = threading.Lock()
@@ -543,6 +544,10 @@ class SubtitleStudioPage(
         self._editor_compact_mode: bool | None = None
         self._editor_compact_visibility: tuple[bool, ...] | None = None
         self._studio_shortcuts: list[QShortcut] = []
+        self._performance_dialog = None
+        self._performance_shortcut = QShortcut(QKeySequence("Ctrl+Shift+P"), self)
+        self._performance_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self._performance_shortcut.activated.connect(self._show_performance_panel)
         self._command_callbacks: dict[str, object] = {}
         self._shortcut_lookup: dict[str, str] = {}
         self._review_space_pending = False
@@ -1089,7 +1094,18 @@ class SubtitleStudioPage(
                     return True
         return super().eventFilter(watched, event)
 
+    def _show_performance_panel(self) -> None:
+        from .studio_performance import StudioPerformanceDialog
+        if self._performance_dialog is None:
+            self._performance_dialog = StudioPerformanceDialog(self)
+        self._performance_dialog.show()
+        self._performance_dialog.raise_()
+        self._performance_dialog.activateWindow()
+
     def _dispatch_shortcut_sequence(self, sequence: str) -> bool:
+        if sequence.casefold() == "ctrl+shift+p":
+            self._show_performance_panel()
+            return True
         # E is a core Studio edit command in both normal and Review modes.
         # Keep it explicit so a stale/custom shortcut map cannot make the
         # visible keyboard contract silently disappear.
@@ -1848,6 +1864,10 @@ class SubtitleStudioPage(
     def _start_autosave_worker(self, generation: int) -> None:
         if not self.project:
             return
+        runtime = getattr(self.project, "_studio_state_runtime", None)
+        if runtime is not None and runtime._active is not None:
+            self._autosave_timer.start(25)
+            return
         if self._revision_store is None:
             self._revision_store = StudioRevisionStore(self.project)
         snapshot_started = perf_counter()
@@ -1870,7 +1890,7 @@ class SubtitleStudioPage(
                             "fsync_ms": 0.0,
                         }
                     else:
-                        _target, phases = save_autosave_revision(revision, project_path)
+                        _target, phases = save_autosave_revision(revision, project_path, session_id=self._autosave_session_id)
                 self._autosave_profile.append({
                     "generation": int(generation),
                     "snapshot_ms": round(snapshot_ms, 3),
@@ -1880,6 +1900,7 @@ class SubtitleStudioPage(
                     "fsync_ms": round(phases["fsync_ms"], 3),
                     "thread": threading.current_thread().name,
                 })
+                del self._autosave_profile[:-128]
             except Exception as exc:
                 try:
                     self.autosave_failed_signal.emit(generation, str(exc))
@@ -1930,7 +1951,7 @@ class SubtitleStudioPage(
         with self._autosave_write_lock:
             if save_autosave is not _ORIGINAL_SAVE_AUTOSAVE:
                 return save_autosave(revision, self.project_path)
-            target, _phases = save_autosave_revision(revision, self.project_path)
+            target, _phases = save_autosave_revision(revision, self.project_path, session_id=self._autosave_session_id)
             return target
 
     def _capture_studio_state(self) -> None:
@@ -2546,7 +2567,7 @@ class SubtitleStudioPage(
                         if save_autosave is not _ORIGINAL_SAVE_AUTOSAVE:
                             save_autosave(autosave_revision, autosave_path)
                         else:
-                            save_autosave_revision(autosave_revision, autosave_path)
+                            save_autosave_revision(autosave_revision, autosave_path, session_id=self._autosave_session_id)
                         phases["autosave_status"] = "saved"
                     except Exception as exc:
                         phases["autosave_status"] = f"failed:{type(exc).__name__}"

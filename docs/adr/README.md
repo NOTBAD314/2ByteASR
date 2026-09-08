@@ -10,5 +10,8 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 | [0003](0003-dual-renderer-live-fidelity.md) | 双渲染器视觉管线 | Accepted | LIVE Qt 近似无条件立即发布，Remotion Fidelity 后台接管；近似 > 缺失 |
 | [0004](0004-offscreen-qt-test-strategy.md) | Qt offscreen 测试与分层验收策略 | Accepted | 合成测试 offscreen 锁语义；UI/视觉结论必须 headed 像素验证 |
 | [0006](0006-native-video-compositor-presentation.md) | 多轨视频原生呈现 | Accepted | Qt 合成经 mpv 位图显示，次视频/字幕/交互分槽，隐藏时清理 |
+| [0007](0007-process-owned-overlay-decoding.md) | 叠加视频解码进程所有权 | Accepted | ffmpeg有界管道与代际隔离，GUI不持有Qt多媒体解码器 |
+| [0008](0008-shared-video-graph-export.md) | 视频图导出 | Accepted | Native/Advanced共用预览几何与效果语义，经无损中间视频接入字幕链 |
+| [0009](0009-autosave-graph-boundary.md) | 自动保存媒体图边界 | Accepted | 提交后完整DTO、会话分离、代际防迟到写及恢复图完整性校验 |
 
 新增 ADR：复制编号模式 `NNNN-slug.md`，含 状态/背景/决策/后果/证据。

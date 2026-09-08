@@ -1,0 +1,42 @@
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import json
+from dataclasses import replace
+from pathlib import Path
+from types import SimpleNamespace
+from PySide6.QtWidgets import QApplication, QWidget
+from twobyteasr.design.studio_qss import StudioComponentTokens, build_studio_component_qss
+from twobyteasr.ui_theme import theme_definition
+from twobyteasr.studio_theme import build_studio_qss
+from twobyteasr.studio_performance import StudioPerformanceDialog
+from twobyteasr.playback_clock import PlaybackClock
+
+
+def test_new_component_styles_have_one_owner_and_custom_tokens():
+    legacy = Path("twobyteasr/studio_theme.py").read_text(encoding="utf-8")
+    for name in ("stylePropertyRow", "motionPreset", "timelineTimecodeInput", "mediaPoolSearch"):
+        assert "#" + name not in legacy
+    for key in ("warm", "slate", "plum", "lavender"):
+        theme = theme_definition(key)
+        custom = build_studio_component_qss(theme, replace(StudioComponentTokens(), field_height=47))
+        assert "min-height: 47px" in custom
+        assert theme.text in custom and theme.accent in custom
+        assert build_studio_qss(theme).count("QLineEdit#timelineTimecodeInput {") == 1
+
+
+def test_diagnostics_copy_and_hidden_timer():
+    app = QApplication.instance() or QApplication([])
+    parent = QWidget()
+    parent.video = SimpleNamespace(_playback_clock=PlaybackClock())
+    parent.video_compositor = None
+    parent._autosave_profile = []
+    panel = StudioPerformanceDialog(parent)
+    panel.show()
+    app.processEvents()
+    panel.copy_snapshot()
+    payload = json.loads(app.clipboard().text())
+    assert payload["clock"]["paused"] is True and payload["decoders"] == {}
+    assert "—" in panel.summary.text()
+    panel.close()
+    assert not panel.timer.isActive()
+    parent.close()
