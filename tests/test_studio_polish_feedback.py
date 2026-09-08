@@ -53,6 +53,10 @@ def test_temporary_root_releases_theme_sheet_when_adopted(app):
     combo.setEditable(True)
     combo.setStyleSheet('QComboBox { min-width: 120px; }')
     combo.ensurePolished()
+    assert not getattr(combo, '_theme_root_sheet', None)
+    # A control which really becomes a window is themed before first paint;
+    # adoption must still release its former root stylesheet.
+    combo.show()
     assert getattr(combo, '_theme_root_sheet', None)
     owner = QWidget()
     combo.setParent(owner)

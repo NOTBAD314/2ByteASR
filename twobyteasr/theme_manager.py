@@ -55,7 +55,11 @@ class _ThemeRootFilter(QObject):
                 refresh = getattr(widget, "refresh_theme_palette", None)
                 if callable(refresh):
                     refresh()
-        if event.type() == QEvent.Type.Polish and isinstance(widget, QWidget):
+        # Many controls are constructed parentless and adopted immediately.
+        # Polishing them with the entire application sheet, then stripping it
+        # on ParentChange, cost hundreds of redundant native style passes.
+        # Show still precedes first paint, when window ownership is settled.
+        if event.type() == QEvent.Type.Show and isinstance(widget, QWidget):
             if widget.parentWidget() is None and widget.objectName() != "subtitleStudio":
                 self.apply_root(widget)
         return False
@@ -71,11 +75,15 @@ class _ThemeRootFilter(QObject):
         combined = sheet + getattr(widget, "_theme_root_local_sheet", "")
         if current != combined:
             widget._theme_root_busy = True
+            started = time.perf_counter()
             try:
                 widget._theme_root_sheet = combined
                 widget.setStyleSheet(combined)
             finally:
                 widget._theme_root_busy = False
+                if os.environ.get('TWOBYTEASR_THEME_TRACE') == '1':
+                    print(f'[theme-root] {widget.metaObject().className()} {widget.objectName()!r} '
+                          f'{(time.perf_counter()-started)*1000:.3f}ms', flush=True)
 
 
 def _settings() -> QSettings:
