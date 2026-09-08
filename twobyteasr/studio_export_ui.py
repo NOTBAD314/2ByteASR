@@ -1529,6 +1529,7 @@ class StudioExportWorkspace(QWidget):
         return self.in_ms / 1000.0, duration, duration
 
     def _job(self, output: Path) -> RenderJob:
+        from .video_export import capture_video_graph
         start, duration, effective = self._range_seconds()
         sequence = sequence_of(self.project)
         slices = ()
@@ -1539,6 +1540,7 @@ class StudioExportWorkspace(QWidget):
         return RenderJob(
             self.project.media.path, self.ass_path, str(output), self._render_settings(),
             start_seconds=start, duration_seconds=duration, edit_segments=slices,
+            video_graph=capture_video_graph(self.project),
         )
 
     def _start(self) -> None:
@@ -1565,11 +1567,7 @@ class StudioExportWorkspace(QWidget):
                 start_ms = None if start is None else round(float(start) * 1000)
                 duration_ms = None if duration is None else round(float(effective_duration) * 1000)
                 slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
-            job = RenderJob(
-                self.project.media.path, self.ass_path, str(output), settings,
-                start_seconds=start, duration_seconds=duration,
-                edit_segments=slices,
-            )
+            job = self._job(output)
             validate_export_config(job)
             self._advanced_route = project_requires_advanced(self.project)
             if self._advanced_route:

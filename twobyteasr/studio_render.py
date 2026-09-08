@@ -223,6 +223,9 @@ class RenderJob:
     overwrite_existing: bool = False
     # Source (in, out) seconds in edited play order. Empty = original file.
     edit_segments: tuple[tuple[float, float], ...] = ()
+    # Immutable job-owned media graph; queued jobs never reread a live editor.
+    video_graph: dict | None = None
+    composition_resolved: bool = False
 
 
 def validate_export_config(job: RenderJob) -> None:
@@ -623,7 +626,7 @@ def build_render_command(
         if job.duration_seconds is not None:
             command.extend(["-t", f"{max(0.05, float(job.duration_seconds)):.3f}"])
     else:
-        if job.start_seconds is not None:
+        if job.start_seconds is not None and not job.composition_resolved:
             command.extend(["-ss", f"{max(0.0, float(job.start_seconds)):.3f}"])
         command.extend(["-i", str(media)])
         if job.duration_seconds is not None:
@@ -663,7 +666,7 @@ def build_render_command(
     elif audio_codec == "copy":
         command.extend(["-c:a", "copy"])
     else:
-        command.extend(["-c:a", audio_codec, "-b:a", f"{settings.audio_bitrate_kbps}k"])
+        command.extend(["-c:a", "libopus" if audio_codec == "opus" else audio_codec, "-b:a", f"{settings.audio_bitrate_kbps}k"])
         if settings.audio_sample_rate:
             command.extend(["-ar", str(settings.audio_sample_rate)])
         if settings.audio_channels:
@@ -834,6 +837,13 @@ def run_render_job(
     cancelled: Callable[[], bool] | None = None,
     trace: Callable[[str, object], None] | None = None,
 ) -> Path:
+    if job.video_graph:
+        validate_export_config(job)
+        if Path(job.output_path).exists() and not job.overwrite_existing:
+            raise FileExistsError(f"输出文件已存在: {job.output_path}")
+        from .video_export import prepared_video_job
+        with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress) as prepared:
+            return run_render_job(ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
     output = Path(job.output_path).resolve()
     if output.exists() and not job.overwrite_existing:
         raise FileExistsError(f"输出文件已存在: {output}")

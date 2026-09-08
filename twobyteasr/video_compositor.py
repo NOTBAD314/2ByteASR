@@ -97,6 +97,37 @@ class CompositionSample:
     visible: bool
 
 
+def layer_geometry(width: float, height: float, layer: Mapping[str, Any], source_w: float = 0., source_h: float = 0.):
+    transform = _transform_dict(layer.get("transform"))
+    width = max(1.0, float(width))
+    height = max(1.0, float(height))
+    source_w = max(1.0, float(source_w or width))
+    source_h = max(1.0, float(source_h or height))
+    fit_mode = str(transform.get("fit_mode") or "contain")
+    if fit_mode == "stretch":
+        fitted_w, fitted_h = width, height
+    else:
+        factor = (
+            max(width / source_w, height / source_h)
+            if fit_mode == "cover"
+            else min(width / source_w, height / source_h)
+        )
+        fitted_w, fitted_h = source_w * factor, source_h * factor
+    fitted_w *= max(0.01, float(transform.get("scale_x", 1.0)))
+    fitted_h *= max(0.01, float(transform.get("scale_y", 1.0)))
+    anchor_x = max(0.0, min(1.0, float(transform.get("anchor_x", 0.5))))
+    anchor_y = max(0.0, min(1.0, float(transform.get("anchor_y", 0.5))))
+    local = QRectF(-anchor_x * fitted_w, -anchor_y * fitted_h, fitted_w, fitted_h)
+    matrix = QTransform()
+    matrix.translate(
+        float(transform.get("position_x", 0.5)) * width,
+        float(transform.get("position_y", 0.5)) * height,
+    )
+    matrix.rotate(float(transform.get("rotation", 0.0)))
+    return local, matrix
+
+
+
 class VideoCompositionScene(QWidget):
     """Paint overlay video clips above the dynamic mpv base and edit transforms."""
 
@@ -126,6 +157,7 @@ class VideoCompositionScene(QWidget):
         # 五十轮：mpv 承载的主轨层（served_by_mpv）不参与叠加绘制，但要保留
         # 引用——选中主轨片段时画布也要有变换框（此前只有叠加层可框选/拖拽）。
         self._base_layer: dict[str, Any] | None = None
+        self._composes_base = False
         self._drag: dict[str, Any] | None = None
         self._secondary_frame_timestamps_ns: list[int] = []
         self._samples: deque[CompositionSample] = deque(maxlen=512)
@@ -279,6 +311,8 @@ class VideoCompositionScene(QWidget):
             if len(timestamps) >= 2 else 0.0
         )
         fps = (len(timestamps) - 1) / duration_seconds if duration_seconds > 0 else 0.0
+        now = perf_counter()
+        recent_publishes = [ts for ts in self._native_publish_times if ts >= now - 2.]
         return {
             "frame_count": len(timestamps),
             "duration_seconds": round(duration_seconds, 3),
@@ -287,8 +321,9 @@ class VideoCompositionScene(QWidget):
             "players": len(self._players),
             "layers": len(self._layers),
             "native_publish_count": len(self._native_publish_ms),
-            "native_publish_fps": round((len(self._native_publish_times)-1)/(self._native_publish_times[-1]-self._native_publish_times[0]), 3)
-            if len(self._native_publish_times)>1 else 0.,
+            "native_publish_window_seconds": 2.,
+            "native_publish_fps": round((len(recent_publishes)-1)/(recent_publishes[-1]-recent_publishes[0]), 3)
+            if len(recent_publishes)>1 and now-recent_publishes[-1] < .5 else 0.,
             "native_publish_p95_ms": round(float(np.percentile(self._native_publish_ms, 95)), 3)
             if self._native_publish_ms else None,
             "render_p95_ms": round(float(np.percentile(self._composition_render_ms, 95)), 3)
@@ -415,6 +450,16 @@ class VideoCompositionScene(QWidget):
                 overlays.append(layer)
             elif self._base_layer is None:
                 self._base_layer = layer
+        # Native mpv pixels are not a QPainter destination. Non-normal blends
+        # must include V1 in the same raster; otherwise multiply/screen operate
+        # against transparency and differ from the exported composite.
+        base_effects = (self._base_layer or {}).get("effects") or {}
+        self._composes_base = bool(
+            any((layer.get("effects") or {}).get("blendMode", "normal") != "normal" for layer in all_layers)
+            or (base_effects.get("chromaKey") or {}).get("enabled")
+        )
+        if self._composes_base:
+            overlays = all_layers
         base_selected = (
             self._base_layer is not None
             and str(self._base_layer.get("clip_id") or "") == self._selected_clip_id
@@ -529,36 +574,8 @@ class VideoCompositionScene(QWidget):
         except OSError:
             pass
 
-    def _layer_geometry(
-        self, layer: Mapping[str, Any], source_w: float = 0.0, source_h: float = 0.0
-    ) -> tuple[QRectF, QTransform]:
-        transform = _transform_dict(layer.get("transform"))
-        width = max(1.0, float(self.width()))
-        height = max(1.0, float(self.height()))
-        source_w = max(1.0, float(source_w or width))
-        source_h = max(1.0, float(source_h or height))
-        fit_mode = str(transform.get("fit_mode") or "contain")
-        if fit_mode == "stretch":
-            fitted_w, fitted_h = width, height
-        else:
-            factor = (
-                max(width / source_w, height / source_h)
-                if fit_mode == "cover"
-                else min(width / source_w, height / source_h)
-            )
-            fitted_w, fitted_h = source_w * factor, source_h * factor
-        fitted_w *= max(0.01, float(transform.get("scale_x", 1.0)))
-        fitted_h *= max(0.01, float(transform.get("scale_y", 1.0)))
-        anchor_x = max(0.0, min(1.0, float(transform.get("anchor_x", 0.5))))
-        anchor_y = max(0.0, min(1.0, float(transform.get("anchor_y", 0.5))))
-        local = QRectF(-anchor_x * fitted_w, -anchor_y * fitted_h, fitted_w, fitted_h)
-        matrix = QTransform()
-        matrix.translate(
-            float(transform.get("position_x", 0.5)) * width,
-            float(transform.get("position_y", 0.5)) * height,
-        )
-        matrix.rotate(float(transform.get("rotation", 0.0)))
-        return local, matrix
+    def _layer_geometry(self, layer, source_w=0., source_h=0.):
+        return layer_geometry(self.width(), self.height(), layer, source_w, source_h)
 
     def paintEvent(self, event) -> None:
         if self._paused or not self._layers or self._rendered_frames is None:
@@ -583,7 +600,7 @@ class VideoCompositionScene(QWidget):
         raster_scale = QTransform.fromScale(raster_size.width()/max(1, self.width()),
                                            raster_size.height()/max(1, self.height()))
         frame = QImage(raster_size, QImage.Format.Format_ARGB32_Premultiplied)
-        frame.fill(Qt.GlobalColor.transparent)
+        frame.fill(Qt.GlobalColor.black if self._composes_base else Qt.GlobalColor.transparent)
         painter = QPainter(frame)
         selected_polygon = None
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)

@@ -888,6 +888,11 @@ class AdvancedRendererBackend:
         trace: Callable[[str, object], None] | None = None,
     ) -> Path:
         self.require_available()
+        if job.video_graph:
+            from .video_export import prepared_video_job
+            with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress) as prepared:
+                return self.render(project, ffmpeg_path, prepared, progress=progress,
+                                   cancelled=cancelled, trace=trace)
         if cancelled and cancelled():
             raise InterruptedError("render cancelled")
         if progress:
@@ -1080,7 +1085,7 @@ class AdvancedRendererBackend:
                 if audio_label:
                     audio_map = audio_label
             else:
-                if start > 0:
+                if start > 0 and not job.composition_resolved:
                     composite.extend(["-ss", f"{start:.3f}"])
                 filter_graph = f"[0:v]{scale_chain}[base]"
             # ---- overlay chain: 单段（整窗 mov）走旧路径；分段则逐段 setpts
@@ -1129,7 +1134,7 @@ class AdvancedRendererBackend:
                 composite.extend(["-preset", job.settings.preset])
             if job.settings.audio_codec == "none": composite.append("-an")
             elif job.settings.audio_codec == "copy" and not slices: composite.extend(["-c:a", "copy"])
-            else: composite.extend(["-c:a", "aac", "-b:a", f"{job.settings.audio_bitrate_kbps}k"])
+            else: composite.extend(["-c:a", "libopus" if job.settings.audio_codec == "opus" else "aac", "-b:a", f"{job.settings.audio_bitrate_kbps}k"])
             composite.extend(["-movflags", "+faststart", "-progress", "pipe:1", "-nostats", str(partial)])
             if trace: trace("advanced_composite_command", composite)
             if progress:
