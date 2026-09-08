@@ -5,6 +5,8 @@
 
 ## 组成
 
+2026-09-08人工反馈后续（实施中）：外观主题由窗口QSS根持有，Fusion仅安装一次，隐藏页在Show时补刷新（ADR-0010）；新增grape深葡萄紫/酒红/粉白，保留既有plum暖夜炭。
+
 2026-09-08 播放进程化、导出与一致性修订：
 - 默认`secondary_video`转发至`secondary_video_process`；`video_decode_pipe`控制线程拥有ffmpeg子进程，rawvideo BGRA管道提供背压，完成帧邮箱容量1。seek/换源/变速推进epoch，旧帧不发布；有限重试与看门狗，关闭kill/join。旧Qt后端仅留在显式legacy对照测试，生产不加载。
 - 叠加解码直接读原始素材，不再依赖WMF兼容转码。主时钟仍属mpv/PlaybackClock；预览尺寸上限1080p。非normal混合或V1抠像时，将V1也纳入合成以取得真实底色。

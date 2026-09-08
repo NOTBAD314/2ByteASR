@@ -10,10 +10,12 @@ from .ui_theme import theme_definition
 
 
 def studio_paper_colors(theme):
-    """Paper has its own warm identity, independent of selection/accent."""
-    if QColor(theme.app_background).lightnessF() < .5:
+    """The entrance shares the active theme, including its painted motif."""
+    if theme.key == "plum":
         return "#554537", "#66523F", "#B89970", "#FFF0D1", "#E0C8A5"
-    return "#F2E3C4", "#F8EBD2", "#BE9A60", "#46351F", "#78603F"
+    if theme.key == "warm":
+        return "#F2E3C4", "#F8EBD2", "#BE9A60", "#46351F", "#78603F"
+    return theme.surface_elevated, theme.selected, theme.border_strong, theme.text, theme.text_secondary
 
 
 class StudioEntryCard(QFrame):

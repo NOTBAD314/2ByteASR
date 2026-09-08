@@ -110,6 +110,8 @@ class ThemeDefinition:
 
     @property
     def text_on_accent(self) -> str:
+        if self.key == "grape":
+            return "#fff1f6"
         return "#ffffff" if self.key == "warm" else self.app_background
 
     @property
@@ -224,6 +226,18 @@ class ThemeDefinition:
 
 
 THEMES = {
+    "grape": ThemeDefinition(
+        key="grape", label="Deep Grape / Burgundy",
+        labels={"zh": "深葡萄紫 / 酒红", "en": "Deep Grape / Burgundy", "ja": "ディープグレープ / ワイン"},
+        app_background="#211826", surface="#302337", surface_elevated="#3e2c44",
+        panel="#281e2e", input_surface="#241a29", selected="#56364e",
+        timeline="#211a26", media="#120e16", border="#503a56", border_strong="#795570",
+        text="#fff1f6", text_secondary="#e5ccd9", text_muted="#bc9bad",
+        accent="#a83e60", accent_hover="#bd4e72", accent_pressed="#8c2f4e", accent_soft="#492638",
+        success="#aec5ab", warning="#dab8c9", warning_soft="#483340",
+        danger="#ed8796", danger_soft="#522b3c", shell="#1b141f", shell_border="#503a56",
+        focus="#e8b8cf", disabled="#94788e",
+    ),
     "warm": ThemeDefinition(
         key="warm", label="Warm Cream / Green", labels={"zh": "暖奶油 / 绿色", "en": "Warm Cream / Green", "ja": "ウォームクリーム / グリーン"},
         app_background=BACKGROUND, surface=SURFACE, surface_elevated=SURFACE_RAISED,

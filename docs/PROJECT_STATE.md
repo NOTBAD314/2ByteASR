@@ -5,6 +5,8 @@
 
 **视觉验收偏好（2026-09-08 用户最新明确指示）**：不再使用 agy 评审。GPT/Codex 后续均使用自身视觉、审美和判断；此前 agy skill/文档中的通路要求已被本指示取代。
 
+**当前追加实施**：用户对pipeline EXE反馈约6秒换主题、工作台棕色、适配无效及首尾/倍速音频卡顿，现由`docs/exec-plans/active/2026-09-theme-track-gain-playback.md`跟踪。新增深葡萄紫主题与主题窗口所有权已通过源码主题回归和headed主页自身视觉，切换收敛5.6–5.8s→1.56–1.78s（有采样开销）。音频基线复现6秒内二十多次解码重启，正在修复并验证；新EXE尚未构建，以下上次交付数字不能视为本轮验收。
+
 **快照**：2026-09-08（第 64 次更新，播放进程化/视频图导出/诊断/恢复一致性/设计参数化完成源码、headed与冻结验收，EXE独立交付） · 分支 `feature/subtitle-studio`
 
 本轮五项请求（计划：`docs/exec-plans/completed/2026-09-playback-export-recovery-design.md`）：

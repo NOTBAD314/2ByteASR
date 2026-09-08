@@ -105,7 +105,7 @@ class RecognitionRoleCard(QFrame):
         self.icon_label.setObjectName("recognitionRoleIcon")
         self.icon_label.setFixedSize(44, 44)
         self.icon_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.icon_label.setPixmap(qta.icon(icon_name, color=theme_definition(theme_key()).text_on_accent).pixmap(20, 20))
+        self.icon_label.setPixmap(qta.icon(icon_name, color=self._icon_color()).pixmap(20, 20))
         top.addWidget(self.icon_label)
         top.addStretch(1)
         layout.addLayout(top)
@@ -209,9 +209,13 @@ class RecognitionRoleCard(QFrame):
 
         size = max(20, round(self.icon_label.width() * 0.46))
         self.icon_label.setPixmap(
-            qta.icon(self._icon_name, color=theme_definition(theme_key()).text_on_accent).pixmap(size, size)
+            qta.icon(self._icon_name, color=self._icon_color()).pixmap(size, size)
         )
         self._sync_model_slot_height()
+
+    def _icon_color(self):
+        theme = theme_definition(theme_key())
+        return theme.app_background if self.role == "timeline" and theme.key == "grape" else theme.text_on_accent
 
     # ------------------------------------------------------------ 事件
 
@@ -297,7 +301,7 @@ class RecognitionRoleCard(QFrame):
         self.description_label.setVisible(profile != "compact")
         import qtawesome as qta
         self.icon_label.setPixmap(
-            qta.icon(self._icon_name, color=theme_definition(theme_key()).text_on_accent).pixmap(
+            qta.icon(self._icon_name, color=self._icon_color()).pixmap(
                 config["glyph"], config["glyph"]
             )
         )

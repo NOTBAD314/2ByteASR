@@ -1,0 +1,11 @@
+# ADR-0010：运行期主题样式由窗口持有
+
+状态：Accepted，2026-09-08。
+
+## 决策
+Fusion只安装一次；不能用QStyleSheetStyle代理的空objectName判断底层样式。QApplication只拥有Palette和固定空样式标记，完整主题QSS由独立窗口继承根拥有。Polish事件在新窗口首帧前安装当前主题，已有组件局部QSS保持更高优先级。
+
+Studio/工坊等隐藏页延后局部样式刷新到Show事件；可见页立即更新。注册图标与自绘调色板仍跟随主题。主题不触发工程数据重新加载。
+
+## 证据与限制
+3642控件真实主窗口的有采样开销测量：原主题切换5.6–5.8秒，修改后布局收敛1.56–1.78秒。QApplication.setStyleSheet的全缓存+后代重复遍历是主要热点。证据tmp/theme-track-playback/theme-final/。此证据不代表冻结包或真人验收；完整本轮验收记录见活计划。

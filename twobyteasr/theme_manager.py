@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import time
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QEvent, QObject, QSettings
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QWidget
 
@@ -24,6 +24,44 @@ def _trace_mark(label: str, start: float | None = None) -> float:
 SETTINGS_ORG = "2ByteASR"
 SETTINGS_APP = "2ByteASR"
 _volatile_theme_keys: dict[str, str] = {}
+
+
+class _ThemeRootFilter(QObject):
+    """Theme new independent windows before their first paint."""
+
+    def eventFilter(self, widget, event):
+        if event.type() == QEvent.Type.Show and isinstance(widget, QWidget):
+            pending = getattr(widget, "_theme_refresh_pending", False)
+            if pending:
+                widget._theme_refresh_pending = False
+                if widget.objectName() == "subtitleStudio":
+                    from .studio_theme import build_studio_qss
+                    widget.setStyleSheet(build_studio_qss(theme_definition(theme_key())))
+                    widget._set_hub_toolbar_mode(getattr(widget, "_project_view_state", "") == "hub")
+                refresh = getattr(widget, "refresh_theme_palette", None)
+                if callable(refresh):
+                    refresh()
+        if event.type() == QEvent.Type.Polish and isinstance(widget, QWidget):
+            if widget.parentWidget() is None and widget.objectName() != "subtitleStudio":
+                self.apply_root(widget)
+        return False
+
+    def apply_root(self, widget):
+        sheet = getattr(self.parent(), "_theme_window_qss", "")
+        if not sheet or getattr(widget, "_theme_root_busy", False):
+            return
+        previous = getattr(widget, "_theme_root_sheet", None)
+        current = widget.styleSheet()
+        if current != previous:
+            widget._theme_root_local_sheet = current
+        combined = sheet + getattr(widget, "_theme_root_local_sheet", "")
+        if current != combined:
+            widget._theme_root_busy = True
+            try:
+                widget._theme_root_sheet = combined
+                widget.setStyleSheet(combined)
+            finally:
+                widget._theme_root_busy = False
 
 
 def _settings() -> QSettings:
@@ -243,27 +281,41 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
     t = _trace_mark(f"apply[{normalized}] start")
     QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
     try:
-        if str(app.style().objectName()).lower() != "fusion":
+        # QStyleSheetStyle wraps Fusion and has an empty objectName. Testing
+        # that proxy's name recreated Fusion (and repolished the entire tree)
+        # on every theme change.
+        if not getattr(app, "_theme_fusion_installed", False):
             app.setStyle("Fusion")
+            app._theme_fusion_installed = True
         app.setPalette(_palette(theme))
         t = _trace_mark("app.setPalette", t)
-        from .design.control_qss import build_control_qss
-        from .design.surface_qss import build_surface_qss
-
-        app.setStyleSheet(
+        sheet = (
             retheme_qss(APP_QSS, theme)
             + _global_qss(theme)
             + build_secondary_surface_qss(theme)
-            + build_control_qss(theme)
-            + build_surface_qss(theme)
         )
-        t = _trace_mark("app.setStyleSheet", t)
+        # QApplication's repolish visits its cached widgets AND recursively
+        # their descendants (~300k style events for 3.6k widgets). A window
+        # sheet traverses each subtree once; new independent windows receive
+        # it from the Polish filter before their first paint.
+        app._theme_window_qss = sheet
+        if not hasattr(app, "_theme_root_filter"):
+            app._theme_root_filter = _ThemeRootFilter(app)
+            app.installEventFilter(app._theme_root_filter)
+            app.setStyleSheet("/* Window-owned theme sheets; see _ThemeRootFilter. */")
+        for root in app.topLevelWidgets():
+            if root.parentWidget() is None and root.objectName() != "subtitleStudio":
+                app._theme_root_filter.apply_root(root)
+        t = _trace_mark("window theme sheets", t)
 
         # Studio owns a page-level stylesheet for its editor controls. Refresh it
         # after the application sheet so Hub, Editor, and dialogs use one theme.
         for widget in list(app.topLevelWidgets()):
             page = widget if widget.objectName() == "subtitleStudio" else getattr(widget, "studio_page", None)
             if isinstance(page, QWidget):
+                if page.parentWidget() is not None and not page.isVisible():
+                    page._theme_refresh_pending = True
+                    continue
                 sheet = build_studio_qss(theme)
                 if page.styleSheet() != sheet:
                     page.setStyleSheet(sheet)
@@ -273,13 +325,14 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
         t = _trace_mark("studio page sheet + hub mode", t)
         for widget in app.allWidgets():
             if hasattr(widget, "refresh_theme_palette"):
-                widget.refresh_theme_palette()
+                if widget.isVisible():
+                    widget.refresh_theme_palette()
+                else:
+                    widget._theme_refresh_pending = True
             if widget.objectName() in {"projectLibraryScroll", "projectLibraryViewport", "projectLibraryPage"}:
                 widget.setProperty("themeKey", normalized)
         t = _trace_mark("allWidgets palette loop", t)
-        # Dialogs that carry their own (now redundant) secondary sheet get it
-        # refreshed; the main window never does — its theme comes from the app
-        # sheet alone, avoiding a second full-tree repolish.
+        # Visible dialogs with their own secondary sheet are refreshed too.
         for widget in app.topLevelWidgets():
             if widget.objectName() == "subtitleStudio" or getattr(widget, "studio_page", None) is not None:
                 continue

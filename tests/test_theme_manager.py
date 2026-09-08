@@ -42,7 +42,7 @@ def isolated_settings(tmp_path, monkeypatch):
 
 
 def test_theme_tokens_complete_and_valid():
-    assert set(THEMES) == {"warm", "plum", "lavender", "slate"}
+    assert set(THEMES) == {"warm", "plum", "lavender", "slate", "grape"}
     for theme in THEMES.values():
         assert isinstance(theme, ThemeDefinition)
         for field in TOKEN_FIELDS:

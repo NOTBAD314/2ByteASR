@@ -4399,7 +4399,8 @@ class MainWindow(QWidget):
         media_row = QHBoxLayout(self.media_frame)
         media_row.setContentsMargins(12, 8, 12, 8)
         media_icon = QLabel()
-        media_icon.setPixmap(_icon("fa5s.file-audio").pixmap(QSize(20, 20)))
+        self.media_type_icon = media_icon
+        media_icon.setPixmap(themed_icon("fa5s.file-audio").pixmap(QSize(20, 20)))
         media_row.addWidget(media_icon)
         media_row.addWidget(QLabel("本地素材"))
         media_row.addSpacing(20)
@@ -4418,12 +4419,12 @@ class MainWindow(QWidget):
         media_row.addLayout(media_text, 1)
         self.choose_media_button = AnimatedButton("选择素材")
         self.choose_media_button.setObjectName("softAction")
-        self.choose_media_button.setIcon(_icon("fa5s.folder-open"))
+        install_themed_icon(self.choose_media_button, "fa5s.folder-open")
         self.choose_media_button.clicked.connect(self._choose_media)
         media_row.addWidget(self.choose_media_button)
         self.clear_single_media_button = QToolButton()
         self.clear_single_media_button.setAutoRaise(True)
-        self.clear_single_media_button.setIcon(_icon("fa5s.times"))
+        install_themed_icon(self.clear_single_media_button, "fa5s.times")
         self.clear_single_media_button.setToolTip("移除素材")
         self.clear_single_media_button.clicked.connect(self._clear_media_paths)
         media_row.addWidget(self.clear_single_media_button)
@@ -4469,7 +4470,7 @@ class MainWindow(QWidget):
         entry_layout.addLayout(entry_text, 1)
         entry_open = AnimatedButton("进入优兔泊 Studio  →")
         entry_open.setObjectName("studioEntryPrimary")
-        entry_open.setIcon(_icon("fa5s.closed-captioning"))
+        install_themed_icon(entry_open, "fa5s.closed-captioning")
         entry_open.clicked.connect(lambda: self.open_studio_project())
         from .design.presentation import button_role
         button_role(entry_open, "primary", size="large")
@@ -4550,7 +4551,7 @@ class MainWindow(QWidget):
         )
         terms_row.addWidget(terms_help)
         manage = AnimatedButton("管理术语库")
-        manage.setIcon(_icon("fa5s.book-open"))
+        install_themed_icon(manage, "fa5s.book-open")
         manage.clicked.connect(self._manage_terms)
         manage.setMaximumWidth(130)  # soft; CN label must not truncate
         terms_row.addWidget(manage)
@@ -4606,7 +4607,7 @@ class MainWindow(QWidget):
         recognition_header.addStretch(1)
         self.home_task_settings_button = AnimatedButton("高级设置")
         self.home_task_settings_button.setObjectName("softAction")
-        self.home_task_settings_button.setIcon(_icon("fa5s.cog"))
+        install_themed_icon(self.home_task_settings_button, "fa5s.cog")
         self.home_task_settings_button.setToolTip("设置对白覆盖、说话人数、复核轨与缓存策略")
         self.home_task_settings_button.clicked.connect(
             self._open_task_settings_from_workshop
@@ -4628,7 +4629,7 @@ class MainWindow(QWidget):
         profile_row.addWidget(self.project_profile_combo, 1)
         self.project_profile_manage = AnimatedButton("")
         self.project_profile_manage.setObjectName("softAction")
-        self.project_profile_manage.setIcon(_icon("fa5s.ellipsis-h"))
+        install_themed_icon(self.project_profile_manage, "fa5s.ellipsis-h")
         self.project_profile_manage.setToolTip("管理 Project / Game Profile")
         self.project_profile_manage.setFixedSize(34, 32)
         self.project_profile_manage.clicked.connect(self._show_project_profile_menu)
@@ -5800,6 +5801,8 @@ class MainWindow(QWidget):
 
     def _style_media_summary(self) -> None:
         theme = _active_theme_definition()
+        if hasattr(self, "media_type_icon"):
+            self.media_type_icon.setPixmap(themed_icon("fa5s.file-audio", theme=theme).pixmap(QSize(20, 20)))
         self.media_name.setStyleSheet(f"font-weight: 700; color: {theme.text};")
         self.media_drop_hint.setStyleSheet(
             f"color: {theme.text_secondary}; font-size: 13px;"
