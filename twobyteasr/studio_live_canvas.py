@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from time import perf_counter
 
 from PySide6.QtCore import QPointF, QRect, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QImage, QPixmap, QRegion
+from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import QApplication, QGraphicsOpacityEffect, QLabel, QWidget
 
 from .advanced_live_renderer import (
@@ -138,6 +138,8 @@ class AdvancedLiveCanvas(QLabel):
         self._last_frame_trace_perf = 0.0
         self._last_frame_trace_relative_ms: int | None = None
         self._display_opacity = 1.0
+        self._transform_preview = {}
+        self._publication_revoked = False
         self._last_mpv_publish_signature: tuple[object, ...] | None = None
         self._overlay_reason = "visual_update"
         self._overlay_cue_active = False
@@ -170,6 +172,7 @@ class AdvancedLiveCanvas(QLabel):
         }
 
     def set_visual(self, pixmap: QPixmap, snapshot, *, animate_graph: bool = True) -> None:
+        self._publication_revoked = False
         snapshot_hash = snapshot.stable_hash() if snapshot is not None else ""
         current_hash = self._snapshot.stable_hash() if self._snapshot is not None else ""
         if (
@@ -314,6 +317,8 @@ class AdvancedLiveCanvas(QLabel):
             self._rescale()
 
     def _publish_to_mpv(self) -> None:
+        if self._publication_revoked:
+            return
         publisher = getattr(self._owner, "publish_compositor_overlay", None)
         signature = (
             int(self._display_source.cacheKey()) if not self._display_source.isNull() else 0,
@@ -412,11 +417,13 @@ class AdvancedLiveCanvas(QLabel):
         self.setPixmap(pixmap)
 
     def showEvent(self, event) -> None:
+        self._publication_revoked = False
         super().showEvent(event)
         self._last_mpv_publish_signature = None
         QTimer.singleShot(0, self._publish_to_mpv)
 
     def hideEvent(self, event) -> None:
+        self._publication_revoked = True
         remover = getattr(self._owner, "remove_compositor_overlay", None)
         if callable(remover):
             remover(self._owner.ADVANCED_OVERLAY_ID,
@@ -436,9 +443,35 @@ class AdvancedLiveCanvas(QLabel):
         active = source if source is not None else self._source
         if active.isNull() or self._base_rect.isEmpty():
             return
+        snapshot = self._snapshot
+        override = self._transform_preview
+        if override and snapshot is not None:
+            # Transform the already rasterized subtitle, not the video. The
+            # full-canvas origin stays fixed for mpv's source-bounds contract.
+            image = QImage(active.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(Qt.GlobalColor.transparent)
+            painter = QPainter(image)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            sx, sy = active.width() / snapshot.playres_x, active.height() / snapshot.playres_y
+            x, y = float(override.get("position_x", snapshot.position_x)), float(override.get("position_y", snapshot.position_y))
+            ratio = float(override.get("font_size", snapshot.font_size)) / max(1., snapshot.font_size)
+            painter.translate(x * sx, y * sy)
+            painter.scale(ratio, ratio)
+            painter.translate(-snapshot.position_x * sx, -snapshot.position_y * sy)
+            source_image = active.toImage()
+            source_image.setDevicePixelRatio(1.)  # Painter coordinates here are physical pixels.
+            painter.drawImage(0, 0, source_image)
+            painter.end()
+            image.setDevicePixelRatio(active.devicePixelRatio())
+            active = QPixmap.fromImage(image)
+            self._mpv_bounds_hint = QRect(image.rect())
         self._display_source = QPixmap(active)
         self.setPixmap(active)
         self._publish_to_mpv()
+
+    def set_transform_preview(self, values: dict) -> None:
+        self._transform_preview = dict(values)
+        self._rescale()
 
     def _compile_snapshot_scene(self):
         """Single owner mapping the current snapshot to a compiled scene.

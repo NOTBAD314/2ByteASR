@@ -414,10 +414,14 @@ class StudioCueController:
             page._updating_editor = False
         recipe_payload = project.style_recipes.get(cue.style_id) if project and cue_id else None
         if (
-            isinstance(recipe_payload, Mapping)
-            and recipe_payload
-            and route_recipe(recipe_payload).engine == "remotion"
+            (isinstance(recipe_payload, Mapping)
+             and recipe_payload
+             and route_recipe(recipe_payload).engine == "remotion")
+            or getattr(page, "_multitrack_composition_active", False)
+            or getattr(page, "_audio_only_subtitle_active", False)
         ):
+            # Native cues also have a LIVE raster above composed video. Their
+            # text/style edits and undo must invalidate that same foreground.
             page._activate_selected_advanced_if_needed(force=refresh_advanced)
         if hasattr(page, "ensure_active_subtitle_renderer"):
             page.ensure_active_subtitle_renderer(reason="cue_selected")

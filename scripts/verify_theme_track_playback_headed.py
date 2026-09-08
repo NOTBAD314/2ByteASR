@@ -10,6 +10,7 @@ import time
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--exe', type=Path)
+    parser.add_argument('--scenario', choices=('feedback', 'studio-polish'), default='feedback')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
@@ -23,7 +24,8 @@ def main():
     for i, size in enumerate(('1920x1080', '640x480', '640x360')):
         source = output/f'tone-{i}.mp4'
         run_hidden_subprocess([str(ffmpeg), '-v', 'error', '-y', '-f', 'lavfi', '-i',
-            f'testsrc2=size={size}:rate=60:duration=6', '-f', 'lavfi', '-i',
+            (f'color=c=0x30404a:size={size}:rate=60:duration=6' if args.scenario == 'studio-polish' and i == 0
+             else f'testsrc2=size={size}:rate=60:duration=6'), '-f', 'lavfi', '-i',
             f'sine=frequency={440+i*330}:sample_rate=48000:duration=6',
             '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', str(source)],
             purpose='isolated feedback audit fixture', check=True, timeout=60)
@@ -43,7 +45,7 @@ def main():
     set_audio_master_mode(project, 'mix_all')
     fixture = save_project(project, output/'fixture.2byteproj')
     os.environ.update(TWOBYTEASR_ACCEPTANCE_DIR=str(output), TWOBYTEASR_STARTUP_PROJECT=str(fixture),
-                      TWOBYTEASR_ACCEPTANCE_SCENARIO='feedback', TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
+                      TWOBYTEASR_ACCEPTANCE_SCENARIO=args.scenario, TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
                       TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1')
     print('EVIDENCE', output, flush=True)
     if args.exe:
@@ -62,7 +64,7 @@ def main():
         window.open_studio_project(str(fixture), mode='edit', source='feedback-acceptance')
         start_acceptance(window)
         app.exec()
-    result = json.loads((output/'feedback-acceptance.json').read_text(encoding='utf-8'))
+    result = json.loads((output/f'{args.scenario}-acceptance.json').read_text(encoding='utf-8'))
     print(json.dumps(result, ensure_ascii=False, indent=2))
     assert 'error' not in result and all(result['checks'].values()), result
 

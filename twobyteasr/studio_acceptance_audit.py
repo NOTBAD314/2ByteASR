@@ -42,6 +42,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'studio-polish':
+        from .studio_polish_acceptance_audit import start_studio_polish_acceptance
+        start_studio_polish_acceptance(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'feedback':
         from .feedback_acceptance_audit import start_feedback_acceptance
         start_feedback_acceptance(window, output)

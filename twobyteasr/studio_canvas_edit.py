@@ -47,7 +47,8 @@ class StudioCanvasEditMixin:
         if self.selected_cue_id:
             current = self._live_transform_overrides.setdefault(self.selected_cue_id, {})
             current["font_size"] = float(value)
-            self._transform_preview_timer.start()
+            if not self._transform_preview_timer.isActive():
+                self._transform_preview_timer.start()
 
     def _position_overlay_interaction_started(self) -> None:
         if self._subtitle_transform_interactive:
@@ -64,18 +65,26 @@ class StudioCanvasEditMixin:
             self._schedule_advanced_preview(
                 payload, force=True, queue_fidelity=False
             )
+        else:
+            self._schedule_advanced_preview(
+                payload or {"engine": "native"}, force=True, queue_fidelity=False
+            )
 
     def _finish_position_overlay_interaction(self) -> None:
         if not self._subtitle_transform_interactive:
             return
         self._subtitle_transform_interactive = False
+        self._transform_preview_timer.stop()
+        self.advanced_cue_overlay.set_transform_preview({})
         cue = self._cue_lookup.get(self.selected_cue_id)
         payload = (
             recipe_payload_for_style(self.project.style_recipes, cue.style_id)
             if self.project and cue else {}
         )
-        if payload and route_recipe(payload).engine == "remotion":
-            self._schedule_advanced_preview(payload, queue_fidelity=True)
+        if (payload and route_recipe(payload).engine == "remotion") or getattr(self, "_multitrack_composition_active", False):
+            self._schedule_advanced_preview(payload or {"engine": "native"}, force=True,
+                queue_fidelity=bool(payload and route_recipe(payload).engine == "remotion"))
+        self.ensure_active_subtitle_renderer(reason="transform_finished")
 
     def _position_overlay_font_committed(self, value: float) -> None:
         try:
@@ -355,6 +364,14 @@ class StudioCanvasEditMixin:
             self._refresh_ass_preview()
 
     def _flush_transform_preview(self) -> None:
+        if self._subtitle_transform_interactive:
+            # Move the existing raster at a bounded cadence. No full-project
+            # ASS compile, disk write or new glyph worker for each mouse delta.
+            self.advanced_cue_overlay.set_transform_preview(
+                self._live_transform_overrides.get(self.selected_cue_id, {})
+            )
+            self.ensure_active_subtitle_renderer(reason="transform_preview")
+            return
         cue = self._cue_lookup.get(self.selected_cue_id)
         payload = (
             recipe_payload_for_style(self.project.style_recipes, cue.style_id)
@@ -511,7 +528,8 @@ class StudioCanvasEditMixin:
         if self.selected_cue_id:
             current = self._live_transform_overrides.setdefault(self.selected_cue_id, {})
             current.update({"position_x": int(x), "position_y": int(y)})
-            self._transform_preview_timer.start()
+            if not self._transform_preview_timer.isActive():
+                self._transform_preview_timer.start()
 
     def _position_overlay_committed(self, x: int, y: int) -> None:
         try:

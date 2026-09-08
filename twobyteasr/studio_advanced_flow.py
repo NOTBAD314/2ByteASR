@@ -697,6 +697,17 @@ class StudioAdvancedFlowMixin:
         self, pixmap: QPixmap, snapshot, identity, live_key: str,
         memory_hit: bool, elapsed_ms: float,
     ) -> float:
+        cue = self._cue_lookup.get(snapshot.cue_id)
+        payload = recipe_payload_for_style(self.project.style_recipes, cue.style_id) if self.project and cue else {}
+        native = not payload or route_recipe(payload).engine != "remotion"
+        if native and not (
+            getattr(self, "_multitrack_composition_active", False)
+            or getattr(self, "_audio_only_subtitle_active", False)
+            or (getattr(self, "_subtitle_transform_interactive", False) and snapshot.cue_id == self.selected_cue_id)
+        ):
+            # A drag's asynchronous LIVE result can finish after release has
+            # restored ASS ownership. Do not publish that stale second copy.
+            return elapsed_ms
         if (
             str(getattr(self, "_advanced_canvas_source_kind", "")) == "fidelity"
             and str(getattr(self, "_advanced_fidelity_request_key", ""))
@@ -723,6 +734,8 @@ class StudioAdvancedFlowMixin:
             return elapsed_ms
         self._advanced_cue_pixmap = QPixmap(pixmap)
         self.advanced_cue_overlay.set_visual(pixmap, snapshot, animate_graph=True)
+        if getattr(self, "_subtitle_transform_interactive", False):
+            self.advanced_cue_overlay.set_transform_preview(self._live_transform_overrides.get(snapshot.cue_id, {}))
         playback = self.video.playback_position_snapshot()
         # Snapshot cue times are project-timeline ms; in "mapped" playback the
         # clock holds source ms. Seed sync_time in the cue's own domain, the
@@ -1703,7 +1716,8 @@ class StudioAdvancedFlowMixin:
         )
         compositor_promotion = bool(
             cue
-            and getattr(self, "_multitrack_composition_active", False)
+            and (getattr(self, "_multitrack_composition_active", False)
+                 or (getattr(self, "_subtitle_transform_interactive", False) and cue.id == self.selected_cue_id))
             and not canonical_advanced
         )
         audio_only_promotion = bool(
@@ -1856,7 +1870,8 @@ class StudioAdvancedFlowMixin:
         compositor_promotion = bool(
             cue
             and cue_inside
-            and getattr(self, "_multitrack_composition_active", False)
+            and (getattr(self, "_multitrack_composition_active", False)
+                 or (getattr(self, "_subtitle_transform_interactive", False) and cue.id == self.selected_cue_id))
             and not advanced
         )
         audio_only_promotion = bool(
@@ -2072,7 +2087,8 @@ class StudioAdvancedFlowMixin:
         compositor_promotion = bool(
             cue
             and self._selected_cue_is_at_playhead(cue)
-            and getattr(self, "_multitrack_composition_active", False)
+            and (getattr(self, "_multitrack_composition_active", False)
+                 or (getattr(self, "_subtitle_transform_interactive", False) and cue.id == self.selected_cue_id))
             and route != "remotion"
         )
         audio_only_promotion = bool(
