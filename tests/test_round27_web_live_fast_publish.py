@@ -127,7 +127,8 @@ def test_fast_channel_posts_off_gui_thread():
         # 1x1 帧：bbox=整帧 → 1x1 ARGB32 = 4 字节。
         assert post["geometry"]["width"] == 1 and post["geometry"]["height"] == 1
         data = Path(post["path"]).read_bytes()
-        assert len(data) == 1 * 1 * 4
+        # A reusable mapped slot reserves capacity. mpv consumes only h*stride.
+        assert len(data) >= post['geometry']['height'] * post['geometry']['stride']
         # 关键：解码+投递发生在发布线程，不是 GUI 主线程。
         assert post["thread"] != threading.current_thread().name
         assert post["thread"] == "web-live-overlay-publisher"

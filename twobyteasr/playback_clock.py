@@ -340,7 +340,6 @@ class PlaybackClock:
                 reason = "pause_target_not_acknowledged"
                 self._record("observation", accepted=False, reason=reason)
                 return self._snapshot, False, reason
-            self._pause_target = None
             pause_acknowledged = True
 
         if self._observed_monotonic_ts > 0.0:
@@ -373,7 +372,8 @@ class PlaybackClock:
                 # A normal pause acknowledgement is not a seek. Holding the
                 # presentation value avoids a visible backward snap caused by
                 # an older time-pos delivered beside the pause event.
-                anchor = max(observed, current_position - self.SEEK_ACK_TOLERANCE_MS)
+                anchor = (current_position if self._pause_target is True else
+                          max(observed, current_position - self.SEEK_ACK_TOLERANCE_MS))
                 if anchor < current_position:
                     anchor = current_position
                     reason = "paused_backward_suppressed"

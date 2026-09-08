@@ -38,7 +38,7 @@ const liveSessions = new Map();
 const createLiveState = () => ({page: null, generation: 0,
   viewport: {width: 1280, height: 720}, sequence: 0, frameSeq: 0,
   latest: null, attached: false, streaming: false, tail: Promise.resolve(),
-  control: 0, captureEpochMs: 0});
+  control: 0, captureEpochMs: 0, everyNthFrame: 0, cdpLastMs: 0, cdpIntervalMs: 0, cdpAckMs: 0});
 const defaultLiveState = createLiveState();
 const liveState = () => liveContext.getStore() || defaultLiveState;
 let liveSetSequence = 0;
@@ -65,6 +65,9 @@ const attachLiveScreencast = (client) => {
   liveState().attached = true;
   const state = liveState();
   client.on('Page.screencastFrame', (event) => liveContext.run(state, async () => {
+    const started = performance.now();
+    state.cdpIntervalMs = state.cdpLastMs ? started-state.cdpLastMs : 0;
+    state.cdpLastMs = started;
     liveState().frameSeq += 1;
     const captured = Number(event.metadata?.timestamp || 0) * 1000;
     if (!captured || captured >= state.captureEpochMs) {
@@ -72,6 +75,7 @@ const attachLiveScreencast = (client) => {
     }
     try {
       await client.send('Page.screencastFrameAck', {sessionId: event.sessionId});
+      state.cdpAckMs = performance.now()-started;
     } catch {
       // Session rotated — the next live_set reattaches.
     }
@@ -79,15 +83,18 @@ const attachLiveScreencast = (client) => {
 };
 
 const ensureLiveScreencast = async (everyNthFrame) => {
-  if (liveState().streaming) return;
+  const nth = Math.max(1, Number(everyNthFrame) || 1);
+  if (liveState().streaming && liveState().everyNthFrame === nth) return;
   const client = liveState().page._client();
+  if (liveState().streaming) await client.send('Page.stopScreencast');
   await client.send('Page.startScreencast', {
     format: 'png',
-    everyNthFrame: Math.max(1, Number(everyNthFrame) || 2),
+    everyNthFrame: nth,
     maxWidth: liveState().viewport.width,
     maxHeight: liveState().viewport.height,
   });
   liveState().streaming = true;
+  liveState().everyNthFrame = nth;
 };
 
 // Mirror remotion's own screenshotTask param shape exactly — this headless
@@ -492,7 +499,7 @@ const handleLivePlay = async (message) => {
   // screencast pushes frames without any per-frame request round trip. The
   // screencast must be watching BEFORE the sync point: a paused page that
   // changes only once (scrub) would otherwise never push that frame.
-  await ensureLiveScreencast(Number(message.every_nth_frame || 2));
+  await ensureLiveScreencast(Number(message.every_nth_frame || 1));
   await liveState().page.evaluate(async (cue, stage, r) => {
     const driver = window.__2bytePlay;
     if (typeof driver !== 'function') throw new Error('live play driver missing');
@@ -507,7 +514,7 @@ const handleLivePause = async (message) => {
   touchLiveIdle();
   // LIVE has its own pages and does not cancel unrelated export/card jobs.
   if (!liveState().page) throw new Error('live page not configured (live_set first)');
-  await ensureLiveScreencast(Number(message.every_nth_frame || 2));
+  await ensureLiveScreencast(Number(message.every_nth_frame || 1));
   liveState().latest = null;
   liveState().captureEpochMs = now();
   await liveScrub(message.cue_ms, message.stage_ms);
@@ -555,6 +562,10 @@ const handleLiveLatest = async (message) => {
     seq: latest.seq,
     captured_ms: latest.captured_ms,
     received_ms: latest.ts,
+    cdp_interval_ms: liveState().cdpIntervalMs,
+    cdp_ack_ms: liveState().cdpAckMs,
+    latest_age_ms: now()-latest.ts,
+    skipped_sequences: Math.max(0, latest.seq-since-1),
     png_base64: latest.data,
   });
 };

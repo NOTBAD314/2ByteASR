@@ -207,3 +207,15 @@ def test_local_pause_state_rejects_old_property_until_acknowledged():
     assert accepted
     assert reason == "pause_acknowledged"
     assert acknowledged.paused
+
+
+def test_local_pause_stays_at_requested_anchor_across_late_heartbeats():
+    clock = PlaybackClock()
+    clock.force_position(1000, paused=False, now=0, reason='fixture')
+    clock.set_local_state(1200, paused=True, now=.2, reason='pause')
+    for sequence, (position, paused) in enumerate(((1254, True), (1300, False), (1254, True)), 1):
+        snap, accepted, _ = clock.observe(position, source_generation=clock.generation,
+            actor_sequence=sequence, observed_monotonic_ts=.2+sequence*.1,
+            playback_rate=1, paused=paused, seeking=False, source='mpv', now=.2+sequence*.1)
+        assert snap.paused and snap.presentation_media_ms == 1200
+        assert accepted == paused

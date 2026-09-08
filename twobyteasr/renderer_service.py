@@ -504,6 +504,8 @@ class RendererService:
         data = str(payload.get("png_base64") or "")
         if payload.get("unchanged") or not data:
             return seq, None
+        self.last_live_frame_metrics = {key:payload.get(key) for key in
+            ('cdp_interval_ms','cdp_ack_ms','latest_age_ms','skipped_sequences')}
         import base64
 
         return seq, base64.b64decode(data)

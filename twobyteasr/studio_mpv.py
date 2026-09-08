@@ -511,6 +511,19 @@ class _MpvCommandActor:
             pass
 
     def _run(self) -> None:
+        # Python 3.10's Windows sleep(1ms) otherwise measured ~15.2ms.
+        # Scope the matching request/release to the live IPC actor; this also
+        # avoids a full timer quantum on every PNG -> mpv acknowledgement.
+        timer_period = False
+        if os.name == 'nt':
+            timer_period = ctypes.windll.winmm.timeBeginPeriod(1) == 0
+        try:
+            self._run_loop()
+        finally:
+            if timer_period:
+                ctypes.windll.winmm.timeEndPeriod(1)
+
+    def _run_loop(self) -> None:
         next_heartbeat = time.monotonic()
         while True:
             request = None
@@ -861,7 +874,7 @@ class MpvController:
             foreground=True,
         )
 
-    def post_set_paused(self, paused: bool) -> bool:
+    def post_set_paused(self, paused: bool, *, position_seconds: float | None = None) -> bool:
         value = bool(paused)
         command = ["set_property", "pause", value]
 
@@ -889,7 +902,10 @@ class MpvController:
                         self._send(["seek", max(0.0, position - 0.05), "absolute+exact"])
                     except Exception:
                         pass
-            return self._send(command)
+            result = self._send(command)
+            if value and position_seconds is not None:
+                self._send(["seek", max(0., position_seconds), "absolute+exact"])
+            return result
 
         self._remember_desired("pause", command)
         return self._post(

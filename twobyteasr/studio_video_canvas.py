@@ -95,6 +95,7 @@ class MpvCanvas(QFrame):
         self._web_live_epoch = 0
         self._web_last_decoded = None
         self.web_publication_metrics = deque(maxlen=600)
+        self._web_pixel_buffers = {}
         # 双轨轮：视频叠加层（1440p 全幅位图）走同样的异步通道——GUI 线程
         # 每帧同步写 ~14MB 再投递曾是心跳 p95 40ms+ 的主因之一。
         self._video_fast_queue: "queue.Queue[object]" = queue.Queue()
@@ -256,6 +257,9 @@ class MpvCanvas(QFrame):
         while True:
             item = self._web_fast_queue.get()
             if item is None:
+                for buffer in self._web_pixel_buffers.values():
+                    buffer.close()
+                self._web_pixel_buffers.clear()
                 return
             epoch, overlay_id, payload, full_rect, context = item
             if epoch != self._web_live_epoch:
@@ -306,8 +310,15 @@ class MpvCanvas(QFrame):
                     if epoch != self._web_live_epoch:continue
                     self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
                     slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
-                    path = self._compositor_overlay_dir / f"overlay-{overlay_id}-{slot}.rgba"
-                    path.write_bytes(cropped.constBits().tobytes())
+                    from .overlay_buffer import OverlayBuffer
+                    path = self._compositor_overlay_dir / f"web-overlay-{overlay_id}-{slot}.rgba"
+                    pixels = cropped.constBits()
+                    buffer = self._web_pixel_buffers.get((overlay_id, slot))
+                    if buffer is None or buffer.capacity < len(pixels):
+                        if buffer is not None:
+                            buffer.close()
+                        buffer = self._web_pixel_buffers[(overlay_id, slot)] = OverlayBuffer(path, len(pixels))
+                    buffer.write(pixels)
                     written_at=perf_counter()
                     posted = controller.post_raw_overlay(
                         overlay_id, path,
@@ -1767,7 +1778,15 @@ class MpvCanvas(QFrame):
         self._buffered_play_timer.stop()
         current = self.visual_position()
         post = getattr(self.controller, "post_set_paused", None)
-        if not callable(post) or not post(paused):
+        target = current
+        if self._project_time_mapping_enabled:
+            target = (self._project_source_in_ms +
+                      (current*1000-self._project_timeline_in_ms)*self._project_playback_rate)/1000
+        try:
+            posted = callable(post) and post(paused, position_seconds=target if paused else None)
+        except TypeError:
+            posted = callable(post) and post(paused)
+        if not posted:
             self.controller.set_paused(paused)
         if not paused:
             self._eof_reached = False
@@ -1781,6 +1800,13 @@ class MpvCanvas(QFrame):
     def set_speed(self, value: float) -> None:
         if not self.controller:
             return
+        resume = not self._paused or self._buffered_play_pending
+        changing = abs(float(value)-self._playback_rate) > .001
+        if changing and resume:
+            # Freeze the common presentation anchor until the new atempo
+            # generation has real PCM. Long FLV seeks can take seconds; letting
+            # mpv advance during that preparation permanently loses sync.
+            self.set_paused(True)
         current = self.visual_position()
         post = getattr(self.controller, "post_set_speed", None)
         if not callable(post) or not post(value):
@@ -1797,6 +1823,8 @@ class MpvCanvas(QFrame):
             reason="local_speed_state",
         )
         self._adopt_playback_snapshot(snapshot)
+        if changing and resume:
+            self.set_paused(False)
 
     def playback_metrics(self) -> dict[str, float | int]:
         ordered = sorted(self._update_intervals_ms)

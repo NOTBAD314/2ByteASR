@@ -481,6 +481,7 @@ class LiveWebPreviewWorker(QObject):
                             if current and current[2]:
                                 self.frame_ready.emit(WebFrame(png,id(self),content_key,generation), current[0], current[1])
                                 self._metric("frame_transport", t0)
+                                self.metrics[-1].update(getattr(service, 'last_live_frame_metrics', {}))
                     failures = 0
                     self._stop.wait(.005 if playing else .010)
                 except Exception as exc:
