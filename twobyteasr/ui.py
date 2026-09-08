@@ -1996,6 +1996,8 @@ class EndpointEditor(QFrame):
         self.cli_status.setText("CLI：已安装" if installed else "CLI：未检测到")
         service_id = str(self.service.currentData() or "")
         prefix = str(AI_SERVICE_SPECS[service_id]["label"]) + " Session"
+        if ok and service_id == "codex_cli":
+            self.login_button.setText("重新登录或切换账号")
         self.account_status.setText(
             f"{prefix}：READY"
             if ok
@@ -2028,9 +2030,10 @@ class EndpointEditor(QFrame):
 
     @staticmethod
     def _linkify(message: str) -> str:
+        message = html.unescape(str(message or ""))
         match = re.search(r"https?://[^\s\"'<]+", str(message or ""))
         if not match:
-            return html.escape(str(message or ""))
+            return message
         url = match.group(0)
         head, _, tail = str(message).partition(url)
         return (
@@ -2040,12 +2043,14 @@ class EndpointEditor(QFrame):
     def _login_progress(self, message: str) -> None:
         text = str(message or "")
         if text.startswith("http"):
+            self.status.setTextFormat(Qt.TextFormat.RichText)
             self.status.setObjectName("statusInfo")
             self.status.setText(
                 "在浏览器完成登录即可（窗口会自动收尾，无需保持任何外部窗口）：<br>"
                 + self._linkify(text)
             )
         else:
+            self.status.setTextFormat(Qt.TextFormat.PlainText)
             self.status.setText(text)
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
@@ -2054,11 +2059,12 @@ class EndpointEditor(QFrame):
         self.login_button.setEnabled(True)
         service_id=str(self.service.currentData() or "custom")
         label=str(AI_SERVICE_SPECS[service_id]["label"])
-        self.login_button.setText("打开官方 Codex 登录" if service_id=="codex_cli" else "打开登录")
+        self.login_button.setText(("重新登录或切换账号" if ok else "打开官方 Codex 登录") if service_id=="codex_cli" else "打开登录")
         self.logout_button.setEnabled(True)
-        self.account_status.setText(f"{label}："+("已登录" if ok else "未登录或已取消"))
+        self.account_status.setText(f"{label}："+("已登录/连接正常" if ok else "登录未完成，请重新检测"))
         self.status.setObjectName("statusGood" if ok else "statusWarn")
-        self.status.setText(self._linkify(message))
+        self.status.setTextFormat(Qt.TextFormat.PlainText)
+        self.status.setText(html.unescape(str(message)))
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
         if ok:
@@ -2140,6 +2146,9 @@ class EndpointEditor(QFrame):
         self.test_button.setEnabled(True)
         self.test_button.setText("测试连接")
         if ok:
+            if str(self.service.currentData()) == "codex_cli":
+                self.login_button.setText("重新登录或切换账号")
+                self.account_status.setText("Codex：已登录/连接正常")
             try:
                 base = GLOBAL_PROVIDER_REGISTRY.settings()
                 saved_service = get_active_service(base) if isinstance(base, dict) else "custom"
@@ -2479,12 +2488,10 @@ class ProviderLoginWorker(QThread):
                 status = provider.logout(cancel_check=self.isInterruptionRequested)
             else:
                 status = login(timeout=300.0, on_progress=emit_progress, cancel_check=self.isInterruptionRequested)
-            if self.isInterruptionRequested():
-                self.finished_status.emit(False,"官方登录已取消")
-                return
             self.finished_status.emit(bool(status.available and status.authenticated), status.message)
         except Exception as exc:
-            compact = " ".join(str(exc).split())[:160]
+            from .provider_diagnostics import redact_diagnostics
+            compact = redact_diagnostics(" ".join(str(exc).split())[:300])
             self.finished_status.emit(False, compact)
 
 

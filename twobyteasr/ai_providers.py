@@ -677,6 +677,7 @@ class CLIProvider(AIProvider):
                 for line in iter(stream.readline, ""):
                     with state["lock"]:
                         state["output"].append(line)
+                        del state["output"][:-100]
                         if not state["url"]:
                             state["url"] = extract_login_url(line)
             except (OSError, ValueError):
@@ -714,6 +715,7 @@ class CLIProvider(AIProvider):
         timeout: float = 300.0,
         url_wait_seconds: float = 15.0,
         on_progress: Callable[[str], None] | None = None,
+        cancel_check=None,
     ) -> ProviderStatus:
         """Headless OAuth login: no window the user must keep open.
 
@@ -732,6 +734,8 @@ class CLIProvider(AIProvider):
                 except Exception:
                     pass
 
+        if _cancelled(cancel_check):
+            raise AIProviderError("官方登录已取消。", category="cancelled")
         self.invalidate_status_cache()
         detected = self.detect_installation()
         if not detected.available:
@@ -756,6 +760,8 @@ class CLIProvider(AIProvider):
         tail = ""
         try:
             while time.monotonic() < deadline:
+                if _cancelled(cancel_check):
+                    raise AIProviderError("官方登录已取消。", category="cancelled")
                 hidden_alive = process.poll() is None
                 visible_alive = visible_process is not None and visible_process.poll() is None
                 if not captured_url:
@@ -766,6 +772,10 @@ class CLIProvider(AIProvider):
                 if not hidden_alive and visible_process is None:
                     with state["lock"]:
                         tail = "".join(state["output"])[-400:].strip()
+                    if not getattr(self, "allow_visible_login", True):
+                        # AGY has no terminal fallback: keep OAuth browser
+                        # ownership in its bare hidden executable.
+                        break
                     progress("无头登录流未输出链接，改为打开官方控制台（登录完成后会自动关闭）…")
                     try:
                         visible_process = self._launch_visible_login()
@@ -776,6 +786,10 @@ class CLIProvider(AIProvider):
                         tail = "".join(state["output"])[-400:].strip()
                     break
                 if not captured_url and visible_process is None and time.monotonic() > url_deadline:
+                    if not getattr(self, "allow_visible_login", True):
+                        progress("等待官方浏览器授权；登录仍在后台运行，可取消后重试。")
+                        url_deadline = deadline
+                        continue
                     progress("未捕获到登录链接，改为打开官方控制台（登录完成后会自动关闭）…")
                     stop_process_tree(process)
                     try:
@@ -789,7 +803,10 @@ class CLIProvider(AIProvider):
                     return self._store_status(
                         ProviderStatus(True, True, message, probe.models)
                     )
-                time.sleep(3.0)
+                for _ in range(30):
+                    if _cancelled(cancel_check):
+                        raise AIProviderError("官方登录已取消。", category="cancelled")
+                    time.sleep(.1)
         finally:
             for victim in (process, visible_process):
                 if victim is not None:
@@ -803,7 +820,9 @@ class CLIProvider(AIProvider):
                 True, False,
                 f"登录流程尚未完成。请在浏览器完成授权后点击重新检测。\n{captured_url}",
             )
-        return ProviderStatus(True, False, tail or "登录流程仍未完成，请重试。")
+        safe_tail = redact_diagnostics(tail)
+        self.last_invocation_trace["login"] = {"pid": process.pid, "exit_code": process.poll(), "stderr": safe_tail}
+        return ProviderStatus(True, False, safe_tail or "登录流程仍未完成，请重试。")
 
     def _request_command(self, prompt: str, schema: Mapping[str, Any] | None,
                          stream: bool = False) -> list[str]:
@@ -1011,9 +1030,10 @@ class AntigravityCLIProvider(CLIProvider):
     transport = AITransport.ANTIGRAVITY_CLI
     executable_names = ("agy", "agy.exe")
     purpose = "Antigravity CLI"
+    allow_visible_login = False
 
     def _discover_executable(self) -> str:
-        found = super()._discover_executable()
+        found = shutil.which("agy.exe" if os.name == "nt" else "agy")
         if found:
             return found
         local_app_data = str(os.environ.get("LOCALAPPDATA") or "").strip()
@@ -1021,11 +1041,12 @@ class AntigravityCLIProvider(CLIProvider):
         return str(candidate) if local_app_data and candidate.is_file() else ""
 
     def _launch_interactive_login(self):
-        return popen_hidden_subprocess(
-            [self.executable],
-            purpose=f"{self.purpose} interactive login",
-            visible_console=True,
-        )
+        process, _state = self._start_hidden_login_stream([self.executable])
+        return process
+
+    def _login_probe(self, *, timeout=15.0):
+        # The model catalogue is not evidence of an authenticated session.
+        return self.validate(timeout=timeout, use_cache=False)
 
     def _login_command(self) -> list[str]:
         # agy 1.1.x has no `login` subcommand; the login flow lives in the

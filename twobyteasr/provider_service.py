@@ -21,6 +21,7 @@ from .ai_providers import (
     transport_for_stage,
 )
 from .resource_governor import GLOBAL_RESOURCE_GOVERNOR, ResourceGovernor, ResourceKind
+from .provider_diagnostics import redact_diagnostics
 
 
 class ProviderHealthState(str, Enum):
@@ -67,6 +68,7 @@ class _ProviderRuntime:
     failure_count: int = 0
     circuit_open_until: float = 0.0
     probe_lock: Any = field(default_factory=threading.Lock)
+    login_lock: Any = field(default_factory=threading.Lock)
 
 
 @dataclass
@@ -567,12 +569,34 @@ class ProviderService:
         login = getattr(runtime.adapter, "login", None)
         if not callable(login):
             return ProviderStatus(False, False, "当前服务不支持 OAuth CLI 登录")
-        if runtime.transport is AITransport.CODEX_CLI:
-            status = login(timeout=timeout,on_progress=on_progress,cancel_check=cancel_check)
-        elif on_progress is None:
-            status = login(timeout=timeout)
-        else:
-            status = login(timeout=timeout, on_progress=on_progress)
+        if not runtime.login_lock.acquire(blocking=False):
+            raise AIProviderError("官方登录窗口正在等待认证，请回到已打开的登录流程。", category="login_in_progress")
+        previous = runtime.health
+        try:
+            kwargs = {"timeout": timeout, "on_progress": on_progress}
+            if runtime.transport in (AITransport.CODEX_CLI, AITransport.ANTIGRAVITY_CLI):
+                kwargs["cancel_check"] = cancel_check
+            try:
+                status = login(**kwargs)
+            except Exception as exc:
+                # Cancelling a new OAuth attempt cannot revoke an existing
+                # session. Recheck Codex via its cheap official status command.
+                detail = redact_diagnostics(str(exc))
+                if runtime.transport is AITransport.CODEX_CLI:
+                    try:
+                        current = runtime.adapter.validate(timeout=5, use_cache=False)
+                    except Exception:
+                        current = None
+                    if current is not None and current.authenticated:
+                        status = ProviderStatus(True, True, detail + "；当前账号仍已登录。", current.models)
+                    else:
+                        raise
+                elif previous and previous.state is ProviderHealthState.READY:
+                    status = ProviderStatus(True, True, detail + "；保留已验证会话。", previous.models)
+                else:
+                    raise
+        finally:
+            runtime.login_lock.release()
         runtime.health = ProviderHealth(
             ProviderHealthState.READY if status.authenticated else ProviderHealthState.AUTH_REQUIRED,
             status.message,

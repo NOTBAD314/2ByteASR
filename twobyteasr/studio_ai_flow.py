@@ -289,6 +289,7 @@ class StudioAIFlowMixin:
         event=threading.Event();self._ai_provider_probe_cancel=event
         self._ai_cli_login_running=True
         self.ai_cli_login.setText("取消登录")
+        self._apply_ai_provider_status("REQUESTING", "正在启动官方登录窗口…")
         client=provider_for_stage(GLOBAL_PROVIDER_REGISTRY.bind(self.runtime_settings),"polish")
         def work():
             try:
@@ -400,7 +401,8 @@ class StudioAIFlowMixin:
         if generation!=self._ai_provider_probe_generation:return
         self._ai_provider_probe_cancel=None
         self._ai_cli_login_running=False
-        if hasattr(self,"ai_cli_login"):self.ai_cli_login.setText("打开官方 Codex 登录")
+        if hasattr(self,"ai_cli_login"):
+            self.ai_cli_login.setText("重新登录或切换账号" if state in ("READY", "SESSION READY") else "打开官方 Codex 登录")
         self._refresh_ai_design_provider_summary()
         self.ai_test_connection.setText("测试连接")
         self._apply_ai_provider_status(state,message)
@@ -455,7 +457,9 @@ class StudioAIFlowMixin:
             }.get(mapped, f"● {mapped.title()}"))
         label = getattr(self, "ai_provider_health", None)
         if label is not None:
-            label.setText(str(message or ""))
+            import html
+            label.setTextFormat(Qt.TextFormat.PlainText)
+            label.setText(html.unescape(str(message or "")))
             label.setVisible(bool(str(message or "").strip()))
 
     def _commit_ai_design_provider_selection(

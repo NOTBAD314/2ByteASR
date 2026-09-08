@@ -157,9 +157,29 @@ class CodexCLIProvider(CLIProvider):
 
     def login(self, *, timeout=300, on_progress=None, cancel_check=None):
         if not self.executable:return ProviderStatus(False,False,"未安装官方 Codex CLI")
-        self.invalidate_status_cache()
-        if on_progress:on_progress("已打开官方 Codex 登录窗口；请在浏览器完成 OAuth，可随时取消。")
-        process = popen_hidden_subprocess([self.executable,"login"],purpose="Codex explicit OAuth login",visible_console=True)
+        if cancel_check and cancel_check():
+            raise AIProviderError("Codex 登录已取消。", category="cancelled")
+        started = time.monotonic()
+        self.last_invocation_trace["login"] = {"created": False, "pid": None, "exit_code": None}
+        try:
+            process = popen_hidden_subprocess([self.executable,"login"],
+                purpose="Codex explicit OAuth login", visible_console=True,
+                stderr=subprocess.PIPE, text=True, encoding="utf-8", errors="replace")
+        except OSError as exc:
+            detail = redact_diagnostics(str(exc))
+            self.last_invocation_trace["login"]["error"] = detail
+            raise AIProviderError(f"无法启动官方 Codex 登录窗口：{detail}", category="login_spawn") from exc
+        trace = self.last_invocation_trace["login"]
+        trace.update(created=True, pid=process.pid)
+        errors = []
+        def drain():
+            if process.stderr is not None:
+                for line in process.stderr:
+                    errors.append(redact_diagnostics(line.strip()))
+                    del errors[:-20]
+        reader = threading.Thread(target=drain, daemon=True, name="codex-login-stderr")
+        reader.start()
+        if on_progress:on_progress("已打开登录窗口，等待认证；可在此取消。")
         with self._active_process_lock:self._active_process=process
         deadline = time.monotonic()+timeout
         try:
@@ -169,9 +189,14 @@ class CodexCLIProvider(CLIProvider):
                 time.sleep(.1)
         finally:
             if process.poll() is None:stop_process_tree(process)
+            reader.join(timeout=.5)
+            trace.update(exit_code=process.poll(), seconds=time.monotonic()-started, stderr="\n".join(errors)[-1200:])
             with self._active_process_lock:
                 if self._active_process is process:self._active_process=None
-        return self.validate(timeout=5,use_cache=False,cancel_check=cancel_check)
+        status = self.validate(timeout=5,use_cache=False)
+        if process.returncode and not status.authenticated:
+            return ProviderStatus(True, False, f"官方登录窗口已退出（{process.returncode}）：" + (trace["stderr"] or "登录未完成或已取消"))
+        return status
 
     def logout(self, *, cancel_check=None):
         result=self._run_cli_command([self.executable,"logout"],purpose="Codex explicit logout",timeout=10,cancel_check=cancel_check)

@@ -481,8 +481,13 @@ def popen_hidden_subprocess(
         if os.name == "nt":
             startupinfo = subprocess.STARTUPINFO()
             startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            startupinfo.wShowWindow = subprocess.SW_SHOWNORMAL
-            kwargs.setdefault("creationflags", getattr(subprocess, "CREATE_NEW_CONSOLE", 0))
+            # SW_SHOWNORMAL is a Win32 ShowWindow value, not a subprocess
+            # constant. A new console needs visible startup flags even when
+            # launched by the windowed frozen application.
+            startupinfo.wShowWindow = 1
+            flags = int(kwargs.get("creationflags", 0))
+            flags &= ~(subprocess.CREATE_NO_WINDOW | subprocess.DETACHED_PROCESS)
+            kwargs["creationflags"] = flags | subprocess.CREATE_NEW_CONSOLE
             kwargs.setdefault("startupinfo", startupinfo)
         kwargs.setdefault("cwd", str(Path.home()))
     else:

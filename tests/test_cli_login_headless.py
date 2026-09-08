@@ -40,6 +40,7 @@ class FakeLoginProcess:
         self._deadline = time.monotonic() + lifetime
         self.stopped = False
         self.pid = pid
+        self.stdout = self.stderr = None
 
     def poll(self):
         if self.stopped or time.monotonic() > self._deadline:
@@ -205,12 +206,16 @@ def test_antigravity_login_command_is_bare_repl(monkeypatch):
 
     def fake_popen(command, *, purpose, **kwargs):
         captured["command"] = list(command)
+        captured["visible"] = kwargs.get("visible_console", False)
+        captured["stderr"] = kwargs.get("stderr")
         return FakeLoginProcess()
 
     monkeypatch.setattr(ai_providers, "popen_hidden_subprocess", fake_popen)
     assert provider._login_command() == [r"C:\tools\agy.exe"]
     provider._launch_visible_login()
     assert captured["command"] == [r"C:\tools\agy.exe"]
+    assert not captured["visible"]
+    assert captured["stderr"] == subprocess.PIPE
 
 
 def test_login_probe_requires_models_listing(monkeypatch):
