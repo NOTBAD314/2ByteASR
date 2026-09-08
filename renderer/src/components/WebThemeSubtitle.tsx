@@ -193,15 +193,15 @@ const tokenStyle = (
   cueSeconds: number,
 ): React.CSSProperties => ({
   '--wt-font': fontStackToken(appearance.fontFamily),
-  '--wt-size': `${Number(appearance.fontSize || 58).toFixed(2)}px`,
+  '--wt-size': `${(Number(appearance.fontSize || 58)*height/1080).toFixed(4)}px`,
   '--wt-weight': appearance.bold === false ? '400' : '700',
   '--wt-slant': appearance.italic ? 'italic' : 'normal',
   '--wt-color': String(appearance.color || '#FFFFFF'),
   '--wt-stroke': String(appearance.strokeColor || '#000000'),
-  '--wt-stroke-w': `${Number(appearance.strokeWidth || 3).toFixed(2)}px`,
+  '--wt-stroke-w': `${(Number(appearance.strokeWidth ?? 3)*height/1080).toFixed(4)}px`,
   '--wt-stroke2': String(appearance.stroke2Color || appearance.strokeColor || '#000000'),
-  '--wt-stroke2-w': `${Number(appearance.stroke2Width || 0).toFixed(2)}px`,
-  '--wt-spacing': `${Number(appearance.letterSpacing || 0).toFixed(2)}px`,
+  '--wt-stroke2-w': `${(Number(appearance.stroke2Width || 0)*height/1080).toFixed(4)}px`,
+  '--wt-spacing': `${(Number(appearance.letterSpacing || 0)*height/1080).toFixed(4)}px`,
   '--wt-w': `${Math.round(width)}px`,
   '--wt-h': `${Math.round(height)}px`,
   // One design unit: 12px at the 1080p reference, scaled with stage height.
@@ -307,7 +307,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   return (
     <AbsoluteFill className="wt-scope" style={tokens}>
       <style>{css}</style>
-      <div ref={ref} className="wt-cue">
+      <div ref={ref} className="wt-cue" style={{position:'absolute', inset:0}}>
         <div dangerouslySetInnerHTML={{__html: html}} />
       </div>
       {debug

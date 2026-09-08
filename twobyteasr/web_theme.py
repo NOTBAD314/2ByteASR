@@ -1594,25 +1594,26 @@ ARCHIVE_DEMO_SECONDS = 3.4
 #   用 calc(var(--wt-t)) 表达时间的主题在 live 页同样成立）。
 _LIVE_DRIVER_SCRIPT = """
 window.__2byteSeek = async function (cueMs, stageMs) {
-  // 二十一轮：ready 等待 60ms 封顶——Animation.ready 在动画被取消/替换时
-  // 可能永不结算，整页 evaluate 挂死=播放冻成静止帧（用户实测重播十几次
-  // 后卡死）。scrub 精度损失可忽略（后续帧会覆盖）。
-  var capped = function (p) {
-    return Promise.race([p, new Promise(function (res) { setTimeout(res, 60); })]);
-  };
+  var started = performance.now();
+  var metrics = window.__2byteMetrics || (window.__2byteMetrics = {seeks:0, domSwaps:0});
   var stage = document.querySelector('.wt-stage');
   var cue = document.getElementById('wt-cue');
-  async function scrub(root, tMs) {
+  var count = 0;
+  function scrub(root, tMs) {
     if (!root) return;
     var anims = root.getAnimations({subtree: true});
-    for (var i = 0; i < anims.length; i++) { try { anims[i].pause(); } catch (e) {} }
-    for (var j = 0; j < anims.length; j++) {
-      try { await capped(anims[j].ready); } catch (e) {}
-      try { anims[j].currentTime = tMs; } catch (e) {}
+    count += anims.length;
+    // currentTime is writable on a pending CSS animation. Assigning it after
+    // pause is synchronous; waiting for each ready promise adds no precision.
+    for (var i = 0; i < anims.length; i++) {
+      anims[i].pause();
+      anims[i].currentTime = Math.max(0, tMs);
     }
   }
-  await scrub(stage, stageMs);
-  await scrub(cue, cueMs);
+  scrub(stage, stageMs);
+  scrub(cue, cueMs);
+  metrics.seeks++; metrics.animationCount = count;
+  metrics.seekMs = performance.now()-started;
   // 二十四轮：与 TSX 运行时同款 token——部分主题用 var(--wt-t) 参与计算。
   try {
     var scope = document.querySelector('.wt-scope');
@@ -1645,7 +1646,7 @@ window.__2bytePlay = async function (cueMs, stageMs, rate) {
           var timing = a.effect && a.effect.getComputedTiming();
           if (timing && Number.isFinite(timing.endTime)) end = timing.endTime;
         } catch (e) {}
-        if (Number.isFinite(end) && end > 0 && (a.currentTime == null || a.currentTime >= end)) {
+        if (Number.isFinite(end) && (a.currentTime == null || a.currentTime >= end)) {
           a.currentTime = end;  // 钉末态：play() 会回卷 finished 动画重播
           a.pause();
         } else {
@@ -1661,18 +1662,22 @@ window.__2bytePlay = async function (cueMs, stageMs, rate) {
 // DOM（Python 侧 substitute_placeholders 的 JS 镜像）；重建后由调用方重新
 // __2bytePlay/__2byteSeek 同步动画（新 DOM = 新动画实例）。换页 1-2s vs 换字
 // ~50ms——cue 切换不再丢入场首帧。
-window.__2byteSetCue = function (text, speaker) {
+window.__2byteSetCue = function (text, speaker, durationMs) {
+  var started = performance.now();
   var cue = document.getElementById('wt-cue');
   var template = window.__2byteCueTemplate;
   if (!cue || typeof template !== 'string') return false;
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
+  var scope = document.querySelector('.wt-scope');
+  if (scope && Number.isFinite(durationMs)) scope.style.setProperty('--wt-dur', Math.max(50,durationMs)+'ms');
   var s = String(text == null ? '' : text);
   var escaped = esc(s).replace(/\\n/g, '<br>');
   var words = '';
-  for (var i = 0; i < s.length; i++) {
-    var ch = s[i];
+  var chars = Array.from(s);
+  for (var i = 0; i < chars.length; i++) {
+    var ch = chars[i];
     words += /\s/.test(ch) ? ' ' : '<span class="wt-w">' + esc(ch) + '</span>';
   }
   var html = template
@@ -1681,6 +1686,8 @@ window.__2byteSetCue = function (text, speaker) {
     .replace(/\{\{\s*speaker\s*\}\}/g, esc(String(speaker || '')))
     .replace(/\{\{\s*translation\s*\}\}/g, '');
   cue.innerHTML = html;
+  var metrics = window.__2byteMetrics || (window.__2byteMetrics = {seeks:0,domSwaps:0});
+  metrics.domSwaps++; metrics.domMs=performance.now()-started;
   return true;
 };
 """
@@ -1712,13 +1719,12 @@ def theme_archive_html(
     # 十八轮：档案演示注入主题自带外观（像素字体栈/主题文字色），
     # 双击浏览器打开就是主题设计本貌，而不是工程默认外观。
     look = effective_appearance(document.to_dict())
-    duration = max(0.2, float(duration_seconds))
-    replay_script = (
-        f"setInterval(replay, {int(ARCHIVE_DEMO_SECONDS * 1000)});\n"
-        "  frame.addEventListener('click', replay);"
-        if auto_replay
-        else ""
-    )
+    duration = max(0.05, float(duration_seconds))
+    replay_script = ("<script>(function(){var cue=document.getElementById('wt-cue');"
+        "function replay(){var clone=cue.cloneNode(true);cue.parentNode.replaceChild(clone,cue);cue=clone;}"
+        f"setInterval(replay,{int(ARCHIVE_DEMO_SECONDS*1000)});"
+        "document.getElementById('wt-frame').addEventListener('click',replay);})();</script>"
+        if auto_replay else "")
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -1729,14 +1735,13 @@ def theme_archive_html(
   .wt-frame {{ position: relative; width: 100%; height: 100%; overflow: hidden; }}
   .wt-scope {{ position: absolute; inset: 0;
     --wt-font: {look["fontFamily"]};
-    --wt-size: {float(look["fontSize"]):.0f}px; --wt-weight: {"700" if look["bold"] else "400"}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
-    --wt-stroke: {look["strokeColor"]}; --wt-stroke-w: {float(look["strokeWidth"]):.1f}px; --wt-stroke2: {look["stroke2Color"]}; --wt-stroke2-w: {float(look["stroke2Width"]):.1f}px;
-    --wt-spacing: {float(look["letterSpacing"]):.1f}px; --wt-u: 12px; --wt-dur: {duration:.3f}s; --wt-t: 0s; --wt-at: 3; --wt-p: 0;
-    display: flex; align-items: flex-end; justify-content: center;
-    padding-bottom: 10vh; box-sizing: border-box;
+    --wt-size: {float(look["fontSize"])/10.8:.6f}vh; --wt-weight: {"700" if look["bold"] else "400"}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
+    --wt-stroke: {look["strokeColor"]}; --wt-stroke-w: {float(look["strokeWidth"])/10.8:.6f}vh; --wt-stroke2: {look["stroke2Color"]}; --wt-stroke2-w: {float(look["stroke2Width"])/10.8:.6f}vh;
+    --wt-spacing: {float(look["letterSpacing"])/10.8:.6f}vh; --wt-u: 1.111111vh; --wt-w: 100vw; --wt-h: 100vh; --wt-dur: {duration:.3f}s; --wt-t: 0s; --wt-at: 0s; --wt-p: 0;
+    box-sizing: border-box;
   }}
   .wt-stage {{ position: absolute; inset: 0; }}
-  .wt-cue {{ position: relative; }}
+  .wt-cue {{ position: absolute; inset: 0; }}
 {document.stage_css}
 {document.cue_css}
 </style>
@@ -1753,19 +1758,7 @@ def theme_archive_html(
 <script>
 {_LIVE_DRIVER_SCRIPT}
 </script>
-<script>
-(function () {{
-  var frame = document.getElementById('wt-frame');
-  var cue = document.getElementById('wt-cue');
-  if (!frame || !cue) return;
-  function replay() {{
-    var clone = cue.cloneNode(true);
-    cue.parentNode.replaceChild(clone, cue);
-    cue = clone;
-  }}
-  {replay_script}
-}})();
-</script>
+{replay_script}
 </body>
 </html>
 """

@@ -40,6 +40,7 @@
 遵从 2026-09-08 用户偏好，视觉由 GPT/Codex 自身评审，不使用 agy 视觉评审。Antigravity provider 诊断仍属本轮范围。
 
 ## Progress
+- C里程碑：共享浏览器/独立页面租约、删除生产整段录制、single-flight最新时钟与带身份帧、同主题换时长DOM快路径、无demo与逐动画ready等待、统一预览/导出尺寸；24项Web回归通过。真实源码`20260908-165606`，1×/2×发布p95=45.0/56.7ms，首帧32.6/45.2ms，30操作最大266ms；性能尚未达标，须在牌体纹理改版后继续测量。mpv容器与theme_canvas均为[0,61,600,338]，外部61px留白来自600×460窗口适配16:9，不是效果层额外黑条。
 - B：输入 raster 绑定身份与动画合成输出分离，geometry sync 不重绑旧帧；异步 LIVE 增加单调 generation，拖动终帧保留至正式视觉原子接管；Applied Graph 暂停也保持 LIVE。25 项相关单测通过；第二次源码 headed `20260908-163122` 54/54 通过（静态收敛样本），新增立即交接与播放连续采样，动态/冻结验收继续推进。
 - C 基线：真实 Chromium `tmp/web-baseline/measurements.json`：LIVE set 内部 4574.6ms，其中 bundle 4255.0ms、browser 253.9ms；已加载 play 内部约35ms，30 次暂停 seek 104–129ms。原始页持续帧接近60fps，尚未复现单页十秒冻结；生产导入确实剔除档案 demo 循环。
 - 基线导航、附件全文/三图/theme.html、上一轮计划与架构已核对，实施前建立本计划。

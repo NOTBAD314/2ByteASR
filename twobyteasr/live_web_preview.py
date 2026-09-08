@@ -1,22 +1,9 @@
-"""Live web-theme preview: real-time HTML/CSS frames for the video layer.
+"""Clock-driven CSS previews, with one page lease per consumer.
 
-Round 20 用 screencast 推帧 + 页面自由播放替代逐帧截图（21fps）。二十四轮再换
-范式——**条带预渲染（record-once → replay）**：主题+文案+时长确定后，录制线程
-用 live 页以加速率把完整动画（0 → span+400ms，含入场/持住/出场）录成帧序列，
-回放泵此后**只按播头查帧**：
-
-- 暂停 = 精确冻结帧；seek/倒放 = 即查即得；任意倍速天然支持；
-- 同一条带每次播放逐帧一致（用户要的"预渲染好之后播放起来都一样"）；
-- 条带完成后完全不依赖 Chromium/node 存活（长播静止帧根因消除）；
-- 回放零页调用——视频层/演示带/AI 面板共用一个 live 页的"页战争"消除
-  （模块级 :data:`GLOBAL_PAGE_LOCK` 串行化所有录制，回放不碰页）。
-
-两种消费模式（与 v2 兼容）：
-
-- ``time_provider`` callable -> 视频层。返回 ``None`` 表示 cue 已出界（worker 发
-  :attr:`exited` 让画布按 ownership 隐藏），或 4 元组 ``(cue_ms, stage_ms,
-  playing, rate)``。
-- ``loop_seconds`` -> 演示带（墙钟循环；首圈录制，其后循环回放，不再占页）。
+PlaybackClock supplies cue-local time. Each worker has one in-flight browser
+operation and reads the newest clock/configuration after every await. The
+shared browser service owns the pages; no whole-cue recording can block play.
+The legacy strip data types remain readable for cache compatibility only.
 """
 
 from __future__ import annotations
@@ -253,12 +240,18 @@ def _decode_frame(data: bytes):
         return None
 
 
-class LiveWebPreviewWorker(QObject):
-    """Record once in a background thread; replay frames from the strip store.
+class WebFrame(bytes):
+    """PNG with immutable publication identity across queued Qt signals."""
 
-    Signals hop to the GUI thread for publishing (:attr:`frame_ready` from
-    either the replay pump or the recorder while it streams the first pass).
-    """
+    def __new__(cls, png, worker_id, content_key, generation):
+        obj = super().__new__(cls, png)
+        obj.worker_id, obj.content_key, obj.generation = worker_id, content_key, generation
+        obj.produced_at = time.monotonic()
+        return obj
+
+
+class LiveWebPreviewWorker(QObject):
+    """Stream the current clock from an independently owned browser page."""
 
     frame_ready = Signal(object, float, float)  # 原始 PNG bytes（发布线程再解码），cue_ms, stage_ms
     failed = Signal(str)
@@ -300,6 +293,8 @@ class LiveWebPreviewWorker(QObject):
         self._record_failures = 0
         self._last_emit_t: float | None = None
         self._html_lock = threading.Lock()
+        self.metrics = []
+        self._configuration_generation = 0
 
     # ------------------------------------------------------------------
     # configuration
@@ -332,15 +327,17 @@ class LiveWebPreviewWorker(QObject):
         # 二十二轮契约保留：主题键与文案分离（同主题换文案不整页重载）。
         theme_key = hashlib.sha1(
             json.dumps(
-                [document_theme_digest(dict(theme)), speaker, round(duration, 3)],
+                [document_theme_digest(dict(theme))],
                 ensure_ascii=False, sort_keys=True,
             ).encode("utf-8")
         ).hexdigest()[:16]
         # 二十四轮：条带身份 = 主题键 + 文案（换文案=新条带）。
-        strip_key = _strip_key_for(theme_key, text)
+        strip_key = _strip_key_for(theme_key, json.dumps([text, speaker, round(duration, 3)], ensure_ascii=False))
         with self._html_lock:
+            if self._strip_key != strip_key:
+                self._configuration_generation += 1
             self._html = html
-            self._strip_span_ms = max(200.0, duration * 1000.0)
+            self._strip_span_ms = max(50.0, duration * 1000.0)
             self._strip_key = strip_key
             self._strip_text = text
             self._strip_speaker = speaker
@@ -355,72 +352,10 @@ class LiveWebPreviewWorker(QObject):
                 self._pending_text = (text, speaker)
         return theme_key
 
-    def warm(
-        self,
-        *,
-        theme: Mapping[str, Any],
-        text: str,
-        speaker: str = "",
-        duration_seconds: float | None = None,
-    ) -> None:
-        """Queue a background strip record for an upcoming cue (dedup, capped).
-
-        不经 :meth:`configure`——那是活跃 cue 的身份切换入口；warm 只登记
-        后台录制任务（同 key 去重、已录完跳过、队列有上限）。
-        """
-        spec = self._build_spec(
-            theme=theme, text=text, speaker=speaker,
-            duration_seconds=duration_seconds, is_active=False,
-        )
-        if spec is None:
-            return
-        with self._html_lock:
-            if any(item["key"] == spec["key"] for item in self._warm_queue):
-                return
-            if len(self._warm_queue) >= _WARM_QUEUE_CAP:
-                return
-        if GLOBAL_WEB_STRIP_STORE.is_complete(spec["key"]):
-            return
-        with self._html_lock:
-            self._warm_queue.append(spec)
-
-    def _build_spec(
-        self,
-        *,
-        theme: Mapping[str, Any],
-        text: str,
-        speaker: str = "",
-        duration_seconds: float | None = None,
-        is_active: bool,
-    ) -> dict[str, Any] | None:
-        from .web_theme import theme_archive_html
-
-        duration = float(
-            duration_seconds if duration_seconds is not None
-            else (self._loop_seconds or 2.4)
-        )
-        text = str(text or "字幕预览ABC123")
-        speaker = str(speaker or "")
-        theme_key = hashlib.sha1(
-            json.dumps(
-                [document_theme_digest(dict(theme)), speaker, round(duration, 3)],
-                ensure_ascii=False, sort_keys=True,
-            ).encode("utf-8")
-        ).hexdigest()[:16]
-        strip_key = _strip_key_for(theme_key, text)
-        html = theme_archive_html(
-            dict(theme), sample_text=text, speaker=speaker,
-            duration_seconds=duration, auto_replay=False,
-        )
-        return {
-            "key": strip_key,
-            "theme_key": theme_key,
-            "html": html,
-            "text": text,
-            "speaker": speaker,
-            "span_ms": max(200.0, duration * 1000.0),
-            "is_active": bool(is_active),
-        }
+    def warm(self, **kwargs) -> None:
+        # Browser/font warmup is shared. Never navigate the active consumer's
+        # page to an upcoming cue or record whole strips behind a page lock.
+        return
 
     def mark_dirty(self) -> None:
         """Recovery path: drop the active strip and force a page reload."""
@@ -430,7 +365,8 @@ class LiveWebPreviewWorker(QObject):
             key = self._strip_key
         if key:
             GLOBAL_WEB_STRIP_STORE.discard(key)
-        reset_page_state()
+        with self._html_lock:
+            self._configuration_generation += 1
 
     @property
     def html_key(self) -> str:
@@ -454,11 +390,6 @@ class LiveWebPreviewWorker(QObject):
             target=self._run, daemon=True, name=self._name,
         )
         self._thread.start()
-        self._recorder = threading.Thread(
-            target=self._record_loop, daemon=True, name=f"{self._name}-recorder",
-        )
-        self._recorder.start()
-
     def stop(self) -> None:
         self._stop.set()
 
@@ -471,243 +402,108 @@ class LiveWebPreviewWorker(QObject):
     # ------------------------------------------------------------------
 
     def _run(self) -> None:
+        from .renderer_service import GLOBAL_RENDERER_SERVICE, LiveRendererSession
+
+        service = LiveRendererSession(GLOBAL_RENDERER_SERVICE)
         started = time.monotonic()
-        exited_sent = False
-        while not self._stop.is_set():
-            info = self._resolve_time(started)
-            if info is None:
-                if not exited_sent:
-                    exited_sent = True
+        loaded_theme = loaded_content = ""
+        applied = None
+        seq = 0
+        failures = 0
+        try:
+            while not self._stop.is_set():
+                info = self._resolve_time(started)
+                if info is None:
                     self.exited.emit()
-                return
-            cue_ms, stage_ms, _playing, _rate = info
-            cue_ms = float(cue_ms)
-            stage_ms = float(stage_ms)
-            with self._html_lock:
-                key = self._strip_key
-            if key:
-                frame = GLOBAL_WEB_STRIP_STORE.frame(key, cue_ms)
-                if frame is not None and frame[1] != self._last_emit_t:
-                    self._last_emit_t = frame[1]
-                    self.frame_ready.emit(frame[0], cue_ms, stage_ms)
-            time.sleep(_POLL_SECONDS)
-
-    # ------------------------------------------------------------------
-    # recorder（唯一触碰 live 页的路径）
-    # ------------------------------------------------------------------
-
-    def _record_loop(self) -> None:
-        from .renderer_service import GLOBAL_RENDERER_SERVICE, RendererServiceError
-
-        while not self._stop.is_set():
-            target = self._pick_target()
-            if target is None:
-                time.sleep(0.15)
-                continue
-            try:
-                completed = self._record_strip(GLOBAL_RENDERER_SERVICE, target)
-                self._record_failures = 0
-                if completed:
-                    self.recorded.emit(target["key"])
-            except RendererServiceError as exc:
-                reset_page_state()
-                self._record_failures += 1
-                if self._record_failures >= _MAX_CONSECUTIVE_FAILURES:
-                    self.failed.emit(str(exc))
                     return
-                time.sleep(0.5)
-            except Exception:  # noqa: BLE001 - recorder must never crash the app
-                self._record_failures += 1
-                if self._record_failures >= _MAX_CONSECUTIVE_FAILURES:
-                    self.failed.emit("live preview recorder failed")
-                    return
-                time.sleep(0.5)
-
-    def _pick_target(self) -> dict[str, Any] | None:
-        """活跃条带优先（每次重判——播头切到冷 cue 时抢占 warm 录制）。"""
-        with self._html_lock:
-            key, span = self._strip_key, self._strip_span_ms
-            html, theme_key = self._html, self._theme_key
-            spec_text, spec_speaker = self._strip_text, self._strip_speaker
-        if key and not GLOBAL_WEB_STRIP_STORE.is_complete(key):
-            # 活跃 spec 从最新 configure 状态重建（html 与 span 始终同源）。
-            return {
-                "key": key, "theme_key": theme_key, "html": html,
-                "span_ms": span, "is_active": True,
-                "text": spec_text, "speaker": spec_speaker,
-            }
-        warm = None
-        with self._html_lock:
-            if self._warm_queue:
-                warm = self._warm_queue.pop(0)
-        if warm is not None and GLOBAL_WEB_STRIP_STORE.is_complete(warm["key"]):
-            return None  # 已录完：下一轮再挑
-        return warm
-
-    def _active_strip_missing(self, recording_key: str) -> bool:
-        """True = 播头处的活跃条带换了且未录好（当前录制应让位）。"""
-        with self._html_lock:
-            key = self._strip_key
-        return bool(key and key != recording_key and not GLOBAL_WEB_STRIP_STORE.is_complete(key))
-
-    def _record_strip(self, service, spec: dict[str, Any]) -> bool:
-        """Record one strip (resumable). Returns True when the strip completed."""
-        strip = GLOBAL_WEB_STRIP_STORE.peek(spec["key"])
-        if strip is not None and strip.done:
-            return False
-        if strip is None:
-            strip = GLOBAL_WEB_STRIP_STORE.create(spec["key"], spec["span_ms"])
-        start_t = strip.times[-1] if strip.times else 0.0
-        rate_hint = 1.0
-        if spec["is_active"]:
-            info = self._resolve_time(time.monotonic())
-            if info is not None:
-                rate_hint = max(0.25, float(info[3] or 1.0))
-        # 录制率：1x 播放用 1.0x 录——帧密度 ~30fps（everyNth=1），且录制流
-        # 恰好按播头速度推进（冷 cue 首遍=直播体验，录完即得完整条带）。
-        # 加速只在播放本身加速时使用（密度换追进度）。
-        if rate_hint > 1.5:
-            record_rate = min(4.0, max(1.0, rate_hint * 2.0))
-        else:
-            record_rate = 1.0
-        completed = False
-        # 拿锁前先查停机（worker.stop() 后不得再进入长 live_set——被停 worker
-        # 持锁卡在冷启动 live_set 里，会把后续 worker 的录制堵到超时为止，
-        # 用户实测"刚打开全程镜像"的机制链之一）。
-        if self._stop.is_set():
-            GLOBAL_WEB_STRIP_STORE.abandon(strip)
-            return False
-        with GLOBAL_PAGE_LOCK:
-            if self._stop.is_set():
-                # 等锁期间被停：立刻让位，不发起任何页调用。
-                GLOBAL_WEB_STRIP_STORE.abandon(strip)
-                return False
-            try:
-                self._ensure_page(service, spec)
-                if start_t <= 0.0 and spec["is_active"]:
-                    # 即时反馈：先在当前播头位置播一帧种子（scrub+截图）。
-                    info = self._resolve_time(time.monotonic())
-                    if info is not None:
-                        seed = service.live_pause(cue_ms=float(info[0]), stage_ms=float(info[1]))
-                        if seed:
-                            self.frame_ready.emit(seed, float(info[0]), float(info[1]))
-                # everyNthFrame=1（60fps 捕获）：加速录制下仍保住 ≥24 动画fps
-                # 的条带密度（everyNthFrame=2 时 2.5x 录制只有 ~12 动画fps，回放
-                # 会跳帧）。
-                service.live_play(
-                    cue_ms=start_t, stage_ms=start_t, rate=record_rate,
-                    every_nth_frame=1,
-                )
-                t0 = time.monotonic() - start_t / (1000.0 * record_rate)
-                seq = 0
-                window_started = time.monotonic()
-                pngs_in_window = 0
-                last_kick_at = 0.0
-                kicks = 0
-                while not self._stop.is_set():
-                    frontier = (time.monotonic() - t0) * 1000.0 * record_rate
-                    if frontier >= spec["span_ms"] + _TAIL_MS:
-                        completed = True
-                        break
-                    if self._active_strip_missing(spec["key"]):
-                        break  # 播头切到别的冷 cue：让位（保留断点，稍后续录）
-                    # 吞吐看门狗（二十五轮）：worker 线程内 screencast 推流可能
-                    # 退化为"极慢"（40s 零星 1-2 帧，把无帧阈值一直续命；同序列
-                    # 主线程健康，管道/GIL 层怪象未定位）——按 2s 窗口吞吐判定：
-                    # <2 帧即 kick live_play；连续两个病态窗口切换确定性 live_frame
-                    # 逐帧拉取（scrub+截图，~8fps 密度但必然完整）。
-                    now_wall = time.monotonic()
-                    if now_wall - window_started >= 2.0:
-                        if pngs_in_window < 2:
-                            kicks += 1
-                            if kicks >= 2:
-                                self._record_by_frame_pull(service, spec, strip, frontier)
-                                completed = True
-                                break
-                            t0 = now_wall - frontier / (1000.0 * record_rate)
-                            service.live_play(
-                                cue_ms=frontier, stage_ms=frontier, rate=record_rate,
-                                every_nth_frame=1,
-                            )
+                with self._html_lock:
+                    generation = self._configuration_generation
+                    theme_key, content_key = self._theme_key, self._strip_key
+                    html, text, speaker = self._html, self._strip_text, self._strip_speaker
+                    span, dirty = self._strip_span_ms, self._html_dirty
+                if not content_key:
+                    self._stop.wait(.01)
+                    continue
+                try:
+                    if loaded_content != content_key or dirty:
+                        t0 = time.perf_counter()
+                        if loaded_theme != theme_key or dirty:
+                            service.live_set(html, width=self._width, height=self._height)
+                            phase = "page_load"
                         else:
-                            kicks = 0
-                        window_started = now_wall
-                        pngs_in_window = 0
-                    new_seq, png = service.live_latest(since_seq=seq)
-                    if png:
-                        seq = new_seq
-                        pngs_in_window += 1
-                        GLOBAL_WEB_STRIP_STORE.append(strip, frontier, png)
-                        if spec["is_active"]:
-                            # 录制期上屏=服务"≤播头的最新已录帧"（跟随播头、
-                            # 不超前）；暂停时种子帧已就位、录制静默进行——
-                            # "暂停=冻结"不被录制流打破。
-                            info = self._resolve_time(time.monotonic())
-                            if info is not None and info[2]:
-                                cached = strip.frame_at(min(float(info[0]), frontier))
-                                if cached is not None and cached[1] != self._last_emit_t:
-                                    self._last_emit_t = cached[1]
-                                    self.frame_ready.emit(
-                                        cached[0], float(info[0]), float(info[1]),
-                                    )
-                    time.sleep(_RECORD_POLL_SECONDS)
-            finally:
-                if completed:
-                    GLOBAL_WEB_STRIP_STORE.finish(strip)
-                    self.configured.emit(spec["key"])
-                else:
-                    GLOBAL_WEB_STRIP_STORE.abandon(strip)
-                    if not spec["is_active"]:
-                        # warm 被抢占：回队首，等活跃条带录完再来。
+                            service.live_text(text=text, speaker=speaker, duration_ms=span)
+                            phase = "cue_dom"
+                        self._metric(phase, t0)
+                        loaded_theme, loaded_content = theme_key, content_key
                         with self._html_lock:
-                            self._warm_queue.insert(0, spec)
-        return completed
-
-    def _record_by_frame_pull(self, service, spec: dict[str, Any], strip, from_ms: float) -> None:
-        """降级录制通道：live_frame（scrub+captureScreenshot）逐帧拉取。
-
-        screencast 推流在 worker 线程内可能静默断流（kick 两次仍断）——本通道
-        每帧确定性截图（~100-200ms/帧）。二十七轮：step 从 120ms 收紧到 40ms
-        ——scrub 是确定性的，请求的时间点密度=条带密度（120ms 时回放恒定
-        8.3fps"一卡一卡"；40ms≈25fps，录制墙钟变慢 3 倍但只在推流已病的
-        降级路径上发生）。
-        """
-        step_ms = 40.0
-        t_ms = max(from_ms, strip.times[-1] + step_ms if strip.times else from_ms)
-        end_ms = spec["span_ms"] + _TAIL_MS
-        while not self._stop.is_set() and t_ms < end_ms:
-            if self._active_strip_missing(spec["key"]):
-                return
+                            if generation == self._configuration_generation:
+                                self._html_dirty = False
+                        applied = None
+                        seq = 0
+                        if generation != self._configuration_generation or self._stop.is_set():
+                            continue
+                        self.configured.emit(content_key)
+                        # Time spent loading is not playback time: read the
+                        # clock again before applying any animation state.
+                        continue
+                    cue, stage, playing, rate = info
+                    wall = time.monotonic()
+                    expected = (applied[0] + (wall-applied[4])*1000*applied[3]
+                                if applied and applied[2] else applied[0] if applied else None)
+                    changed = (applied is None or playing != applied[2] or rate != applied[3]
+                               or abs(cue-expected) > (45 if playing else .5)
+                               or abs((stage-cue)-(applied[1]-applied[0])) > 45)
+                    if changed:
+                        t0 = time.perf_counter()
+                        if playing:
+                            service.live_play(cue_ms=cue, stage_ms=stage, rate=rate, every_nth_frame=1)
+                            png = None
+                        else:
+                            png = service.live_pause(cue_ms=cue, stage_ms=stage)
+                        self._metric("play" if playing else "seek", t0)
+                        applied = (cue, stage, playing, rate, wall)
+                        latest = self._resolve_time(started)
+                        if self._stop.is_set() or generation != self._configuration_generation or latest is None:
+                            continue
+                        # A pause/seek may have changed while CDP was in flight.
+                        expected_now = cue + (time.monotonic()-wall)*1000*rate if playing else cue
+                        if latest[2] != playing or abs(latest[0]-expected_now) > 60:
+                            continue
+                        if png:
+                            self.frame_ready.emit(WebFrame(png,id(self),content_key,generation), cue, stage)
+                        # Discard any frames from the state preceding sync.
+                        seq, _ = service.live_latest(since_seq=0)
+                    if playing:
+                        t0 = time.perf_counter()
+                        seq, png = service.live_latest(since_seq=seq)
+                        if png and generation == self._configuration_generation and not self._stop.is_set():
+                            current = self._resolve_time(started)
+                            if current and current[2]:
+                                self.frame_ready.emit(WebFrame(png,id(self),content_key,generation), current[0], current[1])
+                                self._metric("frame_transport", t0)
+                    failures = 0
+                    self._stop.wait(.005 if playing else .010)
+                except Exception as exc:
+                    if self._stop.is_set():
+                        return
+                    failures += 1
+                    self.metrics.append({"phase":"error", "message":str(exc), "wall":time.monotonic()})
+                    if failures >= _MAX_CONSECUTIVE_FAILURES:
+                        self.failed.emit(str(exc))
+                        return
+                    loaded_theme = loaded_content = ""
+                    self._stop.wait(.05)
+        finally:
             try:
-                png = service.live_frame(cue_ms=t_ms, stage_ms=t_ms, timeout=8.0)
+                service.close()
             except Exception:
-                return
-            if png:
-                GLOBAL_WEB_STRIP_STORE.append(strip, t_ms, png)
-            t_ms += step_ms
+                pass  # service shutdown already closes its page leases
 
-    def _ensure_page(self, service, spec: dict[str, Any]) -> None:
-        """Make the live page show this strip's content (fast text swap if possible)."""
-        if _PAGE_STATE["strip"] == spec["key"]:
-            return
-        if (
-            spec.get("text")
-            and _PAGE_STATE["theme"] == spec["theme_key"]
-            and _PAGE_STATE.get("text") not in (None, spec["text"])
-        ):
-            # 同主题换文案：live_text 快路径（~50ms）不整页重载。
-            service.live_text(text=spec["text"], speaker=spec.get("speaker") or "")
-        else:
-            # 45s：冷启动（首次 bundle + 浏览器拉起）可达数十秒——启动预热
-            # （studio 打开 2.5s 后后台 warm）让冷启动常态下不再发生；90s 会
-            # 让被停 worker 持锁过久（二十五轮用户实测卡全程镜像）。
-            service.live_set(
-                spec["html"], width=self._width, height=self._height, timeout=45.0,
-            )
-        _PAGE_STATE["strip"] = spec["key"]
-        _PAGE_STATE["theme"] = spec["theme_key"]
-        _PAGE_STATE["text"] = spec.get("text")
-        _PAGE_STATE["speaker"] = spec.get("speaker")
+    def _metric(self, phase, started):
+        self.metrics.append({"phase":phase,"duration_ms":(time.perf_counter()-started)*1000,
+                             "wall":time.monotonic()})
+        if len(self.metrics)>600:
+            del self.metrics[:-600]
 
     # ------------------------------------------------------------------
     # time resolution

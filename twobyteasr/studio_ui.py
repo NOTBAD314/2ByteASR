@@ -721,7 +721,7 @@ class SubtitleStudioPage(
             try:
                 from .renderer_service import GLOBAL_RENDERER_SERVICE
 
-                GLOBAL_RENDERER_SERVICE.warm(timeout=180.0)
+                GLOBAL_RENDERER_SERVICE.warm_live()
             except Exception:
                 pass
 

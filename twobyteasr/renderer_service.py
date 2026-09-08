@@ -439,6 +439,9 @@ class RendererService:
             timeout=timeout,
         )
 
+    def warm_live(self, *, timeout=10.0):
+        return self._live_request({"type": "warm_live"}, timeout=timeout)
+
     def live_frame(self, *, cue_ms: float, stage_ms: float, timeout: float = 5.0) -> bytes:
         """Scrub the live page to (cue_ms, stage_ms) and return PNG bytes."""
         payload = self._live_request(
@@ -483,10 +486,12 @@ class RendererService:
 
         return base64.b64decode(data)
 
-    def live_text(self, *, text: str, speaker: str = "", timeout: float = 5.0) -> None:
+    def live_text(self, *, text: str, speaker: str = "", duration_ms: float = 2400,
+                  timeout: float = 5.0) -> None:
         """Swap the cue text on the loaded page without a reload (~50ms)."""
         self._live_request(
-            {"type": "live_text", "text": str(text or ""), "speaker": str(speaker or "")},
+            {"type": "live_text", "text": str(text or ""), "speaker": str(speaker or ""),
+             "duration_ms": max(50, float(duration_ms))},
             timeout=timeout,
         )
 
@@ -556,6 +561,27 @@ class RendererService:
                 if process is self._process:
                     self._process = None
                 self._closing = False
+
+
+class LiveRendererSession:
+    """A page lease on the shared renderer process; no duplicate renderer."""
+
+    def __init__(self, service: RendererService, session_id: str | None = None):
+        self.service = service
+        self.session_id = session_id or uuid.uuid4().hex
+
+    def _live_request(self, message, *, timeout):
+        return self.service._live_request(dict(message, session_id=self.session_id), timeout=timeout)
+
+    live_set = RendererService.live_set
+    live_frame = RendererService.live_frame
+    live_play = RendererService.live_play
+    live_pause = RendererService.live_pause
+    live_text = RendererService.live_text
+    live_latest = RendererService.live_latest
+
+    def close(self):
+        self._live_request({"type": "live_close"}, timeout=3)
 
 
 GLOBAL_RENDERER_SERVICE = RendererService()

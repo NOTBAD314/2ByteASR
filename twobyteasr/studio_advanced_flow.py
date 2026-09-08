@@ -55,7 +55,7 @@ class StudioAdvancedFlowMixin:
     _WEB_LIVE_FRESH_SECONDS = 2.5
     _WEB_LIVE_WATCHDOG_MS = 1500
     # 二十七轮：发布门周期（≈30fps）；冲洗定时器按门的剩余时间起表。
-    _WEB_LIVE_GATE_SECONDS = 0.033
+    _WEB_LIVE_GATE_SECONDS = 0.016
 
     @staticmethod
     def _web_live_preview_enabled() -> bool:
@@ -341,6 +341,8 @@ class StudioAdvancedFlowMixin:
                 continue
 
     def _on_web_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
+        if not self._web_frame_is_current(png):
+            return
         snapshot = getattr(self, "_web_live_snapshot", None)
         overlay = getattr(self, "advanced_cue_overlay", None)
         if snapshot is None or overlay is None:
@@ -400,6 +402,10 @@ class StudioAdvancedFlowMixin:
     def _publish_web_live_frame(
         self, data, cue_ms: float, stage_ms: float, snapshot, overlay,
     ) -> None:
+        if not self._web_frame_is_current(data):
+            return
+        if getattr(self, "_web_live_snapshot", snapshot) is not snapshot:
+            return
         # 二十七轮：worker 发原始 PNG bytes——解码（~15ms）在发布线程，
         # GUI 只算几何+门控。首帧（cue 切换/换绑）走完整 set_visual 绑定
         # snapshot/可见性；稳态帧走快速通道（旧路径每帧 ~6 次全画布拷贝+
@@ -509,6 +515,14 @@ class StudioAdvancedFlowMixin:
                 self._schedule_advanced_preview(payload, force=True)
 
         QTimer.singleShot(3000, retry)
+
+    def _web_frame_is_current(self, frame):
+        if not hasattr(frame, "worker_id"):
+            return True  # diagnostic fixtures / pre-tagged transports
+        worker = getattr(self, "_web_live_worker", None)
+        return bool(worker and frame.worker_id == id(worker)
+            and frame.content_key == worker.strip_key
+            and frame.generation == worker._configuration_generation)
 
     def _on_web_live_exited(self) -> None:
         """Cue 结束（播头出界）：worker 自停，画布按 ownership 重判隐藏。"""
@@ -1480,9 +1494,7 @@ class StudioAdvancedFlowMixin:
 
         recipe = snapshot.style_recipe if isinstance(snapshot.style_recipe, Mapping) else {}
         if isinstance(recipe.get("webTheme"), Mapping) and recipe["webTheme"]:
-            # Web themes have no Qt LIVE approximation worth keeping; the
-            # quantized grid frames play like a sprite sequence once warm.
-            return not getattr(self, "_subtitle_transform_interactive", False)
+            return False  # The LIVE browser page owns pause and playback.
         graph = recipe.get("visualGraph") if isinstance(recipe, Mapping) else {}
         source = motion_source(snapshot.motion_recipe, visual_graph=graph if isinstance(graph, Mapping) else {})
         if source == MOTION_SOURCE_VISUAL_GRAPH:

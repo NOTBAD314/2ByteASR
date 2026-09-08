@@ -10,7 +10,8 @@ import time
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--exe', type=Path)
-    parser.add_argument('--scenario', choices=('feedback', 'studio-polish', 'live-edit'), default='feedback')
+    parser.add_argument('--scenario', choices=('feedback', 'studio-polish', 'live-edit', 'web-clock'), default='feedback')
+    parser.add_argument('--theme', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
@@ -35,6 +36,11 @@ def main():
     project = SubtitleProject(media=StudioMedia(path=str(sources[0]), duration_ms=6000, width=1920, height=1080),
         cues=[StudioCue('cue', 0, 6000, '逐轨音量 · 首尾完整性验证')])
     project.validate()
+    if args.theme:
+        from twobyteasr.web_theme import import_theme_archive
+        from twobyteasr.style_recipe import StyleRecipe
+        project.style_recipes[project.cues[0].style_id] = StyleRecipe(
+            name='Clock acceptance',engine='remotion',web_theme=import_theme_archive(args.theme)).to_dict()
     for i in (1, 2):
         asset = add_media_asset(project, sources[i], duration_ms=6000,
             video_metadata={'has_video': True, 'width': 640, 'height': 480 if i == 1 else 360, 'fps': 60},

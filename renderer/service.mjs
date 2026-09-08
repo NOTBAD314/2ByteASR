@@ -2,7 +2,7 @@ import readline from 'node:readline';
 import process from 'node:process';
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import {bundle} from '@remotion/bundler';
+import {AsyncLocalStorage} from 'node:async_hooks';
 import {
   makeCancelSignal,
   openBrowser,
@@ -31,13 +31,19 @@ const compositionCache = new Map();
 // One persistent page rendering the ACTIVE web-theme cue at the current
 // playhead. Python pumps `live_frame` (~20Hz); each call scrubs every CSS
 // animation to (cue_ms, stage_ms) deterministically, then screenshots.
-let livePage = null;
-let liveGeneration = 0;
-let liveViewport = {width: 1280, height: 720};
+// Each preview owns a page, while browser/process/font resources stay shared.
+// AsyncLocalStorage preserves that ownership across concurrent CDP awaits.
+const liveContext = new AsyncLocalStorage();
+const liveSessions = new Map();
+const createLiveState = () => ({page: null, generation: 0,
+  viewport: {width: 1280, height: 720}, sequence: 0, frameSeq: 0,
+  latest: null, attached: false, streaming: false, tail: Promise.resolve(),
+  control: 0, captureEpochMs: 0});
+const defaultLiveState = createLiveState();
+const liveState = () => liveContext.getStore() || defaultLiveState;
 let liveSetSequence = 0;
-let liveScreencastSeq = 0;      // bumps on every pushed compositor frame
-let liveLatest = null;          // {seq, data(base64), ts} — latest only, drop stale
-let liveScreencastAttached = false;
+let browserStarting = null;
+let bundleStarting = null;
 
 // 二十轮：live 预览（用户正看着视频层）抢占 still 预热——取消活动渲染、
 // 丢弃排队 warmers（发 STALE 让 Python 侧不悬挂）。预热只是缓存加速，
@@ -55,35 +61,41 @@ const preemptRendersForLive = () => {
 };
 
 const attachLiveScreencast = (client) => {
-  if (liveScreencastAttached) return;
-  liveScreencastAttached = true;
-  client.on('Page.screencastFrame', async (event) => {
-    liveScreencastSeq += 1;
-    liveLatest = {seq: liveScreencastSeq, data: event.data, ts: now()};
+  if (liveState().attached) return;
+  liveState().attached = true;
+  const state = liveState();
+  client.on('Page.screencastFrame', (event) => liveContext.run(state, async () => {
+    liveState().frameSeq += 1;
+    const captured = Number(event.metadata?.timestamp || 0) * 1000;
+    if (!captured || captured >= state.captureEpochMs) {
+      state.latest = {seq: state.frameSeq, data: event.data, ts: now(), captured_ms: captured};
+    }
     try {
       await client.send('Page.screencastFrameAck', {sessionId: event.sessionId});
     } catch {
       // Session rotated — the next live_set reattaches.
     }
-  });
+  }));
 };
 
 const ensureLiveScreencast = async (everyNthFrame) => {
-  const client = livePage._client();
+  if (liveState().streaming) return;
+  const client = liveState().page._client();
   await client.send('Page.startScreencast', {
     format: 'png',
     everyNthFrame: Math.max(1, Number(everyNthFrame) || 2),
-    maxWidth: liveViewport.width,
-    maxHeight: liveViewport.height,
+    maxWidth: liveState().viewport.width,
+    maxHeight: liveState().viewport.height,
   });
+  liveState().streaming = true;
 };
 
 // Mirror remotion's own screenshotTask param shape exactly — this headless
 // shell rejects Page.captureScreenshot without an explicit clip.
 const captureLivePng = async () => {
-  const client = livePage._client();
-  const target = livePage.target();
-  const viewport = liveViewport;
+  const client = liveState().page._client();
+  const target = liveState().page.target();
+  const viewport = liveState().viewport;
   await client.send('Target.activateTarget', {targetId: target._targetId});
   await client.send('Emulation.setDefaultBackgroundColorOverride', {
     color: {r: 0, g: 0, b: 0, a: 0},
@@ -117,9 +129,12 @@ const send = (payload) => {
 const closeBrowser = async (reason) => {
   const current = browser;
   browser = null;
-  livePage = null;  // the page died with the browser; live_set will reopen
-  liveLatest = null;
-  liveScreencastAttached = false;  // the old client's listeners died with it
+  for (const state of [defaultLiveState, ...liveSessions.values()]) {
+    state.page = null; state.latest = null; state.attached = false; state.streaming = false;
+  }
+  liveState().page = null;
+  liveState().latest = null;
+  liveState().attached = false;  // the old client's listeners died with it
   if (!current) return;
   try {
     await current.close({silent: true});
@@ -154,38 +169,31 @@ const armIdleShutdown = () => {
   idleTimer.unref();
 };
 
-const ensureWarm = async () => {
-  const events = [];
-  if (!serveUrl) {
-    const started = performance.now();
-    events.push(record('service_cold_start'));
-    serveUrl = await bundle({
-      entryPoint,
-      enableCaching: true,
-      onProgress: () => undefined,
-    });
-    events.push(record('bundle_ready', {duration_ms: elapsed(started)}));
-  }
-  if (!browser) {
+const ensureBrowser = async () => {
+  if (browser) return [];
+  if (browserStarting) return browserStarting;
+  browserStarting = (async () => {
     const started = performance.now();
     let browserExecutable = null;
-    try {
-      await fs.access(configuredChrome);
-      browserExecutable = configuredChrome;
-    } catch {
-      browserExecutable = null;
-    }
-    browser = await openBrowser('chrome', {
-      browserExecutable,
-      chromiumOptions: {headless: true},
-      logLevel: 'error',
-    });
+    try { await fs.access(configuredChrome); browserExecutable = configuredChrome; } catch {}
+    browser = await openBrowser('chrome', {browserExecutable,
+      chromiumOptions: {headless: true}, logLevel: 'error'});
     rendererGeneration += 1;
-    events.push(record('browser_start', {
-      duration_ms: elapsed(started),
-      renderer_generation: rendererGeneration,
-    }));
-    events.push(record('font_ready', {renderer_generation: rendererGeneration}));
+    return [record('browser_start', {duration_ms: elapsed(started), renderer_generation: rendererGeneration})];
+  })();
+  try { return await browserStarting; } finally { browserStarting = null; }
+};
+
+const ensureWarm = async () => {
+  const events = await ensureBrowser();
+  if (!serveUrl) {
+    if (!bundleStarting) bundleStarting = (async () => {
+      const started = performance.now();
+      const {bundle} = await import('@remotion/bundler');
+      serveUrl = await bundle({entryPoint, enableCaching: true, onProgress: () => undefined});
+      return record('bundle_ready', {duration_ms: elapsed(started)});
+    })();
+    try { events.push(await bundleStarting); } finally { bundleStarting = null; }
   }
   return events;
 };
@@ -410,27 +418,27 @@ const enqueue = (raw) => {
 };
 
 const ensureLivePage = async (width, height) => {
-  await ensureWarm();
-  if (!livePage) {
+  await ensureBrowser();
+  if (!liveState().page) {
     // remotion's HeadlessBrowser wrapper: newPage needs its own option bag.
-    livePage = await browser.newPage({context: undefined, logLevel: 'error', indent: false, pageIndex: 0});
-    livePage.setDefaultTimeout(8000);
-    liveViewport = {width: 1280, height: 720};
-    liveGeneration += 1;
-    record('live_page_open', {renderer_generation: rendererGeneration, live_generation: liveGeneration});
+    liveState().page = await browser.newPage({context: undefined, logLevel: 'error', indent: false, pageIndex: 0});
+    liveState().page.setDefaultTimeout(8000);
+    liveState().viewport = {width: 1280, height: 720};
+    liveState().generation += 1;
+    record('live_page_open', {renderer_generation: rendererGeneration, live_generation: liveState().generation});
   }
-  liveViewport = {
+  liveState().viewport = {
     width: Math.max(1, Number(width) || 1280),
     height: Math.max(1, Number(height) || 720),
   };
-  await livePage.setViewport({width: liveViewport.width, height: liveViewport.height, deviceScaleFactor: 1});
-  return livePage;
+  await liveState().page.setViewport({width: liveState().viewport.width, height: liveState().viewport.height, deviceScaleFactor: 1});
+  return liveState().page;
 };
 
 const handleLiveSet = async (message) => {
   const started = performance.now();
   touchLiveIdle();
-  preemptRendersForLive();
+  // LIVE has its own pages and does not cancel unrelated export/card jobs.
   const page = await ensureLivePage(Number(message.width || 1280), Number(message.height || 720));
   // The wrapped page has no setContent — park the HTML in a temp file and
   // navigate to it (file:// keeps CJK + big CSS out of URL encoding limits).
@@ -442,7 +450,9 @@ const handleLiveSet = async (message) => {
   fsSync.mkdirSync(liveDir, {recursive: true});
   const htmlPath = pathMod.join(liveDir, `live-${++liveSetSequence}.html`);
   fsSync.writeFileSync(htmlPath, String(message.html || ''), 'utf-8');
-  await page.goto({url: urlMod.pathToFileURL(htmlPath).href, timeout: 15000});
+  try {
+    await page.goto({url: urlMod.pathToFileURL(htmlPath).href, timeout: 15000});
+  } finally { fsSync.rmSync(htmlPath, {force: true}); }
   // 二十一轮：持久透明背景——screencast 推帧与截图共用；不设则推帧是
   // 页面默认白底，整个视频被白背景盖住（暂停种子帧透明→播放全白=闪烁）。
   await page._client().send('Emulation.setDefaultBackgroundColorOverride', {
@@ -455,13 +465,13 @@ const handleLiveSet = async (message) => {
   });
   fsSync.rmSync(htmlPath, {force: true});
   attachLiveScreencast(page._client());
-  liveLatest = null;
-  record('live_set', {total_ms: elapsed(started), live_generation: liveGeneration});
-  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), live_generation: liveGeneration});
+  liveState().latest = null;
+  record('live_set', {total_ms: elapsed(started), live_generation: liveState().generation});
+  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), live_generation: liveState().generation});
 };
 
 const liveScrub = async (cueMs, stageMs) => {
-  await livePage.evaluate(async (cue, stage) => {
+  await liveState().page.evaluate(async (cue, stage) => {
     const driver = window.__2byteSeek;
     if (typeof driver !== 'function') throw new Error('live driver missing');
     await driver(cue, stage);
@@ -471,8 +481,10 @@ const liveScrub = async (cueMs, stageMs) => {
 const handleLivePlay = async (message) => {
   const started = performance.now();
   touchLiveIdle();
-  preemptRendersForLive();
-  if (!livePage) throw new Error('live page not configured (live_set first)');
+  // LIVE has its own pages and does not cancel unrelated export/card jobs.
+  if (!liveState().page) throw new Error('live page not configured (live_set first)');
+  liveState().latest = null;
+  liveState().captureEpochMs = now();
   const cueMs = Math.max(0, Number(message.cue_ms || 0));
   const stageMs = Math.max(0, Number(message.stage_ms || cueMs));
   const rate = Math.min(4.0, Math.max(0.1, Number(message.rate || 1.0)));
@@ -481,7 +493,7 @@ const handleLivePlay = async (message) => {
   // screencast must be watching BEFORE the sync point: a paused page that
   // changes only once (scrub) would otherwise never push that frame.
   await ensureLiveScreencast(Number(message.every_nth_frame || 2));
-  await livePage.evaluate(async (cue, stage, r) => {
+  await liveState().page.evaluate(async (cue, stage, r) => {
     const driver = window.__2bytePlay;
     if (typeof driver !== 'function') throw new Error('live play driver missing');
     await driver(cue, stage, r);
@@ -493,13 +505,15 @@ const handleLivePlay = async (message) => {
 const handleLivePause = async (message) => {
   const started = performance.now();
   touchLiveIdle();
-  preemptRendersForLive();
-  if (!livePage) throw new Error('live page not configured (live_set first)');
+  // LIVE has its own pages and does not cancel unrelated export/card jobs.
+  if (!liveState().page) throw new Error('live page not configured (live_set first)');
   await ensureLiveScreencast(Number(message.every_nth_frame || 2));
+  liveState().latest = null;
+  liveState().captureEpochMs = now();
   await liveScrub(message.cue_ms, message.stage_ms);
   // 二十五轮：scrub 后等渲染落帧再截图——currentTime 写入到合成器上屏之间
   // 有帧间隙，不等会截到半渲染状态（用户实测暂停首帧缺元素）。
-  await livePage.evaluate(() => new Promise((resolve) => {
+  await liveState().page.evaluate(() => new Promise((resolve) => {
     if (typeof requestAnimationFrame === 'function') {
       requestAnimationFrame(() => requestAnimationFrame(resolve));
     } else {
@@ -515,20 +529,21 @@ const handleLivePause = async (message) => {
 
 const handleLiveText = async (message) => {
   const started = performance.now();
-  if (!livePage) throw new Error('live page not configured (live_set first)');
-  await livePage.evaluate((text, speaker) => {
+  if (!liveState().page) throw new Error('live page not configured (live_set first)');
+  await liveState().page.evaluate((text, speaker, duration) => {
     const fn = window.__2byteSetCue;
     if (typeof fn !== 'function') throw new Error('set-cue driver missing');
-    if (!fn(text, speaker)) throw new Error('cue template missing');
-  }, String(message.text || ''), String(message.speaker || ''));
+    if (!fn(text, speaker, duration)) throw new Error('cue template missing');
+  }, String(message.text || ''), String(message.speaker || ''), Number(message.duration_ms || 2400));
+  liveState().latest = null;
   record('live_text', {total_ms: elapsed(started)});
   send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started)});
 };
 
 const handleLiveLatest = async (message) => {
-  if (!livePage) throw new Error('live page not configured (live_set first)');
+  if (!liveState().page) throw new Error('live page not configured (live_set first)');
   const since = Number(message.since_seq || 0);
-  const latest = liveLatest;
+  const latest = liveState().latest;
   if (!latest || latest.seq <= since) {
     send({type: 'result', request_id: message.request_id, status: 'OK', seq: since, unchanged: true});
     return;
@@ -538,16 +553,20 @@ const handleLiveLatest = async (message) => {
     request_id: message.request_id,
     status: 'OK',
     seq: latest.seq,
+    captured_ms: latest.captured_ms,
+    received_ms: latest.ts,
     png_base64: latest.data,
   });
 };
 
 const handleLiveFrame = async (message) => {
   const started = performance.now();
-  if (!livePage) throw new Error('live page not configured (live_set first)');
+  if (!liveState().page) throw new Error('live page not configured (live_set first)');
+  liveState().latest = null;
+  liveState().captureEpochMs = now();
   const cueMs = Math.max(0, Number(message.cue_ms || 0));
   const stageMs = Math.max(0, Number(message.stage_ms || cueMs));
-  await livePage.evaluate(async (cue, stage) => {
+  await liveState().page.evaluate(async (cue, stage) => {
     const driver = window.__2byteSeek;
     if (typeof driver !== 'function') throw new Error('live driver missing');
     await driver(cue, stage);
@@ -560,7 +579,7 @@ const handleLiveFrame = async (message) => {
     request_id: message.request_id,
     status: 'OK',
     total_ms: elapsed(started),
-    live_generation: liveGeneration,
+    live_generation: liveState().generation,
     cue_ms: cueMs,
     stage_ms: stageMs,
     png_base64: png,
@@ -569,6 +588,31 @@ const handleLiveFrame = async (message) => {
 };
 
 const handleMessage = async (message) => {
+  if (message.type === 'live_close') {
+    const state = liveState();
+    if (state.page) await state.page.close();
+    state.page = null; state.latest = null;
+    liveSessions.delete(String(message.session_id));
+    send({type: 'result', request_id: message.request_id, status: 'OK'});
+    return;
+  }
+  if (message.type === 'live_diagnostics') {
+    const diagnostics = await liveState().page.evaluate((selectors) => ({
+      metrics: window.__2byteMetrics || {},
+      animations: document.getAnimations().map(a => ({name: a.animationName, time: a.currentTime,
+        state: a.playState, end: a.effect.getComputedTiming().endTime})),
+      viewport: [innerWidth, innerHeight],
+      roots: ['html','body','.wt-frame','.wt-stage','.wt-cue',...selectors].map(s => {
+        const e=document.querySelector(s),r=e.getBoundingClientRect();
+        const c=getComputedStyle(e);
+        return {selector:s,rect:[r.x,r.y,r.width,r.height],background:c.backgroundColor,
+          opacity:c.opacity,transform:c.transform,fontSize:c.fontSize};
+      })
+    }), message.selectors || []);
+    send({type:'result',request_id:message.request_id,status:'OK',diagnostics,
+      live_generation:liveState().generation});
+    return;
+  }
   if (message.type === 'render') {
     enqueue(message);
     return;
@@ -591,6 +635,13 @@ const handleMessage = async (message) => {
     const started = performance.now();
     const events = await ensureWarm();
     send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), telemetry: events});
+    armIdleShutdown();
+    return;
+  }
+  if (message.type === 'warm_live') {
+    const started = performance.now();
+    const events = await ensureBrowser();
+    send({type:'result',request_id:message.request_id,status:'OK',total_ms:elapsed(started),telemetry:events});
     armIdleShutdown();
     return;
   }
@@ -645,7 +696,27 @@ input.on('line', (line) => {
     send({type: 'protocol_error', error: String(error?.message || error)});
     return;
   }
-  Promise.resolve(handleMessage(message)).catch((error) => {
+  let dispatched;
+  if (String(message.type).startsWith('live_')) {
+    const key = String(message.session_id || 'default');
+    if (!liveSessions.has(key)) liveSessions.set(key, createLiveState());
+    const state = liveSessions.get(key);
+    if (message.type === 'live_latest') {
+      dispatched = liveContext.run(state, () => handleMessage(message));
+    } else {
+      const control = ++state.control;
+      const task = () => liveContext.run(state, async () => {
+        if (['live_play','live_pause','live_frame'].includes(message.type) && control !== state.control) {
+          send({type:'result',request_id:message.request_id,status:'STALE',error:'superseded playback time'});
+          return;
+        }
+        await handleMessage(message);
+      });
+      dispatched = state.tail.then(task, task);
+      state.tail = dispatched.catch(() => undefined);
+    }
+  } else dispatched = handleMessage(message);
+  Promise.resolve(dispatched).catch((error) => {
     send({type: 'result', request_id: message.request_id, status: 'ERROR', error: String(error?.message || error)});
   });
 });
