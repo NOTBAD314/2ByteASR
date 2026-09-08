@@ -1,3 +1,4 @@
+# Legacy Qt decoder comparison tests; process backend contracts live in test_video_decode_pipe.py.
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 from types import SimpleNamespace
@@ -6,7 +7,7 @@ from PySide6.QtCore import QObject
 from PySide6.QtGui import QImage
 from PySide6.QtMultimedia import QMediaPlayer
 from PySide6.QtWidgets import QApplication
-from twobyteasr.secondary_video import _DecoderWorker, SecondaryVideoSource
+from twobyteasr.secondary_video_legacy import _DecoderWorker, SecondaryVideoSource
 
 @pytest.fixture
 def app(): return QApplication.instance() or QApplication([])
@@ -70,7 +71,7 @@ def test_pause_keeps_nearest_frame_despite_backend_preroll_queue(app):
     assert worker.player.seeks==[20000,20000]
 
 def test_late_frame_cannot_rewind_requested_time_and_age_grows(app,monkeypatch):
-    from twobyteasr import secondary_video
+    from twobyteasr import secondary_video_legacy as secondary_video
     now=[10.]
     monkeypatch.setattr(secondary_video,'perf_counter',lambda:now[0])
     source=SecondaryVideoSource();source.generation=2;source.requested_ms=2000

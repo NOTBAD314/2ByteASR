@@ -1,0 +1,98 @@
+import os
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+import time
+from pathlib import Path
+import pytest
+from PySide6.QtWidgets import QApplication
+from twobyteasr.processes import run_hidden_subprocess
+from twobyteasr.secondary_video import SecondaryVideoSource, SourceState
+from twobyteasr.video_decode_pipe import VideoDecodePipe
+
+FFMPEG = Path(__file__).resolve().parents[1] / "tools/ffmpeg/bin/ffmpeg.exe"
+pytestmark = pytest.mark.skipif(not FFMPEG.is_file(), reason="bundled ffmpeg required")
+
+
+@pytest.fixture(scope="module")
+def media(tmp_path_factory):
+    target = tmp_path_factory.mktemp("pipe") / "双色素材.mkv"
+    run_hidden_subprocess([str(FFMPEG), "-y", "-v", "error", "-f", "lavfi", "-i",
+                           "color=red:s=160x90:r=60:d=1", "-f", "lavfi", "-i",
+                           "color=blue:s=160x90:r=60:d=1", "-filter_complex",
+                           "[0:v][1:v]concat=n=2:v=1:a=0", "-c:v", "libx264", str(target)],
+                          purpose="decoder fixture", check=True, timeout=20)
+    return str(target)
+
+
+def wait_for(predicate, timeout=6):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        app = QApplication.instance()
+        if app:
+            app.processEvents()
+        if predicate():
+            return
+        time.sleep(.005)
+    raise AssertionError("decoder did not converge")
+
+
+def test_seek_pause_latest_epoch_and_close(media):
+    app = QApplication.instance() or QApplication([])
+    source = SecondaryVideoSource()
+    try:
+        source.prepare(media)
+        source.request_frame(200, paused=True, seek=True)
+        wait_for(lambda: source.pts_ms == 200)
+        assert source.image.pixelColor(40, 40).red() > 240
+        cache = source.image.cacheKey()
+        for _ in range(10):
+            source.request_frame(200, paused=True, seek=True)
+            app.processEvents()
+        assert source.image.cacheKey() == cache
+        for ms in (1300, 100, 1500):
+            source.request_frame(ms, paused=True, seek=True)
+        wait_for(lambda: source.pts_ms == 1500)
+        assert source.image.pixelColor(40, 40).blue() > 240
+        assert source._image_generation == source.generation
+        assert source.audio_output_attached is False
+        assert source.performance_snapshot()["mailbox_frames"] <= 1
+        source.suspend()
+        assert source.image.isNull()
+        source.request_frame(300, paused=True, seek=True)
+        wait_for(lambda: source.pts_ms == 300 and not source.image.isNull())
+    finally:
+        started = time.monotonic()
+        source.release()
+        assert time.monotonic() - started < 1.2
+        assert source.thread_stopped and source.shutdown_acknowledged
+        source.release()
+
+
+def test_child_kill_recovers_and_buffer_is_bounded(media):
+    pipe = VideoDecodePipe(FFMPEG)
+    try:
+        pipe.request(media, 0, 1, False, 2.)
+        wait_for(lambda: pipe.snapshot()["decoded"] > 0)
+        assert pipe.snapshot()["mailbox_frames"] == 1
+        with pipe._condition:
+            pipe._process.kill()
+        pipe.request(media, 200, 1, False, 2.)
+        wait_for(lambda: pipe.snapshot()["starts"] >= 2 and pipe.snapshot()["pts_ms"] >= 200)
+        assert pipe.snapshot()["failures"] >= 1
+        assert pipe.snapshot()["mailbox_frames"] <= 1
+    finally:
+        assert pipe.close()
+
+
+def test_invalid_source_retries_are_bounded_then_new_epoch_recovers(media, tmp_path):
+    bad = tmp_path / "broken.mp4"
+    bad.write_bytes(b"not a video")
+    pipe = VideoDecodePipe(FFMPEG)
+    try:
+        pipe.request(str(bad), 0, 0, True, 1.)
+        wait_for(lambda: pipe.snapshot()["failures"] == 3)
+        pipe.request(media, 1200, 1, True, 1.)
+        wait_for(lambda: pipe.snapshot()["pts_ms"] == 1200)
+        frame = pipe.take_frame()
+        assert frame and frame.generation == 1 and frame.pixels[0] > 240
+    finally:
+        assert pipe.close()

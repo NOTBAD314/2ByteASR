@@ -1153,62 +1153,9 @@ class StudioVideoFlowMixin:
             "track_muted": bool(track.muted) if track is not None else False,
         }
 
-    # QMediaPlayer 直通的保守容器/编码白名单（保留历史常量名）。仅凭
-    # MOV 后缀不能保证 HEVC 可解；具体后端随 Qt 打包配置而异。
-    _WMF_SAFE_OVERLAY_SUFFIXES = frozenset({".mp4", ".m4v", ".mov", ".webm", ".avi", ".wmv"})
-    _WMF_SAFE_OVERLAY_CODECS = frozenset({"h264", "avc1", "avc3", "mpeg4", "mpeg2video"})
-
     def _overlay_playback_path(self, source_path: str, *, asset=None, force: bool = False) -> str:
-        """叠加轨的可播放路径：白名单外的容器/编码换 mp4 代理。
-
-        代理由 GLOBAL_MEDIA_SERVICE 的 ffmpeg 管线生成（h264/aac、≤720p），
-        manifest 落缓存目录。首次遇到 FLV 容器 / HEVC 等编码会发起生成并
-        立即返回原路径，代理就绪后下一次合成同步自动使用代理
-        （`_sync_multitrack_preview_at` 每个播放 tick 都会重建 layers）。
-        ``force``：与 mpv 当前承载同源的叠加层也必须走代理——compositor 会把
-        source==mpv_path 的层当"mpv 已服务"跳过，V1/V2 同一文件时 V2 永远不渲染。
-        """
-
-        suffix = Path(source_path).suffix.lower()
-        metadata = getattr(asset, "video_metadata", None) or {}
-        codec = str(metadata.get("codec") or "").lower()
-        codec_unsafe = bool(codec) and codec not in self._WMF_SAFE_OVERLAY_CODECS
-        # Decoder choice is based on the source, in both dev and EXE. Loading
-        # seeks are now replayed by SecondaryVideoSource and native display
-        # uses the mpv bitmap bridge; neither issue requires proxying h264.
-        if (
-            not force
-            and suffix in self._WMF_SAFE_OVERLAY_SUFFIXES
-            and not codec_unsafe
-        ):
-            return source_path
-        # 合成同步每个播放 tick 都会重建 layers——manifest 是磁盘读，做 5s 记忆。
-        import time as _time
-
-        cache = getattr(self, "_overlay_proxy_cache", None)
-        if cache is None:
-            cache = {}
-            self._overlay_proxy_cache = cache
-        cached = cache.get(source_path)
-        now = _time.monotonic()
-        if cached and now - cached[0] < 5.0:
-            return cached[1]
-        resolved = source_path
-        try:
-            from .media_service import GLOBAL_MEDIA_SERVICE
-
-            manifest = GLOBAL_MEDIA_SERVICE.proxy_manifest(source_path)
-            if manifest is not None and manifest.switch_ready:
-                resolved = str(manifest.proxy_path)
-            else:
-                GLOBAL_MEDIA_SERVICE.start_proxy(source_path)
-                # 暂停打开的工程没有播放 tick，需重同步定时器轮询
-                # 代理就绪，避免持续等待不可解的原始路径。
-                self._schedule_overlay_proxy_resync()
-        except Exception:
-            pass
-        cache[source_path] = (now, resolved)
-        return resolved
+        """ffmpeg accepts the original codec/container; proxy creation is optional."""
+        return source_path
 
     def _schedule_overlay_proxy_resync(self) -> None:
         """代理生成期间每 3s 重发一次合成同步，就绪即切代理（上限 ~60s）。"""

@@ -1,3 +1,4 @@
+# Legacy Qt decoder comparison tests; process backend contracts live in test_video_decode_pipe.py.
 """Round 52：clip 尾部残留根治、返回主页拆卸顺序、转换限速的回归。"""
 
 from __future__ import annotations
@@ -12,7 +13,7 @@ from PySide6.QtCore import QSize
 from PySide6.QtMultimedia import QVideoFrame, QVideoFrameFormat
 from PySide6.QtWidgets import QApplication
 
-from twobyteasr.secondary_video import SecondaryVideoSource, _DecoderWorker
+from twobyteasr.secondary_video_legacy import SecondaryVideoSource, _DecoderWorker
 from twobyteasr.studio_media_pool import (
     add_media_asset,
     add_video_clip,

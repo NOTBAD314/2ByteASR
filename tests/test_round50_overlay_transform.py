@@ -1,3 +1,4 @@
+# Legacy Qt decoder comparison tests; process backend contracts live in test_video_decode_pipe.py.
 """第五十轮守护：V1/V2 同显残因 + 变换面板/画布 gizmo（2026-09-06）。
 
 - 暂停态叠加层 seek 丢失重试（secondary_video 帧到达路径收敛）：
@@ -174,7 +175,7 @@ def test_secondary_request_same_signature_allows_paused_reassert():
     """同 signature 暂停态不再盲目早退（seek 被吞后可低频重发）。"""
     _app()
     from PySide6.QtCore import QObject, Signal
-    from twobyteasr.secondary_video import _DecoderWorker, SourceState
+    from twobyteasr.secondary_video_legacy import _DecoderWorker, SourceState
 
     worker = _DecoderWorker()
     worker._ensure_player()

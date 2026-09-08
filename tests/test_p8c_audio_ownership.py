@@ -1,3 +1,4 @@
+# Legacy Qt decoder comparison tests; process backend contracts live in test_video_decode_pipe.py.
 from __future__ import annotations
 
 from types import SimpleNamespace
@@ -10,7 +11,7 @@ from PySide6.QtGui import QColor, QImage
 from PySide6.QtMultimedia import QVideoFrame
 from PySide6.QtWidgets import QApplication
 
-from twobyteasr.secondary_video import SecondaryVideoSource, _DecoderWorker
+from twobyteasr.secondary_video_legacy import SecondaryVideoSource, _DecoderWorker
 from twobyteasr.studio_media_pool import (
     effective_audio_master_track_id,
     set_audio_master_mode,
@@ -246,7 +247,7 @@ def test_secondary_shutdown_defers_windows_video_backend_detach():
 
 
 def test_secondary_shutdown_parks_media_objects_for_app_exit():
-    from twobyteasr import secondary_video
+    from twobyteasr import secondary_video_legacy as secondary_video
 
     class SignalProbe:
         def disconnect(self, _callback):
