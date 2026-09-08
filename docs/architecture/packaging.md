@@ -37,6 +37,9 @@ model_root     = 开发机仓库内 models/（persisted；发布版在用户目�
 
 ## 打包验收模式（P9A 起固化）
 
+- 2026-09-08新增固定`pipeline`验收场景，检查三轨进程解码、主时钟seek确认、性能页排版/复制、恢复图和实际成片/关停回收。继承现有临时目录与设置隔离守卫，普通启动不触发。
+- 旧EXE占用时使用独立dist/work构建，不直接清理原包。本轮新包独立位于`dist/2ByteASR-pipeline/`；install_root仍由实际可执行文件位置确定。构建元数据必须名为`2byteasr_build.json`，自定义临时路径不得改变最终文件名；以EXE进程内身份与源码SHA互验。
+
 - 打包后的问题必须在**打包 EXE 内**验证（frozen 识别有五层阻断链：DLL 冲突、ffprobe 探测、依赖门等，
   开发环境复现不了）。方式：EXE 进程内审计模块（`twobyteasr/p9a_r*_packaged_audit.py` 等）+
   EXE argv 自动开跑（带参启动直接执行指定流程，无 GUI 阻塞）。

@@ -60,6 +60,14 @@ MOSS 第二环境按 `scripts/bootstrap_install.ps1`（或 repair 脚本）建�
 3. 每次冷启动写 `%LOCALAPPDATA%\2ByteASR\logs\build_identity.json`；设置→关于 可核对 Build ID。
 4. frozen 形态的 settings/模型根在 `%LOCALAPPDATA%\2ByteASR`（`runtime_paths.json` 发现式指向既有模型树）。
 
+### 播放/视频图/恢复验收（2026-09-08）
+
+- `scripts/verify_pipeline_hardening_headed.py` 自建12秒三轨素材，隔离QSettings、APPDATA/LOCALAPPDATA与工程库；验证1×/2×、双向seek、混合纳入V1、Ctrl+Shift+P复制、隐藏停采样、片段离场与关停回收，并输出四主题截图到`tmp/pipeline-headed/`。视觉由GPT/Codex直接读图，用户已停用agy。
+- EXE沿既有`studio_acceptance_audit`的临时目录守卫，设置`TWOBYTEASR_ACCEPTANCE_SCENARIO=pipeline`选择固定流程。`TWOBYTEASR_ACCEPTANCE_DIR`、`TWOBYTEASR_STARTUP_PROJECT`及APPDATA/LOCALAPPDATA必须位于同一`cwd/tmp`验收目录；argv传入复制的三轨工程，`TWOBYTEASR_STARTUP_OPEN_STUDIO=1`、`TWOBYTEASR_SKIP_FIRST_RUN_WIZARD=1`。不得对真实工程运行此审计。
+- `pipeline-acceptance.json`记录EXE BuildIdentity、播放样本、seek确认后的全时钟/解码状态、三轨恢复、0.5秒实际Native成片、关停回收。截图须等待主时钟seek确认和对话框排版，不能只等次视频到帧；`QWidget.grab`黑色原生区域须配合mpv截图判断。
+- 针对此批的18个文件132项测试按文件隔离，证据`tmp/pipeline-test/`；新增解码/真实导出/保存故障/诊断设计四文件22项。未将整仓单进程pytest视为可靠验收。
+- 若旧EXE占用dist，直接用PyInstaller的独立`--distpath`/`--workpath`构建并交付独立目录；移动前确认占用，PowerShell设`$ErrorActionPreference='Stop'`，移动失败后不得继续清理。2026-09-08首次清理中断触及59个旧资源，已依旧COLLECT清单恢复并逐文件比对；旧清单缺失数0。
+
 历史教训（勿重蹈）：源码层 PASS 对用户 EXE 无效（GROK_P9A 轮整轮结论被推翻）；
 frozen 里出过 DLL 冲突、numpy `.pyd` 缺失、`finally: import torch` 吞结果、editable 路径断裂。
 

@@ -14,10 +14,9 @@
 5. 高频 Studio 控件由 design/ 参数化生成四主题样式，移除对应 legacy 规则重复所有权；headed 四主题验证。
 
 ## Current state
-- 入口 HEAD 工作区仅有未跟踪旧包 dist-prev-8f242df-prebuild/，不处理。
-- secondary_video 的控制层仍为 Qt Multimedia，转换线程 drain 只是既有缓解；compositor 已有 telemetry/performance_snapshot。
-- 工程写盘已原子 replace；revision 捕获和媒体图完整性仍待审计。
-- 导出视频轨缺口与 ADR-0005 的 deferred 一致；当前 schema 已包含 effects。
+- 五项实现与源码/headed/冻结验收完成。入口已有未跟踪旧包dist-prev-8f242df-prebuild/，未修改。
+- 默认解码生产入口无QtMultimedia，导出消费完整视频图，诊断页与高频组件参数化已落地；保存完整图、事务门及恢复双校验均通过故障注入。
+- 最终包交付独立目录dist/2ByteASR-pipeline；原dist/2ByteASR被现有实例占用，不关闭实例。
 
 ## Tasks
 - [x] M1 解码进程化 + 真实 ffmpeg/生命周期测试
@@ -25,7 +24,7 @@
 - [x] M3 用户诊断页 + 运行验收
 - [x] M4 保存/恢复一致性 + 故障注入/撤销测试
 - [x] M5 高频组件 token 化 + 四主题验收
-- [ ] 文档、ADR、按里程碑提交，逐项核验并关闭计划
+- [x] 文档、ADR、按里程碑提交，逐项核验并关闭计划
 
 ## Verification strategy
 Qt 按文件隔离 offscreen；所有生成媒体、配置、工程和证据放 tmp/。使用真实 ffmpeg 合成短素材验证解码/导出像素与时间；headed 验证实际 Studio 叠加呈现和诊断/主题。未重建 EXE 前只声明源码验证。
@@ -35,6 +34,9 @@ Qt 按文件隔离 offscreen；所有生成媒体、配置、工程和证据放 
 
 ## Findings
 - ADR-0006 指出旧预览的混合不能跨原生 V1 表面，导出/预览一致性验证需覆盖这一边界。
+- 首次移动旧dist失败后，构建脚本的清理触及59个资源并在占用DLL处中断；已按原COLLECT清单恢复，59文件与原来源字节一致，旧清单缺失0。后续构建全面隔离且使用Stop错误模式。
+- 整仓release hygiene有3项存量失败：既有dist-prev备份内exe/私人路径，以及未改动的verify_round46_headed.py私人路径。未清理用户旧备份或扩大修改历史脚本；本批编译与132项定向测试通过。
+- 首次冻结截图捕获在主时钟seek确认之前，检查器改为等待主画面与两路叠加均到目标并等待诊断排版；源码及最终冻结8项检查通过。独立构建元数据必须保持2byteasr_build.json的约定名称，最终已纠正并通过运行时SHA互验。
 
 ## Progress
 - 2026-09-08：读取项目入口、当前快照、活跃计划清单及相关架构/验证/ADR，建立本计划，开始 M1。
@@ -44,6 +46,10 @@ Qt 按文件隔离 offscreen；所有生成媒体、配置、工程和证据放 
 - M4：完整dataclass媒体图捕获、活动事务门、session分离与generation防迟到写落入后台/flush/关闭三条路径。5项测试通过，含完整图/undo/redo、代际及并存实例、损坏digest、replace失败，以及真实子进程在fsync后replace前被杀，旧三轨三clip快照保持字节一致。
 - 用户明确更新长期偏好：不再使用agy；改用自身视觉、审美和判断。此前agy调用被自动审批拒绝，未执行、未外发。
 - 源码内置固定验收入口已验证：tmp/pipeline-frozen/source-20260908-104930/，进程解码、诊断、恢复图、真实Native导出、回收/清层6项通过；继续重建EXE。
+- 最终冻结验收：`tmp/pipeline-frozen/frozen-20260908-110621/`，8/8检查通过；主时钟与V2/V3都落在1000ms，1×/2×样本均存在，诊断数值排版完整。实际成片320×180、10fps、5帧、0.5秒；关键绿幕像素及V3/字幕由自身读图复核。关闭93ms，所属解码进程全回收，退出码0。
+- 交付：`dist/2ByteASR-pipeline/2ByteASR.exe`，85f2718，1366.4MB/416源文件，构建时间2026-09-08T03:02:42Z。SourceSHA256=`20b4b0f440da89a594488d60f7b6bd822b1e37d874e10bff4fd16c8e87c3281b`，EXE SHA256=`edccbf7f5f560e585fb212f2d81ae4e9b5eb4bd2a34bd8832b1e62b8cfafbcb4`，源码、文件元数据与进程内身份一致。git_dirty包含入口已有未跟踪旧包，产品代码均已分块提交。
+- 验收逐项：1由3项解码故障测试+headed/frozen；2由12项真实视频测试+冻结成片；3由对话框契约+快捷键/复制/排版运行证据；4由5项完整图/undo/故障注入+冻结恢复；5由选择器所有权测试+四主题headed读图。18文件132项通过，编译门通过；未跑整仓串行Qt套件，整仓卫生门的3项既有失败如上保留。
+- 更新PROJECT_STATE健康度/变更日志、Studio与打包架构及VERIFICATION；ADR0007/0008/0009记录持久边界。代码里程碑：81ac9d3、962a111、6f2ba23、0bb6333、85f2718。
 
 ## Blockers
-暂无；运行权限按实际工具结果记录。
+本批无阻塞。真实用户操作验收待反馈；跨实例编辑合并、多音轨导出、低频legacy样式迁移不在本轮范围。全仓发布门存量失败不影响本批隔离EXE验收，不宣称发布准备完毕。

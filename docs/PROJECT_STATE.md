@@ -5,14 +5,20 @@
 
 **视觉验收偏好（2026-09-08 用户最新明确指示）**：不再使用 agy 评审。GPT/Codex 后续均使用自身视觉、审美和判断；此前 agy skill/文档中的通路要求已被本指示取代。
 
-**快照**：2026-09-08（第 64 次更新，播放进程化/视频图导出/诊断/恢复一致性/设计参数化源码验收完成，EXE重建验收中） · 分支 `feature/subtitle-studio`
+**快照**：2026-09-08（第 64 次更新，播放进程化/视频图导出/诊断/恢复一致性/设计参数化完成源码、headed与冻结验收，EXE独立交付） · 分支 `feature/subtitle-studio`
 
-本轮五项请求（计划：`docs/exec-plans/active/2026-09-playback-export-recovery-design.md`）：
+本轮五项请求（计划：`docs/exec-plans/completed/2026-09-playback-export-recovery-design.md`）：
 叠加解码已改为自托管ffmpeg进程+有界BGRA管道，代际隔离、有限重试、关闭回收；V2/V3、变换、透明度、六种混合、绿幕通过完整视频图进入Native/Advanced成片。
 Ctrl+Shift+P打开性能页并复制时钟/合成/逐clip解码/保存数据。autosave捕获完整dataclass媒体图，活动编辑事务延期，会话分文件，generation防迟到写，摘要与恢复轨/clip数双校验，旧工程格式兼容。
 时间码、样式折叠组、运动预设、媒体搜索等高频组件迁入`design/studio_qss.py`，四主题共用参数。12项真实导出测试、5项保存故障注入、2项诊断/设计及既有相关回归通过；解码3项真实进程测试通过。
 headed证据`tmp/pipeline-headed/20260908-103058/`：三轨1×/2×发布约63fps、合成P95约4ms，双向seek62/78ms，关闭297ms且子进程全回收。该发布计数不代表显示器实际帧率。四主题与原生mpv截图由自身视觉验收，用户真实操作反馈尚未采集。
 导出增加无损临时合成阶段，耗时/磁盘开销相应增加；不在本轮扩展音频图导出或跨实例编辑合并。
+
+**新EXE：`dist/2ByteASR-pipeline/2ByteASR.exe`**，85f2718，2026-09-08 11:02 CST构建，1366.4MB/416源码文件。
+SourceSHA256=`20b4b0f440da89a594488d60f7b6bd822b1e37d874e10bff4fd16c8e87c3281b`；EXE SHA256=`edccbf7f5f560e585fb212f2d81ae4e9b5eb4bd2a34bd8832b1e62b8cfafbcb4`。
+冻结最终证据`tmp/pipeline-frozen/frozen-20260908-110621/`：8/8检查通过，1×/2×样本、主时钟与两路叠加seek到1000ms一致、诊断排版/复制、3轨3clip恢复、真实导出0.5秒/5帧/10fps及像素、关闭93ms且所属子进程全回收；包内与当前源码SHA一致。
+原`dist/2ByteASR`被现有实例占用，未关闭实例；首次清理中断触及的59个旧资源已按旧清单恢复并字节校验，清单缺失0。既有`dist-prev-8f242df-prebuild/`未改动。
+测试健康：18文件132项定向回归、编译门通过；整仓发布卫生门仍有3项存量失败（旧备份目录两项、round46旧脚本私人路径一项），未宣称整仓发布门全绿。
 
 上次交付记录（第63次快照，以下是当时行为；Qt叠加解码与代理约定已被本轮替代）：
 
@@ -605,13 +611,14 @@ agy 默认 --effort medium；翻译批 20（速度×2）。ASS 双语开/关断�
 | 子系统 | 状态 | 依据与遗留 |
 |---|---|---|
 | Recognition 转写核心 | 🟢 稳定 | ASR schema v2 冻结；build id v7.18 四文件统一；kiro：KI-5 五项待确认 |
-| Studio 编辑/时间线 | 🟢 稳定 | EditSequence 单一事实源、统一 Undo、autosave、Review 降噪（329/0/1）；交互编辑走稀疏 splice + QC 增量刷新（2026-09-03，剃刀/合并/撤销 ~13-30ms） |
-| Studio 播放 | 🟢 稳定 | mpv 唯一 owner（P9A-R6）+ 播放单一真相源（ADR-0002，P25 系列） |
+| Studio 编辑/时间线 | 🟢 定向验收通过 | EditSequence/Undo；2026-09-08完整图autosave、事务门、会话/代际隔离、恢复双校验与真实杀进程测试通过 |
+| Studio 播放 | 🟢 定向验收通过 | mpv唯一时钟；叠加改ffmpeg进程管道，源码/headed/frozen三轨1×/2×及seek/回收通过，性能页可复制数据 |
+| 视频图导出 | 🟢 定向验收通过 | Native/Advanced共用全轨栅格与效果，12项真实成片测试；新增无损临时阶段的CPU/磁盘成本 |
 | 视觉双渲染 | 🟢 源码层稳定 | LIVE 无条件发布 + bbox 层缓存 + 原语/几何/稳定验收（P9B/P24/P24B/P25.3）；**新增 Web Visual Theme 路线（2026-09-02，见下）** |
-| UI/主题 | 🟢 稳定 | 四主题 token 体系；157/179 测试文件全绿 |
+| UI/主题 | 🟢 定向验收通过 | 四主题token统一；高频Studio组件单一参数化所有权，四主题headed自视验收；低频legacy兼容层继续保留 |
 | AI/Provider | 🟢 CLI 路线已通 | **KI-4 根治（管道死锁修复，agy 22-44s 稳定）**；DeepSeek PASS；登录无头化（URL 应用内可点）；unified_glm 路由契约待确认（KI-11） |
 | AI 视觉设计 | 🟢 双路线 | 受信原语图（原）+ **网页主题 HTML/CSS（新，AI 31-44s 直出 Balatro 级主题，GLM 评审 8.5/10）** |
-| 打包/安装/更新 | 🟢 基线已对齐 | EXE 已重建（1071.4MB/360 文件）并通过隔离冷启动 frozen 审计（identity=ccf63b5）；发版待做 |
+| 打包/安装/更新 | 🟢 本批冻结验证通过 | 85f2718独立包dist/2ByteASR-pipeline，1366.4MB/416文件，8项进程内审计及源码身份通过；未替换占用中的旧目录 |
 | 测试 | 🟡 真相已量化 | 1649 测试/181 文件；**164 文件全绿**；剩余 15 文件分类见 KI-11（GDI 7/超时 1/门控 1/几何 3/AI-V4 fixture 3——语义裁决 0 产品 bug） |
 | 工程文档 | 🟢 已治理 | 本文件为状态 SoT；架构 docs/architecture/；历史 archive+INDEX |
 
@@ -730,6 +737,7 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-08（播放/导出/恢复/设计）：叠加ffmpeg进程管道，完整视频图进入Native/Advanced，Ctrl+Shift+P性能页，autosave完整图/事务/会话/代际/恢复校验，高频组件参数化；132项定向测试+四主题自视+冻结8/8，85f2718独立EXE交付；用户停止agy通路，整仓发布卫生门3项存量失败保留。
 - 2026-09-07（五十二轮）：clip尾部残留三路径收口（tail/degenerate resync+audio-only suspend）+返回主页楔死（转换极性bug确定性drain）+多轨倍速合帧限速+UI批（时间码/剪辑tab/暖夜炭暗色/typography/工程库）；headed矩阵+生命周期5轮+agy五轮全过；694b381+801b577+8f242df，KI-21/22新记，EXE重建中。
 - 2026-09-07（EXE重建）：六轮构建定位frozen退出楔死=Qt ffmpeg媒体后端×NVIDIA驱动内核卡死（停放+硬终止缓解，KI-20不挡启动）；dist=7bc24e8，旧包备份dist-prev-3f5f10a；打开/播放/关闭链frozen验证过。
 - 2026-09-07（Studio音频/双轨/关停）：单一音频会话+FLV索引预载+时间轴p95 37ms+seek V2不消失+关停楔死根治（跨线程toImage禁用）；暖纸整卡/控件对比对齐/删快速分析/新建轨道；agy重启用；d95c9e5+8636ab8。
