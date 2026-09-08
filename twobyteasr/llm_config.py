@@ -737,8 +737,14 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
         active_values = active_service_values(settings, stage=stage)
         if stage == "polish" or unified_model:
             provider = str(active_values.get("provider") or provider)
-            base_url = normalize_base_url(str(active_values.get("base_url") or base_url))
-            model = str(active_values.get("model") or model).strip()
+            if str(active_values.get('transport') or '').endswith('_cli'):
+                # Blank is the CLI's default selection. Never resurrect the
+                # generic API defaults restored by legacy settings validation.
+                base_url = normalize_base_url(str(active_values.get('base_url') or ''))
+                model = str(active_values.get('model') or '').strip()
+            else:
+                base_url = normalize_base_url(str(active_values.get("base_url") or base_url))
+                model = str(active_values.get("model") or model).strip()
             protocol = str(active_values.get("protocol") or protocol).strip()
             if protocol == "auto":
                 protocol = "responses" if provider == "openai" else "openai_compatible_chat"
@@ -746,6 +752,9 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     # provider/profile has been selected: provider-scoped DPAPI, matching ENV,
     # then the unsaved editor value.  This keeps Home and Studio on the same
     # provider identity and prevents a stale field from shadowing a saved key.
+    if str(AI_SERVICE_SPECS.get(active_id,{}).get('transport') or '').endswith('_cli') and (stage=='polish' or unified_model):
+        return {'provider':provider,'model':model,'base_url':'','protocol':protocol,'url':'',
+                'api_key':'','key_source':'CLI manages account'}
     api_key, key_source = read_scoped_api_key(provider, base_url)
     if not api_key and provider in {"bailian", "dashscope"}:
         api_key, key_source = resolve_api_key(credential_stage)

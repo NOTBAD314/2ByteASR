@@ -126,7 +126,8 @@ class AIClient(AIProvider):
         self._sender = sender
         self.transport = transport_for_stage(settings, stage)
         models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
-        self.model = str(models.get(f"{stage}_model") or "")
+        from .llm_config import endpoint_from_settings
+        self.model = str(endpoint_from_settings(dict(settings),stage).get('model') or '')
         if self.transport is AITransport.ANTIGRAVITY_CLI:
             self.provider_id = "google_antigravity"
         elif self.transport is AITransport.GROK_CLI:

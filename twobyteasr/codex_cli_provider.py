@@ -29,6 +29,7 @@ class CodexCLIProvider(CLIProvider):
     executable_names = ("codex.exe", "codex")
     _capability_cache = {}
     _catalogue = {}
+    _model_defaults = {}
     _metadata_lock = threading.Lock()
     _required_flags = ("--ignore-user-config", "--ignore-rules", "--ephemeral", "--output-schema", "--sandbox", "--json")
     # Disable execution, delegated agents, configured integrations and browser tools.
@@ -128,6 +129,27 @@ class CodexCLIProvider(CLIProvider):
         models = tuple(dict.fromkeys(str(row.get("model") or row.get("id") or "") for row in rows if isinstance(row,dict)))
         models = tuple(x for x in models if x)
         if not models:raise AIProviderError("Codex model/list 未返回模型；可手动输入模型 ID。",category="model_discovery")
+        if any('inputModalities' not in row for row in rows):
+            key=(self.executable,getattr(self,'cli_version',''))
+            with self._metadata_lock:defaults=self._model_defaults.get(key)
+            if defaults is None:
+                # Optional fields are omitted on the wire. Read their defaults
+                # from THIS installed CLI's generated protocol, not API lore.
+                defaults=[]
+                with tempfile.TemporaryDirectory(prefix='2byte-codex-protocol-') as directory:
+                    result=self._run_cli_command([self.executable,'app-server','generate-json-schema','--out',directory],
+                        purpose='Codex model modality schema',timeout=5,cancel_check=cancel_check,cwd=directory)
+                    if result.returncode==0:
+                        for path in Path(directory).glob('*.json'):
+                            try:
+                                schema=json.loads(path.read_text(encoding='utf-8'))
+                                model=schema.get('definitions',{}).get('Model',{})
+                                value=model.get('properties',{}).get('inputModalities',{}).get('default')
+                                if isinstance(value,list):defaults=value;break
+                            except (OSError,ValueError):continue
+                with self._metadata_lock:self._model_defaults[key]=defaults
+            for row in rows:
+                if 'inputModalities' not in row:row['inputModalities']=list(defaults)
         with self._metadata_lock:
             self._catalogue.update({str(row.get("model") or row.get("id")):dict(row) for row in rows})
         cache_service_models("codex_cli",models)
@@ -215,6 +237,12 @@ class CodexCLIProvider(CLIProvider):
             if result.returncode or errors:
                 detail=redact_diagnostics('\n'.join(errors) or (result.stderr or result.stdout)[-800:])
                 category='authentication_required' if self._auth_error(detail) or '401' in detail else 'provider_error'
+                lowered=detail.lower()
+                if category=='provider_error':
+                    if 'model' in lowered and any(x in lowered for x in ('not supported','not found','unavailable','does not exist')):
+                        category='model_unavailable'
+                    elif any(x in lowered for x in ('connection','network','dns','resolve host','tls','socket')):
+                        category='network'
                 raise AIProviderError(detail or f'Codex exit {result.returncode}',category=category)
             if not final:raise AIProviderError('Codex 未返回设计文本。',category='empty_response')
             return final[-1]

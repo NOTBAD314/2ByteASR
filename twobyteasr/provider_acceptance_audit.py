@@ -27,7 +27,7 @@ def start_provider_acceptance(window,output):
     class Audit(QObject):
         def __init__(self):
             super().__init__(window);self.page=window.studio_page
-            self.result={'build':vars(load_build_identity()),'checks':{},'manual_gate':'Codex OAuth and authenticated design are NOT verified'}
+            self.result={'build':vars(load_build_identity()),'checks':{},'manual_gate':'Fresh interactive Codex OAuth login/cancel/logout requires the user; existing-session design is audited below.'}
             self.started=time.perf_counter();self.wait=0;self.sequence=self.run()
             self.timer=QTimer(self);self.timer.setTimerType(Qt.TimerType.PreciseTimer);self.timer.timeout.connect(self.tick);self.timer.start(5)
         def tick(self):
@@ -118,6 +118,22 @@ def start_provider_acceptance(window,output):
             self.check('codex-login-controls',page.ai_cli_login.isVisible() and page.ai_cli_logout.isVisible())
             self.check('codex-real-catalogue',page.ai_model.count()>0 and any('model/list' in str(x.get('purpose')) for x in models))
             if page.ai_model.count():page.ai_model.setCurrentIndex(0)
+            done=threading.Event();codex_result={}
+            codex=ai_providers.provider_for_stage(page.runtime_settings,'polish')
+            def codex_request():
+                try:
+                    began=time.perf_counter()
+                    schema={'type':'object','properties':{k:{'type':'string'} for k in ('name','entrance','hold','exit')},
+                        'required':['name','entrance','hold','exit'],'additionalProperties':False}
+                    design=codex.structured_complete([{'role':'user','content':
+                        '为 Balatro 中文字幕给出简短设计。只返回 name、entrance、hold、exit 四个字符串字段。'}],schema,timeout=60)
+                    codex_result.update(source='ai',design=design,seconds=time.perf_counter()-began,trace=codex.invocation_trace())
+                except Exception as exc:codex_result['error']=str(exc)
+                finally:done.set()
+            threading.Thread(target=codex_request,daemon=True).start()
+            yield done.is_set
+            self.result['codex_design']=codex_result
+            self.check('codex-real-schema-design',codex_result.get('source')=='ai')
             page._copy_ai_provider_diagnostics();self.check('codex-diagnostics-json',bool(json.loads(QApplication.clipboard().text())['trace']))
             page.context_drawer.setCurrentIndex(0)
             yield .2

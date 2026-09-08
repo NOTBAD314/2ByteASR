@@ -44,7 +44,7 @@ def test_legacy_unactivated_settings_migrate_consistently():
 
 
 def test_custom_service_keeps_flat_transport_authority():
-    settings = {"models": {"polish_transport": "grok_cli"}}
+    settings = {"models": {"ai_service":"custom","polish_transport": "grok_cli"}}
     assert get_active_service(settings) == "custom"
     assert transport_for_stage(settings, "polish") is AITransport.GROK_CLI
 

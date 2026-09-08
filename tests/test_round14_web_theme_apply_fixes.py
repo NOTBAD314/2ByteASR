@@ -14,6 +14,7 @@
 from __future__ import annotations
 
 import os
+import pytest
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -22,6 +23,18 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication
 
 from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject
+
+_pages=[]
+
+@pytest.fixture(autouse=True)
+def close_pages_after_test():
+    yield
+    while _pages:
+        page=_pages.pop()
+        page.close_page()
+        page.deleteLater()
+    app=QApplication.instance()
+    if app:app.processEvents()
 
 
 def _app() -> QApplication:
@@ -47,6 +60,7 @@ def _web_theme_page(tmp_path: Path):
 
     os.environ["LOCALAPPDATA"] = str(tmp_path / "local")
     page = SubtitleStudioPage()
+    _pages.append(page)
     project = _web_theme_project(tmp_path)
     page.project = project
     page.project_path = tmp_path / "round14.2byteproj"
