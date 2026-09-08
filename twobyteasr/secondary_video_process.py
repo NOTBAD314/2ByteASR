@@ -60,6 +60,8 @@ class SecondaryVideoSource(QObject):
         self._last_frame_ts = 0.0
         self._pipe: VideoDecodePipe | None = None
         self._epoch = -1
+        self._published_epoch = -1
+        self._rejected_regressions = 0
         self._seek_token = None
         self._started = False
         self._suspended = False
@@ -138,6 +140,9 @@ class SecondaryVideoSource(QObject):
             return
         if self._suspended or frame.epoch != self._epoch or frame.generation != self.generation or frame.path != self._pending_path:
             return
+        if self.playback_state == 'PlayingState' and frame.epoch == self._published_epoch and frame.pts_ms <= self.pts_ms:
+            self._rejected_regressions += 1
+            return
         # Detached QImage owns its bytes after the transport mailbox is reused.
         image = QImage(frame.pixels, frame.width, frame.height, frame.width * 4,
                        QImage.Format.Format_ARGB32).copy()
@@ -149,10 +154,12 @@ class SecondaryVideoSource(QObject):
         self.image = image
         self._image_generation = frame.generation
         self.pts_ms = frame.pts_ms
+        self._published_epoch = frame.epoch
         self.frame_interval_ms = (now - self._last_frame_ts) * 1000 if self._last_frame_ts else 0.
         self._last_frame_ts = now
         self.samples.append(dict(generation=frame.generation, requested_ms=frame.requested_ms,
-                                 pts_ms=frame.pts_ms, interval_ms=round(self.frame_interval_ms, 3), path=self.path))
+                                 epoch=frame.epoch, published_at=now, pts_ms=frame.pts_ms,
+                                 interval_ms=round(self.frame_interval_ms, 3), path=self.path))
         if ready:
             self.prepared.emit(self.path, True)
         self.frame_updated.emit()

@@ -11,6 +11,7 @@ import math
 import subprocess
 import threading
 import time
+from collections import deque
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
@@ -88,14 +89,18 @@ class VideoDecodePipe:
             old = self._request
             discontinuity = (old is None or path != old.path or generation != old.generation
                              or abs(rate - old.rate) > .001
-                             or source_ms < old.source_ms - 50
-                             or source_ms > old.source_ms + 750)
+                             or (paused and old.paused and abs(source_ms-old.source_ms) > 50))
+            if not hasattr(self, '_requests'):
+                self._requests = deque(maxlen=128)
             if discontinuity:
                 self._epoch += 1
                 self._frame = None
                 self._failures = 0
                 self._stats.update(error="", eof=False)
                 self._kill_locked()
+            self._requests.append({'at':time.perf_counter(), 'source_ms':source_ms,
+                'generation':generation,'epoch':self._epoch,'paused':paused,'rate':rate,
+                'restart':discontinuity})
             self._request = DecodeRequest(self._epoch, path, max(0, source_ms), generation, paused, rate)
             self._condition.notify_all()
             return self._epoch
@@ -119,6 +124,7 @@ class VideoDecodePipe:
             return {**self._stats, "pid": process.pid if process and process.poll() is None else None,
                     "epoch": self._epoch, "pts_ms": self._last_pts,
                     "mailbox_frames": int(self._frame is not None),
+                    "recent_requests":list(getattr(self, '_requests', ())),
                     "thread_alive": self._thread.is_alive()}
 
     def watchdog(self) -> None:
