@@ -454,9 +454,13 @@ class VideoCompositionScene(QWidget):
         # must include V1 in the same raster; otherwise multiply/screen operate
         # against transparency and differ from the exported composite.
         base_effects = (self._base_layer or {}).get("effects") or {}
+        base_transform = _transform_dict((self._base_layer or {}).get("transform"))
+        default_transform = dict(position_x=.5, position_y=.5, scale_x=1., scale_y=1.,
+                                 rotation=0., opacity=1., anchor_x=.5, anchor_y=.5, fit_mode="contain")
         self._composes_base = bool(
             any((layer.get("effects") or {}).get("blendMode", "normal") != "normal" for layer in all_layers)
             or (base_effects.get("chromaKey") or {}).get("enabled")
+            or any(base_transform.get(key, value) != value for key, value in default_transform.items())
         )
         if self._composes_base:
             overlays = all_layers

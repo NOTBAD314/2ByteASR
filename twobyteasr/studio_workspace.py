@@ -410,6 +410,8 @@ class StudioWorkspaceBuilder:
 
         page.video_compositor = VideoCompositionScene(page.video)
         page.audio_engine = StudioAudioEngine(page)
+        page.video.playback_prepare = lambda: page._sync_video_compositor(int(page.timeline.playhead_ms))
+        page.video.playback_ready = page._playback_buffers_ready
         page.video.set_external_clock_provider(page.audio_engine.clock_observation)
         page.video_compositor.transform_preview.connect(page._video_transform_previewed)
         page.video_compositor.transform_committed.connect(page._video_transform_committed)
@@ -1549,7 +1551,8 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.addItem("完整显示", "contain")
         page.video_fit_mode.addItem("填满画布", "cover")
         page.video_fit_mode.addItem("拉伸", "stretch")
-        page.video_fit_mode.activated.connect(page._video_transform_control_committed)
+        page.video_fit_mode.setToolTip("按所选方式适配整个画布，并重置位置、缩放与旋转；可撤销。")
+        page.video_fit_mode.activated.connect(page._video_fit_mode_committed)
         grid.addWidget(page.video_fit_mode, row, 1)
         row += 1
         page.video_blend_mode = QComboBox()

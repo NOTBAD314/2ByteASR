@@ -469,6 +469,10 @@ class StudioPlaybackFlowMixin:
     def _toggle_playback(self) -> None:
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:
             return
+        if getattr(self.video, "_buffered_play_pending", False):
+            self.video.set_paused(True)
+            self._sync_play_button(True)
+            return
         if getattr(self.video, "playback_source_dead", False):
             # mpv/media clock is the playback truth: a dead transport is not
             # "Playing". The play click is the user's revive request.
@@ -502,8 +506,21 @@ class StudioPlaybackFlowMixin:
 
     def _sync_play_button(self, paused: bool) -> None:
         self.play_button.setIcon(_icon("fa5s.play" if paused else "fa5s.pause"))
-        if paused and float(getattr(self, "_shuttle_speed", 1.0) or 1.0) != 1.0:
-            self._set_speed(1.0)
+
+    def _playback_buffers_ready(self) -> bool:
+        if not self.audio_engine.ready_for_playback():
+            return False
+        scene = getattr(self, "video_compositor", None)
+        if scene is not None:
+            layers = list(scene._layers)
+            if scene._composes_base and scene._base_layer:
+                layers.append(scene._base_layer)
+            for layer in layers:
+                source = scene._players.get(str(layer.get("clip_id")))
+                if source is not None and (source.image.isNull() or abs(source.pts_ms-int(layer["source_ms"])) > 100):
+                    if source.performance_snapshot().get("state") not in {"FAILED", "EOF"}:
+                        return False
+        return True
 
     def _playback_state_changed(self, paused: bool) -> None:
         self._sync_play_button(paused)
@@ -576,6 +593,9 @@ class StudioPlaybackFlowMixin:
             self._sync_video_compositor(int(self.timeline.playhead_ms))
 
     def _set_speed(self, value: float) -> None:
+        resume = bool(self.video.controller and not getattr(self.video, "_paused", True))
+        if resume:
+            self.video.set_paused(True)
         self._shuttle_speed = float(value)
         if hasattr(self, "speed_box"):
             index = self.speed_box.findData(float(value))
@@ -587,6 +607,8 @@ class StudioPlaybackFlowMixin:
             self.video.set_speed(value)
         if self.project:
             self._sync_video_compositor(int(self.timeline.playhead_ms))
+        if resume:
+            self.video.set_paused(False)
 
     def _shuttle(self, direction: int) -> None:
         if not self.video.controller:

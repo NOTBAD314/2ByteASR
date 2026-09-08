@@ -5,7 +5,10 @@
 
 ## 组成
 
-2026-09-08人工反馈后续（实施中）：外观主题由窗口QSS根持有，Fusion仅安装一次，隐藏页在Show时补刷新（ADR-0010）；新增grape深葡萄紫/酒红/粉白，保留既有plum暖夜炭。
+2026-09-08人工反馈后续：外观主题由窗口QSS根持有，Fusion仅安装一次，隐藏页在Show时补刷新（ADR-0010）；新增grape深葡萄紫/酒红/粉白，保留既有plum暖夜炭。
+- 适配下拉是画布预设：重置位置/锚点为中心、缩放1、旋转0，保留透明度；contain/cover/stretch共用`layer_geometry`，主轨非默认变换也进入真实合成，支持撤销和持久化。
+- `studio_track_gain`提供G和轨道菜单分贝调节，范围−60…+24 dB；AV关联轨共享An增益。增益存储在既有studio_state扩展映射，默认0，事务通知音频/时间轴/自动保存。设置增益的工程通过`audio_export`捕获音频路由与逐片段时间/增益进入混音导出；旧工程未设置增益时保留旧音频路径。
+- 起播及热切速等待音频80ms预缓冲与叠加首帧，等待期间时钟暂停；请求可取消，正常EOF排空ring/sink，不再按旧的运行时钟丢首段PCM。AAC近起点避免输入seek重复priming，1×直通，变速滤镜刷新后裁回请求长度（ADR-0011）。
 
 2026-09-08 播放进程化、导出与一致性修订：
 - 默认`secondary_video`转发至`secondary_video_process`；`video_decode_pipe`控制线程拥有ffmpeg子进程，rawvideo BGRA管道提供背压，完成帧邮箱容量1。seek/换源/变速推进epoch，旧帧不发布；有限重试与看门狗，关闭kill/join。旧Qt后端仅留在显式legacy对照测试，生产不加载。

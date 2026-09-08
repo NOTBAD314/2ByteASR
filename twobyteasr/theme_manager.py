@@ -271,9 +271,8 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
     app._applied_theme_key = normalized
     from .main_ui_theme import APP_QSS
     from .qss_retheme import retheme_qss
-    # Dialog/menu/input surfaces ride in the application sheet so every
-    # future dialog is themed from birth and theme changes only repolish
-    # the tree once (instead of app sheet + per-window sheet passes).
+    # Dialog/menu/input surfaces are inherited from the owning window.
+    # Parentless future windows receive the same sheet before first paint.
     from .studio_theme import build_secondary_surface_qss, build_studio_qss
 
     from PySide6.QtCore import Qt

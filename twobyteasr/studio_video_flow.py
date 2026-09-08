@@ -560,6 +560,19 @@ class StudioVideoFlowMixin:
             track.id, clip.id, self._video_transform_values_from_controls()
         )
 
+    def _video_fit_mode_committed(self, *_args) -> None:
+        """Apply fit as a canvas preset, even after a manual resize/move."""
+        if getattr(self, "_updating_video_transform_ui", False):
+            return
+        track, clip = self._selected_video_clip()
+        if track is None or clip is None or track.locked:
+            return
+        values = self._video_transform_values_from_controls()
+        values.update(position_x=.5, position_y=.5, scale_x=1., scale_y=1.,
+                      anchor_x=.5, anchor_y=.5, rotation=0.)
+        self._video_transform_committed(track.id, clip.id, values)
+        self._sync_video_compositor(int(self.timeline.playhead_ms))
+
     def _video_transform_previewed(
         self, track_id: str, clip_id: str, values: Mapping[str, object]
     ) -> None:
@@ -753,6 +766,9 @@ class StudioVideoFlowMixin:
         project = self.project
         if project is None:
             return
+        if action == "gain":
+            self._show_track_gain(audio_track_id)
+            return
         group = next(
             (
                 item for item in project.av_track_groups
@@ -783,6 +799,10 @@ class StudioVideoFlowMixin:
             return
         if action in {"muted", "solo"}:
             self._video_track_action(video_track_id, action)
+
+    def _show_track_gain(self, track_id="") -> None:
+        from .studio_track_gain import show_track_gain
+        show_track_gain(self, track_id)
 
     def _video_track_reorder_to(self, track_id: str, target_track_id: str) -> None:
         """四十六轮：拖轨道头换序——把 track 移到 target 的位置（整轨对调泳道
@@ -836,6 +856,7 @@ class StudioVideoFlowMixin:
         except KeyError:
             return
         menu = create_studio_menu(self)
+        menu.addAction("轨道音量…    G", lambda: self._show_track_gain(track_id))
         primary_id = primary_video_track_id(project)
         if clip_id:
             clip = next((item for item in track.clips if item.id == clip_id), None)
@@ -1326,6 +1347,7 @@ class StudioVideoFlowMixin:
         if project is None:
             return []
         from .studio_media_pool import primary_video_track_id
+        from .studio_track_gain import track_gain_db
         assets = {item.asset_id: item for item in project.media_pool}
         audio_by_video = {
             group.video_track_id: next(
@@ -1359,6 +1381,7 @@ class StudioVideoFlowMixin:
                 layers.append({
                     "track_id": track.id,
                     "track_name": track.name,
+                    "gain_db": track_gain_db(project, track.id),
                     "clip_id": clip.id,
                     "source_path": self._preview_media_path(str(asset.canonical_source)),
                     "source_ms": max(int(clip.source_in_ms), source_ms),
@@ -1399,6 +1422,7 @@ class StudioVideoFlowMixin:
                 layers.append({
                     "track_id": track.id,
                     "track_name": track.name,
+                    "gain_db": track_gain_db(project, track.id),
                     "clip_id": clip.id,
                     "source_path": str(asset.canonical_source),
                     "source_ms": max(int(clip.source_in_ms), source_ms),
@@ -1475,6 +1499,12 @@ class StudioVideoFlowMixin:
         layers = self._multitrack_preview_layers(timeline_ms)
         self._multitrack_composition_active = False
         if not layers:
+            from .studio_media_pool import media_graph_duration_ms
+            if timeline_ms >= media_graph_duration_ms(self.project) > 0:
+                scene.suspend()
+                if hasattr(self, "audio_engine"):
+                    self.audio_engine.finish_playback()
+                return
             audio_layers = self._multitrack_audio_layers(timeline_ms)
             standalone = next(
                 (item for item in audio_layers if item.get("audio_only_source")),
@@ -1644,6 +1674,12 @@ class StudioVideoFlowMixin:
     ) -> tuple[dict[str, object], bool] | None:
         target = self._multitrack_preview_target(timeline_ms)
         if target is None:
+            from .studio_media_pool import media_graph_duration_ms
+            if self.project and timeline_ms >= media_graph_duration_ms(self.project) > 0 and bool(getattr(self.video, "_media_attached", False)):
+                if not getattr(self, "_composition_keep_resynced", False):
+                    self._sync_video_compositor(timeline_ms)
+                    self._composition_keep_resynced = True
+                return None
             self._audio_only_subtitle_active = False
             self.video.set_external_clock_enabled(False)
             self.video.set_project_time_mapping(enabled=False)

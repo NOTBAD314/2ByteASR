@@ -41,6 +41,7 @@ def test_all_four_video_tracks_share_one_audio_decision():
 def test_pending_seek_uses_one_decoder_generation_as_clock_advances(app):
     source = SecondaryVideoSource()
     source._ensure_thread = lambda: None
+    source._pipe = SimpleNamespace(request=lambda *args: 1, close=lambda: True)
     for target in (5000, 5020, 5040, 5060):
         source.request_frame(target, paused=False, seek=True, seek_token=10)
     assert source.generation == 1

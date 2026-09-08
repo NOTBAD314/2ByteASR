@@ -187,6 +187,7 @@ class WaveformTimeline(QWidget):
         self.visible_duration_ms = 60_000
         self.playhead_ms = 0
         self.selected_id = ""
+        self.selected_audio_track_id = ""
         self.selected_ids: set[str] = set()
         self.selection_scope = SelectionScope.empty()
         self.bilingual = False
@@ -2238,6 +2239,7 @@ class WaveformTimeline(QWidget):
             return
         self.setFocus(Qt.FocusReason.MouseFocusReason)
         audio_track_id = self._audio_track_at(point)
+        self.selected_audio_track_id = audio_track_id or ""
         if audio_track_id and point.x() < self.TRACK_HEADER_WIDTH:
             audio_action = self._audio_header_action_at(point.x())
             if audio_action:
@@ -2487,6 +2489,11 @@ class WaveformTimeline(QWidget):
         self.update()
 
     def contextMenuEvent(self, event) -> None:
+        audio_id = self._audio_track_at(event.pos())
+        if audio_id:
+            self.selected_audio_track_id = audio_id
+            self.audio_track_action_requested.emit(audio_id, "gain")
+            return
         track_id = self._video_track_at(event.pos())
         if track_id:
             clip = (

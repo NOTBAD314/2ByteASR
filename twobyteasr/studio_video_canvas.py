@@ -109,6 +109,12 @@ class MpvCanvas(QFrame):
         self._native_subtitle_visible = True
         self._native_subtitle_visibility_controller = None
         self._external_clock_provider = None
+        self.playback_prepare = None
+        self.playback_ready = None
+        self._buffered_play_pending = False
+        self._buffered_play_timer = QTimer(self)
+        self._buffered_play_timer.setInterval(10)
+        self._buffered_play_timer.timeout.connect(lambda: self.set_paused(False))
         self._external_clock_sequence = -1
         self._external_clock_enabled = False
         self._external_clock_source_generation = -1
@@ -1518,12 +1524,13 @@ class MpvCanvas(QFrame):
                 if self._startup_state == "MEDIA_OPENING":
                     self._set_startup_state("CLOCK_SYNCING")
                 if startup_ready:
-                    paused = not self._startup_play_requested
+                    play_requested = self._startup_play_requested
+                    paused = True
                     self._set_startup_state("READY", media_clock_seconds=float(value))
-                    if not paused:
-                        post_pause = getattr(self.controller, "post_set_paused", None)
-                        if not callable(post_pause) or not post_pause(False):
-                            self.controller.set_paused(False)
+                    if play_requested:
+                        # Cold-open Play goes through the same PCM/frame gate
+                        # as a normal pause→play transition.
+                        QTimer.singleShot(0, lambda: self.set_paused(False))
             if self._duration_override > 0:
                 self._duration = self._duration_override
             elif duration is not None:
@@ -1697,6 +1704,9 @@ class MpvCanvas(QFrame):
         self.mark_seek_stage("T3_seek_command_posted", accurate=bool(accurate))
 
     def set_paused(self, paused: bool) -> None:
+        if paused:
+            self._buffered_play_pending = False
+            self._buffered_play_timer.stop()
         if not self.controller:
             return
         if self._playback_source_dead:
@@ -1710,6 +1720,22 @@ class MpvCanvas(QFrame):
         if self._startup_state != "READY":
             self._startup_play_requested = not bool(paused)
             return
+        if not paused and self._paused and callable(self.playback_ready):
+            if not self._buffered_play_pending:
+                self._buffered_play_started = time.monotonic()
+                if callable(self.playback_prepare):
+                    self.playback_prepare()
+            if not self.playback_ready():
+                self._buffered_play_pending = True
+                if time.monotonic()-self._buffered_play_started < 10:
+                    self._buffered_play_timer.start()
+                    return
+                self._buffered_play_pending = False
+                self._buffered_play_timer.stop()
+                self.setToolTip("音频准备超时，请重试播放或检查素材。")
+                return
+        self._buffered_play_pending = False
+        self._buffered_play_timer.stop()
         current = self.visual_position()
         post = getattr(self.controller, "post_set_paused", None)
         if not callable(post) or not post(paused):
@@ -1761,6 +1787,8 @@ class MpvCanvas(QFrame):
 
     def detach_player_for_close(self) -> MpvController | None:
         """Stop Qt activity and detach the process owner for background shutdown."""
+        self._buffered_play_pending = False
+        self._buffered_play_timer.stop()
         self._timer.stop()
         self._sync_timer.stop()
         for overlay_id in tuple(self._active_compositor_overlays):

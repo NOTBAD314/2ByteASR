@@ -24,10 +24,12 @@ from .video_compositor import apply_chroma_key, layer_geometry, _BLEND_COMPOSITI
 
 
 def capture_video_graph(project) -> dict:
+    from .audio_export import capture_audio_mix
     from .studio_media_pool import validate_media_graph
     from .studio_edit_sequence import sequence_of
     validate_media_graph(project)
     return dict(media_pool=[asdict(x) for x in project.media_pool],
+                audio_mix=capture_audio_mix(project) if project.studio_state.get("audio_track_gain_db") else None,
                 video_tracks=[asdict(x) for x in project.video_tracks],
                 width=project.media.width or 1920, height=project.media.height or 1080,
                 fps=next((float((a.video_metadata or {}).get("fps") or 0.) for a in project.media_pool
@@ -59,6 +61,11 @@ def paint_layer(painter: QPainter, width: int, height: int, image: QImage, clip:
 
 def _audio_arguments(ffmpeg, job) -> list[str]:
     from .studio_render import media_has_audio
+    if job.settings.audio_codec == "none":
+        return ["-an"]
+    if job.video_graph.get("audio_mix") is not None:
+        from .audio_export import audio_mix_arguments
+        return audio_mix_arguments(ffmpeg, job, job.video_graph["audio_mix"])
     if job.settings.audio_codec == "none" or not media_has_audio(ffmpeg, job.media_path):
         return ["-an"]
     slices = job.edit_segments

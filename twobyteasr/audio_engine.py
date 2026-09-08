@@ -13,7 +13,7 @@ import threading
 import time
 from typing import Any, Mapping
 
-from PySide6.QtCore import QCoreApplication, QIODevice, QObject, QThread, Qt, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QIODevice, QObject, QThread, QTimer, Qt, Signal, Slot
 from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 from .runtime_paths import get_runtime_paths
@@ -24,7 +24,8 @@ SAMPLE_RATE = 48_000
 CHANNELS = 2
 BYTES_PER_SAMPLE = 2
 BYTES_PER_SECOND = SAMPLE_RATE * CHANNELS * BYTES_PER_SAMPLE
-PREBUFFER_BYTES = round(BYTES_PER_SECOND * 0.04)
+PREBUFFER_SECONDS = 0.08
+PREBUFFER_BYTES = round(BYTES_PER_SECOND * PREBUFFER_SECONDS)
 
 DRIFT_RESTART_THRESHOLD_PAUSED_MS = 80.0
 DRIFT_RESTART_THRESHOLD_PLAYING_MS = 280.0
@@ -141,6 +142,8 @@ def studio_ffmpeg_path() -> Path:
 
 def _atempo_chain(rate: float) -> str:
     remaining = max(0.125, min(8.0, float(rate or 1.0)))
+    if abs(remaining-1.) < .000001:
+        return "anull"
     values: list[float] = []
     while remaining > 2.0:
         values.append(2.0)
@@ -161,11 +164,30 @@ def build_audio_decode_command(
     sample_rate: int = SAMPLE_RATE,
     channels: int = CHANNELS,
     pcm_format: str = "s16le",
+    gain_db: float = 0.,
+    source_out_ms: int | None = None,
 ) -> list[str]:
+    from .studio_track_gain import gain_amplitude
+    filters = []
+    # Input -ss at/near zero skips AAC priming twice in the bundled FFmpeg.
+    # Decode the short head normally and trim samples after decoding instead.
+    head_ms = max(0, int(source_ms)) if source_ms < 250 else 0
+    if head_ms:
+        filters.extend((f"atrim=start={head_ms/1000:.6f}", "asetpts=PTS-STARTPTS"))
+    if source_out_ms is not None:
+        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000:.6f}")
+    if source_out_ms is not None and abs(rate-1.) > .000001:
+        filters.append("apad=pad_dur=0.1")
+    filters.append(_atempo_chain(rate))
+    if gain_db:
+        filters.append(f"volume={gain_amplitude(gain_db):.9f}")
+    if source_out_ms is not None:
+        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000/max(.125,rate):.6f}")
     return [
         str(Path(ffmpeg)), "-hide_banner", "-loglevel", "error", "-nostdin",
-        "-ss", f"{max(0, int(source_ms)) / 1000.0:.6f}", "-i", str(Path(source)),
-        "-vn", "-sn", "-dn", "-af", _atempo_chain(rate),
+        *(["-ss", f"{max(0, int(source_ms)) / 1000.0:.6f}"] if source_ms >= 250 else []),
+        "-i", str(Path(source)),
+        "-vn", "-sn", "-dn", "-af", ",".join(filters),
         "-f", str(pcm_format), "-ac", str(max(1, int(channels))),
         "-ar", str(max(1, int(sample_rate))), "pipe:1",
     ]
@@ -174,16 +196,29 @@ def build_audio_decode_command(
 def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
                             sample_rate=SAMPLE_RATE, channels=CHANNELS, pcm_format="s16le"):
     """Align each input at the same project instant before a single PCM mix."""
+    from .studio_track_gain import gain_amplitude
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin"]
     filters = []
+    durations = []
     for index, layer in enumerate(layers):
-        command += ["-ss", f"{max(0, int(layer.get('source_ms', 0)))/1000:.6f}",
-                    "-i", str(layer['source_path'])]
+        source_ms = max(0, int(layer.get('source_ms', 0)))
+        command += (["-ss", f"{source_ms/1000:.6f}"] if source_ms >= 250 else [])
+        command += ["-i", str(layer['source_path'])]
+        head = f"atrim=start={source_ms/1000:.6f},asetpts=PTS-STARTPTS," if 0 < source_ms < 250 else ""
         rate = max(.125, float(layer.get('playback_rate') or 1.) * transport_rate)
-        filters.append(f"[{index}:a:0]asetpts=PTS-STARTPTS,{_atempo_chain(rate)},"
-                       f"aresample={sample_rate}[a{index}]")
+        if layer.get('source_out_ms') is not None:
+            durations.append(max(0, int(layer['source_out_ms'])-int(layer.get('source_ms', 0)))/1000/rate)
+        limit = (f"atrim=duration={max(0, int(layer['source_out_ms'])-int(layer.get('source_ms', 0)))/1000:.6f},"
+                 if layer.get('source_out_ms') is not None else "")
+        tail = (f"atrim=duration={max(0, int(layer['source_out_ms'])-int(layer.get('source_ms',0)))/1000/rate:.6f},"
+                if limit else "")
+        pad = "apad=pad_dur=0.1," if limit and abs(rate-1.) > .000001 else ""
+        filters.append(f"[{index}:a:0]{head}{limit}asetpts=PTS-STARTPTS,{pad}{_atempo_chain(rate)},{tail}"
+                       f"volume={gain_amplitude(layer.get('gain_db', 0.)):.9f},"
+                       f"aresample={sample_rate},apad=pad_dur=0.1[a{index}]")
     inputs = ''.join(f"[a{i}]" for i in range(len(layers)))
-    filters.append(f"{inputs}amix=inputs={len(layers)}:duration=longest:dropout_transition=0:normalize=0[mix]")
+    finish = f",atrim=duration={max(durations):.6f}" if len(durations) == len(layers) else ""
+    filters.append(f"{inputs}amix=inputs={len(layers)}:duration=longest:dropout_transition=0:normalize=0{finish}[mix]")
     return command + ["-filter_complex_threads", "1", "-filter_complex", ';'.join(filters),
                       "-map", "[mix]", "-vn", "-sn", "-dn", "-f", pcm_format,
                       "-ac", str(channels), "-ar", str(sample_rate), "pipe:1"]
@@ -392,6 +427,9 @@ class _AudioEngineWorker(QObject):
         self._mix_layers = ()
         self._mix_identity = ()
         self._transport_rate = 1.0
+        self._gain_db = 0.
+        self._source_out_ms = None
+        self._drain_timer = None
 
     def _ensure_sink(self) -> bool:
         if self.sink is not None and self.device is not None:
@@ -473,15 +511,17 @@ class _AudioEngineWorker(QObject):
         # A queued wakeup from the previous decoder may arrive after the ring
         # has been reset. It must not start the sink or mark this generation
         # ready before its own feeder has produced PCM.
+        if has_pcm and self._paused:
+            self._emit("BUFFERED")
         if self.sink is None or device is None or not has_pcm or self._paused or not self._active:
             return
         if not self._sink_started:
             spec = self._output_spec
             prebuffer_bytes = round(
-                (spec.bytes_per_second if spec is not None else BYTES_PER_SECOND) * 0.04
+                (spec.bytes_per_second if spec is not None else BYTES_PER_SECOND) * PREBUFFER_SECONDS
             )
             available = int(device.bytesAvailable())
-            if available < prebuffer_bytes:
+            if available < prebuffer_bytes and not self._decoder_eof:
                 self._audio_gate_trace_count += 1
                 if self._audio_gate_trace_count <= 8:
                     self._trace_decoder(
@@ -588,6 +628,7 @@ class _AudioEngineWorker(QObject):
         spec = self._output_spec
         self.telemetry.emit({
             "state": str(state),
+            "transport_generation": self._transport_generation,
             "source_path": self._source_path,
             "source_start_ms": self._source_start_ms,
             "decoder_command_start_ms": self._decoder_command_start_ms,
@@ -708,6 +749,8 @@ class _AudioEngineWorker(QObject):
                 pass
 
     def _start_decoder(self, source_path: str, source_ms: int, effective_rate: float) -> None:
+        if self._drain_timer is not None:
+            self._drain_timer.stop()
         if not self._ensure_sink() or self.device is None:
             return
         if self.sink is not None:
@@ -752,6 +795,7 @@ class _AudioEngineWorker(QObject):
             sample_rate=self._output_spec.sample_rate if self._output_spec is not None else SAMPLE_RATE,
             channels=self._output_spec.channels if self._output_spec is not None else CHANNELS,
             pcm_format=self._output_spec.ffmpeg_format if self._output_spec is not None else "s16le",
+            gain_db=self._gain_db, source_out_ms=self._source_out_ms,
         )
         if len(self._mix_layers) > 1:
             command = build_audio_mix_command(
@@ -792,7 +836,7 @@ class _AudioEngineWorker(QObject):
             try:
                 while not stop_event.is_set():
                     read_started = time.perf_counter()
-                    payload = stream.read(16_384)
+                    payload = stream.read(4096)
                     read_finished = time.perf_counter()
                     self._decoder_read_count += 1
                     if not self._decoder_first_read_at:
@@ -805,6 +849,8 @@ class _AudioEngineWorker(QObject):
                             "AUDIO_DECODER_EOF",
                             read_block_ms=round((read_finished - read_started) * 1000.0, 3),
                         )
+                        # Short tails can be smaller than the startup buffer.
+                        device.data_available.emit()
                         break
                     chunk_source_ms = decoded_source_ms
                     decoded_source_ms += (
@@ -813,16 +859,14 @@ class _AudioEngineWorker(QObject):
                     )
                     retained_source_ms = None
                     if startup_pending:
-                        # FFmpeg may spend seconds seeking a long FLV before
-                        # its first PCM block arrives.  By then the project
-                        # clock has moved past the command's original target.
-                        # Capture the current clock once and trim the stale
-                        # preroll instead of restarting the decoder repeatedly.
+                        # Keep the requested first sample. Playback waits for
+                        # this generation's prebuffer instead of skipping PCM.
+                        # The metadata helper remains frame aligned.
                         if not startup_target_captured:
-                            startup_requested_source_ms = max(
-                                startup_requested_source_ms,
-                                float(self._requested_source_ms),
-                            )
+                            # The transport waits for this buffer before play.
+                            # Preserve the requested first sample, including
+                            # rate changes; never chase a running video clock
+                            # by silently deleting the start of the audio.
                             self._startup_requested_source_ms = round(
                                 startup_requested_source_ms
                             )
@@ -901,16 +945,25 @@ class _AudioEngineWorker(QObject):
             request_generation = int(request.get("session_generation") or 0)
             if request_generation < self._session_generation:
                 return
+            if request.get("drain"):
+                self._begin_drain()
+                return
+            if self._drain_timer is not None:
+                self._drain_timer.stop()
             self._session_generation = request_generation
             transport_generation = request.get('transport_generation')
             discontinuity = transport_generation is not None and transport_generation != self._transport_generation
             self._transport_generation = transport_generation
             mix_layers = tuple(request.get("mix_layers") or ())
-            mix_identity = tuple((item.get("clip_id"), item.get("source_path"), item.get("playback_rate", 1.0))
+            mix_identity = tuple((item.get("clip_id"), item.get("source_path"), item.get("playback_rate", 1.0), item.get("gain_db", 0.), item.get("source_out_ms"))
                                  for item in mix_layers)
             discontinuity = discontinuity or mix_identity != self._mix_identity
             self._mix_layers, self._mix_identity = mix_layers, mix_identity
             self._transport_rate = float(request.get("transport_rate") or 1.)
+            gain_db = float(request.get("gain_db", 0.))
+            source_out_ms = request.get("source_out_ms")
+            discontinuity = discontinuity or gain_db != self._gain_db or source_out_ms != self._source_out_ms
+            self._gain_db, self._source_out_ms = gain_db, source_out_ms
             source_path = str(request.get("source_path") or "")
             audible = bool(request.get("audible", False) and source_path)
             self._paused = bool(request.get("paused", True))
@@ -957,7 +1010,9 @@ class _AudioEngineWorker(QObject):
                 and self.device.has_produced_pcm()
             )
             restart = discontinuity or decoder_restart_required(
-                process_alive=self.process is not None and self.process.poll() is None,
+                # Successful decode EOF means buffered PCM is still valid.
+                # Restarting here discarded/replayed the tail every UI tick.
+                process_alive=self.process is not None and (self.process.poll() in (None, 0) or self._decoder_eof),
                 same_source=self._source_path == source_path,
                 same_rate=abs(self._effective_rate - effective_rate) <= 0.001,
                 drift_ms=self._drift_ms,
@@ -1015,7 +1070,40 @@ class _AudioEngineWorker(QObject):
             self.synchronize_complete.emit()
 
     @Slot()
+    def _begin_drain(self) -> None:
+        if self.sink is None or self.device is None or not self._active:
+            return
+        self._paused = False
+        self._audio_data_available()
+        if self._drain_timer is None:
+            self._drain_timer = QTimer(self)
+            self._drain_timer.setInterval(10)
+            self._drain_timer.timeout.connect(self._drain_tick)
+        if not self._drain_timer.isActive():
+            self._drain_started_at = time.monotonic()
+            self._drain_empty_deadline = None
+            self._drain_timer.start()
+        self._emit("DRAINING")
+
+    def _drain_tick(self) -> None:
+        spec = self._output_spec
+        now = time.monotonic()
+        if self._decoder_eof and self.device.bytesAvailable() == 0 and self._drain_empty_deadline is None:
+            submitted_ms = self.device.consumed_bytes * 1000 / spec.bytes_per_second
+            remaining_ms = max(0., submitted_ms-self.sink.processedUSecs()/1000.)
+            remaining_ms += self.sink.bufferSize() * 1000 / spec.bytes_per_second + 30
+            self._drain_empty_deadline = now + remaining_ms/1000.
+        if (self._drain_empty_deadline is not None and now >= self._drain_empty_deadline) or now-self._drain_started_at > 2:
+            self._drain_timer.stop()
+            self.sink.suspend()
+            self._paused = True
+            self._active = False
+            self._emit("DRAINED")
+
+    @Slot()
     def shutdown(self) -> None:
+        if self._drain_timer is not None:
+            self._drain_timer.stop()
         self._emit("SHUTDOWN_BEGIN")
         self._active = False
         self._paused = True
@@ -1075,6 +1163,8 @@ class StudioAudioEngine(QObject):
         self._pending_sync: dict[str, Any] | None = None
         self._last_source_request = None
         self._request_generation = 0
+        self._last_payload = {}
+        self._draining = False
         self._thread.start()
 
     @Slot(object)
@@ -1114,9 +1204,15 @@ class StudioAudioEngine(QObject):
         volume: float,
     ) -> None:
         payload = dict(layer or {})
+        if self._draining and not audible:
+            return
+        self._draining = False
         now = time.monotonic()
         target = int(payload.get('source_ms') or 0)
-        identity = (str(payload.get('source_path') or ''), str(payload.get('clip_id') or ''))
+        identity = (str(payload.get('source_path') or ''), str(payload.get('clip_id') or ''),
+                    payload.get('gain_db', 0.), payload.get('source_out_ms'),
+                    tuple((item.get('clip_id'), item.get('gain_db', 0.), item.get('source_out_ms'))
+                          for item in payload.get('mix_layers', ())))
         effective_rate = float(payload.get('playback_rate') or 1.) * float(transport_rate)
         previous = self._last_source_request
         if previous is not None:
@@ -1141,6 +1237,7 @@ class StudioAudioEngine(QObject):
         })
         if self._shutdown_requested:
             return
+        self._last_payload = payload
         self._pending_sync = payload
         self._flush_sync()
 
@@ -1153,6 +1250,8 @@ class StudioAudioEngine(QObject):
         """
         if self._shutdown_requested:
             return self._session_generation
+        self._draining = False
+        self._last_payload = {}
         self._session_generation += 1
         generation = self._session_generation
         self._telemetry = {
@@ -1197,6 +1296,36 @@ class StudioAudioEngine(QObject):
             "engine_thread_count": 1 if self._thread.isRunning() else 0,
             "session_generation": self._session_generation,
         }
+
+    def ready_for_playback(self) -> bool:
+        request = self._last_payload
+        if not request.get("audible"):
+            return True
+        state = self._telemetry
+        if state.get("state") in {"NO_OUTPUT_DEVICE", "UNSUPPORTED_OUTPUT_FORMAT"}:
+            return True
+        if state.get("source_path") != request.get("source_path") or state.get("transport_generation") != request.get("transport_generation"):
+            return False
+        rate = request.get("clip_rate", 1.) * request.get("transport_rate", 1.)
+        if abs(float(state.get("effective_rate", 1.))-rate) > .001:
+            return False
+        bps = (state.get("output_format") or {}).get("bytes_per_second", BYTES_PER_SECOND)
+        return bool(state.get("decoder_eof") or state.get("buffer_bytes", 0) >= bps * PREBUFFER_SECONDS)
+
+    def finish_playback(self) -> None:
+        if self._draining or self._shutdown_requested:
+            return
+        request = self._last_payload
+        clock = getattr(getattr(self.parent(), 'video', None), '_playback_clock', None)
+        epoch = request.get('transport_generation', (None,))[0]
+        if request.get('paused', True) or (clock is not None and epoch != clock.generation):
+            # A paused/end seek must never play old queued sound. Only natural
+            # completion of the current transport generation drains its tail.
+            self.synchronize(None, audible=False, paused=True, transport_rate=1., volume=0.)
+            return
+        self._draining = True
+        self._pending_sync = {"drain": True, "session_generation": self._session_generation}
+        self._flush_sync()
 
     def clock_observation(self) -> dict[str, Any]:
         """Return the latest worker-owned sink clock sample.

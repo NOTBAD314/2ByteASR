@@ -893,6 +893,7 @@ class SubtitleStudioPage(
             "skip_review": self._skip_current_review,
             "exit_review": self._exit_review,
             "add_subtitle": self._add_subtitle_at_playhead,
+            "track_gain": self._show_track_gain,
         }
         self._shortcut_lookup.clear()
         for command_id in self._command_callbacks:
