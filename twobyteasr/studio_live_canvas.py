@@ -139,6 +139,7 @@ class AdvancedLiveCanvas(QLabel):
         self._last_frame_trace_relative_ms: int | None = None
         self._display_opacity = 1.0
         self._transform_preview = {}
+        self._timing_preview = None
         self._publication_revoked = False
         self._last_mpv_publish_signature: tuple[object, ...] | None = None
         self._overlay_reason = "visual_update"
@@ -473,6 +474,12 @@ class AdvancedLiveCanvas(QLabel):
         self._transform_preview = dict(values)
         self._rescale()
 
+    def set_timing_preview(self, start_ms=None, end_ms=None) -> None:
+        value = (int(start_ms), int(end_ms)) if start_ms is not None else None
+        if value != self._timing_preview:
+            self._timing_preview = value
+            self._last_frame_signature = None
+
     def _compile_snapshot_scene(self):
         """Single owner mapping the current snapshot to a compiled scene.
 
@@ -534,7 +541,8 @@ class AdvancedLiveCanvas(QLabel):
         if paused and signature == self._last_frame_signature:
             return
         self._last_frame_signature = signature
-        relative = max(0, int(absolute_ms) - int(snapshot.start_ms))
+        start_ms = self._timing_preview[0] if self._timing_preview else snapshot.start_ms
+        relative = max(0, int(absolute_ms) - int(start_ms))
         if self._compiled_scene is not None:
             sync_started = perf_counter()
             # Cue-local time follows PlaybackClock / media timeline. Seek,

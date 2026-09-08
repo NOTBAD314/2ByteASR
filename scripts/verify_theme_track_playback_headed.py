@@ -10,7 +10,7 @@ import time
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--exe', type=Path)
-    parser.add_argument('--scenario', choices=('feedback', 'studio-polish'), default='feedback')
+    parser.add_argument('--scenario', choices=('feedback', 'studio-polish', 'live-edit'), default='feedback')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
@@ -24,7 +24,7 @@ def main():
     for i, size in enumerate(('1920x1080', '640x480', '640x360')):
         source = output/f'tone-{i}.mp4'
         run_hidden_subprocess([str(ffmpeg), '-v', 'error', '-y', '-f', 'lavfi', '-i',
-            (f'color=c=0x30404a:size={size}:rate=60:duration=6' if args.scenario == 'studio-polish' and i == 0
+            (f'color=c=0x30404a:size={size}:rate=60:duration=6' if args.scenario in ('studio-polish','live-edit') and i == 0
              else f'testsrc2=size={size}:rate=60:duration=6'), '-f', 'lavfi', '-i',
             f'sine=frequency={440+i*330}:sample_rate=48000:duration=6',
             '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '23', '-c:a', 'aac', str(source)],

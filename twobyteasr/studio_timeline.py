@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
+from dataclasses import replace
 from pathlib import Path
+from time import perf_counter
 
-from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QTimer, Qt, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -45,6 +47,7 @@ from .studio_video_track import (
 from .themed_icons import paint_cached_icon
 from .timeline_theme import TimelinePalette, mix, rgba_color, timeline_palette
 from .waveform_cache import WaveformCache, clip_waveform_cache_key
+from .timeline_cue_gesture import CueInterval, preview_intervals
 
 def adaptive_timeline_ticks(
     visible_duration_ms: int,
@@ -135,6 +138,10 @@ class WaveformTimeline(QWidget):
     cue_selected = Signal(str)
     seek_requested = Signal(float)
     timing_changed = Signal(str, int, int)
+    timing_preview_changed = Signal(object)
+    timing_edit_started = Signal(object)
+    timing_edit_committed = Signal(object)
+    timing_edit_finished = Signal(bool)
     context_menu_requested = Signal(str, object)
     razor_split_requested = Signal(str, int)
     merge_pair_requested = Signal(str, str)
@@ -204,6 +211,15 @@ class WaveformTimeline(QWidget):
         self.snap_enabled = True
         self._drag_preview: tuple[int, int] | None = None
         self._drag_speaker_preview = ""
+        self._drag_originals: dict[str, CueInterval] = {}
+        self._timing_preview: dict[str, CueInterval] = {}
+        self._drag_origin_time = 0
+        self._pending_timing_pointer = None
+        self._timing_frame_timer = QTimer(self)
+        self._timing_frame_timer.setSingleShot(True)
+        self._timing_frame_timer.setInterval(0)
+        self._timing_frame_timer.timeout.connect(self._flush_timing_preview)
+        self.timing_preview_metrics = []
         self._marquee_origin: QPoint | None = None
         self._marquee_rect: QRectF | None = None
         self.tool_mode = "selection"
@@ -350,7 +366,14 @@ class WaveformTimeline(QWidget):
             return []
         left = bisect_right(self._cue_prefix_max_ends, int(start_ms))
         right = bisect_left(self._cue_starts, int(end_ms))
-        return [cue for cue in self._cues_by_start[left:right] if cue.end_ms > start_ms]
+        result = [cue for cue in self._cues_by_start[left:right]
+                  if cue.end_ms > start_ms and cue.id not in self._timing_preview]
+        for cue_id, value in self._timing_preview.items():
+            cue = self._timeline_cue_by_id.get(cue_id)
+            if cue is not None and value.end_ms > start_ms and value.start_ms < end_ms:
+                result.append(replace(cue, start_ms=value.start_ms, end_ms=value.end_ms,
+                                      speaker_id=value.speaker_id))
+        return result
 
     def visible_cues(self) -> list[StudioCue]:
         key = (
@@ -671,6 +694,7 @@ class WaveformTimeline(QWidget):
             self.update()
 
     def set_project(self, project: SubtitleProject | None) -> None:
+        self.cancel_timing_edit()
         if project is not self.project:
             self.cache = None
             self.waveform_caches.clear()
@@ -966,7 +990,7 @@ class WaveformTimeline(QWidget):
         candidates = [self.playhead_ms]
         if self.project:
             for cue in self._cues_intersecting(value - threshold_ms * 2, value + threshold_ms * 2):
-                if cue.id != moving_id:
+                if cue.id != moving_id and cue.id not in self._drag_originals:
                     candidates.extend((cue.start_ms, cue.end_ms))
             moving = next((cue for cue in self._cues_by_start if cue.id == moving_id), None)
             if moving:
@@ -1895,6 +1919,24 @@ class WaveformTimeline(QWidget):
             self._paint_razor_preview(painter, palette)
         elif self.tool_mode == "merge":
             self._paint_merge_preview(painter, palette)
+        if self._drag and self._drag_preview:
+            start, end = self._drag_preview
+            painter.save()
+            painter.setClipRect(QRect(self.TRACK_HEADER_WIDTH, 0,
+                                     self._content_right()-self.TRACK_HEADER_WIDTH, self._canvas_bottom()))
+            painter.setPen(QPen(QColor(palette.clip_selected_border), 1, Qt.PenStyle.DashLine))
+            for time_ms in (start, end):
+                x = round(self._time_to_x(time_ms))
+                painter.drawLine(x, self.RULER_HEIGHT, x, self._canvas_bottom())
+            label = f"{_format_ms(start)} → {_format_ms(end)}   {(end-start)/1000:.3f}s"
+            font = painter.font(); font.setPointSize(10); painter.setFont(font)
+            width = QFontMetrics(font).horizontalAdvance(label) + 20
+            left = min(max(self.TRACK_HEADER_WIDTH, self._time_to_x(start)), self._content_right()-width)
+            rect = QRectF(left, self.RULER_HEIGHT + 2, width, 26)
+            painter.fillRect(rect, QColor(palette.background))
+            painter.setPen(QColor(palette.clip_text))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
+            painter.restore()
 
     def _paint_transport_cursor(self, painter, palette):
         x = self._time_to_x(self.playhead_ms)
@@ -2435,12 +2477,13 @@ class WaveformTimeline(QWidget):
                 else:
                     current.add(cue.id)
                 self.selected_ids = current
-            else:
+            elif cue.id not in self.selected_ids:
                 self.selected_ids = {cue.id}
             self.selected_id = cue.id
             self.selection_scope = SelectionScope.explicit(
                 self.selected_ids, self.selected_id
             )
+            drag_ids = set(self.selected_ids)
             self.cue_selected.emit(cue.id)
             if self.tool_mode == "razor" and mode != "translation":
                 # Press-and-slide shows a full-height cut line plus a large
@@ -2465,6 +2508,19 @@ class WaveformTimeline(QWidget):
             if mode != "translation" and cue.speaker_id not in self.locked_speakers:
                 self._drag = (cue.id, mode, event.position().x(), cue.start_ms, cue.end_ms)
                 self._drag_speaker_preview = cue.speaker_id
+                self._drag_originals = {
+                    key: CueInterval(item.start_ms, item.end_ms, item.speaker_id)
+                    for key in drag_ids
+                    if (item := self._timeline_cue_by_id.get(key)) is not None
+                    and item.speaker_id not in self.locked_speakers
+                }
+                self._drag_origin_time = self._x_to_time(event.position().x())
+                self._timing_preview = dict(self._drag_originals)
+                self.selected_ids = drag_ids
+                self.selection_scope = SelectionScope.explicit(drag_ids, cue.id)
+                self.selection_changed.emit(drag_ids)
+                self.timing_preview_metrics = []
+                self.timing_edit_started.emit(dict(self._drag_originals))
                 self.interaction_changed.emit(True)
         else:
             # Empty track starts a marquee candidate; a click without movement
@@ -2835,33 +2891,65 @@ class WaveformTimeline(QWidget):
                     QToolTip.hideText()
                 self._update_header_hover(previous_hover, hovered)
             return
-        cue_id, mode, origin_x, start_ms, end_ms = self._drag
-        target_speaker = self._speaker_at(event.position().toPoint())
+        # A non-restarted next-frame callback consumes only the newest input.
+        self._pending_timing_pointer = (QPointF(event.position()), perf_counter())
+        if not self._timing_frame_timer.isActive():
+            self._timing_frame_timer.start()
+
+    def _flush_timing_preview(self) -> None:
+        if not self._drag or self._pending_timing_pointer is None:
+            return
+        point, received = self._pending_timing_pointer
+        self._pending_timing_pointer = None
+        started = perf_counter()
+        cue_id, mode, _origin_x, start_ms, end_ms = self._drag
+        target_speaker = self._speaker_at(point.toPoint())
         if target_speaker and target_speaker not in self.locked_speakers:
             self._drag_speaker_preview = target_speaker
         self.setCursor(Qt.CursorShape.ClosedHandCursor)
-        delta = round((event.position().x() - origin_x) * self.visible_duration_ms / max(1, self.width()))
-        minimum = 50
-        if mode == "left":
-            start = min(end_ms - minimum, max(0, self._snap_time(start_ms + delta, cue_id)))
-            end = end_ms
-        elif mode == "right":
-            start = start_ms
-            end = max(start_ms + minimum, self._snap_time(end_ms + delta, cue_id))
-        else:
-            duration = end_ms - start_ms
-            start = max(0, self._snap_time(start_ms + delta, cue_id))
-            end = start + duration
+        delta = self._x_to_time(point.x()) - self._drag_origin_time
+        edge = end_ms if mode == "right" else start_ms
+        delta = self._snap_time(edge + delta, cue_id) - edge
+        self._timing_preview = preview_intervals(self._drag_originals, cue_id, mode, delta,
+                                                target_speaker=self._drag_speaker_preview)
+        anchor = self._timing_preview[cue_id]
+        start, end = anchor.start_ms, anchor.end_ms
         self._drag_preview = (start, end)
-        cue = cue_by_id(self.project, cue_id)
-        before_dirty = self._cue_interval_rect(
-            cue, cue.start_ms, cue.end_ms, cue.speaker_id
-        )
-        cue.start_ms, cue.end_ms = start, end
-        after_dirty = self._cue_interval_rect(
-            cue, start, end, self._drag_speaker_preview or cue.speaker_id
-        )
-        self.repaint(before_dirty.united(after_dirty))
+        self._visible_cue_window_key = None
+        self.timing_preview_changed.emit(dict(self._timing_preview))
+        self.timing_preview_metrics.append({'input_to_flush_ms': (started-received)*1000,
+                                            'flush_ms': (perf_counter()-started)*1000})
+        self.update()
+
+    def cancel_timing_edit(self) -> bool:
+        if not self._drag:
+            return False
+        self._clear_timing_edit()
+        self.timing_edit_finished.emit(False)
+        self.interaction_changed.emit(False)
+        return True
+
+    def _clear_timing_edit(self) -> None:
+        self._timing_frame_timer.stop()
+        self._pending_timing_pointer = None
+        self._drag = None
+        self._drag_preview = None
+        self._drag_speaker_preview = ""
+        self._drag_originals = {}
+        self._timing_preview = {}
+        self._visible_cue_window_key = None
+        self.setCursor(Qt.CursorShape.ArrowCursor)
+        self.update()
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and self.cancel_timing_edit():
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def hideEvent(self, event) -> None:
+        self.cancel_timing_edit()
+        super().hideEvent(event)
 
     def leaveEvent(self, event) -> None:
         previous_hover = self._hover_header_action
@@ -3063,23 +3151,14 @@ class WaveformTimeline(QWidget):
             return
         if event.button() != Qt.MouseButton.LeftButton or not self._drag:
             return
-        cue_id, _mode, _origin_x, old_start, old_end = self._drag
-        cue = cue_by_id(self.project, cue_id)
-        new_start, new_end = cue.start_ms, cue.end_ms
-        old_speaker = cue.speaker_id
-        new_speaker = self._drag_speaker_preview or old_speaker
-        new_dirty = self._cue_interval_rect(cue, new_start, new_end, new_speaker)
-        cue.start_ms, cue.end_ms = old_start, old_end
-        old_dirty = self._cue_interval_rect(cue, old_start, old_end, old_speaker)
-        self._drag = None
-        self._drag_preview = None
-        self._drag_speaker_preview = ""
+        self._flush_timing_preview()
+        changes = {key: value for key, value in self._timing_preview.items()
+                   if value != self._drag_originals[key]}
+        self._clear_timing_edit()
+        if changes:
+            self.timing_edit_committed.emit(changes)
+        self.timing_edit_finished.emit(bool(changes))
         self.interaction_changed.emit(False)
-        if (new_start, new_end) != (old_start, old_end):
-            self.timing_changed.emit(cue_id, new_start, new_end)
-        if new_speaker != old_speaker:
-            self.speaker_changed.emit(cue_id, old_speaker, new_speaker)
-        self.update(old_dirty.united(new_dirty))
 
     def wheelEvent(self, event: QWheelEvent):
         delta = event.angleDelta().y()

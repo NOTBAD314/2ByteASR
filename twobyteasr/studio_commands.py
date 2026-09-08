@@ -1122,6 +1122,35 @@ class BatchReplaceTextCommand(QUndoCommand):
         self._apply(self.before)
 
 
+class EditCueIntervalsCommand(QUndoCommand):
+    """Commit a whole timeline gesture, including track changes, atomically."""
+
+    def __init__(self, project, values, changed=None):
+        super().__init__("调整字幕时间与轨道")
+        self.project, self.changed = project, changed
+        self.after = {str(key): (int(v.start_ms), int(v.end_ms), str(v.speaker_id))
+                      for key, v in values.items()}
+        self.before = {cue.id: (cue.start_ms, cue.end_ms, cue.speaker_id)
+                       for cue in project.cues if cue.id in self.after}
+        if len(self.before) != len(self.after):
+            raise KeyError("one or more edited cues no longer exist")
+        if any(start < 0 or end-start < 50 for start, end, _ in self.after.values()):
+            raise ValueError("subtitle interval must be at least 50ms")
+
+    def _apply(self, values):
+        def mutate():
+            for cue in self.project.cues:
+                if cue.id in values:
+                    cue.start_ms, cue.end_ms, cue.speaker_id = values[cue.id]
+        _commit_mutation(self.project, action_id=self.text(),
+                         dirty=_field_domains(("start_ms", "end_ms", "speaker_id")) | DirtyDomain.ADVANCED_PREVIEW,
+                         cue_ids=values, mutate=mutate, changed=self.changed)
+
+    def redo(self): self._apply(self.after)
+
+    def undo(self): self._apply(self.before)
+
+
 class BatchTimingCommand(QUndoCommand):
     def __init__(self, project: SubtitleProject, values: Mapping[str, tuple[int, int]], text: str = "Timing offset", changed: ChangedCallback | None = None) -> None:
         super().__init__(text)

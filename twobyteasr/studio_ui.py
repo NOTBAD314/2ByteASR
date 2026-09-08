@@ -1847,6 +1847,9 @@ class SubtitleStudioPage(
             raise TimeoutError("自动保存仍在写入；正式保存未阻塞界面，可稍后重试。")
 
     def _autosave(self) -> None:
+        if getattr(getattr(self, "_cue_timing_preview", None), "active", False):
+            self._autosave_timer.start(100)
+            return
         if not self.project or (
             self.undo_stack.isClean() and not self._recovered_autosave_pending
         ):

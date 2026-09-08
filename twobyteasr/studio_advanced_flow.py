@@ -781,6 +781,8 @@ class StudioAdvancedFlowMixin:
         force: bool = False,
         queue_fidelity: bool = True,
     ) -> None:
+        if getattr(getattr(self, "_cue_timing_preview", None), "active", False):
+            return
         if not self.project or not hasattr(self, "advanced_preview_image"):
             return
         cue = self._renderer_cue_at_playhead()
@@ -1653,6 +1655,9 @@ class StudioAdvancedFlowMixin:
 
     def _renderer_cue_at_playhead(self) -> StudioCue | None:
         """Return the visual owner independently of editor selection."""
+        timing = getattr(self, "_cue_timing_preview", None)
+        if timing is not None and timing.active:
+            return timing.cue_at_playhead()
         if not self.project or not hasattr(self, "timeline"):
             return None
         playhead = int(getattr(self.timeline, "playhead_ms", 0) or 0)
@@ -1852,6 +1857,9 @@ class StudioAdvancedFlowMixin:
 
     def ensure_active_subtitle_renderer(self, *, reason: str = "sync") -> dict[str, object]:
         """Commit exactly one foreground owner without creating a new window."""
+        timing = getattr(self, "_cue_timing_preview", None)
+        if timing is not None and timing.active:
+            return timing.present()
         cue = self._renderer_cue_at_playhead()
         payload = (
             recipe_payload_for_style(self.project.style_recipes, cue.style_id)

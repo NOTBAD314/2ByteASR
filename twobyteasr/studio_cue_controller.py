@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QAbstractItemView
 from .studio_commands import (
     AssignSpeakerCommand,
     BatchTimingCommand,
+    EditCueIntervalsCommand,
     MutationOrigin,
     SetCueFieldsCommand,
     SetCueTranslationCommand,
@@ -788,6 +789,11 @@ class StudioCueController:
 
     def timeline_timing_changed(self, cue_id: str, start: int, end: int) -> None:
         self.set_timing(cue_id, start, end)
+
+    def commit_timeline_edit(self, values) -> None:
+        if self.session.project and values:
+            self.session.undo_stack.push(EditCueIntervalsCommand(
+                self.session.project, values, self.model_changed))
 
     def add_subtitle_at_playhead(self) -> None:
         with self.page._interaction_runtime_audit.measure("T new subtitle"):

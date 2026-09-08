@@ -1,0 +1,48 @@
+# Studio 实时时间编辑、字幕前景、Web 动效与 CLI Provider
+
+## Goal
+完成用户 2026-09-08 附件全文请求：P0-A 时间轴移动/resize 临时事务；P0-B 画布拖动阴影；P0-C Web 播放时钟/性能/透明边界；P0-D Balatro 重做；P0-E Antigravity 统一诊断/High；P1 Codex CLI。交付可审查分块提交、新独立 EXE、源码及冻结运行证据与独立交接报告。
+
+## Non-goals
+不改识别、工程、settings 数据契约，不改用户工程/配置/输出，不覆盖旧构建。不更换 Qt/mpv、不另造播放器/字幕渲染链、不接 Fidelity 到实时播放。不以延长超时、吞错、减少动画掩盖问题。音频图、波形 LOD、全量恢复矩阵、五主题组件、发布门与 GPU 原型保持 backlog。
+
+## Acceptance criteria
+- [ ] A：移动/两边 resize 在鼠标未松开时块/时间标签/吸附线与播头处显隐更新；多选、多轨、缩放/滚动、最小时长及重叠规则保持。取消恢复、release 一次命令/undo。临时阶段工程写入和正式 ASS/LIVE 编译 0；视觉 p95 ≤16.7ms，记录实际值。
+- [ ] B：单一前景 owner，cue/revision/generation 拒绝旧结果；正文/描边/阴影一致。明显偏移/模糊阴影 20 次拖动及 seek/play/undo/redo 连续原生像素证据。
+- [ ] C：统一 PlaybackClock→cue local，single-flight/latest-wins，可取消；无串行逐动画 ready；生产无 demo replay，换 cue 无页面重载，短 cue 正确。冷/暖首变化 ≤1000/200ms，1×/2× p95 间隔 ≤40ms，30 次操作无 >250ms 异常停顿；未达到如实列瓶颈。
+- [ ] C：16:9/非16:9 真实 mpv、composition、Web 尺寸和 alpha/crop 逐层取证，不以裁视频遮黑条。
+- [ ] D：六个必需对象真实可辨、参与入场/持续/出场；长短中文可读；六时点预览/实际成片像素或感知对照，自身视觉评审。
+- [ ] E：两 UI 共用 adapter/session/model registry/选择；缓存先显、后台刷新/取消；七阶段耗时/退出码/脱敏摘要；High 保存重开及真实设计请求，失败保留原始原因。
+- [ ] P1：实查本机 codex help/login/exec 能力；官方主动登录/取消/重检/退出，隔离只读设计请求，不读写凭证；能力真实、schema/安全管线、诊断复制，未安装/未登录/失败测试。人工 OAuth 独立 user gate。
+- [ ] 源码/冻结 headed 工作流验证与回归；7 组可审查提交；独立包文件数/构建时间/大小/SHA；更新状态/架构/本计划/归档报告。
+
+## Current state
+入口 HEAD `b8c3cd5`（分支 feature/subtitle-studio），tracked clean；仅 `dist-prev-8f242df-prebuild/` 未跟踪。上一独立包 `dist/studio-polish-20260908/2ByteASR/2ByteASR.exe` 运行提交 f9c8ac3。用户引用 d572f94 是上一轮入口，不是本轮基线。附件 HTML 只读，修订以新档案交付。
+
+## Tasks
+1. 建立源码/运行基线和探针，优先 A、B。
+2. Web 时钟/帧路径复现与修复，透明来源分层定位。
+3. Balatro 主题重制及预览/导出六帧验证。
+4. Antigravity 状态/模型/诊断共源，真实 High 请求。
+5. Codex CLI provider 与 UI，自测可验证部分。
+6. 按文件回归、源码及 frozen headed、独立构建与交接。
+
+## Verification strategy
+使用 .venv-main，Qt 单测逐文件 offscreen；headed 使用隔离 APPDATA/LOCALAPPDATA/QSettings 和 tmp 合成工程。Qt grab 只评 UI，mpv 原生截图/连续帧评视频字幕；真实 QWebEngine/Chromium 记录时间/DOM/动画/合成。冻结通过既有 acceptance 守卫在实际 EXE 内运行。真实 CLI 请求仅发送测试设计内容，不发送用户工程。性能注明采样与设备界限，不把回调耗时当完整视觉延迟。
+
+## Findings
+- 附件 __2byteSeek 含每动画 60ms capped ready；末尾含 setInterval(replay,3400) 和点击 cloneNode。生产传播路径尚待验证。
+- 上轮空间拖动不等于时间轴编辑；当前新反馈须重新复现，不能沿用上轮 PASS。
+- 基线 headed `tmp/theme-track-playback/headed-/20260908-161525/`：时间轴 100px 应为 549ms，实为 483ms；直接修改工程 cue 已复现。该场景索引/工程 cue 为同一个对象，不能宣称副本不同导致本例冻结。局部 repaint/缓存索引与直接修改相混是进一步风险。
+- 生产 `LiveWebPreviewWorker.configure` 显式 `auto_replay=False`；档案 demo 循环没有随 JSON 导入生产。LIVE 冷启动仍调用 `ensureWarm`（含 Remotion bundle），录制完整 cue 时持有全局页锁、录制时间又被拿作播放时间，待定量。
+
+## Decisions
+遵从 2026-09-08 用户偏好，视觉由 GPT/Codex 自身评审，不使用 agy 视觉评审。Antigravity provider 诊断仍属本轮范围。
+
+## Progress
+- 基线导航、附件全文/三图/theme.html、上一轮计划与架构已核对，实施前建立本计划。
+- A 第一里程碑：独立 `CueInterval` 临时状态、Qt 下一帧合并输入、内容区坐标、预览标签/引导线、multi-track 选择保留、50ms clamp、单次时间/轨道命令、Esc/hide 取消、autosave 延期。新增 3 测试通过，既有 timeline 工具 20 项通过。
+- 源码 headed `tmp/theme-track-playback/headed-/20260908-162533/` 已运行六组移动/两端 resize、两缩放、临时时间穿越播头、Esc、多轨撤销及 20 次空间拖动/seek/play/undo/redo。阴影静态收敛后的 100 张原生帧没有变化；这不等于已复现/修复用户的动画阴影闪烁。冻结/动态 motion 连续验证待完成。
+
+## Blockers
+暂无。真实 OAuth 登录须用户主动操作，最终独立标注，不妨碍自动可验证工作。

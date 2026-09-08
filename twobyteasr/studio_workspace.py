@@ -914,7 +914,12 @@ class StudioWorkspaceBuilder:
         page.timeline.selection_changed.connect(page._timeline_selection_changed)
         page.timeline.seek_requested.connect(page._seek)
         page.timeline.snap_changed.connect(page.snap_toggle.setChecked)
-        page.timeline.timing_changed.connect(page._timeline_timing_changed)
+        from .studio_timing_preview import CueTimingPreview
+        page._cue_timing_preview = CueTimingPreview(page)
+        page.timeline.timing_edit_started.connect(page._cue_timing_preview.start)
+        page.timeline.timing_preview_changed.connect(page._cue_timing_preview.update)
+        page.timeline.timing_edit_committed.connect(lambda values: page.cue_controller.commit_timeline_edit(values))
+        page.timeline.timing_edit_finished.connect(page._cue_timing_preview.finish)
         page.timeline.speaker_changed.connect(page._timeline_speaker_changed)
         page.timeline.context_menu_requested.connect(page._show_timeline_menu)
         page.timeline.razor_split_requested.connect(page._split_at)
