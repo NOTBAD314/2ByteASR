@@ -1,0 +1,67 @@
+...FF.                                                                   [100%]
+================================== FAILURES ===================================
+____ test_cloud_grouping_fallback_keeps_a_complete_human_length_utterance _____
+
+    def test_cloud_grouping_fallback_keeps_a_complete_human_length_utterance():
+        text = "�����ĩ�صĵ������������Ƹе�"
+        segment = _segment(1, text, start=23.88, end=25.85)
+    
+        cues = fallback_group([segment])
+    
+>       assert len(cues) == 1
+E       AssertionError: assert 2 == 1
+E        +  where 2 = len([SubtitleCue(cue_id=0, start=23.88, end=24.865000000000002, text='�����ĩ�صĵ���', timing_locked=False, speaker='S00'), SubtitleCue(cue_id=0, start=24.865000000000002, end=25.85, text='����������Ƹе�', timing_locked=False, speaker='S00')])
+
+tests\test_accuracy_consensus.py:105: AssertionError
+---------------------------- Captured stdout call -----------------------------
+   [�����޸�] Qwen ���� 16 �֣��������ʳ��ȣ� -> 8�� 0.99��/8�� 0.98��
+---------------------------- Captured stderr call -----------------------------
+Building prefix dict from the default dictionary ...
+Loading model from cache C:\Users\12\AppData\Local\Temp\jieba.cache
+Loading model cost 0.262 seconds.
+Prefix dict has been built successfully.
+------------------------------ Captured log call ------------------------------
+DEBUG    jieba:__init__.py:113 Building prefix dict from the default dictionary ...
+DEBUG    jieba:__init__.py:132 Loading model from cache C:\Users\12\AppData\Local\Temp\jieba.cache
+DEBUG    jieba:__init__.py:164 Loading model cost 0.262 seconds.
+DEBUG    jieba:__init__.py:166 Prefix dict has been built successfully.
+_ test_permanent_cloud_failure_marks_later_batches_as_fallback_not_cacheable __
+
+    def test_permanent_cloud_failure_marks_later_batches_as_fallback_not_cacheable():
+        segment = _segment(1, "�������Ѿ�У�Թ��ı��ؽ��")
+        abort = threading.Event()
+        abort.set()
+    
+        with subtitle_core.capture_review_items() as polish_items:
+            result = call_correction_api(
+                [segment],
+                glossary=[],
+                context_before="",
+                context_after="",
+                media_title="����",
+                project_context="��ͨ�ز�",
+                stable_term_candidates=[],
+                approved_global_mappings=[],
+                verified_terms=[],
+                abort_event=abort,
+            )
+        with subtitle_core.capture_review_items() as group_items:
+            cues = call_grouping_api([segment], abort_event=abort)
+    
+        assert result == {1: segment.text}
+        assert [item["category"] for item in polish_items] == ["У�Ի���"]
+        assert [item["category"] for item in group_items] == ["�Ͼ����"]
+>       assert [cue.text for cue in cues] == [segment.text]
+E       AssertionError: assert ['�������Ѿ�У��', '���ı��ؽ��'] == ['�������Ѿ�У�Թ��ı��ؽ��']
+E         
+E         At index 0 diff: '�������Ѿ�У��' != '�������Ѿ�У�Թ��ı��ؽ��'
+E         Left contains one more item: '���ı��ؽ��'
+E         Use -v to get more diff
+
+tests\test_accuracy_consensus.py:135: AssertionError
+---------------------------- Captured stdout call -----------------------------
+   [�����޸�] Qwen ���� 13 �֣��������ʳ��ȣ� -> 7�� 1.08��/6�� 0.92��
+=========================== short test summary info ===========================
+FAILED tests/test_accuracy_consensus.py::test_cloud_grouping_fallback_keeps_a_complete_human_length_utterance
+FAILED tests/test_accuracy_consensus.py::test_permanent_cloud_failure_marks_later_batches_as_fallback_not_cacheable
+2 failed, 4 passed in 0.67s

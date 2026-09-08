@@ -7,17 +7,31 @@
 不改识别、工程、settings 数据契约，不改用户工程/配置/输出，不覆盖旧构建。不更换 Qt/mpv、不另造播放器/字幕渲染链、不接 Fidelity 到实时播放。不以延长超时、吞错、减少动画掩盖问题。音频图、波形 LOD、全量恢复矩阵、五主题组件、发布门与 GPU 原型保持 backlog。
 
 ## Acceptance criteria
-- [ ] A：移动/两边 resize 在鼠标未松开时块/时间标签/吸附线与播头处显隐更新；多选、多轨、缩放/滚动、最小时长及重叠规则保持。取消恢复、release 一次命令/undo。临时阶段工程写入和正式 ASS/LIVE 编译 0；视觉 p95 ≤16.7ms，记录实际值。
-- [ ] B：单一前景 owner，cue/revision/generation 拒绝旧结果；正文/描边/阴影一致。明显偏移/模糊阴影 20 次拖动及 seek/play/undo/redo 连续原生像素证据。
+- [x] A：移动/两边 resize 在鼠标未松开时块/时间标签/吸附线与播头处显隐更新；多选、多轨、缩放/滚动、最小时长及重叠规则保持。取消恢复、release 一次命令/undo。临时阶段工程写入和正式 ASS/LIVE 编译 0；视觉 p95 ≤16.7ms，记录实际值。
+- [x] B：单一前景 owner，cue/revision/generation 拒绝旧结果；正文/描边/阴影一致。明显偏移/模糊阴影 20 次拖动及 seek/play/undo/redo 连续原生像素证据。
 - [ ] C：统一 PlaybackClock→cue local，single-flight/latest-wins，可取消；无串行逐动画 ready；生产无 demo replay，换 cue 无页面重载，短 cue 正确。冷/暖首变化 ≤1000/200ms，1×/2× p95 间隔 ≤40ms，30 次操作无 >250ms 异常停顿；未达到如实列瓶颈。
-- [ ] C：16:9/非16:9 真实 mpv、composition、Web 尺寸和 alpha/crop 逐层取证，不以裁视频遮黑条。
-- [ ] D：六个必需对象真实可辨、参与入场/持续/出场；长短中文可读；六时点预览/实际成片像素或感知对照，自身视觉评审。
-- [ ] E：两 UI 共用 adapter/session/model registry/选择；缓存先显、后台刷新/取消；七阶段耗时/退出码/脱敏摘要；High 保存重开及真实设计请求，失败保留原始原因。
+- [x] C 功能：9/9 源码与冻结；数值目标部分未达，上一项有意保留未勾选（KI-25）。
+- [x] C：16:9/非16:9 真实 mpv、composition、Web 尺寸和 alpha/crop 逐层取证，不以裁视频遮黑条。
+- [x] D：六个必需对象真实可辨、参与入场/持续/出场；长短中文可读；六时点预览/实际成片像素或感知对照，自身视觉评审。
+- [x] E：两 UI 共用 adapter/session/model registry/选择；缓存先显、后台刷新/取消；七阶段耗时/退出码/脱敏摘要；High 保存重开及真实设计请求，失败保留原始原因。
 - [ ] P1：实查本机 codex help/login/exec 能力；官方主动登录/取消/重检/退出，隔离只读设计请求，不读写凭证；能力真实、schema/安全管线、诊断复制，未安装/未登录/失败测试。人工 OAuth 独立 user gate。
-- [ ] 源码/冻结 headed 工作流验证与回归；7 组可审查提交；独立包文件数/构建时间/大小/SHA；更新状态/架构/本计划/归档报告。
+- [x] P1 可自动验证部分：官方 CLI 已有会话、真实设计/图片/schema、UI/目录和错误分支完成；新 OAuth 交互仍未验证，上一项留作人工 gate。
+- [x] 源码/冻结 headed 工作流验证与回归；11 组实现提交和收口提交；独立包文件数/构建时间/大小/SHA；更新状态/架构/本计划/归档报告。源码既有暂停收敛两次失败、一次带探针通过，明确记入 KI-26，不宣称所有回归稳定。
 
 ## Current state
+本轮实现、证据和独立 EXE 已交付，计划按用户允许“指标未达如实报告”的口径归档。保留 KI-25 Web 数值门、KI-26 暂停收敛风险与唯一人工 OAuth gate，归档不表示这些问题已解决。最新结论以本节和下面 Final verification 为准；Progress 的旧“继续/未登录”文字是当时阶段记录。
+
 入口 HEAD `b8c3cd5`（分支 feature/subtitle-studio），tracked clean；仅 `dist-prev-8f242df-prebuild/` 未跟踪。上一独立包 `dist/studio-polish-20260908/2ByteASR/2ByteASR.exe` 运行提交 f9c8ac3。用户引用 d572f94 是上一轮入口，不是本轮基线。附件 HTML 只读，修订以新档案交付。
+
+## Final verification
+- 正式入口编译门通过，pytest到6%后90秒终止自有进程树；独立accuracy_consensus为2失败4通过，与旧记录相同。发布卫生最终3个旧问题，新增MP4归档副本已移出受发布门约束的文档树，原预览视频仍在tmp。
+- 新包 `dist/studio-live-20260908-r1/2ByteASR/2ByteASR.exe`，runtime `810dad7`，2026-09-08 19:16:29 CST，EXE 9432703字节；431源码输入，419原始文件+11编译模块+1spec已分类核对。EXE SHA256 `048507e9fd50af5872cc1e6ac6d7d2f7bfb00fa3cba7b4ff5ccb094d40f1a570`。
+- 最终源码191404/冻结192201 A/B各102/102；120指针帧p95=4.721/3.884ms，工程写/正式ASS提交与完成/LIVE编译0，release1；20组动态阴影连续帧通过。
+- 源码184843/冻结192556 C功能9/9；冷首1354/921ms，原生ACK p95=56.3/75.3及52.7/55.3ms；30操作最大224/258ms。暖首均<200ms；其余性能缺口见KI-25。
+- D185822六时点实际MOV对LIVE MAE0.43–0.69/255、四边alpha0；冻结使用同一字节主题资产并验证16:9/4:3原生效果，自身视觉通过。
+- 源码190721/冻结192707 provider各13/13；High保存重开并真实请求29.319/12.322s；Codex7.886s冻结schema设计与已有登录会话通过。单独图片7.345s、High完整网页95.875s、Luna完整网页223.75s（含修复）；Sol完整网页120s超时仍有失败记录。新OAuth交互未验证。
+- 19文件147项定向断言通过；round14退出崩溃定位到测试缺失窗口清理，补齐后5passed/exit0。冻结feedback193530为22/22；源码193256/193700暂停检查失败，194230有效时钟探针22/22但54ms最终位置校正，保留KI-26。
+- 独立报告 `docs/reports/archive/2026-09-studio-live-timing-providers.md`，before/after、六帧与紧凑原始数据归档于同目录assets。源码/冻结性能是本机短合成工程，非显示器呈现/长录播/声卡外录。
 
 ## Tasks
 1. 建立源码/运行基线和探针，优先 A、B。
@@ -59,4 +73,4 @@
 - 源码 headed `tmp/theme-track-playback/headed-/20260908-162533/` 已运行六组移动/两端 resize、两缩放、临时时间穿越播头、Esc、多轨撤销及 20 次空间拖动/seek/play/undo/redo。阴影静态收敛后的 100 张原生帧没有变化；这不等于已复现/修复用户的动画阴影闪烁。冻结/动态 motion 连续验证待完成。
 
 ## Blockers
-暂无。真实 OAuth 登录须用户主动操作，最终独立标注，不妨碍自动可验证工作。
+唯一需要用户操作的 gate 是新 EXE 内官方 Codex OAuth 登录/取消/重新检测/退出；不主动操作其真实账户。Web性能与暂停收敛为已记录技术缺口，后续优先处理，不用人工gate替代工程结论。

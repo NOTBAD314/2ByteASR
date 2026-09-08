@@ -142,6 +142,7 @@ def test_storyboard_widgets_built_hidden(tmp_path):
     from twobyteasr.studio_ui import SubtitleStudioPage
 
     page = SubtitleStudioPage()
+    _pages.append(page)
     labels = getattr(page, "ai_web_theme_storyboard_labels", None) or []
     wrap = getattr(page, "ai_web_theme_storyboard_wrap", None)
     demo = getattr(page, "ai_web_theme_demo_label", None)
@@ -159,6 +160,7 @@ def test_reveal_playhead_runway(tmp_path):
     from twobyteasr.studio_ui import SubtitleStudioPage
 
     page = SubtitleStudioPage()
+    _pages.append(page)
     page.project = _web_theme_project(tmp_path)
     timeline = page.timeline
     timeline.set_project(page.project)

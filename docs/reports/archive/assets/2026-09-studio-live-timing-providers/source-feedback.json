@@ -1,0 +1,98 @@
+{
+  "runtime": "source",
+  "build": {
+    "app_version": "0.2.0",
+    "git_sha": "810dad7d66d6cb98908b7327c50955862a1b95a1",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "dd2eddeb5837fdf94bd9a4b61e053be824382e599809cb0f3974944f85ff6c79",
+    "source_file_count": 431
+  },
+  "checks": {
+    "hidden_studio_theme": true,
+    "fit_cover": true,
+    "fit_contain": true,
+    "fit_stretch": true,
+    "three_native_fit_images_differ": true,
+    "fit_undo": true,
+    "base_geometry_composed": true,
+    "G_applies_selected_track": true,
+    "gain_undo": true,
+    "gain_fit_save_reload": true,
+    "typing_G_not_intercepted": true,
+    "pcm_full_duration_1x": true,
+    "no_restart_or_trim_1x": true,
+    "signal_first_tail_1x": true,
+    "pcm_full_duration_2x": true,
+    "no_restart_or_trim_2x": true,
+    "signal_first_tail_2x": true,
+    "pause_stationary": true,
+    "resume_advances": true,
+    "hot_speed_resumes": true,
+    "seek_settled": true,
+    "real_export_gain": true
+  },
+  "themes": [
+    {
+      "key": "slate",
+      "apply_ms": 1578.1646999967052
+    },
+    {
+      "key": "plum",
+      "apply_ms": 1475.8829000056721
+    },
+    {
+      "key": "lavender",
+      "apply_ms": 1438.7312000035308
+    },
+    {
+      "key": "warm",
+      "apply_ms": 1461.450300004799
+    },
+    {
+      "key": "grape",
+      "apply_ms": 1476.8596000067191
+    }
+  ],
+  "playback": [
+    {
+      "rate": 1.0,
+      "bytes": 1152000,
+      "startup_ms": 177.8234999947017,
+      "gui_gap_p95_ms": 15.260700005455874,
+      "gui_gap_max_ms": 136.45170000381768,
+      "generations": [
+        12
+      ],
+      "trim_ms": 0,
+      "first_50ms_rms": 2945.4272446879418,
+      "tail_10ms_rms": 2888.5927228929313
+    },
+    {
+      "rate": 2.0,
+      "bytes": 576000,
+      "startup_ms": 87.60020000045188,
+      "gui_gap_p95_ms": 15.11009999376256,
+      "gui_gap_max_ms": 17.54800000344403,
+      "generations": [
+        14
+      ],
+      "trim_ms": 0,
+      "first_50ms_rms": 2942.498855069163,
+      "tail_10ms_rms": 2716.6557604586806
+    }
+  ],
+  "phase_line": 260,
+  "typing": {
+    "text": "g",
+    "focus": false,
+    "dialog_open": false
+  },
+  "export": {
+    "ratio": 0.2502692610369032,
+    "done": true
+  }
+}

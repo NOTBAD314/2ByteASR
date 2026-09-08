@@ -12,7 +12,7 @@
 
 ## 关键脚本与模块
 
-2026-09-08当前独立人工测试包为 `dist/studio-polish-20260908/2ByteASR/`（f9c8ac3，421源码文件）；构建使用独立work/dist目录，保留已运行的旧包。源码SHA与包内metadata一致，新增 `assets/controls/*.svg` 已逐文件比对。当前source指纹不包含普通assets，资源验收需额外验证；后续将资源清单纳入发布完整性门。冻结UI34项与音频/适配/G等22项检查通过，详情见PROJECT_STATE和completed plan。
+2026-09-08当前独立人工测试包为 `dist/studio-live-20260908-r1/2ByteASR/`（runtime 810dad7，431源码输入），使用独立work/dist目录保留旧包。完整性分三类：419原始源码逐字节对比、11个PYZ/CArchive模块递归code object对比（忽略机器路径）、1个构建spec单独hash；包内metadata与实际EXE进程BuildIdentity/source hash相同。新增jsonschema依赖已冻结。当前source指纹不包含普通assets，Dealer Press的HTML/JSON另逐字节对比，后续需将资源清单纳入发布完整性门。冻结live-edit102、web-clock9项功能、providers13、feedback22检查通过；Web性能数值门有缺口，见PROJECT_STATE及交接报告。
 
 - `scripts/bootstrap_install.ps1` — 首装/修复主流程；`environment-lock.ps1` 锁定 Python 依赖版本；
   `repair_environment*.ps1` 配置或修复两套 GPU 环境（主流程 + MOSS）。

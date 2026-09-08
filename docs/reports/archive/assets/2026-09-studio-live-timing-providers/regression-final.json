@@ -1,0 +1,118 @@
+[
+  {
+    "file": "test_timeline_live_gesture",
+    "exit": 0,
+    "seconds": 0.8306649000005564,
+    "summary": "3 passed in 0.32s"
+  },
+  {
+    "file": "test_studio_timeline_tool_interaction",
+    "exit": 0,
+    "seconds": 6.264211699992302,
+    "summary": "20 passed, 208 warnings in 5.61s"
+  },
+  {
+    "file": "test_live_layer_cache",
+    "exit": 0,
+    "seconds": 0.7388158999965526,
+    "summary": "10 passed in 0.29s"
+  },
+  {
+    "file": "test_live_binding_generation",
+    "exit": 0,
+    "seconds": 0.5850334999995539,
+    "summary": "3 passed in 0.16s"
+  },
+  {
+    "file": "test_p74d_applied_visual_multitrack",
+    "exit": 0,
+    "seconds": 5.044914899990545,
+    "summary": "15 passed, 31 warnings in 4.43s"
+  },
+  {
+    "file": "test_autosave_media_integrity",
+    "exit": 0,
+    "seconds": 0.8988002999976743,
+    "summary": "5 passed, 96 warnings in 0.45s"
+  },
+  {
+    "file": "test_web_clock_identity",
+    "exit": 0,
+    "seconds": 0.609463600005256,
+    "summary": "3 passed in 0.17s"
+  },
+  {
+    "file": "test_round27_web_live_fast_publish",
+    "exit": 0,
+    "seconds": 1.35992570000235,
+    "summary": "9 passed in 0.91s"
+  },
+  {
+    "file": "test_round14_web_theme_apply_fixes",
+    "exit": 0,
+    "seconds": 4.630827999993926,
+    "summary": "5 passed, 13 warnings in 3.93s",
+    "earlier_exit": 3221226505,
+    "final_evidence": "regression-ui-clean-exit.log"
+  },
+  {
+    "file": "test_web_theme_pipeline",
+    "exit": 0,
+    "seconds": 0.9065206000086619,
+    "summary": "15 passed, 2 warnings in 0.40s"
+  },
+  {
+    "file": "test_balatro_dealer_theme",
+    "exit": 0,
+    "seconds": 0.5171254000015324,
+    "summary": "2 passed in 0.06s"
+  },
+  {
+    "file": "test_studio_mpv",
+    "exit": 0,
+    "seconds": 0.5687726000032853,
+    "summary": "20 passed in 0.14s"
+  },
+  {
+    "file": "test_cli_probe_continuity",
+    "exit": 0,
+    "seconds": 1.5927851000014925,
+    "summary": "5 passed in 1.15s"
+  },
+  {
+    "file": "test_codex_cli_provider",
+    "exit": 0,
+    "seconds": 0.5507458999927621,
+    "summary": "6 passed in 0.13s"
+  },
+  {
+    "file": "test_p74_provider_discovery",
+    "exit": 0,
+    "seconds": 1.1477722999989055,
+    "summary": "4 passed in 0.57s"
+  },
+  {
+    "file": "test_p8c_r3_provider_profiles",
+    "exit": 0,
+    "seconds": 0.5452398000052199,
+    "summary": "13 passed in 0.11s"
+  },
+  {
+    "file": "test_p24c_provider_registry",
+    "exit": 0,
+    "seconds": 0.7178834000078496,
+    "summary": "2 passed in 0.26s"
+  },
+  {
+    "file": "test_provider_transport_unification",
+    "exit": 0,
+    "seconds": 0.6484463999950094,
+    "summary": "5 passed in 0.20s"
+  },
+  {
+    "file": "test_codex_model_defaults",
+    "exit": 0,
+    "seconds": 0.562353000001167,
+    "summary": "2 passed in 0.13s"
+  }
+]

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "app_version": "0.2.0",
+  "git_sha": "810dad7d66d6cb98908b7327c50955862a1b95a1",
+  "git_dirty": true,
+  "build_time": "2026-09-08T11:16:29Z",
+  "build_channel": "stable",
+  "source_sha256": "dd2eddeb5837fdf94bd9a4b61e053be824382e599809cb0f3974944f85ff6c79",
+  "source_file_count": 431,
+  "current_source": [
+    "dd2eddeb5837fdf94bd9a4b61e053be824382e599809cb0f3974944f85ff6c79",
+    431
+  ],
+  "non_raw_source_paths": [
+    "moss_firered_pipeline.py",
+    "packaging\\2byteasr_main.spec",
+    "quick_start.py",
+    "subtitle_core.py",
+    "twobyteasr\\design\\__init__.py",
+    "twobyteasr\\design\\components.py",
+    "twobyteasr\\design\\control_qss.py",
+    "twobyteasr\\design\\controls.py",
+    "twobyteasr\\design\\presentation.py",
+    "twobyteasr\\design\\studio_qss.py",
+    "twobyteasr\\design\\surface_qss.py",
+    "twobyteasr\\design\\tokens.py"
+  ],
+  "different_sources": [],
+  "exe_size": 9432703,
+  "exe_sha256": "048507e9fd50af5872cc1e6ac6d7d2f7bfb00fa3cba7b4ff5ccb094d40f1a570",
+  "bundle_file_count": 15825,
+  "bundle_size": 1571983028,
+  "theme_assets": [
+    {
+      "path": "assets\\themes\\Balatro_Dealer_Press.2byte-theme\\theme.html",
+      "identical": true
+    },
+    {
+      "path": "assets\\themes\\Balatro_Dealer_Press.2byte-theme\\theme.json",
+      "identical": true
+    }
+  ],
+  "raw_source_count": 419,
+  "compiled_sources": [
+    {
+      "path": "moss_firered_pipeline.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "quick_start.py",
+      "storage": "CArchive",
+      "identical_code": true
+    },
+    {
+      "path": "subtitle_core.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\__init__.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\components.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\control_qss.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\controls.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\presentation.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\studio_qss.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\surface_qss.py",
+      "storage": "PYZ",
+      "identical_code": true
+    },
+    {
+      "path": "twobyteasr\\design\\tokens.py",
+      "storage": "PYZ",
+      "identical_code": true
+    }
+  ],
+  "build_inputs": [
+    {
+      "path": "packaging\\2byteasr_main.spec",
+      "sha256": "efbae5dd25416733b99d9661785890309b73f6f4530c2bbb990a0b3fce968673"
+    }
+  ]
+}

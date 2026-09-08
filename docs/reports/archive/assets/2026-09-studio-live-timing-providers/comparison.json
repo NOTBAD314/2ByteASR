@@ -1,0 +1,1012 @@
+{
+  "frames": [
+    {
+      "frame": 3,
+      "mae_visible": 0.6103305773609473,
+      "different_pixels": 3579,
+      "edge_alpha_max": 0.0
+    },
+    {
+      "frame": 8,
+      "mae_visible": 0.3819942999974933,
+      "different_pixels": 1797,
+      "edge_alpha_max": 0.0
+    },
+    {
+      "frame": 14,
+      "mae_visible": 0.5113237807281225,
+      "different_pixels": 2156,
+      "edge_alpha_max": 0.0
+    },
+    {
+      "frame": 48,
+      "mae_visible": 0.5087596407967065,
+      "different_pixels": 2155,
+      "edge_alpha_max": 0.0
+    },
+    {
+      "frame": 110,
+      "mae_visible": 0.583837799002473,
+      "different_pixels": 2827,
+      "edge_alpha_max": 0.0
+    },
+    {
+      "frame": 119,
+      "mae_visible": 0.15358636243274024,
+      "different_pixels": 230,
+      "edge_alpha_max": 0.0
+    }
+  ],
+  "cases": [
+    {
+      "version": 1,
+      "type": "result",
+      "request_id": "ffdb83731d0b4b3f9d83dd1c39be8501",
+      "status": "OK",
+      "diagnostics": {
+        "metrics": {
+          "seeks": 9,
+          "domSwaps": 1,
+          "animationCount": 11,
+          "seekMs": 0.09999999403953552,
+          "domMs": 0.5
+        },
+        "animations": [
+          {
+            "name": "wt-rail-in",
+            "time": 95,
+            "state": "paused",
+            "end": 34
+          },
+          {
+            "name": "wt-rail-out",
+            "time": 95,
+            "state": "paused",
+            "end": 100
+          },
+          {
+            "name": "wt-claw-grab",
+            "time": 95,
+            "state": "paused",
+            "end": 100
+          },
+          {
+            "name": "wt-dealer-slam",
+            "time": 95,
+            "state": "paused",
+            "end": 34
+          },
+          {
+            "name": "wt-dealer-retrieve",
+            "time": 95,
+            "state": "paused",
+            "end": 100
+          },
+          {
+            "name": "wt-shuffle-a",
+            "time": 95,
+            "state": "paused",
+            "end": 34
+          },
+          {
+            "name": "wt-shuffle-b",
+            "time": 95,
+            "state": "paused",
+            "end": 34
+          },
+          {
+            "name": "wt-chips-drop",
+            "time": 95,
+            "state": "paused",
+            "end": 34
+          },
+          {
+            "name": "wt-mult-fire",
+            "time": 95,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-dealer-foil",
+            "time": 95,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-joker-bell",
+            "time": 95,
+            "state": "paused",
+            "end": null
+          }
+        ],
+        "viewport": [
+          1920,
+          1080
+        ],
+        "roots": [
+          {
+            "selector": "html",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "body",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-frame",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-stage",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-cue",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".balatro-plate",
+            "rect": [
+              396.307373046875,
+              765.6524047851562,
+              403.9720458984375,
+              225.58880615234375
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".line",
+            "rect": [
+              491.16082763671875,
+              825.3097534179688,
+              229.21026611328125,
+              117.92169189453125
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "66px"
+          }
+        ]
+      },
+      "live_generation": 1
+    },
+    {
+      "version": 1,
+      "type": "result",
+      "request_id": "fc758096ff664ec782b5577dd8793658",
+      "status": "OK",
+      "diagnostics": {
+        "metrics": {
+          "seeks": 12,
+          "domSwaps": 2,
+          "animationCount": 11,
+          "seekMs": 0,
+          "domMs": 0.20000000298023224
+        },
+        "animations": [
+          {
+            "name": "wt-rail-in",
+            "time": 285,
+            "state": "paused",
+            "end": 102.00000000000001
+          },
+          {
+            "name": "wt-rail-out",
+            "time": 285,
+            "state": "paused",
+            "end": 300
+          },
+          {
+            "name": "wt-claw-grab",
+            "time": 285,
+            "state": "paused",
+            "end": 300
+          },
+          {
+            "name": "wt-dealer-slam",
+            "time": 285,
+            "state": "paused",
+            "end": 102.00000000000001
+          },
+          {
+            "name": "wt-dealer-retrieve",
+            "time": 285,
+            "state": "paused",
+            "end": 300
+          },
+          {
+            "name": "wt-shuffle-a",
+            "time": 285,
+            "state": "paused",
+            "end": 102.00000000000001
+          },
+          {
+            "name": "wt-shuffle-b",
+            "time": 285,
+            "state": "paused",
+            "end": 102.00000000000001
+          },
+          {
+            "name": "wt-chips-drop",
+            "time": 285,
+            "state": "paused",
+            "end": 102.00000000000001
+          },
+          {
+            "name": "wt-mult-fire",
+            "time": 285,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-dealer-foil",
+            "time": 285,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-joker-bell",
+            "time": 285,
+            "state": "paused",
+            "end": null
+          }
+        ],
+        "viewport": [
+          1920,
+          1080
+        ],
+        "roots": [
+          {
+            "selector": "html",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "body",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-frame",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-stage",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-cue",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".balatro-plate",
+            "rect": [
+              396.307373046875,
+              765.6524047851562,
+              403.9720458984375,
+              225.58880615234375
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".line",
+            "rect": [
+              491.16082763671875,
+              825.3097534179688,
+              229.21026611328125,
+              117.92169189453125
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "66px"
+          }
+        ]
+      },
+      "live_generation": 1
+    },
+    {
+      "version": 1,
+      "type": "result",
+      "request_id": "3d5a50c8255f4133a0a3135d6e863eae",
+      "status": "OK",
+      "diagnostics": {
+        "metrics": {
+          "seeks": 15,
+          "domSwaps": 3,
+          "animationCount": 11,
+          "seekMs": 0.09999999403953552,
+          "domMs": 0.29999999701976776
+        },
+        "animations": [
+          {
+            "name": "wt-rail-in",
+            "time": 475,
+            "state": "paused",
+            "end": 170
+          },
+          {
+            "name": "wt-rail-out",
+            "time": 475,
+            "state": "paused",
+            "end": 500
+          },
+          {
+            "name": "wt-claw-grab",
+            "time": 475,
+            "state": "paused",
+            "end": 500
+          },
+          {
+            "name": "wt-dealer-slam",
+            "time": 475,
+            "state": "paused",
+            "end": 170
+          },
+          {
+            "name": "wt-dealer-retrieve",
+            "time": 475,
+            "state": "paused",
+            "end": 500
+          },
+          {
+            "name": "wt-shuffle-a",
+            "time": 475,
+            "state": "paused",
+            "end": 170
+          },
+          {
+            "name": "wt-shuffle-b",
+            "time": 475,
+            "state": "paused",
+            "end": 170
+          },
+          {
+            "name": "wt-chips-drop",
+            "time": 475,
+            "state": "paused",
+            "end": 170
+          },
+          {
+            "name": "wt-mult-fire",
+            "time": 475,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-dealer-foil",
+            "time": 475,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-joker-bell",
+            "time": 475,
+            "state": "paused",
+            "end": null
+          }
+        ],
+        "viewport": [
+          1920,
+          1080
+        ],
+        "roots": [
+          {
+            "selector": "html",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "body",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-frame",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-stage",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-cue",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".balatro-plate",
+            "rect": [
+              396.307373046875,
+              765.6524047851562,
+              403.9720458984375,
+              225.58880615234375
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".line",
+            "rect": [
+              491.16082763671875,
+              825.3097534179688,
+              229.21026611328125,
+              117.92169189453125
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "66px"
+          }
+        ]
+      },
+      "live_generation": 1
+    },
+    {
+      "version": 1,
+      "type": "result",
+      "request_id": "b6b4c75d90a6485fa5b1a63e8b10340f",
+      "status": "OK",
+      "diagnostics": {
+        "metrics": {
+          "seeks": 18,
+          "domSwaps": 4,
+          "animationCount": 11,
+          "seekMs": 0.09999999403953552,
+          "domMs": 0.29999999701976776
+        },
+        "animations": [
+          {
+            "name": "wt-rail-in",
+            "time": 3800,
+            "state": "paused",
+            "end": 440
+          },
+          {
+            "name": "wt-rail-out",
+            "time": 3800,
+            "state": "paused",
+            "end": 4000
+          },
+          {
+            "name": "wt-claw-grab",
+            "time": 3800,
+            "state": "paused",
+            "end": 4000
+          },
+          {
+            "name": "wt-dealer-slam",
+            "time": 3800,
+            "state": "paused",
+            "end": 440
+          },
+          {
+            "name": "wt-dealer-retrieve",
+            "time": 3800,
+            "state": "paused",
+            "end": 4000
+          },
+          {
+            "name": "wt-shuffle-a",
+            "time": 3800,
+            "state": "paused",
+            "end": 440
+          },
+          {
+            "name": "wt-shuffle-b",
+            "time": 3800,
+            "state": "paused",
+            "end": 440
+          },
+          {
+            "name": "wt-chips-drop",
+            "time": 3800,
+            "state": "paused",
+            "end": 440
+          },
+          {
+            "name": "wt-mult-fire",
+            "time": 3800,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-dealer-foil",
+            "time": 3800,
+            "state": "paused",
+            "end": null
+          },
+          {
+            "name": "wt-joker-bell",
+            "time": 3800,
+            "state": "paused",
+            "end": null
+          }
+        ],
+        "viewport": [
+          1920,
+          1080
+        ],
+        "roots": [
+          {
+            "selector": "html",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": "body",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-frame",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-stage",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".wt-cue",
+            "rect": [
+              0,
+              0,
+              1920,
+              1080
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".balatro-plate",
+            "rect": [
+              249.82278442382812,
+              580.3990478515625,
+              1164.708251953125,
+              434.5570068359375
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "16px"
+          },
+          {
+            "selector": ".line",
+            "rect": [
+              412.0501708984375,
+              644.7843017578125,
+              863.145751953125,
+              323.240966796875
+            ],
+            "background": "rgba(0, 0, 0, 0)",
+            "opacity": "1",
+            "transform": "none",
+            "fontSize": "66px"
+          }
+        ]
+      },
+      "live_generation": 1
+    }
+  ],
+  "diagnostics": {
+    "version": 1,
+    "type": "result",
+    "request_id": "4f0a3f1ced0c4395800bd3fb502f7b49",
+    "status": "OK",
+    "diagnostics": {
+      "metrics": {
+        "seeks": 6,
+        "domSwaps": 0,
+        "animationCount": 11,
+        "seekMs": 0
+      },
+      "animations": [
+        {
+          "name": "wt-rail-in",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 440
+        },
+        {
+          "name": "wt-rail-out",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 4000
+        },
+        {
+          "name": "wt-claw-grab",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 4000
+        },
+        {
+          "name": "wt-dealer-slam",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 440
+        },
+        {
+          "name": "wt-dealer-retrieve",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 4000
+        },
+        {
+          "name": "wt-shuffle-a",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 440
+        },
+        {
+          "name": "wt-shuffle-b",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 440
+        },
+        {
+          "name": "wt-chips-drop",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": 440
+        },
+        {
+          "name": "wt-mult-fire",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": null
+        },
+        {
+          "name": "wt-dealer-foil",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": null
+        },
+        {
+          "name": "wt-joker-bell",
+          "time": 3966.666666666667,
+          "state": "paused",
+          "end": null
+        }
+      ],
+      "viewport": [
+        1920,
+        1080
+      ],
+      "roots": [
+        {
+          "selector": "html",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px"
+        },
+        {
+          "selector": "body",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".wt-frame",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".wt-stage",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".wt-cue",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".balatro-plate",
+          "rect": [
+            358.9849548339844,
+            775.744384765625,
+            326.6880187988281,
+            208.5303955078125
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".chips-stack",
+          "rect": [
+            379.55902099609375,
+            871.537841796875,
+            67.391845703125,
+            91.5794677734375
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "matrix(1, 0, 0, 1, 0, 0)",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".mult-flame",
+          "rect": [
+            610.4575805664062,
+            810.06494140625,
+            58.28961181640625,
+            89.0567626953125
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".joker-bell",
+          "rect": [
+            628.70556640625,
+            749.7005004882812,
+            37.21337890625,
+            58.130615234375
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "matrix(0.999661, -0.0260429, 0.0260429, 0.999661, 0, 0)",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".foil-shimmer",
+          "rect": [
+            16.90838623046875,
+            874.5447387695312,
+            322.03253173828125,
+            201.83929443359375
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "matrix(1, 0, 0, 1, -908.094, 0)",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".card-slider",
+          "rect": [
+            358.9849548339844,
+            775.744384765625,
+            326.6880187988281,
+            208.5303955078125
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "0.657498",
+          "transform": "matrix(0.379261, -0.105116, 0.202682, 0.731284, -263.735, -9.7612)",
+          "fontSize": "16px"
+        },
+        {
+          "selector": ".line",
+          "rect": [
+            436.4092102050781,
+            830.7882080078125,
+            184.59005737304688,
+            109.08306884765625
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "66px"
+        }
+      ]
+    },
+    "live_generation": 1
+  },
+  "render_status": "OK"
+}

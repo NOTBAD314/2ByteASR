@@ -17,6 +17,10 @@
 
 ## 索引（按系列）
 
+| 文件 | 日期 | 一句话 | 状态 |
+|---|---|---|---|
+| [2026-09-studio-live-timing-providers.md](2026-09-studio-live-timing-providers.md) | 2026-09-08 | 时间轴/动态阴影、Web页面争用与性能缺口、Balatro六帧、真实High/Codex及独立EXE；含before/after原始证据 | unique |
+
 ### 产品轨道（2026-08-02 → 08-21）
 
 | 文件 | 日期 | 一句话 | 状态 |

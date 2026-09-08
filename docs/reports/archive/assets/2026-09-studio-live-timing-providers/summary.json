@@ -1,0 +1,541 @@
+{
+  "source": {
+    "live-edit": {
+      "path": "tmp\\theme-track-playback\\headed-\\20260908-191404\\live-edit-acceptance.json",
+      "checks": {
+        "move-6000-project-unchanged": true,
+        "move-6000-live-boundary": true,
+        "move-6000-no-undo-save-ass": true,
+        "move-6000-one-undo": true,
+        "move-6000-undo-restores": true,
+        "move-3000-project-unchanged": true,
+        "move-3000-live-boundary": true,
+        "move-3000-no-undo-save-ass": true,
+        "move-3000-one-undo": true,
+        "move-3000-undo-restores": true,
+        "left-6000-project-unchanged": true,
+        "left-6000-live-boundary": true,
+        "left-6000-no-undo-save-ass": true,
+        "left-6000-one-undo": true,
+        "left-6000-undo-restores": true,
+        "left-3000-project-unchanged": true,
+        "left-3000-live-boundary": true,
+        "left-3000-no-undo-save-ass": true,
+        "left-3000-one-undo": true,
+        "left-3000-undo-restores": true,
+        "right-6000-project-unchanged": true,
+        "right-6000-live-boundary": true,
+        "right-6000-no-undo-save-ass": true,
+        "right-6000-one-undo": true,
+        "right-6000-undo-restores": true,
+        "right-3000-project-unchanged": true,
+        "right-3000-live-boundary": true,
+        "right-3000-no-undo-save-ass": true,
+        "right-3000-one-undo": true,
+        "right-3000-undo-restores": true,
+        "boundary-crossing-hides-before-release": true,
+        "cancel-restores-visible-pixels": true,
+        "multi-track-preview": true,
+        "multi-track-undo": true,
+        "minimum-live-rule": true,
+        "snap-live-rule": true,
+        "overlap-live-rule": true,
+        "autosave-recovery-matches-committed-timing": true,
+        "handoff-00-shadow-retained": true,
+        "shadow-00-graph-owner": true,
+        "shadow-00-stable": true,
+        "handoff-01-shadow-retained": true,
+        "shadow-01-graph-owner": true,
+        "shadow-01-stable": true,
+        "handoff-02-shadow-retained": true,
+        "shadow-02-graph-owner": true,
+        "shadow-02-stable": true,
+        "handoff-03-shadow-retained": true,
+        "shadow-03-graph-owner": true,
+        "shadow-03-stable": true,
+        "handoff-04-shadow-retained": true,
+        "shadow-04-graph-owner": true,
+        "shadow-04-stable": true,
+        "handoff-05-shadow-retained": true,
+        "shadow-05-graph-owner": true,
+        "shadow-05-stable": true,
+        "handoff-06-shadow-retained": true,
+        "shadow-06-graph-owner": true,
+        "shadow-06-stable": true,
+        "handoff-07-shadow-retained": true,
+        "shadow-07-graph-owner": true,
+        "shadow-07-stable": true,
+        "handoff-08-shadow-retained": true,
+        "shadow-08-graph-owner": true,
+        "shadow-08-stable": true,
+        "handoff-09-shadow-retained": true,
+        "shadow-09-graph-owner": true,
+        "shadow-09-stable": true,
+        "handoff-10-shadow-retained": true,
+        "shadow-10-graph-owner": true,
+        "shadow-10-stable": true,
+        "handoff-11-shadow-retained": true,
+        "shadow-11-graph-owner": true,
+        "shadow-11-stable": true,
+        "handoff-12-shadow-retained": true,
+        "shadow-12-graph-owner": true,
+        "shadow-12-stable": true,
+        "handoff-13-shadow-retained": true,
+        "shadow-13-graph-owner": true,
+        "shadow-13-stable": true,
+        "handoff-14-shadow-retained": true,
+        "shadow-14-graph-owner": true,
+        "shadow-14-stable": true,
+        "handoff-15-shadow-retained": true,
+        "shadow-15-graph-owner": true,
+        "shadow-15-stable": true,
+        "handoff-16-shadow-retained": true,
+        "shadow-16-graph-owner": true,
+        "shadow-16-stable": true,
+        "handoff-17-shadow-retained": true,
+        "shadow-17-graph-owner": true,
+        "shadow-17-stable": true,
+        "handoff-18-shadow-retained": true,
+        "shadow-18-graph-owner": true,
+        "shadow-18-stable": true,
+        "handoff-19-shadow-retained": true,
+        "shadow-19-graph-owner": true,
+        "shadow-19-stable": true,
+        "zero-formal-live-compiles-during-drag": true,
+        "zero-project-disk-writes-during-drag": true,
+        "zero-formal-ass-submits-during-drag": true,
+        "zero-formal-ass-completes-during-drag": true
+      },
+      "pointer_frames": 120,
+      "input_to_paint_p95_ms": 4.721429994970094,
+      "input_to_paint_max_ms": 5.0826999940909445,
+      "formal_live_compiles": 0,
+      "project_disk_writes": 0,
+      "ass": {
+        "submitted": 0,
+        "completed_cache_misses": 0
+      },
+      "shadow_iterations": 20
+    },
+    "web-clock": {
+      "path": "tmp\\theme-track-playback\\headed-\\20260908-184843\\web-clock-acceptance.json",
+      "checks": {
+        "web-owner-paused": true,
+        "frames-1.0": true,
+        "frames-2.0": true,
+        "same-page-cue-swaps": true,
+        "no-runtime-errors": true,
+        "web-timing-hides-at-temporary-boundary": true,
+        "web-timing-cancel-restores-owner": true,
+        "web-timing-retains-page": true,
+        "multi-track-owner": true
+      },
+      "cold_ms": 1354.0161999990232,
+      "rates": [
+        {
+          "rate": 1.0,
+          "frames": 49,
+          "first_ms": 79.98670000233687,
+          "p95_ms": 47.05953999509802,
+          "max_ms": 48.29999999492429,
+          "native_applied": {
+            "frames": 49,
+            "p95_ms": 56.30005500497646,
+            "max_ms": 58.15529999381397
+          }
+        },
+        {
+          "rate": 2.0,
+          "frames": 40,
+          "first_ms": 159.82220000296365,
+          "p95_ms": 63.735699994140305,
+          "max_ms": 201.5659000026062,
+          "native_applied": {
+            "frames": 40,
+            "p95_ms": 75.29350000550039,
+            "max_ms": 179.0058000042336
+          }
+        }
+      ],
+      "operation_max_ms": 224.03090000443626,
+      "geometry": {
+        "video_widget": [
+          0,
+          0,
+          600,
+          460
+        ],
+        "browser_viewport": [
+          1050,
+          591
+        ],
+        "composition": [
+          0,
+          61,
+          600,
+          338
+        ],
+        "theme_canvas": [
+          0,
+          61,
+          600,
+          338
+        ]
+      }
+    },
+    "providers": {
+      "path": "tmp\\theme-track-playback\\headed-\\20260908-190721\\providers-acceptance.json",
+      "checks": {
+        "home-save-high": true,
+        "disk-reopen-high": true,
+        "studio-reopens-high": true,
+        "home-studio-share-initial-health": true,
+        "seven-phase-clipboard": true,
+        "cancel-keeps-high": true,
+        "real-high-design-validated": true,
+        "real-high-session-after-design": true,
+        "home-studio-share-health": true,
+        "codex-login-controls": true,
+        "codex-real-catalogue": true,
+        "codex-real-schema-design": true,
+        "codex-diagnostics-json": true
+      },
+      "initial_high_ready": false,
+      "high_design_seconds": 29.318648800006486,
+      "codex_design_seconds": 8.402412200011895,
+      "catalogue_cancel_ms": 205.02229999692645
+    },
+    "feedback": {
+      "path": "tmp\\theme-track-playback\\headed-\\20260908-194230\\feedback-acceptance.json",
+      "checks": {
+        "hidden_studio_theme": true,
+        "fit_cover": true,
+        "fit_contain": true,
+        "fit_stretch": true,
+        "three_native_fit_images_differ": true,
+        "fit_undo": true,
+        "base_geometry_composed": true,
+        "G_applies_selected_track": true,
+        "gain_undo": true,
+        "gain_fit_save_reload": true,
+        "typing_G_not_intercepted": true,
+        "pcm_full_duration_1x": true,
+        "no_restart_or_trim_1x": true,
+        "signal_first_tail_1x": true,
+        "pcm_full_duration_2x": true,
+        "no_restart_or_trim_2x": true,
+        "signal_first_tail_2x": true,
+        "pause_stationary": true,
+        "resume_advances": true,
+        "hot_speed_resumes": true,
+        "seek_settled": true,
+        "real_export_gain": true
+      },
+      "playback": [
+        {
+          "rate": 1.0,
+          "bytes": 1152000,
+          "startup_ms": 177.8234999947017,
+          "gui_gap_p95_ms": 15.260700005455874,
+          "gui_gap_max_ms": 136.45170000381768,
+          "generations": [
+            12
+          ],
+          "trim_ms": 0,
+          "first_50ms_rms": 2945.4272446879418,
+          "tail_10ms_rms": 2888.5927228929313
+        },
+        {
+          "rate": 2.0,
+          "bytes": 576000,
+          "startup_ms": 87.60020000045188,
+          "gui_gap_p95_ms": 15.11009999376256,
+          "gui_gap_max_ms": 17.54800000344403,
+          "generations": [
+            14
+          ],
+          "trim_ms": 0,
+          "first_50ms_rms": 2942.498855069163,
+          "tail_10ms_rms": 2716.6557604586806
+        }
+      ],
+      "export": {
+        "ratio": 0.2502692610369032,
+        "done": true
+      },
+      "limitation": "Two earlier source attempts failed pause_stationary; instrumented run observed a 54 ms paused heartbeat correction."
+    }
+  },
+  "frozen": {
+    "live-edit": {
+      "path": "tmp\\theme-track-playback\\frozen-\\20260908-192201\\live-edit-acceptance.json",
+      "checks": {
+        "move-6000-project-unchanged": true,
+        "move-6000-live-boundary": true,
+        "move-6000-no-undo-save-ass": true,
+        "move-6000-one-undo": true,
+        "move-6000-undo-restores": true,
+        "move-3000-project-unchanged": true,
+        "move-3000-live-boundary": true,
+        "move-3000-no-undo-save-ass": true,
+        "move-3000-one-undo": true,
+        "move-3000-undo-restores": true,
+        "left-6000-project-unchanged": true,
+        "left-6000-live-boundary": true,
+        "left-6000-no-undo-save-ass": true,
+        "left-6000-one-undo": true,
+        "left-6000-undo-restores": true,
+        "left-3000-project-unchanged": true,
+        "left-3000-live-boundary": true,
+        "left-3000-no-undo-save-ass": true,
+        "left-3000-one-undo": true,
+        "left-3000-undo-restores": true,
+        "right-6000-project-unchanged": true,
+        "right-6000-live-boundary": true,
+        "right-6000-no-undo-save-ass": true,
+        "right-6000-one-undo": true,
+        "right-6000-undo-restores": true,
+        "right-3000-project-unchanged": true,
+        "right-3000-live-boundary": true,
+        "right-3000-no-undo-save-ass": true,
+        "right-3000-one-undo": true,
+        "right-3000-undo-restores": true,
+        "boundary-crossing-hides-before-release": true,
+        "cancel-restores-visible-pixels": true,
+        "multi-track-preview": true,
+        "multi-track-undo": true,
+        "minimum-live-rule": true,
+        "snap-live-rule": true,
+        "overlap-live-rule": true,
+        "autosave-recovery-matches-committed-timing": true,
+        "handoff-00-shadow-retained": true,
+        "shadow-00-graph-owner": true,
+        "shadow-00-stable": true,
+        "handoff-01-shadow-retained": true,
+        "shadow-01-graph-owner": true,
+        "shadow-01-stable": true,
+        "handoff-02-shadow-retained": true,
+        "shadow-02-graph-owner": true,
+        "shadow-02-stable": true,
+        "handoff-03-shadow-retained": true,
+        "shadow-03-graph-owner": true,
+        "shadow-03-stable": true,
+        "handoff-04-shadow-retained": true,
+        "shadow-04-graph-owner": true,
+        "shadow-04-stable": true,
+        "handoff-05-shadow-retained": true,
+        "shadow-05-graph-owner": true,
+        "shadow-05-stable": true,
+        "handoff-06-shadow-retained": true,
+        "shadow-06-graph-owner": true,
+        "shadow-06-stable": true,
+        "handoff-07-shadow-retained": true,
+        "shadow-07-graph-owner": true,
+        "shadow-07-stable": true,
+        "handoff-08-shadow-retained": true,
+        "shadow-08-graph-owner": true,
+        "shadow-08-stable": true,
+        "handoff-09-shadow-retained": true,
+        "shadow-09-graph-owner": true,
+        "shadow-09-stable": true,
+        "handoff-10-shadow-retained": true,
+        "shadow-10-graph-owner": true,
+        "shadow-10-stable": true,
+        "handoff-11-shadow-retained": true,
+        "shadow-11-graph-owner": true,
+        "shadow-11-stable": true,
+        "handoff-12-shadow-retained": true,
+        "shadow-12-graph-owner": true,
+        "shadow-12-stable": true,
+        "handoff-13-shadow-retained": true,
+        "shadow-13-graph-owner": true,
+        "shadow-13-stable": true,
+        "handoff-14-shadow-retained": true,
+        "shadow-14-graph-owner": true,
+        "shadow-14-stable": true,
+        "handoff-15-shadow-retained": true,
+        "shadow-15-graph-owner": true,
+        "shadow-15-stable": true,
+        "handoff-16-shadow-retained": true,
+        "shadow-16-graph-owner": true,
+        "shadow-16-stable": true,
+        "handoff-17-shadow-retained": true,
+        "shadow-17-graph-owner": true,
+        "shadow-17-stable": true,
+        "handoff-18-shadow-retained": true,
+        "shadow-18-graph-owner": true,
+        "shadow-18-stable": true,
+        "handoff-19-shadow-retained": true,
+        "shadow-19-graph-owner": true,
+        "shadow-19-stable": true,
+        "zero-formal-live-compiles-during-drag": true,
+        "zero-project-disk-writes-during-drag": true,
+        "zero-formal-ass-submits-during-drag": true,
+        "zero-formal-ass-completes-during-drag": true
+      },
+      "pointer_frames": 120,
+      "input_to_paint_p95_ms": 3.8842600049974862,
+      "input_to_paint_max_ms": 4.085799999302253,
+      "formal_live_compiles": 0,
+      "project_disk_writes": 0,
+      "ass": {
+        "submitted": 0,
+        "completed_cache_misses": 0
+      },
+      "shadow_iterations": 20
+    },
+    "web-clock": {
+      "path": "tmp\\theme-track-playback\\frozen-\\20260908-192556\\web-clock-acceptance.json",
+      "checks": {
+        "web-owner-paused": true,
+        "frames-1.0": true,
+        "frames-2.0": true,
+        "same-page-cue-swaps": true,
+        "no-runtime-errors": true,
+        "web-timing-hides-at-temporary-boundary": true,
+        "web-timing-cancel-restores-owner": true,
+        "web-timing-retains-page": true,
+        "multi-track-owner": true
+      },
+      "cold_ms": 921.1649999924703,
+      "rates": [
+        {
+          "rate": 1.0,
+          "frames": 50,
+          "first_ms": 64.55039999855217,
+          "p95_ms": 52.14845000591595,
+          "max_ms": 64.48190000082832,
+          "native_applied": {
+            "frames": 50,
+            "p95_ms": 52.69665000378154,
+            "max_ms": 83.30749999731779
+          }
+        },
+        {
+          "rate": 2.0,
+          "frames": 45,
+          "first_ms": 139.6318000042811,
+          "p95_ms": 57.773499996983446,
+          "max_ms": 62.52610000956338,
+          "native_applied": {
+            "frames": 45,
+            "p95_ms": 55.286325008637505,
+            "max_ms": 56.533800001489
+          }
+        }
+      ],
+      "operation_max_ms": 258.1930000014836,
+      "geometry": {
+        "video_widget": [
+          0,
+          0,
+          600,
+          460
+        ],
+        "browser_viewport": [
+          1050,
+          591
+        ],
+        "composition": [
+          0,
+          61,
+          600,
+          338
+        ],
+        "theme_canvas": [
+          0,
+          61,
+          600,
+          338
+        ]
+      }
+    },
+    "providers": {
+      "path": "tmp\\theme-track-playback\\frozen-\\20260908-192707\\providers-acceptance.json",
+      "checks": {
+        "home-save-high": true,
+        "disk-reopen-high": true,
+        "studio-reopens-high": true,
+        "home-studio-share-initial-health": true,
+        "seven-phase-clipboard": true,
+        "cancel-keeps-high": true,
+        "real-high-design-validated": true,
+        "real-high-session-after-design": true,
+        "home-studio-share-health": true,
+        "codex-login-controls": true,
+        "codex-real-catalogue": true,
+        "codex-real-schema-design": true,
+        "codex-diagnostics-json": true
+      },
+      "initial_high_ready": true,
+      "high_design_seconds": 12.321904400014319,
+      "codex_design_seconds": 7.885606499999994,
+      "catalogue_cancel_ms": 204.9927000043681
+    },
+    "feedback": {
+      "path": "tmp\\theme-track-playback\\frozen-\\20260908-193530\\feedback-acceptance.json",
+      "checks": {
+        "hidden_studio_theme": true,
+        "fit_cover": true,
+        "fit_contain": true,
+        "fit_stretch": true,
+        "three_native_fit_images_differ": true,
+        "fit_undo": true,
+        "base_geometry_composed": true,
+        "G_applies_selected_track": true,
+        "gain_undo": true,
+        "gain_fit_save_reload": true,
+        "typing_G_not_intercepted": true,
+        "pcm_full_duration_1x": true,
+        "no_restart_or_trim_1x": true,
+        "signal_first_tail_1x": true,
+        "pcm_full_duration_2x": true,
+        "no_restart_or_trim_2x": true,
+        "signal_first_tail_2x": true,
+        "pause_stationary": true,
+        "resume_advances": true,
+        "hot_speed_resumes": true,
+        "seek_settled": true,
+        "real_export_gain": true
+      },
+      "playback": [
+        {
+          "rate": 1.0,
+          "bytes": 1152000,
+          "startup_ms": 72.0963999920059,
+          "gui_gap_p95_ms": 14.938500011339784,
+          "gui_gap_max_ms": 34.97960000822786,
+          "generations": [
+            13
+          ],
+          "trim_ms": 0,
+          "first_50ms_rms": 2945.4272446879418,
+          "tail_10ms_rms": 2888.5927228929313
+        },
+        {
+          "rate": 2.0,
+          "bytes": 576000,
+          "startup_ms": 87.63140000519343,
+          "gui_gap_p95_ms": 15.493400002014823,
+          "gui_gap_max_ms": 20.276900002500042,
+          "generations": [
+            15
+          ],
+          "trim_ms": 0,
+          "first_50ms_rms": 2942.498855069163,
+          "tail_10ms_rms": 2716.6557604586806
+        }
+      ],
+      "export": {
+        "ratio": 0.2502692610369032,
+        "done": true
+      }
+    }
+  },
+  "original_theme_sha256": "e3cb14308948bba1629ab213a5b99d8077d77e1e10a44b093418754e1b77f84f",
+  "formal_gate": {
+    "pytest": "90s stopped at 6%, full suite incomplete",
+    "accuracy": "2 failed, 4 passed",
+    "hygiene": "3 pre-existing failures"
+  }
+}

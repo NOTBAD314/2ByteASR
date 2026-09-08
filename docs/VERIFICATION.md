@@ -12,6 +12,12 @@
 
 ## 跑测试
 
+2026-09-08 新增固定验收场景：`scripts/verify_theme_track_playback_headed.py --scenario live-edit|web-clock|providers|feedback`，加`--exe dist/studio-live-20260908-r1/2ByteASR/2ByteASR.exe`进入真实冻结进程。场景创建tmp隔离工程/设置；provider场景会使用官方CLI已有会话发送测试设计，不点击登录/退出。四场景顺序运行，Web性能期间不要并行构建/导出/另一个headed实例。
+
+live-edit计数区分ASS提交与真正编译cache miss；120指针帧统计输入→Qt paint，阴影要看20组连续原生帧而非静态终态。web-clock冷计时必须等真正Web帧及mpv上传确认，普通ASS首上传不能充数；数值门与功能checks分开判定。`verify_balatro_frames.py`和`verify_balatro_video.py`比较LIVE与实际MOV解码六帧。最终详细证据见[本轮报告](reports/archive/2026-09-studio-live-timing-providers.md)。
+
+Qt fixture必须关闭所有创建的Studio page，包括没有通过公共helper创建的窗口；否则可能“5 passed”之后进程0xC0000409，不能计为文件通过。feedback源码暂停门已有两次波动，见KI-26；一次通过不覆盖历史失败。
+
 ```bash
 # 每个文件单独进程跑（重要：单进程连跑大量 Qt 测试会 GDI 耗尽崩溃，pytest 127 闪退 / 0xC0000409）
 export DASHSCOPE_API_KEY=sk-local-test-dummy QT_QPA_PLATFORM=offscreen
