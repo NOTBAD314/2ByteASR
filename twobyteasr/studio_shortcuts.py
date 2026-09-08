@@ -24,8 +24,6 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from .studio_theme import apply_secondary_surface_theme, build_secondary_surface_qss
-from .main_ui_dialogs import SpringDialog, DialogSurface
 from .design.presentation import button_role
 
 
@@ -70,6 +68,26 @@ STUDIO_COMMANDS = {
 }
 
 
+# studio_theme re-exports the command metadata. Define it before importing
+# themed dialog primitives so this module is also safe to import directly.
+from .main_ui_dialogs import SpringDialog, DialogSurface
+
+
+class _WindowsMessage(ctypes.Structure):
+    # ctypes caches POINTER types globally. Defining MSG per native message
+    # leaked a new structure/pointer pair even for paints, timers and mouse
+    # movement; all those messages share this fixed Win32 ABI instead.
+    _fields_ = [
+        ("hwnd", ctypes.c_void_p), ("message", ctypes.c_uint),
+        ("wParam", ctypes.c_size_t), ("lParam", ctypes.c_ssize_t),
+        ("time", ctypes.c_uint), ("pt_x", ctypes.c_long),
+        ("pt_y", ctypes.c_long),
+    ]
+
+
+_WindowsMessagePointer = ctypes.POINTER(_WindowsMessage)
+
+
 class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
     """Bridge Win32 key messages that never become Qt events on the mpv surface."""
 
@@ -92,19 +110,8 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         if os.name != "nt" or event_type not in (b"windows_generic_MSG", b"windows_dispatcher_MSG"):
             return False, 0
 
-        class MSG(ctypes.Structure):
-            _fields_ = [
-                ("hwnd", ctypes.c_void_p),
-                ("message", ctypes.c_uint),
-                ("wParam", ctypes.c_size_t),
-                ("lParam", ctypes.c_ssize_t),
-                ("time", ctypes.c_uint),
-                ("pt_x", ctypes.c_long),
-                ("pt_y", ctypes.c_long),
-            ]
-
         try:
-            msg = ctypes.cast(int(message), ctypes.POINTER(MSG)).contents
+            msg = ctypes.cast(int(message), _WindowsMessagePointer).contents
         except (TypeError, ValueError):
             return False, 0
         if msg.message not in (0x0100, 0x0104):
@@ -142,6 +149,7 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
 
 class ShortcutSettingsDialog(SpringDialog):
     def __init__(self, shortcuts: dict[str, str], parent=None):
+        from .studio_theme import apply_secondary_surface_theme
         super().__init__(parent)
         self.setWindowTitle("Studio 快捷键")
         self.resize(620, 620)

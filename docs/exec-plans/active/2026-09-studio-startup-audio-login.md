@@ -40,6 +40,21 @@ Baseline `339215a6cc8ad2dbe259c51c390d80f91cf343b4`，feature/subtitle-studio；
 视觉由GPT/Codex自身评审（PROJECT_STATE用户偏好）；不调用agy视觉评审。已有CLI会话不因新登录失败或取消而显示未登录。
 
 ## Progress
+- 222745：补连续30次缩放后发现p95=23.761ms（222615，保留FAIL），波形密集min/max轮廓关闭覆盖抗锯齿、其余绘制恢复原hint后p95=11.070ms、max12.461ms，首次zoom72.984ms；并未修改波形LOD/内容或拖拽事务。50项定向测试通过（critical-final-tests-r3）。初次新增native单测暴露直接import的循环依赖，metadata先定义、对话框主题延迟import后通过。
+- 源码providers 23项（10项登录控制+13项已有功能）、live-edit102、feedback22、Web9功能检查通过。Web222535冷995.355ms，1/2×原生ACK间隔p95=30.056/28.890ms。源码5分钟loopback已做样本分析，但最弱窗口相关仅0.0049，系统混音/源静音/采集不连续不允许以此宣称纯听感通过。
+- baseline通过git archive解到tmp独立目录，p68同样17通过5失败，失败名称与当前首次运行完全相同；baseline pytest结果打印后native退出−1073740791。未reset/clean/改原工作区。
+- 221853：复用 Win32 MSG/POINTER 类型后源码 reliability 125/125通过；首次zoom完整1秒窗口max83.358ms，1/2/4× first-play max16.985/16.104/13.865ms，连续GUI p95 13.685/13.418/13.252ms。冷808.521ms，真正Home关闭工程→重开403.444ms（就绪任务325.636ms），复用mpv。原生消息过滤器此前每条消息定义ctypes类型，POINTER全局缓存不断积累；外部py-spy在该路径采到大量GUI时间。此前150–194ms失败样本保留，不再把单个Qt timer当成已证实根因。
+- 真实provider审计首次被自动审批拦截（未知出站载荷）；逐行证明仅向用户指定AGY High/官方Codex发送两条固定Balatro设计JSON提示后，同一场景重审通过。无素材/用户文件出站、无login/logout。
+- 215819独立音频进程五分钟4× PASS：300.006s提交57618048字节=300.094s（含native队列），单代际/单端点，callback max25.687ms，末端requested-source drift−76ms。四组seek、三组热切与人为持GUI锁700ms均持续输出；loopback324.7s已录，含系统其他音频与capture discontinuity警告。不是纯扬声器听感全绿。
+- 源码G的前台窗口裁剪已补（215331/gain-False-desktop.png、gain-True-desktop.png），可见彩条视频仍在对话框背后；后者审阅等待期间到EOF但保留末帧，播放初始帧另有native记录。Windows窗口捕获API两次报SetIsBorderRequired不支持，改用已定位窗口置前+桌面边界裁剪。
+- 首次zoom定位过程中，首屏额外render需245ms且未改善162ms长帧，已撤回，不延迟就绪掩盖。移除mpv GUI heartbeat在观察值未到时的同步get_property后，220428带探针首zoom32.97ms；继续无探针源码/冻结复测。
+- 214318扩大缓冲仍FAIL：窗口辅助功能/置前产生585→2299ms同进程回调阻塞，不能靠不断增大缓冲结案。已按ADR-0014把现有单sink搬到独立进程，命名管道传控制/合并观察，生产缓冲回80ms；215022真实10s初测通过、callback最大13.95ms。58项定向回归通过，继续真实长测/冻结。
+- 213151：18组V1/V2/both×1/2/4×0/seek全部通过，首秒PCM hash唯一、完整时长；G30次原生截图/窗口代际和cancel/apply通过，暂停偏移0ms。连续GUI p95为15.35/15.04/14.49ms；首次zoom171.61ms、4×窗口最大110.99ms未达门。冷1132.2ms，热仅代表驻留工程重入0ms。
+- 212215真实FLV 300.10s/4×：单sink/单代际，但PCM仅298.31s，末端源时差7255ms，判FAIL并保留321.3s真实loopback。ring有料但回调最长290ms，而native buffer仅60ms，空读计数不能代表设备无断续。
+- 212920将native buffer改320ms：30.01s输出30.334s（含排队），时差不再增长；实测submitted2.414s/processed2.094s/native队列0.320s证明旧估计重复扣队列，已修正。仍须300s复测；增益试听最多受native队列长度影响。
+- 音频所有权/格式/共享图/登录追加回归56通过；Web211412原生ACK p95 1×36.10/2×32.73ms达到40ms，30操作max303ms仍保留。
+- 桌面截图发现当前审计窗口被其他应用遮挡，不能把这些桌面图计为用户可见G验收；原生mpv像素有效。需补窗口捕获；WASAPI整设备录音含其他应用声音，不能冒充纯本应用听感。
+- 首次zoom cProfile绘制约29ms、总采样仍194ms；GIL采样发现临时parentless控件反复挂载完整QSS，改在真实Show前定根主题，正在复测，未先宣称根因完全关闭。
 - 44项核心音频/代际/时钟/Web测试通过。p68广集17通过5失败（旧AI视觉/分析源码断言等，尚未隔离归因），不作为本轮全绿证据。新增实际成片音频矩阵待运行。
 - Web205724：修正暂停预热每2帧采样被永久继承后，1/2×原生p95降至36.58/43.91ms；2×仍未达。Win32实验发现Python3.10 sleep(1ms)中位15.22ms，timeBeginPeriod(1)后1.06ms；正在验证有配对释放的actor生命周期请求。
 - 真实FLV短测205947：8.10s连续4×、单代际/单endpoint/无ring starvation，实际loopback28.5s已录，但有capture discontinuity警告，首段相关性不足不能称听感通过。热切速首次发现长期漂移，新增共同锚点预缓冲。

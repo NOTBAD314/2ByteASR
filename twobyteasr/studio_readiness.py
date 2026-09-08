@@ -95,7 +95,8 @@ class StudioReadiness(QObject):
         epoch = self.generation
         self.path, self.active, self.ready = path, True, False
         self.started = self.last_tick = time.perf_counter()
-        self.profile = {'kind': 'cold', 'stages_ms': {}, 'gui_gaps_ms': []}
+        self.profile = {'kind': 'warm' if getattr(self, '_ever_ready', False) else 'cold',
+                        'stages_ms': {}, 'gui_gaps_ms': []}
         self.completed = set()
         self.painted = False
         self.steps = None
@@ -225,6 +226,7 @@ class StudioReadiness(QObject):
                 self.label.setText(pending[0])
                 return
             self.active, self.ready = False, True
+            self._ever_ready = True
             self.timer.stop()
             self.profile['total_ms'] = round((time.perf_counter()-self.started)*1000, 3)
             self.profile['open_phases'] = dict(getattr(page, 'last_open_profile', {}))

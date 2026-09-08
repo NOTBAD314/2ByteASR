@@ -1423,7 +1423,13 @@ class WaveformTimeline(QWidget):
                 center = rect.center().y()
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(rgba_color(palette.waveform))
+                # The min/max envelope already samples physical-width bins.
+                # Coverage antialiasing of its dense zig-zag polygon dominates
+                # every zoom paint; keep pixel coverage exact for this raster.
+                antialias = painter.testRenderHint(QPainter.RenderHint.Antialiasing)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
                 painter.drawPath(envelope)
+                painter.setRenderHint(QPainter.RenderHint.Antialiasing, antialias)
                 painter.setPen(QPen(QColor(palette.waveform_edge), 1.0))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawLine(round(left), round(center), round(right), round(center))

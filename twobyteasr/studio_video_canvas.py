@@ -1451,9 +1451,14 @@ class MpvCanvas(QFrame):
         try:
             observed = getattr(self.controller, "observed_properties", None)
             snapshot = observed() if callable(observed) else {}
+            if callable(observed) and not snapshot:
+                # The actor will publish initial observations asynchronously.
+                # A GUI heartbeat must never wait for synchronous IPC during
+                # startup or immediately after a source change.
+                return
             if self._video_display_size == (0, 0):
                 video_params = snapshot.get("video-out-params")
-                if video_params is None:
+                if video_params is None and not callable(observed):
                     video_params = self.controller.get_property("video-out-params", {})
                 if isinstance(video_params, dict):
                     display_width = int(video_params.get("dw") or video_params.get("w") or 0)
