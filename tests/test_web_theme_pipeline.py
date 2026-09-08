@@ -51,13 +51,13 @@ def test_builtin_themes_validate_and_carry_contract_markers():
     balatro = themes["balatro-joker"]
     assert "小丑牌" in balatro.concept or "小丑" in balatro.concept
     assert "{{words}}" in balatro.cue_html
-    for required in ("var(--wt-font", "var(--wt-color", "wt-card-in", "wt-felt-drift"):
+    for required in ("var(--wt-font", "var(--wt-color", "wt-dealer-slam", "wt-dealer-retrieve"):
         assert required in balatro.cue_css or required in balatro.stage_css
-    # 二十四轮：用户 Grok 草稿的八物件类名必须全部实现（DOM+CSS）。
+    # 当前用户要求的牌体局部六物件（DOM+CSS），全屏纹理已移除。
     everything = balatro.stage_html + balatro.cue_html + balatro.stage_css + balatro.cue_css
     for draft_class in (
-        "felt-pattern", "joker-hat", "chip-float", "suit-marquee",
-        "joker-card", "foil-sweep", "chip-stack", "joker-badge",
+        "chips-stack", "mult-flame", "joker-bell", "foil-shimmer",
+        "card-slider", "balatro-plate",
     ):
         assert draft_class in everything, draft_class
     # 时间轴铁律范本：出场锚定 --wt-dur；文字层无 infinite。
@@ -137,7 +137,7 @@ def test_recipe_web_theme_roundtrip_and_routing():
     recipe.validate()
     assert recipe.engine == "remotion"
     payload = recipe.to_dict()
-    assert payload["webTheme"]["name"] == "Balatro Joker"
+    assert payload["webTheme"]["name"] == "Balatro Dealer Press"
     restored = StyleRecipe.from_dict(payload)
     assert restored.web_theme["schema"] == "2byte.web-visual-theme"
     route = route_recipe(restored)
@@ -157,8 +157,11 @@ def test_split_renderer_cues_routes_web_theme_to_advanced(tmp_path):
 
 def test_normalized_snapshot_binds_project_appearance():
     recipe = _web_recipe()
+    # Test the project fallback independently of the built-in theme's newly
+    # explicit typeface/size (theme-first appearance is a separate contract).
+    recipe.web_theme['appearance'] = {}
     normalized = _normalized_recipe(recipe.to_dict())
-    assert normalized["webTheme"]["name"] == "Balatro Joker"
+    assert normalized["webTheme"]["name"] == "Balatro Dealer Press"
 
     class _Fake:
         pass
@@ -208,7 +211,7 @@ def test_project_roundtrip_preserves_web_theme(tmp_path):
 
 
 def test_fallback_web_theme_routes_by_instruction():
-    assert fallback_web_theme("balatro 小丑牌赌桌").name == "Balatro Joker"
+    assert fallback_web_theme("balatro 小丑牌赌桌").name == "Balatro Dealer Press"
     assert fallback_web_theme("清晰简洁").name == "Clean Glass"
 
 
@@ -340,8 +343,7 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
             return self.payloads.pop(0)
 
     good_theme = builtin_web_themes()["balatro-joker"].to_dict()
-    # 二十一生成闸门：CONCEPT 需类名承诺清单（balatro 二十四轮重建后的类都在其 HTML 里）。
-    good_theme["concept"] = "花色地毯 .felt-pattern 小丑帽 .joker-hat 灯珠跑马 .suit-marquee 徽章 .joker-badge"
+    # Built-in concept now carries the current six implemented objects.
     provider = FakeProvider([_to_sections(dict(good_theme, name="AI Joker"))])
     monkeypatch.setattr(studio_ai, "provider_for_stage", lambda *_a, **_k: provider)
 
@@ -419,5 +421,5 @@ def test_request_web_theme_design_repairs_then_falls_back(monkeypatch):
     project.cues.append(StudioCue(id="c1", start_ms=0, end_ms=2000, text="测试"))
     suggestion = studio_ai.request_web_theme_design(project, "c1", "balatro 小丑")
     assert suggestion.source == "fallback"
-    assert suggestion.theme["name"] == "Balatro Joker"
+    assert suggestion.theme["name"] == "Balatro Dealer Press"
     assert provider.calls == 2
