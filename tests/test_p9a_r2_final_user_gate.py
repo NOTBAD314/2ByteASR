@@ -105,7 +105,7 @@ def test_worker_silent_telemetry_drops_closed_project_source(app):
     GUI-side telemetry, but the queued worker SILENT emit used to carry the
     old ``_source_path`` at the same session generation and overwrote it.
     """
-    engine = StudioAudioEngine(ffmpeg_path=Path("missing-ffmpeg.exe"))
+    engine = StudioAudioEngine(ffmpeg_path=Path("missing-ffmpeg.exe"), isolated=False)
     try:
         worker = engine._worker
         worker._source_path = "old-project.wav"

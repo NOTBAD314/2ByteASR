@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import threading
+from types import SimpleNamespace
 
 import pytest
 from PySide6.QtCore import QObject, QSize, Signal
@@ -352,6 +353,15 @@ def test_audio_sink_uses_preferred_float_format_and_pcm_signal_starts_sink(monke
 
         def bytesFree(self):
             return self._buffer_size
+
+        def bufferSize(self):
+            return self._buffer_size
+
+        def state(self):
+            return SimpleNamespace(name='ActiveState')
+
+        def error(self):
+            return SimpleNamespace(name='NoError')
 
     monkeypatch.setattr(audio_engine.QMediaDevices, "defaultAudioOutput", lambda: Output())
     monkeypatch.setattr(audio_engine, "QAudioSink", Sink)

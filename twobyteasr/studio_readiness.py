@@ -202,6 +202,10 @@ class StudioReadiness(QObject):
             if not self.hydrated:
                 return
             page = self.page
+            audio_state = page.audio_engine.telemetry_snapshot()
+            if audio_state.get('state') == 'ENDPOINT_FAILED':
+                self.fail('准备音频', str(audio_state.get('decoder_error') or '音频进程已退出'))
+                return
             has_media = bool(page.project.media.path)
             if not has_media or page.video._startup_state == 'READY':
                 self.mark('准备播放器')

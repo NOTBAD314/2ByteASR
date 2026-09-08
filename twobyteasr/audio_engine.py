@@ -538,7 +538,9 @@ class _AudioEngineWorker(QObject):
             Qt.ConnectionType.QueuedConnection,
         )
         self.sink = QAudioSink(output, audio_format, self)
-        self.sink.setBufferSize(spec.bytes_per_second * 60 // 1000)
+        # The endpoint now has its own process/GIL; it does not need to queue
+        # hundreds of milliseconds to survive GUI paints or accessibility.
+        self.sink.setBufferSize(round(spec.bytes_per_second * PREBUFFER_SECONDS))
         # PySide 6.9 on Windows cannot marshal QAudio::State through its Python
         # meta-call layer reliably. Playback does not depend on this advisory
         # signal; queue depth/processed bytes provide the underrun evidence.
@@ -634,23 +636,10 @@ class _AudioEngineWorker(QObject):
 
     def _estimated_source_ms(self) -> float:
         processed = float(self.sink.processedUSecs()) / 1000.0 if self.sink is not None and self._sink_started else 0.0
-        # processedUSecs counts audio handed to the platform, which still
-        # holds up to one sink buffer unrendered.  Without this compensation
-        # the estimate runs ahead by the buffer depth (steady -40ms drift
-        # measured on 2026-09-07) and every decoder restart gap reads as
-        # growing audio lead.
-        fill_ms = 0.0
-        if self.sink is not None and self._sink_started:
-            spec = self._output_spec
-            bytes_per_second = spec.bytes_per_second if spec is not None else BYTES_PER_SECOND
-            try:
-                total = int(self.sink.bufferSize())
-                free = int(self.sink.bytesFree())
-                fill_ms = max(0, total - free) * 1000.0 / max(1, bytes_per_second)
-            except (RuntimeError, ValueError):
-                fill_ms = 0.0
-        rendered = max(0.0, processed - fill_ms)
-        return float(self._source_start_ms) + rendered * self._effective_rate
+        # WASAPI processedUSecs already excludes queued native PCM. In the
+        # 320 ms headed probe: 2.414 s submitted, 2.094 s processed, 0.320 s
+        # queued. Subtracting the queue again manufactured a rate-scaled lag.
+        return float(self._source_start_ms) + max(0.0, processed) * self._effective_rate
 
     def _adopt_source_start_metadata(self) -> float | None:
         """Publish first-PCM timing before evaluating a sync request.
@@ -731,6 +720,7 @@ class _AudioEngineWorker(QObject):
             "processed_us": int(self.sink.processedUSecs()) if self.sink is not None and self._sink_started else 0,
             "elapsed_us": int(self.sink.elapsedUSecs()) if self.sink is not None and self._sink_started else 0,
             "sink_bytes_free": int(self.sink.bytesFree()) if self.sink is not None else 0,
+            "sink_buffer_bytes": int(self.sink.bufferSize()) if self.sink is not None else 0,
             "output_device": self._output_device,
             "sink_state": self.sink.state().name if self.sink is not None else None,
             "sink_error": self.sink.error().name if self.sink is not None else None,
@@ -1252,13 +1242,19 @@ class StudioAudioEngine(QObject):
 
     _sync_call = Signal(object)
     _shutdown_call = Signal()
+    _capture_call = Signal(object)
 
-    def __init__(self, parent: QObject | None = None, *, ffmpeg_path: Path | None = None) -> None:
+    def __init__(self, parent: QObject | None = None, *, ffmpeg_path: Path | None = None, isolated: bool = True) -> None:
         super().__init__(parent)
         self._thread = QThread()
         self._thread.setObjectName("StudioAudioEngine")
         self._thread.setParent(self)
-        self._worker = _AudioEngineWorker(ffmpeg_path or studio_ffmpeg_path())
+        if isolated:
+            from .audio_process import AudioProcessBridge
+            self._worker = AudioProcessBridge(ffmpeg_path or studio_ffmpeg_path())
+            self._capture_call.connect(self._worker.capture)
+        else:
+            self._worker = _AudioEngineWorker(ffmpeg_path or studio_ffmpeg_path())
         self._worker.moveToThread(self._thread)
         self._sync_call.connect(self._worker.synchronize)
         self._shutdown_call.connect(self._worker.shutdown)
@@ -1416,7 +1412,7 @@ class StudioAudioEngine(QObject):
         state = self._telemetry
         if state.get("state") in {"NO_OUTPUT_DEVICE", "UNSUPPORTED_OUTPUT_FORMAT"}:
             return True
-        if state.get("source_path") != request.get("source_path") or state.get("transport_generation") != request.get("transport_generation"):
+        if state.get("source_path") != request.get("source_path") or tuple(state.get("transport_generation") or ()) != tuple(request.get("transport_generation") or ()):
             return False
         rate = request.get("clip_rate", 1.) * request.get("transport_rate", 1.)
         if abs(float(state.get("effective_rate", 1.))-rate) > .001:
@@ -1446,6 +1442,10 @@ class StudioAudioEngine(QObject):
         the hand-off used by the ProjectClock for audio-only preview.
         """
         return self.telemetry_snapshot()
+
+    def capture_pcm(self, name: str, enabled: bool) -> None:
+        """Acceptance-only recording, validated again by the endpoint process."""
+        self._capture_call.emit({'name':name,'enabled':bool(enabled)})
 
     def request_shutdown(self) -> None:
         if not self._shutdown_requested:

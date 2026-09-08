@@ -146,6 +146,9 @@ def _write_setup_marker() -> None:
 
 
 def main() -> int:
+    if len(sys.argv) > 1 and sys.argv[1] == '--studio-audio-worker':
+        from twobyteasr.audio_process import main as audio_main
+        return audio_main(sys.argv[2:])
     import multiprocessing
 
     multiprocessing.freeze_support()
