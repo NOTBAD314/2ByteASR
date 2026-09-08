@@ -42,6 +42,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'pipeline':
+        from .pipeline_acceptance_audit import start_pipeline_acceptance
+        start_pipeline_acceptance(window, output)
+        return
     from PySide6.QtCore import QObject, QTimer, Qt
     from PySide6.QtGui import QFontInfo
     from .build_identity import load_build_identity
