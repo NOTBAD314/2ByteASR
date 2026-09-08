@@ -46,6 +46,9 @@ MOSS 第二环境按 `scripts/bootstrap_install.ps1`（或 repair 脚本）建�
 
 ## Headed 像素验证模式（样板：`scripts/verify_p25_3e_windows.py`）
 
+2026-09-08用户主题/轨道增益/播放反馈：`scripts/verify_theme_track_playback_headed.py`生成隔离的1080p60+4:3+16:9三轨AAC素材。无参数验源码，加`--exe dist/feedback-20260908/2ByteASR/2ByteASR.exe`验冻结包；自动隔离配置/工程、跳过首次向导并打开fixture，普通用户启动不受影响。
+固定`feedback`场景检查五主题/隐藏Studio显现、真实适配下拉与mpv像素、G与文字输入、撤销/保存重开、1×/2×首尾PCM、暂停恢复/热切速/seek以及实际成片−12dB频率幅度。结果与图片在`tmp/theme-track-playback/headed-/`或`frozen-/`；音频PCM是提交给QAudioSink的字节，不是外部录音。
+
 - `QT_QPA_PLATFORM=windows` + 固定 `QT_SCALE_FACTOR`（避免 DPI 漂移）
 - `LOCALAPPDATA` 重定向到 `tmp/<主题>/local-<pid>`（不碰真实用户数据）
 - 像素断言用差分 probe（`scripts/overlay_diff_probe.py`：mpv overlay 实际渲染位图 vs 期望区）
