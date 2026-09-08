@@ -74,13 +74,25 @@ def start_pipeline_acceptance(window, output):
             if self.phase == "diagnostics":
                 if not all(abs(p.pts_ms-1000) < 100 for p in comp._players.values()):
                     return
+                clock = page.video._playback_clock.snapshot()
+                if clock.seeking or clock.exact_seek_pending or abs(clock.observed_media_ms-1000) > 100:
+                    return
+                self.results["checks"]["seek_settled"] = True
+                self.results["post_seek"] = performance_snapshot(page)
                 page.video.controller.screenshot_to_file(output / "frozen-native.png")
                 window.grab().save(str(output / "frozen-studio.png"))
                 page._dispatch_shortcut_sequence("Ctrl+Shift+P")
+                self.phase = "capture"
+                self.phase_start = time.monotonic()
+                return
+            if self.phase == "capture":
+                if time.monotonic() - self.phase_start < .3:
+                    return
                 panel = page._performance_dialog
                 panel.copy_snapshot()
                 panel.grab().save(str(output / "frozen-performance.png"))
                 self.results["checks"]["diagnostics"] = panel.isVisible() and bool(panel._snapshot["decoders"])
+                self.results["checks"]["diagnostics_geometry"] = panel.summary.height() >= panel.summary.heightForWidth(panel.summary.width())
                 panel.close()
                 from .studio_revisions import StudioRevisionStore
                 from .studio_project import save_autosave_revision, load_project
