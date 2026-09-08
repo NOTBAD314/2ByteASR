@@ -950,6 +950,9 @@ class MpvController:
         self,
         overlay_id: int,
         path: str | os.PathLike[str],
+        valid_when=None,
+        on_applied=None,
+        coalesce_key=None,
         **geometry: Any,
     ) -> bool:
         overlay = int(overlay_id)
@@ -965,9 +968,17 @@ class MpvController:
                 max(1, int(geometry.get("display_width") or geometry["width"])),
                 max(1, int(geometry.get("display_height") or geometry["height"])),
             ])
+        def publish():
+            applied=False
+            try:
+                if valid_when is not None and not valid_when():return
+                self.set_raw_overlay(overlay, target, **geometry)
+                applied=True
+            finally:
+                if on_applied is not None:on_applied(applied)
         return self._post(
-            lambda: self.set_raw_overlay(overlay, target, **geometry),
-            coalesce_key=f"overlay:{overlay}",
+            publish,
+            coalesce_key=coalesce_key or f"overlay:{overlay}",
             foreground=overlay == ADVANCED_OVERLAY_ID,
             deferred=overlay != ADVANCED_OVERLAY_ID,
         )

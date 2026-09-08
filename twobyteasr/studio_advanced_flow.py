@@ -96,7 +96,12 @@ class StudioAdvancedFlowMixin:
             return False
         if failed_at:
             self._web_live_failed_at = 0.0
-        duration_seconds = max(0.3, (cue.end_ms - cue.start_ms) / 1000.0)
+        duration_seconds = max(0.05, (cue.end_ms - cue.start_ms) / 1000.0)
+        # Rasterize at the physical video viewport. A fixed 1280x720 page
+        # wastes decode/copy bandwidth in a small pane and blurs a larger one.
+        content = self.position_overlay._content_rect()
+        dpr = max(1., float(self.video.devicePixelRatioF()))
+        viewport = (max(1, round(content.width()*dpr)), max(1, round(content.height()*dpr)))
         speaker = ""
         if self.project:
             for item in self.project.speakers or []:
@@ -110,7 +115,7 @@ class StudioAdvancedFlowMixin:
         # 内容没变就只保活，不重配。
         config_key = (
             f"{cue.id}:{getattr(snapshot, 'stable_hash', lambda: id(snapshot))()}"
-            f":{duration_seconds:.3f}:{speaker}"
+            f":{duration_seconds:.3f}:{speaker}:{viewport}"
         )
         existing = getattr(self, "_web_live_worker", None)
         if (
@@ -122,7 +127,7 @@ class StudioAdvancedFlowMixin:
             return True
         worker = getattr(self, "_web_live_worker", None)
         bridge = getattr(self, "_web_live_bridge", None)
-        if worker is None or bridge is None or not worker.running:
+        if worker is None or bridge is None or not worker.running or (worker._width,worker._height)!=viewport:
             if worker is not None:
                 worker.stop()
             from .live_web_preview import LiveWebPreviewWorker
@@ -134,6 +139,7 @@ class StudioAdvancedFlowMixin:
             bridge.exited.connect(self._on_web_live_exited)
             worker = LiveWebPreviewWorker(
                 time_provider=self._web_live_time_provider(),
+                width=viewport[0],height=viewport[1],
                 name="web-live-video-layer",
             )
             worker.frame_ready.connect(bridge.frame.emit)
@@ -224,6 +230,10 @@ class StudioAdvancedFlowMixin:
                         self._web_live_cue_id = candidate.id  # 换绑（同 worker 服务新 cue）
             if cue is None:
                 return None
+            timing=getattr(self,'_cue_timing_preview',None)
+            if timing is not None and timing.active and cue.id in timing.values:
+                interval=timing.values[cue.id]
+                cue=replace(cue,start_ms=interval.start_ms,end_ms=interval.end_ms,speaker_id=interval.speaker_id)
             try:
                 playback = self.video.playback_position_snapshot()
             except Exception:
@@ -251,7 +261,7 @@ class StudioAdvancedFlowMixin:
                 local_ms = position_ms - float(candidate_cue.start_ms)
                 span = float(candidate_cue.end_ms - candidate_cue.start_ms)
                 # 出场尾巴保留 +400ms：让"完全消失的出场"空帧真正落到画布上。
-                if local_ms < -400.0 or local_ms > span + 400.0:
+                if (timing is None or not timing.active) and (local_ms < -400.0 or local_ms > span + 400.0):
                     return None
                 return candidate_cue, local_ms, span
 
@@ -361,7 +371,7 @@ class StudioAdvancedFlowMixin:
         if not flush_timer.isActive():
             self._web_live_empty_ticks = 0
             flush_timer.start(int(self._WEB_LIVE_GATE_SECONDS * 1000))
-        now = time.monotonic()
+        now = time.perf_counter()
         if now - float(getattr(self, "_web_live_publish_gate", 0.0)) >= self._WEB_LIVE_GATE_SECONDS:
             self._drain_web_live_pending_frame()
 
@@ -396,12 +406,16 @@ class StudioAdvancedFlowMixin:
         self._web_live_empty_ticks = 0
         self._web_live_pending_frame = None
         png, cue_ms, stage_ms, snapshot, overlay = pending
-        self._web_live_publish_gate = time.monotonic()
+        self._web_live_publish_gate = time.perf_counter()
         self._publish_web_live_frame(png, cue_ms, stage_ms, snapshot, overlay)
 
     def _publish_web_live_frame(
         self, data, cue_ms: float, stage_ms: float, snapshot, overlay,
     ) -> None:
+        timing=getattr(self,'_cue_timing_preview',None)
+        if timing is not None and timing.active:
+            active=timing.cue_at_playhead()
+            if active is None or active.id!=snapshot.cue_id:return
         if not self._web_frame_is_current(data):
             return
         if getattr(self, "_web_live_snapshot", snapshot) is not snapshot:
@@ -451,8 +465,10 @@ class StudioAdvancedFlowMixin:
             if now - float(getattr(self, "_web_live_mirror_at", 0.0) or 0.0) > 0.12:
                 self._web_live_mirror_at = now
                 if image is None:
-                    image = QImage.fromData(bytes(payload))
-                if not image.isNull():
+                    decoded = getattr(self.video,"_web_last_decoded",None)
+                    if decoded and decoded[0] == self.video._web_live_epoch:
+                        image = decoded[1]
+                if image is not None and not image.isNull():
                     pixmap = QPixmap.fromImage(image)
                     self._advanced_cue_pixmap = QPixmap(pixmap)
                     mirror = getattr(overlay, "set_web_mirror_frame", None)

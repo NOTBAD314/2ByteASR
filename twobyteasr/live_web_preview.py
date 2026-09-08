@@ -405,7 +405,7 @@ class LiveWebPreviewWorker(QObject):
         from .renderer_service import GLOBAL_RENDERER_SERVICE, LiveRendererSession
 
         service = LiveRendererSession(GLOBAL_RENDERER_SERVICE)
-        started = time.monotonic()
+        started = time.perf_counter()
         loaded_theme = loaded_content = ""
         applied = None
         seq = 0
@@ -447,7 +447,7 @@ class LiveWebPreviewWorker(QObject):
                         # clock again before applying any animation state.
                         continue
                     cue, stage, playing, rate = info
-                    wall = time.monotonic()
+                    wall = time.perf_counter()
                     expected = (applied[0] + (wall-applied[4])*1000*applied[3]
                                 if applied and applied[2] else applied[0] if applied else None)
                     changed = (applied is None or playing != applied[2] or rate != applied[3]
@@ -466,7 +466,7 @@ class LiveWebPreviewWorker(QObject):
                         if self._stop.is_set() or generation != self._configuration_generation or latest is None:
                             continue
                         # A pause/seek may have changed while CDP was in flight.
-                        expected_now = cue + (time.monotonic()-wall)*1000*rate if playing else cue
+                        expected_now = cue + (time.perf_counter()-wall)*1000*rate if playing else cue
                         if latest[2] != playing or abs(latest[0]-expected_now) > 60:
                             continue
                         if png:
@@ -522,5 +522,5 @@ class LiveWebPreviewWorker(QObject):
                 playing, rate = True, 1.0
             return float(cue_ms), float(stage_ms), bool(playing), float(rate or 1.0)
         loop_ms = max(0.2, float(self._loop_seconds or 2.4)) * 1000.0
-        stage_ms = (time.monotonic() - started) * 1000.0
+        stage_ms = (time.perf_counter() - started) * 1000.0
         return stage_ms % loop_ms, stage_ms, True, 1.0

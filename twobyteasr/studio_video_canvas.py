@@ -93,6 +93,8 @@ class MpvCanvas(QFrame):
         # 专用线程（最新帧获胜；epoch 在 overlay 移除时递增作废在途帧）。
         self._web_fast_queue: "queue.Queue[object]" = queue.Queue()
         self._web_live_epoch = 0
+        self._web_last_decoded = None
+        self.web_publication_metrics = deque(maxlen=600)
         # 双轨轮：视频叠加层（1440p 全幅位图）走同样的异步通道——GUI 线程
         # 每帧同步写 ~14MB 再投递曾是心跳 p95 40ms+ 的主因之一。
         self._video_fast_queue: "queue.Queue[object]" = queue.Queue()
@@ -262,14 +264,18 @@ class MpvCanvas(QFrame):
             if controller is None or not controller.running:
                 continue
             try:
+                started=perf_counter()
                 decoded = _decode_frame(payload)
                 if decoded is None:
                     continue
                 image, bounds = decoded
+                decoded_at=perf_counter()
+                if epoch != self._web_live_epoch:continue
+                self._web_last_decoded=(epoch,image)
                 if bounds is None:
-                    # 整帧透明：保留当前 overlay（与慢路径一致——空帧删除会
-                    # 造成字幕瞬时消失，清屏由 ownership 隐藏时的 remove 完成）。
-                    continue
+                    # A transparent entrance/exit frame replaces the old bitmap.
+                    # Keep the page lease active while clearing its pixels.
+                    bounds=QRect(0,0,1,1)
                 if full_rect is None or full_rect.isEmpty():
                     continue
                 cropped = image.copy(bounds)
@@ -289,13 +295,25 @@ class MpvCanvas(QFrame):
                 )
                 if display_rect.isEmpty():
                     continue
+                cropped_at=perf_counter()
+                acknowledged=threading.Event()
+                applied_state={}
+                def applied(ok,state=applied_state,done=acknowledged):
+                    state['ok']=ok
+                    state['at']=perf_counter()
+                    done.set()
                 with self._overlay_file_lock:
+                    if epoch != self._web_live_epoch:continue
                     self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
                     slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
                     path = self._compositor_overlay_dir / f"overlay-{overlay_id}-{slot}.rgba"
                     path.write_bytes(cropped.constBits().tobytes())
+                    written_at=perf_counter()
                     posted = controller.post_raw_overlay(
                         overlay_id, path,
+                        valid_when=lambda epoch=epoch:epoch==self._web_live_epoch,
+                        on_applied=applied,
+                        coalesce_key=f"web-overlay:{overlay_id}",
                         x=display_rect.x(), y=display_rect.y(),
                         width=cropped.width(), height=cropped.height(),
                         stride=cropped.bytesPerLine(),
@@ -306,6 +324,16 @@ class MpvCanvas(QFrame):
                         self._compositor_overlay_slots[overlay_id] = slot
                         self._active_compositor_overlays.add(overlay_id)
                         self._compositor_overlay_contexts[overlay_id] = context
+                # The publisher, never Qt, waits for mpv's acknowledgement.
+                # Reusing a ring file before mpv reads it can show mixed frames.
+                while posted and not acknowledged.wait(.005):
+                    if epoch!=self._web_live_epoch or not controller.running:break
+                self.web_publication_metrics.append({'wall':perf_counter(),'epoch':epoch,
+                    'queue_ms':(started-float(context.get('received_perf',started)))*1000,
+                    'decode_ms':(decoded_at-started)*1000,'crop_copy_ms':(cropped_at-decoded_at)*1000,
+                    'write_ms':(written_at-cropped_at)*1000,
+                    'upload_ack_ms':(applied_state.get('at',perf_counter())-written_at)*1000,
+                    'applied':applied_state.get('ok',False),'pixels':[cropped.width(),cropped.height()]})
             except (OSError, RuntimeError, ValueError):
                 continue
 
@@ -359,6 +387,7 @@ class MpvCanvas(QFrame):
     def begin_web_live_overlays(self) -> None:
         """开启一个 web-live overlay 会话：作废上一会话在途帧。"""
         self._web_live_epoch += 1
+        self._web_last_decoded = None
         self._web_live_overlay_active = True
 
     def stop_web_live_overlays(self) -> None:
@@ -397,7 +426,7 @@ class MpvCanvas(QFrame):
         self._ensure_web_overlay_publisher()
         item = (
             int(self._web_live_epoch), int(overlay_id), bytes(payload),
-            QRect(full_rect), dict(context or {}),
+            QRect(full_rect), {**dict(context or {}),'received_perf':perf_counter()},
         )
         # 最新帧获胜：丢掉尚未处理的旧帧（视频层只要最新状态）。
         try:
