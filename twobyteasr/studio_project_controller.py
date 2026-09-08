@@ -380,12 +380,20 @@ class StudioProjectController:
             reveal_cue(page.studio_toolbar)
         return result
 
-    def _open_project_contents(
+    def _open_project_contents(self, path, *, single_shot_fn, skip_dirty_guard=False):
+        # Synchronous compatibility API for non-visible tools/tests. User
+        # navigation consumes these same steps through StudioReadiness.
+        for _ in self._open_project_steps(path, single_shot_fn=single_shot_fn,
+                                          skip_dirty_guard=skip_dirty_guard):
+            pass
+
+    def _open_project_steps(
         self,
         path: str | os.PathLike[str],
         *,
         single_shot_fn,
         skip_dirty_guard: bool = False,
+        loaded_project=None,
     ) -> None:
         page = self.page
         profile_started = perf_counter()
@@ -416,7 +424,7 @@ class StudioProjectController:
             open_stage = "DESERIALIZE"
             page._studio_trace("PROJECT_LOAD_BEGIN", official_path=str(requested_path))
             with self._studio_operation("project_deserialize", project_id=project_id):
-                project = load_project(requested_path)
+                project = loaded_project if loaded_project is not None else load_project(requested_path)
             page._studio_trace("P74C_T0_PROJECT_SELECTED", project_path=str(requested_path.resolve()))
             page._studio_trace("PROJECT_DESERIALIZED", cue_count=len(project.cues), media_path=project.media.path)
             if hasattr(page, "_studio_mark_startup_milestone"):
@@ -490,6 +498,7 @@ class StudioProjectController:
             return
         profile["工程反序列化"] = perf_counter() - profile_mark
         profile_mark = perf_counter()
+        yield '建立时间轴'
         if self.session.project is not None:
             page._close_project_session("project_switch")
         # Never carry a generated ASS across project boundaries.
@@ -570,6 +579,7 @@ class StudioProjectController:
         page._pending_qc_cue_ids.clear()
         page._qc_full_scan_pending = False
         mark_hydration("models_timeline_speakers")
+        yield '恢复工作区'
         studio_state = project.studio_state if page._studio_preferences().get("restore_layout", True) is not False else {}
         page._set_bilingual_mode(bool(studio_state.get("bilingual_mode", False)))
         page.continuous_review_toggle.blockSignals(True)
@@ -638,6 +648,7 @@ class StudioProjectController:
         if not restored_workspace_sizes:
             page._apply_default_workspace_layout()
         mark_hydration("layout_restore")
+        yield '准备字幕'
         saved_cue_id = str(studio_state.get("last_selected_cue") or "")
         valid_cue_ids = {cue.id for cue in project.cues}
         page.select_cue(
@@ -701,6 +712,7 @@ class StudioProjectController:
         if hasattr(page, "_studio_mark_startup_milestone"):
             page._studio_mark_startup_milestone("TIMELINE_INTERACTIVE")
         mark_hydration("timeline_interactive")
+        yield '准备播放器'
         page._studio_trace(
             "PROJECT_UI_HYDRATION",
             project_path=str(self.session.project_path),
@@ -827,7 +839,10 @@ class StudioProjectController:
             page._studio_trace("STUDIO_BACKGROUND_ANALYSIS_READY", project_id=project_id)
         # Let the first playable state reach the event loop before full QC and
         # counters run. Review filters still invoke the same analysis eagerly.
-        single_shot_fn(0, deferred_open_analysis)
+        # Run first-screen summaries before readiness is released. This used
+        # to be an untracked zero-timer AFTER UI_READY, blocking first play.
+        yield '建立首屏索引'
+        deferred_open_analysis()
         # Project cover generation belongs to media ingest/project library,
         # never the Studio open path.
         single_shot_fn(

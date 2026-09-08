@@ -40,6 +40,10 @@ Baseline `339215a6cc8ad2dbe259c51c390d80f91cf343b4`，feature/subtitle-studio；
 视觉由GPT/Codex自身评审（PROJECT_STATE用户偏好）；不调用agy视觉评审。已有CLI会话不因新登录失败或取消而显示未登录。
 
 ## Progress
+- 20260908-204511 source reliability：1/2/4× PCM 精确1152000/576000/288000字节、每段一个generation、V2 PTS单调、G30次WinId稳定、暂停0ms；1× GUI p95 16.79ms略超门，不能称全部性能通过。此前203026/203940的PCM短缺样本保留：QIODevice内部预读绕过暂停/代际，自有ring改Unbuffered+发布门后不再短缺。
+- 就绪门来自后台工程读取、分段GUI装载和播放器/音频/字幕/首paint实际信号；冷启动2258ms，但装载最大GUI间隔942ms尚需改善，不能用遮罩遮掩。热重进、错误、重试将补场景。主页专属缓存不抢占Studio装载。
+- Web本轮204739基线：原生1/2× p95 57.66/77.11ms；write最大243.26ms、ACK p95 27.91ms；开始复用映射文件并补CDP队列指标，动画保持不变。
+- 用户授权H盘录播目录；只读ffprobe已确认2026-09-06录播FLV/H264 2560×1440、AAC48k立体声，时长10160.334s，所有验收产物写tmp。
 - P0-A 首批：官方新控制台使用Win32显示值1+CREATE_NEW_CONSOLE；仅spawn成功后提示，PID/退出/脱敏stderr入诊断；共享broker防重入、取消后官方status复查已有会话；AGY隐藏流禁止可见回退，保留stderr。21项登录控制流测试通过，实际OAuth未执行。
 - 用户确认保留当前ffmpeg V2 worker，不切回Qt。第一次headed受限进程Shiboken DLL拒绝访问，已改正常Windows权限运行同一隔离tmp审计，失败日志保留。
 - 已读取任务、源码基线、当前状态、active计划索引、上一轮plan/报告与相关架构/验证/ADR。

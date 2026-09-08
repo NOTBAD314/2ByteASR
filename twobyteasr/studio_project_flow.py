@@ -238,10 +238,22 @@ class StudioProjectFlowMixin:
         path: str | os.PathLike[str],
         *,
         skip_dirty_guard: bool = False,
+        on_ready=None,
     ) -> None:
-        return self.project_controller.open_project(
+        from PySide6.QtWidgets import QApplication
+        if self.isVisible() and QApplication.platformName() != 'offscreen':
+            from .studio_readiness import StudioReadiness
+            gate = getattr(self, '_readiness', None)
+            if gate is None:
+                gate = self._readiness = StudioReadiness(self)
+            gate.on_ready = on_ready
+            return gate.begin(path, skip_dirty_guard=skip_dirty_guard)
+        result = self.project_controller.open_project(
             path, single_shot_fn=QTimer.singleShot, skip_dirty_guard=skip_dirty_guard
         )
+        if on_ready is not None and self.project is not None:
+            on_ready()
+        return result
 
     def _recovery_choice(self, candidate: Path) -> str:
         return self.project_controller._recovery_choice(candidate)

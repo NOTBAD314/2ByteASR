@@ -3960,16 +3960,17 @@ class MainWindow(QWidget):
             box.exec()
             return
         if candidate and Path(candidate).is_file():
-            self.studio_page.open_project(candidate)
-            project = self.studio_page.project
-            profile_id = str(project.studio_state.get("profile_id", "")) if project else ""
-            profile = self.profile_store.get(profile_id)
-            if profile is not None:
-                self._apply_project_profile(profile, mark_used=False)
-            if mode == "review":
-                QTimer.singleShot(0, lambda: self.studio_page._activate_filter("priority"))
-            elif mode == "render":
-                QTimer.singleShot(0, self.studio_page._open_render_dialog)
+            def ready():
+                project = self.studio_page.project
+                profile_id = str(project.studio_state.get("profile_id", "")) if project else ""
+                profile = self.profile_store.get(profile_id)
+                if profile is not None:
+                    self._apply_project_profile(profile, mark_used=False)
+                if mode == "review":
+                    self.studio_page._activate_filter("priority")
+                elif mode == "render":
+                    self.studio_page._open_render_dialog()
+            self.studio_page.open_project(candidate, on_ready=ready)
         else:
             self.studio_page.show_project_hub()
 
@@ -6735,6 +6736,8 @@ class MainWindow(QWidget):
         - touch model logos/icons (qta + bundled) to prime font/icon caches
         No heavy widget creation or 650-term loads here.
         """
+        if self.pages.currentWidget() is self.studio_page:
+            return  # Home-only caches are irrelevant to Studio's first paint.
         import time as _t
         _t0 = _t.perf_counter()
         try:

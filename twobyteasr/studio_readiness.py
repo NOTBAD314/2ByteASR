@@ -1,0 +1,216 @@
+"""Real first-interaction readiness, inside the existing Studio window."""
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QObject, QTimer, Qt, Signal
+from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QProgressBar, QVBoxLayout, QHBoxLayout
+
+
+class StudioReadiness(QObject):
+    loaded = Signal(int, object, str)
+    finished = Signal()
+    TASKS = ('读取工程', '建立时间轴', '准备播放器', '准备音频', '准备字幕', '首屏绘制')
+
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.generation = 0
+        self.active = False
+        self.ready = False
+        self.path = ''
+        self.profile = {}
+        self.on_ready = None
+        self.completed = set()
+        self.overlay = QFrame(page)
+        self.overlay.setObjectName('studioLoadingSurface')
+        # A native CHILD can cover mpv while loading without reparenting mpv
+        # or creating a flashing top-level splash window.
+        self.overlay.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
+        layout = QVBoxLayout(self.overlay)
+        layout.addStretch()
+        title = QLabel('准备工作台', self.overlay)
+        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label = QLabel('', self.overlay)
+        self.label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.label.setTextFormat(Qt.TextFormat.PlainText)
+        self.label.setWordWrap(True)
+        self.bar = QProgressBar(self.overlay)
+        self.bar.setRange(0, len(self.TASKS))
+        self.bar.setFixedWidth(360)
+        self.bar.setTextVisible(False)
+        layout.addWidget(title)
+        layout.addSpacing(12)
+        layout.addWidget(self.label)
+        layout.addSpacing(16)
+        layout.addWidget(self.bar, 0, Qt.AlignmentFlag.AlignHCenter)
+        actions = QHBoxLayout()
+        actions.addStretch()
+        self.retry = QPushButton('重试')
+        self.retry.clicked.connect(lambda: self.begin(self.path, skip_dirty_guard=True))
+        back = QPushButton('返回主页')
+        back.clicked.connect(self.cancel)
+        actions.addWidget(self.retry)
+        actions.addWidget(back)
+        actions.addStretch()
+        layout.addLayout(actions)
+        layout.addStretch()
+        self.overlay.hide()
+        page.installEventFilter(self)
+        page.timeline.installEventFilter(self)
+        self.loaded.connect(self._loaded)
+        self.timer = QTimer(self)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.setInterval(10)
+        self.timer.timeout.connect(self._tick)
+
+    def eventFilter(self, watched, event):
+        if watched is self.page and event.type() == QEvent.Type.Resize:
+            self.overlay.setGeometry(self.page.rect())
+        if self.active and watched is self.page.timeline and event.type() == QEvent.Type.Paint:
+            self.painted = True
+        return False
+
+    def mark(self, name):
+        if name not in self.completed:
+            self.completed.add(name)
+            self.profile['stages_ms'][name] = round((time.perf_counter()-self.started)*1000, 3)
+            self.bar.setValue(len(self.completed))
+
+    def begin(self, path, *, skip_dirty_guard=False):
+        page = self.page
+        path = str(Path(path).resolve())
+        if self.ready and self.path == path and page.project is not None:
+            self.profile = {'kind': 'hot', 'total_ms': 0., 'stages_ms': {}, 'gui_gaps_ms': []}
+            self._finish()
+            return
+        if page.project is not None and not skip_dirty_guard:
+            if not page.project_controller.dirty_guard.confirm('打开工程'):
+                return
+        self.generation += 1
+        epoch = self.generation
+        self.path, self.active, self.ready = path, True, False
+        self.started = self.last_tick = time.perf_counter()
+        self.profile = {'kind': 'cold', 'stages_ms': {}, 'gui_gaps_ms': []}
+        self.completed = set()
+        self.painted = False
+        self.steps = None
+        self.hydrated = False
+        self.retry.hide()
+        self.bar.setValue(0)
+        self.label.setText('读取工程')
+        from .theme_manager import theme_key, theme_definition
+        theme = theme_definition(theme_key())
+        self.overlay.setStyleSheet(
+            f'QFrame#studioLoadingSurface {{background:{theme.app_background};}}'
+            f'QLabel {{color:{theme.text};background:transparent;}}'
+            f'QProgressBar {{border:0;background:{theme.surface};height:5px;}}'
+            f'QProgressBar::chunk {{background:{theme.accent};}}')
+        self.overlay.setGeometry(page.rect())
+        self.overlay.show()
+        self.overlay.raise_()
+        self.page.timeline.setUpdatesEnabled(False)
+        self.timer.start()
+        def read():
+            try:
+                from .studio_project import load_project
+                value, error = load_project(path), ''
+            except Exception as exc:
+                value, error = None, str(exc)
+            try:
+                self.loaded.emit(epoch, value, error)
+            except RuntimeError:
+                pass  # The window may have closed while disk IO was pending.
+        threading.Thread(target=read, name='studio-project-read', daemon=True).start()
+
+    def _loaded(self, epoch, project, error):
+        if epoch != self.generation or not self.active:
+            return
+        if error:
+            self.fail('读取工程', error)
+            return
+        self.mark('读取工程')
+        self.steps = self.page.project_controller._open_project_steps(
+            self.path, single_shot_fn=QTimer.singleShot, skip_dirty_guard=True, loaded_project=project)
+
+    def _tick(self):
+        now = time.perf_counter()
+        self.profile['gui_gaps_ms'].append(round((now-self.last_tick)*1000, 3))
+        self.last_tick = now
+        if now-self.started > 30:
+            self.fail(self.label.text(), '准备超时；请检查素材和播放器状态。')
+            return
+        try:
+            if self.steps is not None:
+                try:
+                    stage = next(self.steps)
+                    self.label.setText(str(stage))
+                    self.overlay.raise_()
+                    return
+                except StopIteration:
+                    self.steps = None
+                    self.hydrated = True
+                    self.page.timeline.setUpdatesEnabled(True)
+                    self.page.timeline.update()
+                    if self.page.project is None:
+                        self.fail('建立时间轴', '工程未能打开')
+                        return
+                    self.mark('建立时间轴')
+                    self.page.video.playback_prepare()
+            if not self.hydrated:
+                return
+            page = self.page
+            has_media = bool(page.project.media.path)
+            if not has_media or page.video._startup_state == 'READY':
+                self.mark('准备播放器')
+            if '准备播放器' in self.completed and page._playback_buffers_ready():
+                self.mark('准备音频')
+            # ASS/LIVE initialization is complete only after the initial job
+            # and visible renderer have a result, not after their scheduling.
+            worker = getattr(page, '_web_live_worker', None)
+            web_ready = worker is None or bool(getattr(page.video, '_web_last_decoded', None))
+            if page._preview_path is not None or not page.project.cues:
+                if web_ready:
+                    self.mark('准备字幕')
+            if self.painted:
+                self.mark('首屏绘制')
+            pending = [x for x in self.TASKS if x not in self.completed]
+            if pending:
+                self.label.setText(pending[0])
+                return
+            self.active, self.ready = False, True
+            self.timer.stop()
+            self.profile['total_ms'] = round((time.perf_counter()-self.started)*1000, 3)
+            self.profile['open_phases'] = dict(getattr(page, 'last_open_profile', {}))
+            self.overlay.hide()
+            page._studio_trace('STUDIO_READY_GATE', **self.profile)
+            self._finish()
+        except Exception as exc:
+            self.fail(self.label.text(), str(exc))
+
+    def fail(self, stage, error):
+        self.page.timeline.setUpdatesEnabled(True)
+        self.active, self.ready = False, False
+        self.timer.stop()
+        self.steps = None
+        self.profile['error'] = {'stage': stage, 'message': error}
+        self.label.setText(f'{stage}失败\n{error}')
+        self.retry.show()
+
+    def cancel(self):
+        self.page.timeline.setUpdatesEnabled(True)
+        self.generation += 1
+        self.active = self.ready = False
+        self.steps = None
+        self.timer.stop()
+        self.on_ready = None
+        self.overlay.hide()
+        self.page._request_return_home()
+
+    def _finish(self):
+        callback, self.on_ready = self.on_ready, None
+        if callback is not None:
+            callback()
+        self.finished.emit()

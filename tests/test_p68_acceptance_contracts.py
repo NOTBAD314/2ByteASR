@@ -180,7 +180,7 @@ def test_project_open_does_not_regenerate_thumbnail():
     # 2026-09-07：open_project 拆为薄包装（入场动效），实际装载在
     # _open_project_contents——缩略图门控行随迁。
     source = inspect.getsource(StudioProjectController.open_project) + inspect.getsource(
-        StudioProjectController._open_project_contents
+        StudioProjectController._open_project_steps
     )
     assert "thumbnail_requests_enabled = False" in source
     assert "_ensure_project_cover" not in source
