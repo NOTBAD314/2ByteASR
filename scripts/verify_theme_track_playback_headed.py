@@ -43,7 +43,8 @@ def main():
     set_audio_master_mode(project, 'mix_all')
     fixture = save_project(project, output/'fixture.2byteproj')
     os.environ.update(TWOBYTEASR_ACCEPTANCE_DIR=str(output), TWOBYTEASR_STARTUP_PROJECT=str(fixture),
-                      TWOBYTEASR_ACCEPTANCE_SCENARIO='feedback')
+                      TWOBYTEASR_ACCEPTANCE_SCENARIO='feedback', TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
+                      TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1')
     print('EVIDENCE', output, flush=True)
     if args.exe:
         run_hidden_subprocess([str(args.exe.resolve())], cwd=root, purpose='frozen feedback acceptance', timeout=180, check=True)

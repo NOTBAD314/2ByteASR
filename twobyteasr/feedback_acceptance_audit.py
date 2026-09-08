@@ -125,6 +125,8 @@ def start_feedback_acceptance(window, output):
             self.check('fit_undo', page.project.video_tracks[1].clips[0].transform.fit_mode == 'contain')
             page.undo_stack.redo()
             # Base transforms have to reach the image, not just the handles.
+            for overlay_track in page.project.video_tracks[1:]:
+                overlay_track.enabled = False
             base_track = page.project.video_tracks[0]
             base_track.locked = False
             base = base_track.clips[0]
@@ -132,10 +134,13 @@ def start_feedback_acceptance(window, output):
             values = page._video_transform_values_from_controls()
             values.update(scale_x=.7, scale_y=.7)
             page._video_transform_committed(base_track.id, base.id, values)
-            yield lambda: comp._composes_base and all(not p.image.isNull() for p in comp._players.values())
+            yield lambda: comp._composes_base and not comp._players[base.id].image.isNull()
+            yield .1
             self.shot('base-scaled', True)
             self.check('base_geometry_composed', comp._composes_base)
             page.undo_stack.undo()
+            for overlay_track in page.project.video_tracks[1:]:
+                overlay_track.enabled = True
             # A real key event opens the gain dialog, and typing G stays text.
             page._video_clip_selected(track.id, clip.id)
             page.setFocus()
