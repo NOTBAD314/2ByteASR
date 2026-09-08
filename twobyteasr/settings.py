@@ -237,7 +237,7 @@ def _merge_known_settings(defaults, payload):
             warnings.append(
                 f"models.{key} must be one of {sorted(allowed)}; default was used"
             )
-    allowed_transports = {"openai_compatible", "antigravity_cli", "grok_cli"}
+    allowed_transports = {"openai_compatible", "antigravity_cli", "grok_cli", "codex_cli"}
     for key in ("polish_transport", "group_transport"):
         if result["models"][key] not in allowed_transports:
             result["models"][key] = defaults["models"][key]

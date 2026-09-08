@@ -1441,6 +1441,7 @@ class EndpointEditor(QFrame):
         self.transport.addItem("API", AITransport.OPENAI_COMPATIBLE.value)
         self.transport.addItem("Google Antigravity", AITransport.ANTIGRAVITY_CLI.value)
         self.transport.addItem("Grok Account", AITransport.GROK_CLI.value)
+        self.transport.addItem("OpenAI Codex CLI", AITransport.CODEX_CLI.value)
         self.transport.hide()
         current_transport = active["transport"]
         self.transport.setCurrentIndex(max(0, self.transport.findData(current_transport)))
@@ -1453,7 +1454,7 @@ class EndpointEditor(QFrame):
         self.model = FramelessPopupCombo()
         self.model.setEditable(True)
         defaults = list(service_model_catalog(settings, active.get("service", "custom")))
-        if not defaults:
+        if not defaults and active["transport"] == AITransport.OPENAI_COMPATIBLE.value:
             defaults = ["qwen3.7-flash-2026-07-15", "qwen3-max", "glm-5.2"]
         self.model.addItems(defaults)
         self.model.setCurrentText(active["model"] or (defaults[0] if defaults else ""))
@@ -1577,6 +1578,16 @@ class EndpointEditor(QFrame):
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             cli_actions.addWidget(button)
         cli_layout.addLayout(cli_actions)
+        self.logout_button = QPushButton("退出 Codex 登录")
+        self.logout_button.setObjectName("endpointSecondary")
+        self.logout_button.clicked.connect(lambda: self.start_login(action="logout"))
+        self.copy_diagnostics_button = QPushButton("复制诊断信息")
+        self.copy_diagnostics_button.setObjectName("endpointSecondary")
+        self.copy_diagnostics_button.clicked.connect(self.copy_provider_diagnostics)
+        account_actions = QHBoxLayout()
+        account_actions.addWidget(self.logout_button)
+        account_actions.addWidget(self.copy_diagnostics_button)
+        cli_layout.addLayout(account_actions)
 
         service_form = QFormLayout()
         service_form.setHorizontalSpacing(12)
@@ -1650,6 +1661,8 @@ class EndpointEditor(QFrame):
             return "antigravity"
         if transport == AITransport.GROK_CLI.value:
             return "grok_account"
+        if transport == AITransport.CODEX_CLI.value:
+            return "codex_cli"
         if provider in AI_SERVICE_SPECS and provider not in {"antigravity", "grok_account"}:
             return provider
         host = str(base_url or "").casefold()
@@ -1679,7 +1692,7 @@ class EndpointEditor(QFrame):
             self.provider.blockSignals(False)
         is_api = transport == AITransport.OPENAI_COMPATIBLE.value
         self.settings_stack.setCurrentWidget(self.api_page if is_api else self.cli_page)
-        self.settings_stack.setMaximumHeight(16777215 if is_api else 132)
+        self.settings_stack.setMaximumHeight(16777215 if is_api else 190)
         self.custom_name.setVisible(service_id == "custom")
         self.custom_name_label.setVisible(service_id == "custom")
         if not initial:
@@ -1702,13 +1715,14 @@ class EndpointEditor(QFrame):
             self.refresh_secret_status()
             self._queue_model_discovery()
         self.model.setPlaceholderText("默认模型" if not is_api else "模型名称")
-        self.login_button.setText("打开 Google 登录" if service_id == "antigravity" else "管理 Grok 登录")
+        self.login_button.setText("打开官方 Codex 登录" if service_id == "codex_cli" else "打开 Google 登录" if service_id == "antigravity" else "管理 Grok 登录")
+        self.logout_button.setVisible(service_id == "codex_cli")
         self.install_button.setVisible(not is_api)
         self.cli_status.setText("CLI：未检测")
         self.account_status.setText(
             "Antigravity CLI Session：未知"
             if service_id == "antigravity"
-            else "Grok CLI Session：未知"
+            else f"{spec['label']} Session：未知"
         )
         if is_api:
             self.refresh_secret_status()
@@ -1959,7 +1973,7 @@ class EndpointEditor(QFrame):
         self.account_status.setText(
             "Antigravity CLI Session：检测真实请求中…"
             if service_id == "antigravity"
-            else "Grok CLI Session：检测中…"
+            else str(AI_SERVICE_SPECS[service_id]["label"]) + " Session：检测中…"
         )
         self._tester = ProviderConnectionTester(
             self._cli_settings(), self.stage, prompt_test=False, force_refresh=True
@@ -1981,7 +1995,7 @@ class EndpointEditor(QFrame):
         self.install_button.setVisible(not installed)
         self.cli_status.setText("CLI：已安装" if installed else "CLI：未检测到")
         service_id = str(self.service.currentData() or "")
-        prefix = "Antigravity CLI Session" if service_id == "antigravity" else "Grok CLI Session"
+        prefix = str(AI_SERVICE_SPECS[service_id]["label"]) + " Session"
         self.account_status.setText(
             f"{prefix}：READY"
             if ok
@@ -1992,10 +2006,22 @@ class EndpointEditor(QFrame):
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
 
-    def start_login(self) -> None:
-        self.login_button.setEnabled(False)
-        self.account_status.setText("Antigravity CLI Session：正在以无窗口方式启动官方登录…")
-        self._login_worker = ProviderLoginWorker(self._cli_settings(), self.stage)
+    def copy_provider_diagnostics(self):
+        from .provider_diagnostics import redact_diagnostics
+        provider=provider_for_stage(self._provider_settings(),self.stage)
+        payload=redact_diagnostics({"provider":self.values()["service"],"model":self.model.currentText(),
+            "status":self.status.text(),"trace":provider.invocation_trace()})
+        QApplication.clipboard().setText(json.dumps(payload,ensure_ascii=False,indent=2))
+
+    def start_login(self, _checked=False, *, action="login") -> None:
+        if self._login_worker is not None and self._login_worker.isRunning():
+            self._login_worker.requestInterruption()
+            self.status.setText("正在取消官方登录…")
+            return
+        self.login_button.setText("取消登录")
+        self.logout_button.setEnabled(False)
+        self.account_status.setText("正在启动官方登录窗口…" if action == "login" else "正在退出官方 CLI 登录…")
+        self._login_worker = ProviderLoginWorker(self._cli_settings(), self.stage, action=action)
         self._login_worker.finished_status.connect(self._login_finished)
         self._login_worker.login_progress.connect(self._login_progress)
         self._login_worker.start()
@@ -2026,15 +2052,11 @@ class EndpointEditor(QFrame):
 
     def _login_finished(self, ok: bool, message: str) -> None:
         self.login_button.setEnabled(True)
-        waiting_for_detection = "已打开 Antigravity CLI" in str(message)
-        self.account_status.setText(
-            "Antigravity CLI Session：READY" if ok
-            else (
-                "Antigravity CLI Session：完成登录后请重新检测"
-                if waiting_for_detection
-                else "Antigravity CLI Session：未登录或不可调用"
-            )
-        )
+        service_id=str(self.service.currentData() or "custom")
+        label=str(AI_SERVICE_SPECS[service_id]["label"])
+        self.login_button.setText("打开官方 Codex 登录" if service_id=="codex_cli" else "打开登录")
+        self.logout_button.setEnabled(True)
+        self.account_status.setText(f"{label}："+("已登录" if ok else "未登录或已取消"))
         self.status.setObjectName("statusGood" if ok else "statusWarn")
         self.status.setText(self._linkify(message))
         self.status.style().unpolish(self.status)
@@ -2044,7 +2066,7 @@ class EndpointEditor(QFrame):
 
     def show_install_instructions(self) -> None:
         service_id = str(self.service.currentData() or "")
-        name = "Antigravity CLI（agy）" if service_id == "antigravity" else "Grok CLI"
+        name = str(AI_SERVICE_SPECS.get(service_id, {}).get("label") or "CLI")
         QMessageBox.information(
             self,
             f"安装 {name}",
@@ -2436,10 +2458,11 @@ class ProviderLoginWorker(QThread):
     finished_status = Signal(bool, str)
     login_progress = Signal(str)
 
-    def __init__(self, settings: dict, stage: str):
+    def __init__(self, settings: dict, stage: str, *, action="login"):
         super().__init__()
         self.settings = settings
         self.stage = stage
+        self.action = action
 
     def run(self):
         try:
@@ -2452,7 +2475,13 @@ class ProviderLoginWorker(QThread):
             def emit_progress(message: str) -> None:
                 self.login_progress.emit(str(message))
 
-            status = login(timeout=300.0, on_progress=emit_progress)
+            if self.action == "logout":
+                status = provider.logout(cancel_check=self.isInterruptionRequested)
+            else:
+                status = login(timeout=300.0, on_progress=emit_progress, cancel_check=self.isInterruptionRequested)
+            if self.isInterruptionRequested():
+                self.finished_status.emit(False,"官方登录已取消")
+                return
             self.finished_status.emit(bool(status.available and status.authenticated), status.message)
         except Exception as exc:
             compact = " ".join(str(exc).split())[:160]

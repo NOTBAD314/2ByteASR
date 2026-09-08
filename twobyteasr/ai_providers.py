@@ -43,6 +43,7 @@ class AITransport(str, Enum):
     OPENAI_COMPATIBLE = "openai_compatible"
     ANTIGRAVITY_CLI = "antigravity_cli"
     GROK_CLI = "grok_cli"
+    CODEX_CLI = "codex_cli"
 
 
 class StructuredOutputMode(str, Enum):
@@ -413,8 +414,8 @@ class CLIProvider(AIProvider):
             "executable": str(self.executable or ""),
             "cli_executable": str(self.executable or ""),
             "resolved_executable": str(Path(self.executable).resolve()) if self.executable else "",
-            "cwd": str(Path.cwd()),
-            "working_directory": str(Path.cwd()),
+            "cwd": getattr(self,"_diagnostic_cwd",str(Path.cwd())),
+            "working_directory": getattr(self,"_diagnostic_cwd",str(Path.cwd())),
             "environment": {
                 "HOME": str(os.environ.get("HOME") or ""),
                 "USERPROFILE": str(os.environ.get("USERPROFILE") or ""),
@@ -460,9 +461,10 @@ class CLIProvider(AIProvider):
 
     def _run_cli_command(self, command: Sequence[str], *, purpose: str,
                          timeout: float, cancel_check=None, cwd=None, input_text=None,
-                         on_line=None):
+                         on_line=None, keep_stdin_open=False, stop_when=None):
         started = time.perf_counter()
         self._diagnostic_request_id = uuid.uuid4().hex
+        self._diagnostic_cwd = str(Path(cwd or Path.cwd()).resolve())
         phase = command_phase(purpose)
         progress = getattr(self, "_probe_progress", None)
         if callable(progress): progress(phase + "…")
@@ -507,10 +509,16 @@ class CLIProvider(AIProvider):
                 readers.append(thread);thread.start()
             if input_text is not None:
                 def feed():
-                    try:process.stdin.write(input_text);process.stdin.close()
+                    try:
+                        process.stdin.write(input_text)
+                        process.stdin.flush()
+                        if not keep_stdin_open:process.stdin.close()
                     except (OSError,ValueError):pass
                 threading.Thread(target=feed,daemon=True).start()
             while process.poll() is None:
+                if stop_when is not None and stop_when():
+                    self.last_timings["response_complete"] = True
+                    break
                 if _cancelled(cancel_check):
                     raise AIProviderError("AI CLI 检测已取消。",category="cancelled")
                 if time.perf_counter()-started >= timeout:
@@ -1216,10 +1224,14 @@ def adapter_for_stage(
     transport = transport_for_stage(settings, stage)
     models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
     model = str(models.get(f"{stage}_model") or "")
+    model = str(endpoint_from_settings(dict(settings), stage).get("model") or model)
     if transport is AITransport.ANTIGRAVITY_CLI:
         return AntigravityCLIProvider(model=model)
     if transport is AITransport.GROK_CLI:
         return GrokCLIProvider(model=model)
+    if transport is AITransport.CODEX_CLI:
+        from .codex_cli_provider import CodexCLIProvider
+        return CodexCLIProvider(model=model)
     endpoint = endpoint_from_settings(dict(settings), stage)
     return OpenAICompatibleProvider(endpoint, sender=sender)
 

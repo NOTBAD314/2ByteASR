@@ -105,7 +105,7 @@ def test_model_discovery_worker_reports_cancel_with_manual_fallback(monkeypatch)
 
 def test_editable_model_selector_opens_from_text_area_click():
     app = _app()
-    editor = EndpointEditor("AI 服务", "#5B8E63", "polish", {"models": {}})
+    editor = EndpointEditor("AI 服务", "#5B8E63", "polish", {"models": {"ai_service": "openai"}})
     editor.resize(720, 620)
     editor.show()
     app.processEvents()

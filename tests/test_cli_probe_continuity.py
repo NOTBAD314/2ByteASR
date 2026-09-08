@@ -54,7 +54,7 @@ def test_streaming_first_byte_and_stderr_use_same_diagnostics():
 
 
 def test_shared_runtime_ignores_ui_options_and_keeps_model_identity(monkeypatch):
-    settings = {'models': {}}
+    settings = {'models': {}, 'switches': {'unified_glm_processing': True}}
     activate_ai_service(settings,'antigravity',stage='polish')
     update_active_profile(settings,stage='polish',model='gemini-3.8-flash-high')
     calls = []
@@ -72,6 +72,10 @@ def test_shared_runtime_ignores_ui_options_and_keeps_model_identity(monkeypatch)
     assert studio.validate().authenticated
     assert studio.last_timings['cache_hit']
     assert len(calls)==1 and calls[0]['timeout']==20
+    group = broker.client_for_stage(other,'group')
+    assert group.validate().authenticated
+    assert group.last_timings['cache_hit']
+    assert len(calls)==1
     update_active_profile(other,stage='polish',model='gemini-3.8-flash-medium')
     assert broker._config_key(other,'polish',None)!=broker._config_key(settings,'polish',None)
 

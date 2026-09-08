@@ -10,13 +10,17 @@ import time
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--exe', type=Path)
-    parser.add_argument('--scenario', choices=('feedback', 'studio-polish', 'live-edit', 'web-clock'), default='feedback')
+    parser.add_argument('--scenario', choices=('feedback', 'studio-polish', 'live-edit', 'web-clock', 'providers'), default='feedback')
     parser.add_argument('--theme', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
     output = root/'tmp/theme-track-playback'/('frozen-' if args.exe else 'headed-')/time.strftime('%Y%m%d-%H%M%S')
     output.mkdir(parents=True)
+    real_local=os.environ.get('LOCALAPPDATA','')
+    os.environ['TWOBYTEASR_ACCEPTANCE_REAL_LOCALAPPDATA']=real_local
+    codex=Path(real_local)/'Programs/OpenAI/Codex/bin/codex.exe'
+    if codex.is_file():os.environ['TWOBYTEASR_CODEX_EXECUTABLE']=str(codex)
     os.environ.update(LOCALAPPDATA=str(output/'local'), APPDATA=str(output/'roaming'),
         QT_QPA_PLATFORM='windows', QT_SCALE_FACTOR='1', DASHSCOPE_API_KEY='sk-local-test-dummy')
     from twobyteasr.processes import run_hidden_subprocess

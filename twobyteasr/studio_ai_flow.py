@@ -213,7 +213,17 @@ class StudioAIFlowMixin:
             str(provider.currentData() or "custom"), AI_SERVICE_SPECS["custom"]
         )
         caps = set(spec.get("capabilities", ()))
-        label.setText(" · ".join(("结构化输出", "支持图片" if "vision" in caps else "文字上下文")))
+        is_codex = str(provider.currentData())=="codex_cli"
+        if is_codex:
+            client = provider_for_stage(self.runtime_settings,"polish")
+            manifest = client.capabilities()
+            label.setText(("原生 JSON Schema" if manifest.structured_output else "CLI 能力待检测") +
+                " · " + ("当前模型支持图片" if manifest.vision else "图片能力待模型目录确认 · 文字上下文"))
+        else:
+            label.setText(" · ".join(("结构化输出", "支持图片" if "vision" in caps else "文字上下文")))
+        for name in ("ai_cli_login","ai_cli_logout"):
+            button=getattr(self,name,None)
+            if button is not None:button.setVisible(is_codex)
         try:
             selection = GLOBAL_PROVIDER_REGISTRY.selection(self.runtime_settings, stage="polish")
             configured, source = GLOBAL_PROVIDER_REGISTRY.credential(selection)
@@ -247,7 +257,52 @@ class StudioAIFlowMixin:
         if isinstance(live, dict):
             self.runtime_settings = live
             GLOBAL_PROVIDER_REGISTRY.bind(live)
+        self._reload_ai_provider_selection()
+
+    def _reload_ai_provider_selection(self):
+        live=getattr(getattr(self.window(),"legacy",None),"RUNTIME_SETTINGS",self.runtime_settings)
+        if not isinstance(live,dict) or not hasattr(self,"ai_model"):return
+        self.runtime_settings=live
+        values=active_service_values(live,stage="polish")
+        service=str(values.get("service") or "custom")
+        self.ai_provider.blockSignals(True)
+        self.ai_provider.setCurrentIndex(max(0,self.ai_provider.findData(service)))
+        self.ai_provider.blockSignals(False)
+        self.ai_model.blockSignals(True)
+        self.ai_model.clear()
+        self.ai_model.addItems(list(service_model_catalog(live,service)))
+        self.ai_model.setCurrentText(str(values.get("model") or ""))
+        self.ai_model.blockSignals(False)
         self._refresh_ai_design_provider_summary()
+        self._start_ai_provider_probe(service)
+
+    def _ai_cli_account_action(self,action):
+        if str(self.ai_provider.currentData())!="codex_cli":return
+        old=getattr(self,"_ai_provider_probe_cancel",None)
+        if old is not None:
+            old.set()
+            if getattr(self,"_ai_cli_login_running",False):
+                self._apply_ai_provider_status("CANCELLED","正在取消官方登录…")
+                return
+        self._ai_provider_probe_generation+=1
+        generation=self._ai_provider_probe_generation
+        event=threading.Event();self._ai_provider_probe_cancel=event
+        self._ai_cli_login_running=True
+        self.ai_cli_login.setText("取消登录")
+        client=provider_for_stage(GLOBAL_PROVIDER_REGISTRY.bind(self.runtime_settings),"polish")
+        def work():
+            try:
+                if action=="logout":status=client.logout(cancel_check=event.is_set)
+                else:status=client.login(cancel_check=event.is_set,on_progress=lambda message:
+                    self.ai_provider_progress_signal.emit(generation,str(message)))
+                state="SESSION READY" if status.authenticated else "AUTH REQUIRED"
+                message=status.message
+            except Exception as exc:
+                state="CANCELLED" if event.is_set() else "ERROR"
+                from .provider_diagnostics import redact_diagnostics
+                message=redact_diagnostics(str(exc))
+            self.ai_provider_probe_signal.emit(generation,state,message,())
+        threading.Thread(target=work,daemon=True,name="studio-codex-account").start()
 
     def _ai_design_provider_changed(self, _index: int = -1) -> None:
         provider = getattr(self, "ai_provider", None)
@@ -278,6 +333,7 @@ class StudioAIFlowMixin:
         self._ai_provider_probe_cancel = None
         self._ai_provider_probe_generation += 1
         self.ai_test_connection.setText("测试连接")
+        self._refresh_ai_design_provider_summary()
         self._apply_ai_provider_status("UNKNOWN", "模型已切换；下次请求使用当前选择")
 
     def _start_ai_provider_probe(self, service_id: str, *, force=False, refresh_models=False) -> None:
@@ -315,8 +371,8 @@ class StudioAIFlowMixin:
                 if refresh_models:
                     self.ai_provider_progress_signal.emit(generation,"正在刷新模型列表；会话状态保持独立")
                     models=client.discover_models(timeout=20,cancel_check=event.is_set,refresh=True)
-                    state="SESSION READY" if ready else "UNKNOWN"
-                    message=f"已刷新 {len(models)} 个模型；当前选择保持不变"
+                    state="SESSION READY" if ready else "AUTH REQUIRED" if cached and str(getattr(cached.state,"value",cached.state))=="AUTH_REQUIRED" else "UNKNOWN"
+                    message=(str(cached.message)+" · " if cached else "")+f"已刷新 {len(models)} 个模型；当前选择保持不变"
                 else:
                     status=client.validate(timeout=20,use_cache=not force,cancel_check=event.is_set,
                         on_progress=lambda message:self.ai_provider_progress_signal.emit(generation,str(message)))
@@ -343,6 +399,9 @@ class StudioAIFlowMixin:
     def _ai_provider_probe_finished(self,generation,state,message,discovered=None):
         if generation!=self._ai_provider_probe_generation:return
         self._ai_provider_probe_cancel=None
+        self._ai_cli_login_running=False
+        if hasattr(self,"ai_cli_login"):self.ai_cli_login.setText("打开官方 Codex 登录")
+        self._refresh_ai_design_provider_summary()
         self.ai_test_connection.setText("测试连接")
         self._apply_ai_provider_status(state,message)
         service=str(self.ai_provider.currentData() or "custom")
@@ -374,8 +433,7 @@ class StudioAIFlowMixin:
         model.clear()
         for model_id in merged:
             model.addItem(model_id, model_id)
-        if current in merged:
-            model.setCurrentText(current)
+        model.setCurrentText(current)
         model.blockSignals(False)
 
     def _apply_ai_provider_status(self, state: str, message: str = "") -> None:

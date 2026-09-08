@@ -2,6 +2,8 @@
 
 ## CLI provider 状态与请求诊断（2026-09-08）
 
+OpenAI Codex CLI 是独立于 OpenAI API 的服务项。只使用本机官方 CLI 的 login/status/logout、app-server model/list 与 exec；主动登录显示官方控制台，可取消；应用不读取凭据文件。exec 使用独立临时目录、stdin 提示、read-only/ephemeral/ignore-user-config/ignore-rules，禁用 shell、浏览器、扩展和代理工具；JSON Schema 文件及本地 jsonschema 校验后仍进入现有设计/Graph/HTML/CSS 安全管线。CLI 功能从 exec help/features 检测，模型及图片声明来自官方 model/list，不能用 API 模型清单补空。运行时身份跨 group/polish 按实际 CLI 模型共享，目录刷新不改变空选择或手输模型。
+
 Home EndpointEditor 与 Studio AI 面板均通过 ProviderRegistry → ProviderService → AIClient → 同一有效配置的 adapter。运行时身份只含 provider/profile/endpoint，不含无关窗口选项；模型身份包含 High/Medium 原始 ID。CLI 生成直接进入真实模型请求，避免在设计前重复执行短 timeout readiness。Antigravity `models` 是独立目录服务，成功不代表认证成功、失败也不撤销已知可用的会话。最近模型与手输选择合并，当前选择始终保留。
 
 CLI 进程路径统一排空 stdout/stderr、捕获首字节、取消进程树；诊断在进入日志前脱敏。版本、spawn、session、models、首字节、完整响应、schema 七阶段中，没有执行的阶段保留 not_run，不虚构为零耗时。Studio 显示共享缓存年龄，后台探测以 generation 丢弃过期结果。

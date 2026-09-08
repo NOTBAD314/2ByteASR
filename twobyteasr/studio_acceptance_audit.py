@@ -42,6 +42,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'providers':
+        from .provider_acceptance_audit import start_provider_acceptance
+        start_provider_acceptance(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'web-clock':
         from .web_clock_acceptance_audit import start_web_clock_acceptance
         start_web_clock_acceptance(window, output)

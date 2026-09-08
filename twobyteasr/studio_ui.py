@@ -2498,6 +2498,7 @@ class SubtitleStudioPage(
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
+        QTimer.singleShot(0,self._reload_ai_provider_selection)
         # Initial project selection often happens before this page is shown;
         # always recompute visibility instead of relying on a prior-visible flag.
         restore = bool(getattr(self, "_advanced_overlay_restore", False))
@@ -2528,6 +2529,9 @@ class SubtitleStudioPage(
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
+        probe_cancel=getattr(self,"_ai_provider_probe_cancel",None)
+        if probe_cancel is not None:probe_cancel.set()
+        self._ai_provider_probe_generation+=1
         started = perf_counter()
         # 2026-09-07（双轨轮）：清理线程必须在任何 WMF 拆解开始**之前**孵化。
         # 在 video_compositor.clear() 的媒体会话终结窗口里新建 Python 线程会与

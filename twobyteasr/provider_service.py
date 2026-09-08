@@ -131,6 +131,8 @@ class AIClient(AIProvider):
             self.provider_id = "google_antigravity"
         elif self.transport is AITransport.GROK_CLI:
             self.provider_id = "grok_oauth"
+        elif self.transport is AITransport.CODEX_CLI:
+            self.provider_id = "openai_codex_cli"
         else:
             self.provider_id = str(models.get(f"{stage}_provider") or "custom")
         self.last_timings: dict[str, float | bool] = {}
@@ -267,11 +269,25 @@ class AIClient(AIProvider):
         *,
         timeout: float = 300.0,
         on_progress: Callable[[str], None] | None = None,
+        cancel_check=None,
     ) -> ProviderStatus:
         return self._service.login(
             self._settings, self._stage, sender=self._sender, timeout=timeout,
             on_progress=on_progress,
+            cancel_check=cancel_check,
         )
+
+    def logout(self, *, cancel_check=None):
+        runtime = self._service._runtime_for(self._settings,self._stage,self._sender)
+        action = getattr(runtime.adapter,"logout",None)
+        if not callable(action):raise AIProviderError("当前服务不支持退出登录。",category="unsupported")
+        status = action(cancel_check=cancel_check)
+        runtime.health = ProviderHealth(ProviderHealthState.AUTH_REQUIRED,status.message,time.monotonic())
+        return status
+
+    def cancel_login(self):
+        runtime = self._service._runtime_for(self._settings,self._stage,self._sender)
+        return getattr(runtime.adapter,"cancel",lambda:False)()
 
     def discover_models(
         self,
@@ -334,11 +350,19 @@ class ProviderService:
     ) -> str:
         from .llm_config import endpoint_from_settings, active_service_values
         # Home and Studio differ in unrelated UI options, not provider identity.
-        material = [active_service_values(dict(settings),stage=stage),
-                    endpoint_from_settings(dict(settings),stage)]
+        transport = transport_for_stage(settings, stage)
+        endpoint = endpoint_from_settings(dict(settings), stage)
+        model_settings = settings.get("models", {})
+        if transport is not AITransport.OPENAI_COMPATIBLE:
+            # API-only checkbox state and catalogue contents cannot split the
+            # same official CLI session. Use the actual invocation identity.
+            material = [transport.value, endpoint.get("model") or model_settings.get(f"{stage}_model","")]
+        else:
+            material = [transport.value, endpoint,
+                {name:model_settings.get(f"{stage}_{name}") for name in ("capabilities","max_context")}]
         encoded = json.dumps(material, ensure_ascii=False, sort_keys=True, default=str)
         digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
-        return f"{stage}:{digest}:{id(sender) if sender is not None else 0}"
+        return f"{digest}:{id(sender) if sender is not None else 0}"
 
     @staticmethod
     def _manifest(settings: Mapping[str, Any], stage: str, transport: AITransport) -> ProviderCapabilityManifest:
@@ -435,7 +459,11 @@ class ProviderService:
         *,
         sender: Callable[..., str] | None = None,
     ) -> ProviderCapabilityManifest:
-        return self._runtime_for(settings, stage, sender).manifest
+        runtime = self._runtime_for(settings, stage, sender)
+        getter = getattr(runtime.adapter,"runtime_capabilities",None)
+        if callable(getter):
+            runtime.manifest = ProviderCapabilityManifest(**{**runtime.manifest.__dict__,**getter()})
+        return runtime.manifest
 
     def invocation_trace(
         self,
@@ -531,12 +559,15 @@ class ProviderService:
         sender: Callable[..., str] | None = None,
         timeout: float = 300.0,
         on_progress: Callable[[str], None] | None = None,
+        cancel_check=None,
     ) -> ProviderStatus:
         runtime = self._runtime_for(settings, stage, sender)
         login = getattr(runtime.adapter, "login", None)
         if not callable(login):
             return ProviderStatus(False, False, "当前服务不支持 OAuth CLI 登录")
-        if on_progress is None:
+        if runtime.transport is AITransport.CODEX_CLI:
+            status = login(timeout=timeout,on_progress=on_progress,cancel_check=cancel_check)
+        elif on_progress is None:
             status = login(timeout=timeout)
         else:
             status = login(timeout=timeout, on_progress=on_progress)

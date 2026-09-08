@@ -87,6 +87,11 @@ AI_SERVICE_SPECS = {
         "provider": "grok_oauth", "base_url": "", "model": "",
         "models": (), "capabilities": ("text", "structured_output"),
     },
+    "codex_cli": {
+        "label": "OpenAI Codex CLI", "transport": "codex_cli",
+        "provider": "openai_codex_cli", "base_url": "", "model": "",
+        "models": (), "capabilities": ("text", "structured_output"),
+    },
     "xai": {
         "label": "xAI API", "transport": "openai_compatible",
         "provider": "xai", "base_url": "https://api.x.ai/v1",
@@ -546,7 +551,8 @@ def resolved_service_values(settings: dict, service_id: str) -> dict:
     catalog = service_model_catalog(settings, service_id)
     configured_model = profile.get("model", "")
     model = configured_model if configured_model and not _model_is_cross_provider(service_id, configured_model) else ""
-    model = model or (catalog[0] if catalog else "")
+    model = model or (str(spec.get("model") or "") if str(spec.get("transport")) != "openai_compatible"
+                      else (catalog[0] if catalog else ""))
     return {
         "service": service_id,
         "transport": str(spec["transport"]),
@@ -616,6 +622,7 @@ def supports_model_discovery(service_id: str) -> bool:
         "openai_compatible",
         "antigravity_cli",
         "grok_cli",
+        "codex_cli",
     }
 
 

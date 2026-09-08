@@ -40,6 +40,9 @@
 遵从 2026-09-08 用户偏好，视觉由 GPT/Codex 自身评审，不使用 agy 视觉评审。Antigravity provider 诊断仍属本轮范围。
 
 ## Progress
+- P1 源码已验证：`20260908-180647` 真实 Home/Studio 11/11通过（High另一次设计意图schema13.61s）；官方 Codex 在普通用户权限能读取已有登录状态，工具受限进程的“未登录”不代表实际 EXE 用户态状态。`tmp/codex-real-design.json`通过现有登录以 gpt-5.6-sol 真实生成只读设计，8.84s、首字节0.496s、schema1.29ms，30项相关回归通过。未自动点击登录/退出，新EXE交互OAuth仍为人工gate。早一轮完整网页生成首稿因持续动画物件不足拒收，重试被审计总时限截断，证据`20260908-175736`保留，不计通过；完整High网页成功仍以独立95.875s证据为准。
+- E 已提交 `0cb6e65`：两 UI 共享有效配置运行时与目录缓存，独立 models/readiness，真实首字节/取消/脱敏，七阶段诊断；39项服务商/主题回归通过。真实 `gemini-3.8-flash-high` 完整设计95.875s、source=ai且通过契约，证据`tmp/agy-high-design/result.json`，未降档。用户截图Home底部含未保存修改，不能据此断言所有差异都来自缓存。真实UI保存重开/frozen继续。
+- P1 实作中：官方`codex-cli 0.147.0`路径为`Programs/OpenAI/Codex/bin/codex.exe`；PATH的`codex.cmd`是OmniaKey转发脚本，适配器优先官方二进制。官方login status当前未登录；官方app-server model/list实际返回5.6-sol/terra/luna、5.5、5.2，未臆造models命令。OAuth与登录后真实设计留唯一人工gate。隔离临时目录、stdin提示、read-only/ephemeral/ignore-user-config/ignore-rules、关闭shell及扩展工具；增加原生schema与jsonschema 4.26.0本地校验依赖。
 - D：内置Balatro替换为Dealer Press，六物件、压铸/洗牌/收纳爪/短cue时长协调，舞台完全透明；新可导入档案`assets/themes/Balatro_Dealer_Press.2byte-theme/`，不覆盖用户档案。修正安全SVG属性大小写，viewBox不再丢失。17项主题/生成/工程回归通过。六时点`tmp/balatro-frames/20260908-170713`，LIVE与实际ProRes MOV解码帧可见像素MAE=0.43–0.68/255，边缘alpha=0，长句和100/300/500ms短cue已截帧；渲染器默认box-sizing差异已统一。源码30操作工作流通过，但此次与导出并行，性能数字不作为最终稳定性结论；结束前需串行复测最终配方与frozen。
 - C里程碑：共享浏览器/独立页面租约、删除生产整段录制、single-flight最新时钟与带身份帧、同主题换时长DOM快路径、无demo与逐动画ready等待、统一预览/导出尺寸；24项Web回归通过。真实源码`20260908-165606`，1×/2×发布p95=45.0/56.7ms，首帧32.6/45.2ms，30操作最大266ms；性能尚未达标，须在牌体纹理改版后继续测量。mpv容器与theme_canvas均为[0,61,600,338]，外部61px留白来自600×460窗口适配16:9，不是效果层额外黑条。
 - B：输入 raster 绑定身份与动画合成输出分离，geometry sync 不重绑旧帧；异步 LIVE 增加单调 generation，拖动终帧保留至正式视觉原子接管；Applied Graph 暂停也保持 LIVE。25 项相关单测通过；第二次源码 headed `20260908-163122` 54/54 通过（静态收敛样本），新增立即交接与播放连续采样，动态/冻结验收继续推进。
