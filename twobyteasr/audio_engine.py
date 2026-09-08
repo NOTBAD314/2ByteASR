@@ -11,6 +11,7 @@ import os
 import subprocess
 import threading
 import time
+import numpy as np
 from typing import Any, Mapping
 
 from PySide6.QtCore import QCoreApplication, QIODevice, QObject, QThread, QTimer, Qt, Signal, Slot
@@ -40,6 +41,7 @@ def decoder_restart_required(
     paused: bool,
     previous_drift_ms: float | None,
     decoder_ready: bool = True,
+    allow_drift_restart: bool = True,
 ) -> bool:
     """Decide whether the ffmpeg decoder must be restarted.
 
@@ -54,6 +56,8 @@ def decoder_restart_required(
     if not process_alive or not same_source or not same_rate:
         return True
     if not decoder_ready:
+        return False
+    if not allow_drift_restart:
         return False
     threshold = (
         DRIFT_RESTART_THRESHOLD_PAUSED_MS if paused else DRIFT_RESTART_THRESHOLD_PLAYING_MS
@@ -194,7 +198,7 @@ def build_audio_decode_command(
 
 
 def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
-                            sample_rate=SAMPLE_RATE, channels=CHANNELS, pcm_format="s16le"):
+                            sample_rate=SAMPLE_RATE, channels=CHANNELS, pcm_format="s16le", separate=False):
     """Align each input at the same project instant before a single PCM mix."""
     from .studio_track_gain import gain_amplitude
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin"]
@@ -214,14 +218,15 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
                 if limit else "")
         pad = "apad=pad_dur=0.1," if limit and abs(rate-1.) > .000001 else ""
         filters.append(f"[{index}:a:0]{head}{limit}asetpts=PTS-STARTPTS,{pad}{_atempo_chain(rate)},{tail}"
-                       f"volume={gain_amplitude(layer.get('gain_db', 0.)):.9f},"
-                       f"aresample={sample_rate},apad=pad_dur=0.1[a{index}]")
+                       f"volume={1. if separate else gain_amplitude(layer.get('gain_db', 0.)):.9f},"
+                       f"aresample={sample_rate},aformat=sample_fmts=flt:channel_layouts={channels}c,apad=pad_dur=0.1[a{index}]")
     inputs = ''.join(f"[a{i}]" for i in range(len(layers)))
     finish = f",atrim=duration={max(durations):.6f}" if len(durations) == len(layers) else ""
-    filters.append(f"{inputs}amix=inputs={len(layers)}:duration=longest:dropout_transition=0:normalize=0{finish}[mix]")
+    combine = f"amerge=inputs={len(layers)}" if separate else f"amix=inputs={len(layers)}:duration=longest:dropout_transition=0:normalize=0"
+    filters.append(f"{inputs}{combine}{finish}[mix]")
     return command + ["-filter_complex_threads", "1", "-filter_complex", ';'.join(filters),
                       "-map", "[mix]", "-vn", "-sn", "-dn", "-f", pcm_format,
-                      "-ac", str(channels), "-ar", str(sample_rate), "pipe:1"]
+                      "-ac", str(channels*len(layers) if separate else channels), "-ar", str(sample_rate), "pipe:1"]
 
 
 def trim_startup_pcm(
@@ -273,7 +278,55 @@ class _PcmRingDevice(QIODevice):
         # frame yet.  Zero is a valid source timestamp and must not be used as
         # the "not ready" sentinel.
         self.stream_source_start_ms: float | None = None
-        self.open(QIODevice.OpenModeFlag.ReadOnly)
+        self._mix_spec = None
+        self._mix_ids = ()
+        self._mix_gains = np.ones(1, dtype=np.float32)
+        self._mix_previous = self._mix_gains.copy()
+        self._raw_ratio = 1
+        self.empty_reads = 0
+        self.callback_gaps_ms = deque(maxlen=4096)
+        self._last_callback = 0.
+        self.end_of_stream = False
+        self.starvation_episodes = 0
+        self._starved = False
+        self.mix_cost_ms = deque(maxlen=4096)
+        self.publish_enabled = True
+        # QIODevice's own read-ahead buffer has no transport generation.
+        # The Python ring must be the ONLY queue, or stopped/preroll PCM can
+        # survive a reset and be replayed by the next native sink session.
+        self.open(QIODevice.OpenModeFlag.ReadOnly | QIODevice.OpenModeFlag.Unbuffered)
+
+    def configure_mix(self, ids, spec, gains):
+        with self._condition:
+            self._mix_spec = spec
+            self._mix_ids = tuple(ids)
+            self._raw_ratio = len(ids)*4/spec.bytes_per_sample
+            self._mix_gains = np.array(gains,dtype=np.float32)
+            self._mix_previous = self._mix_gains.copy()
+            self.publish_enabled = False
+
+    def set_gains(self, gains):
+        with self._condition:
+            self._mix_gains = np.array([gains.get(key,1.) for key in self._mix_ids],dtype=np.float32)
+
+    def _mix_output(self, payload):
+        spec = self._mix_spec
+        if spec is None:
+            return payload
+        values = np.frombuffer(payload,dtype='<f4').reshape(-1,len(self._mix_ids),spec.channels)
+        frames = len(values)
+        gains = self._mix_gains
+        ramp = min(frames, max(1, round(spec.sample_rate*.005)))
+        mixed = np.einsum('nlc,l->nc',values,gains)
+        if not np.array_equal(gains,self._mix_previous):
+            delta = np.linspace(1.,0.,ramp,dtype=np.float32)[:,None,None]
+            mixed[:ramp] += (values[:ramp]*delta*(self._mix_previous-gains)[None,:,None]).sum(axis=1)
+        self._mix_previous = gains.copy()
+        mixed = np.clip(mixed,-1.,1.)
+        if spec.ffmpeg_format == 's16le': return (mixed*32767).astype('<i2').tobytes()
+        if spec.ffmpeg_format == 's32le': return (mixed*2147483647).astype('<i4').tobytes()
+        if spec.ffmpeg_format == 'u8': return ((mixed+1.)*127.5).astype('u1').tobytes()
+        return mixed.astype('<f4').tobytes()
 
     def reset_stream(self) -> int:
         with self._condition:
@@ -291,6 +344,12 @@ class _PcmRingDevice(QIODevice):
             self.wake_emit_count = 0
             self.wake_suppressed_count = 0
             self.stream_source_start_ms = None
+            self.end_of_stream = False
+            self.starvation_episodes = self.empty_reads = 0
+            self._starved = False
+            self._last_callback = 0.
+            self.callback_gaps_ms.clear()
+            self.mix_cost_ms.clear()
             self._condition.notify_all()
             return self._generation
 
@@ -313,7 +372,7 @@ class _PcmRingDevice(QIODevice):
         with self._condition:
             while (
                 generation == self._generation
-                and self._size >= self._capacity_bytes
+                and self._size >= self._capacity_bytes*self._raw_ratio
                 and not stop_event.is_set()
             ):
                 self._condition.wait(0.05)
@@ -323,9 +382,10 @@ class _PcmRingDevice(QIODevice):
                 self.stream_source_start_ms = max(0.0, float(source_start_ms))
             self._chunks.append(bytes(payload))
             self._size += len(payload)
-            self.produced_bytes += len(payload)
+            self.produced_bytes += round(len(payload)/self._raw_ratio)
             self.append_count += 1
-            self.producer_rms = _pcm_rms(payload, self._sample_format)
+            if self._mix_spec is None:
+                self.producer_rms = _pcm_rms(payload, self._sample_format)
         self.readyRead.emit()
         # Decoder chunks can arrive much faster than the Qt worker can service
         # them. Keep at most one queued wakeup so control messages (especially
@@ -344,10 +404,23 @@ class _PcmRingDevice(QIODevice):
     def readData(self, maxlen: int) -> bytes:
         with self._condition:
             self.read_calls += 1
-            wanted = max(0, int(maxlen))
+            if not self.publish_enabled:
+                return b''
+            now = time.perf_counter()
+            if self._last_callback:
+                self.callback_gaps_ms.append((now-self._last_callback)*1000)
+            self._last_callback = now
+            output_frame = self._mix_spec.bytes_per_frame if self._mix_spec else 1
+            wanted = int((max(0,int(maxlen))//output_frame)*output_frame*self._raw_ratio)
             if wanted <= 0 or not self._chunks:
                 self.last_read_bytes = 0
+                self.empty_reads += 1
+                if wanted > 0 and not self.end_of_stream and self.produced_bytes > 0 and not self._starved:
+                    self.starvation_episodes += 1
+                    self._starved = True
                 return b""
+            self._starved = False
+            mix_started = time.perf_counter()
             result = bytearray()
             while self._chunks and len(result) < wanted:
                 chunk = self._chunks.popleft()
@@ -357,12 +430,13 @@ class _PcmRingDevice(QIODevice):
                     self._chunks.appendleft(chunk[take:])
                 self._size -= take
             self._condition.notify_all()
-            payload = bytes(result)
+            payload = self._mix_output(bytes(result))
             self.consumed_bytes += len(payload)
             self.last_read_bytes = len(payload)
             if payload:
                 self.read_nonempty_calls += 1
             self.consumed_rms = _pcm_rms(payload, self._sample_format)
+            self.mix_cost_ms.append((time.perf_counter()-mix_started)*1000)
             return payload
 
     def writeData(self, _data: bytes) -> int:
@@ -373,7 +447,7 @@ class _PcmRingDevice(QIODevice):
 
     def bytesAvailable(self) -> int:
         with self._condition:
-            return self._size + super().bytesAvailable()
+            return round(self._size/self._raw_ratio) + super().bytesAvailable()
 
 
 class _AudioEngineWorker(QObject):
@@ -429,6 +503,7 @@ class _AudioEngineWorker(QObject):
         self._transport_rate = 1.0
         self._gain_db = 0.
         self._source_out_ms = None
+        self._track_id = ''
         self._drain_timer = None
 
     def _ensure_sink(self) -> bool:
@@ -531,6 +606,7 @@ class _AudioEngineWorker(QObject):
                         **wakeup_fields,
                     )
                 return
+            device.publish_enabled = True
             self.sink.start(device)
             self._sink_started = True
             # Drift samples collected while the decoder was waiting for its
@@ -542,6 +618,7 @@ class _AudioEngineWorker(QObject):
                 ring_available=int(device.bytesAvailable()),
             )
         else:
+            device.publish_enabled = True
             self.sink.resume()
             if self._audio_wakeup_count <= 16:
                 self._trace_decoder("AUDIO_SINK_RESUME", **wakeup_fields)
@@ -655,6 +732,8 @@ class _AudioEngineWorker(QObject):
             "elapsed_us": int(self.sink.elapsedUSecs()) if self.sink is not None and self._sink_started else 0,
             "sink_bytes_free": int(self.sink.bytesFree()) if self.sink is not None else 0,
             "output_device": self._output_device,
+            "sink_state": self.sink.state().name if self.sink is not None else None,
+            "sink_error": self.sink.error().name if self.sink is not None else None,
             "output_format": {
                 "sample_rate": spec.sample_rate,
                 "channels": spec.channels,
@@ -664,7 +743,12 @@ class _AudioEngineWorker(QObject):
                 "bytes_per_second": spec.bytes_per_second,
                 "ffmpeg_format": spec.ffmpeg_format,
             } if spec is not None else {},
-            "underruns": self._underruns,
+            "underruns": device.starvation_episodes if device is not None else 0,
+            "underrun_measurement": "non-EOF empty device callback episodes",
+            "device_empty_reads": device.empty_reads if device is not None else 0,
+            "callback_gaps_ms": list(device.callback_gaps_ms)[-16:] if device is not None else [],
+            "callback_max_ms": max(device.callback_gaps_ms, default=0.) if device is not None else 0.,
+            "mix_cost_ms": list(device.mix_cost_ms)[-16:] if device is not None else [],
             "decode_lateness_ms": round((self._first_pcm_at - self._decode_started_at) * 1000.0, 3) if self._first_pcm_at else None,
             "ffmpeg_pid": int(process.pid) if process is not None and process_returncode is None else None,
             "ffmpeg_process_alive": bool(process is not None and process_returncode is None),
@@ -763,6 +847,10 @@ class _AudioEngineWorker(QObject):
         self._stop_decoder()
         self._stop_event = threading.Event()
         generation = self.device.reset_stream()
+        from .studio_track_gain import gain_amplitude
+        inputs = self._mix_layers or ({'track_id': self._track_id, 'gain_db': self._gain_db},)
+        self.device.configure_mix([x.get('audio_track_id') or x.get('track_id','') for x in inputs],
+            self._output_spec, [gain_amplitude(x.get('gain_db',0.)) for x in inputs])
         self._ring_generation = generation
         self._source_path = str(source_path)
         self._source_generation += 1
@@ -794,14 +882,14 @@ class _AudioEngineWorker(QObject):
             rate=self._effective_rate,
             sample_rate=self._output_spec.sample_rate if self._output_spec is not None else SAMPLE_RATE,
             channels=self._output_spec.channels if self._output_spec is not None else CHANNELS,
-            pcm_format=self._output_spec.ffmpeg_format if self._output_spec is not None else "s16le",
-            gain_db=self._gain_db, source_out_ms=self._source_out_ms,
+            pcm_format="f32le",
+            gain_db=0., source_out_ms=self._source_out_ms,
         )
         if len(self._mix_layers) > 1:
             command = build_audio_mix_command(
                 self.ffmpeg_path, self._mix_layers, transport_rate=self._transport_rate,
                 sample_rate=self._output_spec.sample_rate, channels=self._output_spec.channels,
-                pcm_format=self._output_spec.ffmpeg_format,
+                pcm_format="f32le", separate=True,
             )
         self._decoder_command = list(command)
         startupinfo = None
@@ -815,7 +903,7 @@ class _AudioEngineWorker(QObject):
             command,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
             startupinfo=startupinfo,
             creationflags=creationflags,
         )
@@ -824,6 +912,12 @@ class _AudioEngineWorker(QObject):
         stop_event = self._stop_event
         device = self.device
         spec = self._output_spec
+        raw_ratio = device._raw_ratio
+        def errors():
+            from .provider_diagnostics import redact_diagnostics
+            for line in iter(process.stderr.readline, b''):
+                self._decoder_error = redact_diagnostics(line.decode('utf8',errors='replace').strip())[-600:]
+        threading.Thread(target=errors, name='studio-audio-errors', daemon=True).start()
 
         def feed() -> None:
             stream = process.stdout
@@ -836,7 +930,7 @@ class _AudioEngineWorker(QObject):
             try:
                 while not stop_event.is_set():
                     read_started = time.perf_counter()
-                    payload = stream.read(4096)
+                    payload = stream.read(int(4096*raw_ratio))
                     read_finished = time.perf_counter()
                     self._decoder_read_count += 1
                     if not self._decoder_first_read_at:
@@ -855,7 +949,7 @@ class _AudioEngineWorker(QObject):
                     chunk_source_ms = decoded_source_ms
                     decoded_source_ms += (
                         len(payload) * self._effective_rate * 1000.0 /
-                        max(1, spec.bytes_per_second if spec is not None else BYTES_PER_SECOND)
+                        max(1, spec.bytes_per_second*raw_ratio if spec is not None else BYTES_PER_SECOND)
                     )
                     retained_source_ms = None
                     if startup_pending:
@@ -877,8 +971,8 @@ class _AudioEngineWorker(QObject):
                             payload, chunk_source_ms=chunk_source_ms,
                             requested_source_ms=startup_requested_source_ms,
                             effective_rate=self._effective_rate,
-                            bytes_per_second=spec.bytes_per_second if spec else BYTES_PER_SECOND,
-                            bytes_per_frame=spec.bytes_per_frame if spec else CHANNELS * BYTES_PER_SAMPLE,
+                            bytes_per_second=round(spec.bytes_per_second*raw_ratio) if spec else BYTES_PER_SECOND,
+                            bytes_per_frame=round(spec.bytes_per_frame*raw_ratio) if spec else CHANNELS * BYTES_PER_SAMPLE,
                         )
                         self._decoder_last_trim_bytes = before_trim_bytes - len(payload)
                         self._decoder_trimmed_bytes += self._decoder_last_trim_bytes
@@ -927,6 +1021,9 @@ class _AudioEngineWorker(QObject):
                 self._trace_decoder("AUDIO_DECODER_ERROR", error=self._decoder_error)
                 pass
             finally:
+                with device._condition:
+                    if generation == device._generation:
+                        device.end_of_stream = True
                 self._decoder_returncode = process.poll()
                 self._trace_decoder(
                     "AUDIO_DECODER_EXIT",
@@ -955,18 +1052,25 @@ class _AudioEngineWorker(QObject):
             discontinuity = transport_generation is not None and transport_generation != self._transport_generation
             self._transport_generation = transport_generation
             mix_layers = tuple(request.get("mix_layers") or ())
-            mix_identity = tuple((item.get("clip_id"), item.get("source_path"), item.get("playback_rate", 1.0), item.get("gain_db", 0.), item.get("source_out_ms"))
+            mix_identity = tuple((item.get("clip_id"), item.get("source_path"), item.get("playback_rate", 1.0), item.get("source_out_ms"))
                                  for item in mix_layers)
             discontinuity = discontinuity or mix_identity != self._mix_identity
             self._mix_layers, self._mix_identity = mix_layers, mix_identity
             self._transport_rate = float(request.get("transport_rate") or 1.)
             gain_db = float(request.get("gain_db", 0.))
             source_out_ms = request.get("source_out_ms")
-            discontinuity = discontinuity or gain_db != self._gain_db or source_out_ms != self._source_out_ms
+            discontinuity = discontinuity or source_out_ms != self._source_out_ms
             self._gain_db, self._source_out_ms = gain_db, source_out_ms
+            self._track_id = str(request.get('audio_track_id') or request.get('track_id') or '')
+            if self.device is not None:
+                from .studio_track_gain import gain_amplitude
+                inputs = mix_layers or (request,)
+                self.device.set_gains({x.get('audio_track_id') or x.get('track_id',''):gain_amplitude(x.get('gain_db',0.)) for x in inputs})
             source_path = str(request.get("source_path") or "")
             audible = bool(request.get("audible", False) and source_path)
             self._paused = bool(request.get("paused", True))
+            if self.device is not None:
+                self.device.publish_enabled = not self._paused and self._sink_started
             if not audible:
                 self._active = False
                 self._paused = True
@@ -1022,6 +1126,10 @@ class _AudioEngineWorker(QObject):
                 # by a stale queued wakeup. Readiness belongs to this ring
                 # generation and is true only after its feeder produced PCM.
                 decoder_ready=decoder_ready,
+                # Every seek/source/rate change already owns a generation.
+                # Timer latency or native buffer depth must never replay/drop
+                # PCM via periodic drift-triggered decoder replacement.
+                allow_drift_restart=False,
             )
             self._trace_decoder(
                 "AUDIO_DECODER_SYNC_DECISION",
@@ -1062,6 +1170,8 @@ class _AudioEngineWorker(QObject):
                 if self.sink is not None:
                     self.sink.setVolume(max(0.0, min(1.0, float(request.get("volume") or 0.0))))
             if self.sink is not None and self._sink_started:
+                if self.device is not None:
+                    self.device.publish_enabled = not self._paused
                 self.sink.suspend() if self._paused else self.sink.resume()
             elif not self._paused:
                 self._audio_data_available()
@@ -1210,15 +1320,17 @@ class StudioAudioEngine(QObject):
         now = time.monotonic()
         target = int(payload.get('source_ms') or 0)
         identity = (str(payload.get('source_path') or ''), str(payload.get('clip_id') or ''),
-                    payload.get('gain_db', 0.), payload.get('source_out_ms'),
-                    tuple((item.get('clip_id'), item.get('gain_db', 0.), item.get('source_out_ms'))
+                    payload.get('source_out_ms'),
+                    tuple((item.get('clip_id'), item.get('source_out_ms'))
                           for item in payload.get('mix_layers', ())))
         effective_rate = float(payload.get('playback_rate') or 1.) * float(transport_rate)
         previous = self._last_source_request
         if previous is not None:
             prev_identity, prev_target, prev_at, prev_paused, prev_rate = previous
             expected = prev_target + (0. if prev_paused else (now-prev_at)*1000*prev_rate)
-            if identity != prev_identity or abs(target-expected) > 250:
+            # Explicit PlaybackClock generations identify seeks. A GUI timer
+            # arriving late at 4x is not a seek and must not reset PCM.
+            if identity != prev_identity:
                 self._request_generation += 1
         self._last_source_request = (identity, target, now, bool(paused), effective_rate)
         owner = self.parent()

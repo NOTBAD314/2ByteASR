@@ -40,6 +40,10 @@ Baseline `339215a6cc8ad2dbe259c51c390d80f91cf343b4`，feature/subtitle-studio；
 视觉由GPT/Codex自身评审（PROJECT_STATE用户偏好）；不调用agy视觉评审。已有CLI会话不因新登录失败或取消而显示未登录。
 
 ## Progress
+- 44项核心音频/代际/时钟/Web测试通过。p68广集17通过5失败（旧AI视觉/分析源码断言等，尚未隔离归因），不作为本轮全绿证据。新增实际成片音频矩阵待运行。
+- Web205724：修正暂停预热每2帧采样被永久继承后，1/2×原生p95降至36.58/43.91ms；2×仍未达。Win32实验发现Python3.10 sleep(1ms)中位15.22ms，timeBeginPeriod(1)后1.06ms；正在验证有配对释放的actor生命周期请求。
+- 真实FLV短测205947：8.10s连续4×、单代际/单endpoint/无ring starvation，实际loopback28.5s已录，但有capture discontinuity警告，首段相关性不足不能称听感通过。热切速首次发现长期漂移，新增共同锚点预缓冲。
+- 300秒210225失败：仅约9.45秒PCM/10.3秒loopback，后续seek超时退出，未生成最终JSON，原日志/PCM/录音/线程栈保留。存盘序列已1260000ms（“六秒边界”初步猜测已被否定）。下一次加入连续阶段checkpoint、sink状态和loopback退出详情，先以V1/30秒+1ms计时精度分离变量。
 - 20260908-204511 source reliability：1/2/4× PCM 精确1152000/576000/288000字节、每段一个generation、V2 PTS单调、G30次WinId稳定、暂停0ms；1× GUI p95 16.79ms略超门，不能称全部性能通过。此前203026/203940的PCM短缺样本保留：QIODevice内部预读绕过暂停/代际，自有ring改Unbuffered+发布门后不再短缺。
 - 就绪门来自后台工程读取、分段GUI装载和播放器/音频/字幕/首paint实际信号；冷启动2258ms，但装载最大GUI间隔942ms尚需改善，不能用遮罩遮掩。热重进、错误、重试将补场景。主页专属缓存不抢占Studio装载。
 - Web本轮204739基线：原生1/2× p95 57.66/77.11ms；write最大243.26ms、ACK p95 27.91ms；开始复用映射文件并补CDP队列指标，动画保持不变。

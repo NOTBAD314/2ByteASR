@@ -1341,104 +1341,30 @@ class StudioVideoFlowMixin:
         return layers
 
     def _multitrack_audio_layers(self, timeline_ms: int) -> list[dict[str, object]]:
-        """Resolve audible clips independently from video visibility."""
-
-        project = self.project
-        if project is None:
+        from .audio_graph import audio_graph_signature, capture_audio_graph, preview_audio_layers
+        if self.project is None:
             return []
-        from .studio_media_pool import primary_video_track_id
-        from .studio_track_gain import track_gain_db
-        assets = {item.asset_id: item for item in project.media_pool}
-        audio_by_video = {
-            group.video_track_id: next(
-                (
-                    track for track in project.audio_tracks
-                    if track.id == group.audio_track_id
-                ),
-                None,
-            )
-            for group in project.av_track_groups
-            if group.video_track_id
-        }
-        layers: list[dict[str, object]] = []
-        for track in project.video_tracks:
-            audio_track = audio_by_video.get(track.id)
-            for clip in reversed(track.clips):
-                if not (
-                    int(clip.timeline_in_ms) <= int(timeline_ms) < int(clip.timeline_out_ms)
-                    and bool(clip.audio_enabled)
-                ):
-                    continue
-                asset = assets.get(clip.asset_id)
-                if asset is None or asset.offline:
-                    break
-                if (asset.audio_metadata or {}).get("has_audio") is False:
-                    break
-                source_ms = int(clip.source_in_ms) + round(
-                    (int(timeline_ms) - int(clip.timeline_in_ms))
-                    * float(getattr(clip, "playback_rate", 1.0) or 1.0)
-                )
-                layers.append({
-                    "track_id": track.id,
-                    "track_name": track.name,
-                    "gain_db": track_gain_db(project, track.id),
-                    "clip_id": clip.id,
-                    "source_path": self._preview_media_path(str(asset.canonical_source)),
-                    "source_ms": max(int(clip.source_in_ms), source_ms),
-                    "source_in_ms": int(clip.source_in_ms),
-                    "source_out_ms": int(clip.source_out_ms),
-                    "timeline_in_ms": int(clip.timeline_in_ms),
-                    "timeline_out_ms": int(clip.timeline_out_ms),
-                    "playback_rate": float(getattr(clip, "playback_rate", 1.0) or 1.0),
-                    "audio_enabled": bool(
-                        audio_track is None or audio_track.enabled
-                    ),
-                    "track_muted": bool(
-                        audio_track.muted if audio_track is not None else track.muted
-                    ),
-                    "audio_only": not bool(track.enabled and clip.enabled),
-                    "primary_media": bool(track.id == primary_video_track_id(project)),
-                })
-                break
-        # Standalone audio lanes are intentionally outside AV groups. They
-        # remain audible and seekable even when the project has no video track.
-        grouped_audio_ids = {
-            str(group.audio_track_id)
-            for group in project.av_track_groups
-            if str(group.audio_track_id)
-        }
-        for track in project.audio_tracks:
-            if track.id in grouped_audio_ids:
-                continue
-            if not track.enabled or track.muted:
-                continue
-            for clip in reversed(track.clips):
-                if not (int(clip.timeline_in_ms) <= int(timeline_ms) < int(clip.timeline_out_ms)):
-                    continue
-                asset = assets.get(clip.asset_id)
-                if asset is None or asset.offline:
-                    break
-                source_ms = int(clip.source_in_ms) + int(timeline_ms) - int(clip.timeline_in_ms)
-                layers.append({
-                    "track_id": track.id,
-                    "track_name": track.name,
-                    "gain_db": track_gain_db(project, track.id),
-                    "clip_id": clip.id,
-                    "source_path": str(asset.canonical_source),
-                    "source_ms": max(int(clip.source_in_ms), source_ms),
-                    "source_in_ms": int(clip.source_in_ms),
-                    "source_out_ms": int(clip.source_out_ms),
-                    "timeline_in_ms": int(clip.timeline_in_ms),
-                    "timeline_out_ms": int(clip.timeline_out_ms),
-                    "playback_rate": 1.0,
-                    "audio_enabled": bool(clip.enabled),
-                    "track_muted": bool(track.muted),
-                    "audio_only": True,
-                    "audio_only_source": True,
-                    "primary_media": True,
-                })
-                break
+        signature = audio_graph_signature(self.project)
+        if signature != getattr(self, '_audio_contract_signature', None):
+            self._audio_contract = capture_audio_graph(self.project)
+            self._audio_contract_signature = signature
+        layers = preview_audio_layers(self._audio_contract, timeline_ms)
+        overrides = getattr(self, '_gain_preview_values', {})
+        for layer in layers:
+            if layer['audio_track_id'] in overrides:
+                layer['gain_db'] = overrides[layer['audio_track_id']]
         return layers
+
+    def _refresh_audio_mix_only(self):
+        if self.project is None:
+            return
+        layers = self._multitrack_audio_layers(int(self.timeline.playhead_ms))
+        args = dict(paused=self.video._paused, transport_rate=float(getattr(self, '_shuttle_speed', 1.) or 1.),
+                    volume=self.volume_slider.value()/100.)
+        if self.audio_engine._last_payload.get('mix_layers') is not None:
+            self.audio_engine.synchronize_mix(layers, **args)
+        else:
+            self.audio_engine.synchronize(layers[0] if layers else None, audible=bool(layers), **args)
 
     def _sync_video_compositor(self, timeline_ms: int) -> None:
         scene = getattr(self, "video_compositor", None)
@@ -1587,7 +1513,9 @@ class StudioVideoFlowMixin:
             selected_track_id=selected_track_id,
         )
         audio_layers = self._multitrack_audio_layers(timeline_ms)
-        solos = tuple(sorted(solo_track_ids(self.project)))
+        # The shared contract has already resolved master/mute/solo and linked
+        # An identities. Do not filter its Vn segments again using raw UI IDs.
+        solos = ()
         self._audio_playback_graph.configure(
             master_track_id=master_track_id,
             solo_track_ids=solos,

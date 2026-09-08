@@ -3,46 +3,8 @@ from .studio_track_gain import track_gain_db, gain_amplitude
 
 
 def capture_audio_mix(project):
-    from .audio_playback_graph import AudioPlaybackGraph, solo_track_ids
-    from .studio_media_pool import effective_audio_master_track_id
-    assets = {a.asset_id: a for a in project.media_pool}
-    linked = {g.video_track_id: g.audio_track_id for g in project.av_track_groups}
-    audio = {a.id: a for a in project.audio_tracks}
-    layers = []
-    tracks = list(project.video_tracks) + [t for t in project.audio_tracks if t.id not in linked.values()]
-    for track in tracks:
-        sound = audio.get(linked.get(track.id), track)
-        if sound.muted or not sound.enabled:
-            continue
-        for clip in track.clips:
-            asset = assets.get(clip.asset_id)
-            if asset is None or asset.offline or (asset.audio_metadata or {}).get("has_audio") is False:
-                continue
-            if not getattr(clip, "audio_enabled", clip.enabled):
-                continue
-            layers.append(dict(track_id=track.id, clip_id=clip.id, source_path=asset.canonical_source,
-                timeline_in_ms=clip.timeline_in_ms, timeline_out_ms=clip.timeline_out_ms,
-                source_in_ms=clip.source_in_ms, source_out_ms=clip.source_out_ms,
-                playback_rate=getattr(clip, "playback_rate", 1.), gain_db=track_gain_db(project, track.id),
-                audio_enabled=True, track_muted=False))
-    boundaries = sorted({p for x in layers for p in (x['timeline_in_ms'], x['timeline_out_ms'])})
-    graph = AudioPlaybackGraph()
-    result = []
-    for start, end in zip(boundaries, boundaries[1:]):
-        active = list({x['track_id']: x for x in layers if x['timeline_in_ms'] <= start < x['timeline_out_ms']}.values())
-        master = effective_audio_master_track_id(project, tuple(x['track_id'] for x in active),
-            selected_track_id=str(project.studio_state.get('selected_video_track_id') or ''))
-        graph.configure(master_track_id=master, solo_track_ids=solo_track_ids(project))
-        decision = graph.decide(active)
-        ids = decision.mix_track_ids if decision.mix_mode else (decision.audible_track_id,)
-        for layer in active:
-            if layer['track_id'] not in ids:
-                continue
-            rate = layer['playback_rate']
-            result.append({**layer, 'source_in_ms': layer['source_in_ms']+round((start-layer['timeline_in_ms'])*rate),
-                'source_out_ms': min(layer['source_out_ms'], layer['source_in_ms']+round((end-layer['timeline_in_ms'])*rate)),
-                'timeline_in_ms': start, 'timeline_out_ms': end})
-    return result
+    from .audio_graph import capture_audio_graph
+    return capture_audio_graph(project)['segments']
 
 
 def audio_mix_arguments(ffmpeg, job, layers):

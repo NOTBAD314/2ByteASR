@@ -49,7 +49,7 @@ def test_linked_track_gain_undo_and_save_roundtrip(app, tone, tmp_path):
     assert track_gain_db(load_project(path), group.audio_track_id) == -9.5
 
 
-@pytest.mark.parametrize('rate', [1., 2.])
+@pytest.mark.parametrize('rate', [1., 2., 4.])
 def test_decode_preserves_requested_duration_and_first_tail_signal(tone, rate):
     command = build_audio_decode_command(FFMPEG, tone[0], source_ms=0, source_out_ms=1000, rate=rate)
     actual = decode(command)
@@ -72,7 +72,7 @@ def test_each_mix_input_has_independent_gain(tone):
     assert ratio == pytest.approx(1+gain_amplitude(-12), abs=.002)
 
 
-@pytest.mark.parametrize('rate', [1., 2.])
+@pytest.mark.parametrize('rate', [1., 2., 4.])
 def test_gain_export_renders_the_same_amplitude(tone, tmp_path, rate):
     from twobyteasr.audio_export import audio_mix_arguments
     from twobyteasr.video_export import capture_video_graph
