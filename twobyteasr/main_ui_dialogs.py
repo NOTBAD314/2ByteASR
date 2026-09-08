@@ -95,8 +95,9 @@ class DialogSurface(QFrame):
 class SpringDialog(QDialog):
     """Solid dialog base that follows the current ThemeDefinition."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, backdrop=True):
         super().__init__(parent)
+        self._use_backdrop = bool(backdrop)
         self._modal_backdrop = None
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
@@ -137,7 +138,7 @@ class SpringDialog(QDialog):
             self.refresh_theme_palette()
         apply_ui_language(self, current_language())
         parent = self.parentWidget()
-        if parent is not None and self._modal_backdrop is None:
+        if self._use_backdrop and parent is not None and self._modal_backdrop is None:
             host = parent.window()
             theme = _active_theme()
             backdrop = QFrame(host)

@@ -46,6 +46,7 @@ class DirtyDomain(IntFlag):
     AUDIO_TRACKS = auto()
     MEDIA_TIMING = auto()
     VIDEO_COMPOSITION = auto()
+    AUDIO_GAIN = auto()
 
 
 SEQUENCE_DOMAINS = (

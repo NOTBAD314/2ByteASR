@@ -320,6 +320,10 @@ class SubtitleStudioPage(
         self.cue_controller.consume_state_delta(delta)
         from .studio_runtime_state import DirtyDomain
 
+        if delta.touches(DirtyDomain.AUDIO_GAIN):
+            self._refresh_audio_mix_only()
+            self.timeline.update()
+
         media_domains = (
             DirtyDomain.MEDIA_POOL
             | DirtyDomain.VIDEO_TRACKS

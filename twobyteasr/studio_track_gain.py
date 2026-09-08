@@ -40,7 +40,7 @@ def gain_command(project, track_id, value):
 
         def apply(self, values):
             with state_for(project).transaction(project, action_id=self.text(),
-                    dirty=DirtyDomain.AUDIO_TRACKS | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS,
+                    dirty=DirtyDomain.AUDIO_GAIN | DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS,
                     snapshot_cues=False):
                 project.studio_state["audio_track_gain_db"] = dict(values)
 
@@ -54,6 +54,7 @@ def show_track_gain(page, track_id=""):
     from PySide6.QtWidgets import QDoubleSpinBox, QDialogButtonBox, QFormLayout, QLabel, QVBoxLayout
     from .main_ui_dialogs import SpringDialog, DialogSurface
     from .studio_theme import StudioComboBox, apply_secondary_surface_theme
+    from .studio_widgets import ScrubDoubleSpinBox
     project = page.project
     if project is None or not project.audio_tracks:
         return
@@ -65,7 +66,12 @@ def show_track_gain(page, track_id=""):
     if not selected:
         selected = getattr(page.timeline, "selected_video_track_id", "")
     selected = audio_track_id(project, selected)
-    dialog = SpringDialog(page)
+    class GainDialog(SpringDialog):
+        def done(self, result):
+            # Cancel restores the sound immediately, before the exit fade.
+            restore(result)
+            super().done(result)
+    dialog = GainDialog(page, backdrop=False)
     dialog.setWindowTitle("轨道音量")
     dialog.setObjectName("trackGainDialog")
     dialog.resize(450, 290)
@@ -79,15 +85,19 @@ def show_track_gain(page, track_id=""):
         label = f"{track.id} · {track.name}" if track.name and track.name != track.id else f"{track.id} 音轨"
         tracks.addItem(label, track.id)
     tracks.setCurrentIndex(max(0, tracks.findData(selected)))
-    gain = QDoubleSpinBox(); gain.setObjectName("trackGainDb")
+    gain = ScrubDoubleSpinBox(); gain.setObjectName("trackGainDb")
     gain.setRange(MIN_GAIN_DB, MAX_GAIN_DB); gain.setDecimals(1); gain.setSingleStep(1.)
     gain.setSuffix(" dB"); gain.setMinimumWidth(160)
     def choose():
+        page._gain_preview_values = {}
         key = str(tracks.currentData())
+        gain.blockSignals(True)
         gain.setValue(track_gain_db(project, key))
+        gain.blockSignals(False)
+        page._refresh_audio_mix_only()
     tracks.currentIndexChanged.connect(choose); choose()
     form.addRow("轨道", tracks); form.addRow("增益", gain)
-    hint = QLabel("0 dB 为原始音量；负值降低，正值提升。\n对本轨道所有片段生效。")
+    hint = QLabel("左右拖动数值实时试听；Shift 精细，Ctrl 粗调。\n点击可输入；应用后保存，取消恢复原音量。")
     hint.setObjectName("settingsDescription"); surface.body_layout.addWidget(hint)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
                                | QDialogButtonBox.StandardButton.Reset)
@@ -95,17 +105,22 @@ def show_track_gain(page, track_id=""):
     buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
     buttons.button(QDialogButtonBox.StandardButton.Reset).setText("重置为 0 dB")
     buttons.button(QDialogButtonBox.StandardButton.Reset).clicked.connect(lambda: gain.setValue(0.))
+    def preview(value):
+        if page.project is project:
+            page._gain_preview_values = {str(tracks.currentData()):float(value)}
+            page._refresh_audio_mix_only()
+    gain.valueChanged.connect(preview)
     def commit():
         key = str(tracks.currentData())
+        page._gain_preview_values = {}
         if page.project is project and gain.value() != track_gain_db(project, key):
-            playing = not page.video._paused
-            if playing:
-                page.video.set_paused(True)
             page.undo_stack.push(gain_command(project, key, gain.value()))
-            page._sync_video_compositor(int(page.timeline.playhead_ms))
-            if playing:
-                page.video.set_paused(False)
         dialog.accept()
+    def restore(_result):
+        gain._cancel_scrub()
+        page._gain_preview_values = {}
+        if page.project is project:
+            page._refresh_audio_mix_only()
     buttons.accepted.connect(commit); buttons.rejected.connect(dialog.reject)
     surface.footer_layout.addWidget(buttons)
     page._track_gain_dialog = dialog
