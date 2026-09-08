@@ -30,7 +30,21 @@ class _ThemeRootFilter(QObject):
     """Theme new independent windows before their first paint."""
 
     def eventFilter(self, widget, event):
+        if event.type() == QEvent.Type.ParentChange and isinstance(widget, QWidget):
+            if widget.parentWidget() is not None and not widget.isWindow():
+                previous = getattr(widget, "_theme_root_sheet", None)
+                if previous is not None:
+                    # Controls may be polished while temporarily parentless
+                    # (notably lazy font selectors). Once adopted, inherit the
+                    # owning window instead of retaining a frozen root theme.
+                    if widget.styleSheet() == previous:
+                        widget.setStyleSheet(getattr(widget, "_theme_root_local_sheet", ""))
+                    del widget._theme_root_sheet
+                    widget._theme_root_local_sheet = ""
         if event.type() == QEvent.Type.Show and isinstance(widget, QWidget):
+            if getattr(widget, "_secondary_theme_surface", False):
+                from .studio_theme import refresh_secondary_surface_theme
+                refresh_secondary_surface_theme(widget)
             pending = getattr(widget, "_theme_refresh_pending", False)
             if pending:
                 widget._theme_refresh_pending = False
@@ -323,6 +337,9 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
                     hub_refresh(getattr(page, "_project_view_state", "") == "hub")
         t = _trace_mark("studio page sheet + hub mode", t)
         for widget in app.allWidgets():
+            if getattr(widget, "_secondary_theme_surface", False) and widget.isVisible():
+                from .studio_theme import refresh_secondary_surface_theme
+                refresh_secondary_surface_theme(widget)
             if hasattr(widget, "refresh_theme_palette"):
                 if widget.isVisible():
                     widget.refresh_theme_palette()

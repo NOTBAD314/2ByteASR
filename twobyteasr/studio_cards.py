@@ -59,6 +59,7 @@ class ReviewCandidateCard(QFrame):
         super().__init__(parent)
         self._index = index
         self._candidate = candidate
+        self._current_text = current_text
         self._is_current = is_current
         self._selected = bool(is_current)
         self.setObjectName("reviewCard")
@@ -77,7 +78,6 @@ class ReviewCandidateCard(QFrame):
         num.setObjectName("reviewCardNum")
         num.setAlignment(Qt.AlignmentFlag.AlignCenter)
         num.setFixedSize(30, 30)
-        num.setStyleSheet("QLabel#reviewCardNum { background:#f2e2c9; color:#3d4d42; border:1px solid #cdbb9e; border-radius:5px; font-weight:800; font-size:15px; }")
         lay.addWidget(num, 0, Qt.AlignmentFlag.AlignTop)
 
         # Body
@@ -91,10 +91,7 @@ class ReviewCandidateCard(QFrame):
             label = "当前" if str(src) == "Current" else str(src)
             badge = QLabel(label)
             badge.setObjectName("reviewSourceBadge")
-            if label == "当前":
-                badge.setStyleSheet("QLabel#reviewSourceBadge { background:#e2efdf; color:#356344; border:1px solid #b8d0b5; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:700; }")
-            else:
-                badge.setStyleSheet("QLabel#reviewSourceBadge { background:#f3eee5; color:#687068; border:1px solid #d9d0c2; border-radius:4px; padding:2px 6px; font-size:10px; font-weight:600; }")
+            badge.setProperty("current", label == "当前")
             src_row.addWidget(badge, 0)
         src_row.addStretch(1)
         body.addLayout(src_row)
@@ -105,7 +102,7 @@ class ReviewCandidateCard(QFrame):
         self.text_label.setWordWrap(True)
         self.text_label.setMinimumHeight(34)
         self.text_label.setMaximumHeight(62)
-        self.text_label.setStyleSheet("QLabel { color:#29352d; font-size:14px; font-weight:600; }")
+        self.text_label.setObjectName("reviewCandidateText")
         body.addWidget(self.text_label)
 
         lay.addLayout(body, 1)
@@ -117,6 +114,9 @@ class ReviewCandidateCard(QFrame):
     def _diff_markup(candidate: str, current: str) -> str:
         if not current or candidate == current:
             return html.escape(candidate).replace("\n", "<br>")
+        from .theme_manager import theme_key
+        from .ui_theme import theme_definition
+        theme = theme_definition(theme_key())
         chunks: list[str] = []
         matcher = difflib.SequenceMatcher(None, current, candidate, autojunk=False)
         for tag, _i1, _i2, j1, j2 in matcher.get_opcodes():
@@ -124,7 +124,7 @@ class ReviewCandidateCard(QFrame):
             if tag == "equal":
                 chunks.append(text)
             elif text:
-                chunks.append(f"<span style='background:#f8dfad; color:#4e3e27; border-radius:3px; padding:1px 2px;'>{text}</span>")
+                chunks.append(f"<span style='background:{theme.warning_soft}; color:{theme.warning}; border-radius:3px; padding:1px 2px;'>{text}</span>")
         return "".join(chunks)
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
@@ -136,25 +136,14 @@ class ReviewCandidateCard(QFrame):
 
     def set_selected(self, on: bool):
         self._selected = bool(on)
-        if on:
-            self.setStyleSheet(
-                "#reviewCard { border:2px solid #5b8e63; background:#edf5e9; border-radius:6px; }"
-            )
-        else:
-            self.setStyleSheet(
-                "#reviewCard { border:1px solid #d9d0c2; background:#fffdf9; border-radius:6px; }"
-            )
+        self.setProperty("selected", bool(on))
+        self.style().unpolish(self)
+        self.style().polish(self)
+        self.update()
 
-    def enterEvent(self, e):
-        if not self._selected:
-            self.setStyleSheet(
-                "#reviewCard { border:1px solid #a9c49f; background:#f7fbf2; border-radius:6px; }"
-            )
-        super().enterEvent(e)
+    def refresh_theme_palette(self):
+        self.text_label.setText(self._diff_markup(self._candidate.text or "", self._current_text))
 
-    def leaveEvent(self, e):
-        self.set_selected(self._selected)
-        super().leaveEvent(e)
 
 
 class _SubtitleEditCardEditor(QPlainTextEdit):

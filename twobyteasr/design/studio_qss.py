@@ -5,7 +5,7 @@ dataclass. Legacy retheme mappings never see these generated declarations.
 """
 from dataclasses import dataclass
 from .tokens import TYPE_SCALE, RADIUS_SCALE
-from ..typography import MONO_FONT_STACK
+from ..typography import MONO_FONT_STACK, UI_FONT_STACK
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,40 @@ class StudioComponentTokens:
 def build_studio_component_qss(theme, tokens: StudioComponentTokens | None = None) -> str:
     t = tokens or StudioComponentTokens()
     return f"""
+QLabel#projectRowStatus {{
+    background: transparent; border: 0; color: {theme.text_muted};
+    font-family: {UI_FONT_STACK}; font-size: {t.caption_size}px; font-weight: 500;
+    padding: 0 8px; min-width: 74px;
+}}
+QLabel#projectRowStatus[status="offline"] {{ color: {theme.warning}; }}
+QLabel#projectRowStatus[status="missing"] {{ color: {theme.danger}; }}
+QPushButton#projectRowOpen {{
+    background: {theme.accent_soft}; color: {theme.text}; border: 1px solid {theme.border_strong};
+    border-radius: {t.control_radius}px; min-height: 34px; padding: 0 14px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 500;
+}}
+QPushButton#projectRowOpen:hover, QPushButton#projectRowOpen:focus {{ background: {theme.selected}; border-color: {theme.focus}; }}
+QPushButton#projectRowOpen:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
+QFrame#reviewSummaryStrip {{
+    background: {theme.panel}; border-top: 1px solid {theme.border}; border-bottom: 1px solid {theme.border};
+    min-height: 44px; max-height: 360px;
+}}
+QFrame#reviewSummaryStrip QLabel, QFrame#reviewSummaryStrip QPushButton {{
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 500;
+}}
+QLabel#reviewIssueSummary {{ color: {theme.warning}; padding: 2px 4px; }}
+QLabel#reviewReason {{ color: {theme.text_secondary}; padding: 2px 4px; }}
+QLabel#reviewQueueCount {{ color: {theme.text}; padding: 2px 4px; font-weight: 600; }}
+QLabel#reviewLegend {{ color: {theme.text_muted}; padding: 3px 4px; font-size: {t.caption_size}px; }}
+QToolButton#reviewCollapseButton {{ background: transparent; border: 0; color: {theme.text_secondary}; min-width: 24px; }}
+QToolButton#reviewCollapseButton:hover {{ background: {theme.selected}; border-radius: 4px; }}
+QFrame#reviewCard {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 8px; }}
+QFrame#reviewCard:hover {{ background: {theme.surface_elevated}; border-color: {theme.focus}; }}
+QFrame#reviewCard[selected="true"] {{ background: {theme.accent_soft}; border: 2px solid {theme.focus}; }}
+QFrame#reviewCard QLabel#reviewCandidateText {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 15px; font-weight: 500; }}
+QFrame#reviewCard QLabel#reviewCardNum {{ background: {theme.selected}; color: {theme.text}; border-radius: 5px; font-size: 15px; font-weight: 600; }}
+QFrame#reviewCard QLabel#reviewSourceBadge {{ background: {theme.panel}; color: {theme.text_muted}; border-radius: 4px; padding: 2px 6px; font-size: {t.caption_size}px; }}
+QFrame#reviewCard QLabel#reviewSourceBadge[current="true"] {{ background: {theme.selected}; color: {theme.text}; }}
 QLineEdit#timelineTimecodeInput {{
     background: {theme.input_surface}; color: {theme.text}; border: 1px solid {theme.border_strong};
     border-radius: {t.control_radius}px; min-height: {t.field_height}px;

@@ -48,7 +48,7 @@ def test_menu_and_combobox_popup_share_top_level_theme():
     disabled.setEnabled(False)
     assert isinstance(menu, QMenu)
     assert "QMenu::item:selected" in menu.styleSheet()
-    assert menu.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+    assert not menu.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
 
     combo = StudioComboBox()
     combo.resize(160, 36)

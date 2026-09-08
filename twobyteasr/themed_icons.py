@@ -13,7 +13,7 @@ from pathlib import Path
 import sys
 
 from PySide6.QtCore import QRect, QSize
-from PySide6.QtGui import QFontDatabase, QFontMetricsF, QIcon, QPainter, QPixmap
+from PySide6.QtGui import QAction, QFontDatabase, QFontMetricsF, QIcon, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication, QAbstractButton, QTabWidget, QWidget
 
 import qtawesome as qta
@@ -148,7 +148,7 @@ def clear_icon_pixmap_cache() -> None:
     _NORMAL_PIXMAP_CACHE.clear()
 
 
-def install_themed_icon(button: QAbstractButton, name: str, role: str = "primary") -> None:
+def install_themed_icon(button: QAbstractButton | QAction, name: str, role: str = "primary") -> None:
     """Set a role-driven icon and remember it for theme refreshes."""
     button.setProperty(_BUTTON_PROPERTY, (str(name), str(role)))
     button.setIcon(themed_icon(name, role))
@@ -169,7 +169,16 @@ def refresh_themed_icons(app: QApplication | None = None) -> int:
         return 0
     clear_icon_pixmap_cache()
     refreshed = 0
+    seen_actions = set()
     for widget in app.allWidgets():
+        for action in widget.actions():
+            if action in seen_actions:
+                continue
+            seen_actions.add(action)
+            spec = action.property(_BUTTON_PROPERTY)
+            if isinstance(spec, tuple) and len(spec) == 2:
+                action.setIcon(themed_icon(spec[0], spec[1]))
+                refreshed += 1
         if isinstance(widget, QAbstractButton):
             spec = widget.property(_BUTTON_PROPERTY)
             if isinstance(spec, tuple) and len(spec) == 2:

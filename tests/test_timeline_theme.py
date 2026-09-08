@@ -37,7 +37,8 @@ def test_p3_every_theme_has_full_timeline_palette():
         "time_label", "clip_text", "clip_selected_border", "waveform",
         "waveform_background", "speaker_accents",
     }
-    assert set(TIMELINE_PALETTES) == {"warm", "plum", "lavender", "slate"}
+    from twobyteasr.ui_theme import THEMES
+    assert set(TIMELINE_PALETTES) == set(THEMES)
     for key, palette in TIMELINE_PALETTES.items():
         missing = required - {
             field_name for field_name in palette.__dataclass_fields__
@@ -47,7 +48,7 @@ def test_p3_every_theme_has_full_timeline_palette():
 
 
 def test_p3_dark_palettes_are_dark_and_readable():
-    for key in ("plum", "lavender", "slate"):
+    for key in ("plum", "lavender", "slate", "grape"):
         palette = timeline_palette(key)
         assert palette.dark
         background = mix(palette.background, "#000000", 0.0)

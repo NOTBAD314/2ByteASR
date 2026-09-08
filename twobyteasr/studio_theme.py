@@ -415,8 +415,6 @@ QComboBox#projectSort:hover {{ border-color: {theme.accent}; }}
 QLineEdit#projectLibrarySearch {{ background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border_strong}; }}
 QLineEdit#projectLibrarySearch:focus {{ border-color: {theme.accent}; }}
 QFrame#projectViewSwitcher {{ background: {theme.panel}; border-color: {theme.border}; }}
-QPushButton#projectRowOpen {{ color: {theme.text}; border-color: {theme.border_strong}; }}
-QPushButton#projectRowOpen:hover {{ background: {theme.accent}; border-color: {theme.accent}; color: {theme.text_on_accent}; }}
 QFrame#resumeProjectPreview {{ background: transparent; border: 0; }}
 QLabel#resumeProjectPreviewImage, QLabel#projectCardCover {{ background: {theme.media}; }}
 QToolButton#projectViewButton {{ color: {theme.text_muted}; }}
@@ -490,14 +488,23 @@ def apply_secondary_surface_theme(widget: QWidget) -> QWidget:
     """Apply the Studio popup/dialog theme at the top-level ownership boundary."""
     from .design.presentation import prepare_controls
     prepare_controls(widget)
-    widget.setStyleSheet(build_secondary_surface_qss())
+    widget._secondary_theme_surface = True
+    refresh_secondary_surface_theme(widget)
     return widget
+
+
+def refresh_secondary_surface_theme(widget: QWidget) -> None:
+    """Refresh a reused popup before paint, without reclassifying its controls."""
+    active = _active_theme(None)
+    if getattr(widget, "_secondary_theme_key", None) != active.key:
+        widget._secondary_theme_key = active.key
+        widget.setStyleSheet(build_secondary_surface_qss(active))
 
 
 def create_studio_menu(parent: QWidget | None = None) -> QMenu:
     menu = QMenu(parent)
-    menu.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
     apply_secondary_surface_theme(menu)
+    menu.aboutToShow.connect(lambda: refresh_secondary_surface_theme(menu))
     return menu
 
 
@@ -518,6 +525,8 @@ class StudioComboBox(QComboBox):
         theme = theme_definition(theme_key())
         palette = self.palette()
         palette.setColor(QPalette.ColorRole.Base, QColor(theme.input_surface))
+        palette.setColor(QPalette.ColorRole.Button, QColor(theme.input_surface))
+        palette.setColor(QPalette.ColorRole.Window, QColor(theme.input_surface))
         palette.setColor(QPalette.ColorRole.Text, QColor(theme.text))
         palette.setColor(QPalette.ColorRole.ButtonText, QColor(theme.text))
         palette.setColor(QPalette.ColorRole.Highlight, QColor(theme.selected))
@@ -536,6 +545,8 @@ class StudioComboBox(QComboBox):
         )
         self.setPalette(palette)
         self.view().setPalette(palette)
+        if self.lineEdit() is not None:
+            self.lineEdit().setPalette(palette)
 
     def showPopup(self) -> None:
         metrics = QFontMetrics(self.view().font())
@@ -786,11 +797,6 @@ QCheckBox::indicator:hover {{ border-color: #71987a; background: #f3f7f0; }}
 QCheckBox::indicator:checked {{ border-color: #71987a; background: #71987a; image: none; }}
 QCheckBox:focus {{ color: #365b3e; }}
 QWidget#stylePreview {{ background: #343a38; border: 1px solid #5e6963; border-radius: 5px; }}
-QFrame#reviewSummaryStrip {{ background: #f6ead8; border-top: 1px solid #e3d2b7; border-bottom: 1px solid #e3d2b7; min-height: 44px; max-height: 360px; }}
-QLabel#reviewIssueSummary {{ color: #855b2d; font-weight: 700; padding: 2px 4px; }}
-QLabel#reviewReason {{ color: #5d665e; padding: 2px 4px; }}
-QLabel#reviewQueueCount {{ color: #3d4d42; font-weight: 800; padding: 2px 4px; }}
-QLabel#reviewLegend {{ color: #667067; padding: 3px 4px 1px; }}
 QFrame#panelDivider {{ background: #e3ded5; min-height: 1px; max-height: 1px; }}
 QScrollArea#contextScroll, QScrollArea#contextScroll QWidget#qt_scrollarea_viewport {{ background: {SURFACE_MUTED}; border: 0; }}
 QWidget#contextViewport, QWidget#contextContent {{ background: {SURFACE_MUTED}; }}
@@ -813,8 +819,6 @@ QToolButton#studioWindowControl:hover {{ background: #e9eee7; }}
 QToolButton#studioWindowControl:pressed {{ background: #e3ddd1; }}
 QToolButton#studioWindowControlClose:hover {{ background: {CORAL}; color: #ffffff; }}
 QToolButton#studioWindowControlClose:pressed {{ background: {CORAL}; color: #ffffff; }}
-QToolButton#reviewCollapseButton {{ background: transparent; border: 0; color: #5d665e; min-width: 24px; }}
-QToolButton#reviewCollapseButton:hover {{ background: #f0e4d1; border-radius: 4px; }}
 
 /* Project Library / Plum Hub */
 QFrame#studioEmptyState {{ background: {HUB_BACKGROUND}; color: {HUB_TEXT}; border: 0; }}
@@ -906,10 +910,4 @@ QToolButton#projectListRow:hover {{ background: {HUB_SURFACE_ELEVATED}; border-c
 QToolButton#projectListRow:pressed {{ background: {HUB_SELECTED}; }}
 QLabel#projectListTitle {{ color: {HUB_TEXT}; font-size: 15px; font-weight: 650; }}
 QLabel#projectListMeta {{ color: {HUB_TEXT_MUTED}; font-size: 12px; }}
-QPushButton#projectRowOpen {{
-    background: transparent; color: {HUB_TEXT}; border: 1px solid {HUB_BORDER}; border-radius: 8px;
-    min-height: 32px; padding: 2px 14px; font-size: 12px; font-weight: 700;
-}}
-QPushButton#projectRowOpen:hover {{ background: {HUB_CORAL}; border-color: {HUB_CORAL}; color: #ffffff; }}
-QPushButton#projectRowOpen:pressed {{ background: {HUB_CORAL_PRESSED}; border-color: {HUB_CORAL_PRESSED}; color: #ffffff; }}
 """

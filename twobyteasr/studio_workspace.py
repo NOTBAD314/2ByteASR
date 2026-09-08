@@ -247,7 +247,7 @@ class StudioWorkspaceBuilder:
         )
         from PySide6.QtWidgets import QMenu
 
-        bilingual_menu = QMenu(page)
+        bilingual_menu = create_studio_menu(page)
         action_toggle = bilingual_menu.addAction("开启 / 关闭双语显示")
         action_toggle.triggered.connect(
             lambda: page._set_bilingual_mode(not page.bilingual_toggle_button.isChecked())
@@ -318,6 +318,7 @@ class StudioWorkspaceBuilder:
             (page.cue_list_toggle_button,'toggle','fa5s.list'),
             (page.context_expand_button,'toggle','fa5s.columns'),
             (page.speaker_manager_button,'ghost','fa5s.users'),
+            (page.bilingual_toggle_button,'secondary','fa5s.language'),
             (page.review_mode_button,'secondary','fa5s.glasses'),
             (find_replace,'secondary','fa5s.exchange-alt'),
             (clip_assistant,'secondary','fa5s.film'),
@@ -350,6 +351,7 @@ class StudioWorkspaceBuilder:
             import_media,
         ]
         page._hub_toolbar_hidden.extend([page.relink_button])
+        page._hub_toolbar_hidden.extend(toolbar.findChildren(QFrame, "toolbarDivider"))
         page._set_hub_toolbar_mode(True)
         page.teach_banner = QFrame()
         page.teach_banner.setObjectName("studioTeachBanner")
@@ -1012,7 +1014,7 @@ class StudioWorkspaceBuilder:
         header_actions_layout.setSpacing(10)
         page.project_import_button = QPushButton("导入工程")
         page.project_import_button.setObjectName("hubToolbarButton")
-        page.project_import_button.setIcon(_icon("fa5s.folder-open"))
+        install_themed_icon(page.project_import_button, "fa5s.folder-open")
         page.project_import_button.setCursor(Qt.CursorShape.PointingHandCursor)
         page.project_import_button.setMinimumHeight(42)
         page.project_import_button.setMinimumWidth(118)
@@ -1131,7 +1133,8 @@ class StudioWorkspaceBuilder:
         page.project_search.setClearButtonEnabled(True)
         page.project_search.setMinimumHeight(40)
         page.project_search.setMaximumWidth(280)
-        page.project_search.addAction(_icon("fa5s.search"), QLineEdit.ActionPosition.LeadingPosition)
+        search_action = page.project_search.addAction(_icon("fa5s.search"), QLineEdit.ActionPosition.LeadingPosition)
+        install_themed_icon(search_action, "fa5s.search", "muted")
         page.project_search.textChanged.connect(lambda _text: page._refresh_studio_empty_state())
         library_toolbar.addWidget(page.project_search)
         page.project_view_group = QButtonGroup(page)
@@ -1182,6 +1185,7 @@ class StudioWorkspaceBuilder:
         page.project_list_layout = QVBoxLayout(page.project_list_host)
         page.project_list_layout.setContentsMargins(0, 0, 0, 0)
         page.project_list_layout.setSpacing(8)
+        page.project_list_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
         page.all_projects_stack.addWidget(page.project_list_host)
         page.all_projects_stack.setCurrentIndex(0)
         page.project_card_view_button.setChecked(True)

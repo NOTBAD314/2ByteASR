@@ -391,7 +391,7 @@ class StudioHubMixin:
         actions.addStretch(1)
         more = QToolButton()
         more.setObjectName("projectCardMore")
-        more.setIcon(self._tool_button("fa5s.ellipsis-h", "工程操作", lambda target=str(path): self._recent_project_menu(target)).icon())
+        install_themed_icon(more, "fa5s.ellipsis-h", "muted")
         more.clicked.connect(lambda _checked=False, target=str(path): self._recent_project_menu(target))
         actions.addWidget(more)
         layout.addLayout(actions)
@@ -416,12 +416,7 @@ class StudioHubMixin:
         return ""
 
     def _add_project_list_row(self, record: dict[str, object]) -> None:
-        """五十二轮重设计：整行即打开目标（大点击区），次级操作收进右缘。
-
-        层级：缩略图 → 工程名 + 状态 chip（主）→ 字幕数/时长/媒体/编辑时间
-        （metadata）→ 打开 pill + 更多菜单（次级）。此前只有「继续编辑」按钮
-        可点、行内信息挤成一团。
-        """
+        """整行可打开；信息居左，状态和继续编辑动作在右侧居中对齐。"""
         path = Path(str(record.get("path", "")))
         source_path = Path(str(record.get("source_media") or ""))
         name = str(record.get("name") or path.stem)
@@ -464,9 +459,10 @@ class StudioHubMixin:
         title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         title_row.addWidget(title, 1)
         status = QLabel(status_text)
-        status.setObjectName("projectCardStatus")
+        status.setObjectName("projectRowStatus")
         status.setProperty("status", status_key)
-        title_row.addWidget(status, 0, Qt.AlignmentFlag.AlignVCenter)
+        status.setText("●  " + status_text)
+        status.setAccessibleName(status_text)
         text.addLayout(title_row)
         meta_bits = [
             f"{count} 条字幕",
@@ -481,8 +477,11 @@ class StudioHubMixin:
         meta.setWordWrap(False)
         text.addWidget(meta)
         layout.addLayout(text, 1)
-        open_button = QPushButton("打开")
+        layout.addWidget(status, 0, Qt.AlignmentFlag.AlignVCenter)
+        open_button = QPushButton("继续编辑" if status_key == "ready" else "查看工程")
         open_button.setObjectName("projectRowOpen")
+        install_themed_icon(open_button, "fa5s.arrow-right", "primary")
+        open_button.setAccessibleName(f"{open_button.text()} {name}")
         open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         open_button.setMinimumHeight(32)
         open_button.setToolTip("继续编辑该工程")
@@ -492,7 +491,7 @@ class StudioHubMixin:
         layout.addWidget(open_button, 0, Qt.AlignmentFlag.AlignVCenter)
         more = QToolButton()
         more.setObjectName("projectCardMore")
-        more.setIcon(self._tool_button("fa5s.ellipsis-h", "工程操作", lambda target=str(path): self._recent_project_menu(target)).icon())
+        install_themed_icon(more, "fa5s.ellipsis-h", "muted")
         more.setCursor(Qt.CursorShape.PointingHandCursor)
         more.setToolTip("更多操作")
         more.clicked.connect(

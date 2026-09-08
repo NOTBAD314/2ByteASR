@@ -270,7 +270,27 @@ SLATE_TIMELINE = TimelinePalette(
     speaker_accents=("#8fc0b8", "#a3a7d1", "#d9a08f", "#c4c58e", "#9db6c9"),
 )
 
+GRAPE_TIMELINE = TimelinePalette(
+    key="grape", dark=True,
+    background="#211a26", header="#281e2e", ruler="#1b141f",
+    grid_major="#503a56", grid_minor="#392b40",
+    track_background="#2b2131", track_alternate="#302637", track_header="#281e2e",
+    playhead="#ed8796", playhead_label_text="#211826", time_label="#dcc2d2",
+    clip_text="#fff1f6", clip_selected_border="#e8b8cf",
+    clip_selected_glow="rgba(168,62,96,60)", clip_multi_border="#bd859f",
+    clip_border_shade=0.22, clip_fill_mix=0.64, clip_fill_lighten=104,
+    handle_dot_fill="#fff1f6", handle_dot_border="#e8b8cf",
+    waveform="rgba(218,184,201,170)", waveform_edge="#dab8c9", waveform_center="#795570",
+    waveform_background="#241b2a", waveform_header_text="#e5ccd9", waveform_db_text="#bc9bad",
+    header_letter="#bc9bad", header_name="#fff1f6", header_icon="#d5b5c8", header_hover="#49344c",
+    translation_clip="#493042", translation_clip_border="#b67e99", translation_clip_text="#fff1f6",
+    translation_dot="#d89ab4", selection_rect="#e8b8cf", selection_fill="rgba(168,62,96,38)",
+    inline_editor_bg="#302337", inline_editor_border="#e8b8cf", inline_editor_text="#fff1f6",
+    speaker_accents=("#ad95cc", "#d99ab2", "#91b7c4", "#b9bc95", "#bd8f82"),
+)
+
 TIMELINE_PALETTES: dict[str, TimelinePalette] = {
+    GRAPE_TIMELINE.key: GRAPE_TIMELINE,
     WARM_TIMELINE.key: WARM_TIMELINE,
     PLUM_TIMELINE.key: PLUM_TIMELINE,
     LAVENDER_TIMELINE.key: LAVENDER_TIMELINE,

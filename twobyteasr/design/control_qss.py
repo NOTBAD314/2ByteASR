@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from .tokens import BUTTON_SIZES, CONTROL_HEIGHTS, RADIUS_SCALE, WEIGHT_SCALE
 from .presentation import BUTTON_ALIASES
+from ..typography import UI_FONT_STACK
 
 if TYPE_CHECKING:
     from ..ui_theme import ThemeDefinition
@@ -36,6 +37,13 @@ def build_control_qss(theme: ThemeDefinition) -> str:
     disabled = theme.disabled
     accent = theme.accent
     accent_soft = theme.accent_soft
+    assets = Path(__file__).resolve().parents[2] / 'assets' / 'controls'
+    foreground = 'dark' if theme.key == 'warm' else 'light'
+    on_accent = 'light' if theme.key in {'warm', 'grape'} else 'dark'
+    arrow = (assets / f'chevron-{foreground}.svg').as_posix()
+    submenu_arrow = (assets / f'right-{foreground}.svg').as_posix()
+    check = (assets / f'check-{on_accent}.svg').as_posix()
+    dot = (assets / f'dot-{on_accent}.svg').as_posix()
     return f"""
 /* P9A control system — SURFACE_3 sits above panel/card. */
 QLineEdit, QSpinBox, QDoubleSpinBox, QComboBox, QAbstractSpinBox {{
@@ -79,9 +87,10 @@ QComboBox::drop-down {{
     width: 22px;
     background: transparent;
 }}
-QComboBox::down-arrow {{
-    width: 8px;
-    height: 8px;
+QComboBox::down-arrow, QComboBox::down-arrow:on {{
+    width: 12px;
+    height: 12px;
+    image: url({arrow});
 }}
 QComboBox QAbstractItemView, QComboBox QListView, QComboBox QTreeView {{
     background: {popup};
@@ -137,6 +146,7 @@ QMenu {{
     color: {text};
     border: 1px solid {border_d};
     padding: 4px;
+    font-family: {UI_FONT_STACK}; font-size: 13px; font-weight: 500;
 }}
 QMenu::item {{
     background: transparent;
@@ -156,6 +166,7 @@ QMenu::separator {{
     background: {border};
     margin: 4px 8px;
 }}
+QMenu::right-arrow {{ image: url({submenu_arrow}); width: 12px; height: 12px; }}
 QToolTip {{
     background: {popup};
     color: {text};
@@ -269,13 +280,13 @@ QCheckBox::indicator, QRadioButton::indicator {{
 QCheckBox::indicator:checked {{
     background: {accent};
     border-color: {accent};
-    image: url({_CHECK_ICON});
+    image: url({check});
     image-position: center;
 }}
 QRadioButton::indicator:checked {{
     background: {accent};
     border: 1px solid {accent};
-    image: url({_DOT_ICON});
+    image: url({dot});
     image-position: center;
 }}
 QCheckBox::indicator:disabled, QRadioButton::indicator:disabled {{

@@ -15,6 +15,12 @@ def studio_paper_colors(theme):
         return "#554537", "#66523F", "#B89970", "#FFF0D1", "#E0C8A5"
     if theme.key == "warm":
         return "#F2E3C4", "#F8EBD2", "#BE9A60", "#46351F", "#78603F"
+    if theme.key == "grape":
+        return "#593344", "#714053", "#B9819C", "#FFF1F6", "#E6BFD1"
+    if theme.key == "lavender":
+        return "#494361", "#5A5274", "#A79BC4", "#FAF3FF", "#D9CEE9"
+    if theme.key == "slate":
+        return "#3B5558", "#49676A", "#8CB7B5", "#F0FCF7", "#C5DEDA"
     return theme.surface_elevated, theme.selected, theme.border_strong, theme.text, theme.text_secondary
 
 
