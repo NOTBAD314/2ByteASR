@@ -40,6 +40,9 @@
 遵从 2026-09-08 用户偏好，视觉由 GPT/Codex 自身评审，不使用 agy 视觉评审。Antigravity provider 诊断仍属本轮范围。
 
 ## Progress
+- B 第二根因（真实175% DPI）：`LiveLayerCache.materialize`把物理bbox原点作为DPR画布的逻辑坐标再次放大，阴影被移出画布；tracking首次重绘又只恢复文字。`183517`同时采集分层PNG定位，修正后125/150/175/200%逐图层像素回归通过。`183916`20次原生动态交接95/95通过，阴影评分交接前后保留，不再只测收敛末帧。保留图层snapshot并将tracking文字/阴影同时更新。
+- A 第二里程碑：提前预热现有LIVE快照/编译场景，手势帧复用准备结果；时间轴复用静态底图，仅重绘字幕轨与临时引导线。`181537`120指针帧输入→paint p95=6.75ms，正式LIVE编译0。补实际磁盘写计数、吸附/50ms/重叠与提交后自动保存恢复，最终源码/冻结复核继续。
+- C 补充：真实mpv上传ACK确认后才复用原始图像文件，后台PNG解码与Qt镜像共享结果，透明终帧真实清像素；时钟差分使用高精度perf_counter，Web视口匹配物理视频区域，50–300ms cue不再强行扩到300ms。`183630`串行源码冷首张真实Web原生帧2228ms，暖首帧57/144ms，1×/2×间隔p95约51/50ms，仍未达冷1s与p95 40ms；保留诚实性能缺口，不能用之前错误的普通字幕首上传计时。
 - P1 源码已验证：`20260908-180647` 真实 Home/Studio 11/11通过（High另一次设计意图schema13.61s）；官方 Codex 在普通用户权限能读取已有登录状态，工具受限进程的“未登录”不代表实际 EXE 用户态状态。`tmp/codex-real-design.json`通过现有登录以 gpt-5.6-sol 真实生成只读设计，8.84s、首字节0.496s、schema1.29ms，30项相关回归通过。未自动点击登录/退出，新EXE交互OAuth仍为人工gate。早一轮完整网页生成首稿因持续动画物件不足拒收，重试被审计总时限截断，证据`20260908-175736`保留，不计通过；完整High网页成功仍以独立95.875s证据为准。
 - E 已提交 `0cb6e65`：两 UI 共享有效配置运行时与目录缓存，独立 models/readiness，真实首字节/取消/脱敏，七阶段诊断；39项服务商/主题回归通过。真实 `gemini-3.8-flash-high` 完整设计95.875s、source=ai且通过契约，证据`tmp/agy-high-design/result.json`，未降档。用户截图Home底部含未保存修改，不能据此断言所有差异都来自缓存。真实UI保存重开/frozen继续。
 - P1 实作中：官方`codex-cli 0.147.0`路径为`Programs/OpenAI/Codex/bin/codex.exe`；PATH的`codex.cmd`是OmniaKey转发脚本，适配器优先官方二进制。官方login status当前未登录；官方app-server model/list实际返回5.6-sol/terra/luna、5.5、5.2，未臆造models命令。OAuth与登录后真实设计留唯一人工gate。隔离临时目录、stdin提示、read-only/ephemeral/ignore-user-config/ignore-rules、关闭shell及扩展工具；增加原生schema与jsonschema 4.26.0本地校验依赖。

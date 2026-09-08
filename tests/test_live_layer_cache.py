@@ -12,6 +12,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
+import pytest
 
 from twobyteasr.advanced_live_renderer import (
     composite_live_scene_layers,
@@ -86,6 +87,20 @@ def test_cache_round_trip_preserves_composite_pixels():
     )
     stats = GLOBAL_LIVE_LAYER_CACHE.stats()
     assert stats["entries"] == 1 and stats["hits"] == 1
+
+
+@pytest.mark.parametrize('dpr',[1.25,1.5,1.75,2.0])
+def test_hidpi_cache_preserves_every_layer_at_physical_origin(dpr):
+    _app()
+    snapshot=_snapshot(width=600,height=338)
+    layers=render_live_layers(snapshot,width=600,height=338,device_pixel_ratio=dpr)
+    cache=LiveLayerCache()
+    assert cache.store('hidpi',layers)
+    restored=cache.materialize('hidpi',snapshot=snapshot)
+    # Compare effects separately; a tracking redraw used to repair only text
+    # and hide the doubled-origin loss of its cached shadow/glow.
+    for key in layers:
+        assert restored[key]==layers[key],key
 
 
 def test_cache_is_bbox_local_not_full_frame_mirror():

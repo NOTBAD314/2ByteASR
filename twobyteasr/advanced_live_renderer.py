@@ -42,7 +42,7 @@ class LiveLayerImages(dict[str, QImage]):
         # The snapshot rides along so animated tracking can redraw the text
         # raster inside composite_live_scene_layers.
         self.snapshot = snapshot
-        self.last_tracking: float | None = None
+        self.last_tracking: float | None = 0.0
 
 
 def crop_live_layers(
@@ -1026,6 +1026,13 @@ def composite_live_scene_layers(
             )
             if not redraw.isNull():
                 layers[text_id] = redraw
+                # Glyph effects are part of the same text binding. Tracking
+                # changes must move the shadow/glow with the new glyph paths.
+                layers['effects'] = render_live_snapshot(
+                    _replace(snapshot, letter_spacing=float(snapshot.letter_spacing) + tracking_value),
+                    width=max(1,round(source.width()/dpr)),height=max(1,round(source.height()/dpr)),
+                    device_pixel_ratio=dpr,layers=frozenset({'effects'}),
+                )
             try:
                 layers.last_tracking = tracking_value  # type: ignore[attr-defined]
             except AttributeError:

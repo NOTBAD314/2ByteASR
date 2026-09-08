@@ -155,11 +155,17 @@ class LiveLayerCache:
                 canvas_size.height(),
                 QImage.Format.Format_ARGB32_Premultiplied,
             )
-            full.setDevicePixelRatio(float(image.devicePixelRatio() or 1.0))
+            dpr = float(image.devicePixelRatio() or 1.0)
             full.fill(Qt.GlobalColor.transparent)
+            # Cache bbox/origin are physical pixels. Painting them onto an
+            # already DPR-tagged image multiplies the origin a second time
+            # (at 175%, the lower shadow can move completely off canvas).
+            piece = QImage(image)
+            piece.setDevicePixelRatio(1.0)
             painter = QPainter(full)
-            painter.drawImage(origin.x(), origin.y(), image)
+            painter.drawImage(origin.x(), origin.y(), piece)
             painter.end()
+            full.setDevicePixelRatio(dpr)
             layers[layer_id] = full
         return layers
 
