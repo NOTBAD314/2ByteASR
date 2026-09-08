@@ -80,3 +80,36 @@ def test_agy_hidden_exit_does_not_fall_back_to_console(monkeypatch):
     monkeypatch.setattr(module, 'stop_process_tree', lambda p: None)
     result = provider.login()
     assert not result.authenticated and 'hidden-secret' not in result.message
+
+@pytest.mark.parametrize('reason',['用户取消','启动失败'])
+def test_broker_rechecks_existing_account_after_failed_login(monkeypatch, reason):
+    import threading
+    from twobyteasr.provider_service import ProviderService,ProviderHealth,ProviderHealthState
+    from twobyteasr.ai_providers import AITransport
+    adapter=SimpleNamespace(login=lambda **k:(_ for _ in ()).throw(AIProviderError(reason)),
+        validate=lambda **k:ProviderStatus(True,True,'ready'))
+    runtime=SimpleNamespace(adapter=adapter,login_lock=threading.Lock(),transport=AITransport.CODEX_CLI,
+        health=ProviderHealth(ProviderHealthState.READY,'ready',0.))
+    service=ProviderService();monkeypatch.setattr(service,'_runtime_for',lambda *a:runtime)
+    status=service.login({},'polish')
+    assert status.authenticated and reason in status.message
+    assert runtime.health.state is ProviderHealthState.READY
+    assert not runtime.login_lock.locked()
+
+def test_broker_does_not_open_second_login_window(monkeypatch):
+    import threading
+    from twobyteasr.provider_service import ProviderService,ProviderHealth,ProviderHealthState
+    from twobyteasr.ai_providers import AITransport
+    entered=threading.Event();release=threading.Event();calls=[]
+    def login(**kw):
+        calls.append(1);entered.set();release.wait(3)
+        return ProviderStatus(True,True,'ready')
+    runtime=SimpleNamespace(adapter=SimpleNamespace(login=login),login_lock=threading.Lock(),transport=AITransport.CODEX_CLI,
+        health=ProviderHealth(ProviderHealthState.READY,'ready',0.))
+    service=ProviderService();monkeypatch.setattr(service,'_runtime_for',lambda *a:runtime)
+    thread=threading.Thread(target=lambda:service.login({},'polish'));thread.start()
+    try:
+        assert entered.wait(1)
+        with pytest.raises(AIProviderError,match='正在等待'):service.login({},'polish')
+        assert len(calls)==1
+    finally:release.set();thread.join(3)

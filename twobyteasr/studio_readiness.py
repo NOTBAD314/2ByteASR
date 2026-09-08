@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QProgressBar, QVBoxLa
 
 class StudioReadiness(QObject):
     loaded = Signal(int, object, str)
+    player_loaded = Signal(int, object, str)
     finished = Signal()
     TASKS = ('读取工程', '建立时间轴', '准备播放器', '准备音频', '准备字幕', '首屏绘制')
 
@@ -61,6 +62,7 @@ class StudioReadiness(QObject):
         page.installEventFilter(self)
         page.timeline.installEventFilter(self)
         self.loaded.connect(self._loaded)
+        self.player_loaded.connect(self._player_loaded)
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(10)
@@ -97,6 +99,7 @@ class StudioReadiness(QObject):
         self.completed = set()
         self.painted = False
         self.steps = None
+        self.next_stage = ''
         self.hydrated = False
         self.retry.hide()
         self.bar.setValue(0)
@@ -113,6 +116,26 @@ class StudioReadiness(QObject):
         self.overlay.raise_()
         self.page.timeline.setUpdatesEnabled(False)
         self.timer.start()
+        self.player_ready = bool(page.video.controller is not None and page.video.controller.running)
+        if not self.player_ready:
+            from .studio_mpv import MpvController
+            from .studio_project import studio_data_root
+            hwnd = int(page.video.winId())
+            log_path = studio_data_root()/'logs/mpv.log'
+            previous = page.video.controller
+            def player():
+                controller = MpvController()
+                try:
+                    if previous is not None:
+                        previous.close()
+                    log_path.parent.mkdir(parents=True,exist_ok=True)
+                    controller.start(hwnd,log_path=str(log_path))
+                    self.player_loaded.emit(epoch,controller,'')
+                except Exception as exc:
+                    controller.close()
+                    try:self.player_loaded.emit(epoch,None,str(exc))
+                    except RuntimeError:pass
+            threading.Thread(target=player,name='studio-player-start',daemon=True).start()
         def read():
             try:
                 from .studio_project import load_project
@@ -124,6 +147,20 @@ class StudioReadiness(QObject):
             except RuntimeError:
                 pass  # The window may have closed while disk IO was pending.
         threading.Thread(target=read, name='studio-project-read', daemon=True).start()
+
+    def _player_loaded(self, epoch, controller, error):
+        if epoch != self.generation or not self.active:
+            if controller is not None:
+                threading.Thread(target=controller.close,daemon=True).start()
+            return
+        if error:
+            self.fail('准备播放器',error)
+            return
+        self.page.video.controller=controller
+        self.page.video._native_subtitle_visibility_controller=None
+        self.page.video._playback_source_dead=False
+        self.player_ready=True
+        self.profile['player_process_ready_ms']=round((time.perf_counter()-self.started)*1000,3)
 
     def _loaded(self, epoch, project, error):
         if epoch != self.generation or not self.active:
@@ -144,8 +181,11 @@ class StudioReadiness(QObject):
             return
         try:
             if self.steps is not None:
+                if self.next_stage == '准备播放器' and not self.player_ready:
+                    return
                 try:
                     stage = next(self.steps)
+                    self.next_stage = stage
                     self.label.setText(str(stage))
                     self.overlay.raise_()
                     return
