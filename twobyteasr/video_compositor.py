@@ -495,8 +495,8 @@ class VideoCompositionScene(QWidget):
                 volume=0.0,
                 audio_output_enabled=False,
                 video_output_enabled=True,
-                seek=bool(seeking or paused),
-                seek_token=seek_generation if seeking else None,
+                seek=bool(seeking),
+                seek_token=seek_generation,
             )
         self._layers = overlays
         self.setVisible(bool(overlays) or base_selected)

@@ -249,7 +249,8 @@ def start_reliability_acceptance(window, output):
                         generations=sorted({x[1] for x in chunks})
                         row={'mode':mode,'rate':rate,'action':action,'bytes':sum(len(x[2]) for x in chunks),
                              'generations':generations,'video_monotonic':monotonic,'pcm_unique':len(hashes)==len(set(hashes)),
-                             'video_frames':sum(map(len,frames))}
+                             'video_frames':sum(map(len,frames)), 'video_samples':frames,
+                             'decoder_state':[p.performance_snapshot() for p in page.video_compositor._players.values()]}
                         self.result['discontinuity_matrix'].append(row)
                         self.check(name,row['bytes']>4096 and len(generations)==1 and monotonic and row['pcm_unique'] and row['video_frames']>0)
             page.project.video_tracks[1].clips=original_clips

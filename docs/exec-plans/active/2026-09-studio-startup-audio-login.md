@@ -40,6 +40,9 @@ Baseline `339215a6cc8ad2dbe259c51c390d80f91cf343b4`，feature/subtitle-studio；
 视觉由GPT/Codex自身评审（PROJECT_STATE用户偏好）；不调用agy视觉评审。已有CLI会话不因新登录失败或取消而显示未登录。
 
 ## Progress
+- 223614源码最终129/129通过：first zoom76.263ms、连续zoom p95 11.010ms；first play1/2/4×31.689/14.366/13.912ms、连续GUI p95 13.338/13.577/13.015ms；冷957.790ms、真实Home重开430.136ms。PTS原始样本覆盖18起播+18间断矩阵，含先前失败的V2-only 2× rapid。半帧边界/seek/进程回收/时钟/原生键盘共14测试及compileall通过，准备r2冻结。
+- 223034最终源码128/129：首次zoom69.721ms、连续zoom p95 10.720ms、1/2/4×连续播放p95 12.996/13.130/12.833ms、暂停0ms，但V2-only 2× rapid单次PTS非单调（PCM单代次且唯一）。停止尚未完成的r1构建，保留工作目录。源码此前把paused也传作seek且清掉seek_token，现保持PlaybackClock显式seek代次、暂停不增代次，同代次跨解码epoch也拒绝PTS回退；所有矩阵补存原始video_samples/decoder_state。
+- 新真实ffmpeg测试发现30fps整数PTS 333/367对350ms目标，两邻帧分别被16.667ms容差跳过/阻挡。容差改ceil到17ms，仍只领先半帧，不跳开头200ms。继续相关测试与源码/冻结矩阵。
 - 222745：补连续30次缩放后发现p95=23.761ms（222615，保留FAIL），波形密集min/max轮廓关闭覆盖抗锯齿、其余绘制恢复原hint后p95=11.070ms、max12.461ms，首次zoom72.984ms；并未修改波形LOD/内容或拖拽事务。50项定向测试通过（critical-final-tests-r3）。初次新增native单测暴露直接import的循环依赖，metadata先定义、对话框主题延迟import后通过。
 - 源码providers 23项（10项登录控制+13项已有功能）、live-edit102、feedback22、Web9功能检查通过。Web222535冷995.355ms，1/2×原生ACK间隔p95=30.056/28.890ms。源码5分钟loopback已做样本分析，但最弱窗口相关仅0.0049，系统混音/源静音/采集不连续不允许以此宣称纯听感通过。
 - baseline通过git archive解到tmp独立目录，p68同样17通过5失败，失败名称与当前首次运行完全相同；baseline pytest结果打印后native退出−1073740791。未reset/clean/改原工作区。

@@ -114,8 +114,12 @@ class SecondaryVideoSource(QObject):
             return self.generation
         self._ensure_thread()
         target = max(0, int(source_ms))
-        new_seek = seek_token != self._seek_token if seek_token is not None else target != self.requested_ms
-        if seek and new_seek:
+        # Clock generations describe explicit seeks; pause/resume does not.
+        # Preserve the token after seeking settles so a pause at the same
+        # clock anchor cannot silently restart the decoder from an older PTS.
+        new_seek = (seek_token != self._seek_token if seek_token is not None
+                    else bool(seek and target != self.requested_ms))
+        if new_seek:
             self.generation += 1
         self._seek_token = seek_token
         self.requested_ms = target
@@ -140,7 +144,7 @@ class SecondaryVideoSource(QObject):
             return
         if self._suspended or frame.epoch != self._epoch or frame.generation != self.generation or frame.path != self._pending_path:
             return
-        if self.playback_state == 'PlayingState' and frame.epoch == self._published_epoch and frame.pts_ms <= self.pts_ms:
+        if frame.generation == self._image_generation and frame.pts_ms <= self.pts_ms:
             self._rejected_regressions += 1
             return
         # Detached QImage owns its bytes after the transport mailbox is reused.

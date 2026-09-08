@@ -229,9 +229,13 @@ class VideoDecodePipe:
                         index = 0
                         self._stats.update(starts=self._stats["starts"] + 1, eof=False)
                     pts = self._session.source_ms + round(index * 1000 / info.fps)
+                    # Integer PTS can straddle a half-frame target (333/367
+                    # around 350 at 30fps). Rounding the tolerance down would
+                    # reject one neighbour and wait forever before the other.
+                    half_frame_ms = math.ceil(500 / info.fps)
                     with self._condition:
                         # Read at most one sampling interval ahead of demand.
-                        if index and pts > request.source_ms + 500 / info.fps:
+                        if index and pts > request.source_ms + half_frame_ms:
                             self._stats["state"] = "READY"
                             if process.poll() not in (None, 0):
                                 raise RuntimeError(f"ffmpeg exited ({process.returncode})")
@@ -265,7 +269,7 @@ class VideoDecodePipe:
                             continue
                         self._stats["decoded"] += 1
                         self._last_pts = pts
-                        if pts < latest.source_ms - 500 / info.fps:
+                        if pts < latest.source_ms - half_frame_ms:
                             self._stats["skipped"] += 1
                             continue
                         if self._frame is not None:

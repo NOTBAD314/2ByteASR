@@ -83,6 +83,30 @@ def test_child_kill_recovers_and_buffer_is_bounded(media):
         assert pipe.close()
 
 
+def test_clock_pause_resume_does_not_become_a_seek(media):
+    app = QApplication.instance() or QApplication([])
+    source = SecondaryVideoSource()
+    try:
+        source.prepare(media)
+        source.request_frame(200, paused=True, rate=2., seek=True, seek_token=9)
+        wait_for(lambda: source.pts_ms == 200)
+        generation = source.generation
+        for target, paused in ((250, False), (245, True), (280, False), (275, True), (350, False)):
+            source.request_frame(target, paused=paused, rate=2., seek_token=9)
+            for _ in range(6):
+                app.processEvents();time.sleep(.005)
+        wait_for(lambda: source.pts_ms >= 333)
+        assert source.generation == generation
+        assert source.performance_snapshot()['starts'] == 1
+        pts = [row['pts_ms'] for row in source.samples]
+        assert pts == sorted(set(pts))
+        source.request_frame(80, paused=True, rate=2., seek=True, seek_token=10)
+        wait_for(lambda: source.pts_ms == 80)
+        assert source.generation == generation + 1
+    finally:
+        source.release()
+
+
 def test_invalid_source_retries_are_bounded_then_new_epoch_recovers(media, tmp_path):
     bad = tmp_path / "broken.mp4"
     bad.write_bytes(b"not a video")
