@@ -1,5 +1,15 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 登录、就绪门与设备音频（2026-09-08 第69次修订）
+
+`StudioReadiness`在现有页面的原生子遮罩内按工程、时间轴、播放器、音频、字幕、首paint六个实际阶段计进度；工程读取/mpv创建移至后台，GUI装载分段，失败显示阶段与重试/返回。驻留同工程重入复用ready。首次交互仍需单独测量，遮罩出现不代表性能已通过。
+
+`audio_graph`是默认0dB及所有增益工程共同的可序列化输入：asset/clip/Vn/An身份、裁切、gain、mute/solo、顺序和已解析时间段。preview/export分别编译同一图，transport倍率只属于预览。`StudioAudioEngine`默认通过经过临时认证的命名管道连接隐藏音频进程；现有ffmpeg/float混音/5ms gain斜坡/80ms原生缓冲和单QAudioSink归该进程所有，避免GUI的Python锁阻塞WASAPI。观察值合并发送，GUI不消费也不阻塞音频；唯一presentation时钟仍是mpv/PlaybackClock。见[ADR-0013](../adr/0013-shared-audio-contract-and-output-gain.md)、[ADR-0014](../adr/0014-isolated-audio-endpoint.md)。
+
+G使用不覆盖native视频的对话框。拖动数值在临时gain映射试听，Shift细调/Ctrl粗调；应用一次AUDIO_GAIN事务，取消立即恢复，不重建视频或解码。V2保留ffmpeg worker，连续播放不把GUI心跳延迟推断为seek，同epoch拒绝重复/回退PTS。暂停保留请求锚点直到下一个显式意图，不由后到heartbeat再校正。
+
+Web原始帧采用可复用mmap双缓冲，mpv ACK后才复用对应槽；CDP everyNthFrame在pause→play正确更新，actor按生命周期成对申请1ms计时精度。CDP/解码/复制/写入/ACK仍单独采样。登录进程则区分官方Codex可见新控制台与AGY无参数隐藏EXE；共享登录锁阻止重入，失败/取消复查已有会话，错误纯文本显示，真人OAuth不纳入自动化。
+
 ## 本轮实时编辑与显示契约（2026-09-08）
 
 时间轴使用独立`CueInterval`临时边界，指针事件经下一次Qt绘制合并；缓存静态背景后只重绘字幕轨、临时时间与吸附引导线。鼠标阶段不改变工程对象、Undo或正式ASS/LIVE编译；release一次`EditCueIntervalsCommand`，Esc恢复。`CueTimingPreview`预热共享快照与`compile_live_scene_cached`的场景；网页cue继续使用原HTML页，仅改变cue-local时钟与DOM时长，迟到帧不可越过临时隐藏边界。

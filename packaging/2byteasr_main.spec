@@ -91,6 +91,10 @@ for _asr_worker in (ROOT / "firered_aed_worker.py", ROOT / "qwen_asr_worker.py",
         datas.append((str(_asr_worker), "workers"))
 
 datas += collect_data_files("qtawesome")
+# Optional, isolated acceptance-only WASAPI loopback recorder.
+import importlib.util
+if importlib.util.find_spec('soundcard') is not None:
+    datas += collect_data_files('soundcard')
 binaries = [(str(Path(NODE).resolve()), "tools/node")]
 
 excluded_modules = [

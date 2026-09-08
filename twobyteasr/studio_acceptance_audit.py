@@ -42,6 +42,19 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    gate = getattr(window.studio_page, '_readiness', None)
+    if gate is not None and gate.active:
+        from PySide6.QtCore import QTimer
+        QTimer.singleShot(20, lambda: start_acceptance(window))
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'reliability':
+        from .reliability_acceptance_audit import start_reliability_acceptance
+        start_reliability_acceptance(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'endurance':
+        from .endurance_acceptance_audit import start_endurance_acceptance
+        start_endurance_acceptance(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'providers':
         from .provider_acceptance_audit import start_provider_acceptance
         start_provider_acceptance(window, output)

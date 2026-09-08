@@ -1,5 +1,11 @@
 # 项目当前状态（唯一事实源）
 
+**新一轮正在验证 · 2026-09-08（第69次更新）**：入口`339215a`，活计划[登录/首屏/音频/增益](exec-plans/active/2026-09-studio-startup-audio-login.md)。用户确认保留ffmpeg V2，授权H盘录播只读。登录进程/已有会话保护、真实加载门、起播代际、默认0dB共享音频图、G临时拖拽、Web映射缓冲/ACK和暂停锚点已分块提交；新独立EXE尚未构建，不将旧包当新实现。
+
+源码125项起播/seek/resume/cut/rapid、首秒PCM/PTS、G30轮原生像素/WinId和暂停0ms通过；首次zoom83ms，1/2/4×连续播放GUI p95 13.7/13.4/13.3ms，真正Home重开403ms。再补连续30次缩放，波形抗锯齿优化后p95=11.1ms。冷Studio约0.8秒；窗口首次构造另计，不能混称应用冷启。Win32每条消息创建ctypes类型的问题已消除，50项当前定向测试通过。
+
+真实FLV五分钟4×在独立音频进程下300.006s提交300.094s PCM（含native队列）、单端点/代际、callback max25.7ms，并通过GUI锁700ms压力；旧同进程及320ms缓冲失败样本保留。源码providers23、live-edit102、feedback22和Web9通过，最新Web ACK间隔p95=30.1/28.9ms。新独立EXE与20分钟墙钟长测正在准备。WASAPI整设备录音324.7s已有分析，部分相关性不足，新OAuth与扬声器听感仍是人工gate。p68基线与当前均17通过、相同5失败，不宣称全量测试绿。
+
 **本轮已交付，有未达标项 · 2026-09-08（第68次更新）**：入口 `b8c3cd5`，分支 `feature/subtitle-studio`。计划 [实时时间编辑/前景/Web/CLI](exec-plans/completed/2026-09-studio-live-timing-providers.md)，独立 [交接报告与逐帧证据](reports/archive/2026-09-studio-live-timing-providers.md)。旧包及用户数据保留。
 
 时间轴移动/两边 resize 使用独立临时边界与单次多轨事务；LIVE 绑定代际隔离，并修正175% DPI下阴影缓存原点二次缩放。最终源码/冻结各102/102，120指针帧输入→paint p95=4.721/3.884ms；拖动期间实际磁盘写、正式ASS提交/完成、LIVE编译均0，release一次。20轮动态偏移模糊阴影的交接/播放/seek/undo/redo连续原生帧通过。

@@ -28,6 +28,8 @@ def start_provider_acceptance(window,output):
         def __init__(self):
             super().__init__(window);self.page=window.studio_page
             self.result={'build':vars(load_build_identity()),'checks':{},'manual_gate':'Fresh interactive Codex OAuth login/cancel/logout requires the user; existing-session design is audited below.'}
+            from .login_acceptance_probe import login_control_checks
+            self.result['checks'].update(login_control_checks())
             self.started=time.perf_counter();self.wait=0;self.sequence=self.run()
             self.timer=QTimer(self);self.timer.setTimerType(Qt.TimerType.PreciseTimer);self.timer.timeout.connect(self.tick);self.timer.start(5)
         def tick(self):

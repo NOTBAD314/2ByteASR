@@ -181,6 +181,9 @@ def start_feedback_acceptance(window, output):
                 page.video.set_paused(True)
                 page._seek(0.)
                 page._set_speed(rate)
+                capture_name=f'feedback-{rate:g}x'
+                page.audio_engine.capture_pcm(capture_name,True)
+                yield lambda:(output/f'{capture_name}.started').is_file()
                 self.pcm, self.gaps, self.rows = [], [], []
                 self.capturing = True
                 self.last_tick = time.perf_counter()
@@ -190,8 +193,10 @@ def start_feedback_acceptance(window, output):
                 startup_ms = (time.perf_counter()-play_start)*1000
                 yield lambda: page.audio_engine.telemetry_snapshot().get('state') == 'DRAINED'
                 self.capturing = False
+                page.audio_engine.capture_pcm(capture_name,False)
+                yield lambda:(output/f'{capture_name}.json').is_file()
                 import numpy as np
-                data = b''.join(self.pcm)
+                data = (output/f'{capture_name}.pcm').read_bytes()
                 (output/f'audio-{rate:g}x.pcm').write_bytes(data)
                 pcm = np.frombuffer(data, dtype='<i2')
                 active = [r for r in self.rows if not r['paused'] and r['sink_consumed_bytes']]
