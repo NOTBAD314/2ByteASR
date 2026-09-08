@@ -1,12 +1,16 @@
 # 项目当前状态（唯一事实源）
 
-**新一轮正在验证 · 2026-09-08（第69次更新）**：入口`339215a`，活计划[登录/首屏/音频/增益](exec-plans/active/2026-09-studio-startup-audio-login.md)。用户确认保留ffmpeg V2，授权H盘录播只读。登录进程/已有会话保护、真实加载门、起播代际、默认0dB共享音频图、G临时拖拽、Web映射缓冲/ACK和暂停锚点已分块提交；新独立EXE尚未构建，不将旧包当新实现。
+**新一轮工程交付，仍有未关闭验收 · 2026-09-08（第69次更新）**：入口`339215a6cc8ad2dbe259c51c390d80f91cf343b4`，运行源码`ad3dc5c97b1fbac51bdc57bc28b12484f7685e12`。用户确认保留ffmpeg V2并授权H盘素材只读。13个逻辑提交实现官方登录/会话保护、真实就绪门、V2显式代际/PTS、独立音频端点、共享音频图、G试听事务及Web/暂停优化。详见[交付计划](exec-plans/completed/2026-09-studio-startup-audio-login.md)、[独立报告](reports/archive/2026-09-studio-startup-audio-login.md)；未关闭项单列[活计划](exec-plans/active/2026-09-studio-reliability-remaining-gates.md)。
 
-源码125项起播/seek/resume/cut/rapid、首秒PCM/PTS、G30轮原生像素/WinId和暂停0ms通过；首次zoom83ms，1/2/4×连续播放GUI p95 13.7/13.4/13.3ms，真正Home重开403ms。再补连续30次缩放，波形抗锯齿优化后p95=11.1ms。冷Studio约0.8秒；窗口首次构造另计，不能混称应用冷启。Win32每条消息创建ctypes类型的问题已消除，50项当前定向测试通过。
+最终源码/冻结reliability各129/129：18起播+18间断PTS/PCM矩阵、G30轮原生帧/WinId/事务、暂停偏移0ms通过。首次zoom最大76.263/21.306ms，连续zoom p95=11.010/10.564ms；1/2/4×连续播放GUI p95均≤13.6ms，首次play最大≤31.7ms。源码Studio冷957.790ms、实际Home重开430.136ms；r3带加载截图为1347.392/644.826ms，无截图r2为987.841/406.591ms。源码MainWindow首paint另为7.761秒，加载期间仍有150.84ms GUI长帧；100–150ms淡入尚未实现，不将Studio就绪指标冒充整应用冷启完成。
 
-真实FLV五分钟4×在独立音频进程下300.006s提交300.094s PCM（含native队列）、单端点/代际、callback max25.7ms，并通过GUI锁700ms压力；旧同进程及320ms缓冲失败样本保留。源码providers23、live-edit102、feedback22和Web9通过，最新Web ACK间隔p95=30.1/28.9ms。新独立EXE与20分钟墙钟长测正在准备。WASAPI整设备录音324.7s已有分析，部分相关性不足，新OAuth与扬声器听感仍是人工gate。p68基线与当前均17通过、相同5失败，不宣称全量测试绿。
+真实FLV源码4×五分钟300.006s/300.094s PCM、冻结1×20分钟1200.102s/1200.164s PCM各13/13，单端点/代际/欠载0，冻结实际回调p95/max10.537/31.843ms，seek/热切与GUI锁700ms后仍输出。最终WASAPI实录1222.5s的240个对齐窗最低相关0.989897，额外6秒浮点相关0.999999846；旧源码低相关实录和同进程失败样本保留。**长测Clock/设备观察偏差最终−186ms、绝对p95=174ms，不能宣称同步精度全通过。** 真人OAuth/扬声器听感、冻结G前台DWM证据及KI-23单帧整窗闪黑继续保留。
 
-**本轮已交付，有未达标项 · 2026-09-08（第68次更新）**：入口 `b8c3cd5`，分支 `feature/subtitle-studio`。计划 [实时时间编辑/前景/Web/CLI](exec-plans/completed/2026-09-studio-live-timing-providers.md)，独立 [交接报告与逐帧证据](reports/archive/2026-09-studio-live-timing-providers.md)。旧包及用户数据保留。
+源码/冻结providers各23、live-edit各102、feedback各27（含五种实际成片音频图）和Web功能各9通过；KI-24默认0dB图与KI-26暂停锚点已关闭。Web原生ACK间隔p95从本轮基线57.66/77.11ms降为源码30.056/28.890、r3冻结28.134/29.137ms；冻结30操作max254.140ms仍略超250ms，KI-25长尾保留。核心50、实际ffmpeg/时钟14、增益修饰键5、进程/主题58等定向测试通过（集合重叠不相加）；p68基线与当前同样17通过5失败；正规入口编译通过，pytest3%两失败后90秒结束，旧发布卫生3项仍在，不称全仓绿。
+
+**最新独立EXE：`dist/studio-reliability-20260908-r3/2ByteASR/2ByteASR.exe`**，2026-09-08 23:00:25 CST，9,533,249字节。EXE SHA256=`6c6a8294f5faf465d13ee1843f78d1d18dceb5c0c80a5c380738e848f05b78d3`；SourceSHA256=`11fd6e76d97dd9ba931e9f97f6920dca277068f88881d4dfe91b4d388e6444e9`，442输入/430原始文件/226归档模块/1spec/2 Balatro资产核对一致。onedir必须保留配套目录。旧live-r1 EXE、既有备份和用户数据/配置/CLI凭据均保留；后续文档提交不改变运行源码指纹。
+
+**上一轮已交付，以下为历史快照 · 2026-09-08（第68次更新）**：入口 `b8c3cd5`，分支 `feature/subtitle-studio`。计划 [实时时间编辑/前景/Web/CLI](exec-plans/completed/2026-09-studio-live-timing-providers.md)，独立 [交接报告与逐帧证据](reports/archive/2026-09-studio-live-timing-providers.md)。旧包及用户数据保留。
 
 时间轴移动/两边 resize 使用独立临时边界与单次多轨事务；LIVE 绑定代际隔离，并修正175% DPI下阴影缓存原点二次缩放。最终源码/冻结各102/102，120指针帧输入→paint p95=4.721/3.884ms；拖动期间实际磁盘写、正式ASS提交/完成、LIVE编译均0，release一次。20轮动态偏移模糊阴影的交接/播放/seek/undo/redo连续原生帧通过。
 
@@ -14,7 +18,7 @@ Web已移除生产整段录制，改为消费者独立页面、单在途最新�
 
 Antigravity Home/Studio共享会话、模型目录与实际模型选择，真实High完整设计95.875s；最终源码/冻结provider检查各13/13，High保存重开且实际schema设计29.319/12.322s。Codex官方CLI0.147.0通过已有会话真实设计和图片；冻结schema设计7.886s，独立Luna完整网页223.75s含修复，Sol完整网页仍有120s超时。**新OAuth登录/取消/退出的用户交互未验证，唯一人工gate为新EXE内主动操作官方登录流程。** 不自动读取或复制CLI凭据。
 
-**最新独立测试包：`dist/studio-live-20260908-r1/2ByteASR/2ByteASR.exe`**，运行提交`810dad7d66d6cb98908b7327c50955862a1b95a1`，2026-09-08 19:16:29 CST，EXE 9,432,703字节，431源码输入；419原始文件逐字节一致、11归档模块code object一致、1构建spec，新增主题资产另比对。SourceSHA256=`dd2eddeb5837fdf94bd9a4b61e053be824382e599809cb0f3974944f85ff6c79`；EXE SHA256=`048507e9fd50af5872cc1e6ac6d7d2f7bfb00fa3cba7b4ff5ccb094d40f1a570`。后续测试清理/文档提交不改变该运行源码指纹。
+**上一轮独立测试包：`dist/studio-live-20260908-r1/2ByteASR/2ByteASR.exe`**，运行提交`810dad7d66d6cb98908b7327c50955862a1b95a1`，2026-09-08 19:16:29 CST，EXE 9,432,703字节，431源码输入；419原始文件逐字节一致、11归档模块code object一致、1构建spec，新增主题资产另比对。SourceSHA256=`dd2eddeb5837fdf94bd9a4b61e053be824382e599809cb0f3974944f85ff6c79`；EXE SHA256=`048507e9fd50af5872cc1e6ac6d7d2f7bfb00fa3cba7b4ff5ccb094d40f1a570`。后续测试清理/文档提交不改变该运行源码指纹。
 
 19文件147项定向断言通过，round14补齐两窗口清理后5项与正常退出均通过。冻结既有反馈22/22（V1/V2/适配/G/PCM及−12dB真实导出幅度比0.250269）；源码两次暂停静止门失败，带时钟探针一次22/22但观察到54ms heartbeat校正，**源码暂停收敛稳定性未通过（KI-26）**。正式入口编译通过，pytest6%处90秒结束；accuracy_consensus仍2失败4通过，发布卫生仍3个旧问题，不宣称全量绿。下一阶段先收敛Web与暂停，再做默认0dB共享音频图KI-24、长录播呈现/声卡实测、波形LOD/完整恢复矩阵、五主题组件与发布门。
 
@@ -778,6 +782,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-08（第69轮）：339215a→ad3dc5c的13个提交修复官方登录/就绪/V2/独立音频/G/Web，r3独立EXE与源码/冻结矩阵、真实4×300s及1×1200s、WASAPI240窗对照完成；KI-24/26关闭，Web254ms长尾、长播−186ms观察偏差、淡入/冻结前台图/人工gate转活计划，旧数据和包保留。
 
 - 2026-09-08：cfb5eb7+f9c8ac3补齐Studio主题/工程库交互、实时字幕变换及多轨撤销；123项定向+冻结34/22通过，独立studio-polish包；全窗闪黑保留KI-23、旧音频导出兼容分支记KI-24。
 

@@ -2,11 +2,13 @@
 
 ## 登录、就绪门与设备音频（2026-09-08 第69次修订）
 
-`StudioReadiness`在现有页面的原生子遮罩内按工程、时间轴、播放器、音频、字幕、首paint六个实际阶段计进度；工程读取/mpv创建移至后台，GUI装载分段，失败显示阶段与重试/返回。驻留同工程重入复用ready。首次交互仍需单独测量，遮罩出现不代表性能已通过。
+`StudioReadiness`在现有页面的原生子遮罩内按工程、时间轴、播放器、音频、字幕、首paint六个实际阶段计进度；工程读取/mpv创建移至后台，GUI装载分段，失败显示阶段与重试/返回。驻留同工程重入复用ready；实际关闭工程→Home→重开另记warm墙钟，不以驻留0ms代替。就绪直接撤下静态遮罩，100–150ms淡入尚未实现。首次交互仍需单独测量，遮罩出现不代表性能已通过。
 
 `audio_graph`是默认0dB及所有增益工程共同的可序列化输入：asset/clip/Vn/An身份、裁切、gain、mute/solo、顺序和已解析时间段。preview/export分别编译同一图，transport倍率只属于预览。`StudioAudioEngine`默认通过经过临时认证的命名管道连接隐藏音频进程；现有ffmpeg/float混音/5ms gain斜坡/80ms原生缓冲和单QAudioSink归该进程所有，避免GUI的Python锁阻塞WASAPI。观察值合并发送，GUI不消费也不阻塞音频；唯一presentation时钟仍是mpv/PlaybackClock。见[ADR-0013](../adr/0013-shared-audio-contract-and-output-gain.md)、[ADR-0014](../adr/0014-isolated-audio-endpoint.md)。
 
-G使用不覆盖native视频的对话框。拖动数值在临时gain映射试听，Shift细调/Ctrl粗调；应用一次AUDIO_GAIN事务，取消立即恢复，不重建视频或解码。V2保留ffmpeg worker，连续播放不把GUI心跳延迟推断为seek，同epoch拒绝重复/回退PTS。暂停保留请求锚点直到下一个显式意图，不由后到heartbeat再校正。
+G使用不覆盖native视频的对话框。拖动数值在临时gain映射试听，Shift细调/Ctrl粗调；应用一次AUDIO_GAIN事务，取消立即恢复，不重建视频或解码。V2保留ffmpeg worker，连续播放不把GUI心跳延迟推断为seek；PlaybackClock.seek_generation始终作为显式seek身份，暂停不创建seek。同代际跨pipe epoch也拒绝重复/回退PTS；整数毫秒PTS采用向上取整的半帧容差，避免333/367ms夹住350ms而漏帧。暂停保留请求锚点直到下一个显式意图，不由后到heartbeat再校正。
+
+Win32原生键盘过滤器复用模块级MSG结构/POINTER类型，不再每条Windows消息污染ctypes全局指针类型缓存。临时parentless控件在真正Show、明确窗口所有者后应用完整QSS。波形密集min/max轮廓关闭覆盖抗锯齿后恢复原QPainter hint，其余绘制和手势不变；无观察值的mpv心跳直接返回，不在GUI同步读属性。
 
 Web原始帧采用可复用mmap双缓冲，mpv ACK后才复用对应槽；CDP everyNthFrame在pause→play正确更新，actor按生命周期成对申请1ms计时精度。CDP/解码/复制/写入/ACK仍单独采样。登录进程则区分官方Codex可见新控制台与AGY无参数隐藏EXE；共享登录锁阻止重入，失败/取消复查已有会话，错误纯文本显示，真人OAuth不纳入自动化。
 
@@ -26,9 +28,9 @@ Home EndpointEditor 与 Studio AI 面板均通过 ProviderRegistry → ProviderS
 
 CLI 进程路径统一排空 stdout/stderr、捕获首字节、取消进程树；诊断在进入日志前脱敏。版本、spawn、session、models、首字节、完整响应、schema 七阶段中，没有执行的阶段保留 not_run，不虚构为零耗时。Studio 显示共享缓存年龄，后台探测以 generation 丢弃过期结果。
 
-2026-09-08 本轮已实现：时间轴临时边界由`CueTimingPreview`持有，release由`EditCueIntervalsCommand`一次提交；正式cue与autosave不接收mouseMove修改。LIVE绑定身份与动画合成输出分离，render generation拒绝A→B→A迟到结果，Geometry刷新不能重发旧图。Applied Graph在暂停/播放均由LIVE持有。
+2026-09-08 已实现：时间轴临时边界由`CueTimingPreview`持有，release由`EditCueIntervalsCommand`一次提交；正式cue与autosave不接收mouseMove修改。LIVE绑定身份与动画合成输出分离，render generation拒绝A→B→A迟到结果，Geometry刷新不能重发旧图。Applied Graph在暂停/播放均由LIVE持有。
 
-Web实时链按ADR-0012采用RendererService共享浏览器、每个消费者独立页面。`LiveWebPreviewWorker`单线程单在途、重读最新PlaybackClock；换文案/时长仅替换cue DOM。暂停精确静帧、播放screencast，worker/content/generation贯穿Qt收帧与发布。旧整段条带录制已退出生产链；LIVE启动不再等待导出bundle。预览/导出均以全composition作为`.wt-cue`坐标系，设计单位与字体按1080高参考缩放。最终源码/冻结mpv上传ACK间隔p95为56/75与53/55ms，未达40ms；不得把页面API执行耗时或9项功能检查等同于持续帧率通过（KI-25）。
+Web实时链按ADR-0012采用RendererService共享浏览器、每个消费者独立页面。`LiveWebPreviewWorker`单线程单在途、重读最新PlaybackClock；换文案/时长仅替换cue DOM。暂停精确静帧、播放screencast，worker/content/generation贯穿Qt收帧与发布。旧整段条带录制已退出生产链；LIVE启动不再等待导出bundle。预览/导出均以全composition作为`.wt-cue`坐标系，设计单位与字体按1080高参考缩放。第69轮源码/冻结mpv上传ACK间隔p95为30.1/28.9与28.1/29.1ms，达到40ms，但冻结30操作最大254.1ms仍略超250ms。短稳态窗口不等于显示器扫描或长时Web帧率，KI-25保留操作长尾限制。
 
 > 深入 Studio、播放、特效渲染、时间轴时读本文。总览见根目录 `ARCHITECTURE.md`。
 > 事实源：当前代码 docstring + 被测试锁定的行为（P7→P9B、P23→P25.3 系列轮次收敛后的状态）。
@@ -42,7 +44,7 @@ Web实时链按ADR-0012采用RendererService共享浏览器、每个消费者独
 
 2026-09-08人工反馈后续：外观主题由窗口QSS根持有，Fusion仅安装一次，隐藏页在Show时补刷新（ADR-0010）；新增grape深葡萄紫/酒红/粉白，保留既有plum暖夜炭。
 - 适配下拉是画布预设：重置位置/锚点为中心、缩放1、旋转0，保留透明度；contain/cover/stretch共用`layer_geometry`，主轨非默认变换也进入真实合成，支持撤销和持久化。
-- `studio_track_gain`提供G和轨道菜单分贝调节，范围−60…+24 dB；AV关联轨共享An增益。增益存储在既有studio_state扩展映射，默认0，事务通知音频/时间轴/自动保存。设置增益的工程通过`audio_export`捕获音频路由与逐片段时间/增益进入混音导出；旧工程未设置增益时保留旧音频路径。
+- `studio_track_gain`提供G和轨道菜单分贝调节，范围−60…+24 dB；AV关联轨共享An增益。增益存储在既有studio_state扩展映射，默认0，事务通知音频/时间轴/自动保存。第69轮所有工程（含未设置G的默认0dB）均通过共享`audio_graph`捕获实际路由，已移除绕回原media_path的兼容分支。
 - 起播及热切速等待音频80ms预缓冲与叠加首帧，等待期间时钟暂停；请求可取消，正常EOF排空ring/sink，不再按旧的运行时钟丢首段PCM。AAC近起点避免输入seek重复priming，1×直通，变速滤镜刷新后裁回请求长度（ADR-0011）。
 
 2026-09-08 播放进程化、导出与一致性修订：

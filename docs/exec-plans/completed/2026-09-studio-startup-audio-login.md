@@ -1,5 +1,7 @@
 # Studio 登录、首屏就绪、起播音频与增益修复
 
+状态：2026-09-08工程批次已交付；**原验收并非全部通过**。下面逐项核对，未关闭项转[剩余验收活计划](../active/2026-09-studio-reliability-remaining-gates.md)，此计划移入completed只代表本次修复/构建批次结案，不代表真人gate、淡入、长尾及呈现问题关闭。
+
 ## Goal
 落实本轮用户全文请求：Codex/AGY 登录、真实首屏就绪门、V2 起播、4× 音频和共享音频图、G 黑屏及拖拽、Web KI-25/26；分块提交并构建新的独立 EXE。
 
@@ -7,16 +9,20 @@
 不重做已通过的时间轴手势、阴影、Balatro；不改识别/工程/settings schema。保护旧 EXE、dist-prev-8f242df-prebuild、用户工程/配置/输出/CLI 凭据，不 logout/reset/clean。P1 波形 LOD、组件系统、完整恢复矩阵不展开。
 
 ## Acceptance criteria
-- [ ] 登录启动修复：官方路径、可见 Codex 终端；AGY 无 shell/CMD；取消/失败不撤销已有会话；纯文本错误；重复点击隔离；源码/冻结。
-- [ ] 真实阶段加载、可返回/重试、冷/热分开、首次 zoom/play 最大 GUI 间隔 ≤100ms，连续交互 p95 ≤16.7ms；静态 chrome。
-- [ ] V2 generation/首秒视频 PTS 和 PCM 无重复回退；V2-only/V1+V2、seek/resume/cut/rapid、1/2/4×。
-- [ ] 单一 endpoint 和音调语义、倍率原子切换；共享可序列化音频图含默认0dB/gain/mute/solo/linked trim/range/source ID，预览与真实导出一致。
-- [ ] 4× 五分钟与至少20分钟真实FLV/AAC；设备loopback可用则录音，否则明确人工听感 gate。
-- [ ] G 开关30次原生像素/WinId稳定；水平拖动/修饰键/键盘/0dB/取消/单次undo。
-- [ ] Web 队列/阶段耗时可测，稳定30fps级别、p95≤40ms；暂停固定在请求时间不再heartbeat回跳；保留失败样本。
-- [ ] 相关回归、源码和冻结 headed、独立EXE路径/大小/SHA256、文档/报告和逻辑分块commits。
+| 原验收 | 本批次结果 |
+|---|---|
+| 官方路径/visible参数、AGY无shell/CMD、状态/实体/重入、源码/冻结 | 自动化通过，各23项provider；实际新登录/浏览器/闪窗为真人gate |
+| 真实阶段/错误重试/冷暖分开、首交互≤100ms、连续p95≤16.7ms、静态chrome | 数值与功能通过；100–150ms淡入未实现，应用冷构造和加载GUI长帧仍保留 |
+| V2首秒PTS/PCM、V2-only/both、seek/resume/cut/rapid、1/2/4× | 源码/冻结129项矩阵通过 |
+| 单端点/保音调、共享音频图各语义/预览实际成片 | 通过；五种实际成片各48000样本一致 |
+| 4×五分钟、真实FLV20分钟、loopback | 源码300.006s/冻结1200.102s各13项通过，冻结实录240窗最低相关0.989897；最终−186ms观察偏差及真人听感未关闭 |
+| G30轮native像素/WinId、拖动修饰键/键盘/重置/取消/undo | 自动化与源码前台图通过；冻结前台DWM图因工具失败/遮挡仍缺 |
+| Web阶段可测、p95≤40ms、暂停锚点、保留失败 | 帧间隔门通过，暂停0ms；冻结30操作max254.140ms仍超250ms |
+| 回归、冻结独立EXE/指纹、文档与分块提交 | 本轮定向/构建通过；正规全仓未完成、p68同基线5失败、发布卫生3旧问题保留 |
 
 ## Current state
+运行源码ad3dc5c，最终r3新EXE9533249字节、442输入；源码/冻结reliability129、feedback27、providers23、live-edit102、Web9均完成功能检查。完整指标、失败样本、hash与提交表见[独立报告](../../reports/archive/2026-09-studio-startup-audio-login.md)。其余验收已逐项交接，未把测试集合相加冒充唯一覆盖数。
+
 Baseline `339215a6cc8ad2dbe259c51c390d80f91cf343b4`，feature/subtitle-studio；tracked clean，仅旧备份未跟踪。上一交付运行源码810dad7。本机.venv-main存在。请求的两张UUID截图尚未在附件目录找到；用户文字反馈完整可用。
 
 ## Tasks
@@ -40,6 +46,11 @@ Baseline `339215a6cc8ad2dbe259c51c390d80f91cf343b4`，feature/subtitle-studio；
 视觉由GPT/Codex自身评审（PROJECT_STATE用户偏好）；不调用agy视觉评审。已有CLI会话不因新登录失败或取消而显示未登录。
 
 ## Progress
+- 23:28完成r3真实1200.102秒墙钟，设备PCM1200.164秒、13/13、同端点45880/代际/欠载0；四组seek/三组热切/GUI锁700ms通过。原始回调p95/max10.537/31.843ms，连续Clock/设备观察偏差最终−186ms、绝对p95=174ms，另立待查项。
+- 23:29实录分析：1222.5秒WASAPI，240个1秒窗最低相关0.989897；长测中附加6秒浮点全段相关0.999999846、逐秒最低0.999999718，证明本次输出对应，未代签真人听感。只读查到Fosi主音量1%、EXE会话5%，未修改系统状态。源4×旧实录失败样本仍保留。
+- 23:30独立坏JSON源码失败页已保持并自身读图：读取工程失败/具体详情/重试/返回同时可见，功能exit0。r3先前loading-error竞态图片仍标无效。
+- 最终r3独立EXE已构建：ad3dc5c、442输入，9533249字节、SHA256=6c6a8294f5faf465d13ee1843f78d1d18dceb5c0c80a5c380738e848f05b78d3。430原始文件/226归档code object/1spec/2Balatro资产一致。冻结230331 reliability129、230451 feedback27、230548 providers23、230631 live-edit102、230524 Web9均通过功能门；Web最终操作max254.140ms略超250ms，ACK p95 28.134/29.137ms达40ms。不能以9/9替代全部数值通过。
+- r3于23:08开始独立音频端点真实FLV 1200秒墙钟验收（230806），目前连续进行，最终结果待结束后落盘。加载截图带来的冷启动开销与r2正常基准分开；自动失败页截图捕到了立即重试状态，不能作为失败UI证据。淡入尚未实现、冻结前台捕获缺口和声音人工gate已转KNOWN_ISSUES，未冒充全部P0关闭。
 - r2冻结live-edit102、feedback22、Web9均通过。为了补齐用户要求的冻结默认0dB/正负gain/mute/solo/linked-trim实际成片，在feedback增加五个0.5秒MKV与preview PCM对照，源码225641为27/27、每个48000标量样本、相关/RMS比约1。新增普通/Shift/Ctrl、正负clamp、键盘输入/方向键5个真实控件事件测试通过。只扩展固定审计，不改变产品音频图。
 - 225904源码loading视觉捕获通过，独立于无截图性能测量；仅QFrame载入界面使用Qt grab，绝不充当native视频证据。下一构建r3包含这两项审计补全，产品行为与r2一致。
 - 独立r2构建完成（761b0de，441输入）；429原始文件、225归档模块code object、2个Balatro资源一致，build-truth无错误。EXE 9530654字节，SHA256=4dd3a902a04c07dc2fa7ebdf72af5d2fcc942ef2591595a078a066e4a1625740；旧EXE hash不变。

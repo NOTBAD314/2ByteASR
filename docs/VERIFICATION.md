@@ -12,6 +12,12 @@
 
 ## 跑测试
 
+第69轮新增`--scenario reliability|endurance`，冻结用`--exe dist/studio-reliability-20260908-r3/2ByteASR/2ByteASR.exe`。`reliability`记录真实加载阶段、实际Home关闭重开、首zoom/play与连续30次zoom的GUI间隔、18组起播及18组间断PTS/PCM矩阵、G30轮native像素/WinId和暂停锚点。`TWOBYTEASR_READINESS_VISUAL=1`可单独保存Qt加载页，不把截屏耗时混作正常冷启动基准；Qt加载页截图不能证明native视频。自动失败→重试捕图存在竞态，必须核对图中实际标签。
+
+`endurance --seconds 1200 --rate 1 --tracks both --media <授权素材>`以墙钟连续20分钟后再做seek/热切速/尾声和故意持GUI锁700ms。所有缓存/工程/音频审计仍在tmp。设备端PCM由实际隐藏音频子进程记录，`endpoint_pid`必须为子进程真实PID；每秒保存progress，连续段结束先保存checkpoint，避免后续失败吞掉长测证据。WASAPI loopback另存整设备WAV，`scripts/analyze_audio_loopback.py <验收目录>`做对齐/窗口相关/能量分析；不允许把设备提交PCM称作外放实录。
+
+`feedback`现含default、正负gain、mute、solo、linked-trim五种实际MKV解码与preview PCM样本对照；不只测图JSON。`scripts/verify_studio_build_truth.py <EXE> --output <JSON>`核对metadata、源码文件、归档编译模块和Balatro资源。最终证据与已知失败见[本轮报告](reports/archive/2026-09-studio-startup-audio-login.md)。
+
 2026-09-08 新增固定验收场景：`scripts/verify_theme_track_playback_headed.py --scenario live-edit|web-clock|providers|feedback`，加`--exe dist/studio-live-20260908-r1/2ByteASR/2ByteASR.exe`进入真实冻结进程。场景创建tmp隔离工程/设置；provider场景会使用官方CLI已有会话发送测试设计，不点击登录/退出。四场景顺序运行，Web性能期间不要并行构建/导出/另一个headed实例。
 
 live-edit计数区分ASS提交与真正编译cache miss；120指针帧统计输入→Qt paint，阴影要看20组连续原生帧而非静态终态。web-clock冷计时必须等真正Web帧及mpv上传确认，普通ASS首上传不能充数；数值门与功能checks分开判定。`verify_balatro_frames.py`和`verify_balatro_video.py`比较LIVE与实际MOV解码六帧。最终详细证据见[本轮报告](reports/archive/2026-09-studio-live-timing-providers.md)。

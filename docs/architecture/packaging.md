@@ -12,7 +12,9 @@
 
 ## 关键脚本与模块
 
-2026-09-08当前独立人工测试包为 `dist/studio-live-20260908-r1/2ByteASR/`（runtime 810dad7，431源码输入），使用独立work/dist目录保留旧包。完整性分三类：419原始源码逐字节对比、11个PYZ/CArchive模块递归code object对比（忽略机器路径）、1个构建spec单独hash；包内metadata与实际EXE进程BuildIdentity/source hash相同。新增jsonschema依赖已冻结。当前source指纹不包含普通assets，Dealer Press的HTML/JSON另逐字节对比，后续需将资源清单纳入发布完整性门。冻结live-edit102、web-clock9项功能、providers13、feedback22检查通过；Web性能数值门有缺口，见PROJECT_STATE及交接报告。
+2026-09-08当前独立人工测试包为 `dist/studio-reliability-20260908-r3/2ByteASR/`（runtime `ad3dc5c97b1fbac51bdc57bc28b12484f7685e12`，442源码输入），使用独立work/dist目录保留旧包。EXE为9,533,249字节，SHA256=`6c6a8294f5faf465d13ee1843f78d1d18dceb5c0c80a5c380738e848f05b78d3`；source SHA256=`11fd6e76d97dd9ba931e9f97f6920dca277068f88881d4dfe91b4d388e6444e9`。这是含配套运行库的onedir包，不能只复制EXE。
+
+`scripts/verify_studio_build_truth.py`对比430原始文件、226个PYZ/CArchive模块递归code object（忽略机器路径）、1个构建spec，以及2个Balatro资源，均一致；包内metadata与实际EXE进程BuildIdentity/source hash相同。原始与归档模块对比存在重叠，不把二者相加冒充输入总数。当前source指纹不含所有普通assets，完整发布仍需资源清单门。固定`--studio-audio-worker`从同一冻结EXE启动隐藏单音频端点，入口先于GUI/配置/认证初始化。冻结reliability129、feedback27（含五种实际成片音频图）、providers23、live-edit102、web-clock9功能检查通过；数值门与人工gate见PROJECT_STATE和[本轮报告](../reports/archive/2026-09-studio-startup-audio-login.md)。
 
 - `scripts/bootstrap_install.ps1` — 首装/修复主流程；`environment-lock.ps1` 锁定 Python 依赖版本；
   `repair_environment*.ps1` 配置或修复两套 GPU 环境（主流程 + MOSS）。
