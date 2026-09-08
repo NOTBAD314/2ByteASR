@@ -1509,7 +1509,7 @@ def request_style_design(
         transport = str(getattr(getattr(provider, "transport", None), "value", getattr(provider, "transport", "")))
         readiness_trace: dict[str, Any] | None = None
         validate_provider = getattr(provider, "validate", None)
-        if callable(validate_provider):
+        if callable(validate_provider) and str(getattr(getattr(provider, "transport", None), "value", getattr(provider, "transport", ""))) not in {"antigravity_cli", "grok_cli", "codex_cli"}:
             if not selection.credential_ready:
                 request_state.advance(
                     ProviderRequestState.UNCONFIGURED,
@@ -1566,10 +1566,7 @@ def request_style_design(
                     str(status.message or "")[:300],
                 )
         else:
-            # Test/integration adapters may expose only structured_complete;
-            # production adapters always implement the real readiness probe.
-            request_state.advance(ProviderRequestState.AUTH_READY, "injected adapter")
-            request_state.advance(ProviderRequestState.SESSION_READY, "injected adapter")
+            request_state.advance(ProviderRequestState.AUTH_READY, "real request determines CLI session readiness")
         cue = cue_by_id(project, cue_id)
         profile = _project_style_profile(project, cue_id)
         capabilities_getter = getattr(provider, "capabilities", None)
@@ -1992,7 +1989,8 @@ def request_style_revision(
     provider = provider_for_stage(settings, "polish")
     transport = str(getattr(getattr(provider, "transport", None), "value", getattr(provider, "transport", "")))
     try:
-        provider.validate(timeout=8.0, use_cache=True)
+        if transport not in {"antigravity_cli", "grok_cli", "codex_cli"}:
+            provider.validate(timeout=8.0, use_cache=True)
     except BaseException as exc:
         message, _label, _hint, _stage = _provider_failure_message(exc)
         raise RuntimeError(f"微调失败：{message}") from exc
@@ -2405,7 +2403,7 @@ def request_web_theme_design(
         if not selection.credential_ready:
             raise AIProviderError("当前 Provider 尚未配置凭据。", category="authentication_required")
         validate_provider = getattr(provider, "validate", None)
-        if callable(validate_provider):
+        if callable(validate_provider) and str(getattr(getattr(provider, "transport", None), "value", getattr(provider, "transport", ""))) not in {"antigravity_cli", "grok_cli", "codex_cli"}:
             validate_provider(
                 timeout=8.0, cancel_check=cancel_check, use_cache=True,
             )
@@ -2538,11 +2536,14 @@ def request_web_theme_design(
             flush_stream_buffer(force=True)
             trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
             progress("VALIDATING")
+            validation_started = time.perf_counter()
             try:
                 _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
                 from .web_theme import validate_generated_theme
 
                 validate_generated_theme(_document, instruction=source)
+                if callable(getattr(provider, "record_validation", None)):
+                    provider.record_validation(time.perf_counter() - validation_started)
                 theme = _document.to_dict()
                 # 二十轮：成功不清空拒收历史（曾把首版被拒记录抹掉，重试取证
                 # 只能靠数 raw_provider_responses——排障盲区）。
@@ -2551,6 +2552,8 @@ def request_web_theme_design(
                 break
             except (WebThemeValidationError, ValueError) as exc:
                 last_error = str(exc)
+                if callable(getattr(provider, "record_validation", None)):
+                    provider.record_validation(time.perf_counter() - validation_started, last_error)
                 trace["validation_errors"].append(last_error)
                 theme = None
         if theme is None:
@@ -2594,6 +2597,7 @@ def request_web_theme_design(
     trace["provider"] = {
         "provider": provider_name,
         "elapsed_seconds": round(time.monotonic() - started, 3),
+        "invocation": provider.invocation_trace() if callable(getattr(locals().get("provider"), "invocation_trace", None)) else {},
     }
     trace["theme_name"] = str(theme.get("name") or "")
     trace_path = _persist_ai_design_trace(trace)
@@ -2701,7 +2705,7 @@ def refine_web_theme_design(
         if not selection.credential_ready:
             raise AIProviderError("当前 Provider 尚未配置凭据。", category="authentication_required")
         validate_provider = getattr(provider, "validate", None)
-        if callable(validate_provider):
+        if callable(validate_provider) and str(getattr(getattr(provider, "transport", None), "value", getattr(provider, "transport", ""))) not in {"antigravity_cli", "grok_cli", "codex_cli"}:
             validate_provider(timeout=8.0, cancel_check=cancel_check, use_cache=True)
         user_prompt = (
             f"下面是当前网页视觉主题的完整原文。请按用户的修改要求编辑它，"

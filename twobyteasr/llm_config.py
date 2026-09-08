@@ -7,6 +7,8 @@ import ctypes
 import json
 import os
 import tempfile
+import threading
+import time
 from ctypes import wintypes
 from ipaddress import ip_address
 from pathlib import Path
@@ -77,7 +79,7 @@ AI_SERVICE_SPECS = {
     "antigravity": {
         "label": "Google Antigravity", "transport": "antigravity_cli",
         "provider": "google_antigravity", "base_url": "", "model": "",
-        "models": ("gemini-3.7-flash-high",),
+        "models": ("gemini-3.8-flash-high", "gemini-3.7-flash-high"),
         "capabilities": ("text", "vision", "structured_output"),
     },
     "grok_account": {
@@ -454,6 +456,22 @@ def _model_is_cross_provider(service_id: str, model: str) -> bool:
     return False
 
 
+_discovered_service_models = {}
+_discovered_service_lock = threading.Lock()
+
+
+def cache_service_models(service_id: str, models) -> None:
+    values=tuple(dict.fromkeys(str(item).strip() for item in models if str(item).strip()))
+    if values:
+        with _discovered_service_lock:
+            _discovered_service_models[str(service_id)] = (values,time.time())
+
+
+def discovered_service_models(service_id: str):
+    with _discovered_service_lock:
+        return _discovered_service_models.get(str(service_id), ((),0.0))
+
+
 def service_model_catalog(settings: dict, service_id: str) -> tuple[str, ...]:
     """Return one canonical, provider-scoped model list for every UI.
 
@@ -469,9 +487,10 @@ def service_model_catalog(settings: dict, service_id: str) -> tuple[str, ...]:
     configured = profile.get("model", "")
     if configured and not _model_is_cross_provider(service_id, configured):
         values.append(configured)
-    values.extend(str(item).strip() for item in spec.get("models", ()) if str(item).strip())
+    discovered, _ = discovered_service_models(service_id)
+    values.extend(discovered or tuple(str(item).strip() for item in spec.get("models", ()) if str(item).strip()))
     default = str(spec.get("model") or "").strip()
-    if default and not _model_is_cross_provider(service_id, default):
+    if not discovered and default and not _model_is_cross_provider(service_id, default):
         values.append(default)
     return tuple(dict.fromkeys(values))
 

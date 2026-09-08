@@ -66,6 +66,7 @@ class _ProviderRuntime:
     ))
     failure_count: int = 0
     circuit_open_until: float = 0.0
+    probe_lock: Any = field(default_factory=threading.Lock)
 
 
 @dataclass
@@ -153,19 +154,23 @@ class AIClient(AIProvider):
         timeout: float = 20.0,
         cancel_check: Callable[[], bool] | None = None,
         use_cache: bool = True,
+        on_progress=None,
     ) -> ProviderStatus:
         started = time.monotonic()
+        previous_health = self.cached_health()
         health = self._service.health(
             self._settings,
             self._stage,
             sender=self._sender,
             refresh=not use_cache,
-            timeout=min(8.0, max(0.1, float(timeout))),
+            timeout=max(0.1, float(timeout)),
             cancel_check=cancel_check,
+            on_progress=on_progress,
         )
         elapsed = time.monotonic() - started
         self.last_timings = {
-            "cache_hit": bool(use_cache and health.checked_monotonic < started),
+            **self.invocation_trace().get("timings", {}),
+            "cache_hit": bool(use_cache and health is previous_health),
             "total_seconds": elapsed,
         }
         return ProviderStatus(
@@ -174,6 +179,9 @@ class AIClient(AIProvider):
             health.message,
             health.models,
         )
+
+    def cached_health(self):
+        return self._service._runtime_for(self._settings,self._stage,self._sender).health
 
     def complete(
         self,
@@ -198,7 +206,7 @@ class AIClient(AIProvider):
             **kwargs,
         )
         value = handle.result(max(0.1, seconds) + 1.0)
-        self.last_timings = {"total_seconds": time.monotonic() - started}
+        self.last_timings = {**self.invocation_trace().get("timings", {}), "total_seconds": time.monotonic() - started}
         return str(value)
 
     def submit(
@@ -249,7 +257,7 @@ class AIClient(AIProvider):
             **kwargs,
         )
         value = handle.result(max(0.1, seconds) + 1.0)
-        self.last_timings = {"total_seconds": time.monotonic() - started}
+        self.last_timings = {**self.invocation_trace().get("timings", {}), "total_seconds": time.monotonic() - started}
         if not isinstance(value, dict):
             raise AIProviderError("AI 服务返回的 JSON 不是对象。", category="structured_output")
         return value
@@ -287,6 +295,13 @@ class AIClient(AIProvider):
             self._settings, self._stage, sender=self._sender,
         )
 
+    def record_validation(self, seconds: float, error: str = "") -> None:
+        runtime = self._service._runtime_for(self._settings, self._stage, self._sender)
+        if runtime.adapter is not None:
+            from .provider_diagnostics import redact_diagnostics
+            runtime.adapter.last_timings["schema_parse_seconds"] = seconds
+            runtime.adapter.last_invocation_trace["schema_error"] = redact_diagnostics(error)
+
 
 class ProviderService:
     """Persistent broker with typed health, deadlines, cancellation and circuit state."""
@@ -317,7 +332,11 @@ class ProviderService:
         stage: str,
         sender: Callable[..., str] | None,
     ) -> str:
-        encoded = json.dumps(dict(settings), ensure_ascii=False, sort_keys=True, default=str)
+        from .llm_config import endpoint_from_settings, active_service_values
+        # Home and Studio differ in unrelated UI options, not provider identity.
+        material = [active_service_values(dict(settings),stage=stage),
+                    endpoint_from_settings(dict(settings),stage)]
+        encoded = json.dumps(material, ensure_ascii=False, sort_keys=True, default=str)
         digest = hashlib.sha256(encoded.encode("utf-8")).hexdigest()
         return f"{stage}:{digest}:{id(sender) if sender is not None else 0}"
 
@@ -428,10 +447,13 @@ class ProviderService:
         runtime = self._runtime_for(settings, stage, sender)
         payload = getattr(runtime.adapter, "last_invocation_trace", {})
         result = dict(payload) if isinstance(payload, Mapping) else {}
+        result['timings'] = dict(getattr(runtime.adapter,'last_timings',{}) or {})
         history = getattr(runtime.adapter, "process_trace_history", ())
         if isinstance(history, (list, tuple)):
             result["process_history"] = [dict(item) for item in history if isinstance(item, Mapping)]
-        return result
+        from .provider_diagnostics import diagnostic_phases, redact_diagnostics
+        result["phases"] = diagnostic_phases(result)
+        return redact_diagnostics(result)
 
     def health(
         self,
@@ -442,6 +464,7 @@ class ProviderService:
         refresh: bool = False,
         timeout: float = 1.5,
         cancel_check: Callable[[], bool] | None = None,
+        on_progress=None,
     ) -> ProviderHealth:
         runtime = self._runtime_for(settings, stage, sender)
         now_mono = time.monotonic()
@@ -457,21 +480,30 @@ class ProviderService:
                 runtime.health.checked_monotonic,
                 runtime.health.models,
             )
-        if not refresh and runtime.health.state is not ProviderHealthState.UNKNOWN:
+        if not refresh and runtime.health.state is not ProviderHealthState.UNKNOWN and now_mono-runtime.health.checked_monotonic<480:
             return runtime.health
         if cancel_check is not None and cancel_check():
             raise AIProviderError("AI 检测已取消。", category="cancelled")
         assert runtime.adapter is not None
         started = time.monotonic()
         try:
-            status = runtime.adapter.validate(
-                timeout=min(8.0, max(0.1, float(timeout))),
-                cancel_check=cancel_check,
-                use_cache=not refresh,
-            )
-        except TypeError:
-            status = runtime.adapter.validate(timeout=min(1.5, max(0.1, float(timeout))))
+            while not runtime.probe_lock.acquire(timeout=.05):
+                if cancel_check and cancel_check():
+                    raise AIProviderError("AI 检测已取消。",category="cancelled")
+            try:
+                # Another UI may have completed the same probe while we waited.
+                reuse = runtime.health.checked_monotonic > started
+                if reuse:
+                    return runtime.health
+                runtime.adapter._probe_progress = on_progress
+                status = runtime.adapter.validate(timeout=max(.1,float(timeout)),
+                    cancel_check=cancel_check,use_cache=not refresh)
+            finally:
+                runtime.adapter._probe_progress = None
+                runtime.probe_lock.release()
         except Exception as exc:
+            if getattr(exc,'category','')=='cancelled':
+                raise
             runtime.health = ProviderHealth(
                 ProviderHealthState.UNAVAILABLE, str(exc), time.monotonic(),
             )
@@ -482,6 +514,9 @@ class ProviderService:
             if callable(invalidate):
                 invalidate()
         runtime.health = ProviderHealth(state, status.message, time.monotonic(), tuple(status.models))
+        if status.models:
+            from .llm_config import active_service_values, cache_service_models
+            cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),status.models)
         self._record(runtime, "health", {
             "status": state.value,
             "total_ms": round((time.monotonic() - started) * 1000.0, 3),
@@ -542,11 +577,13 @@ class ProviderService:
             }
         )
         runtime.health = ProviderHealth(
-            ProviderHealthState.READY,
-            f"已发现 {len(models)} 个模型",
+            runtime.health.state,
+            runtime.health.message,
             time.monotonic(),
             tuple(models),
         )
+        from .llm_config import active_service_values, cache_service_models
+        cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),models)
         self._record(runtime, "model_discovery", {
             "status": "OK",
             "model_count": len(models),
@@ -662,7 +699,7 @@ class ProviderService:
         runtime, handle = request.runtime, request.handle
         started = time.monotonic()
         health = runtime.health
-        if health.state is ProviderHealthState.UNKNOWN:
+        if health.state is ProviderHealthState.UNKNOWN and runtime.transport is AITransport.OPENAI_COMPATIBLE:
             # The runtime already owns the configured adapter; keep the initial
             # auth probe bounded so a missing login never becomes a 150s call.
             assert runtime.adapter is not None or runtime.configuration_error
@@ -735,7 +772,7 @@ class ProviderService:
                     "request_id": handle.request_id,
                     "model": str(getattr(runtime.adapter, "model", "")),
                     "queue_ms": round(queue_ms, 3),
-                    "first_response_ms": round(total_ms, 3),
+                    "first_response_ms": (float(runtime.adapter.last_timings["first_stdout_seconds"])*1000 if getattr(runtime.adapter,"last_timings",{}).get("first_stdout_seconds") is not None else None),
                     "total_ms": round(total_ms, 3),
                     "retry_count": retry_count,
                     "status": "OK",

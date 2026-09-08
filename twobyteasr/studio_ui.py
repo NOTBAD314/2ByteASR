@@ -240,6 +240,7 @@ class SubtitleStudioPage(
     ai_stage_signal = Signal(int, str)
 
     ai_provider_probe_signal = Signal(int, str, str, object)
+    ai_provider_progress_signal = Signal(int, str)
 
     ai_revision_signal = Signal(int, int, object, object, str)
 
@@ -625,6 +626,7 @@ class SubtitleStudioPage(
         self.ai_web_adjust_signal.connect(self._web_adjust_ready, queued)
         self.ai_stream_line_signal.connect(self._ai_stream_line, queued)
         self.ai_provider_probe_signal.connect(self._ai_provider_probe_finished, queued)
+        self.ai_provider_progress_signal.connect(self._ai_provider_progress, queued)
         self.ai_revision_signal.connect(self._ai_revision_ready, queued)
         self.ai_revision_failed_signal.connect(self._ai_revision_failed, queued)
         self.advanced_preview_ready_signal.connect(self._advanced_preview_ready, queued)

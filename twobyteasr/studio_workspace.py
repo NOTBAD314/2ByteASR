@@ -1949,6 +1949,15 @@ class StudioWorkspaceBuilder:
             )
         )
         probe_row.addWidget(page.ai_test_connection, 1)
+        page.ai_refresh_models = QPushButton("刷新模型")
+        page.ai_refresh_models.setObjectName("studioButton")
+        page.ai_refresh_models.clicked.connect(lambda: page._start_ai_provider_probe(
+            str(page.ai_provider.currentData() or 'custom'),refresh_models=True))
+        probe_row.addWidget(page.ai_refresh_models)
+        page.ai_copy_diagnostics = QPushButton("复制诊断")
+        page.ai_copy_diagnostics.setObjectName("studioButton")
+        page.ai_copy_diagnostics.clicked.connect(page._copy_ai_provider_diagnostics)
+        probe_row.addWidget(page.ai_copy_diagnostics)
         # 2026-09-02: 「本地备选」按钮移除——旧 ASS 动效回退已被内置网页主题
         # 兜底取代（生成失败时自动套 fallback_web_theme）。保留兼容属性，
         # flow 侧的 getattr(...) 引用照常工作但永不显示。

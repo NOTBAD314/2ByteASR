@@ -1,5 +1,11 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## CLI provider 状态与请求诊断（2026-09-08）
+
+Home EndpointEditor 与 Studio AI 面板均通过 ProviderRegistry → ProviderService → AIClient → 同一有效配置的 adapter。运行时身份只含 provider/profile/endpoint，不含无关窗口选项；模型身份包含 High/Medium 原始 ID。CLI 生成直接进入真实模型请求，避免在设计前重复执行短 timeout readiness。Antigravity `models` 是独立目录服务，成功不代表认证成功、失败也不撤销已知可用的会话。最近模型与手输选择合并，当前选择始终保留。
+
+CLI 进程路径统一排空 stdout/stderr、捕获首字节、取消进程树；诊断在进入日志前脱敏。版本、spawn、session、models、首字节、完整响应、schema 七阶段中，没有执行的阶段保留 not_run，不虚构为零耗时。Studio 显示共享缓存年龄，后台探测以 generation 丢弃过期结果。
+
 2026-09-08 本轮进行中：时间轴临时边界由`CueTimingPreview`持有，release由`EditCueIntervalsCommand`一次提交；正式cue与autosave不接收mouseMove修改。LIVE绑定身份与动画合成输出分离，render generation拒绝A→B→A迟到结果，Geometry刷新不能重发旧图。Applied Graph在暂停/播放均由LIVE持有。
 
 Web实时链按ADR-0012采用RendererService共享浏览器、每个消费者独立页面。`LiveWebPreviewWorker`单线程单在途、重读最新PlaybackClock；换文案/时长仅替换cue DOM。暂停精确静帧、播放screencast，worker/content/generation贯穿Qt收帧与发布。旧整段条带录制已退出生产链；LIVE启动不再等待导出bundle。预览/导出均以全composition作为`.wt-cue`坐标系，设计单位与字体按1080高参考缩放。实际Studio发布p95仍45–57ms，完整性能验收继续记录于当前计划。

@@ -10,11 +10,13 @@ import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
+from .provider_diagnostics import redact_diagnostics, command_phase
 from .llm_adapter import post_chat_completion, post_responses
 from .llm_config import (
     endpoint_from_settings,
@@ -385,6 +387,8 @@ class CLIProvider(AIProvider):
         self.last_invocation_trace: dict[str, Any] = {}
         self.process_trace_history: list[dict[str, Any]] = []
         self._active_process = None
+        self._probe_progress = None
+        self._probe_lock = threading.Lock()
         self._active_process_lock = threading.Lock()
 
     def _trace_process(
@@ -427,12 +431,16 @@ class CLIProvider(AIProvider):
             "stdout": str(stdout or "")[-4000:],
             "stderr": str(stderr or "")[-4000:],
         }
+        self.last_invocation_trace.update({"phase": command_phase(purpose),
+            "model": self.model, "request_id": getattr(self,"_diagnostic_request_id", ""),
+            "timings": dict(self.last_timings), "cli_version": getattr(self,"cli_version", "")})
+        self.last_invocation_trace = redact_diagnostics(self.last_invocation_trace)
         self.process_trace_history = (
             self.process_trace_history + [dict(self.last_invocation_trace)]
         )[-8:]
 
     def _cache_key(self) -> tuple[str, str]:
-        return self.provider_id, str(self.executable or "").casefold()
+        return self.provider_id, str(self.executable or "").casefold() + "|" + self.model
 
     def invalidate_status_cache(self) -> None:
         with self._status_cache_lock:
@@ -450,66 +458,77 @@ class CLIProvider(AIProvider):
             self._status_cache[self._cache_key()] = (time.monotonic(), status)
         return status
 
-    def _run_cli_command(
-        self,
-        command: Sequence[str],
-        *,
-        purpose: str,
-        timeout: float,
-        cancel_check: Callable[[], bool] | None = None,
-    ) -> subprocess.CompletedProcess:
-        process = popen_hidden_subprocess(
-            list(command),
-            purpose=purpose,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        started = time.monotonic()
-        self.last_timings = {
-            "process_start_monotonic": started,
-            "first_stdout_seconds": None,
-        }
-        # Chunked communicate: it drains both pipes from reader threads while
-        # waiting. A plain poll()/sleep loop never reads, so CLIs that emit
-        # more than the OS pipe buffer (agy streams progress chatter past 64K)
-        # block on write and the poll never returns — the "Antigravity 150s
-        # timeout" class of deadlocks (KI-4).
-        deadline = started + max(0.1, float(timeout))
-        stdout = stderr = ""
+    def _run_cli_command(self, command: Sequence[str], *, purpose: str,
+                         timeout: float, cancel_check=None, cwd=None, input_text=None,
+                         on_line=None):
+        started = time.perf_counter()
+        self._diagnostic_request_id = uuid.uuid4().hex
+        phase = command_phase(purpose)
+        progress = getattr(self, "_probe_progress", None)
+        if callable(progress): progress(phase + "…")
+        self.last_timings = {"timeout_seconds":timeout,"first_stdout_seconds":None,
+                             "first_stderr_seconds":None}
+        process = None
+        buffers = {"stdout":[], "stderr":[]}
+        readers = []
         try:
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    stop_process_tree(process)
-                    raise subprocess.TimeoutExpired(list(command), timeout)
+            if _cancelled(cancel_check):
+                raise AIProviderError("AI CLI 检测已取消。", category="cancelled")
+            safe_command=list(command)
+            if "-p" in safe_command:safe_command[safe_command.index("-p")+1]="<redacted-prompt>"
+            process = popen_hidden_subprocess(list(command), purpose=purpose, cwd=cwd,log_command=safe_command,
+                stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                encoding="utf-8", errors="replace")
+            self.last_timings["spawn_seconds"] = time.perf_counter()-started
+            with self._active_process_lock:self._active_process=process
+            def drain(name):
+                stream = getattr(process,name)
                 try:
-                    stdout, stderr = process.communicate(timeout=min(2.0, remaining))
-                    break
-                except subprocess.TimeoutExpired:
-                    if _cancelled(cancel_check):
-                        stop_process_tree(process)
-                        raise AIProviderError("AI CLI 检测已取消。", category="cancelled")
-        except subprocess.TimeoutExpired:
-            stop_process_tree(process)
-            raise
-        exited = time.monotonic()
-        self.last_timings.update({
-            "process_seconds": exited - started,
-            "first_stdout_seconds": exited - started if stdout else None,
-            "return_code": int(process.returncode or 0),
-            "raw_response_length": len(stdout or ""),
-        })
-        self._trace_process(
-            command,
-            purpose=purpose,
-            return_code=int(process.returncode or 0),
-            stdout=stdout,
-            stderr=stderr,
-        )
-        return subprocess.CompletedProcess(list(command), int(process.returncode or 0), stdout, stderr)
+                    first=stream.read(1)
+                    if first:
+                        self.last_timings["first_"+name+"_seconds"]=time.perf_counter()-started
+                        if on_line is not None:
+                            line = first + stream.readline()
+                            buffers[name].append(line)
+                            on_line(name, line)
+                            for line in iter(stream.readline, ""):
+                                buffers[name].append(line)
+                                on_line(name, line)
+                            return
+                        buffers[name].append(first)
+                    while True:
+                        chunk=stream.read(4096)
+                        if not chunk:break
+                        buffers[name].append(chunk)
+                except (OSError,ValueError):pass
+            for name in buffers:
+                thread=threading.Thread(target=drain,args=(name,),daemon=True)
+                readers.append(thread);thread.start()
+            if input_text is not None:
+                def feed():
+                    try:process.stdin.write(input_text);process.stdin.close()
+                    except (OSError,ValueError):pass
+                threading.Thread(target=feed,daemon=True).start()
+            while process.poll() is None:
+                if _cancelled(cancel_check):
+                    raise AIProviderError("AI CLI 检测已取消。",category="cancelled")
+                if time.perf_counter()-started >= timeout:
+                    raise subprocess.TimeoutExpired([self.executable,phase],timeout)
+                try:process.wait(timeout=.05)
+                except subprocess.TimeoutExpired:pass
+        finally:
+            if process is not None and process.poll() is None:stop_process_tree(process)
+            for reader in readers:reader.join(timeout=1)
+            stdout,stderr=''.join(buffers['stdout']),''.join(buffers['stderr'])
+            code=process.returncode if process is not None else None
+            self.last_timings.update(process_seconds=time.perf_counter()-started,return_code=code,
+                                     raw_response_length=len(stdout))
+            self._trace_process(command,purpose=purpose,return_code=code,stdout=stdout,stderr=stderr)
+            with self._active_process_lock:
+                if self._active_process is process:self._active_process=None
+            if callable(progress):progress(f"{phase} · {self.last_timings['process_seconds']:.2f}s · exit {code}")
+        return subprocess.CompletedProcess(list(command),int(code or 0),stdout,stderr)
 
     def _run_cli_stream(
         self,
@@ -520,92 +539,26 @@ class CLIProvider(AIProvider):
         cancel_check: Callable[[], bool] | None = None,
         on_stream_event: Callable[[str, str], None] | None = None,
     ) -> str:
-        """Run a stream-json CLI request and return the final text.
-
-        Reader threads drain stdout line by line (NDJSON events) and stderr,
-        which both feeds incremental progress and keeps the pipes empty — the
-        same anti-deadlock guarantee as chunked communicate. Event shapes are
-        normalized across the two CLIs: Antigravity emits
-        ``event=step_update`` with ``text_delta`` + ``event=result``; grok
-        emits Anthropic-style ``stream_event`` deltas + ``type=result``.
-        """
-        process = popen_hidden_subprocess(
-            list(command),
-            purpose=purpose,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-        )
-        with self._active_process_lock:
-            self._active_process = process
-        state: dict[str, Any] = {"text": "", "thinking": "", "final": None, "done": False}
-        lock = threading.Lock()
-
-        def emit(kind: str, detail: str) -> None:
+        """Drain streamed output through the same timed, cancellable process path."""
+        state = {"text": "", "thinking": "", "final": None}
+        def emit(kind, detail):
             if on_stream_event is not None:
-                try:
-                    on_stream_event(kind, detail)
-                except Exception:
-                    pass
-
-        def pump_stdout() -> None:
-            try:
-                for line in iter(process.stdout.readline, ""):
-                    self._consume_cli_stream_line(line, state, emit)
-            except (OSError, ValueError):
-                pass
-            finally:
-                with lock:
-                    state["done"] = True
-
-        def pump_stderr() -> None:
-            # CLI 的认证/网络错误几乎只走 stderr；丢弃它=用户只看到
-            # "无输出 120 秒"。转成事件让上层进控制台并喂 stall 心跳。
-            try:
-                for line in iter(process.stderr.readline, ""):
-                    clean = line.strip()
-                    if clean:
-                        emit("stderr", clean[-300:])
-            except (OSError, ValueError):
-                pass
-
-        for pump in (pump_stdout, pump_stderr):
-            threading.Thread(target=pump, daemon=True, name=f"{self.provider_id}-stream").start()
-        started = time.monotonic()
-        deadline = started + max(0.1, float(timeout))
+                on_stream_event(kind, redact_diagnostics(detail) if kind == "stderr" else detail)
+        def consume(name, line):
+            if name == "stdout":
+                self._consume_cli_stream_line(line, state, emit)
+            elif line.strip():
+                emit("stderr", line.strip()[-600:])
         try:
-            while True:
-                if process.poll() is not None:
-                    with lock:
-                        finished = state["done"]
-                    if finished:
-                        break
-                if _cancelled(cancel_check):
-                    stop_process_tree(process)
-                    raise AIProviderError("AI 请求已取消。", category="cancelled")
-                if time.monotonic() > deadline:
-                    stop_process_tree(process)
-                    raise AIProviderError("AI CLI 请求超时。", category="timeout")
-                time.sleep(0.1)
-        finally:
-            with self._active_process_lock:
-                if self._active_process is process:
-                    self._active_process = None
-        exited = time.monotonic()
-        final = str(state.get("final") or "")
-        text = final if final else str(state.get("text") or "")
-        self.last_timings.update({
-            "process_seconds": exited - started,
-            "return_code": int(process.returncode or 0),
-            "raw_response_length": len(text),
-        })
-        if process.returncode != 0:
-            raise AIProviderError(
-                f"AI CLI 返回 {process.returncode}。", category="nonzero_exit"
-            )
+            result = self._run_cli_command(command, purpose=purpose, timeout=timeout,
+                cancel_check=cancel_check, on_line=consume)
+        except subprocess.TimeoutExpired as exc:
+            raise AIProviderError("AI CLI 请求超时。", category="timeout") from exc
+        if result.returncode != 0:
+            detail = redact_diagnostics((result.stderr or result.stdout)[-600:])
+            category = "authentication_required" if self._auth_error(detail) else "nonzero_exit"
+            raise AIProviderError(detail or f"AI CLI 返回 {result.returncode}", category=category)
+        text = str(state.get("final") or state.get("text") or "")
         if not text:
             raise AIProviderError("AI CLI 没有返回内容。", category="empty_response")
         return text
@@ -889,7 +842,8 @@ class CLIProvider(AIProvider):
             return ProviderStatus(False, False, f"CLI 版本检测失败：{exc}")
         finally:
             self.last_timings["startup_seconds"] = time.monotonic() - started
-        output = " ".join(filter(None, (completed.stdout, completed.stderr))).strip()
+        output = redact_diagnostics(" ".join(filter(None, (completed.stdout, completed.stderr))).strip())
+        self.cli_version=output[:120] if completed.returncode==0 else ""
         if completed.returncode != 0:
             return ProviderStatus(False, False, output[-300:] or f"CLI 返回 {completed.returncode}")
         return ProviderStatus(True, False, f"CLI 已安装{f' · {output[:120]}' if output else ''}")
@@ -1004,83 +958,14 @@ class CLIProvider(AIProvider):
                 cancel_check=cancel_check,
                 on_stream_event=on_stream_event,
             )
-            self._trace_process(
-                command,
-                purpose=f"{self.purpose} streaming request",
-                return_code=int(self.last_timings.get("return_code") or 0),
-                stdout=text,
-                stderr="",
-            )
             return text
-        redacted_command = list(command)
-        if "-p" in redacted_command:
-            prompt_index = redacted_command.index("-p") + 1
-            if prompt_index < len(redacted_command):
-                redacted_command[prompt_index] = "<redacted-prompt>"
-        process = popen_hidden_subprocess(
-            command,
-            purpose=f"{self.purpose} request",
-            log_command=redacted_command,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
-        with self._active_process_lock:
-            self._active_process = process
-        started = time.monotonic()
-        self.last_timings = {"timeout_seconds": seconds, "process_start_monotonic": started}
-        # Same chunked-communicate fix as _run_cli_command: draining the pipes
-        # while waiting avoids the write-blocked-child deadlock on chatty CLIs.
-        deadline = started + seconds
         try:
-            while True:
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    stop_process_tree(process)
-                    try:
-                        stdout, stderr = process.communicate(timeout=2.0)
-                    except (OSError, subprocess.TimeoutExpired):
-                        stdout, stderr = "", "[2ByteASR timeout before output collection]"
-                    self._trace_process(
-                        command,
-                        purpose=f"{self.purpose} request",
-                        return_code=process.returncode,
-                        stdout=stdout,
-                        stderr=f"{stderr}\n[2ByteASR timeout after {seconds:.1f}s]",
-                    )
-                    raise AIProviderError("AI CLI 请求超时。", category="timeout")
-                try:
-                    stdout, stderr = process.communicate(timeout=min(2.0, remaining))
-                    break
-                except subprocess.TimeoutExpired:
-                    if _cancelled(cancel_check):
-                        stop_process_tree(process)
-                        try:
-                            stdout, stderr = process.communicate(timeout=2.0)
-                        except (OSError, subprocess.TimeoutExpired):
-                            stdout, stderr = "", "[2ByteASR cancelled before output collection]"
-                        self._trace_process(
-                            command,
-                            purpose=f"{self.purpose} request",
-                            return_code=process.returncode,
-                            stdout=stdout,
-                            stderr=f"{stderr}\n[2ByteASR cancelled]",
-                        )
-                        raise AIProviderError("AI 请求已取消。", category="cancelled")
-        finally:
-            with self._active_process_lock:
-                if self._active_process is process:
-                    self._active_process = None
-        combined = "\n".join(filter(None, (stdout, stderr))).strip()
-        self._trace_process(
-            command,
-            purpose=f"{self.purpose} request",
-            return_code=int(process.returncode or 0),
-            stdout=stdout,
-            stderr=stderr,
-        )
+            process=self._run_cli_command(command,purpose=f"{self.purpose} request",
+                                          timeout=seconds,cancel_check=cancel_check)
+        except subprocess.TimeoutExpired as exc:
+            raise AIProviderError("AI CLI 请求超时。",category="timeout") from exc
+        stdout,stderr=process.stdout,process.stderr
+        combined=redact_diagnostics("\n".join(filter(None,(stdout,stderr))).strip())
         if process.returncode != 0:
             if self._auth_error(combined):
                 raise AIProviderError("AI CLI 尚未登录，请先使用官方登录流程。", category="authentication_required")
@@ -1142,110 +1027,53 @@ class AntigravityCLIProvider(CLIProvider):
     def _launch_visible_login(self):
         return self._launch_interactive_login()
 
-    def validate(
-        self,
-        *,
-        timeout: float = 20.0,
-        cancel_check: Callable[[], bool] | None = None,
-        use_cache: bool = True,
-    ) -> ProviderStatus:
-        started = time.monotonic()
-        cached = self._cached_status() if use_cache else None
+    def validate(self, *, timeout=20.0, cancel_check=None, use_cache=True) -> ProviderStatus:
+        started=time.perf_counter()
+        cached=self._cached_status() if use_cache else None
         if cached is not None:
-            self.last_timings = {
-                "cache_hit": True,
-                "total_seconds": time.monotonic() - started,
-            }
+            self.last_timings={"cache_hit":True,"total_seconds":time.perf_counter()-started}
             return cached
-        self.last_timings = {"cache_hit": False}
-        detected = self.detect_installation(
-            timeout=min(timeout, 12.0), cancel_check=cancel_check,
-        )
-        if not detected.available:
-            self.last_timings["total_seconds"] = time.monotonic() - started
-            return self._store_status(detected)
-        auth_started = time.monotonic()
+        detected=self.detect_installation(timeout=min(timeout,5.0),cancel_check=cancel_check)
+        if not detected.available:return detected
+        # Model discovery is a distinct upstream endpoint. A stalled catalogue
+        # must not turn a successful authenticated High request into "offline".
+        from .llm_config import discovered_service_models
+        models=discovered_service_models("antigravity")[0]
+        request_started=time.perf_counter()
         try:
-            completed = self._run_cli_command(
-                self._models_command(),
-                purpose=f"{self.purpose} models",
-                timeout=timeout,
-                cancel_check=cancel_check,
-            )
-        except (OSError, subprocess.TimeoutExpired) as exc:
-            status = ProviderStatus(True, False, f"CLI 检测失败：{exc}")
-        else:
-            combined = "\n".join(filter(None, (completed.stdout, completed.stderr))).strip()
-            models = self._parse_models(completed.stdout)
-            # agy can emit stale startup diagnostics on stderr even when the
-            # authenticated models request succeeds. Successful stdout is the
-            # authoritative auth result.
-            if completed.returncode == 0 and models:
-                request_started = time.monotonic()
-                try:
-                    probe = self._run_cli_command(
-                        self._request_command("Return exactly: 2ByteASR_OK", None),
-                        purpose=f"{self.purpose} readiness request",
-                        timeout=timeout,
-                        cancel_check=cancel_check,
-                    )
-                except (OSError, subprocess.TimeoutExpired) as exc:
-                    status = ProviderStatus(
-                        True,
-                        False,
-                        f"Antigravity CLI Session 请求失败：{exc}",
-                        models,
-                    )
-                else:
-                    probe_combined = "\n".join(
-                        filter(None, (probe.stdout, probe.stderr))
-                    ).strip()
-                    reply = _extract_cli_text(probe.stdout).strip()
-                    if probe.returncode == 0 and reply == "2ByteASR_OK":
-                        status = ProviderStatus(
-                            True,
-                            True,
-                            "Antigravity CLI Session READY · 真实请求返回 2ByteASR_OK",
-                            models,
-                        )
-                    elif self._auth_error(probe_combined):
-                        status = ProviderStatus(
-                            True,
-                            False,
-                            "Antigravity CLI 尚未登录；App Account 与 CLI Session 是两个独立状态。",
-                            models,
-                        )
-                    else:
-                        detail = probe_combined[-300:] or "最小请求未返回 2ByteASR_OK"
-                        status = ProviderStatus(
-                            True,
-                            False,
-                            f"Antigravity CLI Session 未就绪：{detail}",
-                            models,
-                        )
-                self.last_timings["readiness_request_seconds"] = (
-                    time.monotonic() - request_started
-                )
-            elif self._auth_error(combined):
-                status = ProviderStatus(
-                    True,
-                    False,
-                    "Antigravity CLI 尚未登录；App Account 与 CLI Session 是两个独立状态。",
-                )
-            elif completed.returncode != 0:
-                status = ProviderStatus(
-                    True, False, combined[-300:] or f"CLI 返回 {completed.returncode}"
-                )
+            probe=self._run_cli_command(self._request_command("Return exactly: 2ByteASR_OK",None),
+                purpose=f"{self.purpose} readiness request",timeout=timeout,cancel_check=cancel_check)
+            reply=_extract_cli_text(probe.stdout).strip()
+            if probe.returncode==0 and reply=="2ByteASR_OK":
+                status=ProviderStatus(True,True,"Antigravity CLI Session READY · 当前模型真实返回 2ByteASR_OK",models)
+            elif self._auth_error(probe.stdout+'\n'+probe.stderr):
+                status=ProviderStatus(True,False,"Antigravity CLI 尚未登录；请通过官方 CLI 登录。",models)
             else:
-                status = ProviderStatus(
-                    True,
-                    False,
-                    "Antigravity CLI 未返回模型，无法执行真实 READY 请求。",
-                    models,
-                )
-        self.last_timings["auth_seconds"] = time.monotonic() - auth_started
-        self.last_timings["total_seconds"] = time.monotonic() - started
+                detail=redact_diagnostics((probe.stderr or probe.stdout)[-400:])
+                status=ProviderStatus(True,False,f"当前模型 {self.model} 请求失败 · exit {probe.returncode} · {detail}",models)
+        except (OSError,subprocess.TimeoutExpired) as exc:
+            status=ProviderStatus(True,False,f"当前模型请求失败：{redact_diagnostics(str(exc))}",models)
+        self.last_timings.update(cache_hit=False,readiness_request_seconds=time.perf_counter()-request_started,
+                                 total_seconds=time.perf_counter()-started)
         return self._store_status(status)
+
+    def discover_models(self, *, timeout=20.0, cancel_check=None, refresh=False):
+        from .llm_config import discovered_service_models,cache_service_models
+        models,stamp=discovered_service_models("antigravity")
+        if models and not refresh:return models
+        if not self.executable:
+            raise AIProviderError("未检测到 Antigravity CLI",category="not_installed")
+        try:
+            result=self._run_cli_command(self._models_command(),purpose=f"{self.purpose} models",
+                timeout=timeout,cancel_check=cancel_check)
+        except subprocess.TimeoutExpired as exc:
+            raise AIProviderError("模型列表服务超时；保留最近模型与当前选择。会话状态不由模型列表决定。",category="model_discovery") from exc
+        values=self._parse_models(result.stdout)
+        if result.returncode!=0 or not values:
+            detail=redact_diagnostics((result.stderr or result.stdout)[-350:])
+            raise AIProviderError(f"模型列表未返回有效结果 · exit {result.returncode} · {detail}",category="model_discovery")
+        cache_service_models("antigravity",values)
+        return values
 
     def _request_command(self, prompt: str, schema: Mapping[str, Any] | None,
                          stream: bool = False) -> list[str]:

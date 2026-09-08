@@ -13,7 +13,7 @@ from dataclasses import replace
 from pathlib import Path
 from PySide6.QtCore import (QTimer, Qt)
 from PySide6.QtGui import (QPixmap)
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout)
+from PySide6.QtWidgets import (QApplication, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSizePolicy, QVBoxLayout)
 from .advanced_live_renderer import (composite_live_scene_layers, composition_pivot_for_snapshot, render_live_layers)
 from .advanced_renderer import AdvancedRendererBackend
 from .llm_config import (AI_SERVICE_SPECS, activate_ai_service, active_service_values, resolved_service_values, service_model_catalog, supports_model_discovery, update_active_profile)
@@ -273,59 +273,88 @@ class StudioAIFlowMixin:
 
     def _ai_design_model_changed(self, _value: str = "") -> None:
         self._commit_ai_design_provider_selection(persist=True)
-
-    def _start_ai_provider_probe(self, service_id: str, *, force: bool = False) -> None:
-        """Run a bounded detect/auth probe without blocking the combo change."""
-        label = getattr(self, "ai_provider_health", None)
-        if label is None:
-            return
-        now = time.monotonic()
-        cached = self._ai_provider_probe_cache.get(str(service_id))
-        if not force and cached is not None and now - cached[0] < 8 * 60:
-            self._apply_ai_provider_status(cached[1], cached[2])
-            return
+        cancel = getattr(self, "_ai_provider_probe_cancel", None)
+        if cancel is not None: cancel.set()
+        self._ai_provider_probe_cancel = None
         self._ai_provider_probe_generation += 1
-        generation = self._ai_provider_probe_generation
-        self._apply_ai_provider_status("REQUESTING", "正在检测…")
-        settings = GLOBAL_PROVIDER_REGISTRY.bind(self.runtime_settings)
+        self.ai_test_connection.setText("测试连接")
+        self._apply_ai_provider_status("UNKNOWN", "模型已切换；下次请求使用当前选择")
 
-        def work() -> None:
-            discovered: tuple[str, ...] = ()
+    def _start_ai_provider_probe(self, service_id: str, *, force=False, refresh_models=False) -> None:
+        cancel=getattr(self,"_ai_provider_probe_cancel",None)
+        running=cancel is not None and not cancel.is_set()
+        if running:
+            cancel.set()
+            if force and service_id==getattr(self,"_ai_provider_probe_service",None):
+                self._ai_provider_probe_generation+=1
+                self._ai_provider_probe_cancel=None
+                self.ai_test_connection.setText("测试连接")
+                self._apply_ai_provider_status("CANCELLED","检测已取消；保留当前模型选择")
+                return
+        self._ai_provider_probe_generation+=1
+        generation=self._ai_provider_probe_generation
+        self._ai_provider_probe_service=service_id
+        settings=GLOBAL_PROVIDER_REGISTRY.bind(self.runtime_settings)
+        client=provider_for_stage(settings,"polish")
+        cached=getattr(client,"cached_health",lambda:None)()
+        from .llm_config import discovered_service_models
+        discovered,stamp=discovered_service_models(service_id)
+        self._merge_discovered_models(service_id,discovered)
+        age=time.monotonic()-cached.checked_monotonic if cached else float('inf')
+        ready=cached is not None and str(getattr(cached.state,"value",cached.state))=="READY"
+        if ready:
+            self._apply_ai_provider_status("SESSION READY",f"{cached.message} · 缓存 {int(age)} 秒前")
+            if age<480 and not force and not refresh_models:return
+        else:
+            self._apply_ai_provider_status("REQUESTING","正在后台检测当前模型…")
+        event=threading.Event();self._ai_provider_probe_cancel=event
+        self.ai_test_connection.setText("取消检测")
+        def work():
+            models=()
             try:
-                provider = provider_for_stage(settings, "polish")
-                # CLI 冷启动（agy 3-10s/次）在 8s 下高频误报 Timeout——
-                # 放宽到 20s，且失败时保留上次探测结果。
-                status = provider.validate(timeout=20.0, use_cache=False)
-                if status.authenticated:
-                    state = "SESSION READY"
-                elif status.available:
-                    state = "AUTH REQUIRED"
+                if refresh_models:
+                    self.ai_provider_progress_signal.emit(generation,"正在刷新模型列表；会话状态保持独立")
+                    models=client.discover_models(timeout=20,cancel_check=event.is_set,refresh=True)
+                    state="SESSION READY" if ready else "UNKNOWN"
+                    message=f"已刷新 {len(models)} 个模型；当前选择保持不变"
                 else:
-                    state = "OFFLINE"
-                message = str(status.message or "")[:180]
-                if state == "SESSION READY" and supports_model_discovery(service_id):
-                    # The provider's own /models listing is the authority;
-                    # the registry catalog is only the offline fallback.
-                    try:
-                        discovered = tuple(provider.discover_models(timeout=8.0))
-                    except Exception:
-                        discovered = ()
+                    status=client.validate(timeout=20,use_cache=not force,cancel_check=event.is_set,
+                        on_progress=lambda message:self.ai_provider_progress_signal.emit(generation,str(message)))
+                    models=status.models
+                    state="SESSION READY" if status.authenticated else "AUTH REQUIRED" if status.available else "OFFLINE"
+                    message=str(status.message)
+                    timings=dict(getattr(client,"last_timings",{}) or {})
+                    if not timings.get("cache_hit") and timings.get("readiness_request_seconds") is not None:
+                        message+=f" · 模型响应 {timings['readiness_request_seconds']:.2f}s"
+                if event.is_set():return
             except Exception as exc:
-                state, message = "ERROR", str(exc)[:180]
-            self.ai_provider_probe_signal.emit(generation, state, message, discovered)
+                from .provider_diagnostics import redact_diagnostics
+                if event.is_set():return
+                state="SESSION READY" if refresh_models and ready else "ERROR"
+                message=redact_diagnostics(str(exc))
+            self.ai_provider_probe_signal.emit(generation,state,message,models)
+        threading.Thread(target=work,daemon=True,name="studio-ai-provider-probe").start()
 
-        threading.Thread(target=work, daemon=True, name="studio-ai-provider-probe").start()
+    def _ai_provider_progress(self,generation,message):
+        if generation==self._ai_provider_probe_generation:
+            self.ai_provider_health.setText(str(message))
+            self.ai_provider_health.show()
 
-    def _ai_provider_probe_finished(
-        self, generation: int, state: str, message: str, discovered: object = None
-    ) -> None:
-        if generation != self._ai_provider_probe_generation:
-            return
-        provider = getattr(self, "ai_provider", None)
-        service_id = str(provider.currentData() or "custom") if provider is not None else "custom"
-        self._ai_provider_probe_cache[service_id] = (time.monotonic(), str(state), str(message))
-        self._apply_ai_provider_status(state, message)
-        self._merge_discovered_models(service_id, discovered)
+    def _ai_provider_probe_finished(self,generation,state,message,discovered=None):
+        if generation!=self._ai_provider_probe_generation:return
+        self._ai_provider_probe_cancel=None
+        self.ai_test_connection.setText("测试连接")
+        self._apply_ai_provider_status(state,message)
+        service=str(self.ai_provider.currentData() or "custom")
+        self._merge_discovered_models(service,discovered)
+
+    def _copy_ai_provider_diagnostics(self):
+        from .provider_diagnostics import redact_diagnostics
+        client=provider_for_stage(GLOBAL_PROVIDER_REGISTRY.bind(self.runtime_settings),"polish")
+        payload=redact_diagnostics({"provider":str(self.ai_provider.currentData()),
+            "model":self.ai_model.currentText(),"trace":client.invocation_trace(),
+            "status":self.ai_provider_health.text()})
+        QApplication.clipboard().setText(json.dumps(payload,ensure_ascii=False,indent=2))
 
     def _merge_discovered_models(self, service_id: str, discovered: object) -> None:
         """Merge the provider's live /models listing into the model combo."""
@@ -399,8 +428,8 @@ class StudioAIFlowMixin:
             GLOBAL_PROVIDER_REGISTRY.bind(validated)
             if legacy is not None:
                 legacy.RUNTIME_SETTINGS = validated
-        except (OSError, RuntimeError, ValueError):
-            pass
+        except (OSError, RuntimeError, ValueError) as exc:
+            self._apply_ai_provider_status("ERROR", f"模型配置保存失败：{exc}")
 
     def _capture_ai_vision_frame(
         self,

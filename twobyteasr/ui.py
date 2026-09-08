@@ -1974,11 +1974,8 @@ class EndpointEditor(QFrame):
             current_model = self.model.currentText().strip()
             self.model.blockSignals(True)
             self.model.clear()
-            self.model.addItems(list(detected_models))
-            if current_model in detected_models:
-                self.model.setCurrentText(current_model)
-            else:
-                self.model.setCurrentIndex(0)
+            self.model.addItems(list(dict.fromkeys(filter(None, (current_model, *detected_models)))))
+            self.model.setCurrentText(current_model or detected_models[0])
             self.model.blockSignals(False)
         installed = "未安装" not in message and "未检测到" not in message
         self.install_button.setVisible(not installed)
@@ -2398,7 +2395,10 @@ class ProviderConnectionTester(QThread):
             if self.isInterruptionRequested():
                 self.finished_status.emit(False, "连接测试已取消")
                 return
-            if self.prompt_test and status.available and status.authenticated:
+            measured_readiness = self.timings.get("readiness_request_seconds")
+            if measured_readiness is not None and not self.timings.get("cache_hit"):
+                self.timings["response_seconds"] = measured_readiness
+            if self.prompt_test and status.available and status.authenticated and (measured_readiness is None or self.timings.get("cache_hit")):
                 response_started = time.monotonic()
                 reply = provider.complete(
                     [{"role": "user", "content": "Return exactly: 2ByteASR_OK"}],
