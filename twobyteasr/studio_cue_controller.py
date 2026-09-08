@@ -285,6 +285,8 @@ class StudioCueController:
             # here would attribute one cue's text to another.
             self.commit_manual_term_learning(previous_id)
         self.session.selected_cue_id = cue_id
+        timing=getattr(page,"_cue_timing_preview",None)
+        if timing is not None:timing.request_warm()
         if cue_id:
             page.selection_model.active_id = cue_id
             if not page.selection_model.scope.contains(cue_id):
@@ -490,6 +492,9 @@ class StudioCueController:
                 _from_delta=True,
             )
             sequence_handled = True
+
+        timing=getattr(page,"_cue_timing_preview",None)
+        if timing is not None:timing.request_warm()
 
         if dirty & DirtyDomain.TIMELINE_INDEX and not sequence_handled:
             page.timeline.reindex_project(repaint=False)

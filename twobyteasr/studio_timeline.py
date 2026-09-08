@@ -1439,6 +1439,16 @@ class WaveformTimeline(QWidget):
         super().update(*args)
 
     def paintEvent(self, event):
+        started = perf_counter()
+        self._paint_timeline(event)
+        pending = getattr(self, "_timing_paint_input", None)
+        if pending is not None:
+            received, row = pending
+            row["input_to_paint_ms"] = (perf_counter() - received) * 1000
+            row["paint_ms"] = (perf_counter() - started) * 1000
+            self._timing_paint_input = None
+
+    def _paint_timeline(self, event):
         palette = self._timeline_palette()
         dpr = self.devicePixelRatioF()
         key = (self.width(), self.height(), dpr, repr(palette), self.font().key())
@@ -1456,11 +1466,22 @@ class WaveformTimeline(QWidget):
             image = cached[1]
         painter = QPainter(self)
         painter.drawPixmap(0, 0, image)
+        if self._drag and self._timing_preview:
+            speaker_rects,translation,_waveform=self._track_layout()
+            rows=list(speaker_rects.values())+([translation] if translation else [])
+            if rows:
+                top=min(row.top() for row in rows);bottom=max(row.bottom() for row in rows)
+                region=QRect(0,max(self.RULER_HEIGHT,round(top)),self.width(),max(1,round(bottom-top)+2))
+                painter.save()
+                painter.setClipRect(region)
+                self._paint_timeline_contents(painter,QPaintEvent(region),palette,timing_only=True)
+                painter.restore()
+            self._paint_timing_guides(painter,palette)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self._paint_transport_cursor(painter, palette)
         painter.end()
 
-    def _paint_timeline_contents(self, painter, event, palette):
+    def _paint_timeline_contents(self, painter, event, palette, *, timing_only=False):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.fillRect(self.rect(), QColor(palette.background))
         painter.fillRect(
@@ -1491,7 +1512,7 @@ class WaveformTimeline(QWidget):
             if sequence_runtime is not None else None
         )
         video_rect = self._video_tracks_rect()
-        if sequence is not None:
+        if sequence is not None and not timing_only:
             self._paint_video_lanes(
                 painter,
                 palette,
@@ -1610,7 +1631,7 @@ class WaveformTimeline(QWidget):
                 QRectF(self.TRACK_HEADER_WIDTH, visible_translation.top(), self._content_right() - self.TRACK_HEADER_WIDTH, visible_translation.height()),
                 mix(palette.track_background, palette.translation_clip, 0.3),
             )
-        if self.waveform_visible:
+        if self.waveform_visible and not timing_only:
             painter.fillRect(
                 QRectF(self.TRACK_HEADER_WIDTH, waveform_rect.top(), self._content_right() - self.TRACK_HEADER_WIDTH, waveform_rect.height()),
                 QColor(palette.waveform_background),
@@ -1659,7 +1680,7 @@ class WaveformTimeline(QWidget):
         painter.drawLine(self.TRACK_HEADER_WIDTH, 0, self.TRACK_HEADER_WIDTH, self._canvas_bottom())
 
         painter.save()
-        painter.setClipRect(track_viewport)
+        painter.setClipRect(track_viewport,Qt.ClipOperation.IntersectClip)
         paint_rects = list(event.region())
         content_rects = [
             rect for rect in paint_rects
@@ -1910,7 +1931,7 @@ class WaveformTimeline(QWidget):
 
         painter.restore()
 
-        self._paint_linked_audio_tracks(painter, palette)
+        if not timing_only:self._paint_linked_audio_tracks(painter, palette)
         if self._marquee_rect is not None:
             painter.setPen(QPen(QColor(palette.selection_rect), 1.3, Qt.PenStyle.DashLine))
             painter.setBrush(rgba_color(palette.selection_fill))
@@ -1919,6 +1940,7 @@ class WaveformTimeline(QWidget):
             self._paint_razor_preview(painter, palette)
         elif self.tool_mode == "merge":
             self._paint_merge_preview(painter, palette)
+    def _paint_timing_guides(self,painter,palette):
         if self._drag and self._drag_preview:
             start, end = self._drag_preview
             painter.save()
@@ -2919,7 +2941,8 @@ class WaveformTimeline(QWidget):
         self.timing_preview_changed.emit(dict(self._timing_preview))
         self.timing_preview_metrics.append({'input_to_flush_ms': (started-received)*1000,
                                             'flush_ms': (perf_counter()-started)*1000})
-        self.update()
+        self._timing_paint_input = (received, self.timing_preview_metrics[-1])
+        QWidget.update(self)
 
     def cancel_timing_edit(self) -> bool:
         if not self._drag:

@@ -1,6 +1,7 @@
 """Headed/frozen acceptance for timing gestures and subtitle foreground races."""
 from __future__ import annotations
 import json
+import os
 import sys
 import time
 
@@ -29,6 +30,20 @@ def start_live_edit_acceptance(window, output):
             self.timer.setInterval(5)
             self.timer.timeout.connect(self.tick)
             self.timer.start()
+            from . import visual_design_graph
+            self.compiler = visual_design_graph.compile_live_scene
+            self.drag_compiles = 0
+            def compile_scene(*args,**kwargs):
+                if self.page.timeline._drag:self.drag_compiles+=1
+                return self.compiler(*args,**kwargs)
+            visual_design_graph.compile_live_scene=compile_scene
+            from . import studio_project
+            self.persist=studio_project._atomic_json_blob_write
+            self.drag_writes=0
+            def persist(*args,**kwargs):
+                if self.page.timeline._drag:self.drag_writes+=1
+                return self.persist(*args,**kwargs)
+            studio_project._atomic_json_blob_write=persist
 
         def tick(self):
             try:
@@ -62,6 +77,13 @@ def start_live_edit_acceptance(window, output):
             rgb=arr.reshape(image.height(),image.width(),4)[:,:,:3].copy()
             return rgb
 
+        def shadow_score(self,rgb):
+            ys,xs=np.where(rgb.min(axis=2)>225)
+            if not len(xs):return 0
+            band=rgb[max(0,ys.min()-8):min(rgb.shape[0],ys.max()+32),
+                max(0,xs.min()-10):min(rgb.shape[1],xs.max()+32)]
+            return int((band.max(axis=2)<36).sum())
+
         def scenario(self):
             page=self.page
             yield lambda: page.project is not None and page.video.controller is not None and page.video._startup_state=='READY'
@@ -79,8 +101,8 @@ def start_live_edit_acceptance(window, output):
             tl.set_visible_window(0,8000); tl.snap_enabled=False
             yield .4
             for mode in ('move','left','right'):
-                for zoom in (8000,6000):
-                    tl.set_visible_window(300 if zoom==6000 else 0,zoom)
+                for zoom in (6000,3000):
+                    tl.set_visible_window((1500 if mode=="right" else 500) if zoom==3000 else 0,zoom)
                     cue=page.project.cues[0]
                     times=(cue.start_ms,cue.end_ms)
                     x=tl._time_to_x(cue.start_ms if mode=='left' else cue.end_ms if mode=='right' else sum(times)/2)
@@ -144,17 +166,52 @@ def start_live_edit_acceptance(window, output):
             yield .3
             page.undo_stack.undo(); yield .3
             self.check('multi-track-undo',[(c.start_ms,c.end_ms,c.speaker_id) for c in page.project.cues]==originals)
+            tl.set_selection_scope(SelectionScope.explicit({'cue'},'cue'))
+            for name,target_ms,snap in [('minimum',900,False),('snap',4290,True),('overlap',4700,False)]:
+                cue=page.project.cues[0]
+                origin=QPointF(tl._time_to_x(cue.end_ms),tl._track_layout()[0][cue.speaker_id].center().y())
+                tl.snap_enabled=snap
+                self.mouse(tl,QEvent.Type.MouseButtonPress,origin);yield .08
+                target=QPointF(tl._time_to_x(target_ms),origin.y())
+                self.mouse(tl,QEvent.Type.MouseMove,target);yield .08
+                value=tl._timing_preview[cue.id]
+                expected=1050 if name=='minimum' else 4300 if name=='snap' else target_ms
+                self.check(name+'-live-rule',abs(value.end_ms-expected)<=2)
+                self.mouse(tl,QEvent.Type.MouseButtonRelease,target);yield .15
+                if name=='overlap':
+                    from .studio_project import autosave_path,load_project,recoverable_autosave
+                    expected_cues=[(c.id,c.start_ms,c.end_ms,c.speaker_id) for c in page.project.cues]
+                    page._start_autosave_worker(page._autosave_generation)
+                    yield lambda: not page._autosave_worker_running
+                    candidate=recoverable_autosave(page.project_path)
+                    restored=load_project(candidate) if candidate else None
+                    self.check('autosave-recovery-matches-committed-timing',restored is not None and
+                        [(c.id,c.start_ms,c.end_ms,c.speaker_id) for c in restored.cues]==expected_cues)
+                page.undo_stack.undo();yield .2
+            tl.snap_enabled=False
             # Visible dark offset shadow over a flat real video makes any old
             # position/renderer alternation observable across complete frames.
+            from .visual_design_graph import clean_subtitle_graph,style_recipe_from_graph,MotionTrack,MotionKeyframe
+            graph=clean_subtitle_graph()
+            graph.text_layer.shadow={"enabled":True,"color":"#DD000000","offset_x":18,"offset_y":24,"blur":10}
+            graph.motion_graph.tracks.append(MotionTrack("group","x",[
+                MotionKeyframe(0,0,"linear"),MotionKeyframe(600,12,"linear"),
+                MotionKeyframe(1200,-12,"linear"),MotionKeyframe(1800,12,"linear"),MotionKeyframe(2400,0,"linear")]))
+            graph.validate()
+            recipe=style_recipe_from_graph(graph).to_dict()
+            page.project.style_recipes[page.project.cues[0].style_id]=recipe
             style=page.project.styles[0]
             style.shadow=12.; style.font_size=62.
             page.cue_controller.model_changed()
             page.select_cue('cue'); page._seek(2)
+            page._schedule_advanced_preview(recipe,force=True)
             page.position_edit_button.setChecked(True)
             yield .5
             overlay=page.position_overlay
-            for iteration in range(20):
-                if iteration==10:
+            iterations=int(os.environ.get('TWOBYTEASR_AUDIT_SHADOW_ITERATIONS','20'))
+            self.results['shadow_iterations']=iterations
+            for iteration in range(iterations):
+                if iteration==iterations//2:
                     for track in page.project.video_tracks[1:]:
                         track.enabled=True
                         for clip in track.clips: clip.transform.opacity=0.
@@ -168,11 +225,24 @@ def start_live_edit_acceptance(window, output):
                 yield .08
                 self.mouse(overlay,QEvent.Type.MouseButtonRelease,target,Qt.KeyboardModifier.AltModifier)
                 transition=[]
+                shadow_scores=[]
                 for frame in range(6):
-                    self.native(f'handoff-{iteration:02d}-{frame}')
-                    transition.append(dict(wall=time.perf_counter(),visibility=page.subtitle_visibility_trace()))
+                    rgb=self.native(f'handoff-{iteration:02d}-{frame}')
+                    shadow_scores.append(self.shadow_score(rgb))
+                    canvas=page.advanced_cue_overlay
+                    if frame in (0,5) and iteration==iterations//2:
+                        canvas._source_image.save(str(output/f'handoff-source-{iteration}-{frame}.png'))
+                        for key,image in canvas._layer_images.items():
+                            image.save(str(output/f'handoff-layer-{key}-{iteration}-{frame}.png'))
+                    transition.append(dict(wall=time.perf_counter(),visibility=page.subtitle_visibility_trace(),
+                        snapshot_shadow=getattr(canvas._snapshot,'shadow',None),
+                        source_kind=page._advanced_canvas_source_kind,
+                        layer_generation=canvas._layer_generation,
+                        layer_ids=list(canvas._layer_images)))
                     yield .016
                 self.results.setdefault('handoffs',[]).append(transition)
+                self.results.setdefault('handoff_shadow_scores',[]).append(shadow_scores)
+                self.check(f'handoff-{iteration:02d}-shadow-retained',min(shadow_scores)>200 and min(shadow_scores)>=max(shadow_scores)*.7)
                 frames=[]
                 for frame in range(5):
                     frames.append(self.native(f'shadow-{iteration:02d}-{frame}'))
@@ -180,6 +250,7 @@ def start_live_edit_acceptance(window, output):
                 diffs=[int(np.count_nonzero(np.max(np.abs(f.astype(int)-frames[0].astype(int)),axis=2)>12)) for f in frames[1:]]
                 self.results['shadow'].append(dict(iteration=iteration,differences=diffs,
                     owner=page.subtitle_visibility_trace()['foreground_owner']))
+                self.check(f'shadow-{iteration:02d}-graph-owner',page.subtitle_visibility_trace()['foreground_owner']=='advanced_live')
                 self.check(f'shadow-{iteration:02d}-stable',max(diffs)<20)
                 page.undo_stack.undo(); yield .18
                 page.undo_stack.redo(); yield .18
@@ -191,9 +262,17 @@ def start_live_edit_acceptance(window, output):
                     yield .016
                 page.video.set_paused(True); page._seek(2); yield .18
             window.grab().save(str(output/'live-edit-final.png'))
+            self.results['formal_live_compiles_during_drag']=self.drag_compiles
+            self.check('zero-formal-live-compiles-during-drag',self.drag_compiles==0)
+            self.results['project_disk_writes_during_drag']=self.drag_writes
+            self.check('zero-project-disk-writes-during-drag',self.drag_writes==0)
 
         def finish(self):
             self.timer.stop()
+            from . import visual_design_graph
+            visual_design_graph.compile_live_scene=self.compiler
+            from . import studio_project
+            studio_project._atomic_json_blob_write=self.persist
             self.page.close_page()
             (output/'live-edit-acceptance.json').write_text(json.dumps(self.results,ensure_ascii=False,indent=2),encoding='utf-8')
             window.hide()

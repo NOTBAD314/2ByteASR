@@ -113,6 +113,40 @@ def _canonical_fill_colors(fill: object) -> list[str]:
     return list(dict.fromkeys(result))
 
 
+def compiled_scene_for_snapshot(snapshot):
+    """Shared Card/Studio/timing binding through the one cached scene compiler."""
+    if snapshot is None:
+        return None
+    recipe = getattr(snapshot, "style_recipe", None)
+    graph_payload = (
+        recipe.get("visualGraph") if isinstance(recipe, Mapping) else None
+    )
+    if not (isinstance(graph_payload, Mapping) and graph_payload):
+        motion = getattr(snapshot, "motion_recipe", None)
+        motion = motion if isinstance(motion, Mapping) else {}
+        if str(motion.get("mode") or "") != "none" or any(
+            motion.get(key) for key in ("entrance", "hold", "exit")
+        ):
+            source = (
+                recipe if isinstance(recipe, Mapping)
+                else {"name": "legacy motion", "motion": motion}
+            )
+            try:
+                graph_payload = graph_from_style_recipe(source).to_dict()
+            except (TypeError, ValueError):
+                graph_payload = None
+    if not (isinstance(graph_payload, Mapping) and graph_payload):
+        return None
+    cue_duration_ms = max(
+        1,
+        int(getattr(snapshot, "end_ms", 0)) - int(getattr(snapshot, "start_ms", 0)),
+    )
+    return compile_live_scene_cached(graph_payload, cue_duration_ms=cue_duration_ms)
+
+
+_UNPREPARED_SCENE = object()
+
+
 class AdvancedLiveCanvas(QLabel):
     """Non-native child canvas layered in the Studio video surface."""
 
@@ -173,7 +207,7 @@ class AdvancedLiveCanvas(QLabel):
             "opacity": float(self._display_opacity), "scene_id": graph_hash, "visualGraph_hash": graph_hash,
         }
 
-    def set_visual(self, pixmap: QPixmap, snapshot, *, animate_graph: bool = True) -> None:
+    def set_visual(self, pixmap: QPixmap, snapshot, *, animate_graph: bool = True, prepared_scene=_UNPREPARED_SCENE) -> None:
         self._publication_revoked = False
         snapshot_hash = snapshot.stable_hash() if snapshot is not None else ""
         current_hash = self._snapshot.stable_hash() if self._snapshot is not None else ""
@@ -190,7 +224,7 @@ class AdvancedLiveCanvas(QLabel):
         self._source_image = pixmap.toImage()
         self._mpv_bounds_hint = QRect(self._source_image.rect())
         self._snapshot = snapshot
-        self._compiled_scene = self._compile_snapshot_scene()
+        self._compiled_scene = self._compile_snapshot_scene() if prepared_scene is _UNPREPARED_SCENE else prepared_scene
         dpr = float(pixmap.devicePixelRatio() or 1.0)
         width = max(1, round(pixmap.width() / dpr))
         height = max(1, round(pixmap.height() / dpr))
@@ -296,7 +330,7 @@ class AdvancedLiveCanvas(QLabel):
         )
         # Keep full-canvas rasters for Qt display so a cropped composition is
         # never stretched across the video frame (the magenta-halftone P0).
-        self._layer_images = dict(layers)
+        self._layer_images = layers
         # mpv publish geometry: the display raster stays full-canvas, so the
         # overlay must be anchored at the canvas origin; the content bbox is
         # communicated through source_bounds and the publisher crops to it.
@@ -483,41 +517,7 @@ class AdvancedLiveCanvas(QLabel):
             self._last_frame_signature = None
 
     def _compile_snapshot_scene(self):
-        """Single owner mapping the current snapshot to a compiled scene.
-
-        Recipes with a visualGraph compile it directly; legacy motion dicts
-        compile through ``graph_from_style_recipe`` — there is no second
-        entrance/exit sampler anywhere. Cue binding happens here via
-        ``cue_duration_ms`` so every consumer samples the same graph.
-        """
-        snapshot = self._snapshot
-        if snapshot is None:
-            return None
-        recipe = getattr(snapshot, "style_recipe", None)
-        graph_payload = (
-            recipe.get("visualGraph") if isinstance(recipe, Mapping) else None
-        )
-        if not (isinstance(graph_payload, Mapping) and graph_payload):
-            motion = getattr(snapshot, "motion_recipe", None)
-            motion = motion if isinstance(motion, Mapping) else {}
-            if str(motion.get("mode") or "") != "none" or any(
-                motion.get(key) for key in ("entrance", "hold", "exit")
-            ):
-                source = (
-                    recipe if isinstance(recipe, Mapping)
-                    else {"name": "legacy motion", "motion": motion}
-                )
-                try:
-                    graph_payload = graph_from_style_recipe(source).to_dict()
-                except (TypeError, ValueError):
-                    graph_payload = None
-        if not (isinstance(graph_payload, Mapping) and graph_payload):
-            return None
-        cue_duration_ms = max(
-            1,
-            int(getattr(snapshot, "end_ms", 0)) - int(getattr(snapshot, "start_ms", 0)),
-        )
-        return compile_live_scene_cached(graph_payload, cue_duration_ms=cue_duration_ms)
+        return compiled_scene_for_snapshot(self._snapshot)
 
     def sync_time(self, absolute_ms: int, *, paused: bool = False) -> None:
         snapshot = self._snapshot

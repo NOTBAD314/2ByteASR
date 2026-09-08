@@ -1,6 +1,6 @@
 """Transient timing view feeding Studio's existing LIVE canvas and owner.
 
-Rasters are prepared once per gesture on workers; pointer frames only change
+Rasters and scene bindings are prepared before gestures on workers; pointer frames only change
 intervals and sample the existing canvas. No project/revision/undo writes.
 """
 from __future__ import annotations
@@ -8,7 +8,7 @@ from __future__ import annotations
 import threading
 from dataclasses import replace
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, QTimer
 from PySide6.QtGui import QPixmap
 
 from .advanced_live_renderer import render_live_snapshot
@@ -28,6 +28,43 @@ class CueTimingPreview(QObject):
         self.frames = {}
         self.bound_cue = ""
         self.ready.connect(self._ready)
+        self._cache = {}
+        self._warm_generation = 0
+        self._warm_timer = QTimer(self)
+        self._warm_timer.setSingleShot(True)
+        self._warm_timer.setInterval(35)
+        self._warm_timer.timeout.connect(self._warm)
+
+    def request_warm(self):
+        if not self.active and not self._warm_timer.isActive():
+            self._warm_timer.start()
+
+    def _warm(self):
+        page=self.page
+        if self.active or not page.project or getattr(page,"_close_requested",False):return
+        self._warm_generation+=1
+        generation=self._warm_generation
+        width,height=page._advanced_preview_size()
+        selected=set(page.timeline.selected_ids)
+        selected.add(page.selected_cue_id)
+        # Prepare visible neighbours too: moving off the playhead may reveal one.
+        candidates=sorted(page.project.cues,key=lambda c:(c.id not in selected,abs(c.start_ms-page.timeline.playhead_ms)))[:64]
+        snapshots=[build_visual_cue_snapshot(page.project,c.id,width=width,height=height,fps=30.) for c in candidates]
+        snapshots=[snap for snap in snapshots if snap.stable_hash() not in self._cache]
+        def prepare():
+            from .studio_live_canvas import compiled_scene_for_snapshot
+            from .advanced_live_renderer import render_live_layers
+            from .live_layer_cache import GLOBAL_LIVE_LAYER_CACHE,live_layer_cache_key
+            for snapshot in snapshots:
+                if self.active or generation!=self._warm_generation or getattr(page,"_close_requested",False):return
+                scene=compiled_scene_for_snapshot(snapshot)
+                image=render_live_snapshot(snapshot,width=width,height=height,device_pixel_ratio=1.)
+                if scene is not None and not self.active:
+                    key=live_layer_cache_key(snapshot,width=width,height=height,device_pixel_ratio=1.)
+                    if GLOBAL_LIVE_LAYER_CACHE.materialize(key,snapshot=snapshot) is None:
+                        GLOBAL_LIVE_LAYER_CACHE.store(key,render_live_layers(snapshot,width=width,height=height,device_pixel_ratio=1.))
+                self.ready.emit(generation,snapshot.cue_id,(image,scene),snapshot)
+        if snapshots:threading.Thread(target=prepare,daemon=True,name="timeline-live-warm").start()
 
     def start(self, values):
         page = self.page
@@ -37,6 +74,7 @@ class CueTimingPreview(QObject):
         self.values = dict(values)
         self.frames = {}
         self.bound_cue = ""
+        self._warm_timer.stop()
         page._advanced_live_inflight_key = ""
         page._visual_update_timer.stop()
         page._initial_preview_timer.stop()
@@ -53,23 +91,25 @@ class CueTimingPreview(QObject):
             if (canvas._snapshot is not None
                     and canvas._snapshot.stable_hash() == snapshot.stable_hash()
                     and not canvas._source.isNull()):
-                self.frames[snapshot.cue_id] = (QPixmap(canvas._source), snapshot)
+                self.frames[snapshot.cue_id] = (QPixmap(canvas._source), snapshot, canvas._compiled_scene)
 
-        def prepare():
-            for snapshot in snapshots:
-                if generation != self.generation:
-                    return
-                image = render_live_snapshot(snapshot, width=width, height=height,
-                                             device_pixel_ratio=1.)
-                self.ready.emit(generation, snapshot.cue_id, image, snapshot)
-        threading.Thread(target=prepare, daemon=True, name="timeline-live-prepare").start()
+        for snapshot in snapshots:
+            cached=self._cache.get(snapshot.stable_hash())
+            if cached is not None:self.frames[snapshot.cue_id]=cached
         self.present()
 
     def _ready(self, generation, cue_id, image, snapshot):
-        if not self.active or generation != self.generation:
-            return
-        self.frames[cue_id] = (QPixmap.fromImage(image), snapshot)
-        self.present()
+        if generation != self._warm_generation:return
+        raster,scene=image
+        entry=(QPixmap.fromImage(raster),snapshot,scene)
+        self._cache[snapshot.stable_hash()]=entry
+        if len(self._cache)>96:self._cache.pop(next(iter(self._cache)))
+        if self.active:
+            width,height=self.page._advanced_preview_size()
+            current=build_visual_cue_snapshot(self.page.project,cue_id,width=width,height=height,fps=30.)
+            if current.stable_hash()==snapshot.stable_hash():
+                self.frames[cue_id]=entry
+                self.present()
 
     def update(self, values):
         if not self.active:
@@ -108,11 +148,26 @@ class CueTimingPreview(QObject):
         cue = self.cue_at_playhead() if self.active else None
         frame = self.frames.get(cue.id) if cue else None
         page.video.set_native_subtitle_visible(False)
+        worker=getattr(page,'_web_live_worker',None)
+        recipe=page.project.style_recipes.get(cue.style_id,{}) if cue else {}
+        if (cue and recipe.get('webTheme') and worker is not None and worker.running
+                and getattr(page,'_web_live_cue_id','')==cue.id):
+            # Keep the actual HTML foreground during a timing gesture. Only
+            # cue-local clock/span change; the worker coalesces DOM updates on
+            # its existing page without compiling an ASS or Graph scene.
+            span=max(.05,(cue.end_ms-cue.start_ms)/1000.)
+            if abs(worker._strip_span_ms-span*1000)>.5:
+                worker.configure(theme=recipe['webTheme'],text=cue.text,
+                    speaker=worker._strip_speaker,duration_seconds=span)
+            canvas.setVisible(True)
+            page._visual_ownership.commit(VisualOwner.ADVANCED_LIVE,cue_id=cue.id,
+                snapshot_hash=getattr(canvas._snapshot,'stable_hash',lambda:'')(),request_key='timeline-web-preview')
+            return
         if frame:
-            pixmap, snapshot = frame
+            pixmap, snapshot, scene = frame
             if self.bound_cue != cue.id:
                 canvas.set_base_geometry(page.position_overlay._content_rect().toRect())
-                canvas.set_visual(pixmap, snapshot)
+                canvas.set_visual(pixmap, snapshot, prepared_scene=scene)
                 self.bound_cue = cue.id
             canvas.set_timing_preview(cue.start_ms, cue.end_ms)
             canvas.setVisible(True)
@@ -140,3 +195,4 @@ class CueTimingPreview(QObject):
             page.cue_controller._select_cue_ui(page.selected_cue_id, refresh_advanced=False)
         page._activate_selected_advanced_if_needed(force=True)
         page.ensure_active_subtitle_renderer(reason="timing_finished")
+        self.request_warm()
