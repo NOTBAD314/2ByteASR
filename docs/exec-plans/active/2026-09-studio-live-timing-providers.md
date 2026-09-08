@@ -40,6 +40,8 @@
 遵从 2026-09-08 用户偏好，视觉由 GPT/Codex 自身评审，不使用 agy 视觉评审。Antigravity provider 诊断仍属本轮范围。
 
 ## Progress
+- B：输入 raster 绑定身份与动画合成输出分离，geometry sync 不重绑旧帧；异步 LIVE 增加单调 generation，拖动终帧保留至正式视觉原子接管；Applied Graph 暂停也保持 LIVE。25 项相关单测通过；第二次源码 headed `20260908-163122` 54/54 通过（静态收敛样本），新增立即交接与播放连续采样，动态/冻结验收继续推进。
+- C 基线：真实 Chromium `tmp/web-baseline/measurements.json`：LIVE set 内部 4574.6ms，其中 bundle 4255.0ms、browser 253.9ms；已加载 play 内部约35ms，30 次暂停 seek 104–129ms。原始页持续帧接近60fps，尚未复现单页十秒冻结；生产导入确实剔除档案 demo 循环。
 - 基线导航、附件全文/三图/theme.html、上一轮计划与架构已核对，实施前建立本计划。
 - A 第一里程碑：独立 `CueInterval` 临时状态、Qt 下一帧合并输入、内容区坐标、预览标签/引导线、multi-track 选择保留、50ms clamp、单次时间/轨道命令、Esc/hide 取消、autosave 延期。新增 3 测试通过，既有 timeline 工具 20 项通过。
 - 源码 headed `tmp/theme-track-playback/headed-/20260908-162533/` 已运行六组移动/两端 resize、两缩放、临时时间穿越播头、Esc、多轨撤销及 20 次空间拖动/seek/play/undo/redo。阴影静态收敛后的 100 张原生帧没有变化；这不等于已复现/修复用户的动画阴影闪烁。冻结/动态 motion 连续验证待完成。

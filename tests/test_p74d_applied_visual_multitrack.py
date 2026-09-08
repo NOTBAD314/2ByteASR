@@ -111,7 +111,7 @@ def test_p74d_card_and_applied_share_compile_live_scene(tmp_path):
     assert enter.values != mid.values
 
 
-def test_p74d_graph_motion_uses_fidelity_only_while_paused(tmp_path):
+def test_p74d_graph_motion_keeps_live_owner_while_paused(tmp_path):
     _app()
     from twobyteasr.studio_ui import SubtitleStudioPage
 
@@ -120,7 +120,7 @@ def test_p74d_graph_motion_uses_fidelity_only_while_paused(tmp_path):
     page.project = project
     snapshot = build_visual_cue_snapshot(project, "cue-1", width=640, height=360)
     page.video._playback_clock.force_position(300, paused=True, reason="test-pause")
-    assert page._fidelity_can_replace_live(snapshot) is True
+    assert page._fidelity_can_replace_live(snapshot) is False
     page.video._playback_clock.force_position(300, paused=False, reason="test-play")
     assert page._fidelity_can_replace_live(snapshot) is False
     page.deleteLater()

@@ -131,6 +131,7 @@ class AdvancedLiveCanvas(QLabel):
         self._compiled_scene = None
         self._composition_pivot = QPointF()
         self._layer_generation = 0
+        self._visual_binding = None
         self._layer_pipeline_started_for = -1
         self._layer_render_geometry = (0, 0, 1.0)
         self._last_frame_signature: tuple[int, bool] | None = None
@@ -176,13 +177,14 @@ class AdvancedLiveCanvas(QLabel):
         self._publication_revoked = False
         snapshot_hash = snapshot.stable_hash() if snapshot is not None else ""
         current_hash = self._snapshot.stable_hash() if self._snapshot is not None else ""
+        binding = (pixmap.cacheKey(), snapshot_hash, bool(animate_graph))
         if (
             not self._source.isNull()
-            and self._source.cacheKey() == pixmap.cacheKey()
-            and current_hash == snapshot_hash
+            and self._visual_binding == binding
         ):
             self._publish_to_mpv()
             return
+        self._visual_binding = binding
         self._source = QPixmap(pixmap)
         self._display_source = QPixmap(pixmap)
         self._source_image = pixmap.toImage()

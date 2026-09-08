@@ -32,7 +32,7 @@ from .visual_snapshot import build_visual_cue_snapshot
 class _LiveRenderBridge(QObject):
     """Deliver worker-rendered LIVE images to the GUI thread (queued)."""
 
-    ready = Signal(str, QImage, object, object)
+    ready = Signal(str, QImage, object, object, int)
 
 
 class _WebLiveBridge(QObject):
@@ -641,6 +641,8 @@ class StudioAdvancedFlowMixin:
             if inflight == live_key:
                 return 0.0
             self._advanced_live_inflight_key = live_key
+            generation = getattr(self, "_advanced_live_render_generation", 0) + 1
+            self._advanced_live_render_generation = generation
             bridge = self._ensure_advanced_live_bridge()
             render_w, render_h = live_resolution
             render_dpr = float(dpr)
@@ -656,7 +658,7 @@ class StudioAdvancedFlowMixin:
                 except Exception:
                     self._advanced_live_inflight_key = ""
                     return
-                bridge.ready.emit(live_key, image, snapshot, identity)
+                bridge.ready.emit(live_key, image, snapshot, identity, generation)
 
             threading.Thread(
                 target=render_off_gui, daemon=True, name="advanced-live-render",
@@ -677,8 +679,10 @@ class StudioAdvancedFlowMixin:
         return bridge
 
     def _on_advanced_live_render_ready(
-        self, live_key: str, image: QImage, snapshot, identity,
+        self, live_key: str, image: QImage, snapshot, identity, generation=None,
     ) -> None:
+        if generation is not None and generation != getattr(self, "_advanced_live_render_generation", 0):
+            return
         if getattr(self, "_advanced_live_inflight_key", "") != live_key:
             return  # a newer publish superseded this render
         self._advanced_live_inflight_key = ""
@@ -697,13 +701,18 @@ class StudioAdvancedFlowMixin:
         self, pixmap: QPixmap, snapshot, identity, live_key: str,
         memory_hit: bool, elapsed_ms: float,
     ) -> float:
+        active_snapshot = (getattr(self, "_web_live_snapshot", None)
+            if self._web_live_preview_enabled() and getattr(self, "_web_live_worker", None)
+            else getattr(self, "_advanced_preview_snapshot", None))
+        if active_snapshot is not None and active_snapshot.stable_hash() != snapshot.stable_hash():
+            return elapsed_ms
         cue = self._cue_lookup.get(snapshot.cue_id)
         payload = recipe_payload_for_style(self.project.style_recipes, cue.style_id) if self.project and cue else {}
         native = not payload or route_recipe(payload).engine != "remotion"
         if native and not (
             getattr(self, "_multitrack_composition_active", False)
             or getattr(self, "_audio_only_subtitle_active", False)
-            or (getattr(self, "_subtitle_transform_interactive", False) and snapshot.cue_id == self.selected_cue_id)
+            or self._subtitle_live_interaction_owns(snapshot.cue_id)
         ):
             # A drag's asynchronous LIVE result can finish after release has
             # restored ASS ownership. Do not publish that stale second copy.
@@ -733,6 +742,11 @@ class StudioAdvancedFlowMixin:
             )
             return elapsed_ms
         self._advanced_cue_pixmap = QPixmap(pixmap)
+        if not getattr(self, "_subtitle_transform_interactive", False):
+            # Replace text/stroke/shadow as one binding, without first showing
+            # the untransformed source raster from the previous generation.
+            self.advanced_cue_overlay._transform_preview = {}
+            self._subtitle_transform_handoff_cue_id = ""
         self.advanced_cue_overlay.set_visual(pixmap, snapshot, animate_graph=True)
         if getattr(self, "_subtitle_transform_interactive", False):
             self.advanced_cue_overlay.set_transform_preview(self._live_transform_overrides.get(snapshot.cue_id, {}))
@@ -1472,10 +1486,7 @@ class StudioAdvancedFlowMixin:
         graph = recipe.get("visualGraph") if isinstance(recipe, Mapping) else {}
         source = motion_source(snapshot.motion_recipe, visual_graph=graph if isinstance(graph, Mapping) else {})
         if source == MOTION_SOURCE_VISUAL_GRAPH:
-            return bool(
-                not getattr(self, "_subtitle_transform_interactive", False)
-                and self.video.playback_position_snapshot().paused
-            )
+            return False  # Applied Graph Motion has one owner, including pause.
         return bool(
             not getattr(self, "_subtitle_transform_interactive", False)
             and (
@@ -1636,15 +1647,9 @@ class StudioAdvancedFlowMixin:
                 device_pixel_ratio=self.advanced_cue_overlay.devicePixelRatioF(),
             )
         self.advanced_cue_overlay.set_base_geometry(content_rect)
-        pixmap = getattr(self, "_advanced_cue_pixmap", QPixmap())
-        if not pixmap.isNull() and not content_rect.isEmpty():
-            snapshot = getattr(self, "_advanced_preview_snapshot", None)
-            if snapshot is not None:
-                self.advanced_cue_overlay.set_visual(
-                    pixmap,
-                    snapshot,
-                    animate_graph=True,
-                )
+        # Geometry is not a visual revision. Rebinding the cached initial
+        # composite here alternated it with the animated layer composite,
+        # restarting the layer pipeline and reviving an old shadow/position.
         self.ensure_active_subtitle_renderer(reason="overlay_sync")
 
     def _selected_cue_is_at_playhead(self, cue: StudioCue | None) -> bool:
@@ -1652,6 +1657,11 @@ class StudioAdvancedFlowMixin:
             return False
         playhead = int(getattr(self.timeline, "playhead_ms", 0) or 0)
         return int(cue.start_ms) <= playhead < int(cue.end_ms)
+
+    def _subtitle_live_interaction_owns(self, cue_id):
+        return bool((getattr(self, "_subtitle_transform_interactive", False)
+                     and cue_id == self.selected_cue_id)
+                    or getattr(self, "_subtitle_transform_handoff_cue_id", "") == cue_id)
 
     def _renderer_cue_at_playhead(self) -> StudioCue | None:
         """Return the visual owner independently of editor selection."""
@@ -1722,7 +1732,7 @@ class StudioAdvancedFlowMixin:
         compositor_promotion = bool(
             cue
             and (getattr(self, "_multitrack_composition_active", False)
-                 or (getattr(self, "_subtitle_transform_interactive", False) and cue.id == self.selected_cue_id))
+                 or self._subtitle_live_interaction_owns(cue.id))
             and not canonical_advanced
         )
         audio_only_promotion = bool(
@@ -1879,7 +1889,7 @@ class StudioAdvancedFlowMixin:
             cue
             and cue_inside
             and (getattr(self, "_multitrack_composition_active", False)
-                 or (getattr(self, "_subtitle_transform_interactive", False) and cue.id == self.selected_cue_id))
+                 or self._subtitle_live_interaction_owns(cue.id))
             and not advanced
         )
         audio_only_promotion = bool(
@@ -2096,7 +2106,7 @@ class StudioAdvancedFlowMixin:
             cue
             and self._selected_cue_is_at_playhead(cue)
             and (getattr(self, "_multitrack_composition_active", False)
-                 or (getattr(self, "_subtitle_transform_interactive", False) and cue.id == self.selected_cue_id))
+                 or self._subtitle_live_interaction_owns(cue.id))
             and route != "remotion"
         )
         audio_only_promotion = bool(

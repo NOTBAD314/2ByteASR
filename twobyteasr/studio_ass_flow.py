@@ -234,6 +234,13 @@ class StudioAssFlowMixin:
         previous = self._preview_path
         self._preview_path = Path(path)
         self.video.reload_subtitle(path)
+        if getattr(self, "_subtitle_transform_handoff_cue_id", ""):
+            cue = self._cue_lookup.get(self._subtitle_transform_handoff_cue_id)
+            payload = recipe_payload_for_style(self.project.style_recipes, cue.style_id) if self.project and cue else {}
+            if not payload or route_recipe(payload).engine != "remotion":
+                if not getattr(self, "_multitrack_composition_active", False):
+                    self._subtitle_transform_handoff_cue_id = ""
+                    self.ensure_active_subtitle_renderer(reason="transform_ass_ready")
         if os.environ.get("TWOBYTEASR_DEBUG_SUBTITLES") == "1":
             try:
                 log_path = studio_data_root() / "logs" / "subtitle-render-diagnostics.jsonl"

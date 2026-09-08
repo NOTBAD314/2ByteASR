@@ -75,7 +75,9 @@ class StudioCanvasEditMixin:
             return
         self._subtitle_transform_interactive = False
         self._transform_preview_timer.stop()
-        self.advanced_cue_overlay.set_transform_preview({})
+        self._advanced_live_render_generation = getattr(self, "_advanced_live_render_generation", 0) + 1
+        self._advanced_live_inflight_key = ""
+        self._subtitle_transform_handoff_cue_id = self.selected_cue_id
         cue = self._cue_lookup.get(self.selected_cue_id)
         payload = (
             recipe_payload_for_style(self.project.style_recipes, cue.style_id)
@@ -89,6 +91,7 @@ class StudioCanvasEditMixin:
     def _position_overlay_font_committed(self, value: float) -> None:
         try:
             self._position_overlay_font_preview(value)
+            self._flush_transform_preview()
             self._commit_canvas_style(font_size=value)
             self._live_transform_overrides.pop(self.selected_cue_id, None)
             self._refresh_ass_preview()
@@ -97,6 +100,7 @@ class StudioCanvasEditMixin:
 
     def _position_overlay_cancelled(self) -> None:
         self._live_transform_overrides.pop(self.selected_cue_id, None)
+        self.advanced_cue_overlay.set_transform_preview({})
         if self.project and self.selected_cue_id:
             self._load_style_inspector()
             self._refresh_ass_preview()
@@ -535,6 +539,7 @@ class StudioCanvasEditMixin:
         try:
             with self._interaction_runtime_audit.measure("Transform commit"):
                 self._position_overlay_moved(x, y)
+                self._flush_transform_preview()
                 self._commit_canvas_style(position=(x, y))
                 self._live_transform_overrides.pop(self.selected_cue_id, None)
                 self._refresh_ass_preview()

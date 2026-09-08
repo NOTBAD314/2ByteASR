@@ -167,7 +167,12 @@ def start_live_edit_acceptance(window, output):
                 self.mouse(overlay,QEvent.Type.MouseMove,target,Qt.KeyboardModifier.AltModifier)
                 yield .08
                 self.mouse(overlay,QEvent.Type.MouseButtonRelease,target,Qt.KeyboardModifier.AltModifier)
-                yield .35
+                transition=[]
+                for frame in range(6):
+                    self.native(f'handoff-{iteration:02d}-{frame}')
+                    transition.append(dict(wall=time.perf_counter(),visibility=page.subtitle_visibility_trace()))
+                    yield .016
+                self.results.setdefault('handoffs',[]).append(transition)
                 frames=[]
                 for frame in range(5):
                     frames.append(self.native(f'shadow-{iteration:02d}-{frame}'))
@@ -180,7 +185,10 @@ def start_live_edit_acceptance(window, output):
                 page.undo_stack.redo(); yield .18
                 page.undo_stack.undo(); yield .18
                 page._seek(2.2); yield .08
-                page.video.set_paused(False); yield .08
+                page.video.set_paused(False)
+                for frame in range(6):
+                    self.native(f'playing-shadow-{iteration:02d}-{frame}')
+                    yield .016
                 page.video.set_paused(True); page._seek(2); yield .18
             window.grab().save(str(output/'live-edit-final.png'))
 
