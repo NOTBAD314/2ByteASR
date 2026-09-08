@@ -12,6 +12,8 @@
 
 ## 关键脚本与模块
 
+2026-09-08当前独立人工测试包为 `dist/studio-polish-20260908/2ByteASR/`（f9c8ac3，421源码文件）；构建使用独立work/dist目录，保留已运行的旧包。源码SHA与包内metadata一致，新增 `assets/controls/*.svg` 已逐文件比对。当前source指纹不包含普通assets，资源验收需额外验证；后续将资源清单纳入发布完整性门。冻结UI34项与音频/适配/G等22项检查通过，详情见PROJECT_STATE和completed plan。
+
 - `scripts/bootstrap_install.ps1` — 首装/修复主流程；`environment-lock.ps1` 锁定 Python 依赖版本；
   `repair_environment*.ps1` 配置或修复两套 GPU 环境（主流程 + MOSS）。
 - `scripts/build_launcher.ps1` / `launcher/2ByteASRLauncher.cs` — C# 启动器（安装期引导、断点续装）。

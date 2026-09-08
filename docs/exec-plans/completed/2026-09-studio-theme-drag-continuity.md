@@ -7,15 +7,15 @@
 不改识别 schema、工程格式，不触碰用户配置/工程/输出；不顺手重写播放器或升级 Qt。用户已停用 agy，由 Codex 自身读图。
 
 ## Acceptance criteria
-- [ ] 五主题在主页、隐藏后重开的 Studio、时间轴实际像素、复用菜单/下拉和审核区一致。
-- [ ] 主页工作台有主题专属的区分色；紧凑行的状态/打开操作清晰，Hub 无孤立分隔线。
-- [ ] 字幕按下→连续移动→松开期间文字实时跟手；取消/撤销正确，拖动不反复写工程。
-- [ ] 全窗闪黑调查有证据，确定性问题修正，无法复现的原因明确保留；播放/seek/页面切换回归。
-- [ ] 源码及冻结进程 UI/交互验证、相关回归测试、独立包指纹核对。
-- [ ] 更新状态/架构/计划，交付八项总结及 3–5 项下一轮优先级。
+- [x] 五主题在主页、隐藏后重开的 Studio、时间轴实际像素、复用菜单/下拉和审核区一致。
+- [x] 主页工作台有主题专属的区分色；紧凑行的状态/打开操作清晰，Hub 无孤立分隔线。
+- [x] 字幕按下→连续移动→松开期间文字实时跟手；取消/撤销正确，拖动不反复写工程。
+- [x] 全窗闪黑调查有证据，确定性问题修正，无法复现的原因明确保留；播放/seek/页面切换回归。
+- [x] 源码及冻结进程 UI/交互验证、相关回归测试、独立包指纹核对。
+- [x] 更新状态/架构/计划，交付八项总结及 3–5 项下一轮优先级。
 
 ## Current state
-入口 HEAD d572f94，只有未跟踪的 dist-prev-8f242df-prebuild/，保持原状。上一包 feedback-20260908。上轮只检查外层 QSS，遗漏 timeline 实绘和复用菜单。用户明确闪黑涉及整个软件窗口。
+已完成本轮修订和源码/冻结验证；全窗闪黑没有稳定复现，不标修复，转KI-23继续追踪。入口HEAD d572f94，只有未跟踪的 dist-prev-8f242df-prebuild/，保持原状。上一包 feedback-20260908。上轮只检查外层 QSS，遗漏 timeline 实绘和复用菜单。用户明确闪黑涉及整个软件窗口。
 
 ## Tasks
 1. 定位主题表/复用控件、局部字体与窗口重绘；建立回归。
@@ -43,6 +43,16 @@ Qt 文件隔离 offscreen；headed 固定隔离配置与合成媒体，用实际
 - 13:30：源码最终 `tmp/theme-track-playback/headed-/20260908-132921/` 34/34。额外发现多轨普通字幕撤销只重绘 handles，LIVE 未失效；补入 cue 样式刷新分支后实际像素恢复。38 次临时栅格变换 P95 5.74ms、最大5.83ms，拖动期间 ASS 编译/undo 增量为0。自读图确认主页、工程库两状态紧凑行、复用菜单和审核字体；Qt截屏原生视频黑区不作黑屏证据，视频使用独立mpv截图。
 - UI里程碑提交 cfb5eb7。15文件122项回归通过；新增隐藏画布发布测试及最后 cue 分支修改待定向复测。
 - 13:35：最终定向复测38/38（7项新反馈契约+31项编辑渲染），合计15文件123项通过；源 `feedback` 原有22项真实G/适配/音频首尾/导出回归通过。开始独立构建及冻结审计。
+- 13:42：独立新EXE f9c8ac3（13:36:15 CST）完成，冻结UI34/34+反馈22/22。UI证据`tmp/theme-track-playback/frozen-/20260908-133837/`，音频/适配/G/导出`20260908-134010/`。主题应用0.678–0.822s；拖动38次P95 5.87ms、最大6.42ms。1×/2×起播77/94ms、GUI P95 16/18ms、1152000/576000字节PCM首尾完整，−12dB导出幅度比0.25027。
+- 全窗监测152样本未见闪黑、无Hide/Show/WinIdChange，仍不足以排除单帧；UI自读图与mpv原生像素分开判断，避免混用截图后端证据。
+- 包为1,433,403,327字节/421源码文件；Source SHA ba1d1e41104b4aae8443a4892f3b8f16eda8421011dc117a3ece95a4f5783f59，EXE SHA da6bab0c986a025f80b287b0afb23296728a1f8e8d1fdf93b666c71f3e096abe；8新SVG与仓库字节一致。metadata dirty来自入口既有备份。
+- 正规全量入口编译成功但2项accuracy_consensus断句期望失败后3%停滞，90s停止自身树；相关模块与入口HEAD无差异。发布卫生3项存量失败：旧备份ShortcutIdentity.exe、备份及当前round46脚本私人路径。不能宣称整仓全绿。
+
+## 关键修改模块
+主题：theme_manager / timeline_theme / studio_theme / themed_icons / assets/controls。
+UI：design/control_qss / design/studio_qss / home_studio_entry / studio_workspace / studio_hub / studio_cards。
+交互和前景：studio_canvas_edit / studio_live_canvas / studio_advanced_flow / studio_cue_controller。
+验收：studio_polish_acceptance_audit / studio_acceptance_audit / verify_theme_track_playback_headed / test_studio_polish_feedback。
 
 ## 下一阶段建议（基于当前代码）
 1. P0：预览/导出共用音频图。`video_export.capture_video_graph` 仅在 gain 映射非空时捕获 audio_mix，未设置G的旧工程仍从原 media_path 取声音；多轨混音/静音与成片可能不一致。以默认0dB、mute/solo、linked trim、混合顺序做实际音频对比。

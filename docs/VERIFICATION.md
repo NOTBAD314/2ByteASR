@@ -46,6 +46,10 @@ MOSS 第二环境按 `scripts/bootstrap_install.ps1`（或 repair 脚本）建�
 
 ## Headed 像素验证模式（样板：`scripts/verify_p25_3e_windows.py`）
 
+2026-09-08 Studio二次反馈：同一脚本加 `--scenario studio-polish`，冻结加 `--exe dist/studio-polish-20260908/2ByteASR/2ByteASR.exe`。34项覆盖五主题自绘/复用菜单/真实字体像素、连续10ms鼠标输入下的mpv文字位移、单轨/多轨提交和撤销、取消、未发生额外ASS编译、填充工程库两状态/实际打开；8个主题SVG另做包内字节对照。
+最新源码 `tmp/theme-track-playback/headed-/20260908-132921/`，冻结UI `frozen-/20260908-133837/`，冻结原反馈 `frozen-/20260908-134010/`。Qt截图只用于UI；mpv截图验证实际媒体字幕，避免把Qt抓不到Direct3D当黑屏。窗口事件+80ms HWND采样仅为排查辅助，不能证明不存在单帧全窗闪黑。
+本轮15文件123项定向通过，证据`tmp/studio-polish-regression/`（最终拖动文件复测`final-drag.log`）。正规入口编译通过、2项既有accuracy_consensus断句期望失败，随后无进展90秒取消，仅收割该入口子树；发布卫生仍有旧备份/round46的3项问题，证据`tmp/studio-polish-release-entry/`。
+
 2026-09-08用户主题/轨道增益/播放反馈：`scripts/verify_theme_track_playback_headed.py`生成隔离的1080p60+4:3+16:9三轨AAC素材。无参数验源码，加`--exe dist/feedback-20260908/2ByteASR/2ByteASR.exe`验冻结包；自动隔离配置/工程、跳过首次向导并打开fixture，普通用户启动不受影响。
 固定`feedback`场景检查五主题/隐藏Studio显现、真实适配下拉与mpv像素、G与文字输入、撤销/保存重开、1×/2×首尾PCM、暂停恢复/热切速/seek以及实际成片−12dB频率幅度。结果与图片在`tmp/theme-track-playback/headed-/`或`frozen-/`；音频PCM是提交给QAudioSink的字节，不是外部录音。
 
