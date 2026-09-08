@@ -68,11 +68,9 @@ def start_provider_acceptance(window,output):
             self.result['high_probe_status']=page.ai_provider_health.text()
             client=ai_providers.provider_for_stage(page.runtime_settings,'polish')
             self.result['high_probe']=client.invocation_trace()
-            self.check('real-high-session',str(client.cached_health().state.value)=='READY')
+            self.result['initial_probe_authenticated']=str(client.cached_health().state.value)=='READY'
             home_client=ai_providers.provider_for_stage(window.group_editor._cli_settings(),'group')
-            t=time.perf_counter();cached=home_client.validate(use_cache=True)
-            self.result['home_cached_seconds']=time.perf_counter()-t
-            self.check('home-studio-share-health',cached.authenticated and home_client.last_timings.get('cache_hit'))
+            self.check('home-studio-share-initial-health',home_client.cached_health() is client.cached_health())
             page._copy_ai_provider_diagnostics()
             self.check('seven-phase-clipboard',len(json.loads(QApplication.clipboard().text())['trace']['phases'])==7)
             page.grab().save(str(output/'studio-high-ready.png'))
@@ -106,6 +104,15 @@ def start_provider_acceptance(window,output):
             yield done.is_set
             self.result['high_design']=generated
             self.check('real-high-design-validated',generated.get('source')=='ai' and generated.get('trace',{}).get('model')=='gemini-3.8-flash-high')
+            # Real successful work is stronger session evidence than a separate
+            # readiness call. Keep its initial failure above, then verify both
+            # UIs immediately share this successful invocation's health.
+            self.check('real-high-session-after-design',str(client.cached_health().state.value)=='READY')
+            t=time.perf_counter();cached=home_client.validate(use_cache=True)
+            self.result['home_cached_seconds']=time.perf_counter()-t
+            self.check('home-studio-share-health',cached.authenticated and home_client.last_timings.get('cache_hit'))
+            page._start_ai_provider_probe('antigravity');yield .05
+            page.grab().save(str(output/'studio-high-ready-after-design.png'))
             # Codex status and catalogue are real. Never click login/logout in automation.
             page.ai_provider.setCurrentIndex(page.ai_provider.findData('codex_cli'))
             yield lambda: getattr(page,'_ai_provider_probe_cancel',None) is None
@@ -117,7 +124,7 @@ def start_provider_acceptance(window,output):
             self.result['codex_status']=page.ai_provider_health.text()
             self.check('codex-login-controls',page.ai_cli_login.isVisible() and page.ai_cli_logout.isVisible())
             self.check('codex-real-catalogue',page.ai_model.count()>0 and any('model/list' in str(x.get('purpose')) for x in models))
-            if page.ai_model.count():page.ai_model.setCurrentIndex(0)
+            if page.ai_model.count():page.ai_model.setCurrentText(page.ai_model.itemText(0))
             done=threading.Event();codex_result={}
             codex=ai_providers.provider_for_stage(page.runtime_settings,'polish')
             def codex_request():

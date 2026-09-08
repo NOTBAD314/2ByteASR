@@ -30,3 +30,9 @@ def test_blank_cli_model_survives_settings_api_defaults_without_reading_keys(mon
     monkeypatch.setattr('twobyteasr.llm_config.read_scoped_api_key',lambda *a:(_ for _ in ()).throw(AssertionError('CLI must not read API keys')))
     endpoint=endpoint_from_settings(saved,'polish')
     assert endpoint['model']=='' and endpoint['base_url']=='' and endpoint['api_key']==''
+    from twobyteasr.ai_providers import adapter_for_stage
+    from twobyteasr.provider_service import ProviderService
+    assert adapter_for_stage(saved,'polish').model==''
+    key=ProviderService._config_key(saved,'polish',None)
+    saved['models']['polish_model']='unrelated-api-default'
+    assert ProviderService._config_key(saved,'polish',None)==key

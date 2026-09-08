@@ -1223,8 +1223,7 @@ def adapter_for_stage(
 ) -> AIProvider:
     transport = transport_for_stage(settings, stage)
     models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
-    model = str(models.get(f"{stage}_model") or "")
-    model = str(endpoint_from_settings(dict(settings), stage).get("model") or model)
+    model = str(endpoint_from_settings(dict(settings), stage).get("model") or '')
     if transport is AITransport.ANTIGRAVITY_CLI:
         return AntigravityCLIProvider(model=model)
     if transport is AITransport.GROK_CLI:

@@ -433,6 +433,7 @@ class StudioAIFlowMixin:
         model.clear()
         for model_id in merged:
             model.addItem(model_id, model_id)
+        if not current:model.setCurrentIndex(-1)
         model.setCurrentText(current)
         model.blockSignals(False)
 

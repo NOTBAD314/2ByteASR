@@ -1,5 +1,13 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 本轮实时编辑与显示契约（2026-09-08）
+
+时间轴使用独立`CueInterval`临时边界，指针事件经下一次Qt绘制合并；缓存静态背景后只重绘字幕轨、临时时间与吸附引导线。鼠标阶段不改变工程对象、Undo或正式ASS/LIVE编译；release一次`EditCueIntervalsCommand`，Esc恢复。`CueTimingPreview`预热共享快照与`compile_live_scene_cached`的场景；网页cue继续使用原HTML页，仅改变cue-local时钟与DOM时长，迟到帧不可越过临时隐藏边界。
+
+LIVE输入绑定与动画输出分开，以generation+snapshot拒绝迟到结果；正文、描边、阴影由同一前景发布。`LiveLayerCache`裁剪原点始终为物理像素，恢复完成后再设置DPR；125%–200%逐图层比较防止阴影被二次缩放移出画布。tracking重绘包含文字及effects，保留`LiveLayerImages`的snapshot元数据。
+
+Web页按真实视频区域物理像素渲染，跟随PlaybackClock，有限/无限动画同时寻址，无逐动画ready或生产demo重播。PNG后台解码、最新帧合并，mpv确认上传后才复用双缓冲文件；透明帧用透明像素覆盖旧内容。Qt截图镜像共享已解码图像。源码与冻结性能仍需分别测量，发布/上传ACK频率不等于显示器扫描帧率。
+
 ## CLI provider 状态与请求诊断（2026-09-08）
 
 OpenAI Codex CLI 是独立于 OpenAI API 的服务项。只使用本机官方 CLI 的 login/status/logout、app-server model/list 与 exec；主动登录显示官方控制台，可取消；应用不读取凭据文件。exec 使用独立临时目录、stdin 提示、read-only/ephemeral/ignore-user-config/ignore-rules，禁用 shell、浏览器、扩展和代理工具；JSON Schema 文件及本地 jsonschema 校验后仍进入现有设计/Graph/HTML/CSS 安全管线。CLI 功能从 exec help/features 检测，模型及图片声明来自官方 model/list，不能用 API 模型清单补空。运行时身份跨 group/polish 按实际 CLI 模型共享，目录刷新不改变空选择或手输模型。

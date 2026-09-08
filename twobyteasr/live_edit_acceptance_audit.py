@@ -44,6 +44,19 @@ def start_live_edit_acceptance(window, output):
                 if self.page.timeline._drag:self.drag_writes+=1
                 return self.persist(*args,**kwargs)
             studio_project._atomic_json_blob_write=persist
+            self.ass_submits=0;self.ass_completions=0
+            from .ass_compile_actor import AssCompileActor
+            self.ass_submit=AssCompileActor.submit
+            def submit(actor,*args,**kwargs):
+                if self.page.timeline._drag:self.ass_submits+=1
+                return self.ass_submit(actor,*args,**kwargs)
+            AssCompileActor.submit=submit
+            self.ass_ready=self.page._ass_actor_ready
+            def ass_ready(result):
+                if self.page.timeline._drag and not result.cache_hit:self.ass_completions+=1
+                return self.ass_ready(result)
+            self.page._ass_actor_ready=ass_ready
+            if self.page._ass_actor is not None:self.page._ass_actor._on_ready=ass_ready
 
         def tick(self):
             try:
@@ -266,6 +279,9 @@ def start_live_edit_acceptance(window, output):
             self.check('zero-formal-live-compiles-during-drag',self.drag_compiles==0)
             self.results['project_disk_writes_during_drag']=self.drag_writes
             self.check('zero-project-disk-writes-during-drag',self.drag_writes==0)
+            self.results['ass_during_drag']={'submitted':self.ass_submits,'completed_cache_misses':self.ass_completions}
+            self.check('zero-formal-ass-submits-during-drag',self.ass_submits==0)
+            self.check('zero-formal-ass-completes-during-drag',self.ass_completions==0)
 
         def finish(self):
             self.timer.stop()
@@ -273,6 +289,8 @@ def start_live_edit_acceptance(window, output):
             visual_design_graph.compile_live_scene=self.compiler
             from . import studio_project
             studio_project._atomic_json_blob_write=self.persist
+            from .ass_compile_actor import AssCompileActor
+            AssCompileActor.submit=self.ass_submit
             self.page.close_page()
             (output/'live-edit-acceptance.json').write_text(json.dumps(self.results,ensure_ascii=False,indent=2),encoding='utf-8')
             window.hide()

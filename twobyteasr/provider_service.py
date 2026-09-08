@@ -357,7 +357,7 @@ class ProviderService:
         if transport is not AITransport.OPENAI_COMPATIBLE:
             # API-only checkbox state and catalogue contents cannot split the
             # same official CLI session. Use the actual invocation identity.
-            material = [transport.value, endpoint.get("model") or model_settings.get(f"{stage}_model","")]
+            material = [transport.value, endpoint.get("model") or '']
         else:
             material = [transport.value, endpoint,
                 {name:model_settings.get(f"{stage}_{name}") for name in ("capabilities","max_context")}]
@@ -377,7 +377,8 @@ class ProviderService:
         defaults = {"text", "structured_output"}
         values = values or defaults
         max_context = models.get(f"{stage}_max_context")
-        model = str(models.get(f"{stage}_model") or "")
+        from .llm_config import endpoint_from_settings
+        model = str(endpoint_from_settings(dict(settings),stage).get('model') or '')
         protocol = str(models.get(f"{stage}_protocol") or "").casefold()
         if transport is not AITransport.OPENAI_COMPATIBLE:
             structured_mode = "TEXT_JSON"
