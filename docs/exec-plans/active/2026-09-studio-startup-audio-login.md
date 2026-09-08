@@ -40,6 +40,11 @@ Baseline `339215a6cc8ad2dbe259c51c390d80f91cf343b4`，feature/subtitle-studio；
 视觉由GPT/Codex自身评审（PROJECT_STATE用户偏好）；不调用agy视觉评审。已有CLI会话不因新登录失败或取消而显示未登录。
 
 ## Progress
+- r2冻结live-edit102、feedback22、Web9均通过。为了补齐用户要求的冻结默认0dB/正负gain/mute/solo/linked-trim实际成片，在feedback增加五个0.5秒MKV与preview PCM对照，源码225641为27/27、每个48000标量样本、相关/RMS比约1。新增普通/Shift/Ctrl、正负clamp、键盘输入/方向键5个真实控件事件测试通过。只扩展固定审计，不改变产品音频图。
+- 225904源码loading视觉捕获通过，独立于无截图性能测量；仅QFrame载入界面使用Qt grab，绝不充当native视频证据。下一构建r3包含这两项审计补全，产品行为与r2一致。
+- 独立r2构建完成（761b0de，441输入）；429原始文件、225归档模块code object、2个Balatro资源一致，build-truth无错误。EXE 9530654字节，SHA256=4dd3a902a04c07dc2fa7ebdf72af5d2fcc942ef2591595a078a066e4a1625740；旧EXE hash不变。
+- 冻结224846 reliability 129/129，first zoom11.930ms、连续zoom p95 10.554ms、1/2/4×播放GUI p95约13ms；冷987.841ms、Home重开406.591ms；G30次原生图与WinId/事务通过。224116首次冻结因Windows辅助工具activate报“foreground window did not report a process id”、等待人工标记超时，非产品死锁；样本保留。冻结桌面裁剪被其他应用遮挡，不作为前台证明。源码215331有效前台截图与冻结原生帧分别标注。
+- 冻结225005 providers 23/23，真实High schema 11.471s、Codex schema 11.660s，官方现有会话保持。
 - 223614源码最终129/129通过：first zoom76.263ms、连续zoom p95 11.010ms；first play1/2/4×31.689/14.366/13.912ms、连续GUI p95 13.338/13.577/13.015ms；冷957.790ms、真实Home重开430.136ms。PTS原始样本覆盖18起播+18间断矩阵，含先前失败的V2-only 2× rapid。半帧边界/seek/进程回收/时钟/原生键盘共14测试及compileall通过，准备r2冻结。
 - 223034最终源码128/129：首次zoom69.721ms、连续zoom p95 10.720ms、1/2/4×连续播放p95 12.996/13.130/12.833ms、暂停0ms，但V2-only 2× rapid单次PTS非单调（PCM单代次且唯一）。停止尚未完成的r1构建，保留工作目录。源码此前把paused也传作seek且清掉seek_token，现保持PlaybackClock显式seek代次、暂停不增代次，同代次跨解码epoch也拒绝PTS回退；所有矩阵补存原始video_samples/decoder_state。
 - 新真实ffmpeg测试发现30fps整数PTS 333/367对350ms目标，两邻帧分别被16.667ms容差跳过/阻挡。容差改ceil到17ms，仍只领先半帧，不跳开头200ms。继续相关测试与源码/冻结矩阵。

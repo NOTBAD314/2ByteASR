@@ -38,6 +38,23 @@ def isolate_acceptance_settings() -> None:
         'studio_preferences': {'autosave_enabled': False, 'auto_cover': False, 'recovery_policy': 'official'}}))
     studio_project.studio_settings_path=lambda *a:preferences
     studio_project.project_library_root=lambda *a:output/'projects'
+    if os.environ.get('TWOBYTEASR_READINESS_VISUAL')=='1':
+        from .studio_readiness import StudioReadiness
+        original_mark,original_fail=StudioReadiness.mark,StudioReadiness.fail
+        def capture(gate,name):
+            if gate.overlay.isVisible():
+                # This proves the Qt loading surface only, never native video.
+                gate.overlay.grab().save(str(output/f'loading-{name}.png'))
+        def mark(gate,name):
+            fresh=name not in gate.completed
+            original_mark(gate,name)
+            if fresh:
+                index=len(gate.completed)
+                QtCore.QTimer.singleShot(0,lambda:capture(gate,index))
+        def fail(gate,stage,error):
+            original_fail(gate,stage,error)
+            QtCore.QTimer.singleShot(0,lambda:capture(gate,'error'))
+        StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
     output = audit_directory()

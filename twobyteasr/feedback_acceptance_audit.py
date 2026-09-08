@@ -256,6 +256,8 @@ def start_feedback_acceptance(window, output):
                     spectrum = np.abs(np.fft.rfft(pcm*np.hanning(len(pcm))))
                     strengths = [float(spectrum[round(f*len(pcm)/48000)]) for f in (440, 770, 1100)]
                     exported['ratio'] = strengths[1]/((strengths[0]+strengths[2])/2)
+                    from .audio_graph_acceptance import verify_audio_graph_matrix
+                    exported['graph_matrix']=verify_audio_graph_matrix(page.project,ffmpeg,output)
                 except Exception:
                     import traceback
                     exported['error'] = traceback.format_exc()
@@ -265,6 +267,9 @@ def start_feedback_acceptance(window, output):
             yield lambda: exported.get('done')
             self.results['export'] = exported
             self.check('real_export_gain', not exported.get('error') and .20 < exported.get('ratio', 0) < .31)
+            for mode in ('default','positive-negative','mute','solo','linked-trim'):
+                self.check(f'graph_movie_matches_preview_{mode}',
+                    exported.get('graph_matrix',{}).get(mode,{}).get('passed',False))
 
         def finish(self):
             self.timer.stop()
