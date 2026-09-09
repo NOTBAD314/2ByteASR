@@ -63,6 +63,18 @@ def start(window,out):
             self.result['draft']=drafts.diagnostics()
             self.check('local_preview',drafts.phase=='READY' and drafts.is_valid())
             if not drafts.is_valid():raise RuntimeError(drafts.error)
+            # Snow moving across six frames alone cannot prove the whole
+            # subtitle fades. Check the actual rendered alpha at both ends.
+            import numpy as np
+            from PySide6.QtGui import QImage
+            peaks=[]
+            for frame in self.result['draft']['evidence']['frames']:
+                image=QImage(frame['path']).convertToFormat(QImage.Format_RGBA8888)
+                pixels=np.frombuffer(image.constBits(),np.uint8).reshape(image.height(),image.bytesPerLine())
+                alpha=pixels[:,:image.width()*4].reshape(image.height(),image.width(),4)[:,:,3]
+                peaks.append(int(alpha.max()))
+            self.result['local_frame_alpha_peaks']=peaks
+            self.check('local_entrance_exit_pixels',0<peaks[0]<peaks[3]*.8 and peaks[3]>=240 and 0<peaks[-1]<peaks[3]*.8)
             yield 1.5
             window.grab().save(str(out/'ai-local-preview-ui.png'))
             QTest.mouseClick(page.ai_apply_button,Qt.LeftButton);yield 1

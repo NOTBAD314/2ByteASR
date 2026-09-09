@@ -25,7 +25,7 @@ def local_subtitle_theme(design):
 </div>'''.replace('VARIANT',variant)
     css='''
 .wt-cue{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.polar-cluster{position:absolute;left:50%;bottom:5.3%;width:max-content;max-width:76%;padding:0 calc(2 * var(--wt-u)) calc(6.6 * var(--wt-u));transform:translateX(-50%);animation:wt-polar-in .42s ease-out both,wt-polar-out .4s ease-in both;animation-delay:0s,calc(var(--wt-dur) - .4s)}
+.polar-cluster{position:absolute;left:50%;bottom:5.3%;width:max-content;max-width:76%;padding:0 calc(2 * var(--wt-u)) calc(6.6 * var(--wt-u));transform:translateX(-50%);animation:wt-polar-in .42s ease-out both,wt-polar-out .4s ease-in forwards;animation-delay:0s,calc(var(--wt-dur) - .4s)}
 .line{position:relative;z-index:3;text-align:center;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;line-height:1.12;color:#FEFFFF;letter-spacing:.025em;-webkit-text-stroke:calc(.17 * var(--wt-u)) #547B96;paint-order:stroke fill;text-shadow:0 calc(.2 * var(--wt-u)) 0 #BFE2EC;overflow-wrap:anywhere}
 .line .wt-w{display:inline-block}
 .bear{position:absolute;left:50%;bottom:0;width:calc(13 * var(--wt-u));height:calc(8 * var(--wt-u));margin-left:calc(-6.5 * var(--wt-u));animation:wt-bear-breathe 2.8s ease-in-out infinite;transform-origin:50% 100%;z-index:2}

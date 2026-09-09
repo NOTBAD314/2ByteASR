@@ -18,7 +18,7 @@ class ThemeGenerationLimits:
 
 SUBTITLE_CODE_SYSTEM = '''你是字幕主题设计师。只实现输入 selected_concept 的一个完整轻量主题。
 用户 brief 的主体、配色、构图、透明范围和三段动作优先。不要再次构思候选，不解释过程。
-只输出以下十个分节（全部出现），不要 Markdown 围栏、不要脚本，不要网络资源：
+只输出以下九个分节（全部出现），不要 Markdown 围栏、不要脚本，不要网络资源：
 ===NAME===
 主题短名
 ===CONCEPT===
@@ -46,7 +46,7 @@ letterSpacing=1
 - 必须声明 .wt-cue{position:absolute;inset:0;width:100%;height:100%} 建立全画布坐标；内层字幕簇 bottom:5%，left:50%，用 translateX(-50%) 居中。字不能被物件遮挡。
 - 文本必须消费 font-family:var(--wt-font);font-size:var(--wt-size)，中文粗体与清晰描边。支持长句换行。
 - 使用 HTML div/span/i/b/strong 或内联 SVG；SVG 必须 viewBox。禁止 script/事件属性/@import/外链 url。CSS 括号配对。
-- 所有 keyframes 以 wt- 开头；入场和出场作用于内层字幕簇，transform/opacity 为主；出场 delay:calc(var(--wt-dur) - 0.4s)。正文不循环。
+- 所有 keyframes 以 wt- 开头；入场和出场作用于内层字幕簇，transform/opacity 为主；出场 delay:calc(var(--wt-dur) - 0.4s)。同元素的延迟出场使用 forwards，不能用 backwards/both 覆盖入场。正文不循环。
 - 至少2个具象物件可有不同的轻微 infinite 动画（如呼吸和镜片高光），总粒子<=8。物件材质与 brief 一致，无须底板；如果有底板，用主题渐变而非普通黑条。
 - 用 calc(N * var(--wt-u)) 表示尺寸（1u=1080高画布的12px）；字号用 var(--wt-size)。总 HTML+CSS<=18000字符，优先简洁完整。
 '''

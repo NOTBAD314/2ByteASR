@@ -16,7 +16,7 @@
 - 源码真实 UI 验证后才构建独立新包，冻结重验并交付路径/大小/SHA256/构建身份。不得把自动化冒充真人验收。
 
 ## Current state
-入口 HEAD 556a89a，运行提交 83fe30f；仅既有未跟踪 dist-prev-8f242df-prebuild/，保持不动。旧 EXE SHA256 当前核验为 40808719927b4e58758994607d0c0bdf3fcc20834fc6031cb92e2e383283cf18。当前无正在运行的 2ByteASR.exe，无法仅凭现场进程证明用户此前打开路径。
+入口 HEAD 556a89a，用户故障启动日志对应运行提交83fe30f；旧 EXE SHA256当前核验为40808719927b4e58758994607d0c0bdf3fcc20834fc6031cb92e2e383283cf18。既有未跟踪dist-prev-8f242df-prebuild/保持不动。本轮生产/审计源码已提交至b60fde6；r2包内身份及Build Truth一致，冻结长测正在执行。真实Provider外发授权待答，独立浏览器file URL被工具安全策略拒绝，尚不宣称全部完成。
 
 ## Tasks
 1. 保存本次 fixture/原始日志，核对旧包/用户工程，建立复现与输出采集。
@@ -31,6 +31,24 @@
 ## Findings
 - 现有 polar_bear_c40072 fixture 是另一请求、另一句字幕、另外两个候选，不能代替 f38c393 本次输入。
 - 本次 logs/ai_design/design-20260909-190048-963300.json：grok_oauth / grok-4.6，concepts 46.906s 完整，选 goggle-peek；theme_code 300.359s 正文 0，category=cancelled。第二阶段独立起算（不是共享 deadline），最后活动距第二阶段开始 298.937s，随后被总限取消；parser/renderer 未启动。原始 stream 能否证明 final 丢失仍待查。
+- 48kHz链路实测：V1/V2各f32le stereo输入RMS约0.0627，amerge四声道只作分轨传输；`_PcmRingDevice._mix_output`按轨gain在端点进程中混为stereo Int16。pre-sink RMS约0.0889、callback RMS约0.0911；输出Fosi Audio MC351，设备ID尾2d8e026a…89f5，程序volume0.7。IPC只送控制/遥测，PCM走decoder stdout→进程内ring→QAudioSink，不存在跨IPC音频格式转换。最终WASAPI另行核验，未用内部值代替声音。
+- 旧源码长测的120个频谱窗全部双频并不等于全段无静音：补全段逐样本/10ms窗后最长零输出1312.25ms，Windows会话曾降到0而backend持续Active；该轮保留为环境干扰证据，不能宣称整段无静音。
+- 六帧自身视觉/alpha复核进一步发现本地模板入场被退场动画的backwards fill覆盖：0.06s和保持段alpha峰值均255、字位置相同，只有碎雪动导致原运动门放行。退场改forwards填充，并新增整帧alpha峰值首/稳/退对照断言；此为实际视觉缺陷，修正后需源/冻结重新验主题，不能继续沿用r2主题通过结论。
+
+### f38c393 原始时间线（2026-09-09 CST）
+
+| 时间 / 时长 | 已有原始证据 |
+| --- | --- |
+| 18:55:01.505 | 第一阶段Grok CLI PID40572启动，grok-4.6/high，工具/搜索/子代理禁用 |
+| 46.906s | brief及三候选完整返回，1948字符，选goggle-peek |
+| 18:55:48.383 | 第一阶段得到完整JSON后提前回收所属CLI，exit1；不是设计失败 |
+| 18:55:48.417 | 第二阶段独立CLI PID31460启动，独立300秒上限 |
+| 第二阶段+298.937s | 最后一次Provider活动；原始完整stdout/stderr未留存，不能推断thinking已结束或final被忽略 |
+| 19:00:48.507 | GUI记录“编写选定主题超过300.0秒时限”，发出取消 |
+| 19:00:48.749 | CLI exit1，进程300.3449s；compiler记录300.359s、正文0、cancelled |
+| 19:04:51.294 | 关闭应用后草稿phase为CANCELLED，前一次theme_code_timeout仍留存 |
+
+归因：确定发生在Provider等待阶段，当前请求不属于共享剩余deadline、解析慢或Renderer卡死。历史原流缺失，尚不能严格区分“Provider从未给final”和“旧事件解析遗漏final”。新实现补双管道原始脱敏日志、完整assistant快照、多文本块、无正文终态与无需EOF收尾；合成CLI覆盖已通过，原始同配置真实重放仍受外发授权阻塞。UI外原始第二阶段输入已准备为7025字符，保持同Provider/model/high和goggle-peek，未发送。
 
 ## Decisions
 - 用户已确认按附件开展工程修复并授权其中实验；新要求覆盖上一轮限时停止约束。
@@ -54,6 +72,11 @@
 - 当前真实工程副本 `runs/playback-source-20260909-215156` 19.25s两条选轨门通过；audio-off、web-off、waveform-off分别约19.5s完成。basic第一次因隐藏波形后音轨头不存在而审计失败，已调整为先静音再隐藏，只重跑该无效消融。
 
 ## Blockers
-暂未确认外部阻塞；尚未实现或重验，accepted=false，USER VERIFIED: NOT VERIFIED。
+- r2冻结runs/endurance-frozen-20260909-222925：24/24实际倍率/播放门，连续602.014s，120/120频谱窗双频，最长零样本46.313ms；GUI p95/max35.327/70.134ms，单endpoint79192/source generation17/underrun0。实际模块路径全部指向独立r2目录。
+- 最终源码音频runs/endurance-source-20260909-224121：24/24、连续602.000s，最长零样本47.542ms，GUI p95/max35.551/55.528ms；系统会话volume稳定0.04，单endpoint95528/source generation17/underrun0。但109/120频谱窗满足>20dB，15～80秒中的11窗有额外宽带能量，保留原门失败，不据此声称120窗全通过；两频峰值始终非零，需与backend核对噪声归属。
+- 模板入场修正源码runs/theme-source-20260909-225348：7/7、12.109s，首/中/末alpha峰57/255/88（六帧57、225、255、255、255、88），原生应用/导出通过；修正后定向13项1.63秒通过。即将构建独立r3；原r2主题首帧255的证据保留为缺陷。
+- 原始同配置Grok重放被自动审批拒绝，理由为私有cue正文/说话人向Grok的字段级授权不足。精确确认已发出，尚无答复，本轮真实Provider调用数0；不能以fixture310秒年龄或CLI合成进程代替真实等待。
+- Edge打开导出theme.html被Browser Use的file URL策略拒绝，并明确禁止其他浏览器/原始CDP绕行；保留本地Renderer及原生mpv证据，不把它写成双击独立浏览器验收。
+- accepted=false，USER VERIFIED: NOT VERIFIED；完成剩余本地/冻结验证后更新，暂保留active。
 - 冻结r1（87d0ef1，EXE SHA130275b5…）680秒流程完成，但查原始速率发现审计键盘操作选错下拉项：标为4×实际0.5×，冻结长段亦0.5×；源码原长段1×属实，源码4×标签同样无效。此前所有未断言真实速率的4×结论撤回，补真实popup行点击及widget/clock/audio三处速率门后重跑；r1保留为失败覆盖证据，不能作为最终4×验收。
 - 修正倍速审计后源码 runs/playback-source-20260909-222309：77.515s，22/22含每步widget/clock/audio实际速率一致；4×/暂停恢复/seek/显隐均为4.0，最后1×恢复正确，实录对应双轨1× RMS0.002460、两频幅0.002463/0.002458，4×RMS0.002457。弹出列表键盘事件需发给view，不能发给combo。theme-source-20260909-222502再以时间码输入1.5s，原生mpv截图可见底部白熊琥珀镜+中文、背景透出红色视频；6/6、11.985秒。允许进入独立r2构建。
