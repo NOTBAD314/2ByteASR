@@ -298,6 +298,7 @@ class _PcmRingDevice(QIODevice):
         self.mix_cost_ms = deque(maxlen=4096)
         self.publish_enabled = True
         self.last_pcm_write_at = 0.
+        self.input_metrics = []
         # QIODevice's own read-ahead buffer has no transport generation.
         # The Python ring must be the ONLY queue, or stopped/preroll PCM can
         # survive a reset and be replayed by the next native sink session.
@@ -394,6 +395,16 @@ class _PcmRingDevice(QIODevice):
             self.append_count += 1
             if self._mix_spec is None:
                 self.producer_rms = _pcm_rms(payload, self._sample_format)
+            elif self.append_count == 1 or self.append_count % 12 == 0:
+                # These are the real interleaved decoder lanes, before gain
+                # and summing. Keep input silence separate from sink silence.
+                values=np.frombuffer(payload,dtype='<f4').reshape(-1,len(self._mix_ids),self._mix_spec.channels)
+                self.input_metrics=[dict(track_id=key,rms=float(np.sqrt(np.mean(values[:,i,:]**2))),
+                    peak=float(np.max(np.abs(values[:,i,:]))),nonzero_samples=int(np.count_nonzero(values[:,i,:])),
+                    samples=int(values[:,i,:].size),sample_format='f32le',sample_rate=self._mix_spec.sample_rate,
+                    channels=self._mix_spec.channels,monotonic=time.monotonic()) for i,key in enumerate(self._mix_ids)]
+                mixed=np.einsum('nlc,l->nc',values,self._mix_gains)
+                self.producer_rms=float(np.sqrt(np.mean(mixed**2)))
         self.readyRead.emit()
         # Decoder chunks can arrive much faster than the Qt worker can service
         # them. Keep at most one queued wakeup so control messages (especially
@@ -731,11 +742,15 @@ class _AudioEngineWorker(QObject):
             "decoded_rms": round(float(device.producer_rms), 6) if device is not None else 0.0,
             "pre_sink_rms": round(float(device.producer_rms), 6) if device is not None else 0.0,
             "sink_consumed_rms": round(float(device.consumed_rms), 6) if device is not None else 0.0,
+            "decoder_inputs": list(device.input_metrics) if device is not None else [],
+            "pcm_transport": "decoder stdout -> process-local ring -> QAudioSink callback; IPC carries control and telemetry only",
             "processed_us": int(self.sink.processedUSecs()) if self.sink is not None and self._sink_started else 0,
             "elapsed_us": int(self.sink.elapsedUSecs()) if self.sink is not None and self._sink_started else 0,
             "sink_bytes_free": int(self.sink.bytesFree()) if self.sink is not None else 0,
             "sink_buffer_bytes": int(self.sink.bufferSize()) if self.sink is not None else 0,
             "output_device": self._output_device,
+            "output_device_id": self._output_device_id.decode('utf8', errors='replace'),
+            "sink_volume": self.sink.volume() if self.sink is not None else None,
             "device_endpoint_generation": self._endpoint_generation,
             "last_pcm_write_monotonic": device.last_pcm_write_at if device is not None else 0.,
             "active_sources": [dict(x) for x in self._mix_layers] or ([{'source_path':self._source_path,'track_id':self._track_id,'gain_db':self._gain_db}] if self._source_path else []),
@@ -1326,6 +1341,11 @@ class StudioAudioEngine(QObject):
                     if callable(hint) and now-getattr(self,'_last_failure_hint',0.)>3.:
                         self._last_failure_hint=now
                         hint(str(payload.get('decoder_error') or '音频输出设备不可用，请检查设备后暂停/继续'))
+                if payload.get('system_session_muted') and not payload.get('paused',True):
+                    hint=getattr(self.parent(),'_show_studio_hint',None)
+                    if callable(hint) and now-getattr(self,'_last_system_mute_hint',0.)>15.:
+                        self._last_system_mute_hint=now
+                        hint('Windows 音量混音器已将 2ByteASR 音频会话静音，请在系统混音器中取消静音；程序内播放音量正常。')
                 if (
                     str(payload.get("state") or "").upper() == "PLAYING"
                     and int(payload.get("sink_consumed_bytes") or 0) > 0

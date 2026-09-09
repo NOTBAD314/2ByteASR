@@ -44,6 +44,33 @@ def test_default_graph_is_serializable_and_export_uses_same_segments(project):
     assert capture_audio_mix(project) == graph['segments']
 
 
+@pytest.mark.parametrize('mode,selected,expected', [
+    ('follow_active_video','V2',{'V2'}),
+    ('follow_active_video','V1',{'V1'}),
+    ('mix_all','V2',{'V1','V2'}),
+])
+def test_preview_consumes_resolved_track_selection_even_when_base_is_v1(project,mode,selected,expected):
+    from twobyteasr.audio_playback_graph import AudioPlaybackGraph
+    set_audio_master_mode(project,mode)
+    project.studio_state['selected_video_track_id']=selected
+    layers=preview_audio_layers(capture_audio_graph(project),500)
+    graph=AudioPlaybackGraph(master_track_id='V1')
+    choice=graph.consume_resolved(layers,base_track_id='V1')
+    actual=set(choice.mix_track_ids) if choice.mix_mode else {choice.audible_track_id}
+    assert choice.has_owner and actual==expected
+    assert {x['track_id'] for x in capture_audio_mix(project)}==expected
+
+
+def test_resolved_solo_and_silence_are_not_replaced_by_visible_video(project):
+    from twobyteasr.audio_playback_graph import AudioPlaybackGraph
+    project.studio_state['audio_solo_track_ids']=['A2']
+    graph=AudioPlaybackGraph(master_track_id='V1')
+    decision=graph.consume_resolved(preview_audio_layers(capture_audio_graph(project),500),base_track_id='V1')
+    assert decision.audible_track_id=='V2'
+    project.audio_tracks[1].muted=True
+    assert not graph.consume_resolved(preview_audio_layers(capture_audio_graph(project),500),base_track_id='V1').has_owner
+
+
 def test_preview_reuses_only_current_video_index_without_mutating_export(project, monkeypatch):
     from twobyteasr.studio_video_flow import StudioVideoFlowMixin
     from twobyteasr.indexed_media import GLOBAL_INDEXED_MEDIA

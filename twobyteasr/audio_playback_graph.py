@@ -96,6 +96,19 @@ class AudioPlaybackGraph:
         )
         return self.last_decision
 
+    def consume_resolved(
+        self, layers: Iterable[Mapping[str, Any]], *, base_track_id: str = "",
+    ) -> AudioPlaybackDecision:
+        """Route the shared graph's resolved inputs without choosing another master.
+
+        The captured graph already applied the persisted track selection,
+        master, mute and solo settings used by export. A transient clip
+        selection in the timeline must not discard those surviving inputs.
+        """
+        active = [dict(layer) for layer in layers]
+        self.configure(master_track_id=str(active[0].get("track_id") or "") if len(active) == 1 else "")
+        return self.decide(active, base_track_id=base_track_id)
+
     def _decide_mix(
         self,
         audible_layers: list[dict],

@@ -199,6 +199,8 @@ def main(args=None):
     app = QCoreApplication([])
     from .audio_engine import _AudioEngineWorker
     worker = _AudioEngineWorker(Path(ffmpeg))
+    from .audio_session_status import AudioSessionStatus
+    session_status=AudioSessionStatus()
     condition = threading.Condition()
     controls = deque()
     latest = [None]
@@ -209,7 +211,7 @@ def main(args=None):
             condition.notify()
     def telemetry(value):
         with condition:
-            latest[0] = {'kind':'telemetry','payload':{**value,'endpoint_pid':os.getpid()}}
+            latest[0] = {'kind':'telemetry','payload':{**value,**session_status.value,'endpoint_pid':os.getpid()}}
             condition.notify()
     def writer():
         try:
@@ -255,6 +257,7 @@ def main(args=None):
     multimedia.timeBeginPeriod(1)
     try: return app.exec()
     finally:
+        session_status.stop.set()
         closed.set()
         with condition: condition.notify_all()
         connection.close()

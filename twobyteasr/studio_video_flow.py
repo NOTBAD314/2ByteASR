@@ -1508,37 +1508,14 @@ class StudioVideoFlowMixin:
             return
         if hasattr(self, "position_overlay"):
             scene.set_video_size(self.position_overlay.video_width, self.position_overlay.video_height)
-        from .studio_media_pool import effective_audio_master_track_id
-
         base_track_id = str(layers[0].get("track_id") or "")
-        selected_track_id = ""
-        selected_clip_id = str(getattr(self.timeline, "selected_video_clip_id", "") or "")
-        if selected_clip_id:
-            selected_track_id = next(
-                (
-                    str(layer.get("track_id") or "") for layer in layers
-                    if str(layer.get("clip_id") or "") == selected_clip_id
-                ),
-                "",
-            )
-        master_track_id = effective_audio_master_track_id(
-            self.project,
-            tuple(str(layer.get("track_id") or "") for layer in layers),
-            selected_track_id=selected_track_id,
-        )
         audio_layers = self._multitrack_audio_layers(timeline_ms)
-        # The shared contract has already resolved master/mute/solo and linked
-        # An identities. Do not filter its Vn segments again using raw UI IDs.
+        # Consume the same resolved graph as export. Re-selecting a master
+        # from selected_video_clip_id here disagreed with the persisted track
+        # selection and silenced the only surviving input when V2 was selected.
         solos = ()
-        self._audio_playback_graph.configure(
-            master_track_id=master_track_id,
-            solo_track_ids=solos,
-        )
-        decision = self._audio_playback_graph.decide(
-            audio_layers,
-            base_track_id=base_track_id,
-            volume=float(self.volume_slider.value()) / 100.0,
-        )
+        decision = self._audio_playback_graph.consume_resolved(audio_layers, base_track_id=base_track_id)
+        master_track_id = decision.master_track_id
         self._audio_playback_decision = decision
         snapshot = self.video.playback_position_snapshot()
         paused = bool(snapshot.paused)
