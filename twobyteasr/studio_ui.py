@@ -2346,6 +2346,8 @@ class SubtitleStudioPage(
         )
 
     def _ignore_ai_preview(self) -> None:
+        drafts = getattr(self,'_theme_draft_coordinator',None)
+        if drafts is not None: drafts.invalidate()
         self._pending_suggestion = None
         self._pending_web_theme = None
         storyboard = getattr(self, "ai_web_theme_storyboard_wrap", None)
@@ -2704,6 +2706,9 @@ class SubtitleStudioPage(
         ai_cancel = getattr(self, "_ai_cancel_event", None)
         if ai_cancel is not None:
             ai_cancel.set()
+        drafts = getattr(self, '_theme_draft_coordinator', None)
+        if drafts is not None:
+            drafts.invalidate()
         provider_cancelled = GLOBAL_PROVIDER_SERVICE.cancel_all()
         proxy_cancelled = GLOBAL_MEDIA_SERVICE.cancel_all()
         close_checkpoint("services_cancelled")

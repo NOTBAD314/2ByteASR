@@ -1,0 +1,371 @@
+"""GUI coordinator for one immutable, validated AI theme request."""
+from __future__ import annotations
+import json
+import threading
+import time
+import uuid
+from pathlib import Path
+from types import SimpleNamespace
+from PySide6.QtCore import QObject, QTimer, Signal, Qt
+from PySide6.QtGui import QPixmap
+from .theme_draft import ThemeDraft, canonical_theme, validate_draft_frames
+
+
+class StudioThemeDraftController(QObject):
+    finished = Signal(str, object)
+    failed = Signal(str, str, str)
+    stage = Signal(str, str)
+    exported = Signal(str, str)
+    recoverable_failure = Signal(str, object, str, str)
+
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.current = None
+        self.last_valid = None
+        self.evidence = None
+        self.phase = 'EMPTY'
+        self.operation = ''
+        self.cancel_event = threading.Event()
+        self.started = time.monotonic()
+        self.error = ''
+        self.category = ''
+        self.detail = ''
+        self.events = []
+        self.animation_error = ''
+        self.animation_metrics = {}
+        self.design = {}
+        self.finished.connect(self._ready)
+        self.failed.connect(self._failed)
+        self.stage.connect(self._stage)
+        self.exported.connect(self._exported)
+        self.recoverable_failure.connect(self._recoverable_failure)
+        self.timer = QTimer(self)
+        self.timer.setInterval(1000)
+        self.timer.timeout.connect(self._tick)
+        page.destroyed.connect(lambda: self.cancel_event.set())
+
+    def begin(self, generation, cue_id, scope='subtitle', provider='', model=''):
+        from .studio_commands import cue_by_id
+        from .studio_project import studio_data_root
+        self.cancel_event.set()
+        self.page._stop_storyboard_animation()
+        self.cancel_event = threading.Event()
+        cue = cue_by_id(self.page.project, cue_id)
+        speaker = next((s.name for s in self.page.project.speakers if s.id==cue.speaker_id), '')
+        self.current = ThemeDraft(uuid.uuid4().hex, generation, cue_id, cue.text, speaker,
+                                  scope, provider, model)
+        self.project = self.page.project
+        self.root = studio_data_root()/'logs/theme-drafts'/self.current.request_id
+        self.operation = self.current.request_id+'/provider'
+        self.phase = 'PROVIDER'
+        self.evidence = None
+        self.error = self.category = ''
+        self.events = []
+        self.animation_error = ''
+        self.animation_metrics = {}
+        self.last_export = ''
+        self.design = {}
+        import copy
+        from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+        self.settings = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
+        models=self.settings.get('models',{})
+        try:
+            self.provider_budget=max(1.,min(600.,float(models.get('ai_design_cli_timeout_seconds') or models.get('ai_design_timeout_seconds') or 300)))
+        except (TypeError,ValueError):
+            self.provider_budget=300.
+        self.apply_targets = None
+        self.auto_apply = True
+        self.page._pending_web_theme = None
+        self.page._show_studio_hint('')
+        self._set_phase('PROVIDER', '等待当前模型输出')
+        return self.current
+
+    def receive(self, generation, cue_id, suggestion):
+        if (self.current is None or generation!=self.current.generation
+                or cue_id!=self.current.cue_id or self.phase!='PROVIDER'
+                or self.page.project is not self.project or self.cancel_event.is_set()):
+            return
+        if suggestion.source != 'ai':
+            self._failed(self.operation, suggestion.message or '模型没有返回有效主题', 'provider_error')
+            return
+        self.current = self.current.with_theme(suggestion.theme, getattr(suggestion,'trace_path',''))
+        self.design = dict(brief=getattr(suggestion,'brief',{}),concepts=getattr(suggestion,'concepts',[]),
+            selected_concept_id=getattr(suggestion,'selected_concept_id',''),quality=getattr(suggestion,'quality',{}),
+            repair_count=getattr(suggestion,'repair_count',0))
+        evidence = getattr(suggestion,'render_evidence',None)
+        if evidence and evidence.get('passed') and evidence.get('request_id')==self.current.request_id:
+            self._ready(self.operation,evidence)
+        else:
+            self.render()
+
+    def adopt(self, theme, cue_id, *, label='导入主题', auto_apply=True):
+        self.page._ai_request_generation += 1
+        self.begin(self.page._ai_request_generation, cue_id, 'fullscreen', provider='import')
+        self.current = self.current.with_theme(theme)
+        self.auto_apply = auto_apply
+        self.detail = label
+        self.render()
+        return self.current.request_id
+
+    def _set_phase(self, phase, detail):
+        self.phase, self.detail = phase, detail
+        self.started = time.monotonic()
+        self.events.append(dict(phase=phase,at=time.time(),detail=detail))
+        self._actions()
+        self.timer.start() if phase in {'PROVIDER','RENDERING','EXPORTING'} else self.timer.stop()
+        self._tick()
+
+    def _actions(self):
+        valid = self.is_valid() and self.phase in {'READY','APPLIED','EXPORTED'}
+        for name in ('ai_apply_button','ai_save_style_button','ai_export_archive_button'):
+            button = getattr(self.page,name,None)
+            if button is not None: button.setEnabled(valid)
+        retry = getattr(self.page,'ai_retry_render_button',None)
+        if retry is not None:
+            retry.setEnabled(bool(self.current and self.current.theme_json) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+        cancel = getattr(self.page,'ai_cancel_render_button',None)
+        if cancel is not None: cancel.setEnabled(self.phase in {'PROVIDER','RENDERING','EXPORTING'})
+        for button in getattr(self.page,'ai_directed_repair_buttons',[]):
+            button.setEnabled(bool(self.current and self.current.theme_json) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+
+    def _tick(self):
+        if self.current is None: return
+        elapsed = time.monotonic()-self.started
+        limit = {'PROVIDER':getattr(self,'provider_budget',300), 'RENDERING':40, 'EXPORTING':65}.get(self.phase)
+        if limit and elapsed>limit:
+            self._failed(self.operation, f'{self.detail}超过{limit}秒时限', self.phase.lower()+'_timeout')
+            return
+        state = f'{self.detail} · {elapsed:.0f}s' if limit else self.detail
+        metrics = self.animation_metrics
+        if metrics:
+            state += f" · 动画 {metrics['fps']:.1f}fps / p95 {metrics['p95_ms']:.0f}ms"
+        self.page.ai_confidence.setText(state)
+
+    def _stage(self, operation, detail):
+        if operation != self.operation or self.cancel_event.is_set(): return
+        self.detail = detail
+        self._tick()
+
+    def render(self):
+        if self.current is None or not self.current.theme_json: return
+        self.page._stop_storyboard_animation()
+        self.animation_metrics = {}
+        self.cancel_event.set()
+        self.cancel_event = threading.Event()
+        cancel = self.cancel_event
+        draft = self.current
+        self.operation = draft.request_id+'/render/'+uuid.uuid4().hex
+        operation = self.operation
+        output = self.root/operation.rsplit('/',1)[-1]
+        self._set_phase('RENDERING','校验当前主题与六帧动画')
+        self.page._ai_request_active = True
+        self.page.ai_generate.setEnabled(True)
+        self.page.ai_generate.setText('取消生成')
+        self.page.ai_suggestion_card.show()
+        self.page.ai_suggestion_title.setText('网页主题 · '+str(draft.theme.get('name','')))
+        def work():
+            try:
+                evidence = validate_draft_frames(draft,output,
+                    cancel_check=cancel.is_set,
+                    progress=lambda value:self.stage.emit(operation,value))
+                if not cancel.is_set(): self.finished.emit(operation,evidence)
+            except Exception as exc:
+                if not cancel.is_set(): self.failed.emit(operation,str(exc),getattr(exc,'category','render_error'))
+        threading.Thread(target=work,daemon=True,name='theme-draft-validation').start()
+
+    def _ready(self, operation, evidence):
+        if (operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False) or self.page.project is not self.project
+                or evidence['content_hash']!=self.current.content_hash): return
+        from .style_recipe import StyleRecipe
+        draft = self.current
+        self.evidence = evidence
+        self.last_valid = draft
+        self.page._pending_web_theme = SimpleNamespace(cue_id=draft.cue_id,theme=draft.theme,
+            name=draft.theme.get('name',''),request_id=draft.request_id,content_hash=draft.content_hash,
+            recipe=StyleRecipe(name=draft.theme.get('name',''),engine='remotion',web_theme=draft.theme))
+        frozen_pending = self.page._pending_web_theme
+        self.page._ai_request_active = False
+        self.page._ai_cancel_event = None
+        self.page._set_ai_input_sections_visible(True)
+        self.page.ai_generate.setText('重新生成')
+        self.page._finish_ai_progress_bar()
+        self.page.ai_refine_row.show()
+        self.page.ai_web_theme_storyboard_wrap.show()
+        for label, frame in zip(getattr(self.page,'ai_storyboard_six_labels',()),evidence['frames']):
+            label.setPixmap(QPixmap(frame['path']).scaled(label.size(),Qt.AspectRatioMode.KeepAspectRatio,
+                                                         Qt.TransformationMode.SmoothTransformation))
+            label.setToolTip(f"{frame['seconds']:.2f}s · {frame['render_ms']:.0f}ms")
+        self.page.ai_preview.setPlainText(str(draft.theme.get('concept',''))+'\n'+str(draft.theme.get('notes','')))
+        concepts = self.design.get('concepts',[])
+        self.page.ai_concept_details.setPlainText('\n\n'.join(
+            ('采用 · ' if c['id']==self.design.get('selected_concept_id') else '')+
+            f"{c['id']} · {c['name']} · 规则评分 {c['rule_score']}/100\n{c['subject']}\n"
+            f"{c['composition']}\n性能开销：{c['estimated_performance']} · 风险：{'；'.join(c['risks']) or '未报告'}"
+            for c in concepts) or '导入固定主题；未重新生成设计方向')
+        self.page.ai_quality_details.setText('校验警告：'+('；'.join(evidence.get('warnings',[])+
+            self.design.get('quality',{}).get('sanitizer_changes',[])) or '未发现')+'\n'+evidence.get('visual_review','未进行视觉模型复核'))
+        self._set_phase('READY','六帧校验通过 · '+evidence.get('visual_review','未进行视觉模型复核'))
+        QTimer.singleShot(0,lambda:self.page._scroll_ai_panel_into_view(self.page.ai_web_theme_storyboard_wrap))
+        self.page._start_web_theme_storyboard(draft.theme)
+        if not self.auto_apply:
+            return
+        # Preserve the established generate→current cue behavior, but only
+        # after this exact immutable theme has produced real valid frames.
+        targets = getattr(self,'apply_targets',None) or [draft.cue_id]
+        self.apply_targets = None
+        try:
+            applied = sum(bool(self.page._apply_web_theme(target,draft.theme)) for target in targets)
+        except Exception as exc:
+            self.page._pending_web_theme = frozen_pending
+            self.error,self.category=str(exc),'apply_error'
+            self._set_phase('READY','草稿已验证；应用失败，可重试或导出当前草稿：'+str(exc))
+            self._save_state()
+            return
+        self.page._pending_web_theme = frozen_pending
+        if applied:
+            self.bind_pending()
+            self._set_phase('APPLIED','当前主题已验证并应用 · '+evidence.get('visual_review','未进行视觉模型复核'))
+        else:
+            self.page._show_studio_hint('草稿已验证；当前字幕应用失败，可重试应用或导出当前草稿')
+
+    def bind_pending(self):
+        pending = getattr(self.page,'_pending_web_theme',None)
+        if pending and self.current and canonical_theme(pending.theme)==self.current.theme_json:
+            pending.request_id = self.current.request_id
+            pending.content_hash = self.current.content_hash
+
+    def is_valid(self):
+        return bool(self.current and self.evidence and self.evidence.get('passed')
+                    and self.evidence['content_hash']==self.current.content_hash
+                    and self.page.project is self.project)
+
+    def allow_pending(self):
+        pending = getattr(self.page,'_pending_web_theme',None)
+        valid = self.is_valid() and pending is not None and getattr(pending,'request_id',None)==self.current.request_id
+        return bool(valid and canonical_theme(pending.theme)==self.current.theme_json
+                    and self.phase in {'READY','APPLIED','EXPORTED'})
+
+    def cancel(self):
+        if self.phase not in {'PROVIDER','RENDERING','EXPORTING'}: return
+        self._failed(self.operation,'当前请求已取消；已应用的主题保留','cancelled')
+
+    def invalidate(self):
+        self.cancel_event.set()
+        self.operation = uuid.uuid4().hex
+        self.page._stop_storyboard_animation()
+        self.page._pending_web_theme = None
+        self.page._ai_request_active = False
+        self._set_phase('CANCELLED','已忽略当前草稿')
+
+    def repair(self, instruction, *, theme=None, cue_id=None, targets=None):
+        if self.phase in {'PROVIDER','RENDERING','EXPORTING'}: return
+        from .studio_ai import refine_web_theme_design
+        from dataclasses import replace
+        previous = self.current
+        if theme is not None:
+            from .studio_commands import cue_by_id
+            from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+            import copy
+            cue=cue_by_id(self.page.project,cue_id)
+            settings=copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
+            selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+            speaker=next((s.name for s in self.page.project.speakers if s.id==cue.speaker_id),'')
+            previous=ThemeDraft('',0,cue_id,cue.text,speaker,'fullscreen',selection.provider,selection.model).with_theme(theme)
+        else:
+            if previous is None or not previous.theme_json:return
+            settings = self.settings
+        self.page._ai_request_generation += 1
+        generation = self.page._ai_request_generation
+        self.begin(generation,previous.cue_id,previous.scope,previous.provider,previous.model)
+        self.settings = settings
+        self.apply_targets = list(targets or [previous.cue_id])
+        self.current = replace(self.current,text=previous.text,speaker=previous.speaker)
+        operation,cancel = self.operation,self.cancel_event
+        self.page._ai_request_active = True
+        self.page.ai_generate.setText('取消生成')
+        self.page._show_ai_progress_bar(True)
+        def work():
+            try:
+                result=refine_web_theme_design(previous.theme,instruction,cue_text=previous.text,
+                    speaker_name=previous.speaker,runtime_settings=settings,deadline_seconds=180,
+                    cancel_check=cancel.is_set,stage_callback=lambda value:self.stage.emit(operation,value))
+                if cancel.is_set(): return
+                if result.source != 'refined': raise RuntimeError(result.message)
+                result.source = 'ai'
+                self.page.ai_web_theme_signal.emit(generation,previous.cue_id,result)
+            except Exception as exc:
+                if not cancel.is_set():self.failed.emit(operation,str(exc),getattr(exc,'category','repair_error'))
+        threading.Thread(target=work,daemon=True,name='theme-directed-repair').start()
+        return self.current.request_id
+
+    def _failed(self, operation, message, category):
+        if operation!=self.operation or self.phase not in {'PROVIDER','RENDERING','EXPORTING'}: return
+        self.cancel_event.set()
+        self.page._stop_storyboard_animation()
+        self.error,self.category = message,category
+        self.page._ai_request_active = False
+        self.page._ai_cancel_event = None
+        self.page.ai_generate.setEnabled(True)
+        self.page.ai_generate.setText('重新生成')
+        self.page._set_ai_input_sections_visible(True)
+        self.page._show_ai_progress_bar(False)
+        self._set_phase('CANCELLED' if category=='cancelled' else 'FAILED',f'{message}；已应用主题保留')
+        demo = getattr(self.page,'ai_web_theme_demo_label',None)
+        if demo is not None: demo.setText(message+'\n可重试预览或复制诊断')
+        self.page.ai_preview.setPlainText(message+'\n请求：'+self.current.request_id)
+        self._save_state()
+
+    def _recoverable_failure(self, operation, theme, message, category):
+        if operation!=self.operation or self.cancel_event.is_set():return
+        self.current=self.current.with_theme(theme)
+        self._failed(operation,message,category)
+
+    def export(self, destination):
+        if not self.allow_pending():
+            self.page._show_studio_hint('当前主题尚未通过渲染校验，不能导出')
+            return
+        draft = self.current
+        self.last_export = ''
+        self.page._show_studio_hint('正在验证当前导出档案')
+        self.cancel_event = threading.Event()
+        cancel = self.cancel_event
+        self.operation = draft.request_id+'/export/'+uuid.uuid4().hex
+        operation = self.operation
+        output = self.root/('export-'+uuid.uuid4().hex)
+        self._set_phase('EXPORTING','写入并重新渲染导出档案')
+        def work():
+            from .web_theme import export_theme_archive, import_theme_archive
+            try:
+                def verify(folder):
+                    imported = import_theme_archive(folder/'theme.json')
+                    if canonical_theme(imported)!=draft.theme_json or canonical_theme(import_theme_archive(folder/'theme.html'))!=draft.theme_json:
+                        raise ValueError('导出重读的主题身份不一致')
+                    validate_draft_frames(draft,output,cancel_check=cancel.is_set,
+                        progress=lambda value:self.stage.emit(operation,value),exact_html_path=folder/'theme.html')
+                folder = export_theme_archive(draft.theme,destination,sample_text=draft.text,speaker=draft.speaker,
+                    validate_before_publish=verify,cancel_check=cancel.is_set)
+                if not cancel.is_set(): self.exported.emit(operation,str(folder))
+            except Exception as exc:
+                if not cancel.is_set(): self.failed.emit(operation,str(exc),'export_error')
+        threading.Thread(target=work,daemon=True,name='theme-draft-export').start()
+
+    def _exported(self, operation, folder):
+        if operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False): return
+        self._set_phase('EXPORTED','当前档案已重读并通过独立渲染')
+        self.page._show_studio_hint(f'档案已导出：{folder} · 请求 {self.current.request_id[:8]}')
+        self.last_export = folder
+        self._save_state()
+
+    def diagnostics(self):
+        return dict(request_id=self.current.request_id if self.current else '',phase=self.phase,
+            provider=self.current.provider if self.current else '',model=self.current.model if self.current else '',
+            scope=self.current.scope if self.current else '',content_hash=self.current.content_hash if self.current else '',
+            error=self.error,category=self.category,events=self.events,evidence=self.evidence,
+            animation_error=self.animation_error,animation_metrics=self.animation_metrics,
+            design=self.design,
+            trace_path=self.current.trace_path if self.current else '')
+
+    def _save_state(self):
+        self.root.mkdir(parents=True,exist_ok=True)
+        (self.root/'request.json').write_text(json.dumps(self.diagnostics(),ensure_ascii=False,indent=2),encoding='utf8')

@@ -340,7 +340,8 @@ class MpvCanvas(QFrame):
                 # Reusing a ring file before mpv reads it can show mixed frames.
                 while posted and not acknowledged.wait(.005):
                     if epoch!=self._web_live_epoch or not controller.running:break
-                self.web_publication_metrics.append({'wall':perf_counter(),'epoch':epoch,
+                self.web_publication_metrics.append({**context,'wall':perf_counter(),'epoch':epoch,
+                    'applied_at':applied_state.get('at'),
                     'queue_ms':(started-float(context.get('received_perf',started)))*1000,
                     'decode_ms':(decoded_at-started)*1000,'crop_copy_ms':(cropped_at-decoded_at)*1000,
                     'write_ms':(written_at-cropped_at)*1000,

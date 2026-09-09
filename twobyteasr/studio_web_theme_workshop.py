@@ -33,9 +33,9 @@ from PySide6.QtWidgets import (
 from .web_theme import export_theme_archive, import_theme_archive
 
 # 演示带参数与 AI 面板一致（十七轮）：30fps 采样 2.4s，显示时裁掉上部空白。
-_DEMO_SECONDS = 2.4
+_DEMO_SECONDS = 3.0
 _DEMO_FPS = 30.0
-_DEMO_BAND_KEEP = 0.68
+_DEMO_BAND_KEEP = 1.0
 
 _QUICK_ASKS = (
     "更醒目一点",
@@ -70,6 +70,8 @@ class WebThemeWorkshopDialog(QDialog):
         self.setWindowTitle("AI 字幕工坊 · 对话式精修")
         self.setMinimumSize(980, 660)
         self.page = page
+        self._project = page.project
+        self._draft_watch = None
         self.cue_id = str(cue_id)
         self.cue_text = str(cue_text or "这是字幕特效的动画演示")
         self.speaker_name = str(speaker_name or "")
@@ -84,7 +86,6 @@ class WebThemeWorkshopDialog(QDialog):
         self._worker = None
         self._live_worker = None
         self._bridge = None
-        self._refine_finished.connect(self._on_refine_finished)
         self._stage_changed.connect(self._on_stage_changed)
 
         root = QVBoxLayout(self)
@@ -220,35 +221,26 @@ class WebThemeWorkshopDialog(QDialog):
     # demo strip（与 AI 面板演示带同源：真实渲染帧循环）
     # ------------------------------------------------------------------
 
-    def _start_preview(self) -> None:
-        """演示带：十九轮优先实时 HTML 泵（首帧 <2s 循环动画），回退批量 still。"""
+    def _start_preview(self):
         self._stop_preview()
-        self._frames = []
-        self._cursor = 0
-        self._preview.setText("渲染中…")
-        self._preview.setPixmap(QPixmap())
-        from .live_web_preview import LiveWebPreviewWorker, live_preview_enabled
-
-        if live_preview_enabled():
-            worker = LiveWebPreviewWorker(
-                loop_seconds=_DEMO_SECONDS, name="web-theme-workshop-live",
-            )
-            worker.frame_ready.connect(self._on_preview_live_frame)
-            worker.failed.connect(self._on_preview_live_failed)
-            try:
-                worker.configure(
-                    theme=self.theme,
-                    text=self.cue_text,
-                    duration_seconds=_DEMO_SECONDS,
-                )
-                worker.start()
-                self._live_worker = worker
-                return
-            except Exception:
-                pass
-        self._start_batch_preview()
+        self._preview.setText('加载动画…')
+        from .live_web_preview import LiveWebPreviewWorker
+        worker=LiveWebPreviewWorker(loop_seconds=3.,width=960,height=540,name='web-theme-workshop-live')
+        self._live_worker=worker
+        worker.frame_ready.connect(self._on_preview_live_frame)
+        worker.failed.connect(self._on_preview_live_failed)
+        worker.configure(theme=self.theme,text=self.cue_text,speaker=self.speaker_name,duration_seconds=3.)
+        worker.start()
+        def deadline():
+            if self._live_worker is worker and not getattr(self,'_preview_received',False):
+                worker.stop()
+                self._preview.setText('动画加载超时，可关闭后重试；原主题保留')
+        self._preview_received=False
+        QTimer.singleShot(6000,deadline)
 
     def _on_preview_live_frame(self, data, cue_ms: float, stage_ms: float) -> None:
+        if getattr(data,'worker_id',None) != id(self._live_worker): return
+        self._preview_received=True
         # 二十七轮：worker 发原始 PNG bytes（解码在消费方）；兼容历史
         # (QImage, bbox) 元组与 QImage 形态。
         image = data[0] if isinstance(data, tuple) else (
@@ -266,30 +258,10 @@ class WebThemeWorkshopDialog(QDialog):
             Qt.TransformationMode.SmoothTransformation,
         ))
 
-    def _on_preview_live_failed(self, message: str) -> None:
-        self._live_worker = None
-        self._start_batch_preview()
-
-    def _start_batch_preview(self) -> None:
-        class _Bridge(QWidget):
-            frame_ready = Signal(str, str)
-
-        self._bridge = _Bridge()
-        self._bridge.frame_ready.connect(self._on_preview_frame)
-        from .studio_web_theme_browser import _PreviewWorkerThread
-
-        step = 1.0 / _DEMO_FPS
-        steps = int(round(_DEMO_SECONDS * _DEMO_FPS))
-        jobs = [
-            (f"demo@{index * step:.4f}", copy.deepcopy(self.theme), index * step, self.cue_text)
-            for index in range(steps)
-        ]
-        self._worker = _PreviewWorkerThread(
-            jobs,
-            on_result=lambda key, path: self._bridge.frame_ready.emit(str(key), str(path)),
-            on_done=lambda: None,
-        )
-        self._worker.start()
+    def _on_preview_live_failed(self,message):
+        if self.sender() is not self._live_worker:return
+        self._stop_preview()
+        self._preview.setText('动画预览失败：'+message+'\n可关闭后重试；原主题保留')
 
     def _stop_preview(self) -> None:
         if self._timer is not None:
@@ -366,62 +338,35 @@ class WebThemeWorkshopDialog(QDialog):
         if len(targets) > 1:
             request += f"（该主题同时用于 {len(targets)} 条字幕，请保持整体风格统一）"
 
-        def work() -> None:
-            from .studio_ai import refine_web_theme_design
-            from .provider_registry import GLOBAL_PROVIDER_REGISTRY
-
-            try:
-                suggestion = refine_web_theme_design(
-                    theme_copy,
-                    request,
-                    cue_text=cue_text,
-                    speaker_name=self.speaker_name,
-                    runtime_settings=GLOBAL_PROVIDER_REGISTRY.settings(),
-                    cancel_check=lambda: not self.isVisible(),
-                    stage_callback=lambda stage: self._stage_changed.emit(generation, str(stage)),
-                )
-                self._refine_finished.emit(generation, suggestion, list(targets))
-            except Exception as exc:  # noqa: BLE001 - 任何失败都回到对话里
-                self._refine_finished.emit(generation, exc, list(targets))
-
-        threading.Thread(target=work, daemon=True, name="web-theme-workshop-refine").start()
-
-    def _on_refine_finished(self, generation: int, payload, target_ids) -> None:
-        if generation != self._generation:
+        if self.page.project is not self._project:return
+        drafts=self.page._theme_drafts()
+        request_id=drafts.repair(request,theme=theme_copy,cue_id=self.cue_id,targets=targets)
+        if not request_id:
+            self._refine_active=False;self._send.setEnabled(True);self._send.setText('发送给 AI')
+            self._status.setText('当前请求仍在进行，请稍后修改')
             return
-        self._refine_active = False
-        self._send.setEnabled(True)
-        self._send.setText("发送给 AI")
-        if isinstance(payload, Exception):
-            self._status.setText("修改失败")
-            self._append_chat("ai", f"修改未完成：{payload}\n原主题已保留，可换个说法再试。")
-            return
-        suggestion = payload
-        if suggestion.source != "refined":
-            self._status.setText("修改失败")
-            self._append_chat(
-                "ai", f"{suggestion.message or 'AI 修改失败'}\n原主题已保留，可继续提要求。"
-            )
-            return
-        self.theme = dict(suggestion.theme or {})
-        applied = 0
-        apply_web = getattr(self.page, "_apply_web_theme", None)
-        for cue_id in list(target_ids or []):
-            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(self.theme)):
-                applied += 1
-        self._rounds += 1
-        self._refresh_header()
-        self._start_preview()
-        self._status.setText(f"已更新（{suggestion.elapsed_seconds:.0f}s）")
-        self._append_chat(
-            "ai",
-            f"已按你的要求更新主题并套用到 {applied} 条字幕（{suggestion.elapsed_seconds:.0f}s）。"
-            "不满意就继续说，我会基于最新版本再改。",
-        )
+        self._watch_draft(request_id)
 
-    # ------------------------------------------------------------------
-    # scope / apply / restore / archive
-    # ------------------------------------------------------------------
+    def _watch_draft(self, request_id, export_destination=None):
+        drafts=self.page._theme_drafts()
+        self._owned_draft_request=request_id
+        if self._draft_watch is not None:self._draft_watch.stop()
+        timer=QTimer(self);self._draft_watch=timer
+        def tick():
+            if self.page.project is not self._project or not drafts.current or drafts.current.request_id!=request_id:
+                timer.stop();self._refine_active=False;self._send.setEnabled(True)
+                self._status.setText('此请求已被替换');return
+            self._status.setText(drafts.detail)
+            if drafts.phase in {'PROVIDER','RENDERING','EXPORTING'}:return
+            if drafts.is_valid() and drafts.phase in {'READY','APPLIED','EXPORTED'}:
+                if export_destination and drafts.phase!='EXPORTED':
+                    drafts.export(export_destination);return
+                self.theme=drafts.current.theme
+                self._refresh_header();self._start_preview()
+                self._append_chat('ai','当前主题已验证。'+('档案：'+drafts.last_export if export_destination else '已应用。'))
+            else:self._append_chat('ai',drafts.detail)
+            self._refine_active=False;self._send.setEnabled(True);self._send.setText('发送给 AI');timer.stop()
+        timer.timeout.connect(tick);timer.start(100)
 
     def _target_cue_ids(self) -> list[str]:
         session = getattr(self.page, "session", None)
@@ -443,72 +388,28 @@ class WebThemeWorkshopDialog(QDialog):
             )
         ]
 
-    def _apply_current_to_scope(self) -> None:
-        targets = self._target_cue_ids()
-        if not targets:
-            self._append_chat("ai", "所选范围内没有可套用的特效字幕。")
-            return
-        apply_web = getattr(self.page, "_apply_web_theme", None)
-        applied = sum(
-            1 for cue_id in targets
-            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(self.theme))
-        )
-        if applied:
-            # 二十四轮：套用后排队条带预热，被套 cue 逐条有帧。
-            warm = getattr(self.page, "_queue_web_strip_warm", None)
-            if callable(warm):
-                warm(targets)
-        self._append_chat("ai", f"已把当前主题套用到 {applied} 条字幕。")
+    def _adopt_current(self, theme, export_destination=None):
+        if self.page.project is not self._project:return
+        drafts=self.page._theme_drafts()
+        request_id=drafts.adopt(theme,self.cue_id,auto_apply=not bool(export_destination))
+        drafts.apply_targets=self._target_cue_ids() or [self.cue_id]
+        self._watch_draft(request_id,export_destination)
 
-    def _restore_original(self) -> None:
-        targets = self._target_cue_ids()
-        apply_web = getattr(self.page, "_apply_web_theme", None)
-        applied = 0
-        for cue_id in targets or [self.cue_id]:
-            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(self._original_theme)):
-                applied += 1
-        self.theme = copy.deepcopy(self._original_theme)
-        self._rounds = 0
-        self._refresh_header()
-        self._start_preview()
-        self._append_chat("ai", f"已恢复本次进入工坊前的原始主题（套用 {applied} 条）。")
+    def _apply_current_to_scope(self):
+        self._adopt_current(self.theme)
 
-    def _export_archive(self) -> None:
-        dest = QFileDialog.getExistingDirectory(
-            self, "选择档案保存位置（将创建 <主题名>.2byte-theme 文件夹）"
-        )
-        if not dest:
-            return
-        try:
-            folder = export_theme_archive(
-                self.theme, dest, sample_text=self.cue_text, speaker=self.speaker_name,
-            )
-        except Exception as exc:  # noqa: BLE001
-            self._append_chat("ai", f"导出失败：{exc}")
-            return
-        self._append_chat("ai", f"档案已导出：{folder}")
+    def _restore_original(self):
+        self._adopt_current(self._original_theme)
 
-    def _import_archive(self) -> None:
-        path, _filter = QFileDialog.getOpenFileName(
-            self, "导入 .2byte-theme 档案", "", "2ByteASR 主题档案 (theme.html theme.json)"
-        )
-        if not path:
-            return
-        try:
-            theme = import_theme_archive(path)
-        except Exception as exc:  # noqa: BLE001
-            self._append_chat("ai", f"导入失败：{exc}")
-            return
-        targets = self._target_cue_ids() or [self.cue_id]
-        apply_web = getattr(self.page, "_apply_web_theme", None)
-        applied = sum(
-            1 for cue_id in targets
-            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(dict(theme)))
-        )
-        self.theme = dict(theme)
-        self._refresh_header()
-        self._start_preview()
-        self._append_chat("ai", f"已导入主题「{theme.get('name', '')}」并套用到 {applied} 条字幕。")
+    def _export_archive(self):
+        dest=QFileDialog.getExistingDirectory(self,'选择档案保存位置')
+        if dest:self._adopt_current(self.theme,dest)
+
+    def _import_archive(self):
+        path,_=QFileDialog.getOpenFileName(self,'导入 .2byte-theme 档案','','主题档案 (theme.html theme.json)')
+        if not path:return
+        try:self._adopt_current(import_theme_archive(path))
+        except Exception as exc:self._append_chat('ai','导入失败：'+str(exc))
 
     # ------------------------------------------------------------------
     # lifetime
@@ -516,4 +417,7 @@ class WebThemeWorkshopDialog(QDialog):
 
     def closeEvent(self, event) -> None:
         self._stop_preview()
+        if self._draft_watch is not None:self._draft_watch.stop()
+        drafts=self.page._theme_drafts()
+        if drafts.current and drafts.current.request_id==getattr(self,'_owned_draft_request',None):drafts.cancel()
         super().closeEvent(event)

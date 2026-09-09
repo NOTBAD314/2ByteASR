@@ -1988,10 +1988,14 @@ class StudioWorkspaceBuilder:
         page.ai_apply_scope = apply_scope
         result_row.addWidget(apply_scope, 1)
         apply_button = QPushButton("应用")
+        page.ai_apply_button = apply_button
+        apply_button.setEnabled(False)
         apply_button.setObjectName("studioButton")
         apply_button.clicked.connect(page._apply_ai_preview)
         result_row.addWidget(apply_button, 1)
         save_button = QPushButton("保存样式")
+        page.ai_save_style_button = save_button
+        save_button.setEnabled(False)
         save_button.setObjectName("studioButton")
         save_button.clicked.connect(page._save_ai_design_presets)
         result_row.addWidget(save_button, 1)
@@ -2029,6 +2033,19 @@ class StudioWorkspaceBuilder:
         demo_caption.setObjectName("cardMeta")
         demo_caption.setAlignment(Qt.AlignmentFlag.AlignCenter)
         storyboard_col.addWidget(demo_caption)
+        six_grid = QGridLayout()
+        six_grid.setSpacing(4)
+        page.ai_storyboard_six_labels = []
+        for index in range(6):
+            label = QLabel(f'分镜 {index+1}')
+            label.setMinimumSize(90,55)
+            label.setMaximumHeight(90)
+            label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            label.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
+            label.setStyleSheet('background:#171b22; color:#a0a8b4;')
+            six_grid.addWidget(label,index//3,index%3)
+            page.ai_storyboard_six_labels.append(label)
+        storyboard_col.addLayout(six_grid)
         page.ai_web_theme_demo_label = demo
         # 兼容旧 automation 引用：单框语义（十六轮起不再是三格）。
         page.ai_web_theme_storyboard_labels = [demo]
@@ -2047,7 +2064,52 @@ class StudioWorkspaceBuilder:
         suggestion_layout.addWidget(page.ai_preview)
         page.ai_confidence = QLabel("设计草稿是 AI 输出，不是输入框。")
         page.ai_confidence.setObjectName("cardMeta")
+        page.ai_confidence.setWordWrap(True)
         suggestion_layout.addWidget(page.ai_confidence)
+        concepts_toggle = QPushButton('展开三个概念方向与评分依据')
+        concepts_toggle.setObjectName('studioButton')
+        concepts_toggle.setCheckable(True)
+        page.ai_concept_details = QPlainTextEdit()
+        page.ai_concept_details.setReadOnly(True)
+        page.ai_concept_details.setMaximumHeight(200)
+        page.ai_concept_details.hide()
+        concepts_toggle.toggled.connect(page.ai_concept_details.setVisible)
+        suggestion_layout.addWidget(concepts_toggle)
+        suggestion_layout.addWidget(page.ai_concept_details)
+        page.ai_quality_details = QLabel('校验结果将在六帧渲染后显示')
+        page.ai_quality_details.setObjectName('cardMeta')
+        page.ai_quality_details.setWordWrap(True)
+        suggestion_layout.addWidget(page.ai_quality_details)
+        repair_grid = QGridLayout()
+        page.ai_directed_repair_buttons = []
+        for index,(label,request) in enumerate((
+            ('修复动画','仅修复入场、持续、退场与短cue时间语义；保留所有主体物件和配色'),
+            ('调整位置','把主字幕放到下三分之一安全区，避免长中文和说话人裁切；保留舞台构图'),
+            ('降低遮挡','降低舞台不透明面积与大范围模糊，保留标志物件和可读性'),
+            ('增强设计感','增强与原主题吻合的材质、机械层级和具象物件联动；避免通用黑条、emoji和满屏发光'))):
+            button = QPushButton(label)
+            button.setObjectName('studioButton')
+            button.setEnabled(False)
+            button.clicked.connect(lambda _checked=False,text=request:page._theme_drafts().repair(text))
+            repair_grid.addWidget(button,index//2,index%2)
+            page.ai_directed_repair_buttons.append(button)
+        suggestion_layout.addLayout(repair_grid)
+        retry_row = QHBoxLayout()
+        page.ai_retry_render_button = QPushButton('重试预览')
+        page.ai_cancel_render_button = QPushButton('取消当前请求')
+        page.ai_draft_diagnostics_button = QPushButton('复制草稿诊断')
+        for button in (page.ai_retry_render_button,page.ai_cancel_render_button,page.ai_draft_diagnostics_button):
+            button.setObjectName('studioButton')
+            retry_row.addWidget(button)
+        page.ai_retry_render_button.setEnabled(False)
+        page.ai_cancel_render_button.setEnabled(False)
+        page.ai_retry_render_button.clicked.connect(lambda:page._theme_drafts().render())
+        page.ai_cancel_render_button.clicked.connect(lambda:page._theme_drafts().cancel())
+        def copy_draft_diagnostics():
+            import json
+            QApplication.clipboard().setText(json.dumps(page._theme_drafts().diagnostics(),ensure_ascii=False,indent=2))
+        page.ai_draft_diagnostics_button.clicked.connect(copy_draft_diagnostics)
+        suggestion_layout.addLayout(retry_row)
         page.ai_progress_bar = QProgressBar()
         page.ai_progress_bar.setTextVisible(False)
         page.ai_progress_bar.setRange(0, 100)
@@ -2083,6 +2145,7 @@ class StudioWorkspaceBuilder:
         refine_layout.setContentsMargins(0, 4, 0, 0)
         refine_layout.setSpacing(6)
         page.ai_export_archive_button = QPushButton("导出档案")
+        page.ai_export_archive_button.setEnabled(False)
         page.ai_export_archive_button.setObjectName("studioButton")
         page.ai_export_archive_button.setToolTip(
             "导出为独立档案（theme.html 双击即可播放动画演示 + theme.json）"

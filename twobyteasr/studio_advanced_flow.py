@@ -436,6 +436,9 @@ class StudioAdvancedFlowMixin:
                 return
         now = time.monotonic()
         self._advanced_canvas_source_kind = "web_live"
+        overlay._web_frame_context = dict(web_worker_id=getattr(data,'worker_id',None),
+            web_content_key=getattr(data,'content_key',''),web_generation=getattr(data,'generation',None),
+            web_cue_ms=float(cue_ms),web_stage_ms=float(stage_ms))
         self._web_live_last_frame_at = now
         first_frame = (
             str(getattr(self, "_web_live_published_cue", "")) != str(getattr(self, "_web_live_cue_id", "") or "")

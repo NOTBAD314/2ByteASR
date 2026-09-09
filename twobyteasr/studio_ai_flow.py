@@ -73,10 +73,21 @@ def _revision_feedback_dialog(parent, index: int) -> tuple[str, bool]:
 class StudioAIFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _theme_drafts(self):
+        value = getattr(self, '_theme_draft_coordinator', None)
+        if value is None:
+            from .studio_theme_draft import StudioThemeDraftController
+            value = self._theme_draft_coordinator = StudioThemeDraftController(self)
+        return value
+
     def _request_ai_suggestion(self) -> None:
         if not self.project or not self.selected_cue_id:
             return
         if self._ai_request_active:
+            drafts = getattr(self, '_theme_draft_coordinator', None)
+            if drafts is not None and drafts.phase in {'PROVIDER','RENDERING','EXPORTING'}:
+                drafts.cancel()
+                return
             if self._ai_cancel_event is not None:
                 self._ai_cancel_event.set()
             self.ai_generate.setEnabled(False)
@@ -95,12 +106,12 @@ class StudioAIFlowMixin:
         if combo is not None:
             scope = str(combo.currentData() or "subtitle")
         if scope == "fullscreen":
-            instruction += "；【效果范围：动效丰富视频画面】场景元素可分布整个画面，"
+            instruction += ("；【效果范围：动效丰富视频画面】场景元素可分布整个画面，"
             "入场出场可以做全屏级的大动效（全屏扫过/物件飞越/装置占满一侧），"
-            "元素位置不局限在字幕附近"
+            "元素位置不局限在字幕附近")
         else:
-            instruction += "；【效果范围：特效字幕】所有场景元素集中在字幕附近的"
-            "底部区域（画面下方约 1/4），画面左右与上方保持干净不遮挡视频"
+            instruction += ("；【效果范围：特效字幕】所有场景元素集中在字幕附近的"
+            "底部区域（画面下方约 1/4），画面左右与上方保持干净不遮挡视频")
         self._ai_last_instruction = instruction
         # A fresh generate replaces the triple; old per-slot revisions no
         # longer map to anything.
@@ -146,16 +157,31 @@ class StudioAIFlowMixin:
         # 缺失时缺省必须是 "web"——回落 "graph" 会走回旧原语图路线。
         route = str(route_combo.currentData() or "web") if route_combo is not None else "web"
         if route == "web":
+            settings_snapshot = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
+            selection = GLOBAL_PROVIDER_REGISTRY.selection(settings_snapshot, stage='polish')
+            drafts = self._theme_drafts()
+            draft = drafts.begin(generation, cue_id, scope, selection.provider, selection.model)
+            provider_operation = drafts.operation
+            request_project = copy.deepcopy(project)
+            render_root = drafts.root/'compiler'
+            cancel_event = drafts.cancel_event
+            self._ai_cancel_event = cancel_event
             self.ai_confidence.setText("AI 正在编写 HTML/CSS 网页主题（无约束解码，通常数十秒内）")
             self.ai_preview.setPlainText("正在生成网页视觉主题...")
 
             def web_work():
                 try:
+                    from .theme_draft import validate_draft_frames
+                    def validate(theme, remaining):
+                        return validate_draft_frames(draft.with_theme(theme),render_root/uuid.uuid4().hex,
+                            cancel_check=cancel_event.is_set,deadline_seconds=remaining,
+                            progress=lambda value:drafts.stage.emit(provider_operation,value))
                     suggestion = request_web_theme_design(
-                        project,
+                        request_project,
                         cue_id,
                         instruction,
-                        GLOBAL_PROVIDER_REGISTRY.settings(),
+                        settings_snapshot,
+                        effect_scope=scope,request_id=draft.request_id,render_validator=validate,
                         cancel_check=lambda: cancel_event.is_set() or self._close_requested,
                         stage_callback=report_stage,
                         on_stream_text=lambda chunk: self.ai_stream_line_signal.emit(
@@ -165,8 +191,11 @@ class StudioAIFlowMixin:
                     if generation == self._ai_request_generation and not cancel_event.is_set():
                         self.ai_web_theme_signal.emit(generation, cue_id, suggestion)
                 except Exception as exc:
-                    if generation == self._ai_request_generation:
-                        self.ai_failed_signal.emit(str(exc))
+                    if generation == self._ai_request_generation and not cancel_event.is_set():
+                        if getattr(exc,'preview_theme',None):
+                            drafts.recoverable_failure.emit(provider_operation,exc.preview_theme,str(exc),getattr(exc,'category','render_error'))
+                        else:
+                            drafts.failed.emit(provider_operation, str(exc), getattr(exc,'category','provider_error'))
 
             threading.Thread(target=web_work, daemon=True, name="studio-ai-web").start()
             return
@@ -527,6 +556,10 @@ class StudioAIFlowMixin:
     def _ai_stage_changed(self, generation: int, stage: str) -> None:
         if generation != self._ai_request_generation:
             return
+        drafts = getattr(self,'_theme_draft_coordinator',None)
+        if drafts is not None and drafts.current and drafts.current.generation == generation:
+            if drafts.phase != 'PROVIDER' or drafts.cancel_event.is_set(): return
+            drafts.detail = stage
         labels = {
             AIDesignStage.PREPARING_CONTEXT.value: "正在准备字幕与字体上下文",
             AIDesignStage.CONNECTING_PROVIDER.value: "正在连接 Provider",
@@ -615,7 +648,7 @@ class StudioAIFlowMixin:
             if section is not None:
                 section.setVisible(visible)
 
-    def _scroll_ai_panel_into_view(self) -> None:
+    def _scroll_ai_panel_into_view(self, target=None) -> None:
         """点击生成后把设计草稿卡滚到可见——不用手动下滑找进度。"""
         drawer = getattr(self, "context_drawer", None)
         if drawer is not None:
@@ -623,7 +656,7 @@ class StudioAIFlowMixin:
                 drawer.setCurrentIndex(0)
             except Exception:
                 pass
-        target = getattr(self, "ai_stream_console", None) or getattr(
+        target = target or getattr(self, "ai_stream_console", None) or getattr(
             self, "ai_suggestion_card", None
         )
         if target is None:
@@ -645,6 +678,9 @@ class StudioAIFlowMixin:
         a CMD-style window above the progress bar, like ASR's built-in CMD)."""
         if generation != getattr(self, "_ai_request_generation", -1):
             return
+        drafts = getattr(self,'_theme_draft_coordinator',None)
+        if drafts is not None and drafts.current and drafts.current.generation == generation:
+            if drafts.phase != 'PROVIDER' or drafts.cancel_event.is_set(): return
         window = getattr(self, "_ai_generation_window", None)
         if window is not None:
             window.append_tail(chunk)
@@ -678,264 +714,111 @@ class StudioAIFlowMixin:
             return
         bar.setValue(100)
 
+        generation = self._ai_request_generation
         def hide_later() -> None:
-            bar.setVisible(False)
+            if generation == self._ai_request_generation and not self._ai_request_active:
+                bar.setVisible(False)
 
         from PySide6.QtCore import QTimer
 
         QTimer.singleShot(2500, hide_later)
 
     def _ai_web_theme_ready(self, generation: int, cue_id: str, suggestion) -> None:
-        """Publish a generated web theme: apply to the cue + summarize."""
+        """Only the current immutable request may enter the render gate."""
         if generation != getattr(self, "_ai_request_generation", -1):
             return
-        self._ai_request_active = False
-        self._ai_cancel_event = None
-        self._set_ai_input_sections_visible(True)
-        self._finish_ai_progress_bar()
-        window = getattr(self, "_ai_generation_window", None)
-        if window is not None and window.isVisible():
-            window.finish(
-                suggestion.source == "ai",
-                f"{suggestion.message}（{suggestion.elapsed_seconds:.0f}s）",
-                getattr(suggestion, "trace_path", "") or "",
-            )
-        self.ai_generate.setEnabled(True)
-        self.ai_generate.setText("重新生成" if suggestion.source == "ai" else "重试 Provider")
-        fallback_button = getattr(self, "ai_use_local_fallback", None)
-        if fallback_button is not None:
-            fallback_button.setVisible(suggestion.source != "ai")
-        if hasattr(self, "ai_suggestion_card"):
-            self.ai_suggestion_card.show()
-        theme = dict(suggestion.theme or {})
-        self.ai_suggestion_title.setText(f"网页主题 · {theme.get('name', '')}")
-        self.ai_confidence.setText(
-            f"{suggestion.message}（{suggestion.elapsed_seconds:.0f}s · {suggestion.provider or '本地回退'}）"
-        )
-        concept = str(theme.get("concept") or "").strip()
-        notes = str(theme.get("notes") or "").strip()
-        cue_text = ""
-        try:
-            cue_text = cue_by_id(self.project, cue_id).text
-        except Exception:
-            cue_text = ""
-        self.ai_preview.setPlainText(
-            "\n".join(part for part in (concept, notes, f"字幕：{cue_text}") if part)
-        )
-        self._start_web_theme_storyboard(dict(theme or {}))
-        apply_web = getattr(self, "_apply_web_theme", None)
-        applied = bool(callable(apply_web) and apply_web(cue_id, theme))
-        if not applied:
-            self.ai_preview.appendPlainText("\n⚠ 网页主题未能应用到当前字幕（详见状态提示）。")
+        self._theme_drafts().receive(generation, cue_id, suggestion)
         self._ai_refine_rounds = 0
-        refine_row = getattr(self, "ai_refine_row", None)
-        if refine_row is not None:
-            refine_row.setVisible(True)
 
-    # 演示时间轴（十七轮用户反馈"太卡/太小"）：30fps 采样 2.4s=72 帧
-    # （worker 8 帧一批渐进产出，首帧到即播）；渲染仍为 16:9 全帧，显示时
-    # 裁掉上部空白只留字幕带+近旁特效，画面更大更聚焦。
-    _STORYBOARD_DEMO_SECONDS = 2.4
-    _STORYBOARD_DEMO_FPS = 30.0
-    _STORYBOARD_BAND_KEEP = 0.68  # 保留底部 68%（字幕带+卡牌扫过区）
+    # One full-frame LIVE page per immutable draft; the six validated stills
+    # stay visible if animation fails. There is no silent batch-render fallback.
+    _STORYBOARD_LOOP_SECONDS = 3.0
+    _STORYBOARD_BAND_KEEP = 1.0
 
     def _start_web_theme_storyboard(self, theme: dict) -> None:
-        """设计草稿的单条大幅动画演示（真实 HTML/CSS 帧循环播放）。
-
-        十九轮：优先走实时 HTML 泵（常驻 Chromium 页 wall-clock 循环取帧，
-        首帧 <2s、零批量渲染）；offscreen/服务不可用回退到旧批量 still 网格。
-        """
-        wrap = getattr(self, "ai_web_theme_storyboard_wrap", None)
-        demo = getattr(self, "ai_web_theme_demo_label", None)
-        if wrap is None or demo is None:
+        from .theme_draft import canonical_theme
+        drafts = self._theme_drafts()
+        if not drafts.is_valid() or canonical_theme(theme) != drafts.current.theme_json:
             return
         self._stop_storyboard_animation()
-        wrap.setVisible(True)
-        demo.clear()
-        demo.setText("渲染中…")
-        from .live_web_preview import live_preview_enabled
-
-        if live_preview_enabled() and self._start_storyboard_live(dict(theme)):
-            return
-        self._start_web_theme_storyboard_batch(dict(theme))
-
-    # ------------------------------------------------------------------
-    # 十九轮：演示带实时 HTML 泵
-    # ------------------------------------------------------------------
-    _STORYBOARD_LOOP_SECONDS = 2.4
-
-    def _start_storyboard_live(self, theme: dict) -> bool:
-        """Live pump storyboard: wall-clock loop frames straight to the band."""
-        try:
-            from .live_web_preview import LiveWebPreviewWorker
-        except Exception:
-            return False
-        cue_text = self._pending_web_cue_text()
-        self._storyboard_live_theme = theme
-        worker = LiveWebPreviewWorker(
-            loop_seconds=self._STORYBOARD_LOOP_SECONDS,
-            name="web-live-storyboard",
-        )
-        live_bridge = self._ensure_storyboard_live_bridge()
-        worker.frame_ready.connect(
-            live_bridge.frame_ready.emit
-        )
-        worker.failed.connect(self._on_storyboard_live_failed)
-        try:
-            worker.configure(
-                theme=theme, text=cue_text, duration_seconds=self._STORYBOARD_LOOP_SECONDS,
-            )
-        except Exception:
-            return False
+        draft = drafts.current
+        token = self._storyboard_playback_token
+        self.ai_web_theme_storyboard_wrap.show()
+        self.ai_web_theme_demo_label.setText('正在加载三秒动画…')
+        self._storyboard_frame_times = []
+        self._storyboard_started = time.perf_counter()
+        from .live_web_preview import LiveWebPreviewWorker
+        bridge = self._ensure_storyboard_live_bridge()
+        worker = LiveWebPreviewWorker(loop_seconds=3., width=960, height=540,
+                                      name='web-live-storyboard')
+        worker.frame_ready.connect(lambda data,cue,stage: bridge.frame_ready.emit(token,data,cue,stage))
+        worker.failed.connect(lambda message: bridge.failed.emit(token,message))
         self._storyboard_live_worker = worker
-        worker.start()
-        return True
-
-    def _on_storyboard_live_failed(self, message: str) -> None:
-        self._storyboard_live_worker = None
-        theme = getattr(self, "_storyboard_live_theme", None)
-        if isinstance(theme, dict):
-            self._start_web_theme_storyboard_batch(dict(theme))
-
-    def _on_storyboard_live_frame(self, data, cue_ms: float, stage_ms: float) -> None:
-        from PySide6.QtCore import Qt
-        from PySide6.QtGui import QImage, QPixmap
-
-        demo = getattr(self, "ai_web_theme_demo_label", None)
-        if demo is None:
-            return
-        # 二十七轮：worker 发原始 PNG bytes（解码在消费方）；兼容历史
-        # (QImage, bbox) 元组与 QImage 形态。
-        image = data[0] if isinstance(data, tuple) else (
-            data if isinstance(data, QImage) else QImage.fromData(data)
-        )
-        if image is None or image.isNull():
-            return
-        pixmap = QPixmap.fromImage(image)
-        width, height = pixmap.width(), pixmap.height()
-        band = max(1, int(height * self._STORYBOARD_BAND_KEEP))
-        pixmap = pixmap.copy(0, height - band, width, band)
-        demo.setPixmap(pixmap.scaled(
-            demo.size(),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        ))
-
-    def _start_web_theme_storyboard_batch(self, theme: dict) -> None:
-        demo = getattr(self, "ai_web_theme_demo_label", None)
-        if demo is None:
-            return
-        bridge = self._ensure_web_theme_storyboard_bridge()
-        from .studio_web_theme_browser import _PreviewWorkerThread
-
-        self._storyboard_frames: dict[str, list] = {"demo": []}
-        self._storyboard_cursor = {"demo": 0}
-        step = 1.0 / self._STORYBOARD_DEMO_FPS
-        steps = int(round(self._STORYBOARD_DEMO_SECONDS * self._STORYBOARD_DEMO_FPS))
-        jobs = [
-            (f"demo@{index * step:.4f}", dict(theme), index * step)
-            for index in range(steps)
-        ]
-        worker = _PreviewWorkerThread(
-            jobs,
-            on_result=lambda key, path: bridge.frame_ready.emit(str(key), str(path)),
-            on_done=lambda: None,
-        )
-        self._web_theme_storyboard_worker = worker
-        worker.start()
+        self._storyboard_draft_id = draft.request_id
+        try:
+            worker.configure(theme=draft.theme, text=draft.text, speaker=draft.speaker, duration_seconds=3.)
+            worker.start()
+        except Exception as exc:
+            self._on_storyboard_live_failed(token,str(exc))
+        def first_frame_deadline():
+            if token==getattr(self,'_storyboard_playback_token',None) and not self._storyboard_frame_times:
+                self._on_storyboard_live_failed(token,'动画页六秒内未返回首帧')
+        QTimer.singleShot(6000,first_frame_deadline)
 
     def _ensure_storyboard_live_bridge(self):
-        bridge = getattr(self, "_storyboard_live_bridge", None)
+        bridge = getattr(self,'_storyboard_live_bridge',None)
         if bridge is None:
             from PySide6.QtCore import QObject, Signal
-
-            class _StoryboardLiveBridge(QObject):
-                frame_ready = Signal(bytes, float, float)
-
-            bridge = _StoryboardLiveBridge(self)
+            class Bridge(QObject):
+                frame_ready = Signal(int,object,float,float)
+                failed = Signal(int,str)
+            bridge = Bridge(self)
             bridge.frame_ready.connect(self._on_storyboard_live_frame)
+            bridge.failed.connect(self._on_storyboard_live_failed)
             self._storyboard_live_bridge = bridge
         return bridge
 
-    def _stop_storyboard_animation(self) -> None:
-        timer = getattr(self, "_storyboard_timer", None)
-        if timer is not None:
-            timer.stop()
-        live = getattr(self, "_storyboard_live_worker", None)
-        if live is not None:
-            live.stop()
+    def _on_storyboard_live_failed(self, token, message):
+        if token != getattr(self,'_storyboard_playback_token',None): return
+        self._stop_storyboard_animation()
+        self.ai_web_theme_demo_label.setText('动画预览失败：'+str(message)+'\n六帧保留，可重试预览')
+        drafts = self._theme_drafts()
+        drafts.animation_error = str(message)
+        drafts.detail = '六帧通过；动画预览失败，可重试预览'
+        drafts._tick()
+        drafts._save_state()
+
+    def _on_storyboard_live_frame(self, token, data, cue_ms, stage_ms):
+        if token != getattr(self,'_storyboard_playback_token',None): return
+        drafts = self._theme_drafts()
+        if not drafts.current or drafts.current.request_id != self._storyboard_draft_id: return
+        from PySide6.QtGui import QImage
+        image = QImage.fromData(data)
+        if image.isNull(): return
+        now = time.perf_counter()
+        self._storyboard_frame_times.append(now)
+        self._storyboard_frame_times = self._storyboard_frame_times[-600:]
+        demo = self.ai_web_theme_demo_label
+        demo.setPixmap(QPixmap.fromImage(image).scaled(demo.size(),Qt.AspectRatioMode.KeepAspectRatio,
+                                                       Qt.TransformationMode.SmoothTransformation))
+        drafts.animation_error = ''
+        count = len(self._storyboard_frame_times)
+        if count > 2 and count % 30 == 0:
+            spans = sorted((b-a)*1000 for a,b in zip(self._storyboard_frame_times,self._storyboard_frame_times[1:]))
+            fps = (count-1)/(now-self._storyboard_frame_times[0])
+            drafts.animation_metrics = dict(fps=round(fps,2),p95_ms=spans[int((len(spans)-1)*.95)],
+                first_frame_ms=(self._storyboard_frame_times[0]-self._storyboard_started)*1000)
+            drafts._tick()
+
+    def _stop_storyboard_animation(self):
+        self._storyboard_playback_token = int(getattr(self,'_storyboard_playback_token',0))+1
+        timer = getattr(self,'_storyboard_timer',None)
+        if timer is not None: timer.stop()
+        live = getattr(self,'_storyboard_live_worker',None)
+        if live is not None: live.stop()
         self._storyboard_live_worker = None
-        self._storyboard_frames = {"demo": []}
-        self._storyboard_cursor = {"demo": 0}
-
-    def _advance_storyboard_animation(self) -> None:
-        from PySide6.QtCore import Qt
-        from PySide6.QtGui import QPixmap
-
-        demo = getattr(self, "ai_web_theme_demo_label", None)
-        frames = getattr(self, "_storyboard_frames", None)
-        cursor = getattr(self, "_storyboard_cursor", None)
-        sequence = (frames or {}).get("demo") or []
-        if demo is None or not sequence:
-            return
-        cursor["demo"] = (cursor["demo"] + 1) % len(sequence)
-        pixmap = sequence[cursor["demo"]][1]
-        demo.setPixmap(pixmap.scaled(
-            demo.size(),
-            Qt.AspectRatioMode.KeepAspectRatio,
-            Qt.TransformationMode.SmoothTransformation,
-        ))
-
-    def _ensure_web_theme_storyboard_bridge(self):
-        bridge = getattr(self, "_web_theme_storyboard_bridge", None)
-        if bridge is None:
-            from PySide6.QtCore import QObject, Signal
-
-            class _StoryboardBridge(QObject):
-                frame_ready = Signal(str, str)
-
-            bridge = _StoryboardBridge(self)
-            bridge.frame_ready.connect(self._on_web_theme_storyboard_frame)
-            self._web_theme_storyboard_bridge = bridge
-        self._web_theme_storyboard_generation = int(
-            getattr(self, "_ai_request_generation", 0)
-        )
-        return bridge
-
-    def _on_web_theme_storyboard_frame(self, key: str, png_path: str) -> None:
-        if int(getattr(self, "_web_theme_storyboard_generation", -1)) != int(
-            getattr(self, "_ai_request_generation", -2)
-        ):
-            return  # a newer generation replaced this draft
-        from PySide6.QtCore import Qt, QTimer
-        from PySide6.QtGui import QPixmap
-
-        phase, _, seconds_text = str(key).partition("@")
-        frames = getattr(self, "_storyboard_frames", None)
-        if frames is None or phase != "demo":
-            return
-        pixmap = QPixmap(png_path)
-        if not pixmap.isNull():
-            try:
-                order = float(seconds_text)
-            except ValueError:
-                order = 0.0
-            # 裁掉上半空白：只保留字幕带+近旁特效，演示带更大更聚焦。
-            width, height = pixmap.width(), pixmap.height()
-            band = max(1, int(height * self._STORYBOARD_BAND_KEEP))
-            pixmap = pixmap.copy(0, height - band, width, band)
-            frames["demo"].append((order, pixmap))
-            frames["demo"].sort(key=lambda item: item[0])
-        timer = getattr(self, "_storyboard_timer", None)
-        if timer is None and frames.get("demo"):
-            # 首帧到达即开始循环（后续帧到达后自动并入序列）。
-            timer = QTimer(self)
-            timer.setInterval(int(1000 / self._STORYBOARD_DEMO_FPS))
-            timer.timeout.connect(self._advance_storyboard_animation)
-            self._storyboard_timer = timer
-        if timer is not None and not timer.isActive():
-            timer.start()
-            self._advance_storyboard_animation()
+        self._storyboard_frames = {'demo':[]}
+        self._storyboard_cursor = {'demo':0}
 
     def _pending_web_cue_text(self) -> str:
         pending = getattr(self, "_pending_web_theme", None)
@@ -1145,35 +1028,7 @@ class StudioAIFlowMixin:
             request += (
                 f"（该主题同时用于 {len(targets)} 条字幕，请保持整体风格统一）"
             )
-        self._ai_refine_active = True
-        button = getattr(self, "web_adjust_send", None)
-        if button is not None:
-            button.setEnabled(False)
-            button.setText("AI 修改中…")
-        self._show_ai_progress_bar(True)
-        generation = int(getattr(self, "_ai_request_generation", 0))
-        cue = self._cue_lookup.get(str(self.selected_cue_id or ""))
-        cue_text = cue.text if cue is not None else "这是字幕特效的动画演示"
-        theme_copy = copy.deepcopy(dict(theme))
-
-        def adjust_work():
-            from .studio_ai import refine_web_theme_design
-
-            try:
-                suggestion = refine_web_theme_design(
-                    theme_copy,
-                    request,
-                    cue_text=cue_text,
-                    runtime_settings=GLOBAL_PROVIDER_REGISTRY.settings(),
-                    cancel_check=lambda: getattr(self, "_close_requested", False),
-                    stage_callback=lambda stage: self.ai_stage_signal.emit(generation, str(stage)),
-                    on_stream_text=lambda chunk: self.ai_stream_line_signal.emit(generation, str(chunk)),
-                )
-                self.ai_web_adjust_signal.emit(generation, suggestion, list(targets))
-            except Exception as exc:
-                self.ai_web_adjust_signal.emit(generation, exc, list(targets))
-
-        threading.Thread(target=adjust_work, daemon=True, name="studio-ai-web-adjust").start()
+        self._theme_drafts().repair(request,theme=theme,cue_id=self.selected_cue_id,targets=targets)
 
     def _apply_web_theme_to_scope(self) -> None:
         """把当前特效字幕的主题套用到所选范围的全部字幕。"""
@@ -1207,68 +1062,27 @@ class StudioAIFlowMixin:
             f"已把特效主题套用到 {applied} 条字幕" if applied else "没有可套用的字幕"
         )
 
-    def _ai_refine_ready(self, generation: int, payload) -> None:
-        self._finish_ai_progress_bar()
-        if isinstance(payload, Exception):
-            self._show_studio_hint(f"主题修改未完成：{payload}")
-            return
-        suggestion = payload
-        self.ai_confidence.setText(
-            f"{suggestion.message}（{suggestion.elapsed_seconds:.0f}s）"
-        )
-        if suggestion.source != "refined":
-            return  # 保留原主题；用户可调整要求重试
-        cue_id = str(self.selected_cue_id or "")
-        apply_web = getattr(self, "_apply_web_theme", None)
-        if callable(apply_web):
-            try:
-                apply_web(cue_id, dict(suggestion.theme))
-            except Exception:
-                pass
-        self._ai_refine_rounds = int(getattr(self, "_ai_refine_rounds", 0)) + 1
-        self._start_web_theme_storyboard(dict(suggestion.theme))
-        title = getattr(self, "ai_suggestion_title", None)
-        if title is not None:
-            title.setText(
-                f"网页主题 · {suggestion.theme.get('name', '')} · 第 {self._ai_refine_rounds} 轮修改"
-            )
-        self._show_studio_hint("已按修改要求更新主题；不满意可继续提修改要求")
+    def _ai_refine_ready(self, generation, payload):
+        if generation != self._ai_request_generation: return
+        if isinstance(payload,Exception) or payload.source != 'refined': return
+        self._theme_drafts().adopt(payload.theme,self.selected_cue_id,label='校验修改主题')
 
-    def _web_adjust_ready(self, generation: int, payload, target_ids) -> None:
-        """样式面板批量修改完成：套用到范围内所有特效字幕。"""
-        button = getattr(self, "web_adjust_send", None)
-        if button is not None:
-            button.setEnabled(True)
-            button.setText("发送给 AI 修改")
-        self._ai_refine_active = False
-        self._finish_ai_progress_bar()
-        if isinstance(payload, Exception):
-            self._show_studio_hint(f"AI 修改未完成：{payload}")
-            return
-        suggestion = payload
-        if suggestion.source != "refined":
-            self._show_studio_hint(suggestion.message or "AI 修改失败，已保留原主题")
-            return
-        apply_web = getattr(self, "_apply_web_theme", None)
-        applied = 0
-        for cue_id in list(target_ids or []):
-            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(dict(suggestion.theme))):
-                applied += 1
-        self._ai_refine_rounds = int(getattr(self, "_ai_refine_rounds", 0)) + 1
-        refine_row = getattr(self, "ai_refine_row", None)
-        if refine_row is not None:
-            refine_row.setVisible(True)
-        self._start_web_theme_storyboard(dict(suggestion.theme))
-        self._show_studio_hint(
-            f"已按修改意见更新 {applied} 条特效字幕"
-            f"（{suggestion.elapsed_seconds:.0f}s）；不满意可继续调整再发"
-        )
+    def _web_adjust_ready(self, generation, payload, target_ids):
+        if generation != self._ai_request_generation: return
+        if isinstance(payload,Exception) or payload.source != 'refined': return
+        drafts=self._theme_drafts()
+        drafts.adopt(payload.theme,self.selected_cue_id,label='校验修改主题')
+        drafts.apply_targets=list(target_ids)
 
     def _export_ai_theme_archive(self) -> None:
         """把当前草稿主题导出为独立档案（HTML 动画演示 + JSON）。"""
         pending = getattr(self, "_pending_web_theme", None)
         if pending is None:
             self._show_studio_hint("请先生成或导入一个网页主题")
+            return
+        drafts = self._theme_drafts()
+        if not drafts.allow_pending():
+            self._show_studio_hint('当前草稿尚未通过渲染校验，不能导出')
             return
         from PySide6.QtWidgets import QFileDialog
 
@@ -1277,18 +1091,7 @@ class StudioAIFlowMixin:
         )
         if not dest:
             return
-        from .web_theme import export_theme_archive
-
-        try:
-            folder = export_theme_archive(
-                dict(pending.theme), dest, sample_text=self._pending_web_cue_text(),
-            )
-        except Exception as exc:
-            self._show_studio_hint(f"档案导出失败：{exc}")
-            return
-        self._show_studio_hint(
-            f"档案已导出：{folder}（theme.html 双击即可播放动画演示）"
-        )
+        drafts.export(dest)
 
     def _import_ai_theme_archive(self) -> None:
         """从 .2byte-theme 档案载入主题到设计草稿。"""
@@ -1309,29 +1112,7 @@ class StudioAIFlowMixin:
             self._show_studio_hint(f"档案导入失败：{exc}")
             return
         cue_id = str(self.selected_cue_id or "")
-        apply_web = getattr(self, "_apply_web_theme", None)
-        applied = bool(cue_id and callable(apply_web) and apply_web(cue_id, theme))
-        if not applied:
-            from types import SimpleNamespace
-
-            self._pending_web_theme = SimpleNamespace(
-                cue_id=cue_id, theme=dict(theme),
-                name=str(theme.get("name") or ""), recipe=None,
-            )
-        refine_row = getattr(self, "ai_refine_row", None)
-        if refine_row is not None:
-            refine_row.setVisible(True)
-        self._ai_refine_rounds = 0
-        self._start_web_theme_storyboard(dict(theme))
-        title = getattr(self, "ai_suggestion_title", None)
-        if title is not None:
-            title.setText(f"网页主题 · {theme.get('name', '')} · 来自档案")
-        if hasattr(self, "ai_suggestion_card"):
-            self.ai_suggestion_card.show()
-        self.ai_confidence.setText("档案主题已载入设计草稿；可继续用 AI 修改或直接应用")
-        self._show_studio_hint(
-            f"档案「{theme.get('name', '')}」已载入；可直接应用或继续提修改要求"
-        )
+        if cue_id: self._theme_drafts().adopt(theme,cue_id,label='校验导入档案')
 
     def _ai_ready(self, suggestion: AIDesignSuggestion) -> None:
         self._ai_request_active = False
@@ -1776,6 +1557,9 @@ class StudioAIFlowMixin:
         project.styles = [item for item in project.styles if item.id != style.id] + [style]
         project.style_recipes[style.id] = recipe.to_dict()
         cue.style_id = style.id
+        cue.base_preset_id = style.id
+        cue.appearance_override = {}
+        cue.transform = {}
         return build_visual_cue_snapshot(project, cue.id, width=640, height=240, fps=30.0)
 
     def _start_ai_variant_previews(self, variants: list[VisualStyleRecipe]) -> None:
@@ -2044,11 +1828,22 @@ class StudioAIFlowMixin:
         self.ai_preview.setPlainText(message)
 
     def _apply_ai_preview(self) -> None:
+        if getattr(self,'_pending_web_theme',None) is not None:
+            drafts = self._theme_drafts()
+            if not drafts.allow_pending():
+                self._show_studio_hint('当前草稿尚未通过渲染校验，不能应用')
+                return
+            self.style_controller._apply_ai_preview()
+            drafts.bind_pending()
+            return
         return self.style_controller._apply_ai_preview()
 
     def _save_ai_design_presets(self) -> None:
         pending_web = getattr(self, "_pending_web_theme", None)
         if pending_web is not None:
+            if not self._theme_drafts().allow_pending():
+                self._show_studio_hint('当前草稿尚未通过渲染校验，不能保存')
+                return
             # 网页主题路线：recipe 已带 webTheme，入库后特效字幕库可渲染
             # 真实 HTML/CSS 预览卡。
             from types import SimpleNamespace

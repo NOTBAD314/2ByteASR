@@ -201,6 +201,7 @@ class AdvancedLiveCanvas(QLabel):
         scene = self._compiled_scene
         graph_hash = str(getattr(scene, "graph_hash", "") or "")
         return {
+            **getattr(self,'_web_frame_context',{}),
             "cue_id": str(getattr(snapshot, "cue_id", "") or ""), "renderer_path": "VISUAL_GRAPH",
             "caller": caller, "reason": self._overlay_reason,
             "cue_active": self._overlay_cue_active, "scene_alive": not self._display_source.isNull(),
