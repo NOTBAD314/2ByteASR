@@ -96,3 +96,5 @@
 - r8修补：首帧身份包含worker/content/configuration/PlaybackClock seek generation；返回/Qt队列双门拒旧图，同cue重新进入可重绑。首次normal overlay也保存不可变context的实际on_applied ACK，30操作改逐一核验。Web mmap即使epoch变化仍等ACK再复用。page-scoped live_cancel只在await边界中止旧暂停截图，不影响其他页面/导出；已提交的CDP capture不能强行中断。暂停同代际微小观察校正不重复截图。
 - 直接捕图移除重复透明背景emulation及额外RAF等待，以共享WAAPI就绪/冻结后实际captureScreenshot作为像素来源；r7真实按钮导出的2560x1440/60fps MOV对新版LIVE全部180帧通过，最大可见MAE0.169055/255。161714的GUI cProfile111228调用/83ms定位定时器重复注册与重复setGeometry；复用单一代际trace timer并跳过相同几何。42项最终定向契约通过。
 - 严格30操作门目前仍未全部达到200ms：155519、155944、160349、160711、161252、162049等原始失败保留；最新源码全部30次匹配native目标帧，但换字并立即seek仍有208–292ms。未将这些失败调阈值/删除，也未据短窗口最好样本称全部性能完成。下一独立r8将完整复验并交付，明确列出未达项；非无限重复直到碰巧通过。
+- r8冻结163437 Web15/16：连续帧间隔和30个当前目标ACK通过，200ms暖操作硬门仍失败。163506边界通过、163546时间轴通过；原稿163525在首次ACK检查提前失败，原因是旧theme-draft audit仍只读fast队列，遗漏6b22b27新增的immutable initial ACK队列。仅PUBLISH日志不算ACK证据，补查询/身份/原始队列保存后需重跑该场景，不能把这次AI失败写为已通过。
+- 后续构建只变更theme_draft_acceptance_audit的测量读取，生产播放/渲染/导出代码保持6b22b27。将核对两个冻结包的原始文件和归档code对象，仅允许该验收模块差异，再复跑实际原稿与按钮导出；已通过的长工程性能不因无关验收代码变动而反复跑到最好值。

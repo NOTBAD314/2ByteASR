@@ -64,9 +64,14 @@ def start_theme_draft_acceptance(window,output):
                 page._seek(seconds)
                 def current_ack():
                     worker=page._web_live_worker
-                    return next((r for r in reversed(page.video.web_publication_metrics)
+                    if worker is None:return None
+                    records=list(page.video.web_publication_metrics)+list(page.video.web_initial_publication_metrics)
+                    return next((r for r in reversed(records)
                         if r.get('applied') and (r.get('applied_at') or 0)>=started
+                        and r.get('web_worker_id')==id(worker)
                         and r.get('web_content_key')==worker.strip_key
+                        and r.get('web_generation')==worker._configuration_generation
+                        and r.get('web_clock_generation')==page.video.playback_position_snapshot().playback_generation
                         and abs(r.get('web_cue_ms',-10000)-seconds*1000)<2),None)
                 yield lambda:bool(current_ack()) or time.perf_counter()-started>3
                 ack=current_ack()
@@ -223,6 +228,8 @@ def start_theme_draft_acceptance(window,output):
                 page._close_export_workspace()
         def finish(self):
             self.timer.stop()
+            self.result['native_publication_metrics']=list(self.page.video.web_publication_metrics)
+            self.result['native_initial_publication_metrics']=list(self.page.video.web_initial_publication_metrics)
             drafts=self.page._theme_drafts()
             self.result['controller_at_finish']=drafts.diagnostics()
             worker=getattr(self.page,'_storyboard_live_worker',None)
