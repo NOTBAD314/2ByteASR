@@ -569,7 +569,8 @@ def compile_composition_data(
         cues.append({
             "id": cue.id,
             "text": cue.text,
-            "speaker": snapshot.speaker,
+            "speaker": next((str(item.name or '') for item in project.speakers
+                             if item.id == cue.speaker_id), ''),
             "translation": getattr(snapshot, "translation", ""),
             "startMs": max(0, cue.start_ms - start_ms),
             "endMs": min(round(duration_seconds * 1000), cue.end_ms - start_ms),

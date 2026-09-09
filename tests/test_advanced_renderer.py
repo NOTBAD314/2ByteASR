@@ -8,7 +8,7 @@ from twobyteasr.advanced_renderer import (
 )
 from twobyteasr.style_recipe import recipe_payload_for_style
 from twobyteasr.studio_ai import style_recipe_for_prompt
-from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject
+from twobyteasr.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
 from twobyteasr.visual_design_graph import (
     comic_burst_graph,
     style_recipe_from_graph,
@@ -38,12 +38,13 @@ def test_advanced_route_compiles_only_safe_composition_data():
     project = SubtitleProject(
         media=StudioMedia(path="D:/source.mp4", duration_ms=10_000, width=1920, height=1080),
         cues=[StudioCue(id="cue-1", start_ms=0, end_ms=10_000, text="ADVANCED RENDER", style_id="cyber", speaker_id="speaker-one")],
+        speakers=[StudioSpeaker(id='speaker-one', name='说话人名称', style_id='cyber')],
     )
     project.style_recipes["cyber"] = _cyberpunk_recipe()
     assert project_requires_advanced(project)
     payload = compile_composition_data(project, width=1920, height=1080, fps=30, start_seconds=0, duration_seconds=10)
     assert payload["durationInFrames"] == 300
-    assert payload['cues'][0]['speaker'] == 'speaker-one'
+    assert payload['cues'][0]['speaker'] == '说话人名称'
     recipe = payload["recipes"]["cyber"]
     assert set(recipe["components"]) == TRUSTED_COMPONENTS
     assert len(recipe["strokes"]) == 2
