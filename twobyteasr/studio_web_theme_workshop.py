@@ -363,7 +363,9 @@ class WebThemeWorkshopDialog(QDialog):
                     drafts.export(export_destination);return
                 self.theme=drafts.current.theme
                 self._refresh_header();self._start_preview()
-                self._append_chat('ai','当前主题已验证。'+('档案：'+drafts.last_export if export_destination else '已应用。'))
+                outcome = ('档案：'+drafts.last_export if export_destination else
+                           '已应用。' if drafts.phase=='APPLIED' else drafts.detail)
+                self._append_chat('ai','当前主题已验证。'+outcome)
             else:self._append_chat('ai',drafts.detail)
             self._refine_active=False;self._send.setEnabled(True);self._send.setText('发送给 AI');timer.stop()
         timer.timeout.connect(tick);timer.start(100)

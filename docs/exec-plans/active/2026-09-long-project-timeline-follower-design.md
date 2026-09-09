@@ -45,6 +45,8 @@
 
 ## Blockers
 
+- 首次独立r1构建在源码复核发现按钮入口遗漏后主动停止（无交付EXE）；补齐AI应用部分失败、样式范围正常应用的草稿身份保护，工坊READY不再误称已应用。真实按钮源码 `tmp/long-project/20260909-123556` 33/33通过；增加scope实际调用计数，由新独立r2冻结包再次验收。失败注入首次对slots实例改方法失败 `123501` 原样保留，已改为类方法临时注入并finally恢复。
+
 ## 2026-09-09 后续里程碑
 - follower 上传/高倍速：全线程 py-spy `tmp/long-project-publish-profile-r2.json` 确认隐藏模型页全 tmp 扫描717/4108活跃样本、管道二次像素复制390样本、actor重复Path.resolve75样本。推迟隐藏页清理、按viewport×DPR×transform输出1.25倍采样（不改V1/导出）、只读memoryview免二次复制、原生ACK完整完成/取消契约。
 - 最初五分钟 `tmp/long-project/20260909-104639`：按每轨(generation,epoch,PTS)去重后实际ACK仅33.37/33.68fps，p95 61.84/62.75ms，最大264.83/270.42ms，失败保留。不能用总ACK53.72fps冒充独立帧。

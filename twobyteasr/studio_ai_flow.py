@@ -1048,10 +1048,14 @@ class StudioAIFlowMixin:
         else:
             targets = [selected_id] if selected_id else []
         apply_web = getattr(self, "_apply_web_theme", None)
-        applied = sum(
-            1 for cue_id in targets
-            if callable(apply_web) and apply_web(cue_id, copy.deepcopy(dict(theme)))
-        )
+        try:
+            applied = sum(
+                1 for cue_id in targets
+                if callable(apply_web) and apply_web(cue_id, copy.deepcopy(dict(theme)))
+            )
+        except Exception as exc:
+            self._show_studio_hint('范围应用未完成；已应用字幕保留，可重试：'+str(exc))
+            return
         # 二十四轮：套用后立即排队条带预热——被套 cue 先后有帧，不再出现
         # "应用到其它字幕后字幕直接消失"（原生被压制而条带/live 还没轮到）。
         if applied:
@@ -1833,8 +1837,16 @@ class StudioAIFlowMixin:
             if not drafts.allow_pending():
                 self._show_studio_hint('当前草稿尚未通过渲染校验，不能应用')
                 return
-            self.style_controller._apply_ai_preview()
-            drafts.bind_pending()
+            frozen_pending = self._pending_web_theme
+            try:
+                self.style_controller._apply_ai_preview()
+            except Exception as exc:
+                drafts.error, drafts.category = str(exc), 'apply_error'
+                drafts._set_phase('READY', '草稿已验证；应用未完成，可重试或导出：'+str(exc))
+                drafts._save_state()
+            finally:
+                self._pending_web_theme = frozen_pending
+                drafts.bind_pending()
             return
         return self.style_controller._apply_ai_preview()
 

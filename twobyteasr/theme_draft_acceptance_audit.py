@@ -127,6 +127,35 @@ def start_theme_draft_acceptance(window,output):
             page._apply_web_theme=real_apply
             self.check('partial_apply_failure_keeps_exportable_draft',drafts.phase=='READY' and drafts.allow_pending()
                 and drafts.category=='apply_error')
+            controller=page.style_controller
+            controller_type=type(controller)
+            real_scope=controller_type._ai_apply_scope_cue_ids
+            real_controller_apply=controller_type._apply_web_theme
+            calls=[]
+            def fail_button_second(owner,*args,**kwargs):
+                calls.append(args)
+                if len(calls)==2:raise RuntimeError('injected button partial failure')
+                return real_controller_apply(owner,*args,**kwargs)
+            controller_type._ai_apply_scope_cue_ids=lambda owner:['original','original']
+            controller_type._apply_web_theme=fail_button_second
+            try:
+                page.ai_apply_button.click()
+            finally:
+                controller_type._ai_apply_scope_cue_ids=real_scope
+                controller_type._apply_web_theme=real_controller_apply
+            self.check('actual_apply_button_partial_failure_keeps_draft',len(calls)==2 and drafts.allow_pending()
+                and drafts.category=='apply_error' and drafts.current.theme_json==before.theme_json)
+            scope_calls=[]
+            def record_scope(owner,*args,**kwargs):
+                scope_calls.append(args)
+                return real_controller_apply(owner,*args,**kwargs)
+            controller_type._apply_web_theme=record_scope
+            try:
+                page.web_adjust_apply_all.click()
+            finally:
+                controller_type._apply_web_theme=real_controller_apply
+            self.check('actual_scope_button_preserves_draft_identity',bool(scope_calls) and drafts.allow_pending()
+                and drafts.current.theme_json==before.theme_json)
             self.result['final_request']=drafts.diagnostics()
             window.grab().save(str(output/'final-controls.png'))
         def finish(self):

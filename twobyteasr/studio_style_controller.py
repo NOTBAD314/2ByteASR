@@ -1915,7 +1915,12 @@ class StudioStyleController:
             web_theme=document.to_dict(),
         )
         applied = self._apply_style_recipe(cue_id, recipe)
-        if applied:
+        # Applying a project style must not replace a request-owned draft,
+        # including through either range button or after partial application.
+        coordinator = getattr(page, '_theme_draft_coordinator', None)
+        owns_draft = bool(coordinator is not None and coordinator.current is not None
+                          and coordinator.project is page.project)
+        if applied and not owns_draft:
             # 2026-09-02：保存最近应用的 web 主题，让 AI 面板的「应用/保存样式」
             # 按钮对网页主题路线可用（应用=套到当前选中 cue；保存=入样式库，
             # 特效字幕库会渲染真实预览卡）。
