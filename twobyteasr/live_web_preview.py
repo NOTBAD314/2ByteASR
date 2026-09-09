@@ -194,12 +194,17 @@ def _content_bounds(image: QImage):
     （回退全帧发布，语义不变）。二十七轮终版：在发布线程内调用（worker 只
     发原始 PNG 字节——同步解码曾把 worker 发射周期拖到 ~47ms=22fps）。
     """
+    height, width = image.height(), image.width()
+    if width <= 0 or height <= 0 or image.format() != QImage.Format.Format_ARGB32:
+        return None
+    from PySide6.QtCore import QRect
+    # Opposite occupied corners prove the exact bounding box is the canvas.
+    # Full-stage vignette themes otherwise scan/copy an alpha mask per frame.
+    if (image.pixel(0, 0) >> 24) > 8 and (image.pixel(width-1, height-1) >> 24) > 8:
+        return QRect(0, 0, width, height)
     try:
         import numpy as np
     except ImportError:
-        return None
-    height, width = image.height(), image.width()
-    if width <= 0 or height <= 0 or image.format() != QImage.Format.Format_ARGB32:
         return None
     try:
         buffer = np.frombuffer(
@@ -213,8 +218,6 @@ def _content_bounds(image: QImage):
         return None
     if rows.size == 0 or cols.size == 0:
         return None
-    from PySide6.QtCore import QRect
-
     left = max(0, int(cols[0]) - 6)
     top = max(0, int(rows[0]) - 6)
     right = min(width - 1, int(cols[-1]) + 6)

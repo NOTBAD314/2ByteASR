@@ -283,7 +283,7 @@ class MpvCanvas(QFrame):
                     bounds=QRect(0,0,1,1)
                 if full_rect is None or full_rect.isEmpty():
                     continue
-                cropped = image.copy(bounds)
+                cropped = image if bounds == image.rect() else image.copy(bounds)
                 if cropped.isNull():
                     continue
                 if cropped.format() != QImage.Format.Format_ARGB32_Premultiplied:

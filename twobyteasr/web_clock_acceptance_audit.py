@@ -15,6 +15,9 @@ def start_web_clock_acceptance(window, output: Path):
             super().__init__(window)
             self.page=window.studio_page
             self.result={'build':vars(load_build_identity()),'checks':{},'publishes':[],'operations':[]}
+            gate=getattr(self.page,'_readiness',None)
+            self.result['startup_profile']=dict(gate.profile) if gate is not None else {}
+            self.result['checks']['startup_ready']=bool(gate is not None and gate.ready)
             self.start=time.monotonic();self.wait=0;self.sequence=self.run()
             self.timer=QTimer(self);self.timer.setTimerType(Qt.TimerType.PreciseTimer)
             self.timer.timeout.connect(self.tick);self.timer.start(5)
@@ -55,9 +58,39 @@ def start_web_clock_acceptance(window, output: Path):
                 record_applied(target,visible)
                 if web_started and target==1 and visible:native_events.append(time.perf_counter())
             page.video.controller._record_visual_applied=recorded
-            t=time.perf_counter();page._apply_web_theme(cue.id,theme)
-            yield lambda: bool(native_events)
-            self.result['cold_first_ms']=(native_events[0]-t)*1000
+            # An imported theme can already be visible before these hooks.
+            # Create a new consumer explicitly; a no-op apply must not be
+            # mistaken for a missing frame when normal deduplication fires.
+            page._stop_web_live_preview('audit-cold-start')
+            t=time.perf_counter();page._apply_web_theme(cue.id,theme);page._seek(1.7)
+            def current_ack():
+                worker=page._web_live_worker
+                if worker is None:return None
+                fast=next((row for row in reversed(page.video.web_publication_metrics)
+                    if row.get('applied') and (row.get('applied_at') or 0)>=t
+                    and row.get('web_worker_id')==id(worker)
+                    and row.get('web_content_key')==worker.strip_key
+                    and abs(row.get('web_cue_ms',-10000)-1200)<2),None)
+                if fast:return fast
+                # A consumer's first frame binds the canvas through the normal
+                # native overlay route. Its ACK lives in the actor state, not
+                # the steady fast-channel metrics deque.
+                context=page.video._compositor_overlay_contexts.get(1,{})
+                state=page.video.controller.applied_visual_state().get('overlays',{}).get(1,{})
+                if (context.get('web_worker_id')==id(worker)
+                    and context.get('web_content_key')==worker.strip_key
+                    and abs(context.get('web_cue_ms',-10000)-1200)<2
+                    and state.get('visible') and state.get('perf_counter',0)>=t):
+                    return {**context,'applied_at':state['perf_counter'],'channel':'initial_native_overlay'}
+                return None
+            def first_frame():
+                if current_ack():return True
+                if time.perf_counter()-t>10:raise TimeoutError('new Web consumer did not acknowledge the requested frame')
+                return False
+            yield first_frame
+            self.result['cold_first_ms']=(current_ack()['applied_at']-t)*1000
+            self.result['first_frame_ack']=current_ack()
+            self.result['cold_measurement']='new consumer/page, shared browser already initialized'
             yield .25
             self.check('web-owner-paused',page.subtitle_visibility_trace()['foreground_owner']=='advanced_live')
             page.video.controller.screenshot_to_file(output/'web-native-paused.png')
@@ -67,7 +100,7 @@ def start_web_clock_acceptance(window, output: Path):
             self.result['rates']=[]
             for rate in (1.,2.):
                 page.video.set_paused(True);page._seek(.6);yield .2
-                page.video.set_speed(rate)
+                page._set_speed(rate)
                 before=len(self.result['publishes']);native_before=len(page.video.web_publication_metrics)
                 t=time.perf_counter();page.video.set_paused(False)
                 yield 1.7
@@ -79,12 +112,18 @@ def start_web_clock_acceptance(window, output: Path):
                     'p95_ms':statistics.quantiles(intervals,n=100)[94] if len(intervals)>1 else None,
                     'max_ms':max(intervals,default=0)})
                 applied=[x for x in list(page.video.web_publication_metrics)[native_before:] if x['applied']]
-                gaps=[(b['wall']-a['wall'])*1000 for a,b in zip(applied,applied[1:])]
+                applied=[x for x in applied if x.get('applied_at') and t<=x['applied_at']<=time.perf_counter()]
+                gaps=[(b['applied_at']-a['applied_at'])*1000 for a,b in zip(applied,applied[1:])]
                 self.result['rates'][-1]['native_applied']={'frames':len(applied),
+                    'fps':(len(applied)-1)/(applied[-1]['applied_at']-applied[0]['applied_at']) if len(applied)>1 else 0,
                     'p95_ms':statistics.quantiles(gaps,n=100)[94] if len(gaps)>1 else None,
                     'max_ms':max(gaps,default=0)}
                 self.check(f'frames-{rate}',len(frames)>=30)
-            page.video.set_speed(1.)
+                native=self.result['rates'][-1]['native_applied']
+                self.check(f'native-cadence-{rate}',native['fps']>=29
+                    and native['p95_ms'] is not None and native['p95_ms']<=40
+                    and native['max_ms']<=250)
+            page._set_speed(1.)
             for i in range(30):
                 page.video.set_paused(True)
                 before=len(self.result['publishes']);t=time.perf_counter()
@@ -130,7 +169,18 @@ def start_web_clock_acceptance(window, output: Path):
                 'theme_canvas':page.advanced_cue_overlay.geometry().getRect()}
             self.check('multi-track-owner',page.subtitle_visibility_trace()['foreground_owner']=='advanced_live')
         def finish(self):
-            self.timer.stop();self.page.close_page()
+            self.timer.stop()
+            worker=self.page._web_live_worker
+            self.result['worker_metrics_at_finish']=list(worker.metrics) if worker else []
+            self.result['native_publication_metrics']=list(self.page.video.web_publication_metrics)
+            self.result['checks']['close_cleanup_completed']=False
             (output/'web-clock-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf-8')
-            window.hide();QTimer.singleShot(200,QApplication.instance().quit)
+            self.page.undo_stack.setClean()
+            self.page.close_ready_signal.connect(self.closed)
+            window.close()
+        def closed(self,profile):
+            self.result['close_profile']=dict(profile)
+            self.result['checks']['close_cleanup_completed']=bool(self.page._close_complete)
+            self.result['checks']['close_audio_idle']=profile.get('audio_idle') is True
+            (output/'web-clock-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf-8')
     window._acceptance_audit=Audit()

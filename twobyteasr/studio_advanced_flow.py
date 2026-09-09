@@ -102,6 +102,13 @@ class StudioAdvancedFlowMixin:
         content = self.position_overlay._content_rect()
         dpr = max(1., float(self.video.devicePixelRatioF()))
         viewport = (max(1, round(content.width()*dpr)), max(1, round(content.height()*dpr)))
+        # A full-stage animated page needs a bounded LIVE raster even on a
+        # high-DPI display. Scale the whole composition, never crop its stage.
+        # Exact stills and export keep their requested output resolution.
+        pixel_budget = 960 * 540
+        if viewport[0] * viewport[1] > pixel_budget:
+            scale = (pixel_budget / (viewport[0] * viewport[1])) ** .5
+            viewport = (max(1, round(viewport[0]*scale)), max(1, round(viewport[1]*scale)))
         speaker = ""
         if self.project:
             for item in self.project.speakers or []:
@@ -455,6 +462,14 @@ class StudioAdvancedFlowMixin:
                 image = QImage.fromData(bytes(payload))
                 if image.isNull():
                     return
+            # The first frame binds the canvas through the normal overlay
+            # route. Record its actual decoded image just as the fast route
+            # does; an imported theme may remain paused on this one frame.
+            # Without it StudioReadiness waits 30 s for a second frame that
+            # correct paused-content deduplication will never produce.
+            video = getattr(self, 'video', None)
+            if video is not None:
+                video._web_last_decoded = (getattr(video, '_web_live_epoch', 0), image)
             pixmap = QPixmap.fromImage(image)
             self._advanced_cue_pixmap = QPixmap(pixmap)
             self._web_live_mirror_at = now

@@ -93,6 +93,15 @@ def test_content_bounds_empty_frame_returns_none():
     assert _content_bounds(image) is None
 
 
+def test_opposite_corner_pixels_keep_the_whole_stage():
+    _app()
+    image = QImage(64, 32, QImage.Format.Format_ARGB32)
+    image.fill(Qt.GlobalColor.transparent)
+    image.setPixelColor(0, 0, QColor(10, 20, 30, 50))
+    image.setPixelColor(63, 31, QColor(40, 50, 60, 50))
+    assert _content_bounds(image) == image.rect()
+
+
 def test_decode_frame_normalizes_argb_and_bounds():
     # 1x1 红点 PNG：解码 → ARGB32 + 有效 bbox。
     decoded = _decode_frame(_TINY_PNG)

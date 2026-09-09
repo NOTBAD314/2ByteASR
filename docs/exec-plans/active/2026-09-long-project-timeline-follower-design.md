@@ -83,3 +83,7 @@
 - 用户报告tmp占200GB，已核对并删除14份冗余11.54GiB索引/partial，共161.54GiB；保留103751共用索引。tmp33.38GiB、C盘空闲213.16GiB，JSON/日志/截图/主要MOV/旧包/用户源均保留；清理清单在reports/archive/assets/2026-09-long-project/cleanup-seek-index.json。后续验收的TEMP/TMP也归属自己的tmp输出，避免OS临时缓存散落。
 
 - 源码135712深seek专项20格/63门通过，start10.11–79.83ms，三轨1/2/3/4×每路37.7–38.6fps、p95≤38.43ms/max≤130.82ms。已核对运行audio source真正采用唯一保留index，而canonical/导出仍原FLV。尾部AAC包/连续参考仍在核对，新的完整冻结五分钟尚未跑。
+
+- r5 web-clock141421首次初始化错误：原稿预置时监听装晚，暂停同内容不会重复发帧。source142425 helper无main guard触发multiprocessing重入，142852又误将actor整数overlay ID当JSON字符串，失败原样保留。audit现显式新消费者，普通首帧与快速通道分别核对当前worker/content/cue时间/ACK，正常异步关闭并记录startup gate。
+- 同时发现真实导入首帧就绪bug：首帧正常绑定canvas后没有填快速通道的_last_decoded，就绪门永等第二帧、30秒超时。以首帧实际QImage填相同解码结果后，143452导入就绪1633.494ms（此前30s失败），非伪造ready。连续native旧1.7秒两倍率曾p9541.67/41.52ms超40；全舞台占满对角时精确bbox短路+免整幅copy，LIVE整个构图限制960×540等量像素预算，原生文本自身已读图清晰、舞台完整，导出分辨率不变。144331源码14门通过：1×43.46fps/p9538.23ms/max40.98ms；2×45.33fps/p9535.11ms/max41.76ms。暖首32.01/132.89ms，新消费者首378.01ms另报，不冒充暖路径。
+- 导出speaker使用与LIVE一致的显示名称而非内部id，36项Web/真实鼠标事务/Advanced回归通过；即将构建r6，仍须完整冻结验收与实际props全180帧，不据源码一次通过结案。
