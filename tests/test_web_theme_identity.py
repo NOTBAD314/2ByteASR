@@ -32,3 +32,14 @@ def test_export_failure_and_cancel_publish_no_partial_archive(tmp_path):
     with pytest.raises(ValueError,match='取消'):
         export_theme_archive(original(),tmp_path,cancel_check=lambda:True)
     assert not list(tmp_path.iterdir())
+
+
+def test_telemetry_bars_are_not_text_plates_but_flat_text_plate_is_rejected():
+    from twobyteasr.web_theme import _reject_flat_plate
+    theme=original()
+    theme['cueHtml']='<div class="cargo-plate"><div class="wave-bar"></div>{{words}}</div>'
+    theme['cueCss']='.cargo-plate{font-family:var(--wt-font);background:linear-gradient(#333,#111)} .wave-bar{width:2px;background:#abc}'
+    _reject_flat_plate(WebThemeDocument.from_dict(theme),'工业')
+    theme['cueCss']=theme['cueCss'].replace('linear-gradient(#333,#111)','#222')
+    with pytest.raises(ValueError,match='平涂'):
+        _reject_flat_plate(WebThemeDocument.from_dict(theme),'工业')

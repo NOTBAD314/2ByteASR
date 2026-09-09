@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import copy
 import json
 import queue
 import threading
@@ -123,7 +124,7 @@ class AIClient(AIProvider):
         sender: Callable[..., str] | None = None,
     ) -> None:
         self._service = service
-        self._settings = dict(settings)
+        self._settings = copy.deepcopy(dict(settings))
         self._stage = str(stage)
         self._sender = sender
         self.transport = transport_for_stage(settings, stage)

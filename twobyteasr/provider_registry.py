@@ -99,7 +99,9 @@ class ProviderRegistry:
     def selection(
         self, settings: dict[str, Any] | None = None, *, stage: str = "polish"
     ) -> ProviderSelection:
-        live = self.bind(settings) if settings is not None else self.settings()
+        # Inspecting a frozen background request must not rebind the UI's
+        # live settings. Only explicit bind/activate operations change them.
+        live = settings if settings is not None else self.settings()
         values = active_service_values(live, stage=stage)
         endpoint = endpoint_from_settings(live, stage)
         return ProviderSelection(
@@ -148,7 +150,7 @@ class ProviderRegistry:
         settings: dict[str, Any] | None = None,
         sender=None,
     ) -> AIClient:
-        live = self.bind(settings) if settings is not None else self.settings()
+        live = settings if settings is not None else self.settings()
         return GLOBAL_PROVIDER_SERVICE.client_for_stage(live, stage, sender=sender)
 
 

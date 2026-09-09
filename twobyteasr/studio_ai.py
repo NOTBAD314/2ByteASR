@@ -2203,6 +2203,15 @@ class AIWebThemeSuggestion:
     trace_path: str = ""
     provider: str = ""
     elapsed_seconds: float = 0.0
+    request_id: str = ''
+    model: str = ''
+    brief: dict = field(default_factory=dict)
+    concepts: list = field(default_factory=list)
+    selected_concept_id: str = ''
+    quality: dict = field(default_factory=dict)
+    render_evidence: dict | None = None
+    repair_count: int = 0
+
 
 
 _WEB_THEME_CONTRACT_SYSTEM = """你是顶级的游戏化字幕动效设计师兼场景美术，擅长 HTML+CSS 动效（Balatro、弹幕、卡牌、复古 CRT、老虎机、街机等）。
@@ -2330,285 +2339,14 @@ I. **质感优先于发光**：高级感来自材质与工艺而不是亮度—�
 _WEB_THEME_STALL_SECONDS = 120.0
 
 
-def request_web_theme_design(
-    project: SubtitleProject,
-    cue_id: str,
-    instruction: str,
-    runtime_settings: dict | None = None,
-    *,
-    deadline_seconds: float | None = None,
-    cancel_check: Callable[[], bool] | None = None,
-    stage_callback: Callable[[str], None] | None = None,
-    on_stream_text: Callable[[str], None] | None = None,
-) -> AIWebThemeSuggestion:
-    """Generate ONE web visual theme (HTML+CSS) for the given cue.
-
-    Deliberately single-shot + TEXT_JSON: the constrained-decoder route is
-    what made CLI visual design take minutes; here the model drafts freely
-    and the local contract validator enforces safety and structure.
-    ``on_stream_text`` receives the raw model output verbatim (throttled
-    chunks) for the in-panel code console.
-    """
-    from .web_theme import WebThemeDocument, WebThemeValidationError, fallback_web_theme
-
-    def progress(stage: str) -> None:
-        if stage_callback is not None:
-            stage_callback(stage)
-
-    started = time.monotonic()
-    settings = runtime_settings if isinstance(runtime_settings, dict) else {}
-    if not settings.get("models"):
-        settings = GLOBAL_PROVIDER_REGISTRY.settings()
-    else:
-        GLOBAL_PROVIDER_REGISTRY.bind(settings)
-    cue = cue_by_id(project, cue_id)
-    speaker_name = ""
-    for speaker in project.speakers or []:
-        if getattr(speaker, "id", "") == getattr(cue, "speaker_id", ""):
-            speaker_name = str(getattr(speaker, "name", "") or "")
-            break
-    source = str(instruction or "").strip() or "柔和清晰的对话字幕，带和谐的持续氛围特效"
-    models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
-    try:
-        budget = float(
-            deadline_seconds if deadline_seconds is not None
-            else models.get("ai_design_cli_timeout_seconds", models.get("ai_design_timeout_seconds"))
-            or 180.0
-        )
-    except (TypeError, ValueError):
-        budget = 180.0
-    trace: dict[str, Any] = {
-        "schema_version": 1,
-        "stage": "studio_web_theme_design",
-        "cue_id": str(cue_id),
-        "instruction": source,
-        "provider": {},
-        "raw_provider_responses": [],
-        "validation_errors": [],
-        "web_theme_source": "",
-    }
-    provider_name = ""
-    theme: dict[str, Any] | None = None
-    message = ""
-    # Stall watchdog: any CLI/HTTP hang without streaming progress for this
-    # long must fall back instead of freezing the panel. Defined BEFORE try:
-    # the except handler references both even for early auth/cancel failures.
-    stall_deadline_seconds = _WEB_THEME_STALL_SECONDS
-    flow_state = {"last_beat": time.monotonic(), "stall_triggered": False}
-    try:
-        progress("CONNECTING_PROVIDER")
-        provider = provider_for_stage(settings, "polish")
-        provider_name = str(getattr(provider, "provider_id", "") or "")
-        selection = GLOBAL_PROVIDER_REGISTRY.selection(settings, stage="polish")
-        if not selection.credential_ready:
-            raise AIProviderError("当前 Provider 尚未配置凭据。", category="authentication_required")
-        validate_provider = getattr(provider, "validate", None)
-        if callable(validate_provider) and str(getattr(getattr(provider, "transport", None), "value", getattr(provider, "transport", ""))) not in {"antigravity_cli", "grok_cli", "codex_cli"}:
-            validate_provider(
-                timeout=8.0, cancel_check=cancel_check, use_cache=True,
-            )
-        if cancel_check is not None and cancel_check():
-            raise AIProviderError("网页主题生成已取消。", category="cancelled")
-
-        fonts = available_font_shortlist(limit=10)
-        font_names = sorted({
-            str(name)
-            for group in fonts.values()
-            for name in list(group)[:4]
-        }) or ["Microsoft YaHei UI", "KaiTi", "SimHei"]
-        user_prompt = (
-            f"用户设计要求：{source}\n\n"
-            f"字幕示例文本：{cue.text[:60]}\n"
-            f"说话人：{speaker_name or '（无）'}\n"
-            f"舞台：1920x1080，字幕常驻底部约 8%-14% 区域，四边安全边距 ≥5%。\n"
-            f"本机可用字体（===APPEARANCE=== 的 fontFamily 栈从中选并带 generic 兜底）：{', '.join(font_names)}\n\n"
-            "只输出主题十个分节（NAME/CONCEPT/PALETTE/APPEARANCE/STAGE_HTML/STAGE_CSS/CUE_HTML/CUE_CSS/NOTES）。"
-        )
-        progress("REQUESTING")
-        attempt_prompt = user_prompt
-        last_error = ""
-
-        def beat() -> None:
-            flow_state["last_beat"] = time.monotonic()
-
-        def stalled() -> bool:
-            return time.monotonic() - flow_state["last_beat"] > stall_deadline_seconds
-
-        def guarded_cancel() -> bool:
-            if cancel_check is not None and cancel_check():
-                return True
-            if stalled():
-                # 标记 stall 触发：provider 的取消分支只会抛"AI 请求已取消。"，
-                # 异常文本无法区分 stall 与用户取消——靠此标志分类。
-                flow_state["stall_triggered"] = True
-                progress("STALL_TIMEOUT")
-                return True
-            return False
-
-        def parse_theme_payload(text: str) -> dict[str, Any]:
-            from .web_theme import parse_web_theme_sections
-
-            stripped = str(text or "").strip()
-            if stripped.startswith("{"):
-                try:
-                    return dict(json.loads(stripped))
-                except json.JSONDecodeError:
-                    pass
-            sections = parse_web_theme_sections(stripped)
-            if sections:
-                return sections
-            raise WebThemeValidationError("输出既不是分节格式也不是 JSON 对象。")
-
-        for _attempt in (1, 2):
-            if guarded_cancel():
-                if stalled():
-                    raise AIProviderError(
-                        "Provider 超过 "
-                        f"{stall_deadline_seconds:.0f} 秒无输出（疑似挂起），已自动中止。",
-                        category="timeout",
-                    )
-                raise AIProviderError("网页主题生成已取消。", category="cancelled")
-            if last_error:
-                attempt_prompt = (
-                    f"{user_prompt}\n\n你上一版输出被拒收，唯一原因：{last_error}\n"
-                    "请只修复这一个具体问题，逐字保留上一版的全部创意、场景物件与动画"
-                    "（CONCEPT 点名的每个物件一个都不能删），千万不要因此简化或保守化；"
-                    "仍按十个 ===分节=== 格式输出完整主题（含 ===APPEARANCE===）。"
-                )
-            progress("REQUESTING")
-            beat()
-            output_stats = {"chars": 0, "thinking": 0, "last_note": 0.0, "buffer": [], "last_flush": 0.0}
-
-            def flush_stream_buffer(force: bool = False) -> None:
-                if on_stream_text is None:
-                    return
-                now = time.monotonic()
-                if not force and now - output_stats["last_flush"] < 0.25:
-                    return
-                if output_stats["buffer"]:
-                    chunk = "".join(output_stats["buffer"])
-                    output_stats["buffer"] = []
-                    output_stats["last_flush"] = now
-                    try:
-                        on_stream_text(chunk)
-                    except Exception:
-                        pass
-
-            def on_stream_event(kind: str, detail: str) -> None:
-                now = time.monotonic()
-                beat()
-                if kind == "thinking":
-                    output_stats["thinking"] += len(detail)
-                    if now - output_stats["last_note"] > 1.2:
-                        output_stats["last_note"] = now
-                        progress(f"模型思考中…（{output_stats['thinking'] // 100} 百字）")
-                    return
-                if kind == "delta":
-                    output_stats["chars"] += len(detail)
-                    output_stats["buffer"].append(detail)
-                    flush_stream_buffer()
-                    if now - output_stats["last_note"] > 1.0:
-                        output_stats["last_note"] = now
-                        tail = re.sub(r"\s+", " ", detail)[-40:]
-                        progress(f"正在输出主题（{output_stats['chars'] // 100} 百字）… {tail}")
-                    return
-                if kind == "stage":
-                    progress(f"CLI 阶段：{detail}")
-                elif kind == "stderr":
-                    # CLI 报错（认证/网络）几乎只走 stderr；节流透传到状态行，
-                    # 否则用户只看到"无输出 120 秒已自动中止"却不知道原因。
-                    if now - output_stats["last_note"] > 2.0:
-                        output_stats["last_note"] = now
-                        progress(f"CLI 输出：{detail[-120:]}")
-
-            response_text = provider.complete(
-                [
-                    {"role": "system", "content": _WEB_THEME_CONTRACT_SYSTEM},
-                    {"role": "user", "content": attempt_prompt},
-                ],
-                max_tokens=8192,
-                temperature=0.85,
-                timeout=min(budget, 300.0),
-                cancel_check=guarded_cancel,
-                stage="studio_web_theme_design",
-                on_stream_event=on_stream_event,
-            )
-            flush_stream_buffer(force=True)
-            trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
-            progress("VALIDATING")
-            validation_started = time.perf_counter()
-            try:
-                _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
-                from .web_theme import validate_generated_theme
-
-                validate_generated_theme(_document, instruction=source)
-                if callable(getattr(provider, "record_validation", None)):
-                    provider.record_validation(time.perf_counter() - validation_started)
-                theme = _document.to_dict()
-                # 二十轮：成功不清空拒收历史（曾把首版被拒记录抹掉，重试取证
-                # 只能靠数 raw_provider_responses——排障盲区）。
-                trace.setdefault("validation_history", []).extend(trace.get("validation_errors") or [])
-                trace["validation_errors"] = []
-                break
-            except (WebThemeValidationError, ValueError) as exc:
-                last_error = str(exc)
-                if callable(getattr(provider, "record_validation", None)):
-                    provider.record_validation(time.perf_counter() - validation_started, last_error)
-                trace["validation_errors"].append(last_error)
-                theme = None
-        if theme is None:
-            raise AIProviderError(
-                f"AI 主题两次未通过契约校验：{last_error[:200]}", category="schema_validation",
-            )
-        message = "AI 网页主题已生成并通过契约校验。"
-        trace["web_theme_source"] = "ai"
-    except BaseException as exc:  # noqa: BLE001 - fallback must never raise
-        category = str(getattr(exc, "category", "")) or ""
-        stall_aborted = bool(flow_state.get("stall_triggered")) or "已自动中止" in str(exc)
-        if category == "cancelled" and not stall_aborted:
-            # 用户主动取消：也要留 trace（此前 re-raise 在持久化之前，
-            # 取消的运行在 ai_design 目录里完全不可见，排障只能瞎猜）。
-            trace["web_theme_source"] = "cancelled"
-            trace["fallback_reason"] = f"{type(exc).__name__}: {exc}"[:400]
-            _persist_ai_design_trace(trace)
-            raise
-        if stall_aborted and category == "cancelled":
-            exc = AIProviderError(
-                "Provider 超过 "
-                f"{stall_deadline_seconds:.0f} 秒无输出（疑似挂起或认证失败），已自动中止。",
-                category="timeout",
-            )
-        fallback = fallback_web_theme(source)
-        theme = fallback.to_dict()
-        headline, _detail, hint, _action = _provider_failure_message(exc)
-        if stall_aborted:
-            # 保留 stall 的具体原因：通用 timeout 模板会把它吞掉，
-            # 用户需要知道"无输出 N 秒"而不是笼统的"设计请求超时"。
-            message = (
-                f"Provider 超过 {stall_deadline_seconds:.0f} 秒无输出（疑似挂起或认证失败），"
-                f"已自动中止并使用内置主题（{fallback.name}）。"
-            )
-        else:
-            message = (
-                f"{headline or 'AI 生成失败'}，已使用内置主题（{fallback.name}）。{hint}".strip()
-            )
-        trace["web_theme_source"] = "fallback"
-        trace["fallback_reason"] = f"{type(exc).__name__}: {exc}"[:400]
-    trace["provider"] = {
-        "provider": provider_name,
-        "elapsed_seconds": round(time.monotonic() - started, 3),
-        "invocation": provider.invocation_trace() if callable(getattr(locals().get("provider"), "invocation_trace", None)) else {},
-    }
-    trace["theme_name"] = str(theme.get("name") or "")
-    trace_path = _persist_ai_design_trace(trace)
-    return AIWebThemeSuggestion(
-        theme=theme,
-        source=str(trace.get("web_theme_source") or "ai"),
-        message=message,
-        trace_path=trace_path,
-        provider=provider_name,
-        elapsed_seconds=round(time.monotonic() - started, 3),
-    )
+def request_web_theme_design(project, cue_id, instruction, runtime_settings=None, *,
+        deadline_seconds=None, cancel_check=None, stage_callback=None, on_stream_text=None,
+        effect_scope='subtitle', request_id='', render_validator=None):
+    from .web_theme_compiler import compile_theme
+    return compile_theme(project,cue_id,instruction,runtime_settings,
+        deadline_seconds=deadline_seconds,cancel_check=cancel_check,stage_callback=stage_callback,
+        on_stream_text=on_stream_text,effect_scope=effect_scope,request_id=request_id,
+        render_validator=render_validator)
 
 
 def refine_web_theme_design(
@@ -2644,11 +2382,7 @@ def refine_web_theme_design(
             message="请先输入修改要求（例如：字体换成楷体，主色改成红色）。",
             trace_path="", provider="", elapsed_seconds=0.0,
         )
-    settings = runtime_settings if isinstance(runtime_settings, dict) else {}
-    if not settings.get("models"):
-        settings = GLOBAL_PROVIDER_REGISTRY.settings()
-    else:
-        GLOBAL_PROVIDER_REGISTRY.bind(settings)
+    settings = copy.deepcopy(runtime_settings or GLOBAL_PROVIDER_REGISTRY.settings())
     models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
     try:
         budget = float(
@@ -2721,6 +2455,8 @@ def refine_web_theme_design(
             flow_state["last_beat"] = time.monotonic()
 
         def guarded_cancel() -> bool:
+            if time.monotonic()-started >= budget:
+                return True
             if cancel_check is not None and cancel_check():
                 return True
             if time.monotonic() - flow_state["last_beat"] > stall_deadline_seconds:
@@ -2743,7 +2479,7 @@ def refine_web_theme_design(
 
         attempt_prompt = user_prompt
         last_error = ""
-        for _attempt in (1, 2):
+        for _attempt in (1,):
             if guarded_cancel():
                 if flow_state["stall_triggered"]:
                     raise AIProviderError(
@@ -2799,20 +2535,24 @@ def refine_web_theme_design(
                         output_stats["last_note"] = now
                         progress(f"CLI 输出：{detail[-120:]}")
 
+            from .web_theme_compiler import REPAIR_SYSTEM
+            transport = str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
+            if transport in ('antigravity_cli','grok_cli') and len((REPAIR_SYSTEM+attempt_prompt).encode('utf-16-le'))//2 > 30500:
+                raise AIProviderError('完整原文超过当前CLI传输长度；保留原稿',category='payload_too_large')
             response_text = provider.complete(
                 [
-                    {"role": "system", "content": _WEB_THEME_CONTRACT_SYSTEM},
+                    {"role": "system", "content": REPAIR_SYSTEM},
                     {"role": "user", "content": attempt_prompt},
                 ],
                 max_tokens=8192,
                 temperature=0.4,
-                timeout=min(budget, 300.0),
+                timeout=max(.1,min(budget-(time.monotonic()-started),300.0)),
                 cancel_check=guarded_cancel,
                 stage="studio_web_theme_refine",
                 on_stream_event=on_stream_event,
             )
             flush_stream_buffer(force=True)
-            trace["raw_provider_responses"].append({"response_text": str(response_text)[:20000]})
+            trace["raw_provider_responses"].append({"response_text": str(response_text)})
             progress("VALIDATING")
             try:
                 _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))

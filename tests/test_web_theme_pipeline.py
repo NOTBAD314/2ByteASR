@@ -8,6 +8,7 @@ round-trip persistence.
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 
 import pytest
 
@@ -344,7 +345,8 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
 
     good_theme = builtin_web_themes()["balatro-joker"].to_dict()
     # Built-in concept now carries the current six implemented objects.
-    provider = FakeProvider([_to_sections(dict(good_theme, name="AI Joker"))])
+    concepts=(Path(__file__).parent/'fixtures/death_stranding_concepts.json').read_text(encoding='utf8')
+    provider = FakeProvider([concepts,_to_sections(dict(good_theme,name='AI Joker'))])
     monkeypatch.setattr(studio_ai, "provider_for_stage", lambda *_a, **_k: provider)
 
     class FakeSelection:
@@ -379,10 +381,10 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
     suggestion = studio_ai.request_web_theme_design(project, "c1", "小丑牌风格")
     assert suggestion.source == "ai"
     assert suggestion.theme["name"] == "AI Joker"
-    assert provider.calls == 1
+    assert provider.calls == 2
 
 
-def test_request_web_theme_design_repairs_then_falls_back(monkeypatch):
+def test_request_web_theme_invalid_concepts_fail_without_fallback(monkeypatch):
     from twobyteasr import studio_ai
 
     class FakeProvider:
@@ -400,6 +402,8 @@ def test_request_web_theme_design_repairs_then_falls_back(monkeypatch):
 
     class FakeSelection:
         credential_ready = True
+        provider = 'fake'
+        model = 'm'
 
     class FakeRegistry:
         def settings(self):
@@ -419,7 +423,6 @@ def test_request_web_theme_design_repairs_then_falls_back(monkeypatch):
 
     project = SubtitleProject(media=StudioMedia(path="x.mp4"))
     project.cues.append(StudioCue(id="c1", start_ms=0, end_ms=2000, text="测试"))
-    suggestion = studio_ai.request_web_theme_design(project, "c1", "balatro 小丑")
-    assert suggestion.source == "fallback"
-    assert suggestion.theme["name"] == "Balatro Dealer Press"
-    assert provider.calls == 2
+    with pytest.raises(ValueError):
+        studio_ai.request_web_theme_design(project,'c1','balatro 小丑')
+    assert provider.calls == 1

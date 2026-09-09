@@ -1,0 +1,252 @@
+"""Bounded same-model design compilation; no provider or theme fallback."""
+from __future__ import annotations
+import copy
+import base64
+import hashlib
+import json
+import re
+import time
+import uuid
+from pathlib import Path
+from typing import Mapping
+
+from .ai_providers import AIProviderError
+from .theme_draft import canonical_theme, theme_structure
+from .web_theme import WebThemeDocument, parse_web_theme_sections, validate_generated_theme
+
+
+BRIEF_FIELDS = ('style','mood','scope','anchor','foreground','midground','background',
+                'materials','palette_ratio','typography','entrance','hold','exit',
+                'forbidden_patterns','performance_level','transparent','allow_vignette')
+CONCEPT_SYSTEM = '''你是字幕美术总监。把输入整理成视觉brief，并提出三个不同的轻量方向。
+只返回JSON对象 {"brief":{...},"concepts":[...恰好三项]}，不要HTML或CSS。
+brief必须包含 style,mood,scope,anchor,foreground,midground,background,materials,
+palette_ratio,typography,entrance,hold,exit,forbidden_patterns,performance_level,
+transparent,allow_vignette。用户原要求和范围优先，默认底部安全区、透明背景。
+每方向必须有id,name,subject,composition,palette,materials,motion（entrance/hold/exit），
+signature_elements（3到8个具象物件），risks（数组），estimated_performance（low/medium/high）。
+各短文本不超过120字。构图和材质贴合用户原要求，字体支持中文，主字幕清晰；
+禁止三份同构换色、普通圆角黑条、无主题关系的emoji、随机装饰、满屏霓虹。
+scope=fullscreen必须设计背景stage与底部cue的联动，其他范围集中字幕附近。
+70/25/5主辅点缀配色，动作有入场、持续、出场，优先transform/opacity。'''
+REPAIR_SYSTEM = '''修复提供的完整字幕主题，只修改列出的缺陷。保留名称、视觉主体、
+语义class、场景物件、配色与三段动画。输出完整原格式，禁止删段、省略、脚本、
+网络资源、自动重播。{{text}}或{{words}}必须保留；--wt-dur为cue时长；
+舞台透明，主字幕在指定安全区。CONCEPT点名物件必须对应实际HTML/CSS。'''
+
+
+def parse_object(raw):
+    text = str(raw).strip()
+    if text.startswith('```'):
+        text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text)
+    value = json.loads(text)
+    if not isinstance(value,dict): raise ValueError('必须返回JSON对象')
+    return value
+
+
+def parse_critique(raw):
+    try:
+        value=parse_object(raw)
+        if not isinstance(value.get('passed'),bool) or not isinstance(value.get('defects'),list):
+            raise ValueError('需要passed布尔值和defects数组')
+        if not value['passed'] and not value['defects']:
+            raise ValueError('拒收必须列出具体缺陷')
+        return value
+    except (ValueError,TypeError) as exc:
+        raise AIProviderError('视觉复核格式无效，已保留可渲染主题：'+str(exc),category='visual_review_error') from exc
+
+
+def choose_concept(payload, scope):
+    brief = payload.get('brief')
+    concepts = payload.get('concepts')
+    if not isinstance(brief,dict) or any(key not in brief for key in BRIEF_FIELDS):
+        raise ValueError('设计brief字段不完整')
+    if not isinstance(concepts,list) or len(concepts)!=3:
+        raise ValueError('需要恰好三个轻量概念方向')
+    seen = set()
+    for index, concept in enumerate(concepts):
+        if not isinstance(concept,dict): raise ValueError('概念必须为结构化对象')
+        for key in ('id','name','subject','composition','palette','materials','motion',
+                    'signature_elements','risks','estimated_performance'):
+            if key not in concept: raise ValueError('概念缺少字段：'+key)
+        if not isinstance(concept['motion'],dict) or any(not concept['motion'].get(p) for p in ('entrance','hold','exit')):
+            raise ValueError('概念需有入场、持续和出场动作')
+        if len(str(concept)) > 6000: raise ValueError('概念应为轻量说明，不能包含完整主题')
+        elements = concept['signature_elements']
+        if not isinstance(elements,list) or not 3<=len(elements)<=8:
+            raise ValueError('概念需有3至8个具象物件')
+        identity = (str(concept['subject']),str(concept['composition']))
+        if identity in seen: raise ValueError('三个概念的主体与构图不能重复')
+        seen.add(identity)
+        concept['id'] = str(concept['id'] or chr(65+index))
+        if not isinstance(concept['risks'],list): raise ValueError('风险必须是数组')
+        cost = str(concept['estimated_performance']).lower()
+        if cost not in ('low','medium','high'): raise ValueError('性能开销须为low/medium/high')
+        text = json.dumps(concept,ensure_ascii=False).lower()
+        criteria = dict(motion=20,identity=min(20,len(set(map(str,elements)))*4),
+            readability=15 if re.search('中文|可读|清晰|安全区|safe|legib',text) else 5,
+            palette=15 if re.search('70|25|5%|材质|哑光|matte|steel',text) else 8,
+            performance={'low':20,'medium':13,'high':4}[cost],
+            obstruction=max(0,10-len(concept['risks'])*2))
+        concept['rule_score'] = sum(criteria.values())
+        concept['score_details'] = criteria
+    if len(set(c['id'] for c in concepts)) != 3: raise ValueError('概念id必须不同')
+    brief['scope'] = scope
+    brief['transparent'] = True
+    return brief,concepts,max(concepts,key=lambda c:c['rule_score'])
+
+
+def code_gate(raw, instruction, scope):
+    parsed = parse_object(raw) if str(raw).lstrip().startswith('{') else parse_web_theme_sections(raw)
+    doc = WebThemeDocument.from_dict(parsed)
+    validate_generated_theme(doc,instruction=instruction)
+    normalized = doc.to_dict()
+    warnings = []
+    for key in ('stageHtml','stageCss','cueHtml','cueCss'):
+        if str(parsed.get(key,'')) != str(normalized.get(key,'')):
+            warnings.append(key+'经安全清理；已记录前后结构')
+    css = normalized['cueCss']
+    if not re.search(r'--wt-dur',css): raise ValueError('出场必须使用--wt-dur')
+    if scope=='fullscreen' and (not normalized['stageHtml'].strip() or not re.search(r'animation\s*:',normalized['stageCss'])):
+        raise ValueError('全画面方向必须含有效stage动效和cue字幕层')
+    if len(re.findall(r'filter\s*:|box-shadow\s*:',css+normalized['stageCss']))>12:
+        warnings.append('较多filter/阴影，需检查实时帧率')
+    return normalized,dict(parsed=theme_structure(parsed),sanitized=theme_structure(normalized),
+                           sanitizer_changes=warnings)
+
+
+def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_seconds=None,
+                  cancel_check=None,stage_callback=None,on_stream_text=None,effect_scope='subtitle',
+                  request_id='',render_validator=None):
+    from . import studio_ai as api
+    GLOBAL_PROVIDER_REGISTRY = api.GLOBAL_PROVIDER_REGISTRY
+    from .studio_commands import cue_by_id
+    from .theme_draft import digest
+    started=time.monotonic()
+    settings=copy.deepcopy(runtime_settings or GLOBAL_PROVIDER_REGISTRY.settings())
+    models=settings.get('models',{})
+    budget=float(deadline_seconds or models.get('ai_design_cli_timeout_seconds') or models.get('ai_design_timeout_seconds') or 300)
+    budget=max(1.,min(budget,600.))
+    deadline=started+budget
+    selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+    provider=api.provider_for_stage(settings,'polish')
+    request_id=request_id or uuid.uuid4().hex
+    cue=cue_by_id(project,cue_id)
+    speaker=next((s.name for s in project.speakers if s.id==cue.speaker_id),'')
+    trace=dict(schema_version=2,stage='studio_web_theme_compiler',request_id=request_id,
+        cue_id=cue_id,instruction=instruction,scope=effect_scope,raw_provider_responses=[],
+        validation_errors=[],provider=dict(provider=selection.provider,model=selection.model),
+        web_theme_source='failed',repair_count=0)
+    beat=time.monotonic()
+    def progress(value):
+        if stage_callback: stage_callback(value)
+    def cancelled():
+        return bool(cancel_check and cancel_check()) or time.monotonic()>deadline or time.monotonic()-beat>api._WEB_THEME_STALL_SECONDS
+    def remaining():
+        if cancel_check and cancel_check(): raise AIProviderError('当前设计已取消',category='cancelled')
+        left=deadline-time.monotonic()
+        if left<=0: raise AIProviderError('设计总时限已到，可重试当前请求',category='timeout')
+        return left
+    def call(phase,system,prompt,tokens,images=()):
+        nonlocal beat
+        remaining(); beat=time.monotonic(); progress(phase)
+        transport=str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
+        from .ai_providers import _messages_prompt
+        prompt_chars=len(_messages_prompt([dict(role='system',content=system),dict(role='user',content=prompt)]).encode('utf-16-le'))//2
+        if transport in ('antigravity_cli','grok_cli') and prompt_chars>30000:
+            raise AIProviderError('当前CLI无法容纳完整修复原文；已保留草稿，请缩小修改范围',category='payload_too_large')
+        pending=[];partial=[];last_flush=time.monotonic();call_started=last_flush
+        def event(kind,detail):
+            nonlocal beat,last_flush
+            beat=time.monotonic()
+            if kind=='delta':
+                partial.append(str(detail))
+                pending.append(str(detail))
+                if on_stream_text and beat-last_flush>=.25:
+                    on_stream_text(''.join(pending));pending.clear();last_flush=beat
+            elif kind in ('stage','thinking') and beat-last_flush>=1.:
+                progress(phase+' · '+('模型思考中' if kind=='thinking' else str(detail)[-80:]));last_flush=beat
+        try:
+            content = prompt
+            if images:
+                content = [dict(type='text',text=prompt)] + [dict(type='image_url',
+                    image_url=dict(url='data:image/png;base64,'+base64.b64encode(Path(p).read_bytes()).decode('ascii')))
+                    for p in images]
+            raw=provider.complete([dict(role='system',content=system),dict(role='user',content=content)],
+                max_tokens=tokens,temperature=.8,timeout=remaining(),cancel_check=cancelled,
+                stage='studio_web_theme_'+phase,on_stream_event=event)
+        except Exception as exc:
+            value=''.join(partial)
+            trace['raw_provider_responses'].append(dict(phase=phase,partial_response_text=value,
+                chars=len(value),sha256=digest(value),elapsed_seconds=time.monotonic()-call_started,
+                completed=False,error=str(exc),category=getattr(exc,'category','provider_error')))
+            if getattr(exc,'category','')=='cancelled' and not (cancel_check and cancel_check()):
+                raise AIProviderError('设计总时限或模型无输出时限已到',category='timeout') from exc
+            raise
+        if pending and on_stream_text:on_stream_text(''.join(pending))
+        trace['raw_provider_responses'].append(dict(phase=phase,response_text=str(raw),chars=len(str(raw)),
+            sha256=digest(str(raw)),elapsed_seconds=time.monotonic()-started))
+        remaining()
+        return str(raw)
+    try:
+        if not selection.credential_ready:
+            raise AIProviderError('当前Provider尚未配置凭据',category='authentication_required')
+        source=dict(instruction=instruction,scope=effect_scope,text=cue.text,speaker=speaker,
+            viewport=[1920,1080],default_anchor='bottom safe lower third',transparent=True,
+            fonts=api.available_font_shortlist(limit=10))
+        raw=call('生成三个概念',CONCEPT_SYSTEM,json.dumps(source,ensure_ascii=False),3200)
+        brief,concepts,chosen=choose_concept(parse_object(raw),effect_scope)
+        trace.update(brief=brief,concepts=concepts,selected_concept_id=chosen['id'])
+        prompt=json.dumps(dict(source=source,brief=brief,selected_concept=chosen),ensure_ascii=False)+'\n只实现选中方向，返回完整主题分节。'
+        raw=call('编写选定主题',api._WEB_THEME_CONTRACT_SYSTEM,prompt,12000)
+        evidence=None;quality={};visual_images=()
+        capabilities=getattr(provider,'capabilities',None)
+        transport=str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
+        can_review=bool(render_validator and callable(capabilities) and
+            transport not in ('antigravity_cli','grok_cli') and getattr(capabilities(),'vision',False))
+        for attempt in range(2):
+            try:
+                remaining();progress('解析与安全校验')
+                theme,quality=code_gate(raw,instruction,effect_scope)
+                if render_validator:
+                    progress('渲染六帧与像素校验')
+                    evidence=render_validator(theme,min(35.,remaining()))
+                    if can_review:
+                        visual_images=tuple(f['path'] for f in evidence.get('frames',[]))
+                        critique=parse_critique(call('复核实际故事板',
+                            '你是字幕视觉审查员。依次检查六帧入场、保持与退场，核对用户风格、辨识度、材质、'
+                            '中文可读性、下部安全区、遮挡和动作逻辑。只返回JSON {"passed":true或false,'
+                            '"defects":[具体可修复缺陷],"rationale":"简短依据"}。无明确缺陷就通过，禁止空泛打分。',
+                            json.dumps(dict(instruction=instruction,concept=chosen,
+                                times=[f['seconds'] for f in evidence.get('frames',[])]),ensure_ascii=False),
+                            1200,visual_images))
+                        if not isinstance(critique.get('passed'),bool) or not isinstance(critique.get('defects'),list):
+                            raise AIProviderError('视觉复核格式无效，已保留可渲染主题',category='visual_review_error')
+                        quality['visual_review']=critique
+                        evidence['visual_review']=f'已由当前模型 {selection.model} 复核'
+                        if not critique['passed']:
+                            raise ValueError('实际故事板视觉缺陷：'+'；'.join(map(str,critique['defects'])))
+                remaining()
+                break
+            except (ValueError,RuntimeError) as exc:
+                category=getattr(exc,'category','')
+                if category and category not in ('render_validation',):
+                    if 'theme' in locals():exc.preview_theme=theme
+                    raise
+                trace['validation_errors'].append(str(exc))
+                if attempt: raise AIProviderError('定向修复后仍未通过：'+str(exc),category='quality_validation') from exc
+                trace['repair_count']=1
+                raw=call('定向修复',REPAIR_SYSTEM,
+                    '选定方向：'+json.dumps(chosen,ensure_ascii=False)+'\n具体缺陷：'+str(exc)+
+                    '\n上一版完整原文：\n'+raw,12000,visual_images)
+        trace.update(web_theme_source='ai',theme_name=theme['name'],quality=quality,content_hash=digest(canonical_theme(theme)))
+        trace_path=api._persist_ai_design_trace(trace)
+        return api.AIWebThemeSuggestion(theme=theme,source='ai',message='三方向已评分，当前主题通过校验',
+            trace_path=trace_path,provider=selection.provider,elapsed_seconds=time.monotonic()-started,
+            request_id=request_id,model=selection.model,brief=brief,concepts=concepts,
+            selected_concept_id=chosen['id'],quality=quality,render_evidence=evidence,repair_count=trace['repair_count'])
+    except Exception as exc:
+        if 'theme' in locals():exc.preview_theme=theme
+        trace.update(error=str(exc),category=getattr(exc,'category','design_error'))
+        exc.trace_path=api._persist_ai_design_trace(trace)
+        raise

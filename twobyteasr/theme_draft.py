@@ -1,0 +1,167 @@
+"""Immutable theme identity and deterministic render evidence for AI drafts."""
+from __future__ import annotations
+import hashlib
+import json
+import re
+import time
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Callable
+
+
+def canonical_theme(theme):
+    from .web_theme import WebThemeDocument
+    return json.dumps(WebThemeDocument.from_dict(dict(theme)).to_dict(),
+                      ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+
+
+def digest(text):
+    return hashlib.sha256(text.encode('utf8')).hexdigest()
+
+
+@dataclass(frozen=True)
+class ThemeDraft:
+    request_id: str
+    generation: int
+    cue_id: str
+    text: str
+    speaker: str = ''
+    scope: str = 'subtitle'
+    provider: str = ''
+    model: str = ''
+    theme_json: str = ''
+    trace_path: str = ''
+
+    @property
+    def theme(self):
+        return json.loads(self.theme_json) if self.theme_json else {}
+
+    @property
+    def content_hash(self):
+        return digest(self.theme_json)
+
+    def with_theme(self, theme, trace_path=''):
+        return replace(self, theme_json=canonical_theme(theme), trace_path=trace_path)
+
+
+def theme_structure(theme):
+    """Diagnostic fingerprint: never substitute a theme because names match."""
+    html = str(theme.get('stageHtml','')) + str(theme.get('cueHtml',''))
+    css = str(theme.get('stageCss','')) + str(theme.get('cueCss',''))
+    return dict(sha256=digest(canonical_theme(theme)),
+        sections={key:dict(chars=len(str(theme.get(key,''))), sha256=digest(str(theme.get(key,''))))
+                  for key in ('stageHtml','stageCss','cueHtml','cueCss')},
+        classes=sorted(set(item for group in re.findall(r'class=[\"\']([^\"\']+)',html) for item in group.split())),
+        keyframes=sorted(set(re.findall(r'@keyframes\s+([\w-]+)',css))),
+        ids=re.findall(r'id=[\"\']([^\"\']+)',html))
+
+
+class DraftValidationError(RuntimeError):
+    def __init__(self, message, category='render_validation'):
+        super().__init__(message)
+        self.category = category
+
+
+def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Callable[[], bool],
+                          progress=lambda stage: None, deadline_seconds=35., service=None,
+                          exact_html_path=None):
+    """Six real Chromium frames, computed geometry and premultiplied pixels.
+
+    This runs off the GUI on a private page lease. It doesn't call a provider
+    or mutate a project. Failed evidence remains available for diagnostics.
+    """
+    from .renderer_service import GLOBAL_RENDERER_SERVICE, LiveRendererSession
+    from .web_theme import theme_archive_html
+    from PySide6.QtGui import QImage
+    import numpy as np
+    started = time.monotonic()
+    output.mkdir(parents=True, exist_ok=True)
+    result = dict(request_id=draft.request_id, content_hash=draft.content_hash,
+                  structure=theme_structure(draft.theme), frames=[], errors=[], warnings=[],
+                  visual_review='未进行视觉模型复核', viewport=[1280,720])
+    def check():
+        if cancel_check(): raise DraftValidationError('当前草稿已取消', 'cancelled')
+        if time.monotonic()-started > deadline_seconds:
+            raise DraftValidationError('主题渲染超过时限，可仅重试预览', 'render_timeout')
+    session = LiveRendererSession(service or GLOBAL_RENDERER_SERVICE)
+    selectors = ['.line','.wt-w'] + ['.'+c for c in result['structure']['classes'][:60]]
+    html = (Path(exact_html_path).read_text(encoding='utf8') if exact_html_path else
+            theme_archive_html(draft.theme, sample_text=draft.text, speaker=draft.speaker,
+                               duration_seconds=3., auto_replay=False))
+    result['html_source'] = str(exact_html_path or 'current_draft')
+    (output/'theme.html').write_text(html, encoding='utf8')
+    (output/'theme.json').write_text(draft.theme_json, encoding='utf8')
+    result['html_sha256'] = digest(html)
+    pixels = []
+    try:
+        check()
+        progress('加载当前主题')
+        session.live_set(html, width=1280, height=720, timeout=12.)
+        for index, seconds in enumerate((.06,.30,.72,1.74,2.49,2.91)):
+            check()
+            progress(f'校验分镜 {index+1}/6')
+            frame_start = time.perf_counter()
+            png = session.live_pause(cue_ms=seconds*1000,stage_ms=seconds*1000,timeout=4.)
+            image = QImage.fromData(png).convertToFormat(QImage.Format.Format_RGBA8888)
+            if image.isNull(): raise DraftValidationError('渲染器没有返回有效图像', 'empty_frame')
+            data = np.frombuffer(image.constBits(),dtype=np.uint8).reshape(image.height(),image.bytesPerLine())
+            rgba = data[:,:image.width()*4].reshape(image.height(),image.width(),4).astype(np.float32)
+            rgba[:,:,:3] *= rgba[:,:,3:]/255
+            pixels.append(rgba)
+            path = output/f'frame-{index+1:02}.png'
+            path.write_bytes(png)
+            details = session._live_request({'type':'live_diagnostics','selectors':selectors},timeout=3.)['diagnostics']
+            result['frames'].append(dict(seconds=seconds,path=str(path),sha256=hashlib.sha256(png).hexdigest(),
+                render_ms=(time.perf_counter()-frame_start)*1000,diagnostics=details))
+        middle = result['frames'][3]['diagnostics']
+        roots = {r['selector']:r for r in middle['roots']}
+        cue = roots.get('.wt-cue',{})
+        if cue.get('missing') or not cue.get('rect'):
+            result['errors'].append('字幕根节点不存在')
+        words = middle.get('words',[]) or [r for r in middle.get('text_runs',[]) if r['text'].strip() in draft.text]
+        if draft.text.replace('\n','').strip() not in middle.get('cue_text','').replace('\n',''):
+            result['errors'].append('当前草稿文案未完整进入 DOM')
+        if words:
+            invisible = [w for w in words if w['opacity'] < .5 or w['rect'][2] <= 0]
+            clipped = [w for w in words if w['rect'][0]<1280*.03 or w['rect'][1]<720*.03
+                       or w['rect'][0]+w['rect'][2]>1280*.97 or w['rect'][1]+w['rect'][3]>720*.98]
+            if invisible: result['errors'].append(f'保持段有{len(invisible)}个字不可读')
+            if clipped: result['errors'].append(f'有{len(clipped)}个字超出安全区')
+            if min(w['rect'][1] for w in words) < 720*.55:
+                result['errors'].append('主字幕未落在下三分之一安全区')
+        elif not middle.get('cue_text','').strip():
+            result['errors'].append('字幕文本未进入 DOM')
+        result['motion_differences'] = [float(np.abs(b-a).mean()) for a,b in zip(pixels,pixels[1:])]
+        bound = [a for a in middle['animations'] if a.get('cue') and a.get('affects_text') and a.get('iterations') is not None]
+        if not any(0 < (a.get('end') or 0) < 2000 for a in bound):
+            result['errors'].append('主字幕没有实际绑定的有限入场动画')
+        if not any(a.get('delay',0)>1500 and 2500<(a.get('end') or 0)<=3050 for a in bound):
+            result['errors'].append('主字幕没有实际绑定到cue尾部的有限出场动画')
+        result['cue_motion_differences'] = [float(np.abs(b[480:]-a[480:]).mean()) for a,b in zip(pixels,pixels[1:])]
+        if max(result['cue_motion_differences'][:2],default=0)<.025 or result['cue_motion_differences'][-1]<.025:
+            result['errors'].append('字幕入场或退场未检出实际像素变化')
+        if not middle['animations'] or max(result['motion_differences'],default=0) < .025:
+            result['errors'].append('六帧未检出真实动画变化')
+        if middle.get('missing_svg_ids'):
+            result['errors'].append('SVG引用缺失：'+', '.join(middle['missing_svg_ids']))
+        if middle.get('script_errors'):
+            result['errors'].append('页面脚本错误：'+'；'.join(middle['script_errors']))
+        result['alpha_coverage'] = float((pixels[3][:,:,3] > 230).mean())
+        if result['alpha_coverage'] > .4:
+            result['errors'].append('大面积不透明区域遮挡视频，须降低背景遮挡')
+        result['elapsed_seconds'] = time.monotonic()-started
+        check()
+        if result['errors']: raise DraftValidationError('；'.join(result['errors']))
+        result['passed'] = True
+        return result
+    except Exception as exc:
+        category = getattr(exc, 'category', None) or (
+            'render_timeout' if any(word in str(exc).lower() for word in ('timeout','timed out')) else 'render_error')
+        result.update(passed=False,error=f'{type(exc).__name__}: {exc}',
+                      category=category)
+        if isinstance(exc, DraftValidationError):
+            raise
+        raise DraftValidationError(str(exc), category=category) from exc
+    finally:
+        (output/'validation.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
+        session.close()

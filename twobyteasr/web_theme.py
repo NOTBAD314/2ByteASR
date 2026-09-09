@@ -257,6 +257,27 @@ _PLATE_HINTS = ("plate", "card", "box", "bar", "board", "case", "cabinet", "hud"
 _GLASS_WORDS = ("玻璃", "glass", "透明框", "半透明框")
 
 
+def _text_container_classes(document: "WebThemeDocument") -> set[str]:
+    """Find actual subtitle ancestors, so telemetry bars are not cue plates."""
+    from html.parser import HTMLParser
+    class Containers(HTMLParser):
+        def __init__(self):
+            super().__init__();self.stack=[];self.classes=set()
+        def handle_starttag(self,tag,attrs):
+            if tag not in {'br','hr','img','input','meta','link','wbr'}:
+                self.stack.append((tag,dict(attrs).get('class','').split()))
+        def handle_startendtag(self,tag,attrs):pass
+        def handle_endtag(self,tag):
+            for index in range(len(self.stack)-1,-1,-1):
+                if self.stack[index][0]==tag:
+                    del self.stack[index:];break
+        def handle_data(self,data):
+            if re.search(r'\{\{\s*(?:words|text)\s*\}\}',data):
+                self.classes.update(c for _,classes in self.stack for c in classes)
+    parser=Containers();parser.feed(document.cue_html)
+    return parser.classes | {'wt-cue'}
+
+
 def _reject_thin_scene(document: "WebThemeDocument") -> None:
     """二十二轮：承诺核验管"写了的"，管不了"写太少"——最低场景丰富度。
 
@@ -294,9 +315,12 @@ def _reject_washed_out_plate(document: "WebThemeDocument", instruction: str) -> 
     context = f"{instruction} {document.concept}"
     if any(word in context for word in _GLASS_WORDS):
         return  # 用户点名玻璃/透明框效果
+    containers=_text_container_classes(document)
     for block in re.findall(r"[^{}]*\{[^}]*\}", document.cue_css):
         selector = block.split("{", 1)[0]
         if not any(hint in selector.lower() for hint in _PLATE_HINTS):
+            continue
+        if not containers.intersection(re.findall(r'\.([\w-]+)',selector)):
             continue
         for hit in re.finditer(r"background(?:-color)?\s*:\s*rgba?\(([^)]*)\)", block):
             parts = [part.strip() for part in hit.group(1).split(",")]
@@ -364,9 +388,12 @@ def _reject_flat_plate(document: "WebThemeDocument", instruction: str) -> None:
     context = f"{instruction} {document.concept}"
     if any(word in context for word in _GLASS_WORDS):
         return
+    containers=_text_container_classes(document)
     for block in re.findall(r"[^{}]*\{[^}]*\}", document.cue_css or ""):
         selector = block.split("{", 1)[0]
         if not any(hint in selector.lower() for hint in _PLATE_HINTS):
+            continue
+        if not containers.intersection(re.findall(r'\.([\w-]+)',selector)):
             continue
         # 只检查底板本体（简单选择器）：后代/伪元素规则（如 .plate .screw::after
         # 这类小零件）常合法地用平涂色，不该被门拦。先 strip 再判（选择器与
