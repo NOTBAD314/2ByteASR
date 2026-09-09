@@ -293,6 +293,7 @@ def paint_video_track(
     muted: bool = False,
     hovered_action: str = "",
     role_label: str = "",
+    paint_stats: dict | None = None,
 ) -> None:
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     video_border = QColor(getattr(palette, "video_clip_border", "") or palette.clip_selected_border)
@@ -334,6 +335,8 @@ def paint_video_track(
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(video_fill)
         for left, right in _merged_pixel_spans(occupied):
+            if paint_stats is not None and track.top()+8 < paint_stats.get('viewport_height', float('inf')):
+                paint_stats['dense_video_spans'] = paint_stats.get('dense_video_spans', 0) + 1
             painter.drawRect(
                 QRectF(left, track.top() + 8, right - left + 1, track.height() - 16)
             )
@@ -345,6 +348,8 @@ def paint_video_track(
         right = time_to_x(segment.timeline_out_ms)
         if right < header_width or left > content_right:
             continue
+        if paint_stats is not None and track.top()+8 < paint_stats.get('viewport_height', float('inf')):
+            paint_stats['video_items'] = paint_stats.get('video_items', 0) + 1
         block = QRectF(
             max(header_width, left),
             track.top() + 8,
@@ -414,6 +419,7 @@ def paint_project_video_track(
     hovered_action: str = "",
     role_label: str = "",
     clip_preview: dict[str, tuple[int, int]] | None = None,
+    paint_stats: dict | None = None,
 ) -> None:
     accent = video_track_accent(palette, video_track.id)
     fill = mix(palette.track_background, accent, 0.13)
@@ -456,6 +462,8 @@ def paint_project_video_track(
         right = time_to_x(out_ms)
         if right < header_width or left > content_right:
             continue
+        if paint_stats is not None and track.top()+7 < paint_stats.get('viewport_height', float('inf')):
+            paint_stats['video_items'] = paint_stats.get('video_items', 0) + 1
         block = QRectF(
             max(header_width, left),
             track.top() + 7,

@@ -54,7 +54,12 @@ def start_long_project_acceptance(window, output):
             def paint(event):
                 start=time.perf_counter();original(event)
                 self.paints.append({'phase':self.phase,'at':start,'ms':(time.perf_counter()-start)*1000,
-                    'visible_cues':len(self.page.timeline.visible_cues())})
+                    'visible_cues':len(self.page.timeline.visible_cues()),
+                    'contents':dict(getattr(self.page.timeline,'_last_paint_stats',{})),
+                    'timing_redraw_items':dict(getattr(self.page.timeline,'_paint_item_counts',{})),
+                    'envelope_hits':getattr(self.page.timeline,'_paint_envelope_hits',0),
+                    'envelope_misses':getattr(self.page.timeline,'_paint_envelope_misses',0),
+                    'waveform_tiles':{str(id(c)):dict(c.stats) for c in self.page.timeline.waveform_caches.values()}})
             self.page.timeline._paint_timeline=paint
             seek=self.page.video.seek
             def measured_seek(*args,**kwargs):
@@ -311,6 +316,11 @@ def start_long_project_acceptance(window, output):
             self.timer.stop()
             self.phase_windows[self.phase][1]=time.perf_counter()
             self.result['phase_windows']=self.phase_windows
+            scrub=getattr(self.page,'_timeline_scrub',None)
+            if scrub is not None:
+                self.result['scrub_scheduler']={'pointer_replaced':scrub.replaced,
+                    'pending_discarded_on_release':scrub.pending_discarded_on_release,
+                    'samples':list(scrub.samples)}
             self.resource_stop.set()
             self.result.update(samples=self.rows,paints=self.paints,events=self.events,seeks=self.seeks,operations=self.operations,
                 seek_traces=self.page.video.seek_latency_traces(),

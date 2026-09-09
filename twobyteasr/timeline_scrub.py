@@ -14,6 +14,7 @@ class TimelineScrub(QObject):
         self.resume = False
         self.samples = deque(maxlen=2048)
         self.replaced = 0
+        self.pending_discarded_on_release = 0
         self.timer = QTimer(self)
         self.timer.setTimerType(Qt.TimerType.PreciseTimer)
         self.timer.setInterval(16)
@@ -55,13 +56,16 @@ class TimelineScrub(QObject):
 
     def finish(self, seconds):
         self.timer.stop()
+        if self.pending is not None:
+            self.pending_discarded_on_release += 1
         self.pending = None
         self.inflight = False
         self.active = self.page._timeline_scrub_active = False
         started = perf_counter()
         self.page._seek(float(seconds), accurate=True)
         self.samples.append({'at':started, 'event':'precise', 'target':seconds,
-            'gui_ms':(perf_counter()-started)*1000, 'cancelled':self.replaced})
+            'gui_ms':(perf_counter()-started)*1000, 'pointer_replaced_total':self.replaced,
+            'pending_discarded_on_release_total':self.pending_discarded_on_release})
         if self.resume:
             self.page.video.set_paused(False)
         self.resume = False

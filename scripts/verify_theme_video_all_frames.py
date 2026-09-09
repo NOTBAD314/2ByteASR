@@ -13,6 +13,7 @@ def main():
     from twobyteasr.renderer_service import RendererService
     from twobyteasr.processes import run_hidden_subprocess
     from twobyteasr.web_theme import theme_archive_html
+    from fractions import Fraction
     parser=argparse.ArgumentParser()
     parser.add_argument('evidence',type=Path)
     parser.add_argument('--actual-props',action='store_true',help='Use the props captured by the real export workspace')
@@ -30,9 +31,20 @@ def main():
         theme=cue['visual']['webTheme']
         width,height,fps,count=props['width'],props['height'],props['fps'],props['durationInFrames']
         text,speaker,duration=cue['text'],cue.get('speaker',''),cue['endMs']/1000
+    probe=run_hidden_subprocess([str(ROOT/'tools/ffmpeg/bin/ffprobe.exe'),'-v','error',
+        '-select_streams','v:0','-count_frames','-show_streams','-of','json',
+        str(evidence/'Death-Stranding-Original.mov')],capture_output=True,text=True,
+        purpose='verify actual MOV geometry rate and frame count',timeout=120,check=True)
+    metadata=json.loads(probe.stdout)
+    (out/'ffprobe.json').write_text(json.dumps(metadata,indent=2),encoding='utf8')
+    stream=metadata['streams'][0]
+    assert (stream['width'],stream['height'])==(width,height)
+    assert Fraction(stream['avg_frame_rate'])==Fraction(str(fps))
+    assert int(stream['nb_read_frames'])==count
     run_hidden_subprocess([str(ROOT/'tools/ffmpeg/bin/ffmpeg.exe'),'-v','error','-n','-i',
-        str(evidence/'Death-Stranding-Original.mov'),'-pix_fmt','rgba',str(out/'decoded-%03d.png')],
+        str(evidence/'Death-Stranding-Original.mov'),'-fps_mode','passthrough','-pix_fmt','rgba',str(out/'decoded-%03d.png')],
         purpose='decode every actual MOV frame',timeout=120,check=True)
+    assert len(list(out.glob('decoded-*.png')))==count
     service=RendererService();rows=[]
     try:
         service.live_set(theme_archive_html(theme,sample_text=text,

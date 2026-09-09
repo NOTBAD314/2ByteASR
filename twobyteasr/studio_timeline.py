@@ -1138,6 +1138,7 @@ class WaveformTimeline(QWidget):
                 else ""
             ),
             role_label=self._video_header_role(primary_id),
+            paint_stats=getattr(self, '_paint_item_counts', None),
         )
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         for track in (item for item in tracks if item is not primary):
@@ -1160,6 +1161,7 @@ class WaveformTimeline(QWidget):
                     else ""
                 ),
                 role_label=self._video_header_role(track.id),
+                paint_stats=getattr(self, '_paint_item_counts', None),
             )
         if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
             highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
@@ -1271,7 +1273,10 @@ class WaveformTimeline(QWidget):
         key = (id(cache), source_in, source_out, pixels, right-left, rect.height())
         cached = paths.get(key)
         if cached is not None:
+            self._paint_envelope_hits = getattr(self, '_paint_envelope_hits', 0) + 1
+            self._last_waveform_envelope_stats = cached[2]
             return QTransform.fromTranslate(left, rect.center().y()).map(cached[1])
+        self._paint_envelope_misses = getattr(self, '_paint_envelope_misses', 0) + 1
         try:
             _level, pairs = cache.read_window(source_in, source_out, pixels)
         except (OSError, ValueError):
@@ -1295,7 +1300,10 @@ class WaveformTimeline(QWidget):
         envelope = QPainterPath()
         envelope.addPolygon(QPolygonF(upper+list(reversed(lower))))
         envelope.closeSubpath()
-        paths[key] = (cache, envelope)
+        self._last_waveform_envelope_stats = dict(level=_level.level,
+            milliseconds_per_bucket=_level.milliseconds_per_frame,
+            buckets=len(pairs), vertices=len(upper)+len(lower))
+        paths[key] = (cache, envelope, self._last_waveform_envelope_stats)
         while len(paths) > 32:
             paths.pop(next(iter(paths)))
         return QTransform.fromTranslate(left, rect.center().y()).map(envelope)
@@ -1427,6 +1435,10 @@ class WaveformTimeline(QWidget):
                 antialias = painter.testRenderHint(QPainter.RenderHint.Antialiasing)
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
                 painter.drawPath(envelope)
+                counted=self._count_paint_item('waveform_items', bounds=rect)
+                stats=getattr(self, '_paint_item_counts', None)
+                if stats is not None and counted:
+                    stats.setdefault('waveforms', []).append(dict(self._last_waveform_envelope_stats))
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, antialias)
                 painter.setPen(QPen(QColor(palette.waveform_edge), 1.0))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
@@ -1457,6 +1469,8 @@ class WaveformTimeline(QWidget):
         dpr = self.devicePixelRatioF()
         key = (self.width(), self.height(), dpr, repr(palette), self.font().key())
         cached = getattr(self, "_static_timeline_cache", None)
+        self._paint_item_counts = {'viewport_height': self.height()}
+        self._paint_envelope_hits = self._paint_envelope_misses = 0
         if cached is None or cached[0] != key:
             image = QPixmap(max(1, round(self.width()*dpr)), max(1, round(self.height()*dpr)))
             image.setDevicePixelRatio(dpr)
@@ -1465,11 +1479,14 @@ class WaveformTimeline(QWidget):
             backing.setFont(self.font())
             self._paint_timeline_contents(backing, QPaintEvent(self.rect()), palette)
             backing.end()
-            self._static_timeline_cache = (key, image)
+            self._static_timeline_cache = (key, image, dict(self._paint_item_counts))
+            self._last_paint_stats = {**self._paint_item_counts, 'static_cache_hit': False}
         else:
             image = cached[1]
+            self._last_paint_stats = {**cached[2], 'static_cache_hit': True}
         painter = QPainter(self)
         painter.drawPixmap(0, 0, image)
+        self._paint_item_counts = {'viewport_height': self.height()}
         if self._drag and self._timing_preview:
             speaker_rects,translation,_waveform=self._track_layout()
             rows=list(speaker_rects.values())+([translation] if translation else [])
@@ -1484,6 +1501,15 @@ class WaveformTimeline(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self._paint_transport_cursor(painter, palette)
         painter.end()
+
+    def _count_paint_item(self, kind, count=1, *, bounds=None):
+        if bounds is not None and (bounds.bottom() <= self.RULER_HEIGHT or bounds.top() >= self.height()):
+            return False
+        stats = getattr(self, '_paint_item_counts', None)
+        if stats is not None:
+            stats[kind] = stats.get(kind, 0) + count
+            return True
+        return False
 
     def _paint_timeline_contents(self, painter, event, palette, *, timing_only=False):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -1818,6 +1844,7 @@ class WaveformTimeline(QWidget):
                 ))
                 painter.setBrush(palette.clip_fill(color, dense_all_selected))
                 for left, right in dense_spans_by_speaker.get(speaker_id, ()):
+                    self._count_paint_item('dense_cue_spans', bounds=rect.adjusted(0, 7, 0, -7))
                     painter.drawRect(
                         QRectF(
                             left,
@@ -1830,6 +1857,7 @@ class WaveformTimeline(QWidget):
                 painter.setPen(QPen(QColor(palette.clip_selected_border), 2.0))
                 painter.setBrush(palette.clip_fill(color, True))
                 for cue in selected:
+                    self._count_paint_item('cue_items', bounds=rect.adjusted(0, 5, 0, -5))
                     left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(cue.start_ms))
                     right = min(self._content_right(), self._time_to_x(cue.end_ms))
                     painter.drawRect(
@@ -1849,6 +1877,7 @@ class WaveformTimeline(QWidget):
                 clipped_left = max(self.TRACK_HEADER_WIDTH, left)
                 clipped_right = min(self._content_right(), right)
                 block = QRectF(clipped_left, rect.top() + 7, max(4, clipped_right - clipped_left), rect.height() - 14)
+                self._count_paint_item('cue_items', bounds=block)
                 selected = cue.id == self.selected_id
                 multi_selected = self.selection_scope.contains(
                     cue.id,
@@ -1936,6 +1965,7 @@ class WaveformTimeline(QWidget):
                     if right <= self.TRACK_HEADER_WIDTH or left >= self._content_right():
                         continue
                     block = QRectF(left, translation_rect.top() + 6, max(4, right - left), translation_rect.height() - 12)
+                    self._count_paint_item('translation_items', bounds=block)
                     painter.setPen(QPen(QColor(palette.translation_clip_border), 1))
                     painter.setBrush(QColor(palette.translation_clip))
                     painter.drawRoundedRect(block, 5, 5)
