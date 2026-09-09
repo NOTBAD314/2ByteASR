@@ -95,6 +95,7 @@ class MpvCanvas(QFrame):
         self._web_live_epoch = 0
         self._web_last_decoded = None
         self.web_publication_metrics = deque(maxlen=600)
+        self.web_initial_publication_metrics = deque(maxlen=256)
         self._web_pixel_buffers = {}
         # 双轨轮：视频叠加层（1440p 全幅位图）走同样的异步通道——GUI 线程
         # 每帧同步写 ~14MB 再投递曾是心跳 p95 40ms+ 的主因之一。
@@ -340,8 +341,9 @@ class MpvCanvas(QFrame):
                         self._compositor_overlay_contexts[overlay_id] = context
                 # The publisher, never Qt, waits for mpv's acknowledgement.
                 # Reusing a ring file before mpv reads it can show mixed frames.
-                while posted and not acknowledged.wait(.005):
-                    if epoch!=self._web_live_epoch or not controller.running:break
+                while (posted and not acknowledged.wait(.005) and controller.running
+                       and controller is self.controller):
+                    pass  # invalid epochs still retain their pixels until ACK
                 self.web_publication_metrics.append({**context,'wall':perf_counter(),'epoch':epoch,
                     'applied_at':applied_state.get('at'),
                     'queue_ms':(started-float(context.get('received_perf',started)))*1000,
@@ -632,8 +634,19 @@ class MpvCanvas(QFrame):
                     "display_height": display_rect.height(),
                 }
                 post = getattr(self.controller, "post_raw_overlay", None)
-                if not callable(post) or not post(int(overlay_id), path, **geometry):
+                web_context = dict(context or {}) if (context or {}).get('web_worker_id') is not None else None
+                extra = {}
+                if web_context is not None:
+                    epoch = self._web_live_epoch
+                    def web_applied(ok, immutable_context=web_context, web_epoch=epoch):
+                        self.web_initial_publication_metrics.append({**immutable_context,
+                            'epoch':web_epoch,'applied':bool(ok),'applied_at':perf_counter(),
+                            'channel':'initial_native_overlay'})
+                    extra = {'on_applied':web_applied, 'valid_when':lambda epoch=epoch:epoch==self._web_live_epoch}
+                if not callable(post) or not post(int(overlay_id), path, **geometry, **extra):
                     self.controller.set_raw_overlay(int(overlay_id), path, **geometry)
+                    if web_context is not None:
+                        web_applied(True)
             except (OSError, RuntimeError):
                 return False
         overlay_id = int(overlay_id)

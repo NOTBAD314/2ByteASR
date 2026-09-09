@@ -395,15 +395,22 @@ class StudioPlaybackFlowMixin:
         if self.video._finish_seek_trace(generation):
             return
         if attempt < 80:
-            QTimer.singleShot(
-                25,
-                lambda current=generation, count=attempt + 1: (
-                    self._schedule_seek_trace_settlement(count)
-                    if isinstance(getattr(self.video, "_active_seek_trace", None), dict)
-                    and int(self.video._active_seek_trace.get("generation", -2)) == current
-                    else None
-                ),
-            )
+            timer = getattr(self, '_seek_trace_timer', None)
+            if timer is None:
+                timer = self._seek_trace_timer = QTimer(self)
+                timer.setSingleShot(True)
+                timer.setTimerType(Qt.TimerType.PreciseTimer)
+                def settle_current():
+                    current, count = self._seek_trace_pending
+                    active = getattr(self.video, '_active_seek_trace', None)
+                    if isinstance(active, dict) and int(active.get('generation', -2)) == current:
+                        self._schedule_seek_trace_settlement(count)
+                timer.timeout.connect(settle_current)
+            # Reuse one diagnostic timer. Registering a new singleShot lambda
+            # for every seek/poll took 25 ms in the real GUI profile and left
+            # obsolete generation callbacks behind during rapid scrubbing.
+            self._seek_trace_pending = (generation, attempt+1)
+            timer.start(25)
         else:
             self.video._expire_seek_trace(
                 generation,

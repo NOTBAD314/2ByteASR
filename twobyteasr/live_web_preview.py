@@ -246,9 +246,10 @@ def _decode_frame(data: bytes):
 class WebFrame(bytes):
     """PNG with immutable publication identity across queued Qt signals."""
 
-    def __new__(cls, png, worker_id, content_key, generation):
+    def __new__(cls, png, worker_id, content_key, generation, clock_generation=None):
         obj = super().__new__(cls, png)
         obj.worker_id, obj.content_key, obj.generation = worker_id, content_key, generation
+        obj.clock_generation = clock_generation
         obj.produced_at = time.monotonic()
         return obj
 
@@ -405,17 +406,22 @@ class LiveWebPreviewWorker(QObject):
     # ------------------------------------------------------------------
 
     def _run(self) -> None:
-        from .renderer_service import GLOBAL_RENDERER_SERVICE, LiveRendererSession
+        from .renderer_service import GLOBAL_RENDERER_SERVICE, LiveRendererSession, RendererLiveRequestSuperseded
 
         service = LiveRendererSession(GLOBAL_RENDERER_SERVICE)
         started = time.perf_counter()
         loaded_theme = loaded_content = ""
         applied = None
+        applied_clock_generation = None
         seq = 0
         failures = 0
         try:
             while not self._stop.is_set():
+                generation_of_clock = getattr(self._time_provider, 'discontinuity_generation', lambda: None)
+                info_clock_generation = generation_of_clock()
                 info = self._resolve_time(started)
+                if info_clock_generation != generation_of_clock():
+                    continue
                 if info is None:
                     self.exited.emit()
                     return
@@ -453,10 +459,18 @@ class LiveWebPreviewWorker(QObject):
                     wall = time.perf_counter()
                     expected = (applied[0] + (wall-applied[4])*1000*applied[3]
                                 if applied and applied[2] else applied[0] if applied else None)
+                    # A paused frame follows explicit seek generations. Tiny
+                    # decoder observation corrections must not start a second
+                    # screenshot between two user operations.
+                    compare_position = playing or info_clock_generation is None
                     changed = (applied is None or playing != applied[2] or rate != applied[3]
-                               or abs(cue-expected) > (45 if playing else .5)
+                               or info_clock_generation != applied_clock_generation
+                               or (compare_position and abs(cue-expected) > (45 if playing else .5))
                                or abs((stage-cue)-(applied[1]-applied[0])) > 45)
                     if changed:
+                        sync_clock_generation = info_clock_generation
+                        if sync_clock_generation != generation_of_clock():
+                            continue
                         sync_reason = ('initial' if applied is None else 'pause_change' if playing != applied[2]
                             else 'rate_change' if rate != applied[3] else 'clock_drift')
                         drift_ms = cue-expected if expected is not None else None
@@ -465,19 +479,28 @@ class LiveWebPreviewWorker(QObject):
                             service.live_play(cue_ms=cue, stage_ms=stage, rate=rate, every_nth_frame=1)
                             png = None
                         else:
-                            png = service.live_pause(cue_ms=cue, stage_ms=stage)
+                            png = service.live_pause(cue_ms=cue, stage_ms=stage,
+                                still_current=lambda: not self._stop.is_set()
+                                    and generation == self._configuration_generation
+                                    and sync_clock_generation == generation_of_clock())
                         self._metric("play" if playing else "seek", t0)
+                        if not playing:
+                            self.metrics[-1].update(getattr(service, 'last_live_pause_metrics', {}))
                         self.metrics[-1].update(sync_reason=sync_reason,drift_ms=drift_ms)
                         applied = (cue, stage, playing, rate, wall)
+                        applied_clock_generation = sync_clock_generation
                         latest = self._resolve_time(started)
                         if self._stop.is_set() or generation != self._configuration_generation or latest is None:
+                            continue
+                        if sync_clock_generation != generation_of_clock():
+                            applied=None
                             continue
                         # A pause/seek may have changed while CDP was in flight.
                         expected_now = cue + (time.perf_counter()-wall)*1000*rate if playing else cue
                         if latest[2] != playing or abs(latest[0]-expected_now) > 60:
                             continue
                         if png:
-                            self.frame_ready.emit(WebFrame(png,id(self),content_key,generation), cue, stage)
+                            self.frame_ready.emit(WebFrame(png,id(self),content_key,generation,sync_clock_generation), cue, stage)
                         # Discard any frames from the state preceding sync.
                         seq, _ = service.live_latest(since_seq=0)
                     if playing:
@@ -495,11 +518,15 @@ class LiveWebPreviewWorker(QObject):
                             if (current and before_frame and current[2] and current[3] == before_frame[3]
                                 and not clock_changed
                                 and abs(current[0]-(before_frame[0]+elapsed_ms*before_frame[3])) <= 60):
-                                self.frame_ready.emit(WebFrame(png,id(self),content_key,generation), current[0], current[1])
+                                self.frame_ready.emit(WebFrame(png,id(self),content_key,generation,clock_generation), current[0], current[1])
                                 self._metric("frame_transport", t0)
                                 self.metrics[-1].update(getattr(service, 'last_live_frame_metrics', {}))
                     failures = 0
                     self._stop.wait(.005 if playing else .010)
+                except RendererLiveRequestSuperseded:
+                    self._metric('seek_superseded', t0)
+                    applied = None
+                    continue
                 except Exception as exc:
                     if self._stop.is_set():
                         return

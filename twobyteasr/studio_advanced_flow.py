@@ -452,14 +452,17 @@ class StudioAdvancedFlowMixin:
         self._advanced_canvas_source_kind = "web_live"
         overlay._web_frame_context = dict(web_worker_id=getattr(data,'worker_id',None),
             web_content_key=getattr(data,'content_key',''),web_generation=getattr(data,'generation',None),
+            web_clock_generation=getattr(data,'clock_generation',None),
             web_cue_ms=float(cue_ms),web_stage_ms=float(stage_ms))
         self._web_live_last_frame_at = now
+        frame_identity = ((data.worker_id, data.content_key, data.generation, data.clock_generation)
+                          if hasattr(data, 'clock_generation') else None)
         first_frame = (
             str(getattr(self, "_web_live_published_cue", "")) != str(getattr(self, "_web_live_cue_id", "") or "")
             or getattr(self, "_web_live_snapshot", None) is not snapshot
+            or (frame_identity is not None and frame_identity != getattr(self, '_web_live_published_identity', None))
         )
         if first_frame:
-            self._web_live_published_cue = str(getattr(self, "_web_live_cue_id", "") or "")
             # 二十八轮：开启 overlay 会话（清场 REMOVE 会关掉它；重开由首帧
             # 触发，稳态迟到帧不再复活已清场的 overlay）。
             begin = getattr(getattr(self, "video", None), "begin_web_live_overlays", None)
@@ -484,6 +487,8 @@ class StudioAdvancedFlowMixin:
                 overlay.set_visual(pixmap, snapshot, animate_graph=False)
             except Exception:
                 return
+            self._web_live_published_cue = str(getattr(self, "_web_live_cue_id", "") or "")
+            self._web_live_published_identity = frame_identity
         else:
             # Qt 侧镜像降频（被 mpv 原生窗口盖住，只服务测试/诊断）；
             # 解码仅在镜像档发生（8fps×~12ms，GUI 占用 ~10%）。
@@ -533,6 +538,7 @@ class StudioAdvancedFlowMixin:
             cue_ms=round(float(cue_ms), 1),
             stage_ms=round(float(stage_ms), 1),
         )
+        return True
 
     def _on_web_live_failed(self, message: str) -> None:
         self._web_live_failed_at = time.monotonic()
@@ -561,6 +567,11 @@ class StudioAdvancedFlowMixin:
         if not hasattr(frame, "worker_id"):
             return True  # diagnostic fixtures / pre-tagged transports
         worker = getattr(self, "_web_live_worker", None)
+        clock_generation = getattr(frame, 'clock_generation', None)
+        if clock_generation is not None:
+            snapshot = self.video.playback_position_snapshot()
+            if clock_generation != snapshot.playback_generation:
+                return False
         return bool(worker and frame.worker_id == id(worker)
             and frame.content_key == worker.strip_key
             and frame.generation == worker._configuration_generation)
@@ -610,6 +621,7 @@ class StudioAdvancedFlowMixin:
             flush_timer.stop()
         self._web_live_empty_ticks = 0
         self._web_live_published_cue = ""
+        self._web_live_published_identity = None
         self._web_live_mirror_at = 0.0
         if str(getattr(self, "_advanced_canvas_source_kind", "")) == "web_live":
             # 让后续 LIVE/fidelity 正常接管（不再声明 web_live 归属）。

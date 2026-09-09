@@ -86,3 +86,18 @@ def test_same_cue_seek_during_capture_discards_old_pixels(monkeypatch):
     finally:
         worker.stop()
         worker._thread.join(2)
+
+
+def test_cancelled_pause_releases_only_its_request_and_page(tmp_path):
+    from twobyteasr.renderer_service import RendererService, LiveRendererSession, RendererLiveRequestSuperseded
+    service = RendererService(tmp_path)
+    sent = []
+    service._send = sent.append
+    unrelated = object()
+    service._pending['unrelated-export'] = unrelated
+    session = LiveRendererSession(service, 'page-A')
+    with pytest.raises(RendererLiveRequestSuperseded):
+        session.live_pause(cue_ms=100,stage_ms=500,still_current=lambda:False)
+    assert [row['type'] for row in sent] == ['live_pause','live_cancel']
+    assert all(row['session_id'] == 'page-A' for row in sent)
+    assert service._pending == {'unrelated-export':unrelated}

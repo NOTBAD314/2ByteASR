@@ -256,6 +256,31 @@ def test_publish_accepts_legacy_qimage_payload():
     assert overlay.fast_calls and overlay.fast_calls[0] is image
 
 
+def test_same_cue_new_clock_or_content_binds_and_stale_frames_stay_rejected():
+    from types import SimpleNamespace
+    from twobyteasr.live_web_preview import WebFrame
+    _app()
+    overlay = _RecordingOverlay()
+    harness = _publish_harness(overlay)
+    clock = SimpleNamespace(playback_generation=1)
+    sessions = []
+    harness.video = SimpleNamespace(playback_position_snapshot=lambda: clock,
+        begin_web_live_overlays=lambda: sessions.append(clock.playback_generation),_web_live_epoch=1)
+    worker = harness._web_live_worker = SimpleNamespace(strip_key='one',_configuration_generation=1)
+    frame = WebFrame(_TINY_PNG,id(worker),'one',1,1)
+    publish = lambda data: harness._publish_web_live_frame(data,100,600,harness._web_live_snapshot,overlay)
+    assert publish(frame)
+    overlay.publish_web_frame = lambda data: False
+    assert not publish(frame)  # a late same-identity frame cannot reopen removal
+    assert len(sessions) == 1
+    clock.playback_generation = 2
+    assert not publish(frame)  # already queued old seek
+    assert publish(WebFrame(_TINY_PNG,id(worker),'one',1,2))
+    worker.strip_key = 'two';worker._configuration_generation = 2
+    assert publish(WebFrame(_TINY_PNG,id(worker),'two',2,2))
+    assert len(overlay.set_visual_calls) == len(sessions) == 3
+
+
 def test_stop_resets_fast_path_state():
     _app()
     overlay = _RecordingOverlay()

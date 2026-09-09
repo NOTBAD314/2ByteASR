@@ -26,6 +26,10 @@ class RendererServiceError(RuntimeError):
     pass
 
 
+class RendererLiveRequestSuperseded(RendererServiceError):
+    """The owning clock or content changed while a paused frame was pending."""
+
+
 @dataclass(frozen=True)
 class RendererJob:
     output: str
@@ -409,7 +413,7 @@ class RendererService:
     # web-theme cue at the playhead; ~20Hz frame pump from the UI side.
     # ------------------------------------------------------------------
 
-    def _live_request(self, message: Mapping[str, Any], *, timeout: float) -> dict[str, Any]:
+    def _live_request(self, message: Mapping[str, Any], *, timeout: float, still_current=None) -> dict[str, Any]:
         request_id = uuid.uuid4().hex
         handle = RendererRequestHandle(self, request_id, 0)
         with self._lock:
@@ -419,10 +423,21 @@ class RendererService:
             **dict(message),
             "request_id": request_id,
         })
-        if not handle._event.wait(timeout):
-            with self._lock:
-                self._pending.pop(request_id, None)
-            raise RendererServiceError(f"renderer live request timed out: {message.get('type')}")
+        deadline = time.monotonic() + timeout
+        poll_interval = .01 if still_current is not None else timeout
+        while not handle._event.wait(min(poll_interval, max(0., deadline-time.monotonic()))):
+            if still_current is not None and not still_current():
+                self._send({'version':PROTOCOL_VERSION, 'type':'live_cancel',
+                    'session_id':message.get('session_id','default'), 'request_id':uuid.uuid4().hex})
+                with self._lock:
+                    self._pending.pop(request_id, None)
+                raise RendererLiveRequestSuperseded('paused frame superseded by current clock/content')
+            if time.monotonic() >= deadline:
+                with self._lock:
+                    self._pending.pop(request_id, None)
+                raise RendererServiceError(f"renderer live request timed out: {message.get('type')}")
+        if still_current is not None and not still_current():
+            raise RendererLiveRequestSuperseded('paused frame completed after clock/content changed')
         if handle._error is not None:
             raise RendererServiceError(str(handle._error)) from handle._error
         payload = handle._response or {}
@@ -473,12 +488,13 @@ class RendererService:
             timeout=timeout,
         )
 
-    def live_pause(self, *, cue_ms: float, stage_ms: float, timeout: float = 8.0) -> bytes | None:
+    def live_pause(self, *, cue_ms: float, stage_ms: float, timeout: float = 8.0, still_current=None) -> bytes | None:
         """Pause-and-scrub to the exact moment; returns a seed frame if any."""
         payload = self._live_request(
             {"type": "live_pause", "cue_ms": float(cue_ms), "stage_ms": float(stage_ms)},
-            timeout=timeout,
+            timeout=timeout, still_current=still_current,
         )
+        self.last_live_pause_metrics = {key:payload.get(key) for key in ('driver_ms','settle_ms','capture_ms','total_ms')}
         data = str(payload.get("png_base64") or "")
         if not data:
             return None
@@ -572,8 +588,11 @@ class LiveRendererSession:
         self.service = service
         self.session_id = session_id or uuid.uuid4().hex
 
-    def _live_request(self, message, *, timeout):
-        return self.service._live_request(dict(message, session_id=self.session_id), timeout=timeout)
+    def _live_request(self, message, *, timeout, still_current=None):
+        options = {'timeout':timeout}
+        if still_current is not None:
+            options['still_current'] = still_current
+        return self.service._live_request(dict(message, session_id=self.session_id), **options)
 
     live_set = RendererService.live_set
     live_frame = RendererService.live_frame

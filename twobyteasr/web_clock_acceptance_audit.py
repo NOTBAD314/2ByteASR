@@ -52,9 +52,10 @@ def start_web_clock_acceptance(window, output: Path):
             def publish(*args,**kwargs):
                 nonlocal web_started
                 web_started=True
-                t=time.perf_counter();original(*args,**kwargs)
-                self.result['publishes'].append({'wall':time.perf_counter(),'ms':(time.perf_counter()-t)*1000,
-                    'cue_ms':args[1],'owner':page.subtitle_visibility_trace()['foreground_owner']})
+                t=time.perf_counter();posted=original(*args,**kwargs)
+                if posted:
+                    self.result['publishes'].append({'wall':time.perf_counter(),'ms':(time.perf_counter()-t)*1000,
+                        'cue_ms':args[1],'owner':page.subtitle_visibility_trace()['foreground_owner']})
             page._publish_web_live_frame=publish
             native_events=[]
             record_applied=page.video.controller._record_visual_applied
@@ -67,25 +68,18 @@ def start_web_clock_acceptance(window, output: Path):
             # mistaken for a missing frame when normal deduplication fires.
             page._stop_web_live_preview('audit-cold-start')
             t=time.perf_counter();page._apply_web_theme(cue.id,theme);page._seek(1.7)
-            def current_ack():
+            def current_ack(expected_cue=1200, since=None):
+                since=t if since is None else since
                 worker=page._web_live_worker
                 if worker is None:return None
-                fast=next((row for row in reversed(page.video.web_publication_metrics)
-                    if row.get('applied') and (row.get('applied_at') or 0)>=t
+                records=list(page.video.web_publication_metrics)+list(page.video.web_initial_publication_metrics)
+                fast=next((row for row in reversed(records)
+                    if row.get('applied') and (row.get('applied_at') or 0)>=since
                     and row.get('web_worker_id')==id(worker)
                     and row.get('web_content_key')==worker.strip_key
-                    and abs(row.get('web_cue_ms',-10000)-1200)<2),None)
+                    and row.get('web_clock_generation')==page.video.playback_position_snapshot().playback_generation
+                    and abs(row.get('web_cue_ms',-10000)-expected_cue)<2),None)
                 if fast:return fast
-                # A consumer's first frame binds the canvas through the normal
-                # native overlay route. Its ACK lives in the actor state, not
-                # the steady fast-channel metrics deque.
-                context=page.video._compositor_overlay_contexts.get(1,{})
-                state=page.video.controller.applied_visual_state().get('overlays',{}).get(1,{})
-                if (context.get('web_worker_id')==id(worker)
-                    and context.get('web_content_key')==worker.strip_key
-                    and abs(context.get('web_cue_ms',-10000)-1200)<2
-                    and state.get('visible') and state.get('perf_counter',0)>=t):
-                    return {**context,'applied_at':state['perf_counter'],'channel':'initial_native_overlay'}
                 return None
             def first_frame():
                 if current_ack():return True
@@ -136,15 +130,33 @@ def start_web_clock_acceptance(window, output: Path):
             for i in range(30):
                 page.video.set_paused(True)
                 before=len(self.result['publishes']);t=time.perf_counter()
+                profiler=None
+                if i==5 and os.environ.get('TWOBYTEASR_PROFILE_WEB_EDIT')=='1':
+                    import cProfile
+                    profiler=cProfile.Profile();profiler.enable()
                 if i%5==0:
                     cue.text='第'+str(i)+'次换字与时长';cue.end_ms=5200+(i%2)*300
                     page.cue_controller.model_changed();page._schedule_advanced_preview(page.project.style_recipes[cue.style_id],force=True)
-                page._seek(.7+(i*137%3200)/1000)
-                yield lambda: len(self.result['publishes'])>before
-                self.result['operations'].append({'index':i,'response_ms':(time.perf_counter()-t)*1000,
+                target=.7+(i*137%3200)/1000
+                prepared_at=time.perf_counter()
+                page._seek(target)
+                seek_returned_at=time.perf_counter()
+                if profiler is not None:
+                    profiler.disable();profiler.dump_stats(str(output/'edit-profile.pstats'))
+                def operation_ready():
+                    if current_ack(target*1000-cue.start_ms,t):return True
+                    if time.perf_counter()-t>3:raise TimeoutError(f'operation {i} received no current native target frame')
+                    return False
+                yield operation_ready
+                ack=current_ack(target*1000-cue.start_ms,t)
+                self.result['operations'].append({'index':i,'response_ms':(ack['applied_at']-t)*1000,
+                    'prepare_ms':(prepared_at-t)*1000,'seek_call_ms':(seek_returned_at-prepared_at)*1000,
+                    'native_ack':ack,
                     'owner':page.subtitle_visibility_trace()['foreground_owner']})
                 if i%5==0:page.video.controller.screenshot_to_file(output/f'web-operation-{i}.png')
                 yield .015
+            self.check('thirty-operations-native-targets',len(self.result['operations'])==30)
+            self.check('warm-native-change-200ms',max(x['response_ms'] for x in self.result['operations'])<=200)
             worker=page._web_live_worker
             self.result['worker_metrics']=list(worker.metrics)
             self.result['native_publication_metrics']=list(page.video.web_publication_metrics)
@@ -185,6 +197,7 @@ def start_web_clock_acceptance(window, output: Path):
             worker=self.page._web_live_worker
             self.result['worker_metrics_at_finish']=list(worker.metrics) if worker else []
             self.result['native_publication_metrics']=list(self.page.video.web_publication_metrics)
+            self.result['native_initial_publication_metrics']=list(self.page.video.web_initial_publication_metrics)
             self.result['checks']['close_cleanup_completed']=False
             (output/'web-clock-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf-8')
             self.page.undo_stack.setClean()

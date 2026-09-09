@@ -102,17 +102,15 @@ const ensureLiveScreencast = async (everyNthFrame) => {
 // shell rejects Page.captureScreenshot without an explicit clip.
 const captureLivePng = async () => {
   const client = liveState().page._client();
-  const target = liveState().page.target();
   const viewport = liveState().viewport;
-  await client.send('Target.activateTarget', {targetId: target._targetId});
-  await client.send('Emulation.setDefaultBackgroundColorOverride', {
-    color: {r: 0, g: 0, b: 0, a: 0},
-  });
+  // The private page is activated by scrub/play, and live_set pins its
+  // transparent background. Reapplying emulation here invalidates the surface
+  // immediately before every capture.
   const {value} = await client.send('Page.captureScreenshot', {
     format: 'png',
     quality: undefined,
     clip: {x: 0, y: 0, width: viewport.width, height: viewport.height, scale: 1},
-    captureBeyondViewport: true,
+    captureBeyondViewport: false,
     optimizeForSpeed: true,
     fromSurface: true,
   });
@@ -538,28 +536,30 @@ const handleLivePlay = async (message) => {
 
 const handleLivePause = async (message) => {
   const started = performance.now();
+  const control = liveState().control;
+  const checkCurrent = () => {
+    if (control !== liveState().control) throw new Error('superseded paused frame');
+  };
   touchLiveIdle();
   // LIVE has its own pages and does not cancel unrelated export/card jobs.
   if (!liveState().page) throw new Error('live page not configured (live_set first)');
   liveState().playing = false;
   await ensureLiveScreencast(Number(message.every_nth_frame || 1));
+  checkCurrent();
   liveState().latest = null;
   liveState().captureEpochMs = now();
   await liveScrub(message.cue_ms, message.stage_ms);
-  // 二十五轮：scrub 后等渲染落帧再截图——currentTime 写入到合成器上屏之间
-  // 有帧间隙，不等会截到半渲染状态（用户实测暂停首帧缺元素）。
-  await liveState().page.evaluate(() => new Promise((resolve) => {
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => requestAnimationFrame(resolve));
-    } else {
-      setTimeout(resolve, 32);
-    }
-  }));
-  // 种子帧：scrub 的唯一一次视觉变化可能早于 screencast 完全就绪——直接
-  // 截一帧带回，暂停态不依赖推帧。
+  checkCurrent();
+  const drivenAt = performance.now();
+  const readyAt = performance.now();
+  // The shared driver now awaits WAAPI readiness and freezes every animation
+  // at the requested time. Capture that surface directly, as export does;
+  // queued RAF callbacks and old screencast bitmaps are not a paint barrier.
   const seed = await captureLivePng();
-  record('live_pause', {total_ms: elapsed(started)});
-  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), png_base64: seed});
+  checkCurrent();
+  const phases = {driver_ms: drivenAt-started, settle_ms: readyAt-drivenAt, capture_ms: performance.now()-readyAt};
+  record('live_pause', {total_ms: elapsed(started), ...phases});
+  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), ...phases, png_base64: seed});
 };
 
 const handleLiveText = async (message) => {
@@ -581,9 +581,9 @@ const handleLiveLatest = async (message) => {
   const state = liveState();
   // Chromium screencast can stop sending damage notifications while CSS
   // switches between layout and compositor-only animations. Request actual
-  // pixels from the same running page after 100 ms without a pushed frame;
+  // pixels from the same running page after three 60 Hz frames without a push;
   // do not pause, replay, change the clock, or reuse a cached bitmap.
-  if (state.playing && !state.capturePending && performance.now()-state.lastFrameAt > 100) {
+  if (state.playing && !state.capturePending && performance.now()-state.lastFrameAt > 50) {
     const control = state.control, sequence = state.frameSeq;
     const page = state.page, generation = state.generation, capturedAfter = now();
     const started = performance.now();
@@ -791,6 +791,11 @@ input.on('line', (line) => {
     const key = String(message.session_id || 'default');
     if (!liveSessions.has(key)) liveSessions.set(key, createLiveState());
     const state = liveSessions.get(key);
+    if (message.type === 'live_cancel') {
+      state.control += 1;
+      send({type:'result',request_id:message.request_id,status:'OK'});
+      return;
+    }
     if (message.type === 'live_latest') {
       dispatched = liveContext.run(state, () => handleMessage(message));
     } else {

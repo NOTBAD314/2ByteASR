@@ -390,8 +390,10 @@ class VideoCompositionScene(QWidget):
         width, height = owner.width(), owner.height()
         fitted_w = min(width, height * self._video_aspect)
         fitted_h = fitted_w / self._video_aspect
-        self.setGeometry(QRectF((width-fitted_w)/2, (height-fitted_h)/2,
-                               fitted_w, fitted_h).toRect())
+        target = QRectF((width-fitted_w)/2, (height-fitted_h)/2,
+                        fitted_w, fitted_h).toRect()
+        if self.geometry() != target:
+            self.setGeometry(target)
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self.parentWidget() and event.type() in (QEvent.Type.Resize, QEvent.Type.Show):
