@@ -137,6 +137,21 @@ class RuntimeTraceWriter:
         with self._lock:
             return self._dropped
 
+    def freeze_async(self, reason: str = "") -> str:
+        """A single diagnostic write can never stall playback or form a queue."""
+        with self._lock:
+            if getattr(self, '_freeze_busy', False):
+                return ""
+            self._freeze_busy = True
+        def write():
+            try:
+                self.freeze(reason)
+            finally:
+                with self._lock:
+                    self._freeze_busy = False
+        threading.Thread(target=write, name='studio-trace-freeze', daemon=True).start()
+        return "pending"
+
     def flush(self, timeout: float = 1.0) -> bool:
         deadline = time.monotonic() + max(0.0, float(timeout))
         while self._queue.unfinished_tasks and time.monotonic() < deadline:

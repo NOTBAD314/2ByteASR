@@ -1,0 +1,55 @@
+import os
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+from types import SimpleNamespace
+from PySide6.QtCore import QObject
+from PySide6.QtWidgets import QApplication
+from twobyteasr.timeline_scrub import TimelineScrub
+
+
+def test_drag_has_one_inflight_and_release_replaces_latest_intent():
+    app = QApplication.instance() or QApplication([])
+    page = QObject()
+    snapshot = SimpleNamespace(paused=True, seeking=False)
+    page.timeline = SimpleNamespace(_scrub_drag=True)
+    page.video = SimpleNamespace(playback_position_snapshot=lambda: snapshot,
+                                 set_paused=lambda value: setattr(snapshot, 'paused', value))
+    calls = []
+    def seek(target, accurate=True):
+        calls.append((target, accurate))
+        snapshot.seeking = True
+    page._seek = seek
+    router = TimelineScrub(page)
+    router.request(1)
+    router._flush()
+    for target in range(2, 601):
+        router.request(target)
+        router._flush()
+    assert calls == [(1., False)]
+    assert router.pending == 600
+    snapshot.seeking = False
+    router._flush()
+    router.request(605)
+    router.finish(610)
+    router._flush()
+    assert calls == [(1., False), (600., False), (610., True)]
+    assert not router.timer.isActive() and router.pending is None
+    assert not page._timeline_scrub_active
+
+
+def test_scrub_keeps_playing_intent_and_click_stays_immediate():
+    app = QApplication.instance() or QApplication([])
+    page = QObject()
+    snapshot = SimpleNamespace(paused=False, seeking=False)
+    pauses, seeks = [], []
+    page.timeline = SimpleNamespace(_scrub_drag=False)
+    page.video = SimpleNamespace(playback_position_snapshot=lambda: snapshot,
+                                 set_paused=pauses.append)
+    page._seek = lambda target, accurate=True: seeks.append((target, accurate))
+    router = TimelineScrub(page)
+    router.request(5)
+    assert seeks == [(5, True)] and not pauses
+    page.timeline._scrub_drag = True
+    router.request(7)
+    router.finish(9)
+    assert pauses == [True, False]
+    assert seeks[-1] == (9., True)

@@ -19,6 +19,8 @@ from PySide6.QtGui import (
     QPainterPath,
     QPaintEvent,
     QPixmap,
+    QPolygonF,
+    QTransform,
     QPen,
     QTextOption,
     QWheelEvent,
@@ -137,6 +139,7 @@ class _TimelineInlineEdit(QPlainTextEdit):
 class WaveformTimeline(QWidget):
     cue_selected = Signal(str)
     seek_requested = Signal(float)
+    scrub_finished = Signal(float)
     timing_changed = Signal(str, int, int)
     timing_preview_changed = Signal(object)
     timing_edit_started = Signal(object)
@@ -774,6 +777,8 @@ class WaveformTimeline(QWidget):
         self.update()
 
     def set_playhead(self, milliseconds: int) -> None:
+        if self._scrub_drag:
+            return  # A late decoder observation cannot drag the pointer back.
         previous = self.playhead_ms
         next_value = max(0, int(milliseconds))
         if next_value == previous:
@@ -1263,44 +1268,37 @@ class WaveformTimeline(QWidget):
         paths = getattr(self, "_waveform_envelope_cache", None)
         if paths is None:
             paths = self._waveform_envelope_cache = {}
-        key = (id(cache), source_in, source_out, pixels, left, right, rect.top(), rect.height())
+        key = (id(cache), source_in, source_out, pixels, right-left, rect.height())
         cached = paths.get(key)
         if cached is not None:
-            return cached[1]
+            return QTransform.fromTranslate(left, rect.center().y()).map(cached[1])
         try:
             _level, pairs = cache.read_window(source_in, source_out, pixels)
         except (OSError, ValueError):
             return None
         if not len(pairs):
             return None
-        center = rect.center().y()
+        import numpy as np
+        center = 0.0
         amplitude = rect.height() * 0.36
         peak = max(0.001, float(max(abs(pairs[:, 0]).max(), abs(pairs[:, 1]).max())))
         gain = min(4.0, 0.72 / peak)
-        stride = max(1, round(len(pairs) / max(1, pixels / 2)))
+        stride = max(1, int(np.ceil(len(pairs) / max(1, pixels / 2))))
         x_scale = max(1.0, right - left) / max(1, len(pairs))
-        upper: list[tuple[float, float]] = []
-        lower: list[tuple[float, float]] = []
-        for index in range(0, len(pairs), stride):
-            group = pairs[index:min(len(pairs), index + stride)]
-            high = max(float(pair[1]) for pair in group)
-            low = min(float(pair[0]) for pair in group)
-            x = left + index * x_scale
-            upper.append((x, center - high * gain * amplitude))
-            lower.append((x, center - low * gain * amplitude))
+        indices=np.arange(0,len(pairs),stride)
+        highs=np.maximum.reduceat(pairs[:,1],indices)
+        lows=np.minimum.reduceat(pairs[:,0],indices)
+        upper=[QPointF(float(i*x_scale),float(-v*gain*amplitude)) for i,v in zip(indices,highs)]
+        lower=[QPointF(float(i*x_scale),float(-v*gain*amplitude)) for i,v in zip(indices,lows)]
         if not upper:
             return None
         envelope = QPainterPath()
-        envelope.moveTo(*upper[0])
-        for point in upper[1:]:
-            envelope.lineTo(*point)
-        for point in reversed(lower):
-            envelope.lineTo(*point)
+        envelope.addPolygon(QPolygonF(upper+list(reversed(lower))))
         envelope.closeSubpath()
         paths[key] = (cache, envelope)
         while len(paths) > 32:
             paths.pop(next(iter(paths)))
-        return envelope
+        return QTransform.fromTranslate(left, rect.center().y()).map(envelope)
 
     def _paint_linked_audio_tracks(
         self,
@@ -1856,6 +1854,16 @@ class WaveformTimeline(QWidget):
                     cue.id,
                     row=self._timeline_row_by_id.get(cue.id),
                 )
+                # At a ten-minute scale most cues are only 4–12 pixels wide.
+                # Text shaping, rounded corners and the inset stripe have no
+                # visible information at that size; hit testing stays indexed.
+                if block.width() < 24 and not selected:
+                    painter.setPen(QPen(QColor(palette.clip_multi_border) if multi_selected else palette.clip_border(color), 1))
+                    painter.setBrush(palette.clip_fill(color, False))
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing, False)
+                    painter.drawRect(block)
+                    painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+                    continue
                 fill = palette.clip_fill(color, selected)
                 if selected:
                     painter.setPen(QPen(QColor(palette.clip_selected_border), 3.0))
@@ -2294,7 +2302,7 @@ class WaveformTimeline(QWidget):
             milliseconds = self._x_to_time(event.position().x())
             self.playhead_ms = milliseconds
             self.seek_requested.emit(milliseconds / 1000.0)
-            self.update()
+            QWidget.update(self)
             event.accept()
             return
         if ruler_pan or middle_pan:
@@ -2834,7 +2842,7 @@ class WaveformTimeline(QWidget):
                 milliseconds = self._x_to_time(event.position().x())
                 self.playhead_ms = milliseconds
                 self.seek_requested.emit(milliseconds / 1000.0)
-                self.update()
+                QWidget.update(self)
             event.accept()
             return
         if self._pan_drag:
@@ -2991,6 +2999,8 @@ class WaveformTimeline(QWidget):
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton and self._scrub_drag:
             self._scrub_drag = False
+            self.playhead_ms = self._x_to_time(max(self.TRACK_HEADER_WIDTH, event.position().x()))
+            self.scrub_finished.emit(self.playhead_ms / 1000.0)
             self.interaction_changed.emit(False)
             self.setCursor(Qt.CursorShape.OpenHandCursor)
             event.accept()

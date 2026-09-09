@@ -1,0 +1,46 @@
+# 真实长工程时间轴、follower 与 AI 设计闭环
+
+## Goal
+按 2026-09-09 用户完整交接要求，诊断并实现长工程 pan/scrub、V2/V3 高倍速、固定 AI 原稿解析/渲染/应用/导出和 Design Compiler；真实 headed 与独立冻结包分别验收，保留所有失败样本。
+
+## Non-goals
+不改独立音频端点/共享音频图、CLI 登录/凭据、识别或工程/settings schema、已有字幕编辑事务/阴影。不覆盖旧 EXE/主题，不 reset/clean，不修改用户工程/配置/录播。测试数据和缓存仅 tmp。
+
+## Acceptance criteria
+- [ ] A：真实 10160.334 秒 FLV 与真实字幕数量；分别 60 次跨十分钟 pan/scrub、滚轮/Shift 滚轮、放大后拖动、松手立即播放。pan GUI p95≤16.7ms/max目标≤50ms；暖/冷目标帧≤300/800ms；无旧 seek 积压。
+- [ ] B：V1/V2/V3 单独及组合，1/2/3/4×，0/长GOP/中段、seek/热切速/显隐/clip边界、至少五分钟高倍速。首帧冷≤800ms/暖≤250ms，顶层30fps级/p95≤50ms，无>250ms未解释停帧或累积lag；逐帧PTS/映射/epoch/队列/资源证据。
+- [ ] C：用户固定原稿逐层hash/class/keyframes/DOM/computed style/六帧实证；解释顶部黑条、静态、渲染悬挂及旧导出横幅五个原因；恢复三个用户触发的AI回归。
+- [ ] D：不可变request、取消/超时/分类错误、当前主题渲染后才能应用/保存/导出、预览字节一致、原子导出+重读+隔离渲染；失败保留有效主题。
+- [ ] E：结构化brief→三轻量方向→最佳完整主题→代码门→六帧/三秒动画→有界定向修复→可理解UI。保持当前provider/model/等级，未用视觉模型明确标注。
+- [ ] 死亡搁浅固定主题：底部工业货箱/机械臂/舞台雨索/70-25-5色彩/入退场，短长中文/说话人/100/300/500ms cue；预览/应用/导出一致；暖首变化≤200ms、30fps级/p95≤40ms。
+- [ ] 相关回归、七逻辑提交、独立新EXE及Build Truth、SHA256、状态/架构/报告/失败索引。未达门不得结案为完成。
+
+## Current state
+入口HEAD=5aad3d1（运行源码ad3dc5c），tracked clean；仅dist-prev-8f242df-prebuild/既有未跟踪。r3 EXE 9533249字节，SHA256=6c6a8294f5faf465d13ee1843f78d1d18dceb5c0c80a5c380738e848f05b78d3。H盘授权FLV存在，12401571998字节。.venv-main存在。
+
+## Tasks
+1. 基线、固定附件定位、真实长工程与分段追踪。
+2. 时间轴可见区/LOD与latest-wins scrub；测量、提交。
+3. follower PTS/首帧，再高倍速有界解码/停顿；分别提交。
+4. AI原稿逐层身份/解析/应用，状态机/原子导出；分别提交。
+5. Design Compiler与实际动态质量门、草稿交互；提交。
+6. 真实长测、回归、独立冻结EXE复测、文档/报告/交付。
+
+## Verification strategy
+性能场景串行，QApplication headed/实际鼠标事件/原生mpv截图/实际ffmpeg/Chromium页面；offscreen仅作语义回归。源码和frozen分别记原始分布与失败，不用最终帧或短合成掩盖。所有tmp工程设置重定向，源媒体只读。CPU/GPU、PTS及上传和显示器扫描口径分开。用户主观确认单列。
+
+## Findings
+当前代码已有cue区间索引和磁盘波形LOD，不能仅因旧计划写P1就认定缺失；应测实际调用链。完整任务文本已读。请求原始AI输出/两张UUID截图/remaining-gates(1)在附件区、桌面/下载未找到（仓库有无(1)计划和startup-audio-login计划/报告）。已询问文件位置；不影响独立时间轴/解码工作。
+
+## Decisions
+视觉评审遵循PROJECT_STATE用户明确偏好，由Codex自身进行；不额外调用agy/付费provider。暂无证据前不预判V3四秒必为PTS偏移。
+
+## Progress
+- 2026-09-09：基线核对、保护边界与验证矩阵建立；开始现有链路审计。
+- 时间轴里程碑：真实全长 FLV + 1225 条已有真实字幕语料，60 pan /60 scrub /60 wheel /60 Shift-wheel /60 zoom-pan。字幕语料来自另一场录播，不能冒充本 FLV 的识别结果，provenance 已记录。基线 `tmp/long-project/20260909-101535`，py-spy `tmp/long-project-baseline-profile.json` 证实 GUI 同步 freeze/JSON 和每点 exact seek；当前 `tmp/long-project/20260909-102914`，pan GUI p95 16.25/max 27.23ms（基线23.24/35.25）；scrub paint p95 0.994ms，GUI p95 33.94/max62.35（基线1484.83/2447.34），seek 929→122。相关既有15回归通过。松手目标帧暖/冷分布与真正立即播放仍需补测，106.66ms恢复测试发生在zoom-pan后，不能替代该门。
+- 实现：latest-wins单粗seek/释放exact；拖动保留静态底图；窄cue省去不可读文字布局；波形LOD mmap/tile复用；用户向后seek不触发异常loop freeze，异常trace异步；预热仅附近8cue、单个快照分批，播放/拖动让路。
+- follower基线 `tmp/long-project/20260909-102400`：三轨4× 两个follower均只1帧，3×有0fps；现有半帧晚帧丢弃可饥饿，PTS按requested+index伪造且热速率改变重启进程。真实FLV视频stream start_time17ms，无证据支持固定4000ms偏移。
+- 用户已直接补齐27797字符原始主题，固定夹具 `tests/fixtures/death_stranding_original.txt`；解析/CSS校验通过。已定位默认inset与作者bottom布局冲突、SVG gradient id消失、LIVE裁掉舞台上部、生成失败fallback可覆盖及请求/导出状态缺少身份门，待实现/像素验证。
+
+## Blockers
+无附件阻塞：用户明确两张UUID截图不重要。真实同录播字幕工程未找到，当前性能语料来源明确且不修改用户工程。

@@ -1212,8 +1212,14 @@ class MpvCanvas(QFrame):
         }
         if page is not None:
             page._studio_trace("POSITION_MUTATION", **fields)
+        # Explicit backwards scrub is an intent, not a decoder replay loop.
+        # Mixing generations made every wide scrub synchronously serialize
+        # the entire trace ring (hundreds of ms per mouse event).
+        if source in {"USER_SEEK", "PROJECT_OPEN"} or snapshot.seeking:
+            self._position_trace_samples.clear()
+            return
         self._position_trace_samples.append(float(new_ms))
-        if delta < -100.0:
+        if delta < -100.0 and not snapshot.paused:
             stack = traceback.format_stack(limit=12)
             backward_fields = {**fields, "stack": stack}
             if page is not None:
@@ -1230,7 +1236,7 @@ class MpvCanvas(QFrame):
                     list(self._position_trace_samples), tolerance_ms=100.0
                 )
                 if windows:
-                    frozen = GLOBAL_STUDIO_TRACE.freeze("backward_position_loop")
+                    frozen = GLOBAL_STUDIO_TRACE.freeze_async("backward_position_loop")
                     if page is not None:
                         page._studio_trace(
                             "PLAYBACK_LOOP_DETECTED",

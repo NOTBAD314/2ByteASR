@@ -912,7 +912,10 @@ class StudioWorkspaceBuilder:
         page.timeline.cue_selected.connect(page._timeline_cue_clicked)
         page.timeline.subtitle_visibility_changed.connect(page._subtitle_visibility_changed)
         page.timeline.selection_changed.connect(page._timeline_selection_changed)
-        page.timeline.seek_requested.connect(page._seek)
+        from .timeline_scrub import TimelineScrub
+        page._timeline_scrub = TimelineScrub(page)
+        page.timeline.seek_requested.connect(page._timeline_scrub.request)
+        page.timeline.scrub_finished.connect(page._timeline_scrub.finish)
         page.timeline.snap_changed.connect(page.snap_toggle.setChecked)
         from .studio_timing_preview import CueTimingPreview
         page._cue_timing_preview = CueTimingPreview(page)

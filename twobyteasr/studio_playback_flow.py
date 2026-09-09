@@ -154,7 +154,9 @@ class StudioPlaybackFlowMixin:
         if self._loop_enabled and self._loop_region_ms and milliseconds >= self._loop_region_ms[1]:
             self._seek(self._loop_region_ms[0] / 1000.0)
             return
-        if self.follow_playhead_toggle.isChecked() and not self._editing_has_focus():
+        if (self.follow_playhead_toggle.isChecked() and not self._editing_has_focus()
+                and not getattr(self.timeline, '_scrub_drag', False)
+                and not getattr(self.timeline, '_pan_drag', None)):
             self.timeline.reveal_playhead(milliseconds)
         duration = timeline_duration_ms(self.project) if self.project else 0
         self._sync_timeline_duration_label(duration)
@@ -199,6 +201,9 @@ class StudioPlaybackFlowMixin:
         label.setText(f"/ {text}")
 
     def _finish_deferred_seek_feedback(self, milliseconds: int) -> None:
+        if (getattr(self, '_timeline_scrub_active', False)
+                or abs(milliseconds - self.timeline.playhead_ms) > 1):
+            return
         previous = self.selected_cue_id
         self._follow_playhead_selection(milliseconds)
         # A changed selection already performs both calls through the cue
@@ -249,7 +254,7 @@ class StudioPlaybackFlowMixin:
                 ),
             )
         if active and active.id != self.selected_cue_id:
-            playing = not bool(getattr(self.video, "_paused", True))
+            playing = not bool(getattr(self.video, "_paused", True)) or getattr(self, '_timeline_scrub_active', False)
             self.select_cue(active.id, hydrate=not playing)
 
     def _timeline_cue_clicked(self, cue_id: str) -> None:
@@ -267,7 +272,7 @@ class StudioPlaybackFlowMixin:
             if duration:
                 self._seek(value * duration / 1_000_000)
 
-    def _seek(self, seconds: float) -> None:
+    def _seek(self, seconds: float, *, accurate: bool = True) -> None:
         self._manual_selection_hold = False
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:
             return
@@ -305,7 +310,7 @@ class StudioPlaybackFlowMixin:
                 if mapped is not None:
                     source_seconds = mapped.source_ms / 1000.0
             self._defer_next_video_position_follow = True
-            self.video.seek(source_seconds, accurate=True, project_ms=timeline_ms)
+            self.video.seek(source_seconds, accurate=accurate, project_ms=timeline_ms)
             self.video.set_seek_visual_expectation(visual_expectation)
             self._schedule_seek_trace_settlement()
             if self._defer_next_video_position_follow:

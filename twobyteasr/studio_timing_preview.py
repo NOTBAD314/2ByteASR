@@ -36,27 +36,55 @@ class CueTimingPreview(QObject):
         self._warm_timer.timeout.connect(self._warm)
 
     def request_warm(self):
-        if not self.active and not self._warm_timer.isActive():
+        page = self.page
+        if (not self.active and not self._warm_timer.isActive()
+                and not getattr(page.timeline, '_scrub_drag', False)
+                and not getattr(page.timeline, '_pan_drag', None)
+                and bool(getattr(page.video, '_paused', True))):
             self._warm_timer.start()
 
     def _warm(self):
         page=self.page
-        if self.active or not page.project or getattr(page,"_close_requested",False):return
+        if (self.active or not page.project or getattr(page,"_close_requested",False)
+                or getattr(page.timeline, '_scrub_drag', False)
+                or getattr(page.timeline, '_pan_drag', None)
+                or not bool(getattr(page.video, '_paused', True))):return
         self._warm_generation+=1
         generation=self._warm_generation
         width,height=page._advanced_preview_size()
         selected=set(page.timeline.selected_ids)
         selected.add(page.selected_cue_id)
         # Prepare visible neighbours too: moving off the playhead may reveal one.
-        candidates=sorted(page.project.cues,key=lambda c:(c.id not in selected,abs(c.start_ms-page.timeline.playhead_ms)))[:64]
-        snapshots=[build_visual_cue_snapshot(page.project,c.id,width=width,height=height,fps=30.) for c in candidates]
-        snapshots=[snap for snap in snapshots if snap.stable_hash() not in self._cache]
+        candidates=page.timeline._cues_intersecting(max(0,page.timeline.playhead_ms-8000),page.timeline.playhead_ms+8000)
+        by_id={c.id:c for c in candidates}
+        by_id.update({key:page.timeline._timeline_cue_by_id[key] for key in selected if key in page.timeline._timeline_cue_by_id})
+        self._warm_ids=[c.id for c in sorted(by_id.values(),key=lambda c:(c.id not in selected,abs(c.start_ms-page.timeline.playhead_ms)))[:8]]
+        self._warm_next()
+
+    def _warm_next(self):
+        page=self.page
+        if getattr(self,'_warm_busy',False):return
+        if (self.active or getattr(page,'_close_requested',False) or not page.project
+                or getattr(page.timeline,'_scrub_drag',False) or getattr(page.timeline,'_pan_drag',None)
+                or not bool(getattr(page.video,'_paused',True))):
+            self._warm_ids=[]
+            return
+        ids=getattr(self,'_warm_ids',[])
+        if not ids:return
+        cue_id=ids.pop(0)
+        if cue_id not in page.timeline._timeline_cue_by_id:
+            QTimer.singleShot(0,self._warm_next);return
+        generation=self._warm_generation
+        width,height=page._advanced_preview_size()
+        snapshot=build_visual_cue_snapshot(page.project,cue_id,width=width,height=height,fps=30.)
+        if snapshot.stable_hash() in self._cache:
+            QTimer.singleShot(0,self._warm_next);return
+        self._warm_busy=True
         def prepare():
             from .studio_live_canvas import compiled_scene_for_snapshot
             from .advanced_live_renderer import render_live_layers
             from .live_layer_cache import GLOBAL_LIVE_LAYER_CACHE,live_layer_cache_key
-            for snapshot in snapshots:
-                if self.active or generation!=self._warm_generation or getattr(page,"_close_requested",False):return
+            try:
                 scene=compiled_scene_for_snapshot(snapshot)
                 image=render_live_snapshot(snapshot,width=width,height=height,device_pixel_ratio=1.)
                 if scene is not None and not self.active:
@@ -64,7 +92,9 @@ class CueTimingPreview(QObject):
                     if GLOBAL_LIVE_LAYER_CACHE.materialize(key,snapshot=snapshot) is None:
                         GLOBAL_LIVE_LAYER_CACHE.store(key,render_live_layers(snapshot,width=width,height=height,device_pixel_ratio=1.))
                 self.ready.emit(generation,snapshot.cue_id,(image,scene),snapshot)
-        if snapshots:threading.Thread(target=prepare,daemon=True,name="timeline-live-warm").start()
+            except Exception:
+                self.ready.emit(generation,snapshot.cue_id,None,snapshot)
+        threading.Thread(target=prepare,daemon=True,name="timeline-live-warm").start()
 
     def start(self, values):
         page = self.page
@@ -99,7 +129,9 @@ class CueTimingPreview(QObject):
         self.present()
 
     def _ready(self, generation, cue_id, image, snapshot):
-        if generation != self._warm_generation:return
+        self._warm_busy=False
+        QTimer.singleShot(0,self._warm_next)
+        if generation != self._warm_generation or image is None:return
         raster,scene=image
         entry=(QPixmap.fromImage(raster),snapshot,scene)
         self._cache[snapshot.stable_hash()]=entry

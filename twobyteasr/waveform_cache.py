@@ -12,6 +12,7 @@ import tempfile
 import threading
 import uuid
 from dataclasses import dataclass
+from collections import OrderedDict
 from pathlib import Path
 from typing import Callable, Mapping
 
@@ -463,6 +464,9 @@ class WaveformCache:
         self.metadata = WaveformMetadata.from_dict(
             json.loads((self.root / "metadata.json").read_text(encoding="utf-8"))
         )
+        self._maps = {}
+        self._tiles = OrderedDict()
+        self.stats = {'hits':0, 'misses':0, 'points':0}
 
     def choose_level(self, start_ms: int, end_ms: int, pixel_width: int) -> WaveformLevel:
         span_ms = max(1, int(end_ms) - int(start_ms))
@@ -490,10 +494,22 @@ class WaveformCache:
         )
         if last <= first:
             return level, np.empty((0, 2), dtype=np.float32)
-        mapped = np.memmap(
-            self.root / level.file,
-            dtype=np.float32,
-            mode="r",
-            shape=(level.frames, 2),
-        )
-        return level, np.asarray(mapped[first:last]).copy()
+        mapped = self._maps.get(level.file)
+        if mapped is None:
+            mapped = self._maps[level.file] = np.memmap(self.root/level.file,
+                dtype=np.float32,mode='r',shape=(level.frames,2))
+        chunks=[]
+        for tile_index in range(first//256,(last-1)//256+1):
+            key=(level.file,tile_index)
+            tile=self._tiles.get(key)
+            if tile is None:
+                tile=np.asarray(mapped[tile_index*256:min(level.frames,(tile_index+1)*256)]).copy()
+                self._tiles[key]=tile
+                self.stats['misses']+=1
+                while len(self._tiles)>128:self._tiles.popitem(last=False)
+            else:
+                self._tiles.move_to_end(key)
+                self.stats['hits']+=1
+            chunks.append(tile[max(0,first-tile_index*256):min(256,last-tile_index*256)])
+        self.stats['points']+=last-first
+        return level, np.concatenate(chunks)

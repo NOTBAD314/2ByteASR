@@ -64,6 +64,10 @@ def start_acceptance(window) -> None:
         from PySide6.QtCore import QTimer
         QTimer.singleShot(20, lambda: start_acceptance(window))
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'long-project':
+        from .long_project_acceptance_audit import start_long_project_acceptance
+        start_long_project_acceptance(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'reliability':
         from .reliability_acceptance_audit import start_reliability_acceptance
         start_reliability_acceptance(window, output)
