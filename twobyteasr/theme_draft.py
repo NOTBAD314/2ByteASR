@@ -64,7 +64,7 @@ class DraftValidationError(RuntimeError):
 
 def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Callable[[], bool],
                           progress=lambda stage: None, deadline_seconds=35., service=None,
-                          exact_html_path=None):
+                          exact_html_path=None,placement=None):
     """Six real Chromium frames, computed geometry and premultiplied pixels.
 
     This runs off the GUI on a private page lease. It doesn't call a provider
@@ -78,7 +78,8 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
     output.mkdir(parents=True, exist_ok=True)
     result = dict(request_id=draft.request_id, content_hash=draft.content_hash,
                   structure=theme_structure(draft.theme), frames=[], errors=[], warnings=[],
-                  visual_review='未进行视觉模型复核', viewport=[1280,720])
+                  visual_review='未进行视觉模型复核', viewport=[1280,720],
+                  placement=placement,anchor_validation='user placement' if placement is not None else 'design default')
     def check():
         if cancel_check(): raise DraftValidationError('当前草稿已取消', 'cancelled')
         if time.monotonic()-started > deadline_seconds:
@@ -87,7 +88,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
     selectors = ['.line','.wt-w'] + ['.'+c for c in result['structure']['classes'][:60]]
     html = (Path(exact_html_path).read_text(encoding='utf8') if exact_html_path else
             theme_archive_html(draft.theme, sample_text=draft.text, speaker=draft.speaker,
-                               duration_seconds=3., auto_replay=False))
+                               duration_seconds=3., auto_replay=False,placement=placement))
     result['html_source'] = str(exact_html_path or 'current_draft')
     (output/'theme.html').write_text(html, encoding='utf8')
     (output/'theme.json').write_text(draft.theme_json, encoding='utf8')
@@ -127,7 +128,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
                        or w['rect'][0]+w['rect'][2]>1280*.97 or w['rect'][1]+w['rect'][3]>720*.98]
             if invisible: result['errors'].append(f'保持段有{len(invisible)}个字不可读')
             if clipped: result['errors'].append(f'有{len(clipped)}个字超出安全区')
-            if min(w['rect'][1] for w in words) < 720*.55:
+            if placement is None and min(w['rect'][1] for w in words) < 720*.55:
                 result['errors'].append('主字幕未落在下三分之一安全区')
         elif not middle.get('cue_text','').strip():
             result['errors'].append('字幕文本未进入 DOM')
@@ -137,7 +138,19 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
             result['errors'].append('主字幕没有实际绑定的有限入场动画')
         if not any(a.get('delay',0)>1500 and 2500<(a.get('end') or 0)<=3050 for a in bound):
             result['errors'].append('主字幕没有实际绑定到cue尾部的有限出场动画')
-        result['cue_motion_differences'] = [float(np.abs(b[480:]-a[480:]).mean()) for a,b in zip(pixels,pixels[1:])]
+        # A user can place the cue anywhere in the video. Inspect the actual
+        # text region across these frames, not a hard-coded bottom stripe.
+        text_rects=[]
+        for row in result['frames']:
+            details=row['diagnostics']
+            runs=details.get('words',[]) or [r for r in details.get('text_runs',[]) if r['text'].strip() in draft.text]
+            text_rects.extend(r['rect'] for r in runs if r['rect'][2]>0 and r['rect'][3]>0)
+        x0=y0=0;x1,y1=1280,720
+        if text_rects:
+            x0=max(0,int(min(r[0] for r in text_rects))-24);y0=max(0,int(min(r[1] for r in text_rects))-24)
+            x1=min(1280,int(max(r[0]+r[2] for r in text_rects))+24);y1=min(720,int(max(r[1]+r[3] for r in text_rects))+24)
+        result['cue_motion_region']=[x0,y0,x1,y1]
+        result['cue_motion_differences'] = [float(np.abs(b[y0:y1,x0:x1]-a[y0:y1,x0:x1]).mean()) if x1>x0 and y1>y0 else 0. for a,b in zip(pixels,pixels[1:])]
         if max(result['cue_motion_differences'][:2],default=0)<.025 or result['cue_motion_differences'][-1]<.025:
             result['errors'].append('字幕入场或退场未检出实际像素变化')
         if not middle['animations'] or max(result['motion_differences'],default=0) < .025:

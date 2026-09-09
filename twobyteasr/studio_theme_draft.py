@@ -540,7 +540,7 @@ class StudioThemeDraftController(QObject):
                     if canonical_theme(imported)!=draft.theme_json or canonical_theme(import_theme_archive(folder/'theme.html'))!=draft.theme_json:
                         raise ValueError('导出重读的主题身份不一致')
                     validate_draft_frames(draft,output,cancel_check=cancel.is_set,
-                        progress=lambda value:self.stage.emit(operation,value),exact_html_path=folder/'theme.html')
+                        progress=lambda value:self.stage.emit(operation,value),exact_html_path=folder/'theme.html',placement=placement)
                 folder = export_theme_archive(draft.theme,destination,sample_text=draft.text,speaker=draft.speaker,
                     validate_before_publish=verify,cancel_check=cancel.is_set,placement=placement)
                 if not cancel.is_set(): self.exported.emit(operation,str(folder))

@@ -82,6 +82,7 @@ def main():
     os.environ['TWOBYTEASR_VISIBLE_THEME']=str(args.theme.resolve()) if args.theme else ''
     os.environ['TWOBYTEASR_VISIBLE_RECOVER']='1' if args.recover else '0'
     os.environ['TWOBYTEASR_VISIBLE_CAPTURE']=args.capture
+    os.environ['TWOBYTEASR_STARTUP_TRACE']=str(out/'startup-trace.jsonl')
     from twobyteasr.studio_project import SubtitleProject, StudioMedia, save_project
     save_project(SubtitleProject(media=StudioMedia(path='', display_name='静音呈现诊断')), out/'fixture.2byteproj')
     from twobyteasr.processes import run_hidden_subprocess

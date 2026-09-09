@@ -51,3 +51,27 @@ def test_three_actual_component_previews_require_selection(tmp_path,monkeypatch)
         assert len(calls)==1 and calls[0]['selected_concept_id']=='snow-fleece-halt'
         assert controller.phase=='FAILED' and len(controller.design['concepts'])==3
     finally:_finish(page)
+
+
+def test_actual_archive_export_accepts_user_middle_placement(tmp_path,monkeypatch):
+    from twobyteasr.web_placement import normalize_placement
+    app,page=_page(tmp_path,monkeypatch)
+    try:
+        theme=json.loads((Path(__file__).parent/'fixtures/snow_fleece_v2_final.json').read_text('utf8'))
+        placement=normalize_placement({'x':.5,'y':.56,'originY':.95})
+        page.project.cues[0].transform={'web_placement':placement}
+        controller=page._theme_drafts();controller.adopt(theme,'a')
+        deadline=time.monotonic()+12
+        while controller.phase=='RENDERING' and time.monotonic()<deadline:QTest.qWait(20)
+        assert controller.is_valid()
+        controller.export(tmp_path/'archive')
+        deadline=time.monotonic()+12
+        while controller.phase=='EXPORTING' and time.monotonic()<deadline:QTest.qWait(20)
+        assert controller.phase=='EXPORTED',controller.error
+        archive=Path(controller.last_export)
+        assert json.loads((archive/'placement.json').read_text('utf8'))==placement
+        evidence=json.loads(next(controller.root.glob('export-*/validation.json')).read_text('utf8'))
+        assert evidence['passed'] and evidence['anchor_validation']=='user placement'
+        assert evidence['cue_motion_region'][1]<480
+        assert max(evidence['cue_motion_differences'])>.025
+    finally:_finish(page)
