@@ -2096,9 +2096,12 @@ class StudioWorkspaceBuilder:
         suggestion_layout.addLayout(repair_grid)
         retry_row = QHBoxLayout()
         page.ai_retry_render_button = QPushButton('重试预览')
+        page.ai_retry_theme_code_button = QPushButton('重试主题代码')
+        page.ai_retry_theme_code_button.setEnabled(False)
+        page.ai_retry_theme_code_button.clicked.connect(lambda:page._theme_drafts().retry_theme_code())
         page.ai_cancel_render_button = QPushButton('取消当前请求')
         page.ai_draft_diagnostics_button = QPushButton('复制草稿诊断')
-        for button in (page.ai_retry_render_button,page.ai_cancel_render_button,page.ai_draft_diagnostics_button):
+        for button in (page.ai_retry_theme_code_button,page.ai_retry_render_button,page.ai_cancel_render_button,page.ai_draft_diagnostics_button):
             button.setObjectName('studioButton')
             retry_row.addWidget(button)
         page.ai_retry_render_button.setEnabled(False)

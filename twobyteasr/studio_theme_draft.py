@@ -4,6 +4,8 @@ import json
 import threading
 import time
 import uuid
+import copy
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from PySide6.QtCore import QObject, QTimer, Signal, Qt
@@ -17,6 +19,7 @@ class StudioThemeDraftController(QObject):
     stage = Signal(str, str)
     exported = Signal(str, str)
     recoverable_failure = Signal(str, object, str, str)
+    compiler_event = Signal(str, object)
 
     def __init__(self, page):
         super().__init__(page)
@@ -28,6 +31,7 @@ class StudioThemeDraftController(QObject):
         self.operation = ''
         self.cancel_event = threading.Event()
         self.started = time.monotonic()
+        self.last_output = self.started
         self.error = ''
         self.category = ''
         self.detail = ''
@@ -35,11 +39,14 @@ class StudioThemeDraftController(QObject):
         self.animation_error = ''
         self.animation_metrics = {}
         self.design = {}
+        self.compiler_phases = {}
+        self.active_stage = None
         self.finished.connect(self._ready)
         self.failed.connect(self._failed)
         self.stage.connect(self._stage)
         self.exported.connect(self._exported)
         self.recoverable_failure.connect(self._recoverable_failure)
+        self.compiler_event.connect(self._compiler_event)
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self._tick)
@@ -66,7 +73,10 @@ class StudioThemeDraftController(QObject):
         self.animation_metrics = {}
         self.last_export = ''
         self.design = {}
-        import copy
+        self.compiler_phases = {}
+        self.active_stage = None
+        self.instruction = str(getattr(self.page, '_ai_last_instruction', ''))
+        self.request_project = copy.deepcopy(self.page.project)
         from .provider_registry import GLOBAL_PROVIDER_REGISTRY
         self.settings = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
         models=self.settings.get('models',{})
@@ -80,6 +90,65 @@ class StudioThemeDraftController(QObject):
         self.page._show_studio_hint('')
         self._set_phase('PROVIDER', '等待当前模型输出')
         return self.current
+
+    def _compiler_event(self, operation, event):
+        if (operation != self.operation or self.cancel_event.is_set()
+                or self.phase != 'PROVIDER' or self.page.project is not self.project):return
+        event = copy.deepcopy(event)
+        self.compiler_phases[event['request_id']] = event
+        self.active_stage = event
+        self.last_output = event['last_output_monotonic']
+        self.detail = event['label'] + (' · 已完成' if event['status']=='complete' else '')
+        if event.get('design'):
+            self.design = event['design']
+            self.page.ai_suggestion_card.show()
+            self.page.ai_suggestion_title.setText('候选方案已保存 · 正在编写主题代码')
+            self.page.ai_concept_details.setPlainText(json.dumps(self.design,ensure_ascii=False,indent=2))
+            self.page.ai_concept_details.show()
+        self._save_state()
+        self._tick()
+
+    def retry_theme_code(self):
+        if (self.current is None or not self.design.get('concepts')
+                or self.phase in {'PROVIDER','RENDERING','EXPORTING'}
+                or self.page.project is not self.project):return
+        from .studio_ai import request_web_theme_design
+        self.cancel_event.set()
+        self.cancel_event = threading.Event()
+        cancel = self.cancel_event
+        self.page._ai_request_generation += 1
+        self.current = replace(self.current,generation=self.page._ai_request_generation)
+        draft = self.current
+        self.operation = draft.request_id+'/provider/'+uuid.uuid4().hex
+        operation = self.operation
+        design = copy.deepcopy(self.design)
+        self.active_stage = None
+        self.error = self.category = ''
+        self.page._ai_request_active = True
+        self.page._ai_cancel_event = cancel
+        self.page.ai_generate.setEnabled(True)
+        self.page.ai_generate.setText('取消生成')
+        self.page._show_ai_progress_bar(True)
+        self._set_phase('PROVIDER','重试主题代码 · 保留已有候选')
+        def work():
+            try:
+                def validate(theme, seconds):
+                    return validate_draft_frames(draft.with_theme(theme),self.root/'compiler'/uuid.uuid4().hex,
+                        cancel_check=cancel.is_set,deadline_seconds=seconds,
+                        progress=lambda text:self.stage.emit(operation,text))
+                result=request_web_theme_design(self.request_project,draft.cue_id,self.instruction,self.settings,
+                    effect_scope=draft.scope,request_id=draft.request_id,render_validator=validate,
+                    resume_design=design,cancel_check=cancel.is_set,
+                    stage_callback=lambda text:self.stage.emit(operation,text),
+                    stage_event_callback=lambda event:self.compiler_event.emit(operation,event),
+                    on_stream_text=lambda text:self.page.ai_stream_line_signal.emit(draft.generation,text))
+                if not cancel.is_set():self.page.ai_web_theme_signal.emit(draft.generation,draft.cue_id,result)
+            except Exception as exc:
+                if not cancel.is_set():
+                    if getattr(exc,'preview_theme',None):
+                        self.recoverable_failure.emit(operation,exc.preview_theme,str(exc),getattr(exc,'category','render_error'))
+                    else:self.failed.emit(operation,str(exc),getattr(exc,'category','provider_error'))
+        threading.Thread(target=work,daemon=True,name='theme-code-retry').start()
 
     def receive(self, generation, cue_id, suggestion):
         if (self.current is None or generation!=self.current.generation
@@ -111,10 +180,12 @@ class StudioThemeDraftController(QObject):
     def _set_phase(self, phase, detail):
         self.phase, self.detail = phase, detail
         self.started = time.monotonic()
+        self.last_output = self.started
         self.events.append(dict(phase=phase,at=time.time(),detail=detail))
         self._actions()
         self.timer.start() if phase in {'PROVIDER','RENDERING','EXPORTING'} else self.timer.stop()
         self._tick()
+        self._save_state()
 
     def _actions(self):
         valid = self.is_valid() and self.phase in {'READY','APPLIED','EXPORTED'}
@@ -124,6 +195,9 @@ class StudioThemeDraftController(QObject):
         retry = getattr(self.page,'ai_retry_render_button',None)
         if retry is not None:
             retry.setEnabled(bool(self.current and self.current.theme_json) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+        retry_code = getattr(self.page,'ai_retry_theme_code_button',None)
+        if retry_code is not None:
+            retry_code.setEnabled(bool(self.design.get('concepts')) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
         cancel = getattr(self.page,'ai_cancel_render_button',None)
         if cancel is not None: cancel.setEnabled(self.phase in {'PROVIDER','RENDERING','EXPORTING'})
         for button in getattr(self.page,'ai_directed_repair_buttons',[]):
@@ -133,8 +207,12 @@ class StudioThemeDraftController(QObject):
         if self.current is None: return
         elapsed = time.monotonic()-self.started
         limit = {'PROVIDER':getattr(self,'provider_budget',300), 'RENDERING':40, 'EXPORTING':65}.get(self.phase)
+        if self.phase == 'PROVIDER' and self.active_stage:
+            elapsed = time.monotonic()-self.active_stage['started_monotonic']
+            limit = self.active_stage['timeout_seconds'] if self.active_stage['status']=='running' else None
         if limit and elapsed>limit:
-            self._failed(self.operation, f'{self.detail}超过{limit}秒时限', self.phase.lower()+'_timeout')
+            category = (self.active_stage['name'] if self.phase=='PROVIDER' and self.active_stage else self.phase.lower())+'_timeout'
+            self._failed(self.operation, f'{self.detail}超过{limit}秒时限', category)
             return
         state = f'{self.detail} · {elapsed:.0f}s' if limit else self.detail
         metrics = self.animation_metrics
@@ -144,6 +222,9 @@ class StudioThemeDraftController(QObject):
 
     def _stage(self, operation, detail):
         if operation != self.operation or self.cancel_event.is_set(): return
+        # Late provider "thinking" events cannot replace a completed result.
+        if self.phase not in {'PROVIDER','RENDERING','EXPORTING'}:return
+        self.last_output = time.monotonic()
         self.detail = detail
         self._tick()
 
@@ -209,6 +290,7 @@ class StudioThemeDraftController(QObject):
         QTimer.singleShot(0,lambda:self.page._scroll_ai_panel_into_view(self.page.ai_web_theme_storyboard_wrap))
         self.page._start_web_theme_storyboard(draft.theme)
         if not self.auto_apply:
+            self._save_state()
             return
         # Preserve the established generate→current cue behavior, but only
         # after this exact immutable theme has produced real valid frames.
@@ -313,7 +395,8 @@ class StudioThemeDraftController(QObject):
         self._set_phase('CANCELLED' if category=='cancelled' else 'FAILED',f'{message}；已应用主题保留')
         demo = getattr(self.page,'ai_web_theme_demo_label',None)
         if demo is not None: demo.setText(message+'\n可重试预览或复制诊断')
-        self.page.ai_preview.setPlainText(message+'\n请求：'+self.current.request_id)
+        recovery = '\n候选方案已保留，可点击“重试主题代码”。' if self.design.get('concepts') else ''
+        self.page.ai_preview.setPlainText(message+'\n请求：'+self.current.request_id+recovery)
         self._save_state()
 
     def _recoverable_failure(self, operation, theme, message, category):
@@ -363,7 +446,8 @@ class StudioThemeDraftController(QObject):
             scope=self.current.scope if self.current else '',content_hash=self.current.content_hash if self.current else '',
             error=self.error,category=self.category,events=self.events,evidence=self.evidence,
             animation_error=self.animation_error,animation_metrics=self.animation_metrics,
-            design=self.design,
+            design=self.design,compiler_phases=list(self.compiler_phases.values()),
+            operation_id=self.operation,started_monotonic=self.started,last_output_monotonic=self.last_output,
             trace_path=self.current.trace_path if self.current else '')
 
     def _save_state(self):

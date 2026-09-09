@@ -2341,12 +2341,13 @@ _WEB_THEME_STALL_SECONDS = 120.0
 
 def request_web_theme_design(project, cue_id, instruction, runtime_settings=None, *,
         deadline_seconds=None, cancel_check=None, stage_callback=None, on_stream_text=None,
-        effect_scope='subtitle', request_id='', render_validator=None):
+        effect_scope='subtitle', request_id='', render_validator=None,
+        stage_event_callback=None, resume_design=None):
     from .web_theme_compiler import compile_theme
     return compile_theme(project,cue_id,instruction,runtime_settings,
         deadline_seconds=deadline_seconds,cancel_check=cancel_check,stage_callback=stage_callback,
         on_stream_text=on_stream_text,effect_scope=effect_scope,request_id=request_id,
-        render_validator=render_validator)
+        render_validator=render_validator,stage_event_callback=stage_event_callback,resume_design=resume_design)
 
 
 def refine_web_theme_design(

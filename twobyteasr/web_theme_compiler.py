@@ -117,7 +117,7 @@ def code_gate(raw, instruction, scope):
 
 def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_seconds=None,
                   cancel_check=None,stage_callback=None,on_stream_text=None,effect_scope='subtitle',
-                  request_id='',render_validator=None):
+                  request_id='',render_validator=None,stage_event_callback=None,resume_design=None):
     from . import studio_ai as api
     GLOBAL_PROVIDER_REGISTRY = api.GLOBAL_PROVIDER_REGISTRY
     from .studio_commands import cue_by_id
@@ -136,20 +136,36 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
     trace=dict(schema_version=2,stage='studio_web_theme_compiler',request_id=request_id,
         cue_id=cue_id,instruction=instruction,scope=effect_scope,raw_provider_responses=[],
         validation_errors=[],provider=dict(provider=selection.provider,model=selection.model),
-        web_theme_source='failed',repair_count=0)
+        web_theme_source='failed',repair_count=0,phases=[])
     beat=time.monotonic()
+    active_phase=None
     def progress(value):
         if stage_callback: stage_callback(value)
+    def publish_phase(**fields):
+        if active_phase is None:return
+        active_phase.update(fields)
+        if stage_event_callback:stage_event_callback(copy.deepcopy(active_phase))
+    def begin_phase(name, label, seconds):
+        nonlocal deadline,beat,active_phase
+        if cancel_check and cancel_check():raise AIProviderError('当前设计已取消',category='cancelled')
+        beat=time.monotonic();deadline=beat+seconds
+        active_phase=dict(name=name,label=label,request_id=request_id+'/'+name+'/'+uuid.uuid4().hex,
+            started_monotonic=beat,last_output_monotonic=beat,status='running',timeout_seconds=seconds)
+        trace['phases'].append(active_phase)
+        publish_phase();progress(label)
+    def finish_phase(**fields):
+        publish_phase(status='complete',finished_monotonic=time.monotonic(),**fields)
     def cancelled():
         return bool(cancel_check and cancel_check()) or time.monotonic()>deadline or time.monotonic()-beat>api._WEB_THEME_STALL_SECONDS
     def remaining():
         if cancel_check and cancel_check(): raise AIProviderError('当前设计已取消',category='cancelled')
         left=deadline-time.monotonic()
-        if left<=0: raise AIProviderError('设计总时限已到，可重试当前请求',category='timeout')
+        if left<=0: raise AIProviderError('当前阶段超过时限，可单独重试',category=(active_phase or {}).get('name','provider')+'_timeout')
         return left
     def call(phase,system,prompt,tokens,images=()):
         nonlocal beat
-        remaining(); beat=time.monotonic(); progress(phase)
+        name={'生成三个概念':'concepts','编写选定主题':'theme_code'}.get(phase,'theme_repair' if '修复' in phase else 'visual_review')
+        begin_phase(name,phase,budget)
         transport=str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
         from .ai_providers import _messages_prompt
         prompt_chars=len(_messages_prompt([dict(role='system',content=system),dict(role='user',content=prompt)]).encode('utf-16-le'))//2
@@ -159,13 +175,14 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
         def event(kind,detail):
             nonlocal beat,last_flush
             beat=time.monotonic()
+            active_phase['last_output_monotonic']=beat
             if kind=='delta':
                 partial.append(str(detail))
                 pending.append(str(detail))
                 if on_stream_text and beat-last_flush>=.25:
                     on_stream_text(''.join(pending));pending.clear();last_flush=beat
             elif kind in ('stage','thinking') and beat-last_flush>=1.:
-                progress(phase+' · '+('模型思考中' if kind=='thinking' else str(detail)[-80:]));last_flush=beat
+                progress(phase+' · '+('模型思考中' if kind=='thinking' else str(detail)[-80:]));publish_phase();last_flush=beat
         try:
             content = prompt
             if images:
@@ -174,19 +191,25 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
                     for p in images]
             raw=provider.complete([dict(role='system',content=system),dict(role='user',content=content)],
                 max_tokens=tokens,temperature=.8,timeout=remaining(),cancel_check=cancelled,
-                stage='studio_web_theme_'+phase,on_stream_event=event)
+                stage='studio_web_theme_'+phase,on_stream_event=event,
+                complete_json_early=True)
         except Exception as exc:
             value=''.join(partial)
             trace['raw_provider_responses'].append(dict(phase=phase,partial_response_text=value,
                 chars=len(value),sha256=digest(value),elapsed_seconds=time.monotonic()-call_started,
                 completed=False,error=str(exc),category=getattr(exc,'category','provider_error')))
-            if getattr(exc,'category','')=='cancelled' and not (cancel_check and cancel_check()):
-                raise AIProviderError('设计总时限或模型无输出时限已到',category='timeout') from exc
+            publish_phase(status='failed',error=str(exc),category=getattr(exc,'category','provider_error'))
+            if getattr(exc,'category','') in {'cancelled','timeout'} and not (cancel_check and cancel_check()):
+                message=phase+'（Provider）超时；已完成的候选方案保留，可单独重试主题代码'
+                publish_phase(status='failed',error=message,category=name+'_timeout')
+                raise AIProviderError(message,category=name+'_timeout') from exc
             raise
         if pending and on_stream_text:on_stream_text(''.join(pending))
         trace['raw_provider_responses'].append(dict(phase=phase,response_text=str(raw),chars=len(str(raw)),
-            sha256=digest(str(raw)),elapsed_seconds=time.monotonic()-started))
+            sha256=digest(str(raw)),elapsed_seconds=time.monotonic()-call_started,
+            request_id=active_phase['request_id'],completed=True))
         remaining()
+        finish_phase()
         return str(raw)
     try:
         if not selection.credential_ready:
@@ -194,9 +217,18 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
         source=dict(instruction=instruction,scope=effect_scope,text=cue.text,speaker=speaker,
             viewport=[1920,1080],default_anchor='bottom safe lower third',transparent=True,
             fonts=api.available_font_shortlist(limit=10))
-        raw=call('生成三个概念',CONCEPT_SYSTEM,json.dumps(source,ensure_ascii=False),3200)
-        brief,concepts,chosen=choose_concept(parse_object(raw),effect_scope)
+        if resume_design:
+            brief,concepts,chosen=choose_concept(copy.deepcopy(resume_design),effect_scope)
+            chosen=next((c for c in concepts if c['id']==resume_design.get('selected_concept_id')),chosen)
+            trace['resumed_concepts']=True
+        else:
+            raw=call('生成三个概念',CONCEPT_SYSTEM,json.dumps(source,ensure_ascii=False),3200)
+            brief,concepts,chosen=choose_concept(parse_object(raw),effect_scope)
         trace.update(brief=brief,concepts=concepts,selected_concept_id=chosen['id'])
+        design=dict(brief=brief,concepts=concepts,selected_concept_id=chosen['id'])
+        if not resume_design:publish_phase(design=design)
+        # Durable checkpoint exists even if the following model never emits a byte.
+        api._persist_ai_design_trace(copy.deepcopy(trace))
         prompt=json.dumps(dict(source=source,brief=brief,selected_concept=chosen),ensure_ascii=False)+'\n只实现选中方向，返回完整主题分节。'
         raw=call('编写选定主题',api._WEB_THEME_CONTRACT_SYSTEM,prompt,12000)
         evidence=None;quality={};visual_images=()
@@ -206,11 +238,13 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
             transport not in ('antigravity_cli','grok_cli') and getattr(capabilities(),'vision',False))
         for attempt in range(2):
             try:
-                remaining();progress('解析与安全校验')
+                begin_phase('validation','解析与安全校验',10.)
                 theme,quality=code_gate(raw,instruction,effect_scope)
+                remaining();finish_phase()
                 if render_validator:
-                    progress('渲染六帧与像素校验')
-                    evidence=render_validator(theme,min(35.,remaining()))
+                    begin_phase('render','预览渲染与像素校验',40.)
+                    evidence=render_validator(theme,35.)
+                    remaining();finish_phase()
                     if can_review:
                         visual_images=tuple(f['path'] for f in evidence.get('frames',[]))
                         critique=parse_critique(call('复核实际故事板',
@@ -229,6 +263,8 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
                 remaining()
                 break
             except (ValueError,RuntimeError) as exc:
+                if active_phase is not None and active_phase['status']=='running':
+                    publish_phase(status='failed',error=str(exc),category=getattr(exc,'category','validation_error'))
                 category=getattr(exc,'category','')
                 if category and category not in ('render_validation',):
                     if 'theme' in locals():exc.preview_theme=theme
@@ -247,6 +283,9 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
             selected_concept_id=chosen['id'],quality=quality,render_evidence=evidence,repair_count=trace['repair_count'])
     except Exception as exc:
         if 'theme' in locals():exc.preview_theme=theme
+        if 'design' in locals():exc.design_checkpoint=copy.deepcopy(design)
+        if active_phase is not None and active_phase['status']=='running':
+            publish_phase(status='failed',error=str(exc),category=getattr(exc,'category','design_error'))
         trace.update(error=str(exc),category=getattr(exc,'category','design_error'))
         exc.trace_path=api._persist_ai_design_trace(trace)
         raise

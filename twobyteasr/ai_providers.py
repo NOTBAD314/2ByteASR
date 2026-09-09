@@ -487,6 +487,31 @@ class CLIProvider(AIProvider):
             def drain(name):
                 stream = getattr(process,name)
                 try:
+                    if on_line is not None and hasattr(stream, 'buffer'):
+                        import codecs
+                        decoder = codecs.getincrementaldecoder('utf-8')(errors='replace')
+                        pending = ''
+                        while True:
+                            data = stream.buffer.read1(4096)
+                            if not data:break
+                            text = decoder.decode(data)
+                            if self.last_timings['first_'+name+'_seconds'] is None:
+                                self.last_timings['first_'+name+'_seconds']=time.perf_counter()-started
+                            self.last_timings['last_'+name+'_seconds']=time.perf_counter()-started
+                            buffers[name].append(text)
+                            pending += text
+                            while '\n' in pending:
+                                line,pending=pending.split('\n',1)
+                                on_line(name,line+'\n')
+                            # Some CLIs emit their final JSON without a newline
+                            # and keep the process alive. Do not wait for EOF.
+                            if pending.strip():
+                                try:json.loads(pending)
+                                except ValueError:pass
+                                else:on_line(name,pending);pending=''
+                        pending += decoder.decode(b'',final=True)
+                        if pending:on_line(name,pending)
+                        return
                     first=stream.read(1)
                     if first:
                         self.last_timings["first_"+name+"_seconds"]=time.perf_counter()-started
@@ -546,6 +571,7 @@ class CLIProvider(AIProvider):
         timeout: float,
         cancel_check: Callable[[], bool] | None = None,
         on_stream_event: Callable[[str, str], None] | None = None,
+        complete_json_early: bool = False,
     ) -> str:
         """Drain streamed output through the same timed, cancellable process path."""
         state = {"text": "", "thinking": "", "final": None}
@@ -557,12 +583,22 @@ class CLIProvider(AIProvider):
                 self._consume_cli_stream_line(line, state, emit)
             elif line.strip():
                 emit("stderr", line.strip()[-600:])
+        def response_complete():
+            if state.get('final'):
+                return True
+            if not complete_json_early:return False
+            text=str(state.get('text') or '').strip()
+            if text.startswith('```json') and text.endswith('```'):
+                text=text[7:-3].strip()
+            try:value=json.loads(text)
+            except (ValueError,TypeError):return False
+            return isinstance(value,dict) and bool(value)
         try:
             result = self._run_cli_command(command, purpose=purpose, timeout=timeout,
-                cancel_check=cancel_check, on_line=consume)
+                cancel_check=cancel_check, on_line=consume,stop_when=response_complete)
         except subprocess.TimeoutExpired as exc:
             raise AIProviderError("AI CLI 请求超时。", category="timeout") from exc
-        if result.returncode != 0:
+        if result.returncode != 0 and not self.last_timings.get('response_complete'):
             detail = redact_diagnostics((result.stderr or result.stdout)[-600:])
             category = "authentication_required" if self._auth_error(detail) else "nonzero_exit"
             raise AIProviderError(detail or f"AI CLI 返回 {result.returncode}", category=category)
@@ -984,6 +1020,7 @@ class CLIProvider(AIProvider):
                 timeout=seconds,
                 cancel_check=cancel_check,
                 on_stream_event=on_stream_event,
+                complete_json_early=bool(_kwargs.get('complete_json_early')),
             )
             return text
         try:

@@ -45,10 +45,11 @@ def test_streaming_first_byte_and_stderr_use_same_diagnostics():
     provider = AntigravityCLIProvider(executable=sys.executable, model='test-high')
     payload = json.dumps({'event':'result','result':{'response':'{"ok":true}'}})
     events = []
-    command = [sys.executable, '-u', '-c', f"import time,sys; print({payload!r},flush=True);time.sleep(.25);print('Bearer ABCsecret',file=sys.stderr)"]
+    command = [sys.executable, '-u', '-c', f"import time,sys;print('Bearer ABCsecret',file=sys.stderr,flush=True);time.sleep(.25);print({payload!r},flush=True);time.sleep(20)"]
     text = provider._run_cli_stream(command,purpose='streaming request',timeout=3,on_stream_event=lambda *args:events.append(args))
     assert text == '{"ok":true}'
-    assert provider.last_timings['process_seconds']-provider.last_timings['first_stdout_seconds'] > .15
+    assert provider.last_timings['first_stdout_seconds']-provider.last_timings['first_stderr_seconds'] > .15
+    assert provider.last_timings['response_complete']
     assert 'ABCsecret' not in json.dumps(events)
     assert provider.last_invocation_trace['stderr']
 

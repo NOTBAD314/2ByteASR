@@ -2555,6 +2555,14 @@ class StudioStyleController:
             cue = self.session._cue_lookup.get(self.session.selected_cue_id)
             recipe_id = cue.style_id if cue is not None and _index < 0 else style.id
             recipe = self.session.project.style_recipes.get(recipe_id, {}) if self.session.project else {}
+            supports_shadow = not (isinstance(recipe,Mapping) and bool(recipe.get('webTheme')))
+            for name in ('style_shadow_distance','style_shadow_angle','style_shadow_blur','style_shadow_opacity',
+                         'style_shadow_offset_x','style_shadow_offset_y','style_shadow_spread'):
+                control=getattr(page,name,None)
+                if control is not None:
+                    control.setEnabled(supports_shadow)
+                    control.setToolTip('左右拖动调整数值；双击可直接输入' if supports_shadow else
+                        '网页主题的阴影由主题 HTML/CSS 控制；请在 AI 面板中修改主题，数值控件不支持直接覆盖。')
             page.style_shadow.setValue(style.shadow)
             shadow_payload = recipe.get("outline", {}).get("shadow", {}) if isinstance(recipe, Mapping) else {}
             # Legacy/native styles only persist the scalar compatibility

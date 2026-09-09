@@ -184,6 +184,7 @@ class StudioAIFlowMixin:
                         effect_scope=scope,request_id=draft.request_id,render_validator=validate,
                         cancel_check=lambda: cancel_event.is_set() or self._close_requested,
                         stage_callback=report_stage,
+                        stage_event_callback=lambda event:drafts.compiler_event.emit(provider_operation,event),
                         on_stream_text=lambda chunk: self.ai_stream_line_signal.emit(
                             generation, str(chunk)
                         ),
@@ -323,7 +324,7 @@ class StudioAIFlowMixin:
         def work():
             try:
                 if action=="logout":status=client.logout(cancel_check=event.is_set)
-                else:status=client.login(cancel_check=event.is_set,on_progress=lambda message:
+                else:status=client.login(user_initiated=True,cancel_check=event.is_set,on_progress=lambda message:
                     self.ai_provider_progress_signal.emit(generation,str(message)))
                 state="SESSION READY" if status.authenticated else "AUTH REQUIRED"
                 message=status.message
