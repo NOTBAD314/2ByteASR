@@ -147,6 +147,26 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         if middle.get('script_errors'):
             result['errors'].append('页面脚本错误：'+'；'.join(middle['script_errors']))
         result['alpha_coverage'] = float((pixels[3][:,:,3] > 230).mean())
+        # Legible, compact screenshot panels for CLI vision transports. These
+        # are actual rendered pixels, never a code-only aesthetic substitute.
+        from PIL import Image,ImageDraw
+        images=[Image.open(row['path']).convert('RGBA') for row in result['frames']]
+        boxes=[im.getchannel('A').getbbox() for im in images];boxes=[b for b in boxes if b]
+        if boxes:
+            left=max(0,min(b[0] for b in boxes)-20);top=max(0,min(b[1] for b in boxes)-25)
+            right=min(1280,max(b[2] for b in boxes)+20);bottom=min(720,max(b[3] for b in boxes)+25)
+            panel=Image.new('RGB',(720,360),'#18222d')
+            for i,index in enumerate((0,1,2,4,5)):
+                crop=images[index].crop((left,top,right,bottom));crop.thumbnail((650,66))
+                panel.paste(crop,(65,i*72),crop);ImageDraw.Draw(panel).text((5,i*72+20),f"{result['frames'][index]['seconds']}s",fill='white')
+            panel.save(output/'review-motion.png')
+            panel=Image.new('RGB',(720,360),'#18222d')
+            for i,color in enumerate(('#eee9df','#18222d')):
+                full=Image.alpha_composite(Image.new('RGBA',(1280,720),color),images[3]);full.thumbnail((360,203));panel.paste(full,(i*360,0))
+                crop=images[3].crop((left,top,right,bottom));crop.thumbnail((350,140))
+                backdrop=Image.new('RGB',(360,157),color);backdrop.paste(crop,((360-crop.width)//2,8),crop);panel.paste(backdrop,(i*360,203))
+            panel.save(output/'review-contrast.png')
+            result['review_images']=[str(output/'review-contrast.png'),str(output/'review-motion.png')]
         if result['alpha_coverage'] > .4:
             result['errors'].append('大面积不透明区域遮挡视频，须降低背景遮挡')
         result['text_cases']=[]
@@ -186,8 +206,11 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         result.update(passed=False,error=f'{type(exc).__name__}: {exc}',
                       category=category)
         if isinstance(exc, DraftValidationError):
+            exc.render_evidence=result
             raise
-        raise DraftValidationError(str(exc), category=category) from exc
+        failure=DraftValidationError(str(exc), category=category)
+        failure.render_evidence=result
+        raise failure from exc
     finally:
         (output/'validation.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
         session.close()

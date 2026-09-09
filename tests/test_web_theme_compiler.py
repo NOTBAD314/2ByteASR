@@ -96,3 +96,40 @@ def test_current_vision_model_reviews_actual_frame_paths(monkeypatch,tmp_path):
     assert len(calls)==3 and len(calls[2][0][1]['content'])==7
     assert result.quality['visual_review']['passed']
     assert 'selected-high' in result.render_evidence['visual_review']
+
+
+def v2_design():
+    data=json.loads(concepts());data['schema_version']=2;data['selected_concept_id']=''
+    for row,identity,layout,font,material in zip(data['concepts'],('a','b','c'),
+            ('type-led','emblem-left','framed-right'),('editorial','rounded','condensed'),('paper','frosted-glass','brushed-metal')):
+        row['id']=identity;row['preview_spec']=dict(layout=layout,symbol='polar-bear',font_treatment=font,
+            material=material,foreground='#FFFFFF',secondary='#DDEEFF',accent='#123456')
+    return data
+
+
+def test_v2_stops_before_theme_and_requires_explicit_selection(monkeypatch):
+    design=v2_design()
+    project,settings,calls,traces=setup(monkeypatch,[json.dumps({'brief':design['brief']}),json.dumps(design)])
+    result=studio_ai.request_web_theme_design(project,'cue','设计字幕',settings,concepts_only=True)
+    assert result.source=='concepts' and not result.theme and result.selected_concept_id=='' and len(calls)==2
+    context=json.loads(calls[0][0][1]['content'])
+    assert context['duration_seconds']==3 and 'placement' in context and 'speaker' not in context
+    with pytest.raises(Exception,match='先选择'):
+        studio_ai.request_web_theme_design(project,'cue','设计字幕',settings,resume_design=design)
+    assert len(calls)==2
+
+
+def test_v2_selected_code_input_contains_only_one_direction(monkeypatch):
+    design=v2_design();design['selected_concept_id']='b'
+    project,settings,calls,traces=setup(monkeypatch,[original()])
+    result=studio_ai.request_web_theme_design(project,'cue','设计字幕',settings,resume_design=design)
+    sent=json.loads(calls[0][0][1]['content'])
+    assert len(calls)==1 and result.selected_concept_id=='b'
+    assert sent['selected_concept']['id']=='b' and 'concepts' not in sent and 'speaker' not in sent
+
+
+def test_aesthetic_scores_cannot_pass_missing_or_low_scores():
+    from twobyteasr.theme_art_direction_v2 import SCORE_LABELS,validate_aesthetic_scores
+    with pytest.raises(ValueError,match='十项'):validate_aesthetic_scores({'passed':True,'scores':{}})
+    critique=validate_aesthetic_scores({'passed':True,'scores':{k:6 if k=='typography' else 8 for k in SCORE_LABELS},'defects':[]})
+    assert not critique['passed'] and critique['defects']

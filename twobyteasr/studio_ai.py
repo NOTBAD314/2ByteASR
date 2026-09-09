@@ -2342,12 +2342,13 @@ _WEB_THEME_STALL_SECONDS = 120.0
 def request_web_theme_design(project, cue_id, instruction, runtime_settings=None, *,
         deadline_seconds=None, cancel_check=None, stage_callback=None, on_stream_text=None,
         effect_scope='subtitle', request_id='', render_validator=None,
-        stage_event_callback=None, resume_design=None):
+        stage_event_callback=None, resume_design=None, concepts_only=False, reference_frames=()):
     from .web_theme_compiler import compile_theme
     return compile_theme(project,cue_id,instruction,runtime_settings,
         deadline_seconds=deadline_seconds,cancel_check=cancel_check,stage_callback=stage_callback,
         on_stream_text=on_stream_text,effect_scope=effect_scope,request_id=request_id,
-        render_validator=render_validator,stage_event_callback=stage_event_callback,resume_design=resume_design)
+        render_validator=render_validator,stage_event_callback=stage_event_callback,resume_design=resume_design,
+        concepts_only=concepts_only,reference_frames=reference_frames)
 
 
 def refine_web_theme_design(
@@ -2361,6 +2362,8 @@ def refine_web_theme_design(
     cancel_check: Callable[[], bool] | None = None,
     stage_callback: Callable[[str], None] | None = None,
     on_stream_text: Callable[[str], None] | None = None,
+    reference_frames=(),
+    design_version: int = 1,
 ) -> AIWebThemeSuggestion:
     """Iteratively refine an EXISTING web theme from a natural-language ask.
 
@@ -2543,7 +2546,9 @@ def refine_web_theme_design(
             response_text = provider.complete(
                 [
                     {"role": "system", "content": REPAIR_SYSTEM},
-                    {"role": "user", "content": attempt_prompt},
+                    {"role": "user", "content": ([{'type':'text','text':attempt_prompt}]+[
+                        {'type':'image_url','image_url':{'url':'data:image/png;base64,'+__import__('base64').b64encode(Path(frame).read_bytes()).decode('ascii')}}
+                        for frame in reference_frames]) if reference_frames else attempt_prompt},
                 ],
                 max_tokens=8192,
                 temperature=0.4,
@@ -2559,7 +2564,7 @@ def refine_web_theme_design(
                 _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
                 from .web_theme import validate_generated_theme
 
-                validate_generated_theme(_document, instruction=ask)
+                validate_generated_theme(_document, instruction=ask,design_version=design_version)
                 refined = _document.to_dict()
                 trace["validation_errors"] = []
                 break

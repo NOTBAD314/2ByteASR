@@ -20,6 +20,7 @@ class StudioThemeDraftController(QObject):
     exported = Signal(str, str)
     recoverable_failure = Signal(str, object, str, str)
     compiler_event = Signal(str, object)
+    concepts_rendered = Signal(str, object)
 
     def __init__(self, page):
         super().__init__(page)
@@ -48,6 +49,7 @@ class StudioThemeDraftController(QObject):
         self.exported.connect(self._exported)
         self.recoverable_failure.connect(self._recoverable_failure)
         self.compiler_event.connect(self._compiler_event)
+        self.concepts_rendered.connect(self._concepts_ready)
         self.timer = QTimer(self)
         self.timer.setInterval(1000)
         self.timer.timeout.connect(self._tick)
@@ -102,7 +104,7 @@ class StudioThemeDraftController(QObject):
         if event.get('design'):
             self.design = event['design']
             self.page.ai_suggestion_card.show()
-            self.page.ai_suggestion_title.setText('候选方案已保存 · 正在编写主题代码')
+            self.page.ai_suggestion_title.setText('候选方案已保存 · 准备视觉预览' if self.design.get('schema_version')==2 else '候选方案已保存 · 正在编写主题代码')
             self.page.ai_concept_details.setPlainText(json.dumps(self.design,ensure_ascii=False,indent=2))
             self.page.ai_concept_details.show()
             self._refresh_concept_choice()
@@ -121,13 +123,61 @@ class StudioThemeDraftController(QObject):
         finally:combo.blockSignals(False)
 
     def select_concept(self, concept_id):
-        if self.phase in {'PROVIDER','RENDERING','EXPORTING'}:return
+        if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
         if any(c['id']==concept_id for c in self.design.get('concepts',[])):
             self.design['selected_concept_id']=concept_id
+            self._actions()
             self._save_state()
 
+    def _render_concepts(self):
+        from .theme_art_direction_v2 import preview_theme
+        self.cancel_event=threading.Event()
+        self.operation=self.current.request_id+'/concept-previews/'+uuid.uuid4().hex
+        operation=self.operation;cancel=self.cancel_event
+        design=copy.deepcopy(self.design);text=self.current.text
+        folder=self.root/'concept-previews';folder.mkdir(parents=True,exist_ok=True)
+        self._set_phase('CONCEPT_PREVIEW','正在绘制三个方向的真实预览')
+        def work():
+            from .renderer_service import RendererService
+            from .web_theme import theme_archive_html
+            service=RendererService();previews={}
+            try:
+                for concept in design['concepts']:
+                    if cancel.is_set():return
+                    theme=preview_theme(concept)
+                    html=theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False)
+                    (folder/(concept['id']+'.html')).write_text(html,encoding='utf8')
+                    service.live_set(html,width=960,height=540)
+                    image=service.live_pause(cue_ms=1500,stage_ms=1500)
+                    path=folder/(concept['id']+'.png');path.write_bytes(image)
+                    from PIL import Image
+                    bitmap=Image.open(path).convert('RGBA');bounds=bitmap.getchannel('A').getbbox()
+                    detail=folder/(concept['id']+'-detail.png')
+                    if bounds:
+                        bitmap.crop((max(0,bounds[0]-45),max(0,bounds[1]-35),min(bitmap.width,bounds[2]+45),min(bitmap.height,bounds[3]+35))).save(detail)
+                    previews[concept['id']]=str(detail if bounds else path)
+                if not cancel.is_set():self.concepts_rendered.emit(operation,previews)
+            except Exception as exc:
+                if not cancel.is_set():self.failed.emit(operation,str(exc),'concept_preview_error')
+            finally:service.shutdown()
+        threading.Thread(target=work,daemon=True,name='theme-direction-previews').start()
+
+    def _concepts_ready(self,operation,previews):
+        if operation!=self.operation or self.cancel_event.is_set() or self.page.project is not self.project:return
+        self.concept_previews=dict(previews)
+        self.page._ai_request_active=False;self.page._ai_cancel_event=None
+        self.page.ai_generate.setText('生成三个方向');self.page._show_ai_progress_bar(False)
+        self._set_phase('CHOOSING','三个方向已就绪，选择后才生成完整动画')
+        self.page.ai_suggestion_card.show();self._refresh_concept_choice()
+        from .theme_concept_dialog import ThemeConceptDialog
+        dialog=ThemeConceptDialog(self.design['concepts'],previews,self.page)
+        self._concept_dialog=dialog
+        def accept():
+            self.select_concept(dialog.selected_id);self._refresh_concept_choice();self.retry_theme_code()
+        dialog.accepted.connect(accept);dialog.show()
+
     def use_local_template(self):
-        if self.current is None or self.phase in {'PROVIDER','RENDERING','EXPORTING'}:return
+        if self.current is None or self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
         from .local_subtitle_theme import local_subtitle_theme
         try:theme=local_subtitle_theme(self.design)
         except ValueError as exc:self.page._show_studio_hint(str(exc));return
@@ -138,8 +188,8 @@ class StudioThemeDraftController(QObject):
         self.render()
 
     def retry_theme_code(self):
-        if (self.current is None or not self.design.get('concepts')
-                or self.phase in {'PROVIDER','RENDERING','EXPORTING'}
+        if (self.current is None or not (self.design.get('concepts') or self.design.get('brief'))
+                or self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}
                 or self.page.project is not self.project):return
         from .studio_ai import request_web_theme_design
         self.cancel_event.set()
@@ -169,6 +219,7 @@ class StudioThemeDraftController(QObject):
                 result=request_web_theme_design(self.request_project,draft.cue_id,self.instruction,self.settings,
                     effect_scope=draft.scope,request_id=draft.request_id,render_validator=validate,
                     resume_design=design,cancel_check=cancel.is_set,
+                    concepts_only=not bool(design.get('concepts')),
                     stage_callback=lambda text:self.stage.emit(operation,text),
                     stage_event_callback=lambda event:self.compiler_event.emit(operation,event),
                     on_stream_text=lambda text:self.page.ai_stream_line_signal.emit(draft.generation,text))
@@ -185,6 +236,9 @@ class StudioThemeDraftController(QObject):
                 or cue_id!=self.current.cue_id or self.phase!='PROVIDER'
                 or self.page.project is not self.project or self.cancel_event.is_set()):
             return
+        if suggestion.source=='concepts':
+            self.design=dict(schema_version=2,brief=suggestion.brief,concepts=suggestion.concepts,selected_concept_id='')
+            self._save_state();self._render_concepts();return
         if suggestion.source != 'ai':
             self._failed(self.operation, suggestion.message or '模型没有返回有效主题', 'provider_error')
             return
@@ -192,6 +246,7 @@ class StudioThemeDraftController(QObject):
         self.design = dict(brief=getattr(suggestion,'brief',{}),concepts=getattr(suggestion,'concepts',[]),
             selected_concept_id=getattr(suggestion,'selected_concept_id',''),quality=getattr(suggestion,'quality',{}),
             repair_count=getattr(suggestion,'repair_count',0))
+        self.design['schema_version']=getattr(suggestion,'quality',{}).get('design_version',1)
         evidence = getattr(suggestion,'render_evidence',None)
         if evidence and evidence.get('passed') and evidence.get('request_id')==self.current.request_id:
             self._ready(self.operation,evidence)
@@ -213,7 +268,7 @@ class StudioThemeDraftController(QObject):
         self.last_output = self.started
         self.events.append(dict(phase=phase,at=time.time(),detail=detail))
         self._actions()
-        self.timer.start() if phase in {'PROVIDER','RENDERING','EXPORTING'} else self.timer.stop()
+        self.timer.start() if phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} else self.timer.stop()
         self._tick()
         self._save_state()
 
@@ -224,25 +279,27 @@ class StudioThemeDraftController(QObject):
             if button is not None: button.setEnabled(valid)
         retry = getattr(self.page,'ai_retry_render_button',None)
         if retry is not None:
-            retry.setEnabled(bool(self.current and self.current.theme_json) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+            retry.setEnabled(bool(self.current and (self.current.theme_json or self.design.get('concepts'))) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         retry_code = getattr(self.page,'ai_retry_theme_code_button',None)
         if retry_code is not None:
-            retry_code.setEnabled(bool(self.design.get('concepts')) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+            only_brief=bool(self.design.get('brief')) and not self.design.get('concepts')
+            retry_code.setText('重试三个方向' if only_brief else '生成所选方案' if self.phase=='CHOOSING' else '重试主题代码')
+            retry_code.setEnabled((only_brief or bool(self.design.get('concepts')) and (self.design.get('schema_version')!=2 or bool(self.design.get('selected_concept_id')))) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         combo=getattr(self.page,'ai_concept_choice',None)
-        if combo is not None:combo.setEnabled(self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+        if combo is not None:combo.setEnabled(self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         local=getattr(self.page,'ai_local_theme_button',None)
         if local is not None:
             from .local_subtitle_theme import supports_local_theme
-            local.setEnabled(bool(self.design.get('concepts')) and supports_local_theme(self.design) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+            local.setEnabled(bool(self.design.get('concepts')) and supports_local_theme(self.design) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         cancel = getattr(self.page,'ai_cancel_render_button',None)
-        if cancel is not None: cancel.setEnabled(self.phase in {'PROVIDER','RENDERING','EXPORTING'})
+        if cancel is not None: cancel.setEnabled(self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         for button in getattr(self.page,'ai_directed_repair_buttons',[]):
-            button.setEnabled(bool(self.current and self.current.theme_json) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+            button.setEnabled(bool(self.current and self.current.theme_json) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
 
     def _tick(self):
         if self.current is None: return
         elapsed = time.monotonic()-self.started
-        limit = {'PROVIDER':getattr(self,'provider_budget',300), 'RENDERING':40, 'EXPORTING':65}.get(self.phase)
+        limit = {'PROVIDER':getattr(self,'provider_budget',300), 'RENDERING':40, 'CONCEPT_PREVIEW':40, 'EXPORTING':65}.get(self.phase)
         if self.phase == 'PROVIDER' and self.active_stage:
             elapsed = time.monotonic()-self.active_stage['started_monotonic']
             # The compiler owns provider cancellation and distinguishes idle
@@ -268,12 +325,14 @@ class StudioThemeDraftController(QObject):
     def _stage(self, operation, detail):
         if operation != self.operation or self.cancel_event.is_set(): return
         # Late provider "thinking" events cannot replace a completed result.
-        if self.phase not in {'PROVIDER','RENDERING','EXPORTING'}:return
+        if self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
         self.last_output = time.monotonic()
         self.detail = detail
         self._tick()
 
     def render(self):
+        if self.current is not None and not self.current.theme_json and self.design.get('schema_version')==2:
+            self._render_concepts();return
         if self.current is None or not self.current.theme_json: return
         self.page._stop_storyboard_animation()
         self.animation_metrics = {}
@@ -331,6 +390,10 @@ class StudioThemeDraftController(QObject):
             for c in concepts) or '导入固定主题；未重新生成设计方向')
         self.page.ai_quality_details.setText('校验警告：'+('；'.join(evidence.get('warnings',[])+
             self.design.get('quality',{}).get('sanitizer_changes',[])) or '未发现')+'\n'+evidence.get('visual_review','未进行视觉模型复核'))
+        scores=self.design.get('quality',{}).get('visual_review',{}).get('scores',{})
+        if scores:
+            from .theme_art_direction_v2 import SCORE_LABELS
+            self.page.ai_quality_details.setText(self.page.ai_quality_details.text()+'\n'+' · '.join(f'{label} {scores[key]}/10' for key,label in SCORE_LABELS.items() if key in scores))
         self._set_phase('READY',('本地模板降级 · ' if self.output_source=='local_template' else '')+'六帧校验通过 · '+evidence.get('visual_review','未进行视觉模型复核'))
         QTimer.singleShot(0,lambda:self.page._scroll_ai_panel_into_view(self.page.ai_web_theme_storyboard_wrap))
         self.page._start_web_theme_storyboard(draft.theme)
@@ -374,7 +437,7 @@ class StudioThemeDraftController(QObject):
                     and self.phase in {'READY','APPLIED','EXPORTED'})
 
     def cancel(self):
-        if self.phase not in {'PROVIDER','RENDERING','EXPORTING'}: return
+        if self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
         self._failed(self.operation,'当前请求已取消；已应用的主题保留','cancelled')
 
     def invalidate(self):
@@ -386,7 +449,7 @@ class StudioThemeDraftController(QObject):
         self._set_phase('CANCELLED','已忽略当前草稿')
 
     def repair(self, instruction, *, theme=None, cue_id=None, targets=None):
-        if self.phase in {'PROVIDER','RENDERING','EXPORTING'}: return
+        if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
         from .studio_ai import refine_web_theme_design
         from dataclasses import replace
         previous = self.current
@@ -402,6 +465,8 @@ class StudioThemeDraftController(QObject):
         else:
             if previous is None or not previous.theme_json:return
             settings = self.settings
+        design_version=2 if 'DESIGN_V2' in str(previous.theme.get('notes','')) else 1
+        reference_frames=tuple((self.evidence or {}).get('review_images',())) if self.evidence and self.evidence.get('content_hash')==previous.content_hash else ()
         self.page._ai_request_generation += 1
         generation = self.page._ai_request_generation
         self.begin(generation,previous.cue_id,previous.scope,previous.provider,previous.model)
@@ -416,10 +481,12 @@ class StudioThemeDraftController(QObject):
             try:
                 result=refine_web_theme_design(previous.theme,instruction,cue_text=previous.text,
                     speaker_name=previous.speaker,runtime_settings=settings,deadline_seconds=180,
+                    reference_frames=reference_frames,design_version=design_version,
                     cancel_check=cancel.is_set,stage_callback=lambda value:self.stage.emit(operation,value))
                 if cancel.is_set(): return
                 if result.source != 'refined': raise RuntimeError(result.message)
                 result.source = 'ai'
+                result.quality={'design_version':design_version}
                 self.page.ai_web_theme_signal.emit(generation,previous.cue_id,result)
             except Exception as exc:
                 if not cancel.is_set():self.failed.emit(operation,str(exc),getattr(exc,'category','repair_error'))
@@ -427,7 +494,7 @@ class StudioThemeDraftController(QObject):
         return self.current.request_id
 
     def _failed(self, operation, message, category):
-        if operation!=self.operation or self.phase not in {'PROVIDER','RENDERING','EXPORTING'}: return
+        if operation!=self.operation or self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
         self.cancel_event.set()
         self.page._stop_storyboard_animation()
         self.error,self.category = message,category

@@ -458,7 +458,7 @@ def _reject_unbalanced_css(document: "WebThemeDocument") -> None:
 
 
 def validate_generated_theme(
-    document: "WebThemeDocument", *, instruction: str = "",
+    document: "WebThemeDocument", *, instruction: str = "", design_version: int = 1,
 ) -> "WebThemeDocument":
     """生成期硬门（二十一轮+二十二轮+二十四轮+二十五轮）。
 
@@ -467,11 +467,13 @@ def validate_generated_theme(
     """
     _reject_opaque_stage_surface(document.stage_css)
     _reject_unfulfilled_promises(document)
-    _reject_thin_scene(document)
-    _reject_washed_out_plate(document, instruction)
+    if design_version < 2:
+        _reject_thin_scene(document)
+        _reject_washed_out_plate(document, instruction)
     _reject_looping_text_layers(document)
     _require_dur_anchored_exit(document)
-    _reject_flat_plate(document, instruction)
+    if design_version < 2:
+        _reject_flat_plate(document, instruction)
     _reject_unbalanced_css(document)
     return document
 
@@ -1087,7 +1089,11 @@ def parse_web_theme_sections(text: str) -> dict[str, Any]:
     payload: dict[str, Any] = {}
     current: str | None = None
     buffer: list[str] = []
-    for line in str(text or "").splitlines():
+    # Some providers put a section value on the marker's own line. Normalize
+    # only known protocol markers at line starts, never arbitrary CSS/HTML.
+    protocol='|'.join(_SECTION_KEYS)
+    text=re.sub(r'(?m)^([ \t]*={2,}[ \t]*(?:'+protocol+r')[ \t]*={2,})[ \t]*(?=[^\s=])',r'\1\n',str(text or ''),flags=re.I)
+    for line in text.splitlines():
         match = _SECTION_MARKER_RE.match(line)
         if match is not None:
             if current is not None:

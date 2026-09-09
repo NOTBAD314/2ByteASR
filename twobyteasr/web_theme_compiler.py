@@ -74,7 +74,7 @@ def choose_concept(payload, scope):
             raise ValueError('概念需有入场、持续和出场动作')
         if len(str(concept)) > 6000: raise ValueError('概念应为轻量说明，不能包含完整主题')
         elements = concept['signature_elements']
-        if not isinstance(elements,list) or not 3<=len(elements)<=8:
+        if not isinstance(elements,list) or not (1 if payload.get('schema_version')==2 else 3)<=len(elements)<=8:
             raise ValueError('概念需有3至8个具象物件')
         identity = (str(concept['subject']),str(concept['composition']))
         if identity in seen: raise ValueError('三个概念的主体与构图不能重复')
@@ -97,10 +97,10 @@ def choose_concept(payload, scope):
     return brief,concepts,max(concepts,key=lambda c:c['rule_score'])
 
 
-def code_gate(raw, instruction, scope):
+def code_gate(raw, instruction, scope, design_version=1):
     parsed = parse_object(raw) if str(raw).lstrip().startswith('{') else parse_web_theme_sections(raw)
     doc = WebThemeDocument.from_dict(parsed)
-    validate_generated_theme(doc,instruction=instruction)
+    validate_generated_theme(doc,instruction=instruction,design_version=design_version)
     normalized = doc.to_dict()
     warnings = []
     for key in ('stageHtml','stageCss','cueHtml','cueCss'):
@@ -118,7 +118,8 @@ def code_gate(raw, instruction, scope):
 
 def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_seconds=None,
                   cancel_check=None,stage_callback=None,on_stream_text=None,effect_scope='subtitle',
-                  request_id='',render_validator=None,stage_event_callback=None,resume_design=None):
+                  request_id='',render_validator=None,stage_event_callback=None,resume_design=None,
+                  concepts_only=False,reference_frames=()):
     from . import studio_ai as api
     GLOBAL_PROVIDER_REGISTRY = api.GLOBAL_PROVIDER_REGISTRY
     from .studio_commands import cue_by_id
@@ -177,7 +178,7 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
         return left
     def call(phase,system,prompt,tokens,images=()):
         nonlocal beat
-        name={'生成三个概念':'concepts','编写选定主题':'theme_code'}.get(phase,'theme_repair' if '修复' in phase else 'visual_review')
+        name={'理解字幕与画面':'art_direction','生成三个概念':'concepts','编写选定主题':'theme_code'}.get(phase,'theme_repair' if '修复' in phase else 'visual_review')
         begin_phase(name,phase,limits.theme if name in ('theme_code','theme_repair') else budget)
         transport=str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
         from .ai_providers import _messages_prompt
@@ -235,47 +236,78 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
             raise AIProviderError('当前Provider尚未配置凭据',category='authentication_required')
         source=dict(instruction=instruction,scope=effect_scope,text=cue.text,speaker=speaker,
             viewport=[1920,1080],default_anchor='bottom safe lower third',transparent=True,
-            fonts=api.available_font_shortlist(limit=10))
-        if resume_design:
+            fonts=['Microsoft YaHei UI','Source Han Sans SC'] if concepts_only or (resume_design or {}).get('schema_version')==2 else api.available_font_shortlist(limit=10))
+        design_version=2 if concepts_only or (resume_design or {}).get('schema_version')==2 else 1
+        if design_version==2:source.pop('speaker',None)
+        if design_version==2:
+            from .web_placement import cue_placement
+            source.update(duration_seconds=max(.1,(cue.end_ms-cue.start_ms)/1000),
+                placement=cue_placement(project,cue),safe_area=dict(left=.05,right=.95,top=.75,bottom=.95),performance_level='balanced')
+        if resume_design and resume_design.get('concepts'):
+            if design_version==2 and not any(c.get('id')==resume_design.get('selected_concept_id') for c in resume_design['concepts']):
+                raise AIProviderError('请先选择一个视觉方向，再生成完整主题',category='selection_required')
             brief,concepts,chosen=choose_concept(copy.deepcopy(resume_design),effect_scope)
             chosen=next((c for c in concepts if c['id']==resume_design.get('selected_concept_id')),chosen)
             trace['resumed_concepts']=True
+        elif concepts_only:
+            from .theme_art_direction_v2 import ART_DIRECTION_SYSTEM,V2_OPTIONS_SYSTEM,validate_art_direction
+            capability=getattr(provider,'capabilities',None)
+            supplied_frames=reference_frames if callable(capability) and getattr(capability(),'vision',False) else ()
+            art={'brief':copy.deepcopy(resume_design['brief'])} if resume_design and resume_design.get('brief') else parse_object(call('理解字幕与画面',ART_DIRECTION_SYSTEM,json.dumps(source,ensure_ascii=False),1800,supplied_frames))
+            if not isinstance(art.get('brief'),dict) or any(k not in art['brief'] for k in BRIEF_FIELDS):raise ValueError('ArtDirectionSpec字段不完整')
+            trace['art_direction']=art['brief'];api._persist_ai_design_trace(copy.deepcopy(trace))
+            publish_phase(design=dict(schema_version=2,brief=art['brief'],concepts=[],selected_concept_id=''))
+            raw=call('生成三个概念',V2_OPTIONS_SYSTEM,json.dumps(dict(brief=art['brief'],text=cue.text),ensure_ascii=False),3200)
+            options=parse_object(raw);options['brief']=art['brief'];validate_art_direction(options)
+            brief,concepts,chosen=choose_concept(options,effect_scope)
         else:
             raw=call('生成三个概念',CONCEPT_SYSTEM,json.dumps(source,ensure_ascii=False),3200)
             brief,concepts,chosen=choose_concept(parse_object(raw),effect_scope)
         trace.update(brief=brief,concepts=concepts,selected_concept_id=chosen['id'])
-        design=dict(brief=brief,concepts=concepts,selected_concept_id=chosen['id'])
+        design=dict(brief=brief,concepts=concepts,selected_concept_id=chosen['id'],schema_version=design_version)
+        if concepts_only:design['selected_concept_id']=''
         if not resume_design:publish_phase(design=design)
         # Durable checkpoint exists even if the following model never emits a byte.
         api._persist_ai_design_trace(copy.deepcopy(trace))
+        if concepts_only:
+            return api.AIWebThemeSuggestion(theme={},source='concepts',message='三个方向已生成，请看预览后选择',
+                request_id=request_id,model=selection.model,provider=selection.provider,brief=brief,concepts=concepts,
+                selected_concept_id='',quality={'design_version':2},elapsed_seconds=time.monotonic()-started)
+        if design_version==2 and not resume_design.get('selected_concept_id'):
+            raise AIProviderError('请先选择一个可见方案',category='selection_required')
         code_input=dict(brief=brief,selected_concept={k:v for k,v in chosen.items() if k not in ('rule_score','score_details','risks')},
             text=cue.text,duration_seconds=max(.1,(cue.end_ms-cue.start_ms)/1000),viewport=[1920,1080],
             safe_area=dict(left=.05,right=.95,top=.75,bottom=.95),speaker=speaker)
+        if design_version==2:code_input.pop('speaker',None)
         prompt=json.dumps(code_input,ensure_ascii=False)
-        raw=call('编写选定主题',SUBTITLE_CODE_SYSTEM if effect_scope=='subtitle' else api._WEB_THEME_CONTRACT_SYSTEM,prompt,8000)
+        from .theme_art_direction_v2 import V2_CODE_SYSTEM
+        raw=call('编写选定主题',V2_CODE_SYSTEM if design_version==2 else SUBTITLE_CODE_SYSTEM if effect_scope=='subtitle' else api._WEB_THEME_CONTRACT_SYSTEM,prompt,8000)
         evidence=None;quality={};visual_images=()
         capabilities=getattr(provider,'capabilities',None)
         transport=str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
         can_review=bool(render_validator and callable(capabilities) and
-            transport not in ('antigravity_cli','grok_cli') and getattr(capabilities(),'vision',False))
+            transport != 'antigravity_cli' and getattr(capabilities(),'vision',False))
         for attempt in range(2):
             try:
                 begin_phase('validation','解析与安全校验',10.)
-                theme,quality=code_gate(raw,instruction,effect_scope)
+                theme,quality=code_gate(raw,instruction,effect_scope,design_version)
+                quality['design_version']=design_version
                 remaining();finish_phase()
                 if render_validator:
                     begin_phase('render','预览渲染与像素校验',40.)
                     evidence=render_validator(theme,35.)
                     remaining();finish_phase()
                     if can_review:
-                        visual_images=tuple(f['path'] for f in evidence.get('frames',[]))
+                        visual_images=tuple(evidence.get('review_images') or (f['path'] for f in evidence.get('frames',[])))
+                        from .theme_art_direction_v2 import AESTHETIC_REVIEW_SYSTEM,validate_aesthetic_scores
                         critique=parse_critique(call('复核实际故事板',
-                            '你是字幕视觉审查员。依次检查六帧入场、保持与退场，核对用户风格、辨识度、材质、'
+                            AESTHETIC_REVIEW_SYSTEM if design_version==2 else '你是字幕视觉审查员。依次检查六帧入场、保持与退场，核对用户风格、辨识度、材质、'
                             '中文可读性、下部安全区、遮挡和动作逻辑。只返回JSON {"passed":true或false,'
                             '"defects":[具体可修复缺陷],"rationale":"简短依据"}。无明确缺陷就通过，禁止空泛打分。',
                             json.dumps(dict(instruction=instruction,concept=chosen,
                                 times=[f['seconds'] for f in evidence.get('frames',[])]),ensure_ascii=False),
                             1200,visual_images))
+                        if design_version==2:critique=validate_aesthetic_scores(critique)
                         if not isinstance(critique.get('passed'),bool) or not isinstance(critique.get('defects'),list):
                             raise AIProviderError('视觉复核格式无效，已保留可渲染主题',category='visual_review_error')
                         quality['visual_review']=critique
@@ -285,6 +317,9 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
                 remaining()
                 break
             except (ValueError,RuntimeError) as exc:
+                failed_evidence=getattr(exc,'render_evidence',None)
+                if failed_evidence and can_review:
+                    visual_images=tuple(failed_evidence.get('review_images') or (f['path'] for f in failed_evidence.get('frames',[])))
                 if active_phase is not None and active_phase['status']=='running':
                     publish_phase(status='failed',error=str(exc),category=getattr(exc,'category','validation_error'))
                 category=getattr(exc,'category','')

@@ -402,10 +402,10 @@ class CLIProvider(AIProvider):
         stderr: str = "",
     ) -> None:
         safe_command = [str(item) for item in command]
-        if "-p" in safe_command:
-            prompt_index = safe_command.index("-p") + 1
-            if prompt_index < len(safe_command):
-                safe_command[prompt_index] = "<redacted-prompt>"
+        for flag in ('-p','--prompt-json'):
+            if flag in safe_command:
+                prompt_index = safe_command.index(flag) + 1
+                if prompt_index < len(safe_command):safe_command[prompt_index] = "<redacted-prompt>"
         path_items = [item for item in str(os.environ.get("PATH") or "").split(os.pathsep) if item]
         self.last_invocation_trace = {
             "provider_id": str(self.provider_id),
@@ -478,7 +478,8 @@ class CLIProvider(AIProvider):
             if _cancelled(cancel_check):
                 raise AIProviderError("AI CLI 检测已取消。", category="cancelled")
             safe_command=list(command)
-            if "-p" in safe_command:safe_command[safe_command.index("-p")+1]="<redacted-prompt>"
+            for flag in ('-p','--prompt-json'):
+                if flag in safe_command:safe_command[safe_command.index(flag)+1]="<redacted-prompt>"
             process = popen_hidden_subprocess(list(command), purpose=purpose, cwd=cwd,log_command=safe_command,
                 stdin=subprocess.PIPE if input_text is not None else subprocess.DEVNULL,
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
@@ -575,6 +576,7 @@ class CLIProvider(AIProvider):
         cancel_check: Callable[[], bool] | None = None,
         on_stream_event: Callable[[str, str], None] | None = None,
         complete_json_early: bool = False,
+        cwd=None,
     ) -> str:
         """Drain streamed output through the same timed, cancellable process path."""
         state = {"text": "", "thinking": "", "final": None, "finished": False}
@@ -597,6 +599,7 @@ class CLIProvider(AIProvider):
             elif line.strip():
                 emit("stderr", line.strip()[-600:])
         def response_complete():
+            if state.get('tool_use') and not state.get('final'):return False
             if state.get('final') or state.get('finished'):
                 return True
             if not complete_json_early:return False
@@ -616,7 +619,7 @@ class CLIProvider(AIProvider):
             except (ValueError,TypeError):return False
             return isinstance(value,dict) and bool(value)
         try:
-            result = self._run_cli_command(command, purpose=purpose, timeout=timeout,
+            result = self._run_cli_command(command, purpose=purpose, timeout=timeout,cwd=cwd,
                 cancel_check=cancel_check, on_line=consume,stop_when=response_complete)
         except subprocess.TimeoutExpired as exc:
             raise AIProviderError("AI CLI 请求超时。", category="timeout") from exc
@@ -625,6 +628,8 @@ class CLIProvider(AIProvider):
             category = "authentication_required" if self._auth_error(detail) else "nonzero_exit"
             raise AIProviderError(detail or f"AI CLI 返回 {result.returncode}", category=category)
         text = str(state.get("final") or state.get("text") or "")
+        if state.get('tool_use') and not state.get('final'):
+            raise AIProviderError('Provider尝试调用工具但未返回设计正文；已保留原始流，可重试该阶段。',category='provider_tool_request')
         if not text:
             message='Provider 已完成思考但未返回主题正文' if state.get('thinking') else 'Provider 已结束请求但未返回正文'
             raise AIProviderError(message, category="provider_no_body")
@@ -664,9 +669,16 @@ class CLIProvider(AIProvider):
         if kind == "stream_event":
             inner = payload.get("event")
             inner = inner if isinstance(inner, dict) else {}
+            if inner.get('type')=='message_start':
+                state.update(text='',thinking='',final=None,finished=False,tool_use=False,stop_reason=None)
+            if inner.get('type')=='content_block_start' and (inner.get('content_block') or {}).get('type')=='tool_use':
+                state['tool_use']=True
+                emit('tool_request',str((inner.get('content_block') or {}).get('name','')))
+            if inner.get('type')=='message_delta' and (inner.get('delta') or {}).get('stop_reason'):
+                state['stop_reason']=inner['delta']['stop_reason']
             if inner.get('type')=='content_block_stop' and state.get('thinking') and not state.get('text'):
                 emit('thinking_end','')
-            if inner.get('type')=='message_stop':
+            if inner.get('type')=='message_stop' and not state.get('tool_use') and state.get('stop_reason')!='tool_use':
                 state['finished']=True
                 emit('final',str(state.get('text') or ''))
             delta = inner.get("delta")
@@ -685,7 +697,9 @@ class CLIProvider(AIProvider):
             message = message if isinstance(message, dict) else {}
             blocks=[block for block in message.get('content') or [] if isinstance(block,dict)]
             text=''.join(str(block.get('text') or '') for block in blocks if block.get('type')=='text')
-            if text:
+            tool_use=message.get('stop_reason')=='tool_use' or any(block.get('type')=='tool_use' for block in blocks)
+            state['tool_use']=tool_use
+            if text and not tool_use:
                 # The complete assistant message is authoritative, even when
                 # a prefix arrived through partial events first.
                 state['text']=text;state['final']=text
@@ -1038,7 +1052,8 @@ class CLIProvider(AIProvider):
             raise AIProviderError("AI 请求已取消。", category="cancelled")
         seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
         streaming = on_stream_event is not None and bool(self._stream_output_args())
-        prompt = _messages_prompt(messages)
+        prepare_images=getattr(self,'_image_prompt',None)
+        prompt,blocks=prepare_images(messages) if callable(prepare_images) else (_messages_prompt(messages),None)
         # Windows CreateProcess 命令行预算约 32KiB（UTF-16 计），CLI 提示经 -p
         # 传参；超限时给出可行动错误而不是让 spawn 静默失败（视觉帧先例同源）。
         if len(prompt) > 30000:
@@ -1052,9 +1067,15 @@ class CLIProvider(AIProvider):
             json_schema,
             stream=streaming,
         )
+        if blocks is not None:
+            index=command.index('-p')
+            command[index:index+2]=['--prompt-json',json.dumps(blocks,ensure_ascii=False,separators=(',',':'))]
+            if sum(len(part.encode('utf-16-le'))//2+3 for part in command)>31500:
+                raise AIProviderError('截图与主题原文超过CLI输入预算，请仅修复一个局部并减少截图。',category='request_too_large')
         if streaming:
             text = self._run_cli_stream(
                 command,
+                cwd=command[command.index('--cwd')+1] if self.transport == AITransport.GROK_CLI else None,
                 purpose=f"{self.purpose} streaming request",
                 timeout=seconds,
                 cancel_check=cancel_check,
@@ -1064,7 +1085,8 @@ class CLIProvider(AIProvider):
             return text
         try:
             process=self._run_cli_command(command,purpose=f"{self.purpose} request",
-                                          timeout=seconds,cancel_check=cancel_check)
+                                          timeout=seconds,cancel_check=cancel_check,
+                                          cwd=command[command.index('--cwd')+1] if self.transport == AITransport.GROK_CLI else None)
         except subprocess.TimeoutExpired as exc:
             raise AIProviderError("AI CLI 请求超时。",category="timeout") from exc
         stdout,stderr=process.stdout,process.stderr
@@ -1217,6 +1239,46 @@ class GrokCLIProvider(CLIProvider):
     executable_names = ("grok", "grok.exe")
     purpose = "Grok CLI"
 
+    def runtime_capabilities(self):
+        return {'vision':True}
+
+    def _image_prompt(self,messages):
+        """ACP image blocks, not base64 accidentally embedded as ordinary text."""
+        import base64,io
+        from PIL import Image
+        texts=[];images=[]
+        for message in messages:
+            content=message.get('content','')
+            if not isinstance(content,list):texts.append(dict(message));continue
+            words=[]
+            for block in content:
+                if block.get('type')=='text':words.append(str(block.get('text','')))
+                elif block.get('type')=='image_url':
+                    value=block.get('image_url',{}).get('url','')
+                    match=re.fullmatch(r'data:image/(png|jpeg|webp);base64,(.+)',value,re.S)
+                    if not match:raise AIProviderError('CLI图片必须为必要的本地渲染截图。',category='invalid_image')
+                    images.append(base64.b64decode(match.group(2),validate=True))
+            texts.append(dict(role=message.get('role','user'),content='\n'.join(words)))
+        prompt=_messages_prompt(texts)
+        if not images:return prompt,None
+        budget=max(512,int((28500-len(prompt))*3/4/max(1,len(images))))
+        blocks=[dict(type='text',text=prompt)]
+        dimensions=[]
+        for raw in images:
+            with Image.open(io.BytesIO(raw)) as original:
+                rgba=original.convert('RGBA');matte=Image.new('RGBA',rgba.size,(42,48,56,255));matte.alpha_composite(rgba)
+                image=matte.convert('RGB');image.thumbnail((768,432))
+                encoded=b''
+                for size in (768,640,512,384,256):
+                    image.thumbnail((size,round(size*9/16)))
+                    buffer=io.BytesIO();image.save(buffer,format='JPEG',quality=65,optimize=True);encoded=buffer.getvalue()
+                    if len(encoded)<=budget:break
+                if len(encoded)>budget:raise AIProviderError('截图无法在CLI预算内清晰发送，请缩小修复范围。',category='request_too_large')
+                dimensions.append(image.size)
+                blocks.append(dict(type='image',mimeType='image/jpeg',data=base64.b64encode(encoded).decode('ascii')))
+        self.last_timings.update(image_count=len(images),image_dimensions=dimensions)
+        return prompt,blocks
+
     def _discover_executable(self) -> str:
         found = super()._discover_executable()
         if found:
@@ -1226,7 +1288,10 @@ class GrokCLIProvider(CLIProvider):
 
     def _request_command(self, prompt: str, schema: Mapping[str, Any] | None,
                          stream: bool = False) -> list[str]:
-        completion_cwd = Path(tempfile.gettempdir()) / "2ByteASR-ProviderCLI"
+        # Audit TEMP can live inside a checkout. Never let Grok discover that
+        # checkout's AGENTS.md/skills as extra completion instructions.
+        neutral_temp = Path.home() / 'AppData' / 'Local' / 'Temp' if os.name == 'nt' else Path('/tmp')
+        completion_cwd = neutral_temp / "2ByteASR-ProviderCLI"
         completion_cwd.mkdir(parents=True, exist_ok=True)
         command = [
             self.executable,
@@ -1241,6 +1306,7 @@ class GrokCLIProvider(CLIProvider):
             "--no-plan",
             "--verbatim",
             "--permission-mode", "dontAsk",
+            "--deny", "*",
             "--tools", "",
             "--cwd", str(completion_cwd),
             "--disallowed-tools",
@@ -1249,7 +1315,7 @@ class GrokCLIProvider(CLIProvider):
                 "search_replace,list_dir,web_search,web_fetch,todo_write,"
                 "task,kill_task,get_task_output,memory_search,memory_get,"
                 "search_tool,use_tool,lsp,Agent,ask_user_question,workflow,"
-                "enter_plan_mode,exit_plan_mode"
+                "enter_plan_mode,exit_plan_mode,reference_to_video"
             ),
             "--system-prompt-override",
             (

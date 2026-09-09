@@ -166,11 +166,12 @@ class StudioAIFlowMixin:
             render_root = drafts.root/'compiler'
             cancel_event = drafts.cancel_event
             self._ai_cancel_event = cancel_event
-            self.ai_confidence.setText("AI 正在编写 HTML/CSS 网页主题（无约束解码，通常数十秒内）")
-            self.ai_preview.setPlainText("正在生成网页视觉主题...")
+            self.ai_confidence.setText("先理解字幕与画面，再绘制三个方向；选择后才制作完整动画")
+            self.ai_preview.setPlainText("正在生成美术规格与视觉方向...")
 
             def web_work():
                 try:
+                    reference=self._capture_ai_vision_frame(generation,cancel_event)
                     from .theme_draft import validate_draft_frames
                     def validate(theme, remaining):
                         return validate_draft_frames(draft.with_theme(theme),render_root/uuid.uuid4().hex,
@@ -182,6 +183,8 @@ class StudioAIFlowMixin:
                         instruction,
                         settings_snapshot,
                         effect_scope=scope,request_id=draft.request_id,render_validator=validate,
+                        concepts_only=True,
+                        reference_frames=(reference,) if reference else (),
                         cancel_check=lambda: cancel_event.is_set() or self._close_requested,
                         stage_callback=report_stage,
                         stage_event_callback=lambda event:drafts.compiler_event.emit(provider_operation,event),
