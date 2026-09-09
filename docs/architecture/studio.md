@@ -312,3 +312,6 @@ LIVE保留整个构图，物理viewport超过960×540等量面积时整体缩放
 #### 2026-09-09 Web当前帧身份与取消边界
 
 首次normal overlay与fast发布均保存包含worker/content/configuration/PlaybackClock seek generation的不可变native ACK；同cue重入可重绑，旧代际不能复活已清层。Web mmap槽仍须等ACK后复用。页面内取消只在await边界生效，不抢断已发CDP请求；暂停相同代际的小幅Clock观察校正不重截图。50ms无推帧后可对同一当前页面实际捕图，需在返回和Qt交付时双重核验身份；不以缓存位图伪造新帧。LIVE整构图像素预算与导出原分辨率独立。时间轴诊断使用单一代际trace timer，几何相同不重设；这些实现不意味着所有性能门已通过，当前失败见收口交接。
+# Web字幕placement（2026-09-10）
+
+cue.transform.web_placement是可选归一化位置；旧position_x/y按PlayRes只读兼容。VisualCueSnapshot.layout.webPlacement传到LIVE configure/live_text与Remotion WebThemeCue，HTML档案亦用同一webThemeClock.js。宿主subtitle-placement与作者theme-motion/wt-cue分层，位置变更不再被播放时丢弃。见[ADR-0018](../adr/0018-web-subtitle-placement.md)；真实Studio/成片门进度以当前活计划为准。

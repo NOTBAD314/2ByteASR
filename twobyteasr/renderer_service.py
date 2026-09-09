@@ -498,11 +498,12 @@ class RendererService:
         return base64.b64decode(data)
 
     def live_text(self, *, text: str, speaker: str = "", duration_ms: float = 2400,
+                  placement: dict | None = None,
                   timeout: float = 5.0) -> None:
         """Swap the cue text on the loaded page without a reload (~50ms)."""
         self._live_request(
             {"type": "live_text", "text": str(text or ""), "speaker": str(speaker or ""),
-             "duration_ms": max(50, float(duration_ms))},
+             "duration_ms": max(50, float(duration_ms)), "placement": placement or {}},
             timeout=timeout,
         )
 

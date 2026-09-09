@@ -1315,6 +1315,7 @@ def theme_archive_html(
     speaker: str = "",
     duration_seconds: float = ARCHIVE_DEMO_SECONDS - 1.0,
     auto_replay: bool = True,
+    placement: Mapping[str, Any] | None = None,
 ) -> str:
     """Self-contained HTML archive: theme CSS + sample cue + auto-replay loop.
 
@@ -1325,6 +1326,8 @@ def theme_archive_html(
     live preview page (round 19: real-time frame pump for the video layer).
     """
     document = WebThemeDocument.from_dict(dict(theme))
+    from .web_placement import normalize_placement
+    placement_json = json.dumps(normalize_placement(placement), allow_nan=False)
     from .runtime_paths import detect_install_root
     animation_runtime = (detect_install_root() / 'renderer/src/webThemeClock.js').read_text(encoding='utf8')
     payload = json.dumps(document.to_dict(), ensure_ascii=False).replace("</", "<\\/")
@@ -1368,15 +1371,21 @@ def theme_archive_html(
 </head>
 <body>
 <div class="wt-frame" id="wt-frame">
+ <subtitle-placement id="subtitle-placement">
+  <div class="theme-motion">
   <div class="wt-scope">
     <div class="wt-stage">{document.stage_html}</div>
     <div class="wt-cue" id="wt-cue">{cue_html}</div>
   </div>
+  </div>
+ </subtitle-placement>
 </div>
 <script type="application/json" id="wt-theme-data">{payload}</script>
 <script>window.__2byteCueTemplate = {cue_template_json};</script>
 <script>
 {animation_runtime}
+window.__2byteSetPlacement=function(value){{window.__2byteApplyPlacement(document.getElementById('subtitle-placement'),value);}};
+window.__2byteSetPlacement({placement_json});
 {_LIVE_DRIVER_SCRIPT}
 </script>
 {replay_script}
@@ -1393,6 +1402,7 @@ def export_theme_archive(
     speaker: str = "",
     validate_before_publish=None,
     cancel_check=None,
+    placement: Mapping[str, Any] | None = None,
 ) -> Path:
     """Stage, reread and atomically publish a new archive; never overwrite."""
     import tempfile
@@ -1409,7 +1419,8 @@ def export_theme_archive(
         payload = document.to_dict()
         for name, content in (
             ('theme.json',json.dumps(payload,ensure_ascii=False,indent=2)),
-            ('theme.html',theme_archive_html(payload,sample_text=sample_text,speaker=speaker,duration_seconds=3.))):
+            ('theme.html',theme_archive_html(payload,sample_text=sample_text,speaker=speaker,duration_seconds=3.,placement=placement)),
+            ('placement.json',json.dumps(placement or {},ensure_ascii=False,indent=2))):
             with (staging/name).open('w',encoding='utf8',newline='\n') as stream:
                 stream.write(content)
                 stream.flush()

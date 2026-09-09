@@ -2747,6 +2747,10 @@ class StudioStyleController:
         transform = copy.deepcopy(cue.transform)
         if position is not None:
             transform["position_x"], transform["position_y"] = map(int, position)
+            payload = self.session.project.style_recipes.get(cue.style_id, {})
+            if payload.get('webTheme'):
+                from .web_placement import moved_placement
+                transform['web_placement'] = moved_placement(self.session.project, cue, position)
         if font_size is not None:
             transform["font_size"] = max(1.0, float(font_size))
         from .studio_commands import SetCueFieldsCommand

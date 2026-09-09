@@ -1,6 +1,17 @@
 // Shared by the standalone/LIVE page and Remotion. Never edit authored CSS
 // to fit a short cue: adjust the browser animation timing, deterministically.
 (function (runtime) {
+  runtime.__2byteApplyPlacement = function (host, value) {
+    if (!host) return;
+    const p=value || {};
+    const n=(key,fallback)=>Number.isFinite(Number(p[key])) && p[key] != null ? Number(p[key]) : fallback;
+    const x=n('x',.5), y=n('y',.5), ox=n('originX',.5), oy=n('originY',.5);
+    const fixed={position:'absolute',inset:'0',width:'100%',height:'100%',margin:'0',padding:'0',
+      animation:'none',transition:'none',background:'transparent',border:'none',
+      'transform-origin':`${ox*100}% ${oy*100}%`,
+      transform:`translate(${(x-ox)*100}%, ${(y-oy)*100}%) rotate(${n('rotation',0)}deg) scale(${n('scaleX',1)}, ${n('scaleY',1)})`};
+    for (const [key,value] of Object.entries(fixed)) host.style.setProperty(key,value,'important');
+  };
   const original = new WeakMap();
   const fitted = new WeakMap();
   runtime.__2byteFitCueAnimations = function (root, durationMs) {

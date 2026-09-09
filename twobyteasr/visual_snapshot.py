@@ -10,7 +10,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields, is_dataclass
 from typing import Any, Mapping
 
 from .studio_project import SubtitleProject, SubtitleStyle, StudioCue
@@ -64,10 +64,13 @@ class VisualCueSnapshot:
     translation: str = ""
 
     def to_dict(self) -> dict[str, Any]:
-        return copy.deepcopy(asdict(self))
+        # dataclasses.asdict already recursively copies every mutable field.
+        return asdict(self)
 
     def stable_hash(self) -> str:
-        payload = self.to_dict()
+        # Hash reads without copying: serialization cannot mutate the snapshot.
+        # Nested edits remain observable, unlike a cache keyed by object id.
+        payload = {field.name: getattr(self, field.name) for field in fields(self)}
         # The generation is a commit-order token, not rendered content.  It is
         # compared independently by AdvancedPreviewIdentity so undo can return
         # to a byte-identical visual snapshot without accepting an older job.
@@ -75,6 +78,7 @@ class VisualCueSnapshot:
         encoded = json.dumps(
             payload, ensure_ascii=False, sort_keys=True,
             separators=(",", ":"),
+            default=lambda value: asdict(value) if is_dataclass(value) else str(value),
         ).encode("utf-8")
         return hashlib.sha256(encoded).hexdigest()
 
@@ -388,6 +392,9 @@ def build_visual_cue_snapshot(
             "exit": copy.deepcopy(motion.get("exit", {})),
         }
     position_x, position_y, anchor_x, anchor_y = _anchor(style, playres_x, playres_y)
+    if recipe.web_theme:
+        from .web_placement import cue_placement
+        recipe.layout['webPlacement'] = cue_placement(project, cue)
     typography = recipe.typography if isinstance(recipe.typography, Mapping) else {}
     return VisualCueSnapshot(
         cue_id=cue.id, text=cue.text, start_ms=cue.start_ms, end_ms=cue.end_ms,

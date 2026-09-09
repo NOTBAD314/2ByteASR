@@ -165,6 +165,7 @@ class StudioAdvancedFlowMixin:
             text=snapshot.text,
             speaker=speaker,
             duration_seconds=duration_seconds,
+            placement=snapshot.style_recipe.get('layout', {}).get('webPlacement'),
         )
         worker.start()
         self._ensure_web_live_watchdog()
@@ -727,9 +728,12 @@ class StudioAdvancedFlowMixin:
                     return
                 bridge.ready.emit(live_key, image, snapshot, identity, generation)
 
-            threading.Thread(
-                target=render_off_gui, daemon=True, name="advanced-live-render",
-            ).start()
+            runner = getattr(self, '_live_raster_runner', None)
+            if runner is None:
+                from .latest_work import LatestWork
+                runner = self._live_raster_runner = LatestWork('advanced-live-render')
+                if hasattr(self, 'destroyed'):self.destroyed.connect(lambda *_:runner.close())
+            runner.submit(render_off_gui)
             return 0.0
         else:
             self._advanced_live_memory.pop(live_key, None)
@@ -1863,6 +1867,10 @@ class StudioAdvancedFlowMixin:
         for cue_id in cue_ids:
             cue = self._cue_lookup.get(cue_id)
             payload = project.style_recipes.get(cue.style_id) if cue else None
+            if isinstance(payload, Mapping) and payload.get('webTheme'):
+                # Qt layer prefetch cannot warm Chromium themes. It formerly
+                # started a new unrelated raster thread at every web cue.
+                continue
             if not (cue and payload and route_recipe(payload).engine == "remotion"):
                 continue
             snapshot = build_visual_cue_snapshot(

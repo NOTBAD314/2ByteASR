@@ -288,6 +288,7 @@ class LiveWebPreviewWorker(QObject):
         self._strip_key: str = ""
         self._strip_text: str = ""
         self._strip_speaker: str = ""
+        self._strip_placement: dict = {}
         self._strip_span_ms: float = 0.0
         self._html_dirty = False
         self._loaded_text: str = ""
@@ -311,6 +312,7 @@ class LiveWebPreviewWorker(QObject):
         text: str,
         speaker: str = "",
         duration_seconds: float | None = None,
+        placement: Mapping[str, Any] | None = None,
     ) -> str:
         """(Re)build the preview page HTML; returns the theme (html) key."""
         from .web_theme import theme_archive_html
@@ -321,12 +323,15 @@ class LiveWebPreviewWorker(QObject):
         )
         text = str(text or "字幕预览ABC123")
         speaker = str(speaker or "")
+        from .web_placement import normalize_placement
+        placement = normalize_placement(placement)
         html = theme_archive_html(
             dict(theme),
             sample_text=text,
             speaker=speaker,
             duration_seconds=duration,
             auto_replay=False,
+            placement=placement,
         )
         # 二十二轮契约保留：主题键与文案分离（同主题换文案不整页重载）。
         theme_key = hashlib.sha1(
@@ -336,7 +341,7 @@ class LiveWebPreviewWorker(QObject):
             ).encode("utf-8")
         ).hexdigest()[:16]
         # 二十四轮：条带身份 = 主题键 + 文案（换文案=新条带）。
-        strip_key = _strip_key_for(theme_key, json.dumps([text, speaker, round(duration, 3)], ensure_ascii=False))
+        strip_key = _strip_key_for(theme_key, json.dumps([text, speaker, round(duration, 3), placement], ensure_ascii=False, sort_keys=True))
         with self._html_lock:
             if self._strip_key != strip_key:
                 self._configuration_generation += 1
@@ -345,6 +350,7 @@ class LiveWebPreviewWorker(QObject):
             self._strip_key = strip_key
             self._strip_text = text
             self._strip_speaker = speaker
+            self._strip_placement = placement
             if theme_key != self._theme_key:
                 self._html_key = theme_key
                 self._theme_key = theme_key
@@ -430,6 +436,7 @@ class LiveWebPreviewWorker(QObject):
                     theme_key, content_key = self._theme_key, self._strip_key
                     html, text, speaker = self._html, self._strip_text, self._strip_speaker
                     span, dirty = self._strip_span_ms, self._html_dirty
+                    placement = dict(self._strip_placement)
                 if not content_key:
                     self._stop.wait(.01)
                     continue
@@ -440,7 +447,7 @@ class LiveWebPreviewWorker(QObject):
                             service.live_set(html, width=self._width, height=self._height)
                             phase = "page_load"
                         else:
-                            service.live_text(text=text, speaker=speaker, duration_ms=span)
+                            service.live_text(text=text, speaker=speaker, duration_ms=span, placement=placement)
                             phase = "cue_dom"
                         self._metric(phase, t0)
                         loaded_theme, loaded_content = theme_key, content_key

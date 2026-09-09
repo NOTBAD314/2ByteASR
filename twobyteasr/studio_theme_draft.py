@@ -461,6 +461,9 @@ class StudioThemeDraftController(QObject):
         self.operation = draft.request_id+'/export/'+uuid.uuid4().hex
         operation = self.operation
         output = self.root/('export-'+uuid.uuid4().hex)
+        from .web_placement import cue_placement
+        cue = next((c for c in self.page.project.cues if c.id == draft.cue_id), None)
+        placement = cue_placement(self.page.project, cue) if cue is not None else {}
         self._set_phase('EXPORTING','写入并重新渲染导出档案')
         def work():
             from .web_theme import export_theme_archive, import_theme_archive
@@ -472,7 +475,7 @@ class StudioThemeDraftController(QObject):
                     validate_draft_frames(draft,output,cancel_check=cancel.is_set,
                         progress=lambda value:self.stage.emit(operation,value),exact_html_path=folder/'theme.html')
                 folder = export_theme_archive(draft.theme,destination,sample_text=draft.text,speaker=draft.speaker,
-                    validate_before_publish=verify,cancel_check=cancel.is_set)
+                    validate_before_publish=verify,cancel_check=cancel.is_set,placement=placement)
                 if not cancel.is_set(): self.exported.emit(operation,str(folder))
             except Exception as exc:
                 if not cancel.is_set(): self.failed.emit(operation,str(exc),'export_error')

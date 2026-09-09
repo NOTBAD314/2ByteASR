@@ -565,11 +565,12 @@ const handleLivePause = async (message) => {
 const handleLiveText = async (message) => {
   const started = performance.now();
   if (!liveState().page) throw new Error('live page not configured (live_set first)');
-  await liveState().page.evaluate((text, speaker, duration) => {
+  await liveState().page.evaluate((text, speaker, duration, placement) => {
     const fn = window.__2byteSetCue;
     if (typeof fn !== 'function') throw new Error('set-cue driver missing');
     if (!fn(text, speaker, duration)) throw new Error('cue template missing');
-  }, String(message.text || ''), String(message.speaker || ''), Number(message.duration_ms || 2400));
+    if (typeof window.__2byteSetPlacement === 'function') window.__2byteSetPlacement(placement);
+  }, String(message.text || ''), String(message.speaker || ''), Number(message.duration_ms || 2400), message.placement || {});
   liveState().latest = null;
   record('live_text', {total_ms: elapsed(started)});
   send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started)});

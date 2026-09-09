@@ -474,6 +474,8 @@ def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]
         "scaleY": snapshot.scale_y,
         "rotation": snapshot.rotation,
     }
+    if snapshot.style_recipe.get('webTheme'):
+        normalized['layout']['webPlacement'] = deepcopy(snapshot.style_recipe.get('layout', {}).get('webPlacement', {}))
     normalized["motion"] = normalize_motion_contract(snapshot.motion_recipe)
     # Canonical stroke_width is the outward outline radius in reference-video
     # pixels at the project PlayRes. Both renderer routes must consume the

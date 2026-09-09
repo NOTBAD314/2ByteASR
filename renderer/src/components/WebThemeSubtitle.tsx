@@ -6,6 +6,7 @@ declare global {
   interface Window {
     __2byteFitCueAnimations: (root: HTMLElement, durationMs: number) => void;
     __2byteDriveAnimations: (root: HTMLElement, timeMs: number) => Promise<number>;
+    __2byteApplyPlacement: (root: HTMLElement | null, placement: Record<string, unknown>) => void;
   }
 }
 
@@ -247,6 +248,7 @@ export type WebThemeCueProps = {
   width: number;
   height: number;
   debug?: boolean;
+  placement?: Record<string, unknown>;
 };
 
 /** Per-cue layer — animations scrub with cue-relative time. */
@@ -260,7 +262,10 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   width,
   height,
   debug = false,
+  placement = {},
 }) => {
+  const placementRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { window.__2byteApplyPlacement(placementRef.current, placement); }, [placement]);
   const ref = useRef<HTMLDivElement>(null);
   const [state, setState] = React.useState({animations: -1, time: -1, cardAnim: -1, scopeOk: -1});
   useAnimationClock(ref, Math.max(0, localMs));
@@ -303,6 +308,8 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
     [theme.cueHtml, text, speaker],
   );
   return (
+    <AbsoluteFill ref={placementRef} className="subtitle-placement">
+    <AbsoluteFill className="theme-motion">
     <AbsoluteFill className="wt-scope" style={tokens}>
       <style>{css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
       <div ref={ref} className="wt-cue" style={{position:'absolute'}}
@@ -315,6 +322,8 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
               background: `rgb(${Math.max(0, state.cardAnim) & 255}, ${Math.max(0, state.scopeOk) & 255}, 0)`}} />
           </React.Fragment>
         : null}
+    </AbsoluteFill>
+    </AbsoluteFill>
     </AbsoluteFill>
   );
 };

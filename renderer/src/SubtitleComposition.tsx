@@ -63,6 +63,7 @@ export const SubtitleComposition: React.FC<SubtitleProps> = ({cues, recipes}) =>
           durationMs={durationFrames / fps * 1000}
           width={width}
           height={height}
+          placement={(recipe.layout as any)?.webPlacement || {}}
           debug={Boolean(recipe.webTheme.debug)}
         />;
       }
