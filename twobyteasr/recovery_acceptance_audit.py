@@ -11,6 +11,7 @@ def start(window,out):
         def __init__(self):
             super().__init__(window);self.page=window.studio_page;self.started=time.monotonic()
             self.result={'operations':[],'checks':{},'error':''};self.pending=0.;self.sequence=self.run();self.busy=False
+            self.expected_rate=1.
             from .build_identity import load_build_identity
             self.result['build']=vars(load_build_identity())
             self.result['real_user_click']=False
@@ -53,10 +54,14 @@ def start(window,out):
         def mark(self,name):
             from twobyteasr.studio_performance import performance_snapshot
             state=performance_snapshot(self.page,compact=True)
+            state['rate_widget']=self.page.speed_box.currentData()
             self.result['operations'].append({'name':name,'wall':time.perf_counter(),'state':state})
             if name.endswith('-playing') or name in ('mix-all-4x','resume-4x','seek-4x','hide-V2','show-V2','mix-all-1x-restored','endurance-complete'):
                 audio_ok=(not state['audio_routing'].get('audible_track_id') and not state['audio_routing'].get('mix_track_ids')) if self.ablation in ('audio-off','basic') else state['audio'].get('sink_state')=='ActiveState' and state['audio'].get('sink_consumed_rms',0)>0
                 self.result['checks'][name]=not state['clock']['paused'] and audio_ok
+                rates={'widget':state['rate_widget'],'clock':state['clock']['playback_rate']}
+                if self.ablation not in ('audio-off','basic'):rates['audio']=state['audio'].get('effective_rate')
+                self.result['checks'][name+'-rate']=all(value is not None and abs(float(value)-self.expected_rate)<.001 for value in rates.values())
             (out/'ui-operations.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2,default=str),encoding='utf8')
             self.phase=name
         def seek(self,value):
@@ -90,9 +95,18 @@ def start(window,out):
         def combo(self,widget,value):
             index=widget.findData(value);assert index>=0
             QTest.mouseClick(widget,Qt.LeftButton)
-            QTest.keyClick(widget,Qt.Key_Home)
-            for _ in range(index):QTest.keyClick(widget,Qt.Key_Down)
-            QTest.keyClick(widget,Qt.Key_Return)
+            QTest.qWait(100)
+            view=widget.view();assert view.isVisible(),'Combo popup did not open'
+            # The popup owns navigation while open. Sending these keys to the
+            # closed combo instead changes 0.5x immediately and dismisses it.
+            QTest.keyClick(view,Qt.Key_Home)
+            for _ in range(index):QTest.keyClick(view,Qt.Key_Down)
+            assert view.currentIndex().row()==index,(index,view.currentIndex().row())
+            view.window().grab().save(str(out/f'rate-popup-{value:g}x.png'))
+            QTest.keyClick(view,Qt.Key_Return)
+            QTest.qWait(100)
+            assert widget.currentData()==value,(value,widget.currentData())
+            self.expected_rate=float(value)
         def drop_media(self,filename):
             def accept():
                 dialog=QApplication.activeModalWidget()

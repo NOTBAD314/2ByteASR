@@ -67,6 +67,16 @@ def start(window,out):
             window.grab().save(str(out/'ai-local-preview-ui.png'))
             QTest.mouseClick(page.ai_apply_button,Qt.LeftButton);yield 1
             self.check('applied',drafts.phase=='APPLIED' or bool(page._current_web_theme_recipe()))
+            # Inspect the applied theme inside the native video surface at a
+            # visible cue time, rather than at the transparent entrance t=0.
+            field=page.timecode_input
+            QTest.mouseClick(field,Qt.LeftButton);QTest.keyClick(field,Qt.Key_A,Qt.ControlModifier)
+            QTest.keyClicks(field,'00:00:01.500');QTest.keyClick(field,Qt.Key_Return)
+            yield 2
+            from twobyteasr.studio_performance import performance_snapshot
+            self.result['applied_runtime']=performance_snapshot(page,compact=False)
+            page.video.controller.screenshot_to_file(out/'ai-applied-native.png')
+            window.grab().save(str(out/'ai-applied-ui.png'))
             from twobyteasr.studio_project import save_project
             save_project(page.project,out/'applied.2byteproj')
             self.result['applied_project']=str(out/'applied.2byteproj')

@@ -1,4 +1,4 @@
-import os,json,copy
+import os,json,copy,sys,time
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 from pathlib import Path
 from types import SimpleNamespace
@@ -6,6 +6,36 @@ import pytest
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QImage,QPixmap,QColor
 from twobyteasr.ai_providers import CLIProvider,AIProviderError
+
+
+@pytest.fixture(autouse=True)
+def isolated_provider_logs(tmp_path,monkeypatch):
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    monkeypatch.setenv('APPDATA',str(tmp_path/'roaming'))
+
+
+def test_valid_section_bundle_ends_before_cli_eof(tmp_path):
+    from twobyteasr.ai_providers import GrokCLIProvider
+    source=Path(__file__).parent/'fixtures/death_stranding_original.txt'
+    script=tmp_path/'section_stream.py'
+    script.write_text('import json,sys,time\nfrom pathlib import Path\ntext=Path(sys.argv[1]).read_text(encoding="utf8")\n'
+        'print(json.dumps({"type":"stream_event","event":{"delta":{"text":text}}}),flush=True)\ntime.sleep(20)\n',encoding='utf8')
+    provider=GrokCLIProvider(executable=sys.executable);start=time.monotonic()
+    result=provider._run_cli_stream([sys.executable,str(script),str(source)],purpose='fixture section bundle',timeout=4,
+        complete_json_early=True,on_stream_event=lambda *a:None)
+    assert result==source.read_text('utf8') and time.monotonic()-start<4
+    assert provider.last_timings['response_complete']
+
+
+def test_cli_terminal_thinking_without_body_has_actionable_error(tmp_path):
+    from twobyteasr.ai_providers import GrokCLIProvider
+    script=tmp_path/'empty_stream.py'
+    script.write_text('import json,time\nprint(json.dumps({"type":"stream_event","event":{"delta":{"thinking":"thought"}}}),flush=True)\n'
+        'print(json.dumps({"type":"result","result":""}),flush=True)\ntime.sleep(20)\n',encoding='utf8')
+    provider=GrokCLIProvider(executable=sys.executable)
+    with pytest.raises(AIProviderError,match='Provider 已完成思考但未返回主题正文') as failed:
+        provider._run_cli_stream([sys.executable,str(script)],purpose='fixture no body',timeout=4,on_stream_event=lambda *a:None)
+    assert failed.value.category=='provider_no_body'
 
 
 def test_complete_assistant_replaces_partial_and_keeps_all_text_blocks():
