@@ -204,6 +204,11 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin"]
     filters = []
     durations = []
+    # amerge ends at its shortest input. Pad each lane to the *longest*
+    # bounded clip duration so one short audio stream cannot silence V1+V2.
+    mix_duration = max((max(0, int(x['source_out_ms'])-int(x.get('source_ms',0)))/1000/
+                        max(.125,float(x.get('playback_rate') or 1.)*transport_rate)
+                        for x in layers),default=0.) if all(x.get('source_out_ms') is not None for x in layers) else None
     for index, layer in enumerate(layers):
         source_ms = max(0, int(layer.get('source_ms', 0)))
         command += (["-ss", f"{source_ms/1000:.6f}"] if source_ms >= 250 else [])
@@ -219,7 +224,8 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
         pad = "apad=pad_dur=0.1," if limit and abs(rate-1.) > .000001 else ""
         filters.append(f"[{index}:a:0]{head}{limit}asetpts=PTS-STARTPTS,{pad}{_atempo_chain(rate)},{tail}"
                        f"volume={1. if separate else gain_amplitude(layer.get('gain_db', 0.)):.9f},"
-                       f"aresample={sample_rate},aformat=sample_fmts=flt:channel_layouts={channels}c,apad=pad_dur=0.1[a{index}]")
+                       f"aresample={sample_rate},aformat=sample_fmts=flt:channel_layouts={channels}c,"
+                       +(f"apad=whole_dur={mix_duration:.6f}" if separate and mix_duration is not None else "apad=pad_dur=0.1")+f"[a{index}]")
     inputs = ''.join(f"[a{i}]" for i in range(len(layers)))
     finish = f",atrim=duration={max(durations):.6f}" if len(durations) == len(layers) else ""
     combine = f"amerge=inputs={len(layers)}" if separate else f"amix=inputs={len(layers)}:duration=longest:dropout_transition=0:normalize=0"
@@ -291,6 +297,7 @@ class _PcmRingDevice(QIODevice):
         self._starved = False
         self.mix_cost_ms = deque(maxlen=4096)
         self.publish_enabled = True
+        self.last_pcm_write_at = 0.
         # QIODevice's own read-ahead buffer has no transport generation.
         # The Python ring must be the ONLY queue, or stopped/preroll PCM can
         # survive a reset and be replayed by the next native sink session.
@@ -341,6 +348,7 @@ class _PcmRingDevice(QIODevice):
             self.read_calls = 0
             self.read_nonempty_calls = 0
             self.last_read_bytes = 0
+            self.last_pcm_write_at = 0.
             self.wake_emit_count = 0
             self.wake_suppressed_count = 0
             self.stream_source_start_ms = None
@@ -479,6 +487,10 @@ class _AudioEngineWorker(QObject):
         self._previous_drift_ms: float | None = None
         self._output_spec: AudioOutputSpec | None = None
         self._output_device = ""
+        self._output_device_id = b''
+        self._endpoint_generation = 0
+        self._last_device_check = 0.
+        self._decode_recoveries = deque(maxlen=3)
         self._clock_sequence = 0
         self._source_generation = 0
         self._ring_generation = 0
@@ -525,6 +537,8 @@ class _AudioEngineWorker(QObject):
             return False
         self._output_spec = spec
         self._output_device = str(output.description() or "default")
+        self._output_device_id = bytes(output.id())
+        self._endpoint_generation += 1
         self.device = _PcmRingDevice(
             self,
             sample_format=spec.sample_format,
@@ -722,6 +736,9 @@ class _AudioEngineWorker(QObject):
             "sink_bytes_free": int(self.sink.bytesFree()) if self.sink is not None else 0,
             "sink_buffer_bytes": int(self.sink.bufferSize()) if self.sink is not None else 0,
             "output_device": self._output_device,
+            "device_endpoint_generation": self._endpoint_generation,
+            "last_pcm_write_monotonic": device.last_pcm_write_at if device is not None else 0.,
+            "active_sources": [dict(x) for x in self._mix_layers] or ([{'source_path':self._source_path,'track_id':self._track_id,'gain_db':self._gain_db}] if self._source_path else []),
             "sink_state": self.sink.state().name if self.sink is not None else None,
             "sink_error": self.sink.error().name if self.sink is not None else None,
             "output_format": {
@@ -882,20 +899,13 @@ class _AudioEngineWorker(QObject):
                 pcm_format="f32le", separate=True,
             )
         self._decoder_command = list(command)
-        startupinfo = None
-        creationflags = 0
-        if os.name == "nt":
-            startupinfo = subprocess.STARTUPINFO()
-            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW
-            startupinfo.wShowWindow = subprocess.SW_HIDE
-            creationflags = subprocess.CREATE_NO_WINDOW
-        self.process = subprocess.Popen(
+        from .processes import popen_hidden_subprocess
+        self.process = popen_hidden_subprocess(
             command,
+            purpose='Studio audio PCM decoder',
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            startupinfo=startupinfo,
-            creationflags=creationflags,
         )
         process = self.process
         self._trace_decoder("AUDIO_DECODER_START", command=list(command))
@@ -906,6 +916,7 @@ class _AudioEngineWorker(QObject):
         def errors():
             from .provider_diagnostics import redact_diagnostics
             for line in iter(process.stderr.readline, b''):
+                if self.process is not process or stop_event.is_set():return
                 self._decoder_error = redact_diagnostics(line.decode('utf8',errors='replace').strip())[-600:]
         threading.Thread(target=errors, name='studio-audio-errors', daemon=True).start()
 
@@ -922,6 +933,7 @@ class _AudioEngineWorker(QObject):
                     read_started = time.perf_counter()
                     payload = stream.read(int(4096*raw_ratio))
                     read_finished = time.perf_counter()
+                    if self.process is not process or stop_event.is_set() or generation!=device._generation:return
                     self._decoder_read_count += 1
                     if not self._decoder_first_read_at:
                         self._decoder_first_read_at = read_finished
@@ -990,6 +1002,7 @@ class _AudioEngineWorker(QObject):
                     appended = device.append(
                         payload, generation, stop_event, source_start_ms=retained_source_ms,
                     )
+                    if appended:device.last_pcm_write_at=time.monotonic()
                     if os.environ.get("TWOBYTEASR_AUDIO_TRACE") == "1" and (
                         device.append_count <= 12 or not appended
                     ):
@@ -1014,6 +1027,7 @@ class _AudioEngineWorker(QObject):
                 with device._condition:
                     if generation == device._generation:
                         device.end_of_stream = True
+                if self.process is not process or generation!=device._generation:return
                 self._decoder_returncode = process.poll()
                 self._trace_decoder(
                     "AUDIO_DECODER_EXIT",
@@ -1089,6 +1103,18 @@ class _AudioEngineWorker(QObject):
                 min(8.0, float(request.get("clip_rate") or 1.0) * float(request.get("transport_rate") or 1.0)),
             )
             self._active = True
+            now=time.monotonic()
+            if self.sink is not None and now-self._last_device_check>.5:
+                self._last_device_check=now
+                output=QMediaDevices.defaultAudioOutput()
+                failed=self.sink.error().name in {'IOError','FatalError','OpenError'}
+                changed=bytes(output.id())!=self._output_device_id
+                if failed or changed:
+                    # Recreate only the failed audio endpoint, never video lanes.
+                    self._stop_decoder();self.sink.stop();self.sink.deleteLater()
+                    if self.device is not None:self.device.close();self.device.deleteLater()
+                    self.sink=self.device=None;self._sink_started=False
+                    discontinuity=True
             if self.sink is not None:
                 self.sink.setVolume(max(0.0, min(1.0, float(request.get("volume") or 0.0))))
             source_start_metadata_ms = self._adopt_source_start_metadata()
@@ -1106,7 +1132,7 @@ class _AudioEngineWorker(QObject):
             restart = discontinuity or decoder_restart_required(
                 # Successful decode EOF means buffered PCM is still valid.
                 # Restarting here discarded/replayed the tail every UI tick.
-                process_alive=self.process is not None and (self.process.poll() in (None, 0) or self._decoder_eof),
+                process_alive=self.process is not None and self.process.poll() in (None, 0),
                 same_source=self._source_path == source_path,
                 same_rate=abs(self._effective_rate - effective_rate) <= 0.001,
                 drift_ms=self._drift_ms,
@@ -1156,6 +1182,11 @@ class _AudioEngineWorker(QObject):
             else:
                 self._previous_drift_ms = self._drift_ms
             if restart:
+                failed_decoder = self.process is not None and self.process.poll() not in (None,0)
+                if failed_decoder and not discontinuity:
+                    if len(self._decode_recoveries)==3 and now-self._decode_recoveries[0]<30.:
+                        self._emit('DECODER_FAILED');return
+                    self._decode_recoveries.append(now)
                 self._start_decoder(source_path, source_ms, effective_rate)
                 if self.sink is not None:
                     self.sink.setVolume(max(0.0, min(1.0, float(request.get("volume") or 0.0))))
@@ -1278,7 +1309,23 @@ class StudioAudioEngine(QObject):
         if isinstance(payload, Mapping):
             generation = int(payload.get("session_generation") or 0)
             if generation == self._session_generation:
+                expected=getattr(self,'_last_payload',{}).get('transport_generation')
+                actual=payload.get('transport_generation')
+                if expected is not None and actual is not None and tuple(expected)!=tuple(actual):return
                 self._telemetry = dict(payload)
+                now=time.monotonic()
+                self._telemetry['received_monotonic']=now
+                if now-getattr(self,'_last_diagnostic_at',0.)>=1.:
+                    self._last_diagnostic_at=now
+                    owner=self.parent()
+                    if owner is not None and hasattr(owner,'video'):
+                        from .studio_performance import performance_snapshot
+                        GLOBAL_STUDIO_TRACE.emit('PLAYBACK_HEALTH',performance_snapshot(owner,compact=True))
+                if str(payload.get('state')) in {'ENDPOINT_FAILED','DECODER_FAILED','NO_OUTPUT_DEVICE'}:
+                    hint=getattr(self.parent(),'_show_studio_hint',None)
+                    if callable(hint) and now-getattr(self,'_last_failure_hint',0.)>3.:
+                        self._last_failure_hint=now
+                        hint(str(payload.get('decoder_error') or '音频输出设备不可用，请检查设备后暂停/继续'))
                 if (
                     str(payload.get("state") or "").upper() == "PLAYING"
                     and int(payload.get("sink_consumed_bytes") or 0) > 0
@@ -1342,6 +1389,7 @@ class StudioAudioEngine(QObject):
             "clip_rate": float(payload.get("playback_rate") or 1.0),
             "volume": max(0.0, min(1.0, float(volume))),
             "session_generation": self._session_generation,
+            "submitted_monotonic": time.monotonic(),
         })
         if self._shutdown_requested:
             return

@@ -1732,6 +1732,9 @@ class StudioVideoFlowMixin:
         switched = key != self._active_video_preview_key or source_path != self._active_video_preview_source_path
         switch_seek_posted = False
         if switched:
+            self._studio_trace('VIDEO_PREVIEW_REBIND',previous_key=self._active_video_preview_key,
+                preview_key=key,source_path=source_path,project_ms=int(timeline_ms),
+                playback_generation=self.video.playback_position_snapshot().playback_generation)
             current_path = str(getattr(self.video, "_media_path", "") or "")
             try:
                 same_path = Path(current_path).resolve() == Path(source_path).resolve()

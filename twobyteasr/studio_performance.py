@@ -11,18 +11,32 @@ from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel,
                               QPlainTextEdit, QPushButton, QVBoxLayout)
 
 
-def performance_snapshot(page) -> dict:
+def performance_snapshot(page, *, compact=False) -> dict:
     canvas = getattr(page, "video", None)
     clock = getattr(canvas, "_playback_clock", None)
     scene = getattr(page, "video_compositor", None)
     layers = {str(x.get("clip_id")): x for x in getattr(scene, "_layers", ())}
+    decoders = {key: {"track": layers.get(key, {}).get("track_name") or layers.get(key, {}).get("track_id"),
+                     "source_name": Path(source.path).name, **source.performance_snapshot()}
+                for key, source in getattr(scene, "_players", {}).items()}
+    if compact:
+        for row in decoders.values():
+            for key in ('recent_requests','samples','callback_gaps_ms'):row.pop(key,None)
+    engine=getattr(page,'audio_engine',None)
+    decision=getattr(page,'_audio_playback_decision',None)
     return {
         "captured_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         "clock": asdict(clock.snapshot()) if clock else None,
         "compositor": scene.performance_snapshot() if scene else None,
-        "decoders": {key: {"track": layers.get(key, {}).get("track_name") or layers.get(key, {}).get("track_id"),
-                           "source_name": Path(source.path).name, **source.performance_snapshot()}
-                     for key, source in getattr(scene, "_players", {}).items()},
+        "decoders": decoders,
+        "audio": engine.telemetry_snapshot() if engine else None,
+        "audio_request": dict(getattr(engine,'_last_payload',{})),
+        "audio_routing": asdict(decision) if decision else None,
+        "preview_key": getattr(page,'_active_video_preview_key',''),
+        "preview_source": getattr(page,'_active_video_preview_source_path',''),
+        "playback_mode": getattr(page,'_playback_mode',''),
+        "tracks": [{'id':t.id,'enabled':getattr(t,'enabled',True),'muted':getattr(t,'muted',False)}
+                   for t in getattr(getattr(page,'project',None),'audio_tracks',())],
         "autosave": list(getattr(page, "_autosave_profile", ()))[-8:],
     }
 

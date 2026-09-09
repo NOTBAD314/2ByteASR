@@ -5,6 +5,7 @@ The private named pipe carries commands/observations, never a second clock.
 from __future__ import annotations
 
 import json
+import copy
 import os
 from pathlib import Path
 import secrets
@@ -15,7 +16,7 @@ import time
 from collections import deque
 from multiprocessing.connection import Client, Listener
 
-from PySide6.QtCore import QCoreApplication, QObject, QThread, Signal, Slot
+from PySide6.QtCore import QCoreApplication, QObject, QThread, QTimer, Signal, Slot
 
 
 def _send(connection, payload):
@@ -37,12 +38,48 @@ class AudioProcessBridge(QObject):
         self._stderr = None
         self._closed = False
         self._session = 0
+        self._endpoint_generation = 0
+        self._broken = False
+        self._ack_pending = False
+        self._sent_at = self._last_received_at = 0.
+        self._attempts = deque(maxlen=3)
+        self._watchdog = None
+
+    def _retire(self):
+        connection,process = self.connection,self.process
+        self.connection = self.process = None
+        self._ack_pending = False
+        if process is not None:
+            from .processes import stop_process_tree
+            stop_process_tree(process)
+        if connection is not None:connection.close()
+        if self._stderr is not None:self._stderr.close();self._stderr=None
+
+    def _check_health(self):
+        if self._closed or self.process is None:return
+        if (self.process.poll() is not None or self._broken
+                or (self._ack_pending and time.monotonic()-self._sent_at>3.)):
+            self._broken=True
+            self._ack_pending=False
+            self.telemetry.emit({'state':'ENDPOINT_FAILED','session_generation':self._session,
+                'endpoint_pid':self.process.pid,'endpoint_generation':self._endpoint_generation,
+                'pipe_state':'failed','decoder_error':'音频端点无响应；将在当前播放位置受控恢复'})
+            self.synchronize_complete.emit()
 
     def _ensure(self):
         if self.connection is not None:
-            if self.process.poll() is not None:
-                raise RuntimeError('Audio endpoint process exited')
-            return
+            if not self._broken and self.process.poll() is None:return
+            self._retire()
+        now=time.monotonic()
+        if len(self._attempts)==3 and now-self._attempts[0]<30.:
+            raise RuntimeError('音频端点连续失败；保留播放位置，请检查输出设备后暂停/继续')
+        self._attempts.append(now)
+        self._broken=False
+        self._endpoint_generation+=1
+        generation=self._endpoint_generation
+        if self._watchdog is None:
+            self._watchdog=QTimer(self);self._watchdog.setInterval(500)
+            self._watchdog.timeout.connect(self._check_health);self._watchdog.start()
         from .processes import popen_hidden_subprocess
         address = r'\\.\pipe\2byte-audio-' + secrets.token_hex(16)
         key = secrets.token_bytes(32)
@@ -65,26 +102,37 @@ class AudioProcessBridge(QObject):
             log_command=[*command[:-3], '<private-pipe>', '<ephemeral-key>', str(self.ffmpeg)],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=self._stderr)
         if not connected.wait(8) or 'connection' not in result:
-            self.process.kill()
+            self._retire()
             listener.close()
             raise RuntimeError(result.get('error', f'Audio endpoint startup timed out; {self.log_path}'))
         self.connection = result['connection']
+        connection,process=self.connection,self.process
         listener.close()
         def receive():
             try:
-                while not self._closed:
-                    message = _receive(self.connection)
+                while not self._closed and connection is self.connection:
+                    message = _receive(connection)
+                    if connection is not self.connection or generation!=self._endpoint_generation:return
+                    self._last_received_at=time.monotonic()
                     if message.get('kind') == 'telemetry':
                         state = message['payload']
-                        state.setdefault('endpoint_pid', self.process.pid)
+                        state.setdefault('endpoint_pid', process.pid)
                         state['endpoint_backend'] = 'isolated-wasapi'
+                        state['endpoint_generation']=generation
+                        state['endpoint_alive']=process.poll() is None
+                        state['pipe_state']='connected'
                         self.telemetry.emit(state)
                     elif message.get('kind') == 'ack':
+                        self._ack_pending=False
                         self.synchronize_complete.emit()
             except (EOFError, OSError, ValueError):
-                if not self._closed:
+                if not self._closed and connection is self.connection and generation==self._endpoint_generation:
+                    self._broken=True
+                    self._ack_pending=False
                     self.telemetry.emit({'state':'ENDPOINT_FAILED', 'windows_sink_count':0,
-                        'session_generation':self._session, 'decoder_error':'Audio endpoint disconnected'})
+                        'session_generation':self._session,'endpoint_generation':generation,
+                        'endpoint_pid':process.pid,'endpoint_alive':process.poll() is None,
+                        'pipe_state':'disconnected','decoder_error':'Audio endpoint disconnected'})
                     self.synchronize_complete.emit()
         threading.Thread(target=receive, name='audio-pipe-receiver', daemon=True).start()
 
@@ -97,9 +145,19 @@ class AudioProcessBridge(QObject):
             self.synchronize_complete.emit()
             return
         try:
+            previous_generation=self._endpoint_generation
             self._ensure()
+            if previous_generation and previous_generation!=self._endpoint_generation and not payload.get('paused',True):
+                # Recovery uses this request's clock sample plus elapsed time,
+                # never zero or the failed decoder's original start position.
+                payload=copy.deepcopy(payload)
+                elapsed=max(0.,time.monotonic()-payload.get('submitted_monotonic',time.monotonic()))*1000.
+                for layer in [payload,*payload.get('mix_layers',())]:
+                    layer['source_ms']=int(layer.get('source_ms',0)+elapsed*float(layer.get('playback_rate',1.))*float(payload.get('transport_rate',1.)))
+            self._sent_at=time.monotonic();self._ack_pending=True
             _send(self.connection, {'kind':'sync','payload':payload})
         except Exception as exc:
+            self._broken=True;self._ack_pending=False
             self.telemetry.emit({'state':'ENDPOINT_FAILED','windows_sink_count':0,
                                  'session_generation':self._session,'decoder_error':str(exc)})
             self.synchronize_complete.emit()
@@ -115,6 +173,7 @@ class AudioProcessBridge(QObject):
     @Slot()
     def shutdown(self):
         self._closed = True
+        if self._watchdog is not None:self._watchdog.stop()
         try:
             if self.connection is not None:
                 _send(self.connection, {'kind':'shutdown'})
