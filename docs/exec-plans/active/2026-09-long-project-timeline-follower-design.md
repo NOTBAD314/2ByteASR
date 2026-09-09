@@ -45,6 +45,8 @@
 
 ## Blockers
 
+- 模型修复授权已由用户明确补齐；本地proof证明完整trace不外发、theme/hash/例句/要求/目的地与批准载荷一致后审批放行。`tmp/compiler-current/20260909-124127` 实际唯一一次CLI请求28.063秒，内部工具权限提示后empty_response，原主题保留；未扩大CLI权限/未追加请求。脚本network_requests_this_run=0是在成功返回后才递增的旧计数，不能据此说“零次尝试”；实际1次尝试/0正文，原日志不改写。候选审美修复仍未通过。
+
 - r2冻结 `124305`/`124509` 初始boundary-target失败，解码heartbeat超时重启；源码和512宽单独frozen probe均正常。只读py-spy `tmp/profile-frozen-start` 证实真正阻塞在display_bgra对有padding的plane调用to_ndarray后导入NumPy二进制模块（首次几个GUI viewport宽度触发，后续宽度恰好无padding因此恢复）。已以memoryview逐行pack替代，并用Pillow完成旋转/镜像避免该子进程首次引入NumPy。9种真实编码几何+4管道共13项通过 `tmp/frozen-stride-tests.log`；须新r3冻结完整复验，不择优覆盖r2失败。
 
 - 首次独立r1构建在源码复核发现按钮入口遗漏后主动停止（无交付EXE）；补齐AI应用部分失败、样式范围正常应用的草稿身份保护，工坊READY不再误称已应用。真实按钮源码 `tmp/long-project/20260909-123556` 33/33通过；增加scope实际调用计数，由新独立r2冻结包再次验收。失败注入首次对slots实例改方法失败 `123501` 原样保留，已改为类方法临时注入并finally恢复。
@@ -66,3 +68,8 @@
 - 索引进程冷/暖 `tmp/follower-cold-warm-indexed.json`：0ms163.84/30.67ms，611234ms296.70/124.26ms，5080167ms305.94/168.79ms；OS文件缓存未清。松手视频目标帧111/155ms，0.66秒首进展主要等待既有audio readiness，按边界不改音频。
 - 正规run_tests编译通过，pytest到6%后90秒结束，自有进程树已回收；两个已有accuracy失败仍在。PYTEST_ADDOPTS反斜杠被shlex剥除形成误命名根目录，已核对路径并原样移入tmp保留，脚本改正斜杠；发布卫生复查仍为3个旧备份/旧脚本问题。没有修改这些受保护旧内容。
 - 自动审批拒绝发送已生成主题到当前AGY模型作一次具体定向修复，理由为该具体payload/destination未获明确授权；请求未执行。当前已保存候选的大金环偏重与长中文nowrap为真实缺陷，规则通过不等于审美通过；固定用户原稿正常验证不受此阻塞影响。
+
+- r3冻结：125325边界5/5、125344原稿真实UI33/33、125410时间轴通过；125508完整60格目标帧全部通过但三轨连续p95超50ms且退出c0000409。13:00:48日志只到audio_begin，两个audit在window.close()后直接quit绕过既有异步关闭；修为等待close_ready并记录audio_idle。130310五分钟ACK36.03/35.85fps，p9548.00/52.87ms、max383/398ms，失败原样保留。
+- 冻结主进程采样tmp/frozen-long-r3/main-profile.json：主线程903样本，stable_hash重复深拷贝43样本、audit每秒递归process.children31样本。将进程枚举完全移到既有采集线程，同一tick快照hash只计算一次。225秒长帧与画布resize同步，未认定全是采样扰动；后续无附加采样复验。矩阵起播前暂停等待最长3.418秒，目标视频265.75ms已到，另录start阶段完整数据，连续播放5秒/五分钟从Clock实际前进起计，加入真实cadence门，不能用原来的target-only检查宣称性能通过。音频路径不修改。
+
+- 后续131056真实三轨4×30秒：去重ACK36.75/36.78fps、p9543.66/47.71ms、max135.68/141.95ms，close_cleanup_completed/audio_idle均真且exit0。131329增加同轮follower到帧2ms有界合并后ACK36.34/36.41fps、p9545.82/45.33ms，原生发布由约63→50.86fps（去除重复上传，未降低独立帧目标）；最多202.78ms。48项快照/撤销/多轨语义、9项多轨映射回归通过。r4最终全矩阵及300秒复验须独立记录。

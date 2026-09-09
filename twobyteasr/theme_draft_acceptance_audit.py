@@ -171,5 +171,13 @@ def start_theme_draft_acceptance(window,output):
             self.result['elapsed_seconds']=time.monotonic()-self.started
             (output/'theme-draft-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf8')
             self.page.undo_stack.setClean()
-            window.close();QApplication.instance().quit()
+            self.page.close_ready_signal.connect(self.closed)
+            self.result['checks']['close_cleanup_completed']=False
+            window.close()
+
+        def closed(self, profile):
+            self.result['close_profile']=dict(profile)
+            self.result['checks']['close_cleanup_completed']=bool(self.page._close_complete)
+            self.result['checks']['close_audio_idle']=profile.get('audio_idle') is True
+            (output/'theme-draft-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf8')
     window._theme_draft_audit=Audit()

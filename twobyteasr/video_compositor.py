@@ -259,14 +259,16 @@ class VideoCompositionScene(QWidget):
             # 与轨数解耦、被钉在显示级速率。
             now = perf_counter()
             elapsed = now - self._last_render_ts
-            if elapsed >= self.MIN_RENDER_INTERVAL_S:
-                self._render_and_publish()
-            else:
-                self._render_dirty = True
-                if not self._render_timer.isActive():
-                    self._render_timer.start(
-                        int(max(1.0, (self.MIN_RENDER_INTERVAL_S - elapsed) * 1000))
-                    )
+            self._render_dirty = True
+            if not self._render_timer.isActive():
+                # Sibling decoders are polled in the same event-loop turn.
+                # Rendering synchronously on V2's signal delays V3's poll and
+                # then throttles its already-ready frame for another 12 ms.
+                # A bounded 2 ms handover publishes both latest frames once;
+                # subsequent arrivals never postpone the scheduled render.
+                self._render_timer.start(
+                    int(max(2.0, (self.MIN_RENDER_INTERVAL_S - elapsed) * 1000))
+                )
         else:
             self.update()
 

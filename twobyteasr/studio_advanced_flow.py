@@ -1949,6 +1949,9 @@ class StudioAdvancedFlowMixin:
                 queue_fidelity=False,
             )
         live_snapshot = getattr(canvas, "_snapshot", None) if canvas is not None else None
+        # Resolve once for this tick. Nested recipes are mutable, so a cache
+        # retained across ticks could conceal an appearance edit.
+        live_snapshot_hash = live_snapshot.stable_hash() if live_snapshot is not None else ""
         source = getattr(canvas, "_source", QPixmap()) if canvas is not None else QPixmap()
         identity = self._advanced_preview_state.identity
         # 2026-09-02（十六轮）：已发布的 fidelity 帧通过了 generation 校验，
@@ -1964,7 +1967,7 @@ class StudioAdvancedFlowMixin:
             and (
                 identity is None
                 or fidelity_on_canvas
-                or live_snapshot.stable_hash() == identity.snapshot_hash
+                or live_snapshot_hash == identity.snapshot_hash
             )
         )
         canvas_has_pixels = bool(
@@ -1991,7 +1994,7 @@ class StudioAdvancedFlowMixin:
                 if advanced and self._advanced_canvas_source_kind == "fidelity"
                 else VisualOwner.ADVANCED_LIVE
             )
-            snapshot_hash = live_snapshot.stable_hash()
+            snapshot_hash = live_snapshot_hash
             request_key = identity.request_key if identity is not None else ""
         elif (
             cue is not None
@@ -2030,7 +2033,7 @@ class StudioAdvancedFlowMixin:
                 canvas.raise_()
                 if (
                     identity is not None
-                    and live_snapshot.stable_hash() == identity.snapshot_hash
+                    and live_snapshot_hash == identity.snapshot_hash
                 ):
                     self._advanced_preview_state.mark_visible(identity)
                     if not canvas_was_visible:

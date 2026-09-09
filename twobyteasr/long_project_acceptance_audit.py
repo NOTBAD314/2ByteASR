@@ -94,6 +94,14 @@ def start_long_project_acceptance(window, output):
                     row['gpu']=gpu.stdout.decode(errors='replace').strip()
                 except Exception as exc:row['error']=str(exc)
                 self.resources.append(row)
+                # psutil recursively enumerates Windows processes and can take
+                # hundreds of milliseconds. The telemetry thread already owns
+                # that work; never repeat it on the Qt presentation thread.
+                (output/'progress.json').write_text(json.dumps({'phase':self.phase,
+                    'seconds':time.perf_counter()-self.started,
+                    'cpu_percent':next((p['percent'] for p in row.get('cpu',[]) if p['pid']==self.process.pid),None),
+                    'children':max(0,len(row.get('cpu',[]))-1),
+                    'child_names':[p['name'] for p in row.get('cpu',[]) if p['pid']!=self.process.pid]}),encoding='utf8')
 
         def eventFilter(self, watched, event):
             if event.type() in (QEvent.Type.MouseMove,QEvent.Type.MouseButtonPress,QEvent.Type.MouseButtonRelease,QEvent.Type.Wheel):
@@ -115,11 +123,6 @@ def start_long_project_acceptance(window, output):
                 'followers':{k:v.performance_snapshot() for k,v in page.video_compositor._players.items()}
                 if len(self.rows)%100==0 else None})
             self.last=now
-            if len(self.rows)%100==0:
-                children=self.process.children(recursive=True)
-                (output/'progress.json').write_text(json.dumps({'phase':self.phase,'seconds':now-self.started,
-                    'cpu_percent':self.process.cpu_percent(),'children':len(children),
-                    'child_names':[p.name() for p in children if p.is_running()]}),encoding='utf8')
             try:
                 if now-self.started>max(580,float(os.environ.get('TWOBYTEASR_LONG_SECONDS','300'))+220):
                     raise TimeoutError('long-project audit timeout')
@@ -280,7 +283,23 @@ def start_long_project_acceptance(window, output):
                             page.video.set_paused(True);page._seek(target_ms/1000);page._shuttle_speed=rate;page.video.set_speed(rate)
                             start=time.perf_counter()
                             yield self.target_gate(target_ms,start,'target-'+label)
-                            self.set_phase(label);page.video.set_paused(False)
+                            self.set_phase('start-'+label)
+                            playback_started=time.perf_counter()
+                            page.video.set_paused(False)
+                            def started(label=label,target_ms=target_ms,at=playback_started):
+                                elapsed=(time.perf_counter()-at)*1000
+                                advanced=page.video.visual_position()*1000>target_ms+34
+                                if advanced or elapsed>10000:
+                                    self.operations.append(dict(phase='start-'+label,first_progress_ms=elapsed,
+                                        advanced=advanced,audio=page.audio_engine.telemetry_snapshot()))
+                                    self.result['checks']['started-'+label]=advanced
+                                    return True
+                                return False
+                            yield started
+                            # Full steady duration starts only when the shared
+                            # clock moves. Startup remains a separately timed,
+                            # fully sampled phase, never erased from evidence.
+                            self.set_phase(label)
                             yield float(os.environ.get('TWOBYTEASR_LONG_SECONDS','300')) if mode=='endurance' else 5.
                             self.set_phase('capture-'+label)
                             page.video.controller.screenshot_to_file(output/f'{label}.png',mode='window')
@@ -329,8 +348,23 @@ def start_long_project_acceptance(window, output):
                     'fps':(len(records)-1)/(records[-1][0]-records[0][0]) if len(records)>1 else 0,
                     'interval_ms':distribution([(b[0]-a[0])*1000 for a,b in zip(records,records[1:])])}
                     for clip,records in independent.items()}
+                if (phase.startswith(('v1-','v2-','v3-')) and '-at-' in phase):
+                    for clip,metrics in self.result['summary'][phase]['distinct_pts_ack'].items():
+                        self.result['checks'][f'cadence-{phase}-{clip}']=bool(
+                            metrics['fps']>=29 and metrics['interval_ms']['p95'] is not None
+                            and metrics['interval_ms']['p95']<=50 and metrics['interval_ms']['max']<=250)
             self.result['checks']['pan_no_seek']=not any(r['phase'] in ('pan','wheel','shift-wheel','zoom-pan') for r in self.seeks)
             (output/'long-project-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf8')
             self.page.undo_stack.setClean()
-            window.close();QApplication.instance().quit()
+            # MainWindow owns asynchronous Studio/audio/player shutdown. Keep
+            # the event loop alive until its close_ready_signal completes it.
+            self.page.close_ready_signal.connect(self.closed)
+            self.result['checks']['close_cleanup_completed']=False
+            window.close()
+
+        def closed(self, profile):
+            self.result['close_profile']=dict(profile)
+            self.result['checks']['close_cleanup_completed']=bool(self.page._close_complete)
+            self.result['checks']['close_audio_idle']=profile.get('audio_idle') is True
+            (output/'long-project-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf8')
     window._long_project_audit=Audit()
