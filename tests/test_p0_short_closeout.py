@@ -10,6 +10,11 @@ import wave
 import numpy as np
 import pytest
 
+@pytest.fixture(autouse=True)
+def isolated_cli_logs(tmp_path,monkeypatch):
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    monkeypatch.setenv('APPDATA',str(tmp_path/'roaming'))
+
 os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 
 

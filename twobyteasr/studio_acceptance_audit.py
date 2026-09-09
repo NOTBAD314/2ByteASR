@@ -24,7 +24,7 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='short-closeout':
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery'}:
         # Rendering saved themes must not spend the task's model-request
         # budget through an automatic readiness probe.
         from .studio_ai_flow import StudioAIFlowMixin
@@ -79,6 +79,13 @@ def start_acceptance(window) -> None:
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'short-closeout':
         from .short_closeout_audit import start_short_closeout
         start_short_closeout(window,output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'dual-track-recovery':
+        if os.environ.get('TWOBYTEASR_RECOVERY_MODE')=='theme':
+            from .recovery_theme_audit import start
+        else:
+            from .recovery_acceptance_audit import start
+        start(window,output)
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'theme-draft':
         from .theme_draft_acceptance_audit import start_theme_draft_acceptance

@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-09-09 双轨与主题恢复
+
+`scripts/verify_dual_track_recovery.py --mode playback|endurance|theme [--exe <独立包>]` 经正规 quick_start/frozen 入口及现有tmp隔离守卫启动。playback/endurance从空工程以真实Qt拖入红蓝两素材（预先生成于tmp/dual-track-provider-recovery/media）；轨道头、时间码、播放、倍速、皇冠和显隐均发送真实控件事件。导入会自动播放，审计按实时paused状态点击，不能盲切。endurance连续602秒；theme的Provider错误/310秒年龄为显式fixture，不能声称真实Provider等待或成功。
+
+`--project <已复制工程>`复现用户选V2默认路由；`--ablation audio-off|web-off|waveform-off|basic`只在测试实例做消融。`--unmute-owned-session`仅测试本轮音频子进程的Windows会话，记录原mute值并恢复，不改变系统/会话音量。音量混音器外部变化会改变WASAPI响度，应同时看session volume和440/880Hz相对谱噪声；禁止仅内部PCM或固定响度门替代真实输出判断。原生PNG可能16位，读图时可另存8位副本，保留原图。
+
+输出在tmp/dual-track-provider-recovery/runs，包含BuildIdentity、操作、500ms状态、GUI栈、backend.pcm、loopback.wav及退出记录；文件夹路径由脚本输出。新流日志单测显式重定向LOCALAPPDATA/APPDATA，禁止把合成事件写进真实用户日志目录。
+
 > 宣称"修复/完成"前先读本文。分层验收的 rationale 见 `docs/adr/0004-offscreen-qt-test-strategy.md`。
 
 ## 2026-09-09 四P0限时短验证

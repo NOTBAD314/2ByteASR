@@ -45,6 +45,13 @@
 - 卡顿栈：真实工程在 `_fidelity_geometry_ok -> _count_stroke_pixels -> QImage.pixel` 阻塞约662ms；像素计数与alpha几何已改NumPy批量计算，保留原阈值、采样步幅和计数语义；三种stride对标原逐像素算法通过。完整UI重验及消融尚待。
 - 测试入口首轮缺multiprocessing main guard引发两个窗口；该轮不计验收，已核对并回收本轮PID75648子树，修正后重跑正常单窗口。
 - 原始 Provider 重放尚未发送：自动审批认为私有cue说话人和字幕对Grok的字段级授权不足而拒绝。已向用户请求精确数据/接收方确认；禁止绕行。其余本地编译器、parser、模板验证继续。
+- 本地模板源码真实UI `ai-source-layout` 10.109秒，6/6：保留候选单独重试（Provider无正文fixture）、本地模板六帧/中文门、应用与导出；导出HTML再读及独立渲染通过。310秒阶段年龄为合成时钟测试，不是真实Provider等待。首版模板缺少wt-cue容器尺寸被真实Renderer拒收，已补尺寸后重验，失败证据保留。
+- 新流日志暴露旧脱敏email正则对20万字符stderr的平方级扫描：单测106秒；加地址起点约束后大stderr/无EOF用例与同文件7项在1.98秒通过。其余新增恢复11项、compiler6项、CLI连续性5项、旧重试UI1项和阴影2项分别通过。
+- 五份本轮单元测试流日志曾误落真实用户日志目录；用户已明确授权，仅这五份逐文件复制/哈希核对后移回tmp/unit-streams；后续测试显式隔离LOCALAPPDATA/APPDATA。未删除或改写原有用户日志/配置。
+- 固定正规入口脚本已加入：verify_dual_track_recovery.py。首轮空工程导入会自动播放，旧测试按“初始暂停”盲切造成反向动作；该轮不得算通过。审计已按实际paused状态点击，并逐项检查正在播放/非零PCM。源码602秒连续双轨正在执行。
+- 正规源码 `runs/endurance-source-20260909-213739` 完成：全流程680.844s，连续双轨602.020s，12/12控件/播放门，正常exit0；全段单endpoint56212/source generation17/underrun0，GUI p95/max39.566/81.710ms，V2采样帧龄max132.21ms。120个每5秒取1秒实录窗均检出440/880Hz，最低相对谱噪声26.23dB。期间Windows会话音量从0.18经0降为0.04，程序音量一直0.7；不改其音量，不宣称固定外放响度。
+- 正规源码主题 `runs/theme-source-20260909-215021` 10.453s、6/6、exit0；已有候选重试的Provider故障为明确fixture，随后真实Renderer、本地降级、应用、HTML导出均通过。原始同配置重放输入已本地准备到 provider-replay-1/messages.json（7025字符），仍未发送。
+- 当前真实工程副本 `runs/playback-source-20260909-215156` 19.25s两条选轨门通过；audio-off、web-off、waveform-off分别约19.5s完成。basic第一次因隐藏波形后音轨头不存在而审计失败，已调整为先静音再隐藏，只重跑该无效消融。
 
 ## Blockers
 暂未确认外部阻塞；尚未实现或重验，accepted=false，USER VERIFIED: NOT VERIFIED。

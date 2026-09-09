@@ -19,7 +19,8 @@ class AudioSessionStatus:
         try:
             while not self.stop.wait(1.):
                 try:
-                    session=next((s for s in AudioUtilities.GetAllSessions() if s.ProcessId==os.getpid()),None)
+                    sessions=[s for s in AudioUtilities.GetAllSessions() if s.ProcessId==os.getpid()]
+                    session=next((s for s in sessions if s.State==1),sessions[0] if sessions else None)
                     if session is not None:
                         volume=session.SimpleAudioVolume
                         self.value={'system_session_status':'measured','system_session_pid':os.getpid(),

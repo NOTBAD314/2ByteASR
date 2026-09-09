@@ -1,5 +1,12 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-09 双轨与主题恢复
+
+- 音频主轨只在 `audio_graph.capture_audio_graph` 裁决一次，播放层 `consume_resolved` 消费已解析 segments；瞬时选中片段不再删除持久化选轨保留的输入。进程内 ring 保留分轨 float32 输入的能量/格式、输出设备ID与音量；IPC仅承载控制/遥测，PCM在音频端点进程内混合。Windows会话静音在独立线程只读采样并提示，不自动覆盖系统设置。
+- 高保真像素计数与alpha边界使用NumPy批量计算，阈值/步幅/边界语义不变；避免GUI逐个调用QImage.pixel。LIVE基线尚不存在时按既有无基线规则处理，不因缺属性抛异常。
+- `theme_generation_policy` 分离概念300秒、代码900秒与240秒无活动时限。subtitle专用有限提示只传brief、选中一个concept、正文/时长/尺寸/安全区，去掉重做候选、暗角和大底板要求。compiler拥有阶段取消，GUI展示最近活动与请求ID。完整assistant多文本块覆盖partial前缀，合法分节主题无需等EOF；错误区分无正文/无活动/总限，原始流脱敏保存。
+- 候选选择器与单独代码重试保留原Provider设置；北极熊本地模板需显式点击，复用六帧/中文/透明安全区/应用/独立导出校验，并在UI和档案notes中标注本地降级。没有静默模板回退。
+
 ## 2026-09-09 四项P0限时修订
 
 - RendererService与Remotion CLI固定使用`tools/node/node.exe`及`renderer/process_policy.cjs`，无PATH回退/继承NODE_OPTIONS。preload统一隐藏Node内部子进程，服务只监听127.0.0.1。Python进程日志默认后台排队，记录命令、动作、PID/PPID和新可见窗口；系统权限窗口仅观察，不获得进程清理资格。ProviderService.login需要UI点击标记，预览/播放不调用登录。

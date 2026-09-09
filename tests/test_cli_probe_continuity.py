@@ -8,6 +8,11 @@ import time
 
 import pytest
 
+@pytest.fixture(autouse=True)
+def isolated_cli_logs(tmp_path,monkeypatch):
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    monkeypatch.setenv('APPDATA',str(tmp_path/'roaming'))
+
 from twobyteasr.ai_providers import AIProviderError, AntigravityCLIProvider, CLIProvider, ProviderStatus
 from twobyteasr.llm_config import activate_ai_service, update_active_profile, cache_service_models, service_model_catalog
 from twobyteasr.provider_service import ProviderService

@@ -345,6 +345,7 @@ class _PcmRingDevice(QIODevice):
             self.consumed_bytes = 0
             self.producer_rms = 0.0
             self.consumed_rms = 0.0
+            self.input_metrics = []
             self.append_count = 0
             self.read_calls = 0
             self.read_nonempty_calls = 0
