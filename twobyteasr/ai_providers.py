@@ -431,6 +431,7 @@ class CLIProvider(AIProvider):
             "stderr_size": len(str(stderr or "").encode("utf-8", errors="replace")),
             "stdout": str(stdout or "")[-4000:],
             "stderr": str(stderr or "")[-4000:],
+            "stream_trace_path": getattr(self, '_stream_trace_path', ''),
         }
         self.last_invocation_trace.update({"phase": command_phase(purpose),
             "model": self.model, "request_id": getattr(self,"_diagnostic_request_id", ""),
@@ -543,6 +544,8 @@ class CLIProvider(AIProvider):
             while process.poll() is None:
                 if stop_when is not None and stop_when():
                     self.last_timings["response_complete"] = True
+                    try:process.wait(timeout=.25)
+                    except subprocess.TimeoutExpired:pass
                     break
                 if _cancelled(cancel_check):
                     raise AIProviderError("AI CLI 检测已取消。",category="cancelled")
@@ -574,22 +577,41 @@ class CLIProvider(AIProvider):
         complete_json_early: bool = False,
     ) -> str:
         """Drain streamed output through the same timed, cancellable process path."""
-        state = {"text": "", "thinking": "", "final": None}
+        state = {"text": "", "thinking": "", "final": None, "finished": False}
+        from .studio_project import studio_data_root
+        stream_path=studio_data_root()/'logs/provider-streams'/(uuid.uuid4().hex+'.jsonl')
+        stream_path.parent.mkdir(parents=True,exist_ok=True)
+        self._stream_trace_path=str(stream_path)
+        stream_started=time.monotonic()
+        stream_lock=threading.Lock()
         def emit(kind, detail):
             if on_stream_event is not None:
                 on_stream_event(kind, redact_diagnostics(detail) if kind == "stderr" else detail)
         def consume(name, line):
+            with stream_lock:
+                with stream_path.open('a',encoding='utf8') as stream:
+                    stream.write(json.dumps({'elapsed_seconds':time.monotonic()-stream_started,
+                        'stream':name,'line':redact_diagnostics(line)},ensure_ascii=False)+'\n')
             if name == "stdout":
                 self._consume_cli_stream_line(line, state, emit)
             elif line.strip():
                 emit("stderr", line.strip()[-600:])
         def response_complete():
-            if state.get('final'):
+            if state.get('final') or state.get('finished'):
                 return True
             if not complete_json_early:return False
             text=str(state.get('text') or '').strip()
             if text.startswith('```json') and text.endswith('```'):
                 text=text[7:-3].strip()
+            if text.startswith('===') and '===NOTES===' in text:
+                # Web themes use sections, not JSON. A valid completed bundle
+                # should not wait for a CLI that keeps stdout open afterwards.
+                from .web_theme import parse_web_theme_sections, WebThemeDocument, validate_generated_theme
+                try:
+                    document=WebThemeDocument.from_dict(parse_web_theme_sections(text))
+                    validate_generated_theme(document)
+                    return bool(document.notes.strip())
+                except (ValueError,TypeError):return False
             try:value=json.loads(text)
             except (ValueError,TypeError):return False
             return isinstance(value,dict) and bool(value)
@@ -604,7 +626,8 @@ class CLIProvider(AIProvider):
             raise AIProviderError(detail or f"AI CLI 返回 {result.returncode}", category=category)
         text = str(state.get("final") or state.get("text") or "")
         if not text:
-            raise AIProviderError("AI CLI 没有返回内容。", category="empty_response")
+            message='Provider 已完成思考但未返回主题正文' if state.get('thinking') else 'Provider 已结束请求但未返回正文'
+            raise AIProviderError(message, category="provider_no_body")
         return text
 
     @staticmethod
@@ -634,11 +657,18 @@ class CLIProvider(AIProvider):
             result = payload.get("result")
             result = result if isinstance(result, dict) else {}
             state["final"] = str(result.get("response") or "")
+            state['finished']=True
+            emit('final',state['final'])
             return
         kind = str(payload.get("type") or "")
         if kind == "stream_event":
             inner = payload.get("event")
             inner = inner if isinstance(inner, dict) else {}
+            if inner.get('type')=='content_block_stop' and state.get('thinking') and not state.get('text'):
+                emit('thinking_end','')
+            if inner.get('type')=='message_stop':
+                state['finished']=True
+                emit('final',str(state.get('text') or ''))
             delta = inner.get("delta")
             delta = delta if isinstance(delta, dict) else {}
             text = str(delta.get("text") or "")
@@ -653,13 +683,22 @@ class CLIProvider(AIProvider):
         if kind == "assistant":
             message = payload.get("message")
             message = message if isinstance(message, dict) else {}
-            for block in message.get("content") or []:
-                if isinstance(block, dict) and block.get("type") == "text" and not state.get("text"):
-                    state["text"] = str(block.get("text") or "")
+            blocks=[block for block in message.get('content') or [] if isinstance(block,dict)]
+            text=''.join(str(block.get('text') or '') for block in blocks if block.get('type')=='text')
+            if text:
+                # The complete assistant message is authoritative, even when
+                # a prefix arrived through partial events first.
+                state['text']=text;state['final']=text
+                emit('final',text)
+            if message.get('stop_reason') in ('end_turn','stop_sequence','max_tokens'):
+                state['finished']=True
+                if not text:emit('thinking_end','')
             return
         if kind == "result":
             result = payload.get("result")
             state["final"] = str(result if isinstance(result, str) else (result or {}).get("response", "") or "")
+            state['finished']=True
+            emit('final',state['final'])
 
     def _discover_executable(self) -> str:
         for name in self.executable_names:

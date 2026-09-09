@@ -90,7 +90,7 @@ def test_concepts_checkpoint_survives_second_request_failure(monkeypatch):
     assert len(checkpoint['concepts'])==3 and '北极熊' in json.dumps(checkpoint,ensure_ascii=False)
     assert any(x.get('design')==checkpoint for x in stages)
     assert len({x['request_id'] for x in stages})==2
-    assert calls[1][1]['timeout']==pytest.approx(300.,abs=.01)
+    assert calls[1][1]['timeout']==pytest.approx(900.,abs=.01)
     assert traces[0]['concepts']==checkpoint['concepts']
     assert error.value.category=='theme_code_timeout'
 

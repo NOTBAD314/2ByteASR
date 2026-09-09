@@ -872,6 +872,7 @@ class ProviderService:
             # 计入熔断会让并行批次的正常慢批连锁击穿（2026-09-03 断句 9/13
             # 回退取证）；调用方已有自己的重试与本地回退。
             "timeout",
+            "provider_total_timeout", "provider_inactivity_timeout",
         }:
             runtime.failure_count += 1
             if runtime.failure_count >= self._circuit_failures:

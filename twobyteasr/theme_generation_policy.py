@@ -1,0 +1,52 @@
+"""Phase budgets and the bounded subtitle-only authoring contract."""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class ThemeGenerationLimits:
+    concepts: float = 300.
+    theme: float = 900.
+    inactivity: float = 240.
+
+    @classmethod
+    def from_settings(cls, models, override=None):
+        value = override or models.get('ai_design_cli_timeout_seconds') or models.get('ai_design_timeout_seconds') or 300
+        try: base = max(1., min(1800., float(value)))
+        except (ValueError, TypeError): base = 300.
+        return cls(base, base if override is not None else max(900., base), 240.)
+
+
+SUBTITLE_CODE_SYSTEM = '''你是字幕主题设计师。只实现输入 selected_concept 的一个完整轻量主题。
+用户 brief 的主体、配色、构图、透明范围和三段动作优先。不要再次构思候选，不解释过程。
+只输出以下十个分节（全部出现），不要 Markdown 围栏、不要脚本，不要网络资源：
+===NAME===
+主题短名
+===CONCEPT===
+实现承诺清单：至少4个与设计有关的具象物件，逐个标注真实 .class（如白熊 .bear、滑雪镜 .goggles）。
+===PALETTE===
+primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
+===APPEARANCE===
+fontFamily="Microsoft YaHei UI", "Noto Sans SC", sans-serif
+fontSize=58
+color=#RRGGBB
+strokeColor=#RRGGBB
+strokeWidth=3
+letterSpacing=1
+===STAGE_HTML===
+===STAGE_CSS===
+===CUE_HTML===
+字幕簇 HTML，正文用 {{text}} 或直接放在行容器中的 {{words}}。
+===CUE_CSS===
+完整 CSS
+===NOTES===
+一句使用说明
+
+约束：
+- stage 两节使用空 div 和 display:none CSS 保持透明；不添加暗角、全屏光晕、背景板。全部可见元素留在 x=5%..95%、y=75%..95%，紧贴字幕。
+- 必须声明 .wt-cue{position:absolute;inset:0;width:100%;height:100%} 建立全画布坐标；内层字幕簇 bottom:5%，left:50%，用 translateX(-50%) 居中。字不能被物件遮挡。
+- 文本必须消费 font-family:var(--wt-font);font-size:var(--wt-size)，中文粗体与清晰描边。支持长句换行。
+- 使用 HTML div/span/i/b/strong 或内联 SVG；SVG 必须 viewBox。禁止 script/事件属性/@import/外链 url。CSS 括号配对。
+- 所有 keyframes 以 wt- 开头；入场和出场作用于内层字幕簇，transform/opacity 为主；出场 delay:calc(var(--wt-dur) - 0.4s)。正文不循环。
+- 至少2个具象物件可有不同的轻微 infinite 动画（如呼吸和镜片高光），总粒子<=8。物件材质与 brief 一致，无须底板；如果有底板，用主题渐变而非普通黑条。
+- 用 calc(N * var(--wt-u)) 表示尺寸（1u=1080高画布的12px）；字号用 var(--wt-size)。总 HTML+CSS<=18000字符，优先简洁完整。
+'''

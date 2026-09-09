@@ -41,7 +41,8 @@ def test_three_concepts_compile_one_selected_theme_and_preserve_full_raw(monkeyp
     assert len(calls)==2 and result.selected_concept_id=='A'
     assert len(result.concepts)==3 and result.source=='ai' and result.model=='selected-high'
     assert 'selected_concept' in calls[1][0][1]['content']
-    assert calls[1][1]['timeout']==pytest.approx(calls[0][1]['timeout'])
+    assert calls[1][1]['timeout']==pytest.approx(900.)
+    assert calls[0][1]['timeout']==pytest.approx(300.)
     assert traces[-1]['raw_provider_responses'][-1]['response_text']==original()
     assert traces[-1]['request_id']=='r1'
 

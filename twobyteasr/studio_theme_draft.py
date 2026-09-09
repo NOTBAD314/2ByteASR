@@ -39,6 +39,7 @@ class StudioThemeDraftController(QObject):
         self.animation_error = ''
         self.animation_metrics = {}
         self.design = {}
+        self.output_source = 'ai'
         self.compiler_phases = {}
         self.active_stage = None
         self.finished.connect(self._ready)
@@ -73,6 +74,7 @@ class StudioThemeDraftController(QObject):
         self.animation_metrics = {}
         self.last_export = ''
         self.design = {}
+        self.output_source = 'ai'
         self.compiler_phases = {}
         self.active_stage = None
         self.instruction = str(getattr(self.page, '_ai_last_instruction', ''))
@@ -80,10 +82,8 @@ class StudioThemeDraftController(QObject):
         from .provider_registry import GLOBAL_PROVIDER_REGISTRY
         self.settings = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
         models=self.settings.get('models',{})
-        try:
-            self.provider_budget=max(1.,min(600.,float(models.get('ai_design_cli_timeout_seconds') or models.get('ai_design_timeout_seconds') or 300)))
-        except (TypeError,ValueError):
-            self.provider_budget=300.
+        from .theme_generation_policy import ThemeGenerationLimits
+        self.provider_budget=ThemeGenerationLimits.from_settings(models).theme
         self.apply_targets = None
         self.auto_apply = True
         self.page._pending_web_theme = None
@@ -105,8 +105,37 @@ class StudioThemeDraftController(QObject):
             self.page.ai_suggestion_title.setText('候选方案已保存 · 正在编写主题代码')
             self.page.ai_concept_details.setPlainText(json.dumps(self.design,ensure_ascii=False,indent=2))
             self.page.ai_concept_details.show()
+            self._refresh_concept_choice()
         self._save_state()
         self._tick()
+
+    def _refresh_concept_choice(self):
+        combo=getattr(self.page,'ai_concept_choice',None)
+        if combo is None:return
+        combo.blockSignals(True)
+        try:
+            combo.clear()
+            for c in self.design.get('concepts',[]):combo.addItem(c['name'],c['id'])
+            combo.setCurrentIndex(combo.findData(self.design.get('selected_concept_id')))
+            combo.setVisible(combo.count()>0)
+        finally:combo.blockSignals(False)
+
+    def select_concept(self, concept_id):
+        if self.phase in {'PROVIDER','RENDERING','EXPORTING'}:return
+        if any(c['id']==concept_id for c in self.design.get('concepts',[])):
+            self.design['selected_concept_id']=concept_id
+            self._save_state()
+
+    def use_local_template(self):
+        if self.current is None or self.phase in {'PROVIDER','RENDERING','EXPORTING'}:return
+        from .local_subtitle_theme import local_subtitle_theme
+        try:theme=local_subtitle_theme(self.design)
+        except ValueError as exc:self.page._show_studio_hint(str(exc));return
+        self.output_source='local_template'
+        self.current=self.current.with_theme(theme)
+        self.page.ai_suggestion_title.setText('本地模板降级 · '+theme['name'])
+        self.auto_apply=False
+        self.render()
 
     def retry_theme_code(self):
         if (self.current is None or not self.design.get('concepts')
@@ -124,6 +153,7 @@ class StudioThemeDraftController(QObject):
         design = copy.deepcopy(self.design)
         self.active_stage = None
         self.error = self.category = ''
+        self.output_source='ai'
         self.page._ai_request_active = True
         self.page._ai_cancel_event = cancel
         self.page.ai_generate.setEnabled(True)
@@ -198,6 +228,12 @@ class StudioThemeDraftController(QObject):
         retry_code = getattr(self.page,'ai_retry_theme_code_button',None)
         if retry_code is not None:
             retry_code.setEnabled(bool(self.design.get('concepts')) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+        combo=getattr(self.page,'ai_concept_choice',None)
+        if combo is not None:combo.setEnabled(self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
+        local=getattr(self.page,'ai_local_theme_button',None)
+        if local is not None:
+            from .local_subtitle_theme import supports_local_theme
+            local.setEnabled(bool(self.design.get('concepts')) and supports_local_theme(self.design) and self.phase not in {'PROVIDER','RENDERING','EXPORTING'})
         cancel = getattr(self.page,'ai_cancel_render_button',None)
         if cancel is not None: cancel.setEnabled(self.phase in {'PROVIDER','RENDERING','EXPORTING'})
         for button in getattr(self.page,'ai_directed_repair_buttons',[]):
@@ -209,12 +245,21 @@ class StudioThemeDraftController(QObject):
         limit = {'PROVIDER':getattr(self,'provider_budget',300), 'RENDERING':40, 'EXPORTING':65}.get(self.phase)
         if self.phase == 'PROVIDER' and self.active_stage:
             elapsed = time.monotonic()-self.active_stage['started_monotonic']
-            limit = self.active_stage['timeout_seconds'] if self.active_stage['status']=='running' else None
+            # The compiler owns provider cancellation and distinguishes idle
+            # from total expiry. A second GUI deadline used to cancel a live
+            # CLI before its more specific error could be delivered.
+            limit = None
         if limit and elapsed>limit:
             category = (self.active_stage['name'] if self.phase=='PROVIDER' and self.active_stage else self.phase.lower())+'_timeout'
             self._failed(self.operation, f'{self.detail}超过{limit}秒时限', category)
             return
-        state = f'{self.detail} · {elapsed:.0f}s' if limit else self.detail
+        state = f'{self.detail} · {elapsed:.0f}s' if limit or self.phase=='PROVIDER' else self.detail
+        if self.phase=='PROVIDER':
+            active=self.active_stage or {}
+            age=max(0.,time.monotonic()-self.last_output)
+            status={'starting':'等待响应','thinking':'思考中','awaiting_body':'思考已结束，等待正文',
+                'streaming':'接收正文','complete':'正文已返回','stderr':'有诊断输出','active':'有活动'}.get(active.get('provider_state'),'等待响应')
+            state+=f' · 最近活动 {age:.0f}s前 · {status}\n{self.current.provider} / {self.current.model} · 请求 {active.get("request_id",self.current.request_id)}'
         metrics = self.animation_metrics
         if metrics:
             state += f" · 动画 {metrics['fps']:.1f}fps / p95 {metrics['p95_ms']:.0f}ms"
@@ -286,7 +331,7 @@ class StudioThemeDraftController(QObject):
             for c in concepts) or '导入固定主题；未重新生成设计方向')
         self.page.ai_quality_details.setText('校验警告：'+('；'.join(evidence.get('warnings',[])+
             self.design.get('quality',{}).get('sanitizer_changes',[])) or '未发现')+'\n'+evidence.get('visual_review','未进行视觉模型复核'))
-        self._set_phase('READY','六帧校验通过 · '+evidence.get('visual_review','未进行视觉模型复核'))
+        self._set_phase('READY',('本地模板降级 · ' if self.output_source=='local_template' else '')+'六帧校验通过 · '+evidence.get('visual_review','未进行视觉模型复核'))
         QTimer.singleShot(0,lambda:self.page._scroll_ai_panel_into_view(self.page.ai_web_theme_storyboard_wrap))
         self.page._start_web_theme_storyboard(draft.theme)
         if not self.auto_apply:
@@ -448,6 +493,7 @@ class StudioThemeDraftController(QObject):
             animation_error=self.animation_error,animation_metrics=self.animation_metrics,
             design=self.design,compiler_phases=list(self.compiler_phases.values()),
             operation_id=self.operation,started_monotonic=self.started,last_output_monotonic=self.last_output,
+            output_source=self.output_source,cue_id=self.current.cue_id if self.current else '',
             trace_path=self.current.trace_path if self.current else '')
 
     def _save_state(self):

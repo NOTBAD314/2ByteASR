@@ -8,7 +8,10 @@ _PATTERNS=[
     re.compile(r'(?i)(?:access_token|refresh_token|id_token|api[_-]?key|authorization|cookie|password)\s*[=:]\s*["\']?[^\s,"\';}]+'),
     re.compile(r'\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b'),
     re.compile(r'\b(?:sk-|xai-|ghp_|glpat-|ya29\.|AIza)[A-Za-z0-9._-]{10,}'),
-    re.compile(r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}'),
+    # An unanchored leading + retries at every character in a large CLI
+    # stderr line, blocking both drain callbacks for minutes. Only begin at
+    # the start of an address token; redaction semantics stay unchanged.
+    re.compile(r'(?<![\w.+-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}'),
     re.compile(r'\x1b\[[0-9;?]*[A-Za-z]'),
 ]
 
