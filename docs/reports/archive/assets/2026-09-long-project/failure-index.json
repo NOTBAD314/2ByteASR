@@ -1,0 +1,466 @@
+{
+  "date": "2026-09-09",
+  "original_files_modified": false,
+  "entries": [
+    {
+      "id": "r4-deep-start-and-file-write",
+      "path": "tmp/long-project/20260909-132024/long-project-acceptance.json",
+      "category": "product",
+      "finding": "V1 raw audio start >10s; V2 RGBA write336ms causes362ms ACK gap",
+      "status": "user-authorized active index reuse18fb718 + mmap9dbaf5f; source20cells63gates pass, r5 rerun pending",
+      "exists": true,
+      "bytes": 45331401,
+      "sha256": "706a014c7073602ff3467ebe1d125b72ff21826107be1159b0a76771bd6cad45"
+    },
+    {
+      "id": "r4-endurance-interrupted",
+      "path": "tmp/long-project/20260909-132643/progress.json",
+      "category": "interrupted",
+      "finding": "turn interruption stopped full five-minute run at167.8s; not a completed benchmark",
+      "status": "no owned process remained; repeat r5 full300s",
+      "exists": true,
+      "bytes": 217,
+      "sha256": "d1432f6416205f59af5fba00773c0e80c844818314e5b3c5d35aabf0a455a601"
+    },
+    {
+      "id": "production-original-export-concurrency",
+      "path": "tmp/long-project/20260909-133259/theme-draft-acceptance.json",
+      "category": "product",
+      "finding": "real export button defaults1440p60 with8Remotion pages; animation pause timeout",
+      "status": "bound Web pages to2 for single and segmented exports;133857same source settings succeeded34.454s",
+      "exists": true,
+      "bytes": 2376516,
+      "sha256": "8a3d8d2e49f33508e906b69034982743252bc60548bb5031985f7b4855b2f184"
+    },
+    {
+      "id": "export-props-recapture-error",
+      "path": "tmp/long-project/20260909-133857/theme-draft-acceptance.json",
+      "category": "measurement",
+      "finding": "real1440p60export succeeded but audit recomputed30fps props and missed correct cached MOV",
+      "status": "observe real prepared props via export trace;13465737gates including button+MOV pass",
+      "exists": true,
+      "bytes": 2359558,
+      "sha256": "87a9c59a3eadf7c62b1f8e17c4129c40fc803b690ee9d5b70e39055dfacf70cb"
+    },
+    {
+      "id": "tail-direct-seek-pcm-difference",
+      "path": "tmp/audio-index-pcm/20260909-134909/result.json",
+      "category": "boundary",
+      "finding": "10/12directPCMidentical;tail1x8stereoframe start difference,4xatempo not identical",
+      "status": "131AACpayload/normalizedPTS same;continuous878528bytePCM exact; direct seek window rounding unresolved, not content loss",
+      "exists": true,
+      "bytes": 3498,
+      "sha256": "349575a3ed4940217f50457bfc84ad844e0bf9e8f8902c90a7a2d2684d469d52"
+    },
+    {
+      "id": "frozen-r3-matrix-cadence-and-exit",
+      "path": "tmp/long-project/20260909-125508/long-project-acceptance.json",
+      "category": "product-and-measurement",
+      "finding": "60 target gates pass but steady p95 fails; startup pause3.418s; premature QApplication.quit exitsc0000409",
+      "status": "hash once/coalesced sibling frames/background telemetry/normal async shutdown in7a1265e; separate startup and full steady windows; r4 result in report",
+      "exists": true,
+      "bytes": 40011855,
+      "sha256": "394eea7dd210a3d02e50d4e97c5c26b7a93707c41a93eff10653fbd99fb3e082"
+    },
+    {
+      "id": "frozen-r3-endurance-tail",
+      "path": "tmp/long-project/20260909-130310/long-project-acceptance.json",
+      "category": "product-and-observation",
+      "finding": "V3 p9552.874ms, max397.762ms; max coincides with canvas resize, p95 still fails outside resize",
+      "status": "profiled run retained; r4 unprofiled full300s rerun",
+      "exists": true,
+      "bytes": 48696893,
+      "sha256": "d98693b2c805333d6ba8828a4d30c8de4a8edc35f83d66c97156da52cadcfe69"
+    },
+    {
+      "id": "frozen-padded-viewport-start",
+      "path": "tmp/long-project/20260909-124305/long-project-acceptance.json",
+      "category": "product",
+      "finding": "frozen initial followers heartbeat timeout; repeated124509; to_ndarray lazily imports blocked NumPy binary",
+      "status": "py-spy profile-frozen-start; direct row packing/Pillow in4b7c3b0; r3 verification in report",
+      "exists": true,
+      "bytes": 2328366,
+      "sha256": "37b0cfd34f13c86190bb23f17b01dd030bfd4163250762dd90bca64f655d35f2"
+    },
+    {
+      "id": "authorized-model-repair-empty",
+      "path": "tmp/compiler-current/20260909-124127/result.json",
+      "category": "remaining",
+      "finding": "one authorized CLI request28.063s; tool permission diagnostic and empty response; original preserved",
+      "status": "network_requests_this_run=0 counts completed replies, not attempts: actual attempts=1, replies=0; no retry",
+      "exists": true,
+      "bytes": 1009,
+      "sha256": "b1eaf19dd665fc5bc3a76e46f1f2bec4899eedbfcb850f0fa7a1db130ebd395c"
+    },
+    {
+      "id": "timeline-baseline",
+      "path": "tmp/long-project/20260909-101535/long-project-acceptance.json",
+      "category": "product",
+      "finding": "scrub GUI p95 1484.83ms/max2447.34ms; repeated synchronous exact seek and snapshot",
+      "status": "source 120745; frozen results in report",
+      "exists": true,
+      "bytes": 19287376,
+      "sha256": "71a46638ca8e7adb388f2b3d5bb9b4dbe270aac0ae6fad869710b06433fd067e"
+    },
+    {
+      "id": "follower-starvation",
+      "path": "tmp/long-project/20260909-102400/long-project-acceptance.json",
+      "category": "product",
+      "finding": "4x follower only one frame; guessed PTS and late-frame starvation",
+      "status": "persistent real-PTS worker implemented",
+      "exists": true,
+      "bytes": 50773744,
+      "sha256": "551919a95124f2687e33ffbc58bfc5ad4bee4976d9b750e1d26cf85fb0c37711"
+    },
+    {
+      "id": "raw-flv-cold-seek",
+      "path": "tmp/follower-native-pts-a.json",
+      "category": "remaining",
+      "finding": "raw FLV one-hour seek 1013ms / first frame1100ms exceeds800ms",
+      "status": "indexed process-cold305.94ms; raw/no-index gate remains",
+      "exists": true,
+      "bytes": 1124478,
+      "sha256": "75673e84c0b697a85bc592ca7d9d58071e35ac0dc40e1ffe0e5bcfad301b7dba"
+    },
+    {
+      "id": "endurance-upload-tail",
+      "path": "tmp/long-project/20260909-104639/long-project-acceptance.json",
+      "category": "product",
+      "finding": "distinct ACK p95 >61ms; max >264ms",
+      "status": "source111605 bounded; frozen results in report",
+      "exists": true,
+      "bytes": 41302766,
+      "sha256": "6b30046e619365b8f74f975d5c484a11334dd6f64e4d56a4f0ed14200f35ec4d"
+    },
+    {
+      "id": "matrix-drop-frame-harness",
+      "path": "tmp/long-project/20260909-114917/long-project-acceptance.json",
+      "category": "measurement",
+      "finding": "24 SMPTE drop-frame conversion errors and one old-generation trace; keep original25failed",
+      "status": "conversion/window fixed; frozen full matrix rerun",
+      "exists": true,
+      "bytes": 49526029,
+      "sha256": "b12acb141b2fb59fe51bd43d9a11ef9cbc06f1da547e98c234013050b97026ab"
+    },
+    {
+      "id": "clip-boundary-prewarm",
+      "path": "tmp/long-project/20260909-120541/long-project-acceptance.json",
+      "category": "product-and-missing-gate",
+      "finding": "4/4 checks concealed1436.84ms native gap; raw prewarm then indexed reopen",
+      "status": "122545 first native121.876ms, opens1; explicit250ms gate",
+      "exists": true,
+      "bytes": 2219433,
+      "sha256": "a51222b41109b300516101330bd0f7a9447ede95a0e18b1ab56df2bb47222fc2"
+    },
+    {
+      "id": "resume-audio-gate",
+      "path": "tmp/long-project/20260909-120745/long-project-acceptance.json",
+      "category": "remaining",
+      "finding": "release video target111/155ms but actual progress659/683ms",
+      "status": "audio readiness wait retained by scope; not instantaneous",
+      "exists": true,
+      "bytes": 3863186,
+      "sha256": "b106b16fcf362d4433a45495e75c29d7ef24baba92e9da32e9e0ba4f0a353e89"
+    },
+    {
+      "id": "ai-no-frames",
+      "path": "tmp/long-project/20260909-112659/theme-draft-acceptance.json",
+      "category": "product",
+      "finding": "renderer navigation/ready produced no real frames",
+      "status": "private browser windows and navigation screencast reset",
+      "exists": true,
+      "bytes": 399332,
+      "sha256": "6cc43fd660f3abb7d5cd9a39180ba5d7f1d6df720cc205043317350ca14127db"
+    },
+    {
+      "id": "ai-mirror-false-positive",
+      "path": "tmp/long-project/20260909-113405/theme-draft-acceptance.json",
+      "category": "measurement-and-product",
+      "finding": "logical checks passed while native image was plain mirror",
+      "status": "native worker/content/time/ACK ownership assertions added",
+      "exists": true,
+      "bytes": 1248715,
+      "sha256": "9a188416dde8648e6cf7d871256dda750ad6a8a6f5b1ae2266cdea5962f663cd"
+    },
+    {
+      "id": "ai-low-fps",
+      "path": "tmp/long-project/20260909-113731/theme-draft-acceptance.json",
+      "category": "product",
+      "finding": "multiple background pages limited storyboard to16fps",
+      "status": "private windows; source60.6fps",
+      "exists": true,
+      "bytes": 1274099,
+      "sha256": "144afad8784f4247e1a2292a44d088ace0e4e423aa7fd475e0d20215a8bf24e7"
+    },
+    {
+      "id": "mov-middle-layer-loss",
+      "path": "tmp/death-stranding-frames/20260909-105646/actual-video-comparison.json",
+      "category": "product",
+      "finding": "frame45 MAE15.33; export sampled before WAAPI seek ready",
+      "status": "shared ready barrier",
+      "exists": true,
+      "bytes": 744,
+      "sha256": "3679dc50f9f1637db607882ba9d6fe87e2910b09d3fc0411e90cd550ccc2b57a"
+    },
+    {
+      "id": "mov-initial-autoplay",
+      "path": "tmp/death-stranding-frames/20260909-video-r2/all-frames/comparison.json",
+      "category": "product",
+      "finding": "89/90 pass but frame0 MAE14.157",
+      "status": "initial CSS paused;121234 all90pass",
+      "exists": true,
+      "bytes": 6937,
+      "sha256": "72dca31c2bee25cba13f063be4f1338b25eff13558beb5bc9d080183bdcc01d8"
+    },
+    {
+      "id": "compiler-flat-plate-false-reject",
+      "path": "tmp/compiler-current/20260909-115825/result.json",
+      "category": "product",
+      "finding": "wave-bar telemetry confused with text plate",
+      "status": "placeholder-ancestor-only plate quality gate",
+      "exists": true,
+      "bytes": 1654,
+      "sha256": "b429509367417f467d5fc97f828592b6d631e8c48f9fb5553389ca1f234f5fd0"
+    },
+    {
+      "id": "candidate-aesthetic",
+      "path": "tmp/compiler-current/20260909-120514/result.json",
+      "category": "remaining-at-first-review",
+      "finding": "large gold ring and long Chinese nowrap despite six-frame rule pass",
+      "status": "one user-authorized same-model correction; final outcome in report",
+      "exists": true,
+      "bytes": 410136,
+      "sha256": "8875b0dccaa069a35952ae1fea24aec895d660682594cf99d9590b12a1fa79a4"
+    },
+    {
+      "id": "button-injection-harness",
+      "path": "tmp/long-project/20260909-123501/theme-draft-acceptance.json",
+      "category": "measurement",
+      "finding": "slots instance method assignment rejected",
+      "status": "class patch in try/finally;12355633checks",
+      "exists": true,
+      "bytes": 1069461,
+      "sha256": "69fbaeefeeb4f749f99994b973a27f7ce8e4b6e5b23c983da452740f9fa1cb50"
+    },
+    {
+      "id": "p68-two-unresolved",
+      "path": "tmp/p68-final.log",
+      "category": "remaining",
+      "finding": "20passed2failed; three user AI cases pass",
+      "status": "transform field/source literal assertions remain",
+      "exists": true,
+      "bytes": 4428,
+      "sha256": "8849f8cd75c7142e096e271d09804cbafc39ef93d49b9ad89440f70133bfb6cf"
+    },
+    {
+      "id": "formal-suite-bounded",
+      "path": "tmp/long-project-formal/result.json",
+      "category": "remaining",
+      "finding": "compile pass; pytest existing accuracy failures;90.191s timeout",
+      "status": "not full suite green; all own processes reaped",
+      "exists": true,
+      "bytes": 79,
+      "sha256": "09b4aa42ded319f91fcaff23139be1844a998c454042ab30eeef9cf8b6917c6d"
+    },
+    {
+      "id": "old-publish-hygiene",
+      "path": "tmp/long-project-formal/hygiene-after-artifact-move.log",
+      "category": "protected-out-of-scope",
+      "finding": "three old backup/script hygiene issues",
+      "status": "protected content not changed",
+      "exists": true,
+      "bytes": 349,
+      "sha256": "9a3fcbdb51c7cbe75d1b2a2901be006834e809a0daeb0a1d446c1d749ef1870d"
+    },
+    {
+      "id": "stopped-r1-build",
+      "path": "tmp/build-long-project-r1/pyinstaller.log",
+      "category": "superseded",
+      "finding": "stopped own build after review found range-button identity gaps",
+      "status": "8beaa61 then independent r2",
+      "exists": true,
+      "bytes": 14504,
+      "sha256": "a0123bc63bc6cb918b309605e8e7262fd8128319f73b8a002d95554233edbbad"
+    },
+    {
+      "id": "r5-imported-cold-audit",
+      "path": "tmp/real-theme-clock/20260909-141421/web-clock-acceptance.json",
+      "category": "superseded",
+      "finding": "cold hooks attached after imported frame; real imported first-frame readiness also waited for nonexistent second frame",
+      "status": "explicit new consumer + actual decoded first-frame readiness",
+      "exists": true,
+      "bytes": 889,
+      "sha256": "7a5f00dc1f4c233c93f74cd78958c361ecfcfa54e03c59c0cc6a1380a17cdcee"
+    },
+    {
+      "id": "r6-native-p95",
+      "path": "tmp/real-theme-clock/20260909-145234/web-clock-acceptance.json",
+      "category": "superseded",
+      "finding": "native p95 43.58/46.77ms above 40ms",
+      "status": "r7 sanitizer and clock profiling fixes; new frozen acceptance required",
+      "exists": true,
+      "bytes": 278488,
+      "sha256": "eb50fadf67bf0c257163ef758baf94a24117ced069426dae314257b8734c479e"
+    },
+    {
+      "id": "source-web-five-seconds-before",
+      "path": "tmp/real-theme-clock/20260909-150902/web-clock-acceptance.json",
+      "category": "superseded",
+      "finding": "extended five-second windows retain p95 and 251ms upstream gap",
+      "status": "never replaced by short best run",
+      "exists": true,
+      "bytes": 1225861,
+      "sha256": "90736614142d8fc0fd34bb36a72d8db139bd866b3d234a153f4390c549817d2b"
+    },
+    {
+      "id": "source-web-profiled",
+      "path": "tmp/real-theme-clock/20260909-151032/web-clock-acceptance.json",
+      "category": "diagnostic-only",
+      "finding": "profiled 18 seconds; sanitizer owns 385/962 main-loop samples",
+      "status": "profile observer run not used as final performance",
+      "exists": true,
+      "bytes": 1248148,
+      "sha256": "e7450123a175e9df0d35916059d45a65bb3b38e23f9a2eb3d0f3da5251303978"
+    },
+    {
+      "id": "source-web-same-stage-gap",
+      "path": "tmp/real-theme-clock/20260909-151604/web-clock-acceptance.json",
+      "category": "superseded",
+      "finding": "255ms CDP gap around cue5.14-5.65s; p95 improved; same-page counter truncated",
+      "status": "fresh same-page capture with epoch protection; bounded metrics aggregated",
+      "exists": true,
+      "bytes": 1821160,
+      "sha256": "1dbe0bb88e8b70be4c71677f77ff9267ee7d9edf8a59f6e80722cdefb0e207f4"
+    },
+    {
+      "id": "pyspy-launcher-probe",
+      "path": "tmp/web-native-profile-r7.log",
+      "category": "diagnostic-failure",
+      "finding": "py-spy could not find venv launcher Python version",
+      "status": "attached verified child PID successfully in separate profile",
+      "exists": true,
+      "bytes": 134,
+      "sha256": "947fa65b7ae093e9b4629a0351c405e70d687f3b1d3007ebfebc1f12bf0a526e"
+    },
+    {
+      "id": "legacy-round24-contracts",
+      "path": "tmp/r7-final-tests.log",
+      "category": "remaining",
+      "finding": "five legacy strip/name tests failed; 27 passed",
+      "status": "current clock/capture contracts separately43 passed; not full-suite green",
+      "exists": true,
+      "bytes": 7221,
+      "sha256": "2fe1083bae71b05fa35ed25ffbc5e26b99ae4a67c78dca51e62e23b37f3aea50"
+    },
+    {
+      "id": "r7-operation-false-positive",
+      "path": "tmp/real-theme-clock/20260909-153656/web-clock-acceptance.json",
+      "category": "superseded",
+      "finding": "30 function calls after same-cue clearing were not native frames; continuous windows remain valid",
+      "status": "6b22b27 rebind identity and immutable native ACK",
+      "exists": true,
+      "bytes": 1939592,
+      "sha256": "d6de07d92efdcf796a23ca524c94f7c9026518073625b68e14b6f8e191724226"
+    },
+    {
+      "id": "r8-source-first-ack",
+      "path": "tmp/real-theme-clock/20260909-155519/web-clock-acceptance.json",
+      "category": "superseded",
+      "finding": "30 real native targets; 200ms and one2x gap still failed",
+      "status": "failure retained; subsequent viewport/cancel/capture diagnostics",
+      "exists": true,
+      "bytes": 1996037,
+      "sha256": "9130122c4e4dea2baf910e89d7d3af420cd5fea093fa8b5acd93b8858fc51cd6"
+    },
+    {
+      "id": "r8-source-viewport",
+      "path": "tmp/real-theme-clock/20260909-155944/web-clock-acceptance.json",
+      "category": "remaining-numeric",
+      "finding": "30 native targets; warm200ms failed",
+      "status": "retained, not hidden by cadence pass",
+      "exists": true,
+      "bytes": 2018144,
+      "sha256": "fcdd2350da1f106408feb7506db97363621978211c9e507b0d76b09e8d4f88d1"
+    },
+    {
+      "id": "r8-source-cancel",
+      "path": "tmp/real-theme-clock/20260909-160349/web-clock-acceptance.json",
+      "category": "remaining-numeric",
+      "finding": "30 native targets; warm200ms failed",
+      "status": "cooperative cancel cannot interrupt already submitted CDP capture",
+      "exists": true,
+      "bytes": 1983900,
+      "sha256": "9cbccd67bad2d12efd81f8184175b646e73bcb4cd3f6fde9384bccc674473fec"
+    },
+    {
+      "id": "r8-source-capture-stages",
+      "path": "tmp/real-theme-clock/20260909-160711/web-clock-acceptance.json",
+      "category": "diagnostic-only",
+      "finding": "driver1-10ms settle18-33ms capture67-79ms; warm gate failed",
+      "status": "used to remove redundant emulation/RAF, then180-frame validation",
+      "exists": true,
+      "bytes": 2014072,
+      "sha256": "c017191afa39639584528bade828f4904de19b0a4c16633383d9efcd3a6f1dfd"
+    },
+    {
+      "id": "r8-source-direct-capture",
+      "path": "tmp/real-theme-clock/20260909-161252/web-clock-acceptance.json",
+      "category": "remaining-numeric",
+      "finding": "30 native targets; warm200ms and2x p95 failed",
+      "status": "all raw metrics preserved",
+      "exists": true,
+      "bytes": 2013246,
+      "sha256": "1e1e7bca66423832b989c31108c5fd5ff04cc0976edc7c84fc1310016b3aa787"
+    },
+    {
+      "id": "r8-source-gui-profile",
+      "path": "tmp/real-theme-clock/20260909-161714/web-clock-acceptance.json",
+      "category": "diagnostic-only",
+      "finding": "one edit profiled111228 calls83ms; numeric failures retained",
+      "status": "not final performance acceptance",
+      "exists": true,
+      "bytes": 1811724,
+      "sha256": "b63cb34b1b8a8acf7508ce8b17af739ad2771b942f9a2ad7143b0017ede13d42"
+    },
+    {
+      "id": "r8-source-gui",
+      "path": "tmp/real-theme-clock/20260909-162049/web-clock-acceptance.json",
+      "category": "remaining-numeric",
+      "finding": "all30 native target frames; edited text+seek208-292ms",
+      "status": "newr8 frozen measures final state; do not claim all source gates pass",
+      "exists": true,
+      "bytes": 1904991,
+      "sha256": "fe9c4bdc666e2595ecbf464eea66f15c8078ca2d1f8803ef315551652cf976a7"
+    },
+    {
+      "id": "r8-frozen-warm-200ms",
+      "path": "tmp/real-theme-clock/20260909-163437/web-clock-acceptance.json",
+      "category": "remaining-numeric",
+      "finding": "30 current native targets; 3 warm changes205.66/222.82/240.50ms exceed200ms",
+      "status": "15/16; continuous cadence passes; no closeout retry",
+      "exists": true,
+      "bytes": 2031592,
+      "sha256": "1de1a4cd330b08a870254bec26fbbe8cafc32317dab87c27b8343bbedbd02f87"
+    },
+    {
+      "id": "r8-frozen-ai-initial-ack-audit",
+      "path": "tmp/long-project/20260909-163525/theme-draft-acceptance.json",
+      "category": "measurement-unverified-fix",
+      "finding": "audit reads fast ACK only and misses new immutable initial ACK; exits before export",
+      "status": "4d497a9 reads both; syntax/import pass only; not rerun or built; r8 AI failure retained",
+      "exists": true,
+      "bytes": 1673300,
+      "sha256": "04a0be78c5de6e16d9924cba19d6c6d626eed344d298a72a205a3a5914564e02"
+    },
+    {
+      "id": "r8-frozen-endurance-253ms",
+      "path": "tmp/long-project/20260909-164230/long-project-acceptance.json",
+      "category": "remaining-numeric",
+      "finding": "completed300.000893s; V3max253.3202ms exceeds250ms",
+      "status": "cue-310 cold foreground promotion overlaps GUI/decode/ACK delays; diagnosis only; no retry",
+      "exists": true,
+      "bytes": 61932913,
+      "sha256": "a8e7306ab7de1c6841ba2eab9cdd11a73009709fd4026c11bb83c5fb84fccaef"
+    }
+  ]
+}

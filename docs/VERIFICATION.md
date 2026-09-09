@@ -10,6 +10,17 @@
 | 像素层 | 用户会看到什么 | `scripts/verify_*_headed*.py`（真实窗口 + 像素探针） | UI 位置/样式/动效结论的唯一来源 |
 | 打包层 | 用户 EXE 里对不对 | 重建 EXE + frozen 进程内审计（Build Truth） | 对用户有效的唯一证据 |
 
+## 2026-09-09 真实长工程验收
+
+`scripts/verify_long_project_headed.py --media <只读授权FLV> --cues <只读现有工程> --seek-cache <tmp既有无损索引> --mode timeline|followers|endurance|transitions|ai [--exe <独立新包>]`。创建的工程、配置、日志、原生截图全部位于`tmp/long-project/<时间>/`；字幕语料若来自另一录播会明确写入provenance，不能冒充该FLV的识别结果。
+
+- timeline：60轮十分钟pan/scrub、滚轮/Shift/放大pan；粗seek与松手exact计数分开，记录立即点击和自动恢复的首目标帧/首播放进展。
+- followers：0/611234/5080167ms、V1/V2/V3及组合、1/2/3/4×共60格；start阶段完整记录公共Clock恢复及音频telemetry，之后另测足够5秒连续播放。endurance在真实开始播放后完整300秒；边界/显隐/热切速见transitions。
+- 帧率按每clip的`generation/epoch/PTS`去重原生ACK计数，不能用重复overlay提交或GUI帧率代替。phase窗口限制applied_at，不让截图阶段串入连续播放。V1不走overlay计数，没有指标时标未直接测量。
+- Windows进程树/GPU采集仅后台线程执行，避免测量器在GUI制造卡顿；长测不要同时附加py-spy、构建或另一Qt/FFmpeg测试。独立profile属于诊断样本，原始失败保留。
+- audit结束只请求MainWindow正常关闭，等待既有close_ready协议，记录audio_idle/cleanup完成且外层进程exit0；禁止立即QApplication.quit越过资源清理。
+- ai使用固定原始主题，真实六帧、连续草稿、两入口真实应用按钮、失败/取消/重导入/原子档案；MOV还必须经过实际编码及90帧LIVE比较，源码与包内Node/Remotion分别验收。
+
 ## 跑测试
 
 第69轮新增`--scenario reliability|endurance`，冻结用`--exe dist/studio-reliability-20260908-r3/2ByteASR/2ByteASR.exe`。`reliability`记录真实加载阶段、实际Home关闭重开、首zoom/play与连续30次zoom的GUI间隔、18组起播及18组间断PTS/PCM矩阵、G30轮native像素/WinId和暂停锚点。`TWOBYTEASR_READINESS_VISUAL=1`可单独保存Qt加载页，不把截屏耗时混作正常冷启动基准；Qt加载页截图不能证明native视频。自动失败→重试捕图存在竞态，必须核对图中实际标签。
@@ -97,3 +108,13 @@ frozen 里出过 DLL 冲突、numpy `.pyd` 缺失、`finally: import torch` 吞�
 - 性能结论用 T0–T6 稳态口径（command-to-quiet），同步回调返回时间 ≠ 用户感知时间
   （P7.1A 的 10ms 与 P7.1B 的 417ms 之差）。
 - 性能开关改动：验证真实墙钟（多素材），不只看单阶段速度；新并行必须有串行回退对照。
+
+
+2026-09-09 r8验收口径：Web操作必须匹配worker/content/configuration/seek generation/目标cue时间的不可变native ACK；仅调用_publish_web_live_frame或通用overlay-visible不能记成功。连续每倍率5秒；30次暂停编辑/seek另有200ms门。首次页与暖变化分别计，不择优删除失败。真实按钮导出180帧时，verify_theme_video_all_frames.py --actual-props使用导出线程捕获的props，ffprobe核对尺寸/帧率/帧数且全部解码帧计数一致。透明MOV逐帧相符不等于最终合成MP4逐帧相符；MP4另需规格与入场/稳定/退场实帧检查。
+
+本轮所有后续长工程共用tmp/long-project/20260909-103751/local/2ByteASR/cache/media/seek中的索引。不要再为每轮复制约11.54GiB索引；用户要求清理后已释放161.54GiB，失败日志/JSON/截图仍保留。测试TEMP/TMP也重定向到本轮tmp目录。
+
+
+### 2026-09-09 强制收口证据边界
+
+r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Node语法/审计导入共10.36秒。此后不再运行新验收。r8矩阵183门通过，但五分钟V3最大253.320ms、Web暖操作200ms门及AI初始ACK审计失败保留。4d497a9审计修正未做headed/冻结重验，未入r8；r7实际导出和180帧MOV比较按各自版本记录。见[收口交接](reports/archive/2026-09-09-long-project-closeout.md)。

@@ -1,8 +1,14 @@
 # 项目当前状态（唯一事实源）
 
-**本轮实现与源码验收推进中 · 2026-09-09（第70次更新，尚未交付冻结包）**：入口5aad3d1，分支feature/subtitle-studio。真实10160.334秒FLV只读，所有验收工程/缓存在tmp；1225条真实字幕语料来自另一场录播，明确不冒充同素材ASR。已实现时间轴latest-wins/LOD/静态缓存、真实PTS常驻视频进程、不可变主题草稿/原子导出和同模型Design Compiler。详见[本轮活计划](exec-plans/active/2026-09-long-project-timeline-follower-design.md)。
+**强制收口，保留未通过验收 · 2026-09-09（第70次更新）**：用户16:53要求20分钟内结束。分支feature/subtitle-studio；生产运行6b22b27，收口前HEAD4d497a9仅增加AI审计初始ACK读取修正。本轮20个实现/验证提交已保存；不再新增构建、模型请求或性能实验。[简洁交接](reports/archive/2026-09-09-long-project-closeout.md)、[活计划](exec-plans/active/2026-09-long-project-timeline-follower-design.md)、[完整诊断](reports/archive/2026-09-long-project-timeline-follower-design.md)。
 
-源码60格视频矩阵、5分钟三轨4×、31项原稿UI链、90帧实际MOV已完成，新的独立EXE与冻结复测仍在进行。原稿暖原生变化111–149ms，草稿60.6fps/p95 27.70ms；全部MOV帧对LIVE最大可见MAE 0.218/255。pan GUI p95/max13.78/26.08ms；60轮scrub120seek，立即点击播放首进展682.68ms、自动恢复659.22ms，仍有可改善等待。当前模型真实输出曾被仪表柱误判成底板，检查已改为字幕文本祖先并用保存原文重验；审美仍需与规则通过区分。用户工程/配置/CLI凭据/旧包未修改。
+r8已构建并完成一次收口启动检查：INTERACTIVE 5764.190ms、正常exit0。EXE `dist/studio-long-project-20260909-r8/2ByteASR/2ByteASR.exe`，SHA256 `e0f9e772c945b3c36d07efc0b655f8635eec554ba5778dd8797e465478f5e3e7`，运行6b22b27；不包含4d497a9审计脚本，未启动r9。
+
+r8真实时间轴功能5门、边界7门、完整60格183门及反馈27门通过；pan GUI p95/max14.622/43.521ms，scrub34.283/116.897ms。完整300.000893秒V2/V3约35.60/35.67fps，但V3最大ACK253.320ms超250门。Web1×/2× p9524.794/32.222ms且30个当前目标ACK通过，但3次暖变化205.66–240.50ms超200门。r8 AI首次ACK审计失败，后续脚本修正仅语法/导入通过，未重跑；r7原稿真实按钮37门和实际成片、透明MOV180帧对新版LIVE一致是已有证据，不能冒充r8全链通过。
+
+用户授权音频预览复用现成索引已实现，端点/共享graph/时间映射/规范导出不变；直接PCM窗口10/12相同，尾部起点差0.167ms及4×波形差异仍保留，连续参考另证内容无损。唯一获准额外模型修复已消耗且空响应；原稿作者CSS审美承诺差异未改。正式全仓/旧契约失败未包装为通过。
+
+本次只运行一次10.36秒最小检查（Python/Node语法、审计导入、15个定向测试及一次EXE启动）。无未提交生产代码，文档/失败索引收口入库，既有dist-prev备份保留。tmp先前清理14份重复索引释放161.54GiB，收口前C盘空闲193.35GiB。下一轮**只做阶段A十分钟范围pan/scrub**；B视频、C固定主题分别后续单独处理。`accepted=false`，`USER VERIFIED: NOT VERIFIED`。
 
 **新一轮工程交付，仍有未关闭验收 · 2026-09-08（第69次更新）**：入口`339215a6cc8ad2dbe259c51c390d80f91cf343b4`，运行源码`ad3dc5c97b1fbac51bdc57bc28b12484f7685e12`。用户确认保留ffmpeg V2并授权H盘素材只读。13个逻辑提交实现官方登录/会话保护、真实就绪门、V2显式代际/PTS、独立音频端点、共享音频图、G试听事务及Web/暂停优化。详见[交付计划](exec-plans/completed/2026-09-studio-startup-audio-login.md)、[独立报告](reports/archive/2026-09-studio-startup-audio-login.md)；未关闭项单列[活计划](exec-plans/active/2026-09-studio-reliability-remaining-gates.md)。
 

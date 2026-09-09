@@ -6,7 +6,11 @@
 
 V1仍由mpv呈现，V2/V3经独立PyAV/libavcodec子进程解码：8线程、16原生帧decode-ahead、最新命令/图像单槽；真实PTS只减container origin，经ClipTimeMapper映射，倍率变化不重开容器。转换尺寸按viewport×DPR×transform限定，先校正SAR及DISPLAYMATRIX（旋转和镜像），不改变V1或最终视频图导出。转换、复制、IPC、上传均在GUI之外，mpv ACK后才能复用双缓冲。见[ADR-0015](../adr/0015-follower-real-pts-process.md)。音频端点/图保持不变。
 
+首帧转换不得为去除stride padding而加载NumPy：以memoryview逐行打包，旋转/镜像用Pillow。真实冻结GUI的某些viewport宽度曾在to_ndarray隐式加载NumPy二进制模块时卡过5秒heartbeat；512等无padding测试不能覆盖。冷启动、非对齐宽度与实际GUI尺寸必须分别验证。预热与正式活动clip采用同一已解析索引路径、同一seek generation，避免边界再次打开原FLV。
+
 ThemeDraft冻结请求、工程、文案、speaker、scope、模型和规范主题hash。Compiler只调用当前模型：结构brief→三概念本地评分→选定主题→代码门→真实六帧与长/短中文→至多一次定向修复。渲染故障保留主题供重试，不生成fallback；当前传输不支持图片时明确未视觉模型复核。状态机覆盖生成/渲染/应用/导出、阶段时限、取消、旧回调隔离；工坊只取消其自有请求，纯导出不改工程。
+
+工程样式应用与设计草稿身份分离：存在当前project的request-owned草稿时，单cue/两种范围应用均不能替换pending。批量部分失败保留冻结pending与已验证hash，显示apply_error并允许重试/导出；工坊READY只称已验证，不误称已应用。
 
 每个LIVE消费者拥有私有无头window/page，共享browser；导航重置screencast，seek激活所属页。HTML与Remotion共用动画时序拟合，100/300/500ms保留读字保持段。Remotion初始CSS即暂停，render阶段登记截图屏障，layout effect完成seek后释放，防止首帧与连续帧竞态。SVG本地id保留；默认根样式不覆盖作者bottom/left/transform，不额外包一层改变flex。
 
@@ -275,3 +279,21 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
 - PySide6 测试一律 `QT_QPA_PLATFORM=offscreen`；headed/像素验收走 `scripts/verify_*_headed*.py`
   （`verify_p25_3e_windows.py` 等带真实窗口 + 像素探针）。
 - `tests/test_studio_ui.py` 存在顺序执行崩溃（GDI 句柄问题，见 `docs/KNOWN_ISSUES.md`），单文件运行通过。
+
+2026-09-09补充：多条follower在同个事件循环到帧时，以2ms有界机会合并发布，后来的帧不推迟已排定render，避免V2同步绘制后V3再等12ms。每tick字幕快照hash只计算一次，不跨tick缓存可变嵌套字典。验收资源采集与生产播放线程分离，结束使用MainWindow既有异步close_ready协议，音频架构未改变。
+
+
+### Web逐帧与暂停操作身份（2026-09-09补充）
+
+安全HTML/CSS只缓存有界不可变字符串+section，最多128项；变化输入仍通过同一安全清理，不能缓存并共享可变DTO。WebFrame绑定worker、内容、配置和唯一PlaybackClock的seek代际；帧返回及Qt排队后均拒绝旧身份。同cue内容变更/seek重新进入以新身份绑定首帧；清场后的同身份迟到帧不重开。普通首帧和快速通道都记录绑定不可变context的真实mpv ACK，不能将可变最新context与通用visible事件拼成成功。
+
+LIVE保留整个构图，物理viewport超过960×540等量面积时整体缩放，原始V1及精确导出规格不变。正常首帧实际解码图也进入readiness，导入暂停主题不再等待不存在的第二帧。页面播放从PlaybackClock读取当前presentation值，暂停同代际不因小幅观察校正反复截图。live_cancel只取消所属session的旧暂停请求，在await边界检查控制代际，不能抢断已发出的CDP截图；不取消其他页面或导出。
+
+共享WAAPI驱动先等待ready并冻结全部动画，再直接捕获实际viewport；不重复设置背景emulation，不以旧screencast bitmap代替精确暂停图。新版捕图已与实际1440p60/180帧MOV对照，仍需每次最终包关键帧/操作验收。流播放超过三个60Hz帧未收到推送时从同一运动页面取真实像素，epoch时间下界/page/control守卫防回流。mmap槽在旧epoch也保留到ACK或controller停止，不能因seek而提前覆盖在途像素。
+
+时间轴统计区分静态内容、局部timing重绘、实际envelope访问与tile缓存累计；LOD桶数不等于多边形顶点数。指针合并/松手丢弃待发请求不等于中断libav正在执行的seek。诊断seek settlement使用单一可重置代际timer，无变化的compositor几何不重复setGeometry。
+
+
+#### 2026-09-09 Web当前帧身份与取消边界
+
+首次normal overlay与fast发布均保存包含worker/content/configuration/PlaybackClock seek generation的不可变native ACK；同cue重入可重绑，旧代际不能复活已清层。Web mmap槽仍须等ACK后复用。页面内取消只在await边界生效，不抢断已发CDP请求；暂停相同代际的小幅Clock观察校正不重截图。50ms无推帧后可对同一当前页面实际捕图，需在返回和Qt交付时双重核验身份；不以缓存位图伪造新帧。LIVE整构图像素预算与导出原分辨率独立。时间轴诊断使用单一代际trace timer，几何相同不重设；这些实现不意味着所有性能门已通过，当前失败见收口交接。

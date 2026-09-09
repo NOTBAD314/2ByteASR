@@ -1,0 +1,100 @@
+{
+  "audit_syntax": "PASS",
+  "audit_import": {
+    "exit_code": 0
+  },
+  "renderer_syntax": {
+    "exit_code": 0
+  },
+  "focused_smoke": {
+    "exit_code": 0
+  },
+  "frozen_startup": {
+    "pid": 34528,
+    "exit_code": 0,
+    "terminated": false,
+    "interactive": true,
+    "exe_sha256": "e0f9e772c945b3c36d07efc0b655f8635eec554ba5778dd8797e465478f5e3e7",
+    "stages": [
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "PROCESS_START",
+        "utc_ms": 1788944439639.394,
+        "elapsed_ms": 0.0
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "PYTHON_ENTRY",
+        "utc_ms": 1788944439640.451,
+        "elapsed_ms": 0.528
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "IMPORTS_DONE",
+        "utc_ms": 1788944440026.647,
+        "elapsed_ms": 386.724
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "BOOTLOADER_DONE",
+        "utc_ms": 1788944440027.686,
+        "elapsed_ms": 387.763
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "QAPPLICATION_CREATED",
+        "utc_ms": 1788944440048.252,
+        "elapsed_ms": 408.329
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "SETTINGS_LOADED",
+        "utc_ms": 1788944440085.795,
+        "elapsed_ms": 445.872
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "MAIN_WINDOW_CREATED",
+        "utc_ms": 1788944444489.522,
+        "elapsed_ms": 4849.599
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "FIRST_SHOW",
+        "utc_ms": 1788944445099.869,
+        "elapsed_ms": 5459.946
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "FIRST_PAINT",
+        "utc_ms": 1788944445271.939,
+        "elapsed_ms": 5632.016
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "INTERACTIVE",
+        "utc_ms": 1788944445404.113,
+        "elapsed_ms": 5764.19
+      },
+      {
+        "run_id": "closeout-once-20260909",
+        "pid": 34528,
+        "stage": "BACKGROUND_READY",
+        "utc_ms": 1788944447114.679,
+        "elapsed_ms": 7474.756,
+        "duration_ms": 1910.213
+      }
+    ]
+  },
+  "total_seconds": 10.360000000000582
+}

@@ -1,0 +1,23 @@
+{
+  "measuredAt": "2026-09-09T17:06:10.7730569+08:00",
+  "freeCGiB": 193.34,
+  "ownedRelevantProcesses": [],
+  "r8SHA256": "E0F9E772C945B3C36D07EFC0B655F8635EEC554BA5778DD8797E465478F5E3E7",
+  "protectedOldSHA256": "6C6A8294F5FAF465D13EE1843F78D1D18DCEB5C0C80A5C380738E848F05B78D3",
+  "preDocumentationHead": "4d497a92472674b2891c6fe0d3f94b155be29907",
+  "statusBeforeDocumentationCommit": [
+    " M docs/KNOWN_ISSUES.md",
+    " M docs/PROJECT_STATE.md",
+    " M docs/VERIFICATION.md",
+    " M docs/adr/0015-follower-real-pts-process.md",
+    " M docs/adr/0016-immutable-theme-drafts-and-browser-frames.md",
+    " M docs/adr/README.md",
+    " M docs/architecture/studio.md",
+    " M docs/exec-plans/active/2026-09-long-project-timeline-follower-design.md",
+    " M docs/reports/archive/INDEX.md",
+    "?? dist-prev-8f242df-prebuild/",
+    "?? docs/reports/archive/2026-09-09-long-project-closeout.md",
+    "?? docs/reports/archive/2026-09-long-project-timeline-follower-design.md",
+    "?? docs/reports/archive/assets/2026-09-long-project/"
+  ]
+}

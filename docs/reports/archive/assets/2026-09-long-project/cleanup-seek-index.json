@@ -1,0 +1,72 @@
+[
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-101535\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-102108\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-102259\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-102400\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-102914\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\frozen-\\20260908-230806\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-205947\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\index-75168.partial.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-210225\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-211205\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-212215\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-212920\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-214318\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-215022\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\theme-track-playback\\headed-\\20260908-215819\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv",
+    "bytes": 12389379172,
+    "reason": "Redundant regenerable seek index; retained common index C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\long-project\\20260909-103751\\local\\2ByteASR\\cache\\media\\seek\\7839d893e6de4414d6b4fcdfb44b1fce\\indexed.mkv"
+  }
+]

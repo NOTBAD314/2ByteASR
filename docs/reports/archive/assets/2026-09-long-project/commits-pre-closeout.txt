@@ -1,0 +1,20 @@
+4d497a9 test(studio): inspect immutable initial Web ACKs in theme acceptance
+6b22b27 fix(studio): rebind same-cue Web frames and verify immutable native acknowledgements
+831419a test(studio): measure actual paint work and verify export frame counts
+9d04651 fix(themes): reuse safe sections and recover stalled browser frames
+36bb3f6 fix(themes): accept imported first frames and bound full-stage LIVE work
+92ddcbf fix(themes): preserve display speaker names in actual video export
+6800a32 test(studio): retain original caption in native Web clock audit
+0784935 fix(studio): bound theme export pages and audit the real export button
+18fb718 fix(studio): reuse activated seek index for authorized audio preview
+9dbaf5f perf(studio): keep video pixel mappings alive until native ACK
+7a1265e perf(studio): coalesce sibling video frames and preserve measured shutdown
+4b7c3b0 fix(video): avoid NumPy startup in frozen padded-frame conversion
+8beaa61 fix(themes): preserve request identity through both range apply buttons
+5166131 fix(studio): close clip-boundary stalls and verify every exported theme frame
+d611e58 fix(themes): bind draft state and atomic export to the validated request
+b9b9e1b feat(themes): compile three concepts with frozen model and real frame quality gates
+0535c17 fix(themes): preserve original layout and synchronize real browser frames
+46fe312 fix(video): bound preview pixels and complete native overlay acknowledgements
+a164222 fix(video): preserve real PTS in persistent follower processes
+ec25237 fix(timeline): bound scrub work and cache visible long-project geometry
