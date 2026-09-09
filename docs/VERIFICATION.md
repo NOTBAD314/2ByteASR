@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-10 真实可见帧与短测
+
+`scripts/verify_visible_playback.py --rate 4 --seconds 20 --captions web --capture wgc [--recover] [--exe <独立包>]`从正常入口导入双1080p60静音诊断素材，画中画同时可见。WGC直接GPU→NVENC编码后按两层屏幕条码去重；禁止以timer/ACK冒充可见fps。GDI仅为受采样速度限制的下界，记录采样空档；两次BitBlt会额外等待桌面刷新，不能据此认定产品降帧。单场15～30秒、性能组≤约3分钟；不再运行10分钟音频测试。启动追踪、配置和工程均显式指向每次tmp目录。
+
+`--mode filmstrip`用20分钟静音素材做约20秒滚动/缩放/裁切/移动/重开；变速映射为明确数据夹具。重开必须先切换另一工程，断言对象真的换新，不能把原缓存计数当作磁盘重用。`--mode placement --theme <真实主题JSON>`发送实际鼠标拖动，验证15项位置/播放/seek/撤销/重开/HTML；实际视频必须再走导出工作区。中部placement的导出校验按文字实际ROI，不能继续强制底部。详细证据见[完成计划](exec-plans/completed/2026-09-10-visible-playback-filmstrip-theme-v2.md)。
+
 ## 2026-09-09 双轨与主题恢复
 
 `scripts/verify_dual_track_recovery.py --mode playback|endurance|theme [--exe <独立包>]` 经正规 quick_start/frozen 入口及现有tmp隔离守卫启动。playback/endurance从空工程以真实Qt拖入红蓝两素材（预先生成于tmp/dual-track-provider-recovery/media）；轨道头、时间码、播放、倍速、皇冠和显隐均发送真实控件事件。导入会自动播放，审计按实时paused状态点击，不能盲切。倍速popup打开后导航键必须发给view，并核对其选中行；每步同时断言widget、PlaybackClock和音频effective_rate。旧r1审计把0.5×标成4×的结果无效。endurance连续602秒；theme的Provider错误/310秒年龄为显式fixture，不能声称真实Provider等待或成功。

@@ -17,15 +17,16 @@
 - 上述门全部通过才构建独立新冻结版，并复核Build Truth、短场景、路径/大小/SHA256。未达30fps保留失败与profile，不伪造通过。
 
 ## Current state
+自动验收已完成，最终交付为独立r2（运行2b7648b）。详细收口见文末。USER VERIFIED: NOT VERIFIED。
 入口仅未跟踪dist-prev-8f242df-prebuild/；不触碰。用户已确认当前双轨有声且流畅，但约5fps画面。旧602秒音频/GUI统计不是本轮呈现基线。既有follower为PyAV私有进程、Qt合成→mpv BGRA位图桥接；先实测决定优化边界。
 
 ## Tasks
-1. [ ] 建立静音诊断素材、屏幕内容探针、分层profile与源码/旧包短基线。
-2. [ ] 按瓶颈优化视频取帧/合成/呈现，测4×/1×及消融。
-3. [ ] 追踪并修复placement覆盖链，真实拖动/持久化/导出验证。
-4. [ ] 异步filmstrip缓存/调度/UI/短时交互验证。
-5. [ ] AI V2分阶段设计/真实预览卡/选择/生成/评分/修复与实际Provider验证。
-6. [ ] 分文件回归、逐门核对、文档/ADR、里程碑提交；达到门槛后冻结并复核。
+1. [x] 建立静音诊断素材、屏幕内容探针、分层profile与源码/旧包短基线。
+2. [x] 按瓶颈优化视频取帧/合成/呈现，测4×/1×及消融。
+3. [x] 追踪并修复placement覆盖链，真实拖动/持久化/导出验证。
+4. [x] 异步filmstrip缓存/调度/UI/短时交互验证。
+5. [x] AI V2分阶段设计/真实预览卡/选择/生成/评分/修复与实际Provider验证。
+6. [x] 分文件回归、逐门核对、文档/ADR、里程碑提交；达到门槛后冻结并复核。
 
 ## Verification strategy
 本轮工程、配置、媒体、profile、屏幕采样、浏览器截图均写tmp/visible-playback-v2/。真实Qt控件事件进入正常Studio，不直接调用业务setter替代用户操作。探针开销单独记录，屏幕内容与解码/ACK分开；测试源使用帧号机器可读条码及人可读时间码。性能期间不并行构建/AI渲染/其他GUI实验。自身视觉审查，不使用agy。Provider仅发送必要字幕/brief/选中方向/去隐私渲染截图，保留现有会话，不读取凭据。
@@ -42,7 +43,7 @@
 - 新EXE构建是最后一道门；不先构建一个缺验收的包。
 
 ## Blockers
-源代码门已完成；等待独立冻结构建、Build Truth与相同短场景。没有用户输入阻塞。真实Provider、浏览器、两轮截图修复及Grok主题实际成片已完成。USER VERIFIED保持NOT VERIFIED。
+无实现或自动验收阻塞。真人操作仍为NOT VERIFIED，未把合成诊断数据称为用户原工程验收。
 
 ## Progress
 - 已读取交接正文、最新计划、当前代码身份、验证与相关ADR；已建立本轮边界和验收计划。
@@ -84,3 +85,24 @@ flowchart LR
 初候选包8b07315的Build Truth（485输入、473原文件、249内嵌模块）无差异；4×/1×WGC V2=41.217/38.521fps，filmstrip11门、真实Grok位置15门均通过。但真实HTML导出按钮额外审计发现：校验器仍要求下三分之一，且只在y480以下统计动效，因此误拒用户中部placement。初包不作为最终交付。
 已修复为显式placement下保留全画布可读性检查、取消默认底部限制，动画ROI由实际文字跨帧包围框决定。新增真实控制器回归通过；025513-source真实UI全链37门、30.563秒通过，包含HTML导出/失败重试/重导入/真实视频按钮及90帧透明MOV。历史测试入口的文件名Death-Stranding-Frozen仅为固定输出名，theme.json/props身份是本轮雪绒刹停，不能按文件名误认主题。
 源测试沿用的旧启动追踪默认向reports/startup-trace.jsonl追加日志；没有编辑任务结果。现已在可视化短测入口显式将启动追踪也重定向到每次tmp目录，未回删旧日志。
+
+## 最终交付与冻结验收
+最终EXE：`dist/studio-visible-v2-20260910-r2/2ByteASR/2ByteASR.exe`；12,095,229字节；SHA256 `1cf1620ac72bee7549935501c85e72dc47a8260dcc3c84c904d846d9c8b3089d`。运行提交2b7648b，SourceSHA `2bb67a83c42254d631cf2ea0a44cda3515897a699fc6adf025b48879584431c4`。Build Truth 485输入/473原文件/249内嵌模块无错误；git_dirty来自接手前dist-prev备份，生产代码均已提交。
+
+| 场景 | V1可见fps | V2可见fps | V2最长重复 | 证据目录（tmp/visible-playback-v2/下） |
+|---|---:|---:|---:|---|
+| 原负载GDI诊断 | ≥45.54 | 19.005 | 284.7ms | runs/20260910-003939-4x-web-none |
+| 源码4× GPU-WGC | 59.95 | 40.122 | 133.3ms | runs/20260910-023007-4x-web-none |
+| 最终r2 4× GPU-WGC | 59.90 | 40.384 | 133.3ms | runs/20260910-030030-4x-web-none |
+| 最终r2 1× GPU-WGC | 59.95 | 38.077 | 100ms | runs/20260910-030126-1x-web-none |
+
+WGC最终行使用画面条码变化确定20.067～20.117秒实际运动区间，仅排除首秒；`motion-window-content.json`保留完整口径。旧`result.json`因录制启动边界额外留0.5秒余量，分别40.474/38.014，不能混作不同优化成果。原GDI是采样下界，不能把19→40当作同仪器精确倍率。用户主观约5fps未按其原工程复现；这里是双1920×1080/60fps静音诊断素材、600条Web字幕的自动验证。
+
+- r2实际hwdec-current=d3d11va（V1）；V2是独立libavcodec CPU解码。解码至BGRA/合成/原生提交的详细时间和codec_decoded_at均留在result.json；没有隐藏GPU→CPU回读为零的宣称。音频单端点、underrun=0。
+- r2 filmstrip 030219：11门；r2真实Grok拖动/播放/seek/重开/HTML 030751：15门。
+- r2真实UI全链030430-frozen：37门，51.766秒；其中3秒视频导出34.790秒，真实使用包内Node/Remotion；透明MOV90帧。与025513-source实际导出逐帧相比，90帧位置包围框差均为0，最大预乘RGBA均值差0.0000523/255；非逐字节相等（极少边缘像素差），不伪称bit-exact。
+- 实际浏览器每版五时点×浅/深/游戏背景15图，最终在provider/20260910-010204/previews/selected-final/browser；两次截图定向修复已由Grok 4.6完成，审美评分7–9为Codex审查判断。主题包在最终dist父目录的`雪绒刹停.2byte-theme/`。
+- 修改清单与五个实现commit在最终dist父目录changed-files.txt、commits.txt；源码根因与模块所有权见ADR-0018/0019和architecture/studio.md。
+- 旧EXE SHA仍为5ff779f2876f917629cc9947b4b1032f00415fbd33a93376a4bfb09b4d0fc86b；根2byteasr_settings.json仍为2026-09-07 22:04:31。测试使用隔离工程/设置；没有修改原设备/音量。45条代表性子进程启动均hidden=true，未记录意外窗口。临时Studio/Renderer/Provider正常退出；HTTP预览服务交付前关闭，截图与离线HTML保留。
+
+自动验收完成。`accepted=false`、`USER VERIFIED: NOT VERIFIED`保留为真人验收状态，不代表上述自动门未执行。
