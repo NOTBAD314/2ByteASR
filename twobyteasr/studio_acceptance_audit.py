@@ -24,6 +24,11 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='short-closeout':
+        # Rendering saved themes must not spend the task's model-request
+        # budget through an automatic readiness probe.
+        from .studio_ai_flow import StudioAIFlowMixin
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
     temporary = output/'temp'
     temporary.mkdir(exist_ok=True)
     os.environ.update(TMP=str(temporary), TEMP=str(temporary))
@@ -70,6 +75,10 @@ def start_acceptance(window) -> None:
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'long-project':
         from .long_project_acceptance_audit import start_long_project_acceptance
         start_long_project_acceptance(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'short-closeout':
+        from .short_closeout_audit import start_short_closeout
+        start_short_closeout(window,output)
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'theme-draft':
         from .theme_draft_acceptance_audit import start_theme_draft_acceptance
