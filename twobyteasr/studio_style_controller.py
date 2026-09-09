@@ -8,7 +8,7 @@ import json
 import uuid
 from collections.abc import Mapping
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QSignalBlocker
 from PySide6.QtGui import QColor, QFontDatabase
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -195,12 +195,13 @@ def _refresh_appearance_summaries(page) -> None:
 class StudioStyleController:
     """Coordinate Style/Motion UI against canonical ``StudioSession`` state."""
 
-    __slots__ = ("page", "session", "_preset_apply_marker")
+    __slots__ = ("page", "session", "_preset_apply_marker", "_edit_draft")
 
     def __init__(self, page, session):
         self.page = page
         self.session = session
         self._preset_apply_marker = None
+        self._edit_draft = None
 
 
     def _apply_ai_style_draft(self) -> None:
@@ -220,7 +221,7 @@ class StudioStyleController:
         page._style_debounce_timer = page._new_style_timer()
         page._style_debounce_timer.setSingleShot(True)
         page._style_debounce_timer.setInterval(180)
-        page._style_debounce_timer.timeout.connect(page._style_control_changed)
+        page._style_debounce_timer.timeout.connect(page._commit_style_now)
 
         panel_header = QFrame()
         panel_header.setObjectName("stylePanelHeader")
@@ -1014,6 +1015,9 @@ class StudioStyleController:
         ):
             control.valueChanged.connect(page._queue_style_commit)
             control.editingFinished.connect(page._commit_style_now)
+            # textEdited also covers intermediate input (empty, '-' or '1.').
+            # Such input must not be replaced by a selection/preview refresh.
+            control.lineEdit().textEdited.connect(page._queue_style_commit)
             control.scrubStarted.connect(page._begin_style_scrub)
             control.scrubFinished.connect(page._finish_style_scrub)
         page.style_font.lineEdit().textEdited.connect(page._queue_style_commit)
@@ -1061,6 +1065,11 @@ class StudioStyleController:
         page = self.page
         if page._updating_style_ui:
             return
+        self._edit_draft = {
+            "project": self.session.project,
+            "cue_id": self.session.selected_cue_id,
+            "shadow": self._shadow_from_controls(),
+        }
         # Keep the LIVE preview on the pointer/key event path.  The debounced
         # commit below is only for undo/project mutation and Fidelity work.
         page._refresh_style_preview()
@@ -1087,7 +1096,23 @@ class StudioStyleController:
     def _commit_style_now(self) -> None:
         page = self.page
         page._style_debounce_timer.stop()
-        page._style_control_changed()
+        draft = self._edit_draft
+        if page._updating_style_ui or draft is None:
+            return
+        for name,control in vars(page).items():
+            if (name.startswith('style_') and hasattr(control,'hasAcceptableInput')
+                    and control.hasFocus() and not control.hasAcceptableInput()):return
+        if draft['project'] is not self.session.project or draft['cue_id'] != self.session.selected_cue_id:
+            self._edit_draft = None
+            page._load_style_inspector()
+            return
+        # Keep the one draft alive through Command/Undo's synchronous refresh.
+        # The project receives exactly the values the user is still editing.
+        try:
+            page._style_control_changed()
+        finally:
+            self._edit_draft = None
+        page._load_style_inspector()
 
     def _effect_changed(self, _index: int = -1) -> None:
         page = self.page
@@ -2417,6 +2442,7 @@ class StudioStyleController:
             return
         if page._updating_style_ui or index < 0:
             return
+        self._edit_draft = None
         if not self.session.project or not self.session.selected_cue_id:
             return
         self._preset_apply_marker = marker_key
@@ -2441,6 +2467,13 @@ class StudioStyleController:
             return
         if page._updating_style_ui:
             return
+        if self._edit_draft is not None:
+            draft = self._edit_draft
+            if (_index < 0 and draft['project'] is self.session.project
+                    and draft['cue_id'] == self.session.selected_cue_id):
+                return
+            self._edit_draft = None
+            page._style_debounce_timer.stop()
         if _index >= 0 and not page._updating_style_ui:
             page._style_dirty = False
             page._update_style_dirty_label()
@@ -2448,6 +2481,11 @@ class StudioStyleController:
         if style is None:
             return
         page._updating_style_ui = True
+        # Blocking the controls (not only the slot guard) prevents polar X/Y
+        # synchronization and other observers from reading a half-loaded row.
+        blocked = [QSignalBlocker(control) for name, control in vars(page).items()
+                   if name.startswith(('style_', 'effect_', 'motion_'))
+                   and hasattr(control, 'blockSignals')]
         try:
             # Keep the project font visible even when it is not installed on
             # this machine. setCurrentText() with NoInsert can silently leave
@@ -2512,7 +2550,11 @@ class StudioStyleController:
                 page.style_outline2_width.setEnabled(style.outline2_width > 0)
                 if hasattr(page, "style_outline2_fields"):
                     page.style_outline2_fields.setVisible(bool(style.outline2_width > 0))
-            recipe = self.session.project.style_recipes.get(style.id, {}) if self.session.project else {}
+            # resolve_cue_visual returns the base preset's id; the rich shadow
+            # belongs to the selected cue's derived/AI recipe, not that base.
+            cue = self.session._cue_lookup.get(self.session.selected_cue_id)
+            recipe_id = cue.style_id if cue is not None and _index < 0 else style.id
+            recipe = self.session.project.style_recipes.get(recipe_id, {}) if self.session.project else {}
             page.style_shadow.setValue(style.shadow)
             shadow_payload = recipe.get("outline", {}).get("shadow", {}) if isinstance(recipe, Mapping) else {}
             # Legacy/native styles only persist the scalar compatibility
@@ -2591,6 +2633,8 @@ class StudioStyleController:
             if isinstance(recipe, Mapping) and recipe:
                 self._load_advanced_motion_controls(recipe)
         finally:
+            for blocker in blocked:
+                blocker.unblock()
             page._updating_style_ui = False
             _refresh_appearance_summaries(page)
 
