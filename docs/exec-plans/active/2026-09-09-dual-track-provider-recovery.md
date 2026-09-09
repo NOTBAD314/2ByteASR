@@ -16,7 +16,7 @@
 - 源码真实 UI 验证后才构建独立新包，冻结重验并交付路径/大小/SHA256/构建身份。不得把自动化冒充真人验收。
 
 ## Current state
-入口 HEAD 556a89a，用户故障启动日志对应运行提交83fe30f；旧 EXE SHA256当前核验为40808719927b4e58758994607d0c0bdf3fcc20834fc6031cb92e2e383283cf18。既有未跟踪dist-prev-8f242df-prebuild/保持不动。本轮生产/审计源码已提交至b60fde6；r2包内身份及Build Truth一致，冻结长测正在执行。真实Provider外发授权待答，独立浏览器file URL被工具安全策略拒绝，尚不宣称全部完成。
+入口 HEAD 556a89a，用户故障启动日志对应运行提交83fe30f；旧 EXE SHA256当前核验为40808719927b4e58758994607d0c0bdf3fcc20834fc6031cb92e2e383283cf18。既有未跟踪dist-prev-8f242df-prebuild/保持不动。本轮生产/审计源码已提交至03c4c19；最终r3包内身份、Build Truth、完整倍率矩阵、602秒实录与本地主题恢复均有真实证据。真实Provider外发授权待答，独立浏览器file URL被工具安全策略拒绝，尚不宣称全部完成。
 
 ## Tasks
 1. 保存本次 fixture/原始日志，核对旧包/用户工程，建立复现与输出采集。
@@ -24,6 +24,53 @@
 3. AI：完整阶段取证、UI 外同请求重放、时限/生命周期/恢复修改及 Provider/模板验证。
 4. 快速阴影/窗口回归；独立构建及冻结完整验证。
 5. 分块提交、更新状态/架构/已知问题与证据，逐条验收。
+
+## 当前交付与验收账本
+
+最终候选包：`dist/studio-recovery-20260909-r3/2ByteASR/2ByteASR.exe`，12,049,098字节；整个onedir配套目录必须保留。
+
+- EXE SHA256：`5ff779f2876f917629cc9947b4b1032f00415fbd33a93376a4bfb09b4d0fc86b`
+- 运行提交：`03c4c19f651546ab11709c0e67cc509d4985adce`；SourceSHA256：`ae1b14168ab2501b7c4be931051c9cbdfb4eee8e73e6995b453b6b3817539f0a`
+- 构建：2026-09-09 22:56:37 CST开始，98.103秒，channel=`studio-recovery-20260909-r3`。dirty来自接手前未跟踪的dist-prev备份；本轮生产修改均已提交。
+- Build Truth：467输入、455配套原文件、241内嵌模块、1spec、2原有主题资产，errors=[]；最终冻结主题进程内身份与以上一致。证据`tmp/dual-track-provider-recovery/build-r3/build-truth.json`。
+- r1/r2因审计倍率覆盖错误、模板入场缺陷而被后续版本取代，均保留，不能用旧“通过”标签代替最终门。
+
+所有证据以下均以`tmp/dual-track-provider-recovery/`为根：
+
+| 验证层与场景 | 结果与路径 |
+| --- | --- |
+| 源码，诊断素材实际1×/4×与操作 | `runs/playback-source-20260909-222309`，77.515s，22/22，WASAPI单轨分别440/880、皇冠mix_all双频，真实倍率三处一致 |
+| 源码，最终连续双轨 | `runs/endurance-source-20260909-224121`，24/24，602.000s；最长零样本47.542ms，GUI p95/max35.551/55.528ms，underrun0；109/120窗双频SNR>20dB，11窗失败保留 |
+| 源码11个异常频谱窗的归属 | `noisy-window-backend-comparison.json`：同刻callback PCM双频SNR最低74.672dB、RMS0.088316～0.088327，回环额外宽带能量在后端之后出现；具体输出/采集来源未定，未修改原门限 |
+| 源码，最终模板与原生应用 | `runs/theme-source-20260909-225348`，12.109s、7/7，Alpha57/225/255/255/255/88，实际保存工程和导出HTML重渲染 |
+| r2冻结，诊断长测（中间包） | `runs/endurance-frozen-20260909-222925`，24/24，602.014s，120/120双频窗，最长零样本46.313ms，GUI max70.134ms，underrun0；不能代替r3最终包长测 |
+| r3冻结，最终模板与原生应用 | `runs/theme-frozen-20260909-225926`，12.719s、7/7；Alpha与源码一致，`ai-applied-native.png`实际呈现白熊/琥珀镜/底部中文，非QWidget黑区推断 |
+| r3冻结，真实工程副本与消融 | `runs/playback-frozen-20260909-230020/230049/230118/230147/230216`：正常/无音频/无Web/无波形/basic，各4/4、18.8～19.3s、应用exit0。外层PowerShell末尾日志重定向语法失败，单轮原始证据完整，不重跑已成功应用流程 |
+| r3冻结，诊断完整矩阵与长测 | `runs/endurance-frozen-20260909-230340`，680.281s全流程、24/24；连续602.014s，120/120双频窗，最低SNR68.581dB、RMS0.061789；59,901个10ms窗无静音，最长精确零样本仅0.0208ms（一个采样点）；GUI p95/max35.653/50.398ms，follower帧龄max121.18ms，单endpoint101820/source generation17/underrun0，正常exit0 |
+| 真实Provider | 调用0；原始同配置重放输入`provider-replay-1/messages.json`已准备，自动审批阻塞、字段确认待答 |
+| 独立浏览器打开HTML | 未验证；Browser Use拒绝file URL并禁止绕行。应用内预览/导出文件重读渲染已经通过，二者不混称 |
+| 阴影/窗口 | 阴影两项快速源码回归通过；r3主题与真实工程六组仅观察到预期主窗口。Node为r3/tools/node/node.exe、hidden=true；原始Node认证弹窗历史身份依旧不明 |
+
+普通默认主轨模式与皇冠mix_all分别测试：前者按持久化选中轨出声，后者真实求和两种诊断音。用户最新工程`未眠野`的两条视频在10秒处有重叠，使用其只读副本；`未命名工程 14`留存副本但未作为本轮主工程（其V2从182.258秒起，不可把10秒测试假称为V1+V2）。原工程两份及旧83fe30f EXE哈希与入口一致，见`original-hashes-after.json`。
+
+真实工程r3正常组GUI一次872.679ms长间隔的栈明确落在审计自己的`screenshot_to_file → actor.call → Event.wait`；保留原始值并标注取证开销，不冒充生产回归或静默剔除。生产播放仍可见cue_table.selectRow约150～220ms刷新，未重构字幕列表，且不宣称固定FPS/200ms全通过。
+
+最终r3进程模块实测见`build-r3/runtime-modules.json`：主程序、音频端点、ffmpeg、mpv及Qt辅助进程均来自r3目录；所列17个Python/Qt模块无旧包路径。源码音频端点由python模块启动，冻结端点由同一个EXE的`--studio-audio-worker`入口启动，二者都走同一QAudioSink/进程内ring实现。
+
+最终长测窗口日志还有添加视频对话框及同主程序PID的两条弹出窗口记录；无Node/CMD/Chrome或系统权限窗口记录，未根据空标题猜测认证意图。所有本轮音频/媒体/Qt子进程已随测试正常退出；原mute值恢复，系统会话音量未被测试设置。最终EXE哈希及两份原工程/旧EXE哈希再次一致，见`original-hashes-final.json`。
+
+## 修改与提交
+
+| 提交 | 主要文件与结果 |
+| --- | --- |
+| 4056651 | audio_playback_graph、studio_video_flow、audio_engine、audio_process、audio_session_status；统一已解析音频路由，记录真实分轨与设备能量/格式/会话状态 |
+| 9c876a7 | studio_live_canvas、studio_advanced_flow；批量像素校验，保留原阈值/步幅/边界 |
+| 1a9b83e | ai_providers、web_theme_compiler、theme_generation_policy、provider_diagnostics、provider_service、studio_theme_draft、studio_workspace、local_subtitle_theme；独立总限/无活动、流解析与明确降级 |
+| 87d0ef1 | verify_dual_track_recovery及recovery_*_audit、studio_acceptance_audit；正规源/冻结入口、真实控件与输出录音 |
+| b60fde6 | 修正实际popup事件目标，加入widget/Clock/audio倍率断言、原生应用截图、无正文与无EOF的真实CLI管道fixture |
+| 03c4c19 | 本地模板延迟退场使用forwards，新增六帧Alpha实证门；提示同步防覆盖并修正九个分节计数 |
+
+定向测试按文件隔离：audio_graph_contract13、dual_track_provider_recovery13、p0_short_closeout7、web_theme_compiler6、cli_probe_continuity5、p0_theme_retry_ui1、p0_shadow_input2、p73b_services4（既有known_unauthenticated失败排除）。共51项不同测试，重跑不累加；并非全仓绿。新增五份曾误落真实用户日志目录的合成流日志已获用户精确授权后逐文件哈希核对移回tmp/unit-streams；后续LOCALAPPDATA/APPDATA隔离。
 
 ## Verification strategy
 所有测试工程/配置/媒体/日志/音频/截图写 tmp/dual-track-provider-recovery/。真实工程只读复制，不改原件。Provider 实验建议最多 3 次，每次先记假设；不并发 GUI 性能测试和构建。源码/冻结/Provider/输出录音/真人证据分开。
@@ -70,13 +117,13 @@
 - 正规源码 `runs/endurance-source-20260909-213739` 完成：全流程680.844s，连续双轨602.020s，12/12控件/播放门，正常exit0；全段单endpoint56212/source generation17/underrun0，GUI p95/max39.566/81.710ms，V2采样帧龄max132.21ms。120个每5秒取1秒实录窗均检出440/880Hz，最低相对谱噪声26.23dB。期间Windows会话音量从0.18经0降为0.04，程序音量一直0.7；不改其音量，不宣称固定外放响度。
 - 正规源码主题 `runs/theme-source-20260909-215021` 10.453s、6/6、exit0；已有候选重试的Provider故障为明确fixture，随后真实Renderer、本地降级、应用、HTML导出均通过。原始同配置重放输入已本地准备到 provider-replay-1/messages.json（7025字符），仍未发送。
 - 当前真实工程副本 `runs/playback-source-20260909-215156` 19.25s两条选轨门通过；audio-off、web-off、waveform-off分别约19.5s完成。basic第一次因隐藏波形后音轨头不存在而审计失败，已调整为先静音再隐藏，只重跑该无效消融。
-
-## Blockers
 - r2冻结runs/endurance-frozen-20260909-222925：24/24实际倍率/播放门，连续602.014s，120/120频谱窗双频，最长零样本46.313ms；GUI p95/max35.327/70.134ms，单endpoint79192/source generation17/underrun0。实际模块路径全部指向独立r2目录。
 - 最终源码音频runs/endurance-source-20260909-224121：24/24、连续602.000s，最长零样本47.542ms，GUI p95/max35.551/55.528ms；系统会话volume稳定0.04，单endpoint95528/source generation17/underrun0。但109/120频谱窗满足>20dB，15～80秒中的11窗有额外宽带能量，保留原门失败，不据此声称120窗全通过；两频峰值始终非零，需与backend核对噪声归属。
 - 模板入场修正源码runs/theme-source-20260909-225348：7/7、12.109s，首/中/末alpha峰57/255/88（六帧57、225、255、255、255、88），原生应用/导出通过；修正后定向13项1.63秒通过。即将构建独立r3；原r2主题首帧255的证据保留为缺陷。
-- 原始同配置Grok重放被自动审批拒绝，理由为私有cue正文/说话人向Grok的字段级授权不足。精确确认已发出，尚无答复，本轮真实Provider调用数0；不能以fixture310秒年龄或CLI合成进程代替真实等待。
-- Edge打开导出theme.html被Browser Use的file URL策略拒绝，并明确禁止其他浏览器/原始CDP绕行；保留本地Renderer及原生mpv证据，不把它写成双击独立浏览器验收。
-- accepted=false，USER VERIFIED: NOT VERIFIED；完成剩余本地/冻结验证后更新，暂保留active。
 - 冻结r1（87d0ef1，EXE SHA130275b5…）680秒流程完成，但查原始速率发现审计键盘操作选错下拉项：标为4×实际0.5×，冻结长段亦0.5×；源码原长段1×属实，源码4×标签同样无效。此前所有未断言真实速率的4×结论撤回，补真实popup行点击及widget/clock/audio三处速率门后重跑；r1保留为失败覆盖证据，不能作为最终4×验收。
 - 修正倍速审计后源码 runs/playback-source-20260909-222309：77.515s，22/22含每步widget/clock/audio实际速率一致；4×/暂停恢复/seek/显隐均为4.0，最后1×恢复正确，实录对应双轨1× RMS0.002460、两频幅0.002463/0.002458，4×RMS0.002457。弹出列表键盘事件需发给view，不能发给combo。theme-source-20260909-222502再以时间码输入1.5s，原生mpv截图可见底部白熊琥珀镜+中文、背景透出红色视频；6/6、11.985秒。允许进入独立r2构建。
+
+## Blockers
+- 原始同配置Grok重放被自动审批拒绝，理由为私有cue正文/说话人向Grok的字段级授权不足。精确确认已发出，尚无答复，本轮真实Provider调用数0；不能以fixture310秒年龄或CLI合成进程代替真实等待。
+- Edge打开导出theme.html被Browser Use的file URL策略拒绝，并明确禁止其他浏览器/原始CDP绕行；保留本地Renderer及原生mpv证据，不把它写成双击独立浏览器验收。
+- 本地及最终冻结程序的可执行验证已完成；因真实Provider与独立浏览器两门未关闭，accepted=false，USER VERIFIED: NOT VERIFIED，计划保留active。下一步先处理已经准备好的精确外发授权，不把验收转成要求用户重新测全部播放流程。
