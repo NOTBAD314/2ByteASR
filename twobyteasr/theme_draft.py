@@ -164,6 +164,17 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
             result['text_cases'].append(dict(duration_ms=duration,text=text,speaker=speaker,path=str(path),
                 passed=passed,invalid_runs=invalid,diagnostics=details))
             if not passed:result['errors'].append(f'{duration}ms中文案例存在隐字或裁切')
+            phases=[]
+            for fraction in (.15,.95):
+                check();progress(f'检查 {duration}ms 字幕 {round(fraction*100)}% 动画')
+                png=session.live_pause(cue_ms=duration*fraction,stage_ms=duration*fraction,timeout=4.)
+                path=output/f'text-case-{duration}-{round(fraction*100)}.png'
+                path.write_bytes(png)
+                diagnostics=session._live_request({'type':'live_diagnostics','selectors':['.wt-w']},timeout=3.)['diagnostics']
+                phases.append(dict(fraction=fraction,path=str(path),diagnostics=diagnostics))
+                if diagnostics.get('script_errors'):
+                    result['errors'].append(f'{duration}ms字幕动画页面错误')
+            result['text_cases'][-1]['entry_exit_frames']=phases
         result['elapsed_seconds'] = time.monotonic()-started
         check()
         if result['errors']: raise DraftValidationError('；'.join(result['errors']))

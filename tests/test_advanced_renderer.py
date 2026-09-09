@@ -37,12 +37,13 @@ def _cyberpunk_recipe():
 def test_advanced_route_compiles_only_safe_composition_data():
     project = SubtitleProject(
         media=StudioMedia(path="D:/source.mp4", duration_ms=10_000, width=1920, height=1080),
-        cues=[StudioCue(id="cue-1", start_ms=0, end_ms=10_000, text="ADVANCED RENDER", style_id="cyber")],
+        cues=[StudioCue(id="cue-1", start_ms=0, end_ms=10_000, text="ADVANCED RENDER", style_id="cyber", speaker_id="speaker-one")],
     )
     project.style_recipes["cyber"] = _cyberpunk_recipe()
     assert project_requires_advanced(project)
     payload = compile_composition_data(project, width=1920, height=1080, fps=30, start_seconds=0, duration_seconds=10)
     assert payload["durationInFrames"] == 300
+    assert payload['cues'][0]['speaker'] == 'speaker-one'
     recipe = payload["recipes"]["cyber"]
     assert set(recipe["components"]) == TRUSTED_COMPONENTS
     assert len(recipe["strokes"]) == 2

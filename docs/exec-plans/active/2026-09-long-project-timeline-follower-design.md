@@ -73,3 +73,13 @@
 - 冻结主进程采样tmp/frozen-long-r3/main-profile.json：主线程903样本，stable_hash重复深拷贝43样本、audit每秒递归process.children31样本。将进程枚举完全移到既有采集线程，同一tick快照hash只计算一次。225秒长帧与画布resize同步，未认定全是采样扰动；后续无附加采样复验。矩阵起播前暂停等待最长3.418秒，目标视频265.75ms已到，另录start阶段完整数据，连续播放5秒/五分钟从Clock实际前进起计，加入真实cadence门，不能用原来的target-only检查宣称性能通过。音频路径不修改。
 
 - 后续131056真实三轨4×30秒：去重ACK36.75/36.78fps、p9543.66/47.71ms、max135.68/141.95ms，close_cleanup_completed/audio_idle均真且exit0。131329增加同轮follower到帧2ms有界合并后ACK36.34/36.41fps、p9545.82/45.33ms，原生发布由约63→50.86fps（去除重复上传，未降低独立帧目标）；最多202.78ms。48项快照/撤销/多轨语义、9项多轨映射回归通过。r4最终全矩阵及300秒复验须独立记录。
+
+- r4 Build Truth全部一致：7a1265e，456输入，11825387字节，EXE SHA0377efa08a460911c0e8905ad44edb158d1f7608bf0603efcc9ae496ef17f722。真实原稿131859为35/35，草稿60.44fps/p9527.73ms，暖native126–163ms；但草稿fps不等于连续native。复核补缺口：使用现有web-clock audit+真实长FLV/原稿工程测连续native；新增可选真实导出workspace按钮在EXE内执行并保留缓存MOV/实际props；短cue增加15%/95%截图补齐中点。新r5须构建并复验，r4数据保留。
+
+- 用户明确授权音频预览局部例外（原补丁tmp/audio-preview-index-proposal.patch）：仅预览层副本复用当前工程视频已启用的无损索引，不新建索引，不改endpoint/graph/时间戳/导出。生产解码命令12格PCM：0/249/250/611234/5080167ms×1/4共10格逐样本完全相同；尾部1×有8个立体声采样帧起点差0.166667ms，4×atempo输出不相同，正补共同AAC包及连续解码参考，不放宽原失败。
+- r4完整132024：三轨12格全部37–38fps/p95≤43.75ms/max≤140.48ms；仅V1深seek起播超10秒(raw音频0PCM)及V2深seek2×一次ACK362.2ms未过。后者真实native RGBA文件write336.178ms：视频发布改为有ACK寿命的mmap双缓冲，跨epoch仍不覆盖未确认槽，detach停止发布线程。新增真实文件读取/取消ACK/释放mapping测试通过。r4后续五分钟在用户切换回合时被中断于167.8秒，不能称完成。
+- 实际导出按钮首次133259失败：生产默认8个Remotion页面、原始1440p60fps/180帧，animation pause timeout。Web主题单段与分段总页面并发均限制2，不删ready门/不改画质；133857默认源规格34.454秒成功，缓存737571489字节，但验收自行重算props漏了prepared job的60fps导致缓存查找失败。改为只读观察真实advanced_overlay_command对应props；134657全部37门通过、实际720p30fps/90帧MP4与透明MOV保存。进一步发现正式compile_composition_data遗漏speaker，已补传snapshot.speaker；此项需要新冻结成片六帧对照，不能沿用手写CLI带speaker的证明。
+- p68剩余两项已按当前真实契约修正：鼠标位置写cue.transform/一条撤销、共享style不动；分析模式用禁调用runner验证MODEL_SKIPPED而非查return文本。与原生buffer及advanced共27项通过。原20/2失败日志仍保留。
+- 用户报告tmp占200GB，已核对并删除14份冗余11.54GiB索引/partial，共161.54GiB；保留103751共用索引。tmp33.38GiB、C盘空闲213.16GiB，JSON/日志/截图/主要MOV/旧包/用户源均保留；清理清单在reports/archive/assets/2026-09-long-project/cleanup-seek-index.json。后续验收的TEMP/TMP也归属自己的tmp输出，避免OS临时缓存散落。
+
+- 源码135712深seek专项20格/63门通过，start10.11–79.83ms，三轨1/2/3/4×每路37.7–38.6fps、p95≤38.43ms/max≤130.82ms。已核对运行audio source真正采用唯一保留index，而canonical/导出仍原FLV。尾部AAC包/连续参考仍在核对，新的完整冻结五分钟尚未跑。

@@ -263,6 +263,7 @@ def test_transform_mouse_drag_moves_subtitle(monkeypatch, tmp_path):
     rect = overlay._subtitle_rect()
     start = rect.center().toPoint()
     before = (overlay.position_x, overlay.position_y)
+    undo_count = page.undo_stack.count()
     press = QMouseEvent(
         QEvent.Type.MouseButtonPress,
         QPointF(start),
@@ -296,7 +297,13 @@ def test_transform_mouse_drag_moves_subtitle(monkeypatch, tmp_path):
     after = (overlay.position_x, overlay.position_y)
     style = next(item for item in page.project.styles if item.id == page.project.cues[0].style_id)
     assert after != before
-    assert (round(style.position_x), round(style.position_y)) == after
+    cue = page.project.cues[0]
+    from twobyteasr.style_resolution import resolve_cue_visual
+    resolved = resolve_cue_visual(page.project, cue).style
+    assert (round(cue.transform['position_x']), round(cue.transform['position_y'])) == after
+    assert (round(resolved.position_x), round(resolved.position_y)) == after
+    assert (style.position_x, style.position_y) == (None, None)
+    assert page.undo_stack.count() == undo_count + 1
     page.close_page()
 
 
@@ -391,7 +398,17 @@ def test_analysis_purpose_skips_expensive_final_stages():
     assert '== "analysis"' in source
     assert "stage_total = 8 if analysis_transcript else 11" in source
     assert 'skips=["review_asr", "firered_llm", "cloud_polish", "ai_grouping"]' in source
-    assert "if analysis_transcript:\n            return []" in source
+    import moss_firered_pipeline as pipeline
+    events = []
+    legacy = types.SimpleNamespace(record_run_event=lambda event, **data: events.append((event, data)))
+    def forbidden_runner():
+        raise AssertionError('analysis must not invoke the skipped model')
+    assert pipeline._run_audited_model_stage(legacy, model_id='qwen3-asr',
+        role='text_verification', backend='local', media_path='not-opened.wav',
+        worker='', runtime='', runner=forbidden_runner, selected=False,
+        skip_reason='analysis_transcript') == []
+    assert [event for event, _ in events] == ['MODEL_SKIPPED']
+    assert events[0][1]['failure_reason'] == 'analysis_transcript'
     assert "if not analysis_transcript:" in source
     assert "not analysis_transcript\n        and legacy.RUNTIME_SETTINGS" in source
     assert "analysis_transcript_pipeline" in source

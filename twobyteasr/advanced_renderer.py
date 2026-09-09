@@ -569,6 +569,7 @@ def compile_composition_data(
         cues.append({
             "id": cue.id,
             "text": cue.text,
+            "speaker": snapshot.speaker,
             "translation": getattr(snapshot, "translation", ""),
             "startMs": max(0, cue.start_ms - start_ms),
             "endMs": min(round(duration_seconds * 1000), cue.end_ms - start_ms),
@@ -693,6 +694,13 @@ def _overlay_active_windows(
     return [(a, b) for a, b in merged]
 
 
+def _web_theme_composition(props: Mapping[str, object]) -> bool:
+    return any(isinstance(recipe, Mapping) and recipe.get('webTheme')
+               for recipe in (props.get('recipes') or {}).values()) or any(
+        isinstance(cue, Mapping) and isinstance(cue.get('visual'), Mapping)
+        and cue['visual'].get('webTheme') for cue in (props.get('cues') or []))
+
+
 class AdvancedRendererBackend:
     def __init__(self, renderer_root: str | os.PathLike[str] | None = None):
         self.root = Path(renderer_root or Path(__file__).resolve().parents[1] / "renderer").resolve()
@@ -743,6 +751,14 @@ class AdvancedRendererBackend:
             parallel = min(4, len(missing))
             cpu_count = os.cpu_count() or 8
             per_process = max(2, min(8, cpu_count // max(1, parallel)))
+            if _web_theme_composition(props):
+                # Full-stage HTML/filter/SVG pages have much higher compositor
+                # pressure than text. Bound total pages, including segments.
+                parallel = min(2, len(missing))
+                per_process = max(1, 2 // parallel)
+            if trace:
+                trace('advanced_overlay_parallelism', {'processes':parallel,
+                    'pages_per_process':per_process,'total_pages':parallel*per_process})
             total_missing = sum(b - a + 1 for a, b, _path in missing)
             done_all = {"frames": 0}
             per_tag_done: dict[Path, int] = {}
@@ -931,6 +947,8 @@ class AdvancedRendererBackend:
                 f"--props={props_path}", "--codec=prores", "--prores-profile=4444",
                 "--pixel-format=yuva444p10le", "--image-format=png", "--log=verbose",
             ]
+            if _web_theme_composition(props):
+                command.append('--concurrency=2')
             if chrome.is_file():
                 command.append(f"--browser-executable={chrome}")
             if trace: trace("advanced_overlay_command", command)

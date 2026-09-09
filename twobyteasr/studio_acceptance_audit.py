@@ -24,6 +24,9 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
+    temporary = output/'temp'
+    temporary.mkdir(exist_ok=True)
+    os.environ.update(TMP=str(temporary), TEMP=str(temporary))
     from PySide6 import QtCore
     original = QtCore.QSettings
     class AuditSettings(original):

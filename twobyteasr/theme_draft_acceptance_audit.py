@@ -1,6 +1,7 @@
 """Fixed original response through actual headed Studio and archive renderer."""
 from __future__ import annotations
 import json
+import os
 import time
 import traceback
 from pathlib import Path
@@ -23,7 +24,8 @@ def start_theme_draft_acceptance(window,output):
             self.timer=QTimer(self);self.timer.timeout.connect(self.tick);self.timer.start(20)
         def tick(self):
             try:
-                if time.monotonic()-self.started>180:raise TimeoutError('theme UI acceptance timeout')
+                timeout=420 if os.environ.get('TWOBYTEASR_ORIGINAL_VIDEO_EXPORT')=='1' else 180
+                if time.monotonic()-self.started>timeout:raise TimeoutError('theme UI acceptance timeout')
                 if callable(self.pending):
                     if not self.pending():return
                 elif time.monotonic()<self.pending:return
@@ -158,6 +160,67 @@ def start_theme_draft_acceptance(window,output):
                 and drafts.current.theme_json==before.theme_json)
             self.result['final_request']=drafts.diagnostics()
             window.grab().save(str(output/'final-controls.png'))
+            if os.environ.get('TWOBYTEASR_ORIGINAL_VIDEO_EXPORT')=='1':
+                # Exercise the real export workspace button and its captured
+                # project/job inside this very EXE, not a source-only CLI.
+                self.page._stop_storyboard_animation()
+                page.studio_render_button.click()
+                yield lambda:page.export_workspace is not None
+                export=page.export_workspace
+                # Constructor schedules its initial preset on the next turn.
+                # Configure after that real UI initialization has completed.
+                yield .2
+                export.directory.setText(str(output))
+                export.filename.setText('Death-Stranding-Frozen')
+                export.encoder.setCurrentIndex(export.encoder.findData('libx264'))
+                if os.environ.get('TWOBYTEASR_ORIGINAL_EXPORT_SOURCE_SIZE')!='1':
+                    export.resolution.setCurrentIndex(next(i for i in range(export.resolution.count())
+                        if tuple(export.resolution.itemData(i))==(1280,720)))
+                    export.fps.setCurrentIndex(next(i for i in range(export.fps.count())
+                        if float(export.fps.itemData(i))==30.))
+                export.audio.setCurrentIndex(export.audio.findData('none'))
+                export.export_range.setCurrentIndex(export.export_range.findData('in_out'))
+                export.in_ms=0;export.out_ms=3000;export._update_range()
+                yield .1
+                self.result['video_export']=dict(button_enabled=export.export_button.isEnabled(),
+                    output=str(export.export_target().full_path),events=[],
+                    settings=vars(export._render_settings()),range=export._range_seconds())
+                export.render_succeeded.connect(lambda path:self.result['video_export'].update(succeeded=path))
+                export.render_failed.connect(lambda error:self.result['video_export'].update(error=error))
+                real_trace=export._export_trace
+                def observed_trace(event,*args,**kwargs):
+                    real_trace(event,*args,**kwargs)
+                    if event=='advanced_overlay_command':
+                        command=args[0]
+                        props_path=next(Path(str(part).removeprefix('--props='))
+                            for part in command if str(part).startswith('--props='))
+                        # Observe the exact prepared export props. Source-mode
+                        # defaults may resolve FPS from ffprobe inside the job.
+                        (output/'export-props.json').write_bytes(props_path.read_bytes())
+                        self.result['video_export']['command']=[str(part) for part in command]
+                export._export_trace=observed_trace
+                started=time.perf_counter()
+                export.export_button.click()
+                yield lambda:not export._running
+                export._export_trace=real_trace
+                evidence=self.result['video_export']
+                evidence.update(elapsed_ms=(time.perf_counter()-started)*1000,
+                    advanced_route=export._advanced_route,
+                    success_page=export.pages.currentWidget() is export.success_page,
+                    failure=getattr(export,'_last_failure',''))
+                path=Path(evidence['output'])
+                evidence['bytes']=path.stat().st_size if path.is_file() else 0
+                self.check('actual_video_export_button',bool(evidence.get('succeeded'))
+                    and evidence['success_page'] and evidence['advanced_route'] and evidence['bytes']>0)
+                from .advanced_renderer import _overlay_cache_path
+                import shutil
+                props=json.loads((output/'export-props.json').read_text(encoding='utf8'))
+                cached=_overlay_cache_path(props)
+                evidence['cached_overlay']=str(cached)
+                self.check('actual_export_overlay_available',cached.is_file())
+                shutil.copyfile(cached,output/'Death-Stranding-Original.mov')
+                window.grab().save(str(output/'video-export-success.png'))
+                page._close_export_workspace()
         def finish(self):
             self.timer.stop()
             drafts=self.page._theme_drafts()
