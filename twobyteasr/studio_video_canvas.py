@@ -367,9 +367,13 @@ class MpvCanvas(QFrame):
         never overwrite the file mpv is still reading.
         """
         self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
+        from .overlay_buffer import OverlayBuffer
+        buffers = {}
         while True:
             item = self._video_fast_queue.get()
             if item is None:
+                for buffer in buffers.values():
+                    buffer.close()
                 return
             epoch, overlay_id, image, display_rect, context = item
             if epoch != self._video_overlay_epoch:
@@ -387,7 +391,13 @@ class MpvCanvas(QFrame):
                 with self._overlay_file_lock:
                     slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
                     path = self._compositor_overlay_dir / f"overlay-{overlay_id}-{slot}.rgba"
-                    path.write_bytes(image.constBits())
+                    pixels = image.constBits()
+                    buffer = buffers.get((overlay_id, slot))
+                    if buffer is None or buffer.capacity < len(pixels):
+                        if buffer is not None:
+                            buffer.close()
+                        buffer = buffers[(overlay_id, slot)] = OverlayBuffer(path, len(pixels))
+                    buffer.write(pixels)
                     written = perf_counter()
                     posted = controller.post_raw_overlay(
                         overlay_id, path,
@@ -402,8 +412,8 @@ class MpvCanvas(QFrame):
                 # Do not rotate back onto a file still being read by mpv.
                 # Waiting belongs to this publisher, never the GUI. The input
                 # queue remains bounded/latest-wins while an actor is busy.
-                while (posted and not acknowledged.wait(.05)
-                       and epoch == self._video_overlay_epoch and controller.running):
+                while (posted and not acknowledged.wait(.005) and controller.running
+                       and controller is self.controller):
                     pass
                 self._video_upload_samples.append(dict(**context, overlay_id=overlay_id,
                     epoch=epoch, started=started, write_ms=(written-started)*1000,
@@ -1883,6 +1893,8 @@ class MpvCanvas(QFrame):
         for overlay_id in tuple(self._active_compositor_overlays):
             self.remove_compositor_overlay(overlay_id, force=True)
         # 二十七轮：停掉 web-live 发布线程（毒丸；线程 daemon，进程退出也无碍）。
+        self._video_overlay_epoch += 1
+        self._video_fast_queue.put_nowait(None)
         self._web_live_epoch += 1
         try:
             self._web_fast_queue.put_nowait(None)
