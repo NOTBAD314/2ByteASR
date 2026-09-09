@@ -36,7 +36,11 @@ def start_web_clock_acceptance(window, output: Path):
             page=self.page
             yield lambda: page.project is not None and page.video._startup_state=='READY'
             for track in page.project.video_tracks[1:]:track.enabled=False
-            cue=page.project.cues[0];cue.start_ms=500;cue.end_ms=5500
+            # Five seconds at each rate measures sustained presentation; the
+            # original 1.7 s windows contained only about 65 native frames.
+            # Keep the author HTML/CSS unchanged and extend only this cue span.
+            phase_seconds=5.
+            cue=page.project.cues[0];cue.start_ms=500;cue.end_ms=11500
             if os.environ.get('TWOBYTEASR_WEB_CLOCK_ORIGINAL')!='1':
                 cue.text='跳过几个条件'
             self.result['continuous_sample_text']=cue.text
@@ -101,9 +105,10 @@ def start_web_clock_acceptance(window, output: Path):
             for rate in (1.,2.):
                 page.video.set_paused(True);page._seek(.6);yield .2
                 page._set_speed(rate)
-                before=len(self.result['publishes']);native_before=len(page.video.web_publication_metrics)
+                before=len(self.result['publishes'])
                 t=time.perf_counter();page.video.set_paused(False)
-                yield 1.7
+                yield phase_seconds
+                end=time.perf_counter()
                 page.video.set_paused(True)
                 frames=self.result['publishes'][before:]
                 intervals=[(b['wall']-a['wall'])*1000 for a,b in zip(frames,frames[1:])]
@@ -111,8 +116,12 @@ def start_web_clock_acceptance(window, output: Path):
                     'first_ms':(frames[0]['wall']-t)*1000 if frames else None,
                     'p95_ms':statistics.quantiles(intervals,n=100)[94] if len(intervals)>1 else None,
                     'max_ms':max(intervals,default=0)})
-                applied=[x for x in list(page.video.web_publication_metrics)[native_before:] if x['applied']]
-                applied=[x for x in applied if x.get('applied_at') and t<=x['applied_at']<=time.perf_counter()]
+                # Time identities remain valid when the bounded deque wraps.
+                applied=[x for x in list(page.video.web_publication_metrics)
+                    if x['applied'] and x.get('applied_at') and t<=x['applied_at']<=end]
+                self.result['rates'][-1].update(start_perf=t,end_perf=end,
+                    wall_seconds=end-t,native_frames=applied,
+                    worker_metrics=list(page._web_live_worker.metrics))
                 gaps=[(b['applied_at']-a['applied_at'])*1000 for a,b in zip(applied,applied[1:])]
                 self.result['rates'][-1]['native_applied']={'frames':len(applied),
                     'fps':(len(applied)-1)/(applied[-1]['applied_at']-applied[0]['applied_at']) if len(applied)>1 else 0,
@@ -139,7 +148,10 @@ def start_web_clock_acceptance(window, output: Path):
             worker=page._web_live_worker
             self.result['worker_metrics']=list(worker.metrics)
             self.result['native_publication_metrics']=list(page.video.web_publication_metrics)
-            self.check('same-page-cue-swaps',sum(x['phase']=='page_load' for x in worker.metrics)==1)
+            observed_metrics={ (x['wall'],x['phase']):x for rate in self.result['rates']
+                for x in rate['worker_metrics'] }
+            observed_metrics.update({(x['wall'],x['phase']):x for x in worker.metrics})
+            self.check('same-page-cue-swaps',sum(x['phase']=='page_load' for x in observed_metrics.values())==1)
             self.check('no-runtime-errors',not any(x['phase']=='error' for x in worker.metrics))
             # A live HTML cue keeps its real page during a timeline resize.
             page._seek(2.);yield .2

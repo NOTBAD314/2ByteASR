@@ -309,16 +309,18 @@ class MpvCanvas(QFrame):
                     done.set()
                 with self._overlay_file_lock:
                     if epoch != self._web_live_epoch:continue
-                    self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
+                    locked_at=perf_counter()
                     slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
                     from .overlay_buffer import OverlayBuffer
                     path = self._compositor_overlay_dir / f"web-overlay-{overlay_id}-{slot}.rgba"
                     pixels = cropped.constBits()
                     buffer = self._web_pixel_buffers.get((overlay_id, slot))
                     if buffer is None or buffer.capacity < len(pixels):
+                        self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
                         if buffer is not None:
                             buffer.close()
                         buffer = self._web_pixel_buffers[(overlay_id, slot)] = OverlayBuffer(path, len(pixels))
+                    allocated_at=perf_counter()
                     buffer.write(pixels)
                     written_at=perf_counter()
                     posted = controller.post_raw_overlay(
@@ -345,6 +347,9 @@ class MpvCanvas(QFrame):
                     'queue_ms':(started-float(context.get('received_perf',started)))*1000,
                     'decode_ms':(decoded_at-started)*1000,'crop_copy_ms':(cropped_at-decoded_at)*1000,
                     'write_ms':(written_at-cropped_at)*1000,
+                    'lock_wait_ms':(locked_at-cropped_at)*1000,
+                    'allocate_ms':(allocated_at-locked_at)*1000,
+                    'mmap_write_ms':(written_at-allocated_at)*1000,
                     'upload_ack_ms':(applied_state.get('at',perf_counter())-written_at)*1000,
                     'applied':applied_state.get('ok',False),'pixels':[cropped.width(),cropped.height()]})
             except (OSError, RuntimeError, ValueError):

@@ -457,6 +457,9 @@ class LiveWebPreviewWorker(QObject):
                                or abs(cue-expected) > (45 if playing else .5)
                                or abs((stage-cue)-(applied[1]-applied[0])) > 45)
                     if changed:
+                        sync_reason = ('initial' if applied is None else 'pause_change' if playing != applied[2]
+                            else 'rate_change' if rate != applied[3] else 'clock_drift')
+                        drift_ms = cue-expected if expected is not None else None
                         t0 = time.perf_counter()
                         if playing:
                             service.live_play(cue_ms=cue, stage_ms=stage, rate=rate, every_nth_frame=1)
@@ -464,6 +467,7 @@ class LiveWebPreviewWorker(QObject):
                         else:
                             png = service.live_pause(cue_ms=cue, stage_ms=stage)
                         self._metric("play" if playing else "seek", t0)
+                        self.metrics[-1].update(sync_reason=sync_reason,drift_ms=drift_ms)
                         applied = (cue, stage, playing, rate, wall)
                         latest = self._resolve_time(started)
                         if self._stop.is_set() or generation != self._configuration_generation or latest is None:
@@ -478,10 +482,19 @@ class LiveWebPreviewWorker(QObject):
                         seq, _ = service.live_latest(since_seq=0)
                     if playing:
                         t0 = time.perf_counter()
+                        generation_of_clock = getattr(self._time_provider, 'discontinuity_generation', lambda: None)
+                        clock_generation = generation_of_clock()
+                        before_frame = self._resolve_time(started)
                         seq, png = service.live_latest(since_seq=seq)
                         if png and generation == self._configuration_generation and not self._stop.is_set():
                             current = self._resolve_time(started)
-                            if current and current[2]:
+                            elapsed_ms=(time.perf_counter()-t0)*1000
+                            clock_changed=clock_generation != generation_of_clock()
+                            if clock_changed:
+                                applied=None
+                            if (current and before_frame and current[2] and current[3] == before_frame[3]
+                                and not clock_changed
+                                and abs(current[0]-(before_frame[0]+elapsed_ms*before_frame[3])) <= 60):
                                 self.frame_ready.emit(WebFrame(png,id(self),content_key,generation), current[0], current[1])
                                 self._metric("frame_transport", t0)
                                 self.metrics[-1].update(getattr(service, 'last_live_frame_metrics', {}))

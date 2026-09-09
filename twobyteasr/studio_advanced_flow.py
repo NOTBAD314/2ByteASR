@@ -245,7 +245,12 @@ class StudioAdvancedFlowMixin:
                 playback = self.video.playback_position_snapshot()
             except Exception:
                 return None
-            position_ms = float(playback.presentation_media_ms)
+            clock = getattr(self.video, '_playback_clock', None)
+            # The worker polls faster than the GUI snapshot is refreshed.
+            # Read the sole clock's current presentation time; stale samples
+            # otherwise look like drift at 2x/4x and repeatedly restart CDP.
+            position_ms = float(clock.presentation_position_ms() if clock is not None
+                                else playback.presentation_media_ms)
             if getattr(self, "_playback_mode", "source") == "mapped" and self.project:
                 mapped = source_to_timeline(sequence_of(self.project), int(position_ms))
                 if mapped is not None:
@@ -309,6 +314,8 @@ class StudioAdvancedFlowMixin:
                 rate,
             )
 
+        provide.discontinuity_generation = lambda: getattr(
+            self.video.playback_position_snapshot(), 'playback_generation', None)
         return provide
 
     def _web_live_is_fresh(self) -> bool:

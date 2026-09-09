@@ -71,7 +71,8 @@ const attachLiveScreencast = (client) => {
     liveState().frameSeq += 1;
     const captured = Number(event.metadata?.timestamp || 0) * 1000;
     if (!captured || captured >= state.captureEpochMs) {
-      state.latest = {seq: state.frameSeq, data: event.data, ts: now(), captured_ms: captured};
+      state.lastFrameAt = started;
+      state.latest = {seq: state.frameSeq, data: event.data, ts: now(), captured_ms: captured, source: 'screencast'};
     }
     try {
       await client.send('Page.screencastFrameAck', {sessionId: event.sessionId});
@@ -460,6 +461,7 @@ const handleLiveSet = async (message) => {
   // LIVE has its own pages and does not cancel unrelated export/card jobs.
   const page = await ensureLivePage(Number(message.width || 1280), Number(message.height || 720));
   liveState().scriptErrors = [];
+  liveState().playing = false;
   // The wrapped page has no setContent — park the HTML in a temp file and
   // navigate to it (file:// keeps CJK + big CSS out of URL encoding limits).
   const os = await import('node:os');
@@ -528,6 +530,8 @@ const handleLivePlay = async (message) => {
     if (typeof driver !== 'function') throw new Error('live play driver missing');
     await driver(cue, stage, r);
   }, cueMs, stageMs, rate);
+  liveState().playing = true;
+  liveState().lastFrameAt = performance.now();
   record('live_play', {total_ms: elapsed(started), cue_ms: cueMs, rate});
   send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), cue_ms: cueMs, stage_ms: stageMs, rate});
 };
@@ -537,6 +541,7 @@ const handleLivePause = async (message) => {
   touchLiveIdle();
   // LIVE has its own pages and does not cancel unrelated export/card jobs.
   if (!liveState().page) throw new Error('live page not configured (live_set first)');
+  liveState().playing = false;
   await ensureLiveScreencast(Number(message.every_nth_frame || 1));
   liveState().latest = null;
   liveState().captureEpochMs = now();
@@ -573,7 +578,28 @@ const handleLiveText = async (message) => {
 const handleLiveLatest = async (message) => {
   if (!liveState().page) throw new Error('live page not configured (live_set first)');
   const since = Number(message.since_seq || 0);
-  const latest = liveState().latest;
+  const state = liveState();
+  // Chromium screencast can stop sending damage notifications while CSS
+  // switches between layout and compositor-only animations. Request actual
+  // pixels from the same running page after 100 ms without a pushed frame;
+  // do not pause, replay, change the clock, or reuse a cached bitmap.
+  if (state.playing && !state.capturePending && performance.now()-state.lastFrameAt > 100) {
+    const control = state.control, sequence = state.frameSeq;
+    const page = state.page, generation = state.generation, capturedAfter = now();
+    const started = performance.now();
+    state.capturePending = true;
+    try {
+      const data = await captureLivePng();
+      if (control === state.control && state.playing && sequence === state.frameSeq
+          && page === state.page && generation === state.generation) {
+        state.captureEpochMs = Math.max(state.captureEpochMs, capturedAfter);
+        state.latest = {seq: ++state.frameSeq, data, ts: now(), captured_ms: capturedAfter, source: 'fresh_capture'};
+        state.lastFrameAt = performance.now();
+        record('live_stream_recovery', {total_ms: elapsed(started), live_generation: state.generation});
+      }
+    } finally { state.capturePending = false; }
+  }
+  const latest = state.latest;
   if (!latest || latest.seq <= since) {
     send({type: 'result', request_id: message.request_id, status: 'OK', seq: since, unchanged: true});
     return;
@@ -584,6 +610,7 @@ const handleLiveLatest = async (message) => {
     status: 'OK',
     seq: latest.seq,
     captured_ms: latest.captured_ms,
+    frame_source: latest.source,
     received_ms: latest.ts,
     cdp_interval_ms: liveState().cdpIntervalMs,
     cdp_ack_ms: liveState().cdpAckMs,

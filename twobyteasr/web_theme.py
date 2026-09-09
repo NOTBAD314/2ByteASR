@@ -37,6 +37,7 @@ import json
 import os
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
 from html import escape as html_escape
 from html.parser import HTMLParser
 from pathlib import Path
@@ -84,6 +85,8 @@ _FORBIDDEN_CSS_TOKENS: tuple[str, ...] = (
     "@import", "expression(", "behavior:", "-moz-binding", "javascript:",
     "url(data:", "url(http", "url(https", "url('//", 'url("//', "</",
 )
+_ALLOWED_TAG_NAMES = _ALLOWED_TAGS | frozenset(name.casefold() for name in _ALLOWED_TAGS)
+_CANONICAL_ATTR_NAMES = {name.casefold(): name for name in _ALLOWED_ATTRS}
 
 
 class WebThemeValidationError(ValueError):
@@ -99,6 +102,14 @@ def sanitize_html(source: str, *, section: str) -> str:
         raise WebThemeValidationError(
             f"{section} HTML 超过 {_MAX_HTML_CHARS} 字符上限"
         )
+    return _sanitize_html_text(text, section)
+
+
+@lru_cache(maxsize=128)
+def _sanitize_html_text(text: str, section: str) -> str:
+    # Playback routes validate the same immutable sections on every tick.
+    # Cache only bounded strings, never mutable theme DTOs; edited bytes must
+    # pass the parser again. Invalid input/raised errors are never cached.
 
     class _Rebuilder(HTMLParser):
         def __init__(self) -> None:
@@ -114,7 +125,7 @@ def sanitize_html(source: str, *, section: str) -> str:
             self._emit(tag, attrs, self_closing=True)
 
         def _emit(self, tag: str, attrs: list[tuple[str, str | None]], *, self_closing: bool) -> None:
-            if tag not in _ALLOWED_TAGS and tag not in {name.casefold() for name in _ALLOWED_TAGS}:
+            if tag not in _ALLOWED_TAG_NAMES:
                 raise WebThemeValidationError(
                     f"{section} HTML 含不允许的标签 <{tag}>（白名单：结构与 SVG）"
                 )
@@ -125,8 +136,7 @@ def sanitize_html(source: str, *, section: str) -> str:
             for name, value in attrs:
                 # HTMLParser lowercases SVG attributes; restore their canonical
                 # spelling so viewBox/gradientUnits survive safe import.
-                name = next((allowed for allowed in _ALLOWED_ATTRS
-                             if allowed.casefold() == name.casefold()), name)
+                name = _CANONICAL_ATTR_NAMES.get(name.casefold(), name)
                 if name not in _ALLOWED_ATTRS:
                     continue
                 cleaned = str(value if value is not None else "").strip()
@@ -150,8 +160,7 @@ def sanitize_html(source: str, *, section: str) -> str:
             # html.parser 会把标签名小写化：白名单里的 SVG 驼峰标签
             # （linearGradient/clipPath…）必须同样 casefold 匹配，否则闭合
             # 标签被跳过 → depth 泄漏 → 误报"未闭合标签"（二十七轮实测）。
-            allowed = _ALLOWED_TAGS | {name.casefold() for name in _ALLOWED_TAGS}
-            if tag in _VOID_TAGS or tag not in allowed:
+            if tag in _VOID_TAGS or tag not in _ALLOWED_TAG_NAMES:
                 return
             self.depth = max(0, self.depth - 1)
             self.parts.append(f"</{tag}>")
@@ -184,6 +193,11 @@ def sanitize_css(source: str, *, section: str) -> str:
         raise WebThemeValidationError(f"{section} CSS 不能为空")
     if len(text) > _MAX_CSS_CHARS:
         raise WebThemeValidationError(f"{section} CSS 超过 {_MAX_CSS_CHARS} 字符上限")
+    return _sanitize_css_text(text, section)
+
+
+@lru_cache(maxsize=128)
+def _sanitize_css_text(text: str, section: str) -> str:
     comments = re.compile(r"/\*.*?\*/", re.DOTALL)
     cleaned = comments.sub(" ", text)
     lowered = cleaned.casefold()
