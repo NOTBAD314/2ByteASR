@@ -427,9 +427,21 @@ const enqueue = (raw) => {
 const ensureLivePage = async (width, height) => {
   await ensureBrowser();
   if (!liveState().page) {
-    // remotion's HeadlessBrowser wrapper: newPage needs its own option bag.
-    liveState().page = await browser.newPage({context: undefined, logLevel: 'error', indent: false, pageIndex: 0});
+    // Each LIVE consumer needs its own headless window. Tabs in one window
+    // stop producing compositor frames when another consumer seeks/activates.
+    // Keep the browser process shared, but give pages independent visibility.
+    const {value:{targetId}} = await browser.connection.send('Target.createTarget', {
+      url:'about:blank',newWindow:true,background:false,
+    });
+    const target = await browser.waitForTarget(t => t._targetId === targetId);
+    liveState().page = await target.page({sourceMapGetter:undefined,logLevel:'error',indent:false,pageIndex:0});
     liveState().page.setDefaultTimeout(8000);
+    const state = liveState();
+    state.scriptErrors = [];
+    state.page._client().on('Runtime.exceptionThrown', event => {
+      state.scriptErrors.push(String(event.exceptionDetails?.exception?.description || event.exceptionDetails?.text));
+      state.scriptErrors = state.scriptErrors.slice(-20);
+    });
     liveState().viewport = {width: 1280, height: 720};
     liveState().generation += 1;
     record('live_page_open', {renderer_generation: rendererGeneration, live_generation: liveState().generation});
@@ -447,6 +459,7 @@ const handleLiveSet = async (message) => {
   touchLiveIdle();
   // LIVE has its own pages and does not cancel unrelated export/card jobs.
   const page = await ensureLivePage(Number(message.width || 1280), Number(message.height || 720));
+  liveState().scriptErrors = [];
   // The wrapped page has no setContent — park the HTML in a temp file and
   // navigate to it (file:// keeps CJK + big CSS out of URL encoding limits).
   const os = await import('node:os');
@@ -458,6 +471,9 @@ const handleLiveSet = async (message) => {
   const htmlPath = pathMod.join(liveDir, `live-${++liveSetSequence}.html`);
   fsSync.writeFileSync(htmlPath, String(message.html || ''), 'utf-8');
   try {
+    if (liveState().streaming) await page._client().send('Page.stopScreencast');
+    liveState().streaming = false;
+    liveState().everyNthFrame = 0;
     await page.goto({url: urlMod.pathToFileURL(htmlPath).href, timeout: 15000});
   } finally { fsSync.rmSync(htmlPath, {force: true}); }
   // 二十一轮：持久透明背景——screencast 推帧与截图共用；不设则推帧是
@@ -478,7 +494,11 @@ const handleLiveSet = async (message) => {
 };
 
 const liveScrub = async (cueMs, stageMs) => {
+  await liveState().page._client().send('Target.activateTarget', {
+    targetId: liveState().page.target()._targetId,
+  });
   await liveState().page.evaluate(async (cue, stage) => {
+    window.__2byteStopReplay?.();
     const driver = window.__2byteSeek;
     if (typeof driver !== 'function') throw new Error('live driver missing');
     await driver(cue, stage);
@@ -500,6 +520,9 @@ const handleLivePlay = async (message) => {
   // screencast must be watching BEFORE the sync point: a paused page that
   // changes only once (scrub) would otherwise never push that frame.
   await ensureLiveScreencast(Number(message.every_nth_frame || 1));
+  await liveState().page._client().send('Target.activateTarget', {
+    targetId: liveState().page.target()._targetId,
+  });
   await liveState().page.evaluate(async (cue, stage, r) => {
     const driver = window.__2bytePlay;
     if (typeof driver !== 'function') throw new Error('live play driver missing');
@@ -577,11 +600,7 @@ const handleLiveFrame = async (message) => {
   liveState().captureEpochMs = now();
   const cueMs = Math.max(0, Number(message.cue_ms || 0));
   const stageMs = Math.max(0, Number(message.stage_ms || cueMs));
-  await liveState().page.evaluate(async (cue, stage) => {
-    const driver = window.__2byteSeek;
-    if (typeof driver !== 'function') throw new Error('live driver missing');
-    await driver(cue, stage);
-  }, cueMs, stageMs);
+  await liveScrub(cueMs, stageMs);
   const png = await captureLivePng();
   record('live_frame', {total_ms: elapsed(started)});
   clearIdleTimer();
@@ -610,16 +629,49 @@ const handleMessage = async (message) => {
   if (message.type === 'live_diagnostics') {
     const diagnostics = await liveState().page.evaluate((selectors) => ({
       metrics: window.__2byteMetrics || {},
-      animations: document.getAnimations().map(a => ({name: a.animationName, time: a.currentTime,
-        state: a.playState, end: a.effect.getComputedTiming().endTime})),
+      dom_elements: document.querySelectorAll('*').length,
+      animations: document.getAnimations().map(a => {
+        const e=a.effect.target, t=a.effect.getTiming();
+        return {name:a.animationName,time:a.currentTime,state:a.playState,
+          end:a.effect.getComputedTiming().endTime,delay:t.delay,duration:t.duration,iterations:t.iterations,
+          cue:!!e.closest('.wt-cue'),affects_text:!!e.closest('.wt-w') || !!e.querySelector('.wt-w') ||
+            (e.closest('.wt-cue') && !!e.textContent.trim()),target:e.className?.baseVal ?? e.className};
+      }),
       viewport: [innerWidth, innerHeight],
+      cue_text: document.querySelector('.wt-cue')?.textContent || '',
+      words: Array.from(document.querySelectorAll('.wt-cue .wt-w')).map(e => {
+        const r=e.getBoundingClientRect(); let opacity=1;
+        for (let p=e;p && p!==document.body;p=p.parentElement) opacity*=Number(getComputedStyle(p).opacity);
+        return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],opacity};
+      }),
+      text_runs: (() => {
+        const cue=document.querySelector('.wt-cue');if(!cue)return [];
+        const walker=document.createTreeWalker(cue,NodeFilter.SHOW_TEXT),runs=[];
+        while(walker.nextNode()) {
+          const node=walker.currentNode;if(!node.textContent.trim())continue;
+          const range=document.createRange();range.selectNodeContents(node);const r=range.getBoundingClientRect();
+          let opacity=1;for(let e=node.parentElement;e&&e!==document.body;e=e.parentElement) {
+            const s=getComputedStyle(e);opacity*=s.visibility==='hidden'?0:Number(s.opacity);
+          }
+          runs.push({text:node.textContent,rect:[r.x,r.y,r.width,r.height],opacity});
+        }
+        return runs;
+      })(),
+      missing_svg_ids: Array.from(document.querySelectorAll('[fill],[filter],[mask],[clip-path]')).flatMap(e =>
+        Array.from(e.attributes).flatMap(a => Array.from(a.value.matchAll(/url\(["']?#([^)'" ]+)/g))
+          .filter(m => !document.getElementById(m[1])).map(m => m[1]))),
       roots: ['html','body','.wt-frame','.wt-stage','.wt-cue',...selectors].map(s => {
-        const e=document.querySelector(s),r=e.getBoundingClientRect();
+        const e=document.querySelector(s);
+        if (!e) return {selector:s, missing:true};
+        const r=e.getBoundingClientRect();
         const c=getComputedStyle(e);
         return {selector:s,rect:[r.x,r.y,r.width,r.height],background:c.backgroundColor,
-          opacity:c.opacity,transform:c.transform,fontSize:c.fontSize};
+          opacity:c.opacity,transform:c.transform,fontSize:c.fontSize,
+          top:c.top,bottom:c.bottom,left:c.left,right:c.right,
+          animation:c.animation,display:c.display,overflow:c.overflow};
       })
     }), message.selectors || []);
+    diagnostics.script_errors = liveState().scriptErrors || [];
     send({type:'result',request_id:message.request_id,status:'OK',diagnostics,
       live_generation:liveState().generation});
     return;

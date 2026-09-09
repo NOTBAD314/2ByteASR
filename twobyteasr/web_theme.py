@@ -64,7 +64,7 @@ _ALLOWED_TAGS: frozenset[str] = frozenset({
 _VOID_TAGS: frozenset[str] = frozenset({"br", "stop", "circle", "rect", "ellipse", "line", "path", "polygon", "polyline"})
 
 _ALLOWED_ATTRS: frozenset[str] = frozenset({
-    "class",
+    "class", "id",
     # SVG geometry / paint.  Values are checked for forbidden substrings.
     "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "viewBox",
     "points", "transform", "fill", "stroke", "stroke-width", "stroke-linecap",
@@ -130,6 +130,9 @@ def sanitize_html(source: str, *, section: str) -> str:
                 if name not in _ALLOWED_ATTRS:
                     continue
                 cleaned = str(value if value is not None else "").strip()
+                if name == 'id' and (not re.fullmatch(r'[A-Za-z_][\w:.-]*', cleaned)
+                                     or cleaned in {'wt-cue', 'wt-frame', 'wt-theme-data'}):
+                    raise WebThemeValidationError(f'{section} HTML 含无效或保留的 id')
                 lowered = cleaned.casefold()
                 if any(token in lowered for token in _FORBIDDEN_ATTR_VALUE_TOKENS):
                     raise WebThemeValidationError(
@@ -1173,20 +1176,16 @@ window.__2byteSeek = async function (cueMs, stageMs) {
   var metrics = window.__2byteMetrics || (window.__2byteMetrics = {seeks:0, domSwaps:0});
   var stage = document.querySelector('.wt-stage');
   var cue = document.getElementById('wt-cue');
+  var scope = document.querySelector('.wt-scope');
+  var rawDuration = scope ? getComputedStyle(scope).getPropertyValue('--wt-dur').trim() : '0s';
+  var durationMs = (parseFloat(rawDuration) || 0) * (/ms$/.test(rawDuration) ? 1 : 1000);
+  window.__2byteFitCueAnimations(cue, durationMs);
   var count = 0;
-  function scrub(root, tMs) {
+  async function scrub(root, tMs) {
     if (!root) return;
-    var anims = root.getAnimations({subtree: true});
-    count += anims.length;
-    // currentTime is writable on a pending CSS animation. Assigning it after
-    // pause is synchronous; waiting for each ready promise adds no precision.
-    for (var i = 0; i < anims.length; i++) {
-      anims[i].pause();
-      anims[i].currentTime = Math.max(0, tMs);
-    }
+    count += await window.__2byteDriveAnimations(root, tMs);
   }
-  scrub(stage, stageMs);
-  scrub(cue, cueMs);
+  await Promise.all([scrub(stage, stageMs), scrub(cue, cueMs)]);
   metrics.seeks++; metrics.animationCount = count;
   metrics.seekMs = performance.now()-started;
   // 二十四轮：与 TSX 运行时同款 token——部分主题用 var(--wt-t) 参与计算。
@@ -1194,7 +1193,7 @@ window.__2byteSeek = async function (cueMs, stageMs) {
     var scope = document.querySelector('.wt-scope');
     if (scope) {
       var dRaw = getComputedStyle(scope).getPropertyValue('--wt-dur') || '0s';
-      var durMs = (parseFloat(dRaw) || 0) * 1000;
+      var durMs = (parseFloat(dRaw) || 0) * (/ms$/.test(dRaw.trim()) ? 1 : 1000);
       var progress = durMs > 0 ? Math.max(0, Math.min(1, cueMs / durMs)) : 0;
       var s = scope.style;
       s.setProperty('--wt-t', Math.max(0, cueMs) + 'ms');
@@ -1285,6 +1284,8 @@ def theme_archive_html(
     live preview page (round 19: real-time frame pump for the video layer).
     """
     document = WebThemeDocument.from_dict(dict(theme))
+    from .runtime_paths import detect_install_root
+    animation_runtime = (detect_install_root() / 'renderer/src/webThemeClock.js').read_text(encoding='utf8')
     payload = json.dumps(document.to_dict(), ensure_ascii=False).replace("</", "<\\/")
     # 二十二轮：内嵌原始 cue 模板（含占位符），__2byteSetCue 换字不换页。
     cue_template_json = json.dumps(document.cue_html, ensure_ascii=False).replace("</", "<\\/")
@@ -1295,10 +1296,12 @@ def theme_archive_html(
     # 双击浏览器打开就是主题设计本貌，而不是工程默认外观。
     look = effective_appearance(document.to_dict())
     duration = max(0.05, float(duration_seconds))
-    replay_script = ("<script>(function(){var cue=document.getElementById('wt-cue');"
-        "function replay(){var clone=cue.cloneNode(true);cue.parentNode.replaceChild(clone,cue);cue=clone;}"
-        f"setInterval(replay,{int(ARCHIVE_DEMO_SECONDS*1000)});"
-        "document.getElementById('wt-frame').addEventListener('click',replay);})();</script>"
+    replay_script = ("<script>(function(){var timer=null,enabled=true;"
+        "window.__2byteStopReplay=function(){enabled=false;clearTimeout(timer);};"
+        "async function replay(){clearTimeout(timer);await window.__2bytePlay(0,0,1);"
+        f"if(enabled)timer=setTimeout(replay,{int((duration+.5)*1000)});}}"
+        "document.getElementById('wt-frame').addEventListener('click',function(){enabled=true;replay();});"
+        "replay();})();</script>"
         if auto_replay else "")
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1317,7 +1320,7 @@ def theme_archive_html(
     box-sizing: border-box;
   }}
   .wt-stage {{ position: absolute; inset: 0; }}
-  .wt-cue {{ position: absolute; inset: 0; }}
+  .wt-cue {{ position: absolute; }}
 {document.stage_css}
 {document.cue_css}
 </style>
@@ -1332,6 +1335,7 @@ def theme_archive_html(
 <script type="application/json" id="wt-theme-data">{payload}</script>
 <script>window.__2byteCueTemplate = {cue_template_json};</script>
 <script>
+{animation_runtime}
 {_LIVE_DRIVER_SCRIPT}
 </script>
 {replay_script}
@@ -1346,21 +1350,42 @@ def export_theme_archive(
     *,
     sample_text: str = "这是字幕特效的动画演示",
     speaker: str = "",
+    validate_before_publish=None,
+    cancel_check=None,
 ) -> Path:
-    """Write `<name>.2byte-theme/` with theme.html (animated) + theme.json."""
+    """Stage, reread and atomically publish a new archive; never overwrite."""
+    import tempfile
+    import shutil
+    import uuid
     document = WebThemeDocument.from_dict(dict(theme))
-    safe = re.sub(r"[^0-9A-Za-z_-]+", "_", document.name).strip("_") or "theme"
-    folder = Path(dest_dir) / f"{safe}{ARCHIVE_DIR_SUFFIX}"
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder / "theme.json").write_text(
-        json.dumps(document.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8",
-    )
-    page = folder / "theme.html"
-    page.write_text(
-        theme_archive_html(document.to_dict(), sample_text=sample_text, speaker=speaker),
-        encoding="utf-8",
-    )
-    return folder
+    safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', document.name).strip(' ._')[:90] or 'theme'
+    destination = Path(dest_dir).resolve()
+    destination.mkdir(parents=True, exist_ok=True)
+    folder = destination / f"{safe}{ARCHIVE_DIR_SUFFIX}"
+    if folder.exists(): folder = destination / f'{safe}-{uuid.uuid4().hex[:8]}{ARCHIVE_DIR_SUFFIX}'
+    staging = Path(tempfile.mkdtemp(prefix='.2byte-theme-', dir=destination))
+    try:
+        payload = document.to_dict()
+        for name, content in (
+            ('theme.json',json.dumps(payload,ensure_ascii=False,indent=2)),
+            ('theme.html',theme_archive_html(payload,sample_text=sample_text,speaker=speaker,duration_seconds=3.))):
+            with (staging/name).open('w',encoding='utf8',newline='\n') as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+        if import_theme_archive(staging/'theme.json') != payload or import_theme_archive(staging/'theme.html') != payload:
+            raise WebThemeValidationError('导出档案重读不一致')
+        if validate_before_publish is not None: validate_before_publish(staging)
+        if cancel_check is not None and cancel_check():
+            raise WebThemeValidationError('档案导出已取消')
+        staging.rename(folder)
+        return folder
+    finally:
+        if staging.exists():
+            # This is only the temp directory created by this invocation.
+            if staging.resolve().parent != destination or not staging.name.startswith('.2byte-theme-'):
+                raise RuntimeError('unexpected archive staging path')
+            shutil.rmtree(staging)
 
 
 def import_theme_archive(source: str | os.PathLike[str]) -> dict[str, Any]:

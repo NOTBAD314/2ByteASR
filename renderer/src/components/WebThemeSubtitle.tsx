@@ -1,5 +1,13 @@
 import React, {useEffect, useMemo, useRef} from 'react';
 import {AbsoluteFill, continueRender, delayRender} from 'remotion';
+import '../webThemeClock.js';
+
+declare global {
+  interface Window {
+    __2byteFitCueAnimations: (root: HTMLElement, durationMs: number) => void;
+    __2byteDriveAnimations: (root: HTMLElement, timeMs: number) => Promise<number>;
+  }
+}
 
 /**
  * Web visual theme runtime (2byte.web-visual-theme v1).
@@ -72,21 +80,11 @@ const substitutePlaceholders = (
  */
 const driveAnimations = async (root: HTMLElement | null, timeMs: number): Promise<number> => {
   if (!root || typeof root.getAnimations !== 'function') return -1;
-  const animations = root.getAnimations({subtree: true});
-  await Promise.all(
-    animations.map((animation) =>
-      Promise.resolve()
-        .then(() => {
-          if (animation.playState !== 'paused') animation.pause();
-          return animation.ready;
-        })
-        .then(() => {
-          animation.currentTime = Math.max(0, timeMs);
-        })
-        .catch(() => undefined),
-    ),
-  );
-  return animations.length;
+  if (root.classList.contains('wt-cue')) {
+    const raw = getComputedStyle(root).getPropertyValue('--wt-dur').trim();
+    window.__2byteFitCueAnimations(root, (parseFloat(raw) || 0) * (/ms$/.test(raw) ? 1 : 1000));
+  }
+  return window.__2byteDriveAnimations(root, timeMs);
 };
 
 const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number) => {
@@ -232,9 +230,8 @@ export const WebThemeStage: React.FC<WebThemeStageProps> = ({theme, nowMs, width
   return (
     <div className="wt-scope" style={{position: 'absolute', inset: 0, ...tokens}}>
       <style>{css}</style>
-      <div ref={ref} className="wt-stage" style={{position: 'absolute', inset: 0}}>
-        <div dangerouslySetInnerHTML={{__html: String(theme.stageHtml || '')}} />
-      </div>
+      <div ref={ref} className="wt-stage" style={{position: 'absolute', inset: 0}}
+        dangerouslySetInnerHTML={{__html: String(theme.stageHtml || '')}} />
     </div>
   );
 };
@@ -307,9 +304,8 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   return (
     <AbsoluteFill className="wt-scope" style={tokens}>
       <style>{css}</style>
-      <div ref={ref} className="wt-cue" style={{position:'absolute', inset:0}}>
-        <div dangerouslySetInnerHTML={{__html: html}} />
-      </div>
+      <div ref={ref} className="wt-cue" style={{position:'absolute'}}
+        dangerouslySetInnerHTML={{__html: html}} />
       {debug
         ? <React.Fragment>
             <div style={{position: 'absolute', left: 0, top: 0, width: 30, height: 30,
