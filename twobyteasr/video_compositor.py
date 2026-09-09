@@ -483,6 +483,12 @@ class VideoCompositionScene(QWidget):
                 runtime = SecondaryVideoSource(self)
                 runtime.frame_updated.connect(self._secondary_frame_arrived)
                 self._players[clip_id] = runtime
+            transform = _transform_dict(layer.get('transform'))
+            # 1.25x screen sampling retains detail through rotation/resizing
+            # without piping two full-HD rasters for tiny picture-in-picture.
+            scale = max(abs(float(transform.get('scale_x',1))),abs(float(transform.get('scale_y',1))))
+            dpr = self.devicePixelRatioF()
+            runtime.set_preview_size(self.width()*dpr*scale*1.25,self.height()*dpr*scale*1.25)
             source_path = str(layer.get("source_path") or "")
             if source_path and runtime.state in {SourceState.IDLE, SourceState.FAILED, SourceState.RELEASED}:
                 runtime.prepare(source_path)

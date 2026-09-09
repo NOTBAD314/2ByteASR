@@ -14,6 +14,7 @@ def main():
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--mode', choices=('timeline', 'followers', 'endurance'), default='timeline')
     parser.add_argument('--seconds', type=float, default=300)
+    parser.add_argument('--seek-cache', type=Path)
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
@@ -21,6 +22,7 @@ def main():
     output.mkdir(parents=True)
     os.environ.update(LOCALAPPDATA=str(output/'local'), APPDATA=str(output/'roaming'),
         QT_QPA_PLATFORM='windows', QT_SCALE_FACTOR='1', DASHSCOPE_API_KEY='sk-local-test-dummy')
+    os.environ['TWOBYTEASR_SEEK_CACHE_ROOT'] = str((args.seek_cache or root/'tmp/long-project-cache/seek').resolve())
     from twobyteasr.processes import run_hidden_subprocess
     probe = run_hidden_subprocess([str(root/'tools/ffmpeg/bin/ffprobe.exe'), '-v', 'error',
         '-show_streams', '-show_format', '-of', 'json', str(args.media.resolve())],
@@ -75,7 +77,7 @@ def main():
         app.exec()
     result=json.loads((output/'long-project-acceptance.json').read_text(encoding='utf8'))
     print(json.dumps({k:result.get(k) for k in ('checks','summary','error')},ensure_ascii=False,indent=2))
-    if 'error' in result: raise RuntimeError(result['error'])
+    if result.get('error'): raise RuntimeError(result['error'])
 
 
 if __name__=='__main__':main()

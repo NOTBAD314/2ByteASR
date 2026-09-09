@@ -120,7 +120,7 @@ class _MpvActorRequest:
 
     __slots__ = (
         "callback", "coalesce_key", "foreground", "deferred", "done",
-        "result", "error",
+        "result", "error", "on_discard",
     )
 
     def __init__(
@@ -131,6 +131,7 @@ class _MpvActorRequest:
         foreground: bool = False,
         deferred: bool = False,
         wait: bool = False,
+        on_discard=None,
     ) -> None:
         self.callback = callback
         self.coalesce_key = str(coalesce_key)
@@ -139,6 +140,13 @@ class _MpvActorRequest:
         self.done = threading.Event() if wait else None
         self.result: Any = None
         self.error: BaseException | None = None
+        self.on_discard = on_discard
+
+    def discard(self):
+        if self.on_discard is not None:
+            callback,self.on_discard = self.on_discard,None
+            try: callback()
+            except Exception: pass
 
 
 class _MpvCommandActor:
@@ -222,17 +230,23 @@ class _MpvCommandActor:
         coalesce_key: str = "",
         foreground: bool = False,
         deferred: bool = False,
-    ) -> None:
+        on_discard=None,
+    ) -> bool:
         request = _MpvActorRequest(
             callback,
             coalesce_key=coalesce_key,
             foreground=foreground,
             deferred=deferred,
+            on_discard=on_discard,
         )
         with self._condition:
             if self._stopping:
-                return
+                request.discard()
+                return False
             if request.coalesce_key:
+                for item in self._requests:
+                    if item.done is None and item.coalesce_key == request.coalesce_key:
+                        item.discard()
                 self._requests = deque(
                     item
                     for item in self._requests
@@ -261,6 +275,7 @@ class _MpvCommandActor:
                 )
                 self._requests.insert(insert_at, request)
             self._condition.notify()
+        return True
 
     def call(self, callback: Callable[[], Any], timeout: float) -> Any:
         if self.is_actor_thread():
@@ -558,6 +573,7 @@ class _MpvCommandActor:
         self._drop_pipe()
         for request in pending:
             request.error = RuntimeError("mpv actor stopped")
+            request.discard()
             if request.done is not None:
                 request.done.set()
         if self._thread.is_alive() and not self.is_actor_thread():
@@ -664,20 +680,23 @@ class MpvController:
         coalesce_key: str,
         foreground: bool = False,
         deferred: bool = False,
+        on_discard=None,
     ) -> bool:
         actor = self._actor
         if actor is None:
+            if on_discard is not None: on_discard()
             return False
         if not self.running:
             actor.mark_degraded("mpv process exited")
+            if on_discard is not None: on_discard()
             return False
-        actor.post(
+        return actor.post(
             callback,
             coalesce_key=coalesce_key,
             foreground=foreground,
             deferred=deferred,
+            on_discard=on_discard,
         )
-        return True
 
     def observed_property(self, name: str, default: Any = None) -> Any:
         actor = self._actor
@@ -988,7 +1007,8 @@ class MpvController:
             applied=False
             try:
                 if valid_when is not None and not valid_when():return
-                self.set_raw_overlay(overlay, target, **geometry)
+                self._send(command)
+                self._record_visual_applied(overlay, True)
                 applied=True
             finally:
                 if on_applied is not None:on_applied(applied)
@@ -997,6 +1017,7 @@ class MpvController:
             coalesce_key=coalesce_key or f"overlay:{overlay}",
             foreground=overlay == ADVANCED_OVERLAY_ID,
             deferred=overlay != ADVANCED_OVERLAY_ID,
+            on_discard=(lambda:on_applied(False)) if on_applied is not None else None,
         )
 
     def post_remove_overlay(self, overlay_id: int) -> bool:

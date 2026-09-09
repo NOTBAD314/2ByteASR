@@ -59,6 +59,7 @@ class SecondaryVideoSource(QObject):
         self.playback_state = "StoppedState"
         self._last_frame_ts = 0.0
         self._pipe: VideoDecodePipe | None = None
+        self._preview_size = (1920,1080)
         self._epoch = -1
         self._published_epoch = -1
         self._rejected_regressions = 0
@@ -66,6 +67,8 @@ class SecondaryVideoSource(QObject):
         self._started = False
         self._suspended = False
         self.samples: deque[dict[str, object]] = deque(maxlen=256)
+        self.stall_events = deque(maxlen=256)
+        self._last_stall_at = 0.
         self.shutdown_acknowledged = False
         self.thread_stopped = True
         self.thread_forced_termination = False
@@ -76,7 +79,7 @@ class SecondaryVideoSource(QObject):
 
     def _ensure_thread(self) -> None:
         if self._pipe is None:
-            pipe = VideoDecodePipe()
+            pipe = VideoDecodePipe(max_size=self._preview_size)
             self._pipe = pipe
             # Parent deletion must reclaim children even if a caller omits close.
             self.destroyed.connect(lambda *_: pipe.close())
@@ -130,6 +133,12 @@ class SecondaryVideoSource(QObject):
                                         bool(paused), max(.25, min(8., float(rate))))
         return self.generation
 
+    def set_preview_size(self, width, height):
+        # Fit the BGRA transport to actual screen pixels. Decoding time/epoch,
+        # the native V1 and final export resolution are independent of this cap.
+        self._preview_size = (max(128,min(1920,int(width))),max(72,min(1080,int(height))))
+        if self._pipe is not None: self._pipe.max_size = self._preview_size
+
     def _poll(self) -> None:
         pipe = self._pipe
         if pipe is None:
@@ -138,6 +147,16 @@ class SecondaryVideoSource(QObject):
         frame = pipe.take_frame()
         if frame is None:
             stats = pipe.snapshot()
+            now = perf_counter()
+            if (not self._suspended and self.playback_state == 'PlayingState'
+                    and self.frame_age_ms > 250 and now-self._last_stall_at > .25):
+                self._last_stall_at = now
+                self.stall_events.append(dict(at=now, requested_ms=self.requested_ms,
+                    pts_ms=self.pts_ms, frame_age_ms=self.frame_age_ms,
+                    reason='heartbeat_missing' if stats.get('heartbeat_age_ms',0)>5000 else
+                           'worker_failed' if stats['state']=='FAILED' else 'awaiting_current_frame',
+                    decoder={k:stats.get(k) for k in ('pid','state','epoch','queue_frames','decoded',
+                        'converted','read_ms','write_ms','decode_ms','error','heartbeat_age_ms')}))
             if stats["state"] == "FAILED" and self.state != SourceState.FAILED:
                 self.state = SourceState.FAILED
                 self.prepared.emit(self.path, False)
@@ -175,6 +194,7 @@ class SecondaryVideoSource(QObject):
         stats = self._pipe.snapshot() if self._pipe else {"backend": "ffmpeg-pipe", "state": self.state, "pid": None}
         age = self.frame_age_ms
         return {**stats, "generation": self.generation, "requested_ms": self.requested_ms,
+                "stall_events": list(self.stall_events)[-4:],
                 "presented_pts_ms": self.pts_ms, "frame_age_ms": round(age, 2) if self._last_frame_ts else None,
                 "clock_error_ms": self.pts_ms - self.requested_ms if self.pts_ms >= 0 else None,
                 "frame_interval_ms": round(self.frame_interval_ms, 3)}

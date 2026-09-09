@@ -18,7 +18,8 @@ from .processes import run_hidden_subprocess
 
 class IndexedMediaCache:
     def __init__(self, root=None):
-        self.root = Path(root) if root else Path(os.environ.get("LOCALAPPDATA", Path.home())) / "2ByteASR/cache/media/seek"
+        configured = root or os.environ.get('TWOBYTEASR_SEEK_CACHE_ROOT')
+        self.root = Path(configured) if configured else Path(os.environ.get("LOCALAPPDATA", Path.home())) / "2ByteASR/cache/media/seek"
         self._ready = {}
         self._requested = set()
         self._queue = queue.Queue()

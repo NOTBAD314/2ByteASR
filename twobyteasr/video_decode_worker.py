@@ -131,6 +131,7 @@ def main():
                         stats.update(eof=True, state='EOF')
                         continue
                     stats['decode_ms'] = (time.perf_counter()-started)*1000
+                    stats['last_decoded_at'] = time.perf_counter()
                     pts = source_pts_ms(frame, origin)
                     stats['decoded'] += 1
                     stats['raw_pts'] = frame.pts

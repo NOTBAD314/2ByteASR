@@ -3757,6 +3757,10 @@ class ModelWorkshopPage(QWidget):
 
     def _periodic_temp_cleanup(self):
         """P1-9: periodic safe orphan cleanup. Never touches active/resumable."""
+        # Hidden model maintenance must not scan the recording/evidence tree
+        # while Studio is playing. Downloads have their own completion cleanup.
+        if not self.isVisible():
+            return
         active: set[str] = set()
         for dialog in list(self._download_dialogs):
             try:

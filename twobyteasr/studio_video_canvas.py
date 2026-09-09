@@ -100,6 +100,7 @@ class MpvCanvas(QFrame):
         # 每帧同步写 ~14MB 再投递曾是心跳 p95 40ms+ 的主因之一。
         self._video_fast_queue: "queue.Queue[object]" = queue.Queue()
         self._video_overlay_epoch = 0
+        self._video_upload_samples = deque(maxlen=24000)
         self._video_overlay_thread: threading.Thread | None = None
         # 二十八轮：会话门——exit 清场（canvas hideEvent → REMOVE ovl=0）后、
         # worker 退出前，回放泵仍会吐迟到帧；epoch 已 bump 但迟到帧带**新**
@@ -364,6 +365,7 @@ class MpvCanvas(QFrame):
         Slot rotation stays inside this single consumer, so a queued frame can
         never overwrite the file mpv is still reading.
         """
+        self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
         while True:
             item = self._video_fast_queue.get()
             if item is None:
@@ -375,20 +377,38 @@ class MpvCanvas(QFrame):
             if controller is None or not controller.running or image.isNull():
                 continue
             try:
+                started = perf_counter()
+                acknowledged = threading.Event()
+                outcome = {}
+                def applied(ok, state=outcome, done=acknowledged):
+                    state.update(ok=bool(ok), at=perf_counter())
+                    done.set()
                 with self._overlay_file_lock:
-                    self._compositor_overlay_dir.mkdir(parents=True, exist_ok=True)
                     slot = 1 - self._compositor_overlay_slots.get(overlay_id, 1)
                     path = self._compositor_overlay_dir / f"overlay-{overlay_id}-{slot}.rgba"
-                    path.write_bytes(image.constBits().tobytes())
+                    path.write_bytes(image.constBits())
+                    written = perf_counter()
                     posted = controller.post_raw_overlay(
                         overlay_id, path,
+                        valid_when=lambda epoch=epoch: epoch == self._video_overlay_epoch,
+                        on_applied=applied,
                         x=display_rect.x(), y=display_rect.y(),
                         width=image.width(), height=image.height(),
                         stride=image.bytesPerLine(),
                         display_width=display_rect.width(),
                         display_height=display_rect.height(),
                     )
-                if posted:
+                # Do not rotate back onto a file still being read by mpv.
+                # Waiting belongs to this publisher, never the GUI. The input
+                # queue remains bounded/latest-wins while an actor is busy.
+                while (posted and not acknowledged.wait(.05)
+                       and epoch == self._video_overlay_epoch and controller.running):
+                    pass
+                self._video_upload_samples.append(dict(**context, overlay_id=overlay_id,
+                    epoch=epoch, started=started, write_ms=(written-started)*1000,
+                    applied_at=outcome.get('at'), accepted=outcome.get('ok',False),
+                    total_ms=(perf_counter()-started)*1000, queue_frames=self._video_fast_queue.qsize()))
+                if posted and outcome.get('ok') and epoch == self._video_overlay_epoch:
                     self._compositor_overlay_slots[overlay_id] = slot
                     self._active_compositor_overlays.add(overlay_id)
                     self._compositor_overlay_contexts[overlay_id] = context

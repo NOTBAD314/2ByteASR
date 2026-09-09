@@ -26,7 +26,7 @@ class PipeFrame:
     pts_ms: int
     width: int
     height: int
-    pixels: bytes
+    pixels: memoryview
     raw_pts: int | None = None
     raw_dts: int | None = None
     time_base: str = ''
@@ -42,7 +42,7 @@ def _read_exact(stream, length):
         count = stream.readinto(view[offset:])
         if not count: raise EOFError(f'decoder pipe ended at {offset}/{length}')
         offset += count
-    return bytes(payload)
+    return payload
 
 
 class VideoDecodePipe:
@@ -181,7 +181,7 @@ class VideoDecodePipe:
                     size = int(header.get('pixel_bytes', 0))
                     if not 0 <= size <= 64*1024*1024: raise ValueError('invalid video frame length')
                     started = time.perf_counter()
-                    pixels = _read_exact(process.stdout, size) if size else b''
+                    pixels = memoryview(_read_exact(process.stdout,size)).toreadonly() if size else memoryview(b'')
                     received = time.perf_counter()
                     with self._condition:
                         self._progress_at = time.monotonic()

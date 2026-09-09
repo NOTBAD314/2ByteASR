@@ -44,4 +44,10 @@
 - PTS/常驻进程里程碑：`tmp/follower-native-pts-a.json` 双worker真FLV0/611234/3661234ms、1→2→3→4热切速均不重启（starts=1，seeks仅3次）。实际帧raw PTS17ms减container origin17ms=source0ms；第一原始帧/dts/timebase/请求与accepted记录完整。真实headed矩阵 `tmp/long-project/20260909-103751`：三轨4× V2/V3 36.0/35.4fps，p95 41.9/44.2ms，max180.4/183.7ms；所有组合p95<50ms。4个原有管道回归通过；80ms请求断言纠正为真实67ms帧，损坏媒体不再无限重启。冷1h原FLVseek1.1s失败保留；native upload ack、5分钟与frozen尚未验收。
 
 ## Blockers
+
+## 2026-09-09 后续里程碑
+- follower 上传/高倍速：全线程 py-spy `tmp/long-project-publish-profile-r2.json` 确认隐藏模型页全 tmp 扫描717/4108活跃样本、管道二次像素复制390样本、actor重复Path.resolve75样本。推迟隐藏页清理、按viewport×DPR×transform输出1.25倍采样（不改V1/导出）、只读memoryview免二次复制、原生ACK完整完成/取消契约。
+- 最初五分钟 `tmp/long-project/20260909-104639`：按每轨(generation,epoch,PTS)去重后实际ACK仅33.37/33.68fps，p95 61.84/62.75ms，最大264.83/270.42ms，失败保留。不能用总ACK53.72fps冒充独立帧。
+- 修补后完整五分钟 `tmp/long-project/20260909-111605`：V2/V3解码37.94/37.95fps；去重原生ACK37.50/37.54fps，p95 45.91/47.01ms，max120.98/233.33ms，GUI p95 14.89ms/max107.39ms，lag中位64ms、p95 82/81ms。25项管道/actor回归通过。native ACK代表mpv接收，不声称显示器扫描；截图阶段单独统计。源码随机GOP/边界/seek和冻结矩阵仍待补齐。
+- 固定原稿逐帧 `tmp/death-stranding-frames/20260909-105646`：共享异步动画驱动后LIVE/Remotion中帧构图一致（已读图）。原稿保持不变，恢复SVG ids，去掉根层默认inset/额外flex包装；短cue使用共享动画时序拟合。真实隔离档案 `tmp/draft-gate/20260909-110513` 六帧与实际staging HTML导出重读通过；完整UI/成片/冻结仍待验收。
 无附件阻塞：用户明确两张UUID截图不重要。真实同录播字幕工程未找到，当前性能语料来源明确且不修改用户工程。

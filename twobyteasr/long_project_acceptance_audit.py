@@ -49,6 +49,9 @@ def start_long_project_acceptance(window, output):
             self.page.video.seek=measured_seek
             publish=self.page.video.publish_compositor_overlay
             def published(slot,*args,**kwargs):
+                kwargs['context'] = {**kwargs.get('context',{}), 'audit_phase':self.phase,
+                    'followers':{key:dict(pts=p.pts_ms,requested=p.requested_ms,generation=p.generation,
+                        epoch=p._epoch) for key,p in self.page.video_compositor._players.items() if not p._suspended}}
                 result=publish(slot,*args,**kwargs)
                 if slot==0:self.publications.append({'phase':self.phase,'at':time.perf_counter(),
                     'pts':{key:p.pts_ms for key,p in self.page.video_compositor._players.items() if not p._suspended}})
@@ -93,7 +96,7 @@ def start_long_project_acceptance(window, output):
             self.rows.append({'phase':self.phase,'at':now,'gap_ms':(now-self.last)*1000,
                 'presentation_ms':page.video.visual_position()*1000,
                 'followers':{k:v.performance_snapshot() for k,v in page.video_compositor._players.items()}
-                if len(self.rows)%10==0 else None})
+                if len(self.rows)%100==0 else None})
             self.last=now
             if len(self.rows)%100==0:
                 children=self.process.children(recursive=True)
@@ -172,7 +175,9 @@ def start_long_project_acceptance(window, output):
                         page.video.set_paused(False)
                         yield float(os.environ.get('TWOBYTEASR_LONG_SECONDS','300')) if mode=='endurance' else 5.
                         # Native screenshot is the media evidence; Qt grab only documents controls.
-                        page.video.controller.screenshot_to_file(output/f'{self.phase}.png',mode='window')
+                        measured_phase = self.phase
+                        self.set_phase('capture-'+measured_phase)
+                        page.video.controller.screenshot_to_file(output/f'{measured_phase}.png',mode='window')
                         page.video.set_paused(True)
                         yield .1
             self.set_phase('finish');page.video.set_paused(True)
@@ -182,6 +187,8 @@ def start_long_project_acceptance(window, output):
             self.resource_stop.set()
             self.result.update(samples=self.rows,paints=self.paints,events=self.events,seeks=self.seeks,operations=self.operations,
                 decoded_frames=self.frames,publications=self.publications,resources=self.resources,
+                upload_ack=list(self.page.video._video_upload_samples),
+                stalls={k:list(v.stall_events) for k,v in self.page.video_compositor._players.items()},
                 followers={k:list(v.samples) for k,v in self.page.video_compositor._players.items()})
             for phase in dict.fromkeys(r['phase'] for r in self.rows):
                 paints=[r['ms'] for r in self.paints if r['phase']==phase]
@@ -195,6 +202,23 @@ def start_long_project_acceptance(window, output):
                     per_clip[key]={'fps':(len(frames)-1)/(frames[-1]['at']-frames[0]['at']) if len(frames)>1 else 0,
                         'interval_ms':distribution(intervals),'lag_ms':distribution([f['requested']-f['pts'] for f in frames])}
                 self.result['summary'][phase]['followers']=per_clip
+                uploads=[r for r in self.page.video._video_upload_samples if r.get('audit_phase')==phase
+                         and r['overlay_id']==0 and r.get('accepted') and r.get('applied_at')]
+                intervals=[(b['applied_at']-a['applied_at'])*1000 for a,b in zip(uploads,uploads[1:])]
+                self.result['summary'][phase]['upload_ack']={
+                    'fps':(len(uploads)-1)/(uploads[-1]['applied_at']-uploads[0]['applied_at']) if len(uploads)>1 else 0,
+                    'interval_ms':distribution(intervals),'total_ms':distribution([r['total_ms'] for r in uploads])}
+                independent = {}
+                for upload in uploads:
+                    for clip,frame in upload.get('followers',{}).items():
+                        identity=(frame.get('generation'),frame.get('epoch'),frame.get('pts'))
+                        records=independent.setdefault(clip,[])
+                        if not records or records[-1][1]!=identity:
+                            records.append((upload['applied_at'],identity))
+                self.result['summary'][phase]['distinct_pts_ack']={clip:{
+                    'fps':(len(records)-1)/(records[-1][0]-records[0][0]) if len(records)>1 else 0,
+                    'interval_ms':distribution([(b[0]-a[0])*1000 for a,b in zip(records,records[1:])])}
+                    for clip,records in independent.items()}
             self.result['checks']['pan_no_seek']=not any(r['phase'] in ('pan','wheel','shift-wheel','zoom-pan') for r in self.seeks)
             (output/'long-project-acceptance.json').write_text(json.dumps(self.result,ensure_ascii=False,indent=2),encoding='utf8')
             window.close();QApplication.instance().quit()

@@ -58,11 +58,12 @@ class _RecordingActor:
         self.values = {"pause": True, "time-pos": 12.5}
 
     def post(
-        self, callback, *, coalesce_key="", foreground=False, deferred=False,
+        self, callback, *, coalesce_key="", foreground=False, deferred=False, on_discard=None,
     ):
         self.posts.append((callback, coalesce_key))
         self.foreground.append(bool(foreground))
         self.deferred.append(bool(deferred))
+        return True
 
     def property(self, name, default=None):
         return self.values.get(name, default)
@@ -121,7 +122,8 @@ def test_mpv_arguments_reject_non_native_window_id(tmp_path):
         mpv_startup_arguments(tmp_path / "mpv.exe", 0, "pipe")
 
 
-def test_ipc_skips_event_before_matching_command_response(tmp_path):
+def test_ipc_skips_event_before_matching_command_response(tmp_path, monkeypatch):
+    monkeypatch.setattr(_MpvCommandActor,'_heartbeat',lambda self:None)
     executable = tmp_path / "mpv.exe"
     executable.write_bytes(b"mpv")
     controller = MpvController(executable)
