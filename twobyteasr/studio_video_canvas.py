@@ -370,10 +370,12 @@ class MpvCanvas(QFrame):
     def queue_video_raster(self, image, display_rect, context):
         """Thread-safe input; geometry and publisher are prepared by the GUI."""
         if not self._media_attached or self.controller is None:return
+        epoch=context.get('publication_epoch')
+        if epoch is None or epoch!=self._video_overlay_epoch:return
         while self._video_fast_queue.qsize() >= 1:
             try:self._video_fast_queue.get_nowait()
             except queue.Empty:break
-        self._video_fast_queue.put((int(self._video_overlay_epoch),VIDEO_OVERLAY_ID,image,
+        self._video_fast_queue.put((int(epoch),VIDEO_OVERLAY_ID,image,
                                     display_rect,context))
 
     def _video_overlay_publisher_run(self) -> None:

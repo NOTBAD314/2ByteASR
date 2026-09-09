@@ -47,6 +47,9 @@ def main():
     parser.add_argument('--captions', choices=['none','native','web'],default='none')
     parser.add_argument('--mode', choices=['playback','placement','filmstrip'],default='playback')
     parser.add_argument('--exe',type=Path)
+    parser.add_argument('--theme',type=Path)
+    parser.add_argument('--recover',action='store_true')
+    parser.add_argument('--capture',choices=['gdi','wgc'],default='gdi')
     args = parser.parse_args()
     if not 15 <= args.seconds <= 30: parser.error('Each playback scene must be 15 to 30 seconds')
     media = make_media(root)
@@ -76,6 +79,9 @@ def main():
         TWOBYTEASR_VISIBLE_PROFILE='1' if args.profile else '0')
     os.environ['TWOBYTEASR_VISIBLE_CAPTIONS']=args.captions
     os.environ['TWOBYTEASR_VISIBLE_MODE']=args.mode
+    os.environ['TWOBYTEASR_VISIBLE_THEME']=str(args.theme.resolve()) if args.theme else ''
+    os.environ['TWOBYTEASR_VISIBLE_RECOVER']='1' if args.recover else '0'
+    os.environ['TWOBYTEASR_VISIBLE_CAPTURE']=args.capture
     from twobyteasr.studio_project import SubtitleProject, StudioMedia, save_project
     save_project(SubtitleProject(media=StudioMedia(path='', display_name='静音呈现诊断')), out/'fixture.2byteproj')
     from twobyteasr.processes import run_hidden_subprocess
@@ -84,6 +90,8 @@ def main():
         result = run_hidden_subprocess([str(args.exe.resolve())] if args.exe else [sys.executable, '-B', str(root/'quick_start.py')], cwd=root,
             purpose='silent short Studio screen-content audit', stdout=log, stderr=log, timeout=150)
     print('exit', result.returncode, flush=True)
+    if args.capture=='wgc':
+        run_hidden_subprocess([sys.executable,'-B',str(root/'scripts/analyze_visible_playback.py'),str(out)],purpose='count actual frames from short WGC recording',check=True,timeout=40)
     report = json.loads((out/'result.json').read_text('utf8'))
     print(json.dumps({k:report.get(k) for k in ('error','screen','checks')}, ensure_ascii=False), flush=True)
     if result.returncode or report.get('error') or not all(report.get('checks',{}).values()): raise SystemExit(1)

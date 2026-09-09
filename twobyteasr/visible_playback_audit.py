@@ -62,15 +62,24 @@ def summarize(rows, start, end):
     steady=[r for r in rows if start+1 <= r['at'] < end]
     result={'measurement':'GDI desktop pixels, binary frame number; first second separated',
         'steady_seconds':end-start-1, 'samples':len(steady), 'capture_p95_ms':float(np.percentile([r['capture_ms'] for r in steady],95)) if steady else None}
+    gaps=[(b['at']-a['at'])*1000 for a,b in zip(steady,steady[1:])]
+    result.update(probe_max_gap_ms=max(gaps,default=0),probe_gaps_over_100ms=sum(g>100 for g in gaps))
     for layer in ('V1','V2'):
         good=[r for r in steady if r[layer] is not None]
         changes=[];last=None
         for row in good:
             if row[layer] != last: changes.append(row); last=row[layer]
         times=[start+1]+[r['at'] for r in changes]+[end]
+        observed=0.;run_start=None;previous=None
+        for row in good:
+            if previous is None or row['at']-previous['at']>.1 or row[layer]!=previous[layer]:run_start=row['at']
+            else:observed=max(observed,(row['at']-run_start)*1000)
+            previous=row
         per_second=[sum(start+i <= r['at'] < start+i+1 for r in changes) for i in range(1,int(end-start))]
         result[layer]={'different_frames':len(changes),'visible_fps':len(changes)/max(.001,end-start-1),
             'longest_repeat_ms':max((b-a)*1000 for a,b in zip(times,times[1:])),
+            'observed_same_code_ms':observed,
+            'repeat_upper_bound_includes_sampling_gaps':bool(result['probe_gaps_over_100ms']),
             'per_second':per_second,'valid_fraction':len(good)/max(1,len(steady))}
     return result
 
@@ -222,8 +231,6 @@ def start(window, out):
                 self.page._stop_web_live_preview('explicit short ablation')
                 self.page._schedule_advanced_preview=lambda *a,**k:None
                 self.page._ensure_web_live_preview=lambda *a,**k:False
-            if self.ablation in ('waveform-off','video-only') and self.page.waveform_toggle.isChecked():
-                QTest.mouseClick(self.page.waveform_toggle,Qt.LeftButton)
             if self.ablation in ('selection-off','video-only'):
                 self.page._follow_playhead_selection=lambda *a:None
             if self.ablation in ('audio-off','video-only'):
@@ -231,6 +238,8 @@ def start(window, out):
                     if not track.muted:
                         r=self.page.timeline._audio_track_rects()[track.id]
                         QTest.mouseClick(self.page.timeline,Qt.LeftButton,pos=QPoint(120,int(r.center().y())))
+            if self.ablation in ('waveform-off','video-only') and self.page.waveform_toggle.isChecked():
+                QTest.mouseClick(self.page.waveform_toggle,Qt.LeftButton)
             yield .5
             from .studio_project import save_project
             save_project(self.page.project,out/'imported.2byteproj')
@@ -251,11 +260,14 @@ def start(window, out):
             physical=[round(v*dpr) for v in self.result['geometry']]
             physical[2]-=physical[2]%2;physical[3]-=physical[3]%2
             self.result['record_crop']=physical
+            wgc=os.environ.get('TWOBYTEASR_VISIBLE_CAPTURE')=='wgc'
+            if wgc:
+                self.result['record_crop']=None;self.result['barcode_y']=710
             self.recorder=popen_hidden_subprocess([str(root/'tools/ffmpeg/bin/ffmpeg.exe'),'-v','warning','-y',
-                '-f','lavfi','-i',f'ddagrab=framerate=60:draw_mouse=0:offset_x={physical[0]}:offset_y={physical[1]}:video_size={physical[2]}x{physical[3]}',
-                '-t',str(self.seconds+4),'-vf','hwdownload,format=bgra,format=yuv420p',
+                '-f','lavfi','-i',f'gfxcapture=hwnd={int(window.winId())}:max_framerate=60:capture_cursor=0' if wgc else f'ddagrab=framerate=60:draw_mouse=0:offset_x={physical[0]}:offset_y={physical[1]}:video_size={physical[2]}x{physical[3]}',
+                '-t',str(self.seconds+4),'-fps_mode','vfr',
                 '-c:v','h264_nvenc','-preset','p1','-cq','16','-b:v','0',str(out/'screen.mp4')],
-                purpose='short Desktop Duplication capture of the foreground Studio canvas',stdin=subprocess.PIPE,stdout=self.capture_log,stderr=self.capture_log) if os.environ.get('TWOBYTEASR_GPU_CAPTURE')=='1' else None
+                purpose='short GPU-direct WGC capture of the foreground Studio window',stdin=subprocess.PIPE,stdout=self.capture_log,stderr=self.capture_log) if wgc or os.environ.get('TWOBYTEASR_GPU_CAPTURE')=='1' else None
             self.result['window_geometry']=[window.x(),window.y(),window.width(),window.height()]
             window.grab().save(str(out/'setup-qt.png'))
             self.page.video.controller.screenshot_to_file(out/'setup-native.png')
@@ -296,12 +308,31 @@ def start(window, out):
             self.result['play_window']=[self.start_at,self.end_at]
             self.result['screen']=summarize(self.rows,self.start_at,self.end_at)
             self.result['checks']['actual_rate']=all(abs(r['clock']['playback_rate']-self.rate)<.001 for r in self.result['telemetry'])
-            for layer in ('V1','V2'):
+            for layer in (() if self.recorder else ('V1','V2')):
                 data=self.result['screen'][layer]
                 self.result['checks'][layer+'-visible-30fps']=data['visible_fps']>=30 and data['valid_fraction']>.98
             self.result['uploads']=list(self.page.video._video_upload_samples)
             self.result['decoder_samples']={key:list(source.samples) for key,source in scene._players.items()}
+            self.result['decoder_transport_stats']={key:source._pipe.snapshot() for key,source in scene._players.items() if source._pipe is not None}
+            self.result['primary_decoder']={key:self.page.video.controller.get_property(key,None) for key in ('hwdec-current','hwdec-interop','video-codec')}
             self.result['error']=self.capture_error
+            if os.environ.get('TWOBYTEASR_VISIBLE_RECOVER')=='1':
+                track=self.page.timeline._video_track_rect('V2')
+                eye=QPoint(143,round(track.center().y()))
+                QTest.mouseClick(self.page.timeline,Qt.LeftButton,pos=eye);yield .3
+                self.play(True);yield .6
+                self.result['checks']['hidden-worker-revoked']=not scene._async_video_active
+                self.page.video.controller.screenshot_to_file(out/'hidden-recovery.png')
+                self.play(False);yield .2
+                QTest.mouseClick(self.page.timeline,Qt.LeftButton,pos=eye);yield .3
+                self.field(self.page.timecode_input,'00:00:05.000');yield .5
+                self.play(True);yield .7
+                state=scene.performance_snapshot()
+                self.result['checks']['show-resumes-worker']=scene._async_video_active and state['worker_submitted_frames']>0
+                clock=self.page.video.playback_position_snapshot()
+                self.result['checks']['seek-resumes-current-time']=5000<clock.presentation_media_ms<10000
+                self.page.video.controller.screenshot_to_file(out/'shown-after-seek.png')
+                self.play(False)
 
         def finish(self):
             import faulthandler
@@ -411,6 +442,10 @@ def start(window, out):
             from .style_recipe import StyleRecipe
             design=json.loads((Path.cwd()/'tests/fixtures/polar_bear_f38c393_concepts.json').read_text('utf8'))
             design['selected_concept_id']=design['concepts'][0]['id'];theme=local_subtitle_theme(design)
+            if os.environ.get('TWOBYTEASR_VISIBLE_THEME'):
+                theme=json.loads(Path(os.environ['TWOBYTEASR_VISIBLE_THEME']).read_text('utf8'))
+                theme=theme.get('theme',theme)
+                self.result['theme_setup']='User-selected real Grok 4.6 artifact, loaded for placement regression'
             # Explicit fixed-theme fixture; the interaction below is real UI.
             cue=StudioCue('placement-cue',0,30000,'北极熊也要认真滑雪')
             self.page.undo_stack.push(ReplaceCuesCommand(self.page.project,[cue],'Placement fixture',self.page._changed))

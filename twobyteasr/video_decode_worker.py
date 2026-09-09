@@ -200,7 +200,7 @@ def main():
                         while frames and frames[-1][0] <= target_ms:
                             frames.pop()
                             stats['skipped'] += 1
-                    frames.append((pts, frame))
+                    frames.append((pts, frame, stats['last_decoded_at']))
                     stats['queue_frames'] = len(frames)
                     # Decode through preroll without converting or publishing
                     # its old frames; demand may change at every packet.
@@ -213,7 +213,7 @@ def main():
                     candidates = [frames[0]]
                 if candidates and candidates[-1][0] != published_pts and (
                         request['paused'] or now-last_publish >= 1/60):
-                    pts, frame = candidates[-1]
+                    pts, frame, codec_decoded_at = candidates[-1]
                     sar = float(stream.sample_aspect_ratio or 1)
                     started = time.perf_counter()
                     width, height, pixels = display_bgra(frame, sar, request.get('max_size') or (1920,1080))
@@ -222,7 +222,7 @@ def main():
                     publish(dict(epoch=epoch, generation=request['generation'], path=path,
                         requested_ms=target_ms, pts_ms=pts, raw_pts=frame.pts, raw_dts=frame.dts,
                         time_base=str(frame.time_base), width=width, height=height,
-                        decoded_at=now, published_at=time.perf_counter()), pixels)
+                        decoded_at=now, codec_decoded_at=codec_decoded_at, published_at=time.perf_counter()), pixels)
                     published_pts = pts
                     last_publish = now
                 elif now-last_heartbeat > .5:

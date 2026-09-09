@@ -15,7 +15,7 @@ class VideoCompositionWorker:
         self.thread=threading.Thread(target=self._run,daemon=True,name='video-raster-compositor');self.thread.start()
 
     def configure(self,state):
-        signature=repr((state['size'],state['display_rect'],state['base'],
+        signature=repr((state['size'],state['display_rect'],state['base'],state.get('publication_epoch'),
             [(x['clip_id'],x['path'],x['generation'],x['transform'],x['effects']) for x in state['layers']])) if state else None
         with self.condition:
             if signature!=self.signature:
@@ -63,12 +63,16 @@ class VideoCompositionWorker:
                 painter.setCompositionMode(_BLEND_COMPOSITION_MODES.get(effects.get('blendMode','normal'),QPainter.CompositionMode_SourceOver))
                 painter.setTransform(matrix);painter.drawImage(local,pixels);painter.restore()
                 presented.append(dict(clip_id=layer['clip_id'],pts_ms=frame.pts_ms,generation=frame.generation,
+                    codec_decoded_at=frame.codec_decoded_at,
                     decoded_at=frame.decoded_at,received_at=frame.received_at))
             painter.end();rendered=time.perf_counter()
-            with self.condition:valid=not self.closed and self.state is not None and version==self.version
-            if valid and presented:
-                context=dict(caller='video_compositor_worker',project_ms=state['project_ms'],
-                    compose_start=start,compose_end=rendered,layers=presented,composition_ms=(rendered-start)*1000)
-                self.publish(image,QRect(*state['display_rect']),context)
-                self.samples.append(context)
+            with self.condition:
+                if not self.closed and self.state is not None and version==self.version and presented:
+                    context=dict(caller='video_compositor_worker',project_ms=state['project_ms'],
+                        publication_epoch=state.get('publication_epoch'),
+                        compose_start=start,compose_end=rendered,layers=presented,composition_ms=(rendered-start)*1000)
+                    # The queue put is nonblocking. Serialize it with revoke so
+                    # an old raster cannot acquire the next visibility epoch.
+                    self.publish(image,QRect(*state['display_rect']),context)
+                    self.samples.append(context)
             last=time.perf_counter()

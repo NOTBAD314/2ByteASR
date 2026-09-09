@@ -16,10 +16,10 @@ def main():
     base=((x-wx)*sx,(y-wy)*sy,w*sx,h*sy)
     if d.get('record_crop'):base=(0,0,stream.width,stream.height)
     rects={'V1':base,'V2':(base[0]+.495*base[2],base[1]+.075*base[3],.45*base[2],.45*base[3])}
-    points={key:[(round(y+890/1080*h),round(x+(128+64*i)/1920*w)) for i in range(16)] for key,(x,y,w,h) in rects.items()}
+    points={key:[(round(y+d.get('barcode_y',890)/1080*h),round(x+(128+64*i)/1920*w)) for i in range(16)] for key,(x,y,w,h) in rects.items()}
     rows=[]
     for frame in container.decode(stream):
-        plane=frame.planes[0]
+        frame=frame.reformat(format='yuv420p');plane=frame.planes[0]
         pixels=np.frombuffer(plane,dtype=np.uint8).reshape(frame.height,plane.line_size)
         row={'at':float(frame.pts*frame.time_base),'capture_ms':0}
         for key,cells in points.items():
@@ -43,6 +43,10 @@ def main():
         'max_abs':float(max(map(abs,diffs)))} if diffs else None
     (out/'visible-content.json').write_text(json.dumps(result,indent=2),encoding='utf8')
     (out/'wgc-barcodes.json').write_text(json.dumps(rows),encoding='utf8')
+    d['screen']=result
+    d['checks']['recording-covers-steady-window']=bool(rows and rows[-1]['at']>=end-.1)
+    for layer in ('V1','V2'):d['checks'][layer+'-visible-30fps']=result[layer]['visible_fps']>=30 and result[layer]['valid_fraction']>.98
+    (out/'result.json').write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf8')
     print(json.dumps(result,ensure_ascii=False,indent=2))
 
 

@@ -531,6 +531,7 @@ class VideoCompositionScene(QWidget):
             owner._ensure_video_overlay_publisher()
             dpr=owner.devicePixelRatioF();rect=self.geometry()
             state=dict(size=(self.width(),self.height()),base=self._composes_base,project_ms=self._project_ms,
+                publication_epoch=int(owner._video_overlay_epoch),
                 display_rect=(round(rect.x()*dpr),round(rect.y()*dpr),round(rect.width()*dpr),round(rect.height()*dpr)),
                 layers=[])
             for layer in overlays:
@@ -540,7 +541,7 @@ class VideoCompositionScene(QWidget):
                 copied.update(path=runtime._pending_path,generation=runtime.generation,
                               transform=_transform_dict(layer.get('transform')),effects=dict(layer.get('effects') or {}))
                 state['layers'].append(copied)
-                runtime._pipe.on_frame=lambda frame,key=str(layer['clip_id']):self._async_compositor.receive(key,frame)
+                runtime._pipe.on_frame=lambda frame,key=str(layer['clip_id']),worker=self._async_compositor:worker.receive(key,frame)
             self._async_compositor.configure(state)
         elif self._async_compositor is not None:
             self._async_compositor.configure(None)

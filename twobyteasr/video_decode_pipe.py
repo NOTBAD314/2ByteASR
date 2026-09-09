@@ -32,6 +32,7 @@ class PipeFrame:
     time_base: str = ''
     decoded_at: float = 0.
     received_at: float = 0.
+    codec_decoded_at: float = 0.
 
 
 def _read_exact(stream, length):
@@ -197,7 +198,7 @@ class VideoDecodePipe:
                         if self._frame is not None: self._stats['replaced'] += 1
                         self._frame = PipeFrame(header['epoch'], header['generation'], header['path'],
                             header['requested_ms'], header['pts_ms'], header['width'], header['height'], pixels,
-                            header['raw_pts'], header['raw_dts'], header['time_base'], header['decoded_at'], received)
+                            header['raw_pts'], header['raw_dts'], header['time_base'], header['decoded_at'], received,header.get('codec_decoded_at',0.))
                         frame=self._frame
                     callback=self.on_frame
                     if callback is not None:
