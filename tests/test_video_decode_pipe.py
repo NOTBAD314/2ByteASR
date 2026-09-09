@@ -101,7 +101,9 @@ def test_clock_pause_resume_does_not_become_a_seek(media):
         pts = [row['pts_ms'] for row in source.samples]
         assert pts == sorted(set(pts))
         source.request_frame(80, paused=True, rate=2., seek=True, seek_token=10)
-        wait_for(lambda: source.pts_ms == 80)
+        # 80ms is between real 60fps frames; never relabel decoded pixels as
+        # the requested time. The newest frame not after demand is 67ms.
+        wait_for(lambda: source.pts_ms == 67)
         assert source.generation == generation + 1
     finally:
         source.release()
@@ -113,7 +115,11 @@ def test_invalid_source_retries_are_bounded_then_new_epoch_recovers(media, tmp_p
     pipe = VideoDecodePipe(FFMPEG)
     try:
         pipe.request(str(bad), 0, 0, True, 1.)
-        wait_for(lambda: pipe.snapshot()["failures"] == 3)
+        wait_for(lambda: pipe.snapshot()["state"] == 'FAILED')
+        first = pipe.snapshot()
+        time.sleep(.3)
+        assert pipe.snapshot()['starts'] == first['starts'] == 1
+        assert first['failures'] <= 3 and first['error']
         pipe.request(media, 1200, 1, True, 1.)
         wait_for(lambda: pipe.snapshot()["pts_ms"] == 1200)
         frame = pipe.take_frame()

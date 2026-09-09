@@ -147,15 +147,16 @@ class SecondaryVideoSource(QObject):
         if frame.generation == self._image_generation and frame.pts_ms <= self.pts_ms:
             self._rejected_regressions += 1
             return
-        # Detached QImage owns its bytes after the transport mailbox is reused.
+        # The receiver thread already owns immutable pixels; no GUI copy.
         image = QImage(frame.pixels, frame.width, frame.height, frame.width * 4,
-                       QImage.Format.Format_ARGB32).copy()
+                       QImage.Format.Format_ARGB32)
         if image.isNull():
             return
         ready = self.state != SourceState.READY
         self.state = SourceState.READY
         now = perf_counter()
         self.image = image
+        self._image_pixels = frame.pixels
         self._image_generation = frame.generation
         self.pts_ms = frame.pts_ms
         self._published_epoch = frame.epoch
@@ -163,6 +164,8 @@ class SecondaryVideoSource(QObject):
         self._last_frame_ts = now
         self.samples.append(dict(generation=frame.generation, requested_ms=frame.requested_ms,
                                  epoch=frame.epoch, published_at=now, pts_ms=frame.pts_ms,
+                                 raw_pts=frame.raw_pts, raw_dts=frame.raw_dts, time_base=frame.time_base,
+                                 decoded_at=frame.decoded_at, received_at=frame.received_at,
                                  interval_ms=round(self.frame_interval_ms, 3), path=self.path))
         if ready:
             self.prepared.emit(self.path, True)

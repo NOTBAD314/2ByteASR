@@ -99,7 +99,6 @@ binaries = [(str(Path(NODE).resolve()), "tools/node")]
 
 excluded_modules = [
     "accelerate",
-    "av",
     "funasr",
     "gradio",
     "librosa",

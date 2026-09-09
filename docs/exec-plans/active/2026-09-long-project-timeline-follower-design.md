@@ -41,6 +41,7 @@
 - 实现：latest-wins单粗seek/释放exact；拖动保留静态底图；窄cue省去不可读文字布局；波形LOD mmap/tile复用；用户向后seek不触发异常loop freeze，异常trace异步；预热仅附近8cue、单个快照分批，播放/拖动让路。
 - follower基线 `tmp/long-project/20260909-102400`：三轨4× 两个follower均只1帧，3×有0fps；现有半帧晚帧丢弃可饥饿，PTS按requested+index伪造且热速率改变重启进程。真实FLV视频stream start_time17ms，无证据支持固定4000ms偏移。
 - 用户已直接补齐27797字符原始主题，固定夹具 `tests/fixtures/death_stranding_original.txt`；解析/CSS校验通过。已定位默认inset与作者bottom布局冲突、SVG gradient id消失、LIVE裁掉舞台上部、生成失败fallback可覆盖及请求/导出状态缺少身份门，待实现/像素验证。
+- PTS/常驻进程里程碑：`tmp/follower-native-pts-a.json` 双worker真FLV0/611234/3661234ms、1→2→3→4热切速均不重启（starts=1，seeks仅3次）。实际帧raw PTS17ms减container origin17ms=source0ms；第一原始帧/dts/timebase/请求与accepted记录完整。真实headed矩阵 `tmp/long-project/20260909-103751`：三轨4× V2/V3 36.0/35.4fps，p95 41.9/44.2ms，max180.4/183.7ms；所有组合p95<50ms。4个原有管道回归通过；80ms请求断言纠正为真实67ms帧，损坏媒体不再无限重启。冷1h原FLVseek1.1s失败保留；native upload ack、5分钟与frozen尚未验收。
 
 ## Blockers
 无附件阻塞：用户明确两张UUID截图不重要。真实同录播字幕工程未找到，当前性能语料来源明确且不修改用户工程。
