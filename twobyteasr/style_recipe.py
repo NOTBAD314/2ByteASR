@@ -8,6 +8,7 @@ import os
 import tempfile
 from dataclasses import dataclass, field
 from enum import Enum
+from functools import lru_cache
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -807,7 +808,24 @@ def recipe_payload_for_style(recipes: Mapping[str, Any] | None, style_id: str) -
     return None
 
 
+@lru_cache(maxsize=128)
+def _route_serialized_recipe(payload: str) -> RecipeRoute:
+    return _route_recipe_uncached(json.loads(payload))
+
+
 def route_recipe(recipe: StyleRecipe | VisualStyleRecipe | Mapping[str, Any]) -> RecipeRoute:
+    # Cache by content, never dict identity: nested in-place edits still
+    # invalidate routing. Validation runs once per distinct saved payload.
+    if isinstance(recipe, Mapping):
+        try:
+            payload = json.dumps(recipe, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+        except (TypeError, ValueError):
+            return _route_recipe_uncached(recipe)
+        return _route_serialized_recipe(payload)
+    return _route_recipe_uncached(recipe)
+
+
+def _route_recipe_uncached(recipe: StyleRecipe | VisualStyleRecipe | Mapping[str, Any]) -> RecipeRoute:
     if isinstance(recipe, VisualStyleRecipe):
         recipe.validate()
         reasons = []

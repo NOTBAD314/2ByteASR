@@ -158,6 +158,8 @@ class VideoCompositionScene(QWidget):
         # 引用——选中主轨片段时画布也要有变换框（此前只有叠加层可框选/拖拽）。
         self._base_layer: dict[str, Any] | None = None
         self._composes_base = False
+        self._async_compositor = None
+        self._async_video_active = False
         self._drag: dict[str, Any] | None = None
         self._secondary_frame_timestamps_ns: list[int] = []
         self._samples: deque[CompositionSample] = deque(maxlen=512)
@@ -199,6 +201,8 @@ class VideoCompositionScene(QWidget):
             return
         start = perf_counter()
         for slot, frame in zip((VIDEO_OVERLAY_ID, VIDEO_TRANSFORM_OVERLAY_ID), frames):
+            if slot == VIDEO_OVERLAY_ID and self._async_video_active:
+                continue
             if slot == VIDEO_TRANSFORM_OVERLAY_ID:
                 signature = (frame.cacheKey(), self.geometry().getRect())
                 if signature == getattr(self, '_published_handles_signature', None):
@@ -214,6 +218,8 @@ class VideoCompositionScene(QWidget):
         self._native_publish_ms.append((self._last_native_publish - start) * 1000)
 
     def hideEvent(self, event) -> None:
+        self._async_video_active=False
+        if self._async_compositor is not None:self._async_compositor.configure(None)
         # Cancel queued work before clearing: a late decoder frame must not
         # resurrect a hidden track or an old project's bitmap.
         self._native_publish_timer.stop()
@@ -248,6 +254,8 @@ class VideoCompositionScene(QWidget):
 
     def _secondary_frame_arrived(self) -> None:
         self._secondary_frame_timestamps_ns.append(perf_counter_ns())
+        if self._async_video_active:
+            return
         if len(self._secondary_frame_timestamps_ns) > 1_200:
             del self._secondary_frame_timestamps_ns[:200]
         if self.isVisible() and callable(getattr(self.parentWidget(), 'publish_compositor_overlay', None)):
@@ -297,6 +305,7 @@ class VideoCompositionScene(QWidget):
         self._composition_render_ms.clear()
 
     def performance_snapshot(self) -> dict[str, object]:
+        async_samples=list(self._async_compositor.samples) if self._async_compositor else []
         timestamps = self._secondary_frame_timestamps_ns
         intervals = [
             (right - left) / 1_000_000.0
@@ -316,6 +325,9 @@ class VideoCompositionScene(QWidget):
         now = perf_counter()
         recent_publishes = [ts for ts in self._native_publish_times if ts >= now - 2.]
         return {
+            'composition_thread': 'worker' if self._async_video_active else 'gui',
+            'worker_composition_p95_ms': round(float(np.percentile([row['composition_ms'] for row in async_samples],95)),3) if async_samples else None,
+            'worker_submitted_frames': len(async_samples),
             "frame_count": len(timestamps),
             "duration_seconds": round(duration_seconds, 3),
             "fps": round(fps, 3),
@@ -510,6 +522,28 @@ class VideoCompositionScene(QWidget):
                 seek_token=seek_generation,
             )
         self._layers = overlays
+        owner = self.parentWidget()
+        self._async_video_active = bool(not paused and overlays and callable(getattr(owner,'queue_video_raster',None)))
+        if self._async_video_active:
+            if self._async_compositor is None:
+                from .video_composition_worker import VideoCompositionWorker
+                self._async_compositor=VideoCompositionWorker(owner.queue_video_raster)
+            owner._ensure_video_overlay_publisher()
+            dpr=owner.devicePixelRatioF();rect=self.geometry()
+            state=dict(size=(self.width(),self.height()),base=self._composes_base,project_ms=self._project_ms,
+                display_rect=(round(rect.x()*dpr),round(rect.y()*dpr),round(rect.width()*dpr),round(rect.height()*dpr)),
+                layers=[])
+            for layer in overlays:
+                runtime=self._players.get(str(layer['clip_id']))
+                if runtime is None or runtime._pipe is None:continue
+                copied=dict(layer)
+                copied.update(path=runtime._pending_path,generation=runtime.generation,
+                              transform=_transform_dict(layer.get('transform')),effects=dict(layer.get('effects') or {}))
+                state['layers'].append(copied)
+                runtime._pipe.on_frame=lambda frame,key=str(layer['clip_id']):self._async_compositor.receive(key,frame)
+            self._async_compositor.configure(state)
+        elif self._async_compositor is not None:
+            self._async_compositor.configure(None)
         self.setVisible(bool(overlays) or base_selected)
         # 五十轮：合成决策落 trace（签名变化时一次）——EXE 内叠加层黑盒五轮，
         # 现在从日志直接可见"哪些层进合成/谁被 mpv 服务/选了谁"。
@@ -538,6 +572,8 @@ class VideoCompositionScene(QWidget):
             self.update()
 
     def suspend(self) -> None:
+        self._async_video_active=False
+        if self._async_compositor is not None:self._async_compositor.configure(None)
         for key, runtime in self._players.items():
             if key not in self._warm_ids:
                 runtime.suspend()
@@ -548,6 +584,9 @@ class VideoCompositionScene(QWidget):
         self.hide()
 
     def clear(self) -> None:
+        self._async_video_active=False
+        if self._async_compositor is not None:
+            self._async_compositor.close();self._async_compositor=None
         probe = self._close_probe
         for runtime in self._players.values():
             probe("clear-before-disconnect")

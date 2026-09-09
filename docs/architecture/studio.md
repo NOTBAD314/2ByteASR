@@ -315,3 +315,8 @@ LIVE保留整个构图，物理viewport超过960×540等量面积时整体缩放
 # Web字幕placement（2026-09-10）
 
 cue.transform.web_placement是可选归一化位置；旧position_x/y按PlayRes只读兼容。VisualCueSnapshot.layout.webPlacement传到LIVE configure/live_text与Remotion WebThemeCue，HTML档案亦用同一webThemeClock.js。宿主subtitle-placement与作者theme-motion/wt-cue分层，位置变更不再被播放时丢弃。见[ADR-0018](../adr/0018-web-subtitle-placement.md)；真实Studio/成片门进度以当前活计划为准。
+
+## 独立预览合成与filmstrip（2026-09-10）
+播放时video_composition_worker持有最新轨道帧与GUI生成的不可变布局，在后台QImage合成后进入原生发布单槽。暂停、选框及布局仍归GUI；导出路径不变，见[ADR-0019](../adr/0019-preview-frame-composition.md)。
+
+时间轴FilmstripCache后台单线程PyAV批量解码，源秒/媒体mtime及size/128px/sRGB版本为键。32MB内存LRU加磁盘JPEG；当前视口优先于左右各一屏预取，视口变化取消旧代际，远景限制后台工作集，绘制所需单元优先补齐。播放暂停生成与静态图反复更新。clip源入出点和timeline跨度共同映射，变速不复用错误时间。QPixmap仅在GUI创建，图片压缩与解码在后台。

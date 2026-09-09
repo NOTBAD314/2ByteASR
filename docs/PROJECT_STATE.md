@@ -1,6 +1,6 @@
 # 项目当前状态（唯一事实源）
 
-**进行中 · 2026-09-10 真实呈现/filmstrip/字幕V2**：接手HEAD8c003c0（运行03c4c19）。用户确认音频正常、反馈4×画面约5fps；旧长音频结果不能证明画面30fps。本轮只用静音15～30秒场景，活计划为[真实呈现与设计V2](exec-plans/active/2026-09-10-visible-playback-filmstrip-theme-v2.md)。空字幕WGC录屏V1/V2=59.947/36.946，Web合成字幕负载当前V2约19.01，**30fps目标未通过**。位置丢失已追到LIVE/Remotion未读取layout，归一化宿主placement已实现，4项语义和15项真实浏览器/静帧门通过；Studio拖动/实际成片仍待验。filmstrip与新AI工作流在实施；没有新冻结版，accepted=false，USER VERIFIED: NOT VERIFIED。
+**进行中 · 2026-09-10 真实呈现/filmstrip/字幕V2**：接手HEAD8c003c0（运行03c4c19）。静音20秒、1080p60双轨、600cue/Web负载：V2真实可见更新由19.005提升至31.881fps，V1观测43.770fps为采样下界；1× V2=32.645fps。最长重复分别138.7/134.9ms。V2相对Clock的中位-454媒体ms滞后独立保留，不声称严格同步全部通过。归一化placement语义4项、浏览器/静帧15项、Studio实际拖动/播放/seek/保存重开15项通过，实际成片门仍待验。filmstrip后台缓存与20分钟素材交互在验。Grok 4.6真实brief/三方向及127.0.0.1预览已完成，用户选择雪绒刹停，完整主题与截图修复进行中。没有新冻结版，accepted=false，USER VERIFIED: NOT VERIFIED。详见[当前活计划](exec-plans/active/2026-09-10-visible-playback-filmstrip-theme-v2.md)。
 
 **双轨与主题恢复 · 2026-09-09 最新快照**：运行提交03c4c19；默认选V2时共享图与播放层二次选主轨冲突导致的静音已修，GUI逐点像素校验改为保持原语义的批量计算。源码真实控件1×/4×矩阵24/24，602秒实录最长零样本47.542ms、GUI最大55.528ms；109/120谱窗满足双频SNR>20dB，11窗有应用callback之后的额外宽带成分，保留失败，不能称频谱全通过。原首轮音量归零干扰、错误倍率审计和模板入场覆盖缺陷均保留原证据，不复用其通过标签。
 

@@ -729,7 +729,7 @@ class StudioAdvancedFlowMixin:
                 bridge.ready.emit(live_key, image, snapshot, identity, generation)
 
             runner = getattr(self, '_live_raster_runner', None)
-            if runner is None:
+            if runner is None or runner.closed:
                 from .latest_work import LatestWork
                 runner = self._live_raster_runner = LatestWork('advanced-live-render')
                 if hasattr(self, 'destroyed'):self.destroyed.connect(lambda *_:runner.close())

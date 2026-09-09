@@ -146,6 +146,10 @@ def _write_setup_marker() -> None:
 
 
 def main() -> int:
+    if len(sys.argv) > 2 and sys.argv[1] == '--studio-screen-probe':
+        from twobyteasr.visible_pixel_probe import main as screen_probe_main
+        screen_probe_main(sys.argv[2])
+        return 0
     if len(sys.argv) > 1 and sys.argv[1] == '--studio-video-worker':
         from twobyteasr.video_decode_worker import main as video_worker_main
         return video_worker_main()

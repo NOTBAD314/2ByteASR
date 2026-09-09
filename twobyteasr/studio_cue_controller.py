@@ -8,7 +8,7 @@ import uuid
 from collections.abc import Mapping
 from time import perf_counter
 
-from PySide6.QtCore import QItemSelection, QItemSelectionModel, Qt
+from PySide6.QtCore import QItemSelection, QItemSelectionModel, QSignalBlocker, Qt
 from PySide6.QtWidgets import QAbstractItemView
 
 from .studio_commands import (
@@ -434,7 +434,12 @@ class StudioCueController:
             index = page.cue_model.index(row, 0)
             current_rows = page.cue_table.selectionModel().selectedRows()
             if not current_rows or not any(item.row() == row for item in current_rows):
+                # The canonical scope was already committed above. A mirrored
+                # row must not re-enter table_selection_changed and hydrate
+                # the inspector during lightweight playback-follow.
+                blocker = QSignalBlocker(page.cue_table.selectionModel())
                 page.cue_table.selectRow(row)
+                del blocker
                 page.cue_table.scrollTo(
                     index, QAbstractItemView.ScrollHint.PositionAtCenter
                 )

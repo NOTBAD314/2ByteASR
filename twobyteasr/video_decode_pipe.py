@@ -54,6 +54,7 @@ class VideoDecodePipe:
         self._version = 0
         self._request = None
         self._frame = None
+        self.on_frame = None
         self._process = None
         self._closed = False
         self._last_pts = -1
@@ -80,7 +81,8 @@ class VideoDecodePipe:
                 generation=generation, epoch=self._epoch, paused=paused, rate=rate,
                 restart=discontinuity))
             self._request = dict(epoch=self._epoch, path=path, source_ms=max(0, source_ms),
-                generation=generation, paused=bool(paused), rate=rate, max_size=self.max_size)
+                generation=generation, paused=bool(paused), rate=rate, max_size=self.max_size,
+                clock_observed_at=time.perf_counter())
             self._version += 1
             self._condition.notify_all()
             return self._epoch
@@ -196,6 +198,11 @@ class VideoDecodePipe:
                         self._frame = PipeFrame(header['epoch'], header['generation'], header['path'],
                             header['requested_ms'], header['pts_ms'], header['width'], header['height'], pixels,
                             header['raw_pts'], header['raw_dts'], header['time_base'], header['decoded_at'], received)
+                        frame=self._frame
+                    callback=self.on_frame
+                    if callback is not None:
+                        try:callback(frame)
+                        except Exception:pass
             except (EOFError, OSError, ValueError, KeyError) as exc:
                 with self._condition:
                     if not self._closed:

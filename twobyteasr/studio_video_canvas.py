@@ -367,6 +367,15 @@ class MpvCanvas(QFrame):
         )
         self._video_overlay_thread.start()
 
+    def queue_video_raster(self, image, display_rect, context):
+        """Thread-safe input; geometry and publisher are prepared by the GUI."""
+        if not self._media_attached or self.controller is None:return
+        while self._video_fast_queue.qsize() >= 1:
+            try:self._video_fast_queue.get_nowait()
+            except queue.Empty:break
+        self._video_fast_queue.put((int(self._video_overlay_epoch),VIDEO_OVERLAY_ID,image,
+                                    display_rect,context))
+
     def _video_overlay_publisher_run(self) -> None:
         """Write one overlay raster + post it per job, newest frame wins.
 

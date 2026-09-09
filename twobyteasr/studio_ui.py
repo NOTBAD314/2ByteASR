@@ -2535,6 +2535,10 @@ class SubtitleStudioPage(
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
+        runner=getattr(self,'_live_raster_runner',None)
+        if runner is not None:runner.close()
+        thumbnails=getattr(getattr(self,'timeline',None),'_thumbnails',None)
+        if callable(getattr(thumbnails,'close',None)):thumbnails.close()
         probe_cancel=getattr(self,"_ai_provider_probe_cancel",None)
         if probe_cancel is not None:probe_cancel.set()
         self._ai_provider_probe_generation+=1

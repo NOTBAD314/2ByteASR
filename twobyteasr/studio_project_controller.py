@@ -569,6 +569,10 @@ class StudioProjectController:
         # Project open may consume an existing disk thumbnail, but it must not
         # launch FFmpeg merely because the timeline paints for the first time.
         page.timeline.thumbnail_requests_enabled = False
+        if hasattr(page, 'filmstrip_toggle'):
+            page.filmstrip_toggle.blockSignals(True)
+            page.filmstrip_toggle.setChecked(page.timeline.filmstrip_visible)
+            page.filmstrip_toggle.blockSignals(False)
         with self._studio_operation(
             "subtitle_list_population",
             project_id=project_id,

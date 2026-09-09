@@ -170,6 +170,11 @@ def main():
                     stats.update(seeks=stats['seeks']+1, seek_ms=(time.perf_counter()-start)*1000,
                                  eof=False, error='', state='PREROLL')
                 target_ms = request['source_ms']
+                if not request['paused'] and request.get('clock_observed_at'):
+                    # Extrapolate the received PlaybackClock anchor, never a
+                    # separate playback clock. Bound stale demand to 150ms.
+                    age=max(0,min(.15,time.perf_counter()-request['clock_observed_at']))
+                    target_ms+=age*1000*request['rate']
                 # Retain one latest past frame plus a bounded native lookahead.
                 while len(frames) > 1 and frames[1][0] <= target_ms:
                     frames.popleft()
@@ -207,7 +212,7 @@ def main():
                 if not candidates and frames and target_ms == 0:
                     candidates = [frames[0]]
                 if candidates and candidates[-1][0] != published_pts and (
-                        request['paused'] or now-last_publish >= .024):
+                        request['paused'] or now-last_publish >= 1/60):
                     pts, frame = candidates[-1]
                     sar = float(stream.sample_aspect_ratio or 1)
                     started = time.perf_counter()

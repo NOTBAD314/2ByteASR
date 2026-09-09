@@ -535,6 +535,9 @@ class StudioPlaybackFlowMixin:
         return True
 
     def _playback_state_changed(self, paused: bool) -> None:
+        thumbnails = getattr(getattr(self, 'timeline', None), '_thumbnails', None)
+        if callable(getattr(thumbnails, 'set_paused', None)):
+            thumbnails.set_paused(not paused)
         self._sync_play_button(paused)
         self._resource_governor.set_playback(not paused)
         if paused and self.selected_cue_id:

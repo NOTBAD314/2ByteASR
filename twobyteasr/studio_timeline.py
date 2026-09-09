@@ -264,7 +264,9 @@ class WaveformTimeline(QWidget):
         self._segment_drag: dict[str, object] | None = None
         self._track_reorder_drag: dict[str, object] | None = None
         self.thumbnail_requests_enabled = True
-        self._thumbnails = VideoThumbnailCache(self)
+        from .video_filmstrip import FilmstripCache
+        self.filmstrip_visible = True
+        self._thumbnails = FilmstripCache(self)
         self._thumbnails.updated.connect(lambda _key: self.update())
 
     def _timeline_palette(self) -> TimelinePalette:
@@ -697,6 +699,10 @@ class WaveformTimeline(QWidget):
             self.update()
 
     def set_project(self, project: SubtitleProject | None) -> None:
+        if getattr(self._thumbnails,'closed',False):
+            from .video_filmstrip import FilmstripCache
+            self._thumbnails=FilmstripCache(self)
+            self._thumbnails.updated.connect(lambda _key:self.update())
         self.cancel_timing_edit()
         if project is not self.project:
             self.cache = None
@@ -704,6 +710,7 @@ class WaveformTimeline(QWidget):
             self.waveform_clip_keys.clear()
             getattr(self, "_waveform_envelope_cache", {}).clear()
         self.project = project
+        self.filmstrip_visible = bool(project.studio_state.get('video_thumbnails_visible', True)) if project else True
         self.snap_enabled = bool(project.studio_state.get("timeline_snap_enabled", True)) if project else True
         self.thumbnail_requests_enabled = True
         self._rebuild_cue_index()
@@ -1113,6 +1120,29 @@ class WaveformTimeline(QWidget):
             tracks[0] if tracks else None,
         )
         primary_id = primary.id if primary is not None else "V1"
+        thumbnails = self._thumbnails if self.filmstrip_visible else None
+        if thumbnails is not None:
+            start=self.visible_start_ms;end=start+self.visible_duration_ms;span=self.visible_duration_ms
+            regions=((start,end,0),(max(0,start-span),start,1),(end,end+span,1))
+            spans=[]
+            def collect(path,tin,tout,sin,sout):
+                if not path or tout<=tin:return
+                for a,b,priority in regions:
+                    a,b=max(a,tin),min(b,tout)
+                    if b>a:
+                        ratio=(sout-sin)/(tout-tin)
+                        spans.append((path,sin+(a-tin)*ratio,min(sout,sin+(b-tin)*ratio),priority))
+            for segment in sequence.segments:
+                collect(segment.source_path or sequence.source_path,segment.timeline_in_ms,segment.timeline_out_ms,
+                        segment.source_in_ms,segment.source_out_ms)
+            media={asset.asset_id:asset for asset in self.project.media_pool} if self.project else {}
+            for item in tracks:
+                if item is primary:continue
+                for clip in item.clips:
+                    asset=media.get(clip.asset_id)
+                    if asset and not asset.offline:
+                        collect(asset.canonical_source,clip.timeline_in_ms,clip.timeline_out_ms,clip.source_in_ms,clip.source_out_ms)
+            thumbnails.set_view(spans)
         paint_video_track(
             painter,
             sequence,
@@ -1122,7 +1152,7 @@ class WaveformTimeline(QWidget):
             self._content_right(),
             self._time_to_x,
             self.selected_segment_id,
-            self._thumbnails,
+            thumbnails,
             sequence.video_track_locked,
             self._hover_header_action == (f"video:{primary_id}", "locked"),
             self.thumbnail_requests_enabled,
@@ -1152,7 +1182,7 @@ class WaveformTimeline(QWidget):
                 self._content_right(),
                 self._time_to_x,
                 selected_clip_id=self.selected_video_clip_id,
-                thumbnails=self._thumbnails,
+                thumbnails=thumbnails,
                 request_missing_thumbnails=self.thumbnail_requests_enabled,
                 clip_preview=self._clip_drag_preview(),
                 hovered_action=(
@@ -1451,8 +1481,14 @@ class WaveformTimeline(QWidget):
     def update(self, *args):
         # Every edit/hover/theme update invalidates the static timeline. The
         # transport cursor calls QWidget.update directly and reuses it.
-        self._static_timeline_cache = None
+        # Keep the backing raster allocated. At 175% DPI discarding it on
+        # each followed cue repeatedly destroys/reallocates a multi-MB pixmap.
+        self._static_timeline_dirty = True
         super().update(*args)
+
+    def closeEvent(self,event):
+        self._thumbnails.close()
+        super().closeEvent(event)
 
     def paintEvent(self, event):
         started = perf_counter()
@@ -1471,15 +1507,19 @@ class WaveformTimeline(QWidget):
         cached = getattr(self, "_static_timeline_cache", None)
         self._paint_item_counts = {'viewport_height': self.height()}
         self._paint_envelope_hits = self._paint_envelope_misses = 0
-        if cached is None or cached[0] != key:
-            image = QPixmap(max(1, round(self.width()*dpr)), max(1, round(self.height()*dpr)))
-            image.setDevicePixelRatio(dpr)
+        if cached is None or cached[0] != key or getattr(self, '_static_timeline_dirty', False):
+            if cached is not None and cached[0] == key:
+                image = cached[1]
+            else:
+                image = QPixmap(max(1, round(self.width()*dpr)), max(1, round(self.height()*dpr)))
+                image.setDevicePixelRatio(dpr)
             image.fill(Qt.GlobalColor.transparent)
             backing = QPainter(image)
             backing.setFont(self.font())
             self._paint_timeline_contents(backing, QPaintEvent(self.rect()), palette)
             backing.end()
             self._static_timeline_cache = (key, image, dict(self._paint_item_counts))
+            self._static_timeline_dirty = False
             self._last_paint_stats = {**self._paint_item_counts, 'static_cache_hit': False}
         else:
             image = cached[1]

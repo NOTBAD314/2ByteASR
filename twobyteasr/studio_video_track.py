@@ -365,7 +365,14 @@ def paint_video_track(
             painter.setBrush(rgba_color(palette.clip_selected_glow))
             painter.drawRoundedRect(block.adjusted(-1, -1, 1, 1), 6, 6)
         thumb_width = min(88, max(0, int(block.width()) - 18))
-        if thumbnails is not None and thumb_width >= 40:
+        filmstrip = thumbnails is not None and hasattr(thumbnails, 'paint')
+        if filmstrip:
+            thumbnails.paint(painter,block.adjusted(1,1,-1,-1),segment.source_path or sequence.source_path,
+                left,right,segment.source_in_ms,segment.source_out_ms)
+            thumb_width=0
+            painter.setPen(QPen(QColor(palette.clip_selected_border) if selected else video_border,2 if selected else 1))
+            painter.setBrush(Qt.BrushStyle.NoBrush);painter.drawRoundedRect(block,5,5)
+        if thumbnails is not None and not filmstrip and thumb_width >= 40:
             mid = segment.source_in_ms + segment.duration_ms // 2
             pixmap = thumbnails.get(
                 segment.source_path or sequence.source_path,
@@ -383,6 +390,10 @@ def paint_video_track(
         painter.setFont(font)
         name_text = Path(segment.source_path or sequence.source_path).name or "源视频"
         text_left = block.left() + (86 if thumb_width >= 40 else 10)
+        if filmstrip:
+            label_width=min(block.width()-16,painter.fontMetrics().horizontalAdvance(name_text)+12)
+            painter.fillRect(QRectF(text_left-3,block.top()+2,max(4,label_width),19),QColor(18,18,22,195))
+            painter.setPen(QColor('#FFFDF7'))
         painter.drawText(
             QRectF(text_left, block.top() + 4, max(8, block.right() - text_left - 8), 18),
             Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextSingleLine,
@@ -395,7 +406,7 @@ def paint_video_track(
         painter.drawText(
             QRectF(text_left, block.top() + 22, max(8, block.right() - text_left - 8), 16),
             Qt.AlignmentFlag.AlignVCenter,
-            _format_duration(segment.duration_ms),
+            '' if filmstrip else _format_duration(segment.duration_ms),
         )
         # Clip boundary ticks.
         painter.setPen(QPen(video_border, 2))
@@ -485,8 +496,14 @@ def paint_project_video_track(
         )
         painter.drawRoundedRect(block, 4, 4)
         source = asset.canonical_source if asset else ""
+        filmstrip = thumbnails is not None and hasattr(thumbnails, 'paint') and source and not offline
+        if filmstrip:
+            thumbnails.paint(painter,block.adjusted(1,1,-1,-1),source,left,right,clip.source_in_ms,clip.source_out_ms)
+            painter.setPen(QPen(QColor(palette.clip_selected_border) if selected else border,2.2 if selected else 1.2))
+            painter.setBrush(Qt.BrushStyle.NoBrush);painter.drawRoundedRect(block,4,4)
         if (
             thumbnails is not None
+            and not filmstrip
             and block.width() >= 92
             and source
             and not offline
@@ -514,10 +531,16 @@ def paint_project_video_track(
         label = asset.display_name if asset else clip.asset_id
         if offline:
             label = f"离线 · {label}"
-        text_left = block.left() + (68 if block.width() >= 92 else 7)
+        text_left = block.left() + (68 if block.width() >= 92 and not filmstrip else 7)
         available = max(4, round(block.right() - text_left - 5))
+        label_rect=QRectF(text_left, block.top(), available, block.height())
+        if filmstrip:
+            available=min(available,240,painter.fontMetrics().horizontalAdvance(label)+8)
+            label_rect=QRectF(text_left,block.top()+1,available,18)
+            painter.fillRect(label_rect.adjusted(-2,0,2,0),QColor(18,18,22,195))
+            painter.setPen(QColor('#FFFDF7'))
         painter.drawText(
-            QRectF(text_left, block.top(), available, block.height()),
+            label_rect,
             Qt.AlignmentFlag.AlignVCenter,
             painter.fontMetrics().elidedText(
                 label, Qt.TextElideMode.ElideRight, available
