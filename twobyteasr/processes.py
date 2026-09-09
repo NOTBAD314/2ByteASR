@@ -210,16 +210,21 @@ def _hidden_launch(options: dict[str, Any]) -> bool:
 
 def _window_snapshot(pid: int | None) -> list[dict[str, object]]:
     """Best-effort top-level HWND snapshot for diagnostics only."""
-    if os.name != "nt" or not pid:
+    if os.name != "nt":
         return []
     windows: list[dict[str, object]] = []
     try:
         callback_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+        user32=ctypes.windll.user32
+        user32.GetWindowThreadProcessId.argtypes=[ctypes.c_void_p,ctypes.POINTER(ctypes.c_ulong)]
+        user32.GetWindowTextLengthW.argtypes=[ctypes.c_void_p]
+        user32.GetWindowTextW.argtypes=[ctypes.c_void_p,ctypes.c_wchar_p,ctypes.c_int]
+        user32.IsWindowVisible.argtypes=[ctypes.c_void_p]
 
         def visit(hwnd, _lparam):
             owner = ctypes.c_ulong()
             ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
-            if owner.value != int(pid):
+            if pid and owner.value != int(pid):
                 return True
             length = int(ctypes.windll.user32.GetWindowTextLengthW(hwnd))
             buffer = ctypes.create_unicode_buffer(max(1, length + 1))
@@ -228,6 +233,7 @@ def _window_snapshot(pid: int | None) -> list[dict[str, object]]:
                 "hwnd": int(hwnd),
                 "title": buffer.value,
                 "visible": bool(ctypes.windll.user32.IsWindowVisible(hwnd)),
+                "pid": int(owner.value),
             })
             return True
 
@@ -250,18 +256,10 @@ def _record_child_process(
     original_command: Iterable[object] | None = None,
     redact_process_details: bool = False,
 ) -> None:
-    target = str(os.environ.get("TWOBYTEASR_CHILD_PROCESS_LOG") or "").strip()
-    if not target:
-        return
+    from .process_diagnostics import record_process, _safe_command
     command_list = list(command)
     original_list = list(original_command) if original_command is not None else command_list
     binary = str(command_list[0]) if command_list else ""
-    descendants = _descendant_snapshot(child_pid)
-    if redact_process_details:
-        descendants = [
-            {**item, "command": ["<redacted>"]}
-            for item in descendants
-        ]
     payload = {
         "timestamp": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         "phase": str(phase),
@@ -271,25 +269,39 @@ def _record_child_process(
         "action_id": str(getattr(_action_context, "action_id", "") or purpose),
         "binary": Path(binary).name or binary,
         "executable": binary,
-        "command": [str(item) for item in command_list],
-        "original_command": [str(item) for item in original_list],
+        "command": _safe_command(command_list),
+        "original_command": _safe_command(original_list),
         "purpose": str(purpose),
         "hidden": bool(hidden),
         "creationflags": int(creationflags or 0),
         "duration_ms": round(max(0.0, time.perf_counter() - started) * 1000, 1),
         "returncode": returncode,
-        "windows": _window_snapshot(child_pid),
-        "descendants": descendants,
+        "thread": threading.current_thread().name,
+        "redacted_details": bool(redact_process_details),
+        "windows": [],
+        "descendants": [],
     }
-    try:
-        path = Path(target).expanduser()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with _instrumentation_lock:
-            with path.open("a", encoding="utf-8", newline="\n") as stream:
-                stream.write(json.dumps(payload, ensure_ascii=False) + "\n")
-    except OSError:
-        # Verification logging must never break a user workflow.
-        return
+    record_process(payload)
+
+
+def renderer_node_command(renderer_root, *arguments):
+    """Only the application's private Node may run rendering code."""
+    root=Path(renderer_root).resolve()
+    node=root.parent/'tools'/'node'/('node.exe' if os.name=='nt' else 'node')
+    if not node.is_file() or node.stat().st_size<1024:
+        raise RuntimeError(f'程序自带 Node Runtime 缺失或损坏：{node}；请修复安装后重试预览')
+    policy=root/'process_policy.cjs'
+    if not policy.is_file():raise RuntimeError(f'渲染进程启动策略缺失：{policy}')
+    return [str(node),'--require',str(policy),*map(str,arguments)]
+
+
+def renderer_child_environment():
+    from .process_diagnostics import process_log_path
+    env=sanitized_child_environment()
+    for name in ('NODE_OPTIONS','NODE_PATH','ELECTRON_RUN_AS_NODE'):env.pop(name,None)
+    env['TWOBYTEASR_CHILD_PROCESS_LOG']=str(process_log_path())
+    env['TWOBYTEASR_PROCESS_ACTION']='web-subtitle-render'
+    return env
 
 
 def run_hidden_subprocess(

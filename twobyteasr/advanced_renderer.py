@@ -33,7 +33,7 @@ from .style_recipe import (
     route_recipe,
 )
 from .visual_snapshot import VisualCueSnapshot, build_visual_cue_snapshot
-from .processes import popen_hidden_subprocess
+from .processes import popen_hidden_subprocess, renderer_node_command, renderer_child_environment
 
 
 TRUSTED_COMPONENTS = frozenset({
@@ -203,6 +203,7 @@ def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
         command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, encoding="utf-8", errors="replace", bufsize=1,
         purpose="advanced preview/render child",
+        env=renderer_child_environment() if command and Path(command[0]).name.lower() in {'node.exe','node'} else None,
     )
     tail: list[str] = []
     state = {"last_line": time.monotonic(), "stall_killed": False}
@@ -712,6 +713,8 @@ class AdvancedRendererBackend:
             return AdvancedRendererStatus(False, "renderer/package.json 不存在")
         if not cli.is_file():
             return AdvancedRendererStatus(False, "Remotion 依赖尚未安装")
+        try:renderer_node_command(self.root)
+        except RuntimeError as exc:return AdvancedRendererStatus(False,str(exc))
         return AdvancedRendererStatus(True)
 
     def require_available(self) -> None:
@@ -801,7 +804,7 @@ class AdvancedRendererBackend:
 
             def segment_worker(a: int, b: int, seg_path: Path) -> None:
                 seg_command = [
-                    str(cli), "render", "src/index.ts", "SubtitleOverlay", str(seg_path),
+                    *renderer_node_command(self.root,self.root/'node_modules/@remotion/cli/remotion-cli.js'), "render", "src/index.ts", "SubtitleOverlay", str(seg_path),
                     f"--props={props_path}", "--codec=prores", "--prores-profile=4444",
                     "--pixel-format=yuva444p10le", "--image-format=png", "--log=verbose",
                     f"--frames={a}-{b}", f"--concurrency={per_process}",
@@ -944,7 +947,7 @@ class AdvancedRendererBackend:
             cli = self.root / "node_modules" / ".bin" / ("remotion.cmd" if os.name == "nt" else "remotion")
             chrome = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
             command = [
-                str(cli), "render", "src/index.ts", "SubtitleOverlay", str(overlay),
+                *renderer_node_command(self.root,self.root/'node_modules/@remotion/cli/remotion-cli.js'), "render", "src/index.ts", "SubtitleOverlay", str(overlay),
                 f"--props={props_path}", "--codec=prores", "--prores-profile=4444",
                 "--pixel-format=yuva444p10le", "--image-format=png", "--log=verbose",
             ]

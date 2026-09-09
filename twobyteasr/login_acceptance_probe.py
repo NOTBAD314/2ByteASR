@@ -56,11 +56,11 @@ def login_control_checks():
             health=ProviderHealth(ProviderHealthState.READY, 'ready', 0.))
         service = ProviderService()
         with patch.object(service, '_runtime_for', return_value=runtime):
-            result = service.login({}, 'polish')
+            result = service.login({}, 'polish',user_initiated=True)
             checks[f'login-preserves-session-{reason}'] = result.authenticated and not runtime.login_lock.locked()
             runtime.login_lock.acquire()
             try:
-                service.login({}, 'polish')
+                service.login({}, 'polish',user_initiated=True)
             except AIProviderError:
                 checks['login-reentry-rejected'] = True
             finally:

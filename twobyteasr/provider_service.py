@@ -274,11 +274,13 @@ class AIClient(AIProvider):
         timeout: float = 300.0,
         on_progress: Callable[[str], None] | None = None,
         cancel_check=None,
+        user_initiated: bool = False,
     ) -> ProviderStatus:
         return self._service.login(
             self._settings, self._stage, sender=self._sender, timeout=timeout,
             on_progress=on_progress,
             cancel_check=cancel_check,
+            user_initiated=user_initiated,
         )
 
     def logout(self, *, cancel_check=None):
@@ -565,7 +567,10 @@ class ProviderService:
         timeout: float = 300.0,
         on_progress: Callable[[str], None] | None = None,
         cancel_check=None,
+        user_initiated: bool = False,
     ) -> ProviderStatus:
+        if not user_initiated:
+            raise AIProviderError('请明确点击“登录”后启动官方认证；播放、预览与后台探测不会启动登录。',category='explicit_login_required')
         runtime = self._runtime_for(settings, stage, sender)
         login = getattr(runtime.adapter, "login", None)
         if not callable(login):
@@ -578,7 +583,9 @@ class ProviderService:
             if runtime.transport in (AITransport.CODEX_CLI, AITransport.ANTIGRAVITY_CLI):
                 kwargs["cancel_check"] = cancel_check
             try:
-                status = login(**kwargs)
+                from .processes import process_action_scope
+                with process_action_scope('user-click-provider-login'):
+                    status = login(**kwargs)
             except Exception as exc:
                 # Cancelling a new OAuth attempt cannot revoke an existing
                 # session. Recheck Codex via its cheap official status command.

@@ -91,7 +91,7 @@ def test_broker_rechecks_existing_account_after_failed_login(monkeypatch, reason
     runtime=SimpleNamespace(adapter=adapter,login_lock=threading.Lock(),transport=AITransport.CODEX_CLI,
         health=ProviderHealth(ProviderHealthState.READY,'ready',0.))
     service=ProviderService();monkeypatch.setattr(service,'_runtime_for',lambda *a:runtime)
-    status=service.login({},'polish')
+    status=service.login({},'polish',user_initiated=True)
     assert status.authenticated and reason in status.message
     assert runtime.health.state is ProviderHealthState.READY
     assert not runtime.login_lock.locked()
@@ -107,9 +107,9 @@ def test_broker_does_not_open_second_login_window(monkeypatch):
     runtime=SimpleNamespace(adapter=SimpleNamespace(login=login),login_lock=threading.Lock(),transport=AITransport.CODEX_CLI,
         health=ProviderHealth(ProviderHealthState.READY,'ready',0.))
     service=ProviderService();monkeypatch.setattr(service,'_runtime_for',lambda *a:runtime)
-    thread=threading.Thread(target=lambda:service.login({},'polish'));thread.start()
+    thread=threading.Thread(target=lambda:service.login({},'polish',user_initiated=True));thread.start()
     try:
         assert entered.wait(1)
-        with pytest.raises(AIProviderError,match='正在等待'):service.login({},'polish')
+        with pytest.raises(AIProviderError,match='正在等待'):service.login({},'polish',user_initiated=True)
         assert len(calls)==1
     finally:release.set();thread.join(3)

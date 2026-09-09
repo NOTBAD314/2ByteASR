@@ -2487,7 +2487,7 @@ class ProviderLoginWorker(QThread):
             if self.action == "logout":
                 status = provider.logout(cancel_check=self.isInterruptionRequested)
             else:
-                status = login(timeout=300.0, on_progress=emit_progress, cancel_check=self.isInterruptionRequested)
+                status = login(timeout=300.0, on_progress=emit_progress, cancel_check=self.isInterruptionRequested,user_initiated=True)
             self.finished_status.emit(bool(status.available and status.authenticated), status.message)
         except Exception as exc:
             from .provider_diagnostics import redact_diagnostics

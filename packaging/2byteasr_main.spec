@@ -8,9 +8,9 @@ from PyInstaller.utils.hooks import collect_data_files
 
 
 ROOT = Path(SPECPATH).resolve().parent
-NODE = shutil.which("node.exe") or shutil.which("node")
-if not NODE:
-    raise RuntimeError("Node.js is required to build the fidelity renderer runtime")
+NODE = ROOT / 'tools/node/node.exe'
+if not NODE.is_file():
+    raise RuntimeError("The application-owned tools/node/node.exe is required to build the renderer")
 
 datas = []
 build_metadata = Path(

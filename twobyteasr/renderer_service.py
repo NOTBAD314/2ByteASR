@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import queue
-import shutil
 import subprocess
 import threading
 import time
@@ -13,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
-from .processes import popen_hidden_subprocess, stop_process_tree
+from .processes import popen_hidden_subprocess, stop_process_tree, renderer_node_command, renderer_child_environment
 
 
 PROTOCOL_VERSION = 1
@@ -198,13 +197,8 @@ class RendererService:
             return tuple(self._telemetry)
 
     def _node_binary(self) -> str:
-        bundled = self.root.parent / "tools" / "node" / "node.exe"
-        if bundled.is_file():
-            return str(bundled)
-        binary = shutil.which("node") or shutil.which("node.exe")
-        if not binary:
-            raise RendererServiceError("Node.js is unavailable for the fidelity renderer")
-        return binary
+        try:return renderer_node_command(self.root)[0]
+        except RuntimeError as exc:raise RendererServiceError(str(exc)) from exc
 
     def _start_locked(self) -> None:
         if self._process is not None and self._process.poll() is None:
@@ -214,7 +208,7 @@ class RendererService:
             raise RendererServiceError(f"renderer service entry is missing: {service_path}")
         self._closing = False
         process = popen_hidden_subprocess(
-            [self._node_binary(), str(service_path)],
+            renderer_node_command(self.root,service_path),
             purpose="persistent advanced renderer service",
             cwd=self.root,
             stdin=subprocess.PIPE,
@@ -224,6 +218,7 @@ class RendererService:
             encoding="utf-8",
             errors="replace",
             bufsize=1,
+            env=renderer_child_environment(),
         )
         self._process = process
         self._service_generation += 1

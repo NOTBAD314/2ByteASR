@@ -40,6 +40,7 @@ _SOURCE_FILES = {
 }
 _RENDERER_SOURCE_ROOTS = ("renderer/public/", "renderer/src/", "renderer/app/")
 _RENDERER_SOURCE_FILES = {
+    "renderer/process_policy.cjs",
     "renderer/package-lock.json",
     "renderer/package.json",
     "renderer/service.mjs",
