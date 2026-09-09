@@ -6,6 +6,30 @@ from twobyteasr.processes import run_hidden_subprocess
 from twobyteasr.video_decode_worker import display_bgra
 
 
+def test_padded_viewport_rows_without_numpy_import():
+    import sys
+    code = '''
+import sys
+import av
+from twobyteasr.video_decode_worker import display_bgra
+class RejectNumpy:
+    def find_spec(self, fullname, path=None, target=None):
+        if fullname == 'numpy' or fullname.startswith('numpy.'):
+            raise AssertionError('video display must not load NumPy')
+sys.meta_path.insert(0, RejectNumpy())
+frame = av.VideoFrame(318, 178, 'bgra')
+plane = frame.planes[0]
+assert plane.line_size > 318*4
+plane.update(b''.join(bytes([y % 256, 31, 211, 255])*318 + b'\\x99'*(plane.line_size-318*4) for y in range(178)))
+w,h,pixels = display_bgra(frame, 1, (318,178))
+assert (w,h) == (318,178)
+assert pixels == b''.join(bytes([y % 256,31,211,255])*318 for y in range(178))
+assert 'numpy' not in sys.modules
+'''
+    run_hidden_subprocess([sys.executable, '-c', code], purpose='padded viewport dependency and pixel regression',
+                          capture_output=True, check=True, timeout=10)
+
+
 @pytest.mark.parametrize('angle,mirror,sar',[(0,False,1),(90,False,1),(180,False,1),(270,False,1),
     (0,True,1),(90,True,1),(180,True,1),(270,True,1),(90,False,2)])
 def test_metadata_pixels_match_ffmpeg_autorotate(tmp_path,angle,mirror,sar):

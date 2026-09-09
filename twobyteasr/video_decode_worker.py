@@ -39,36 +39,39 @@ def display_bgra(frame, sar, max_size):
     factor = min(1., max_size[0]/max(2, display_width), max_size[1]/max(2, display_height))
     width, height = max(2, round(source_width*factor)), max(2, round(frame.height*factor))
     converted = frame.reformat(width=width, height=height, format='bgra')
+    plane = converted.planes[0]
+    # Arbitrary viewport widths often have a padded libav stride. Calling
+    # to_ndarray here lazily loads NumPy/OpenBLAS in the frozen child and can
+    # block its first frame beyond the heartbeat deadline. Pack rows directly.
+    view = memoryview(plane)
+    packed = (bytes(view) if plane.line_size == width*4 else
+              b''.join(view[y*plane.line_size:y*plane.line_size+width*4] for y in range(height)))
     if (a, b, c, d) == (1., 0., 0., 1.):
-        plane = converted.planes[0]
-        pixels = bytes(plane) if plane.line_size == width*4 else converted.to_ndarray().tobytes()
-        return width, height, pixels
-    import numpy as np
-    pixels = converted.to_ndarray()
+        return width, height, packed
+    from PIL import Image
+    # Only move pixels: channel names do not matter, the byte order stays BGRA.
+    image = Image.frombytes('RGBA', (width, height), packed)
     rounded = tuple(round(x) for x in (a, b, c, d))
     orthogonal = all(abs(x-y)<.0001 for x,y in zip((a,b,c,d),rounded))
     if orthogonal and b == c == 0 and abs(a) == abs(d) == 1:
-        if a < 0: pixels = pixels[:, ::-1]
-        if d < 0: pixels = pixels[::-1]
+        if a < 0: image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        if d < 0: image = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     elif orthogonal and a == d == 0 and abs(b) == abs(c) == 1:
-        pixels = pixels.transpose(1, 0, 2)
-        if c < 0: pixels = pixels[:, ::-1]
-        if b < 0: pixels = pixels[::-1]
+        image = image.transpose(Image.Transpose.TRANSPOSE)
+        if c < 0: image = image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+        if b < 0: image = image.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
     else:
-        from PIL import Image
-        transform = np.array([[a,c],[b,d]])
-        corners = transform @ np.array([[0,width,0,width],[0,0,height,height]])
-        low, high = corners.min(axis=1), corners.max(axis=1)
-        inverse = np.linalg.inv(transform)
-        offset = inverse @ low
-        size = tuple(max(2, round(x)) for x in high-low)
-        image = Image.fromarray(pixels)
+        corners = [(a*x+c*y,b*x+d*y) for x,y in ((0,0),(width,0),(0,height),(width,height))]
+        low_x,low_y = min(x for x,y in corners),min(y for x,y in corners)
+        size = (max(2,round(max(x for x,y in corners)-low_x)),
+                max(2,round(max(y for x,y in corners)-low_y)))
+        determinant = a*d-b*c
+        if abs(determinant)<1e-10:raise ValueError('singular video display matrix')
+        ia,ic,ib,id_ = d/determinant,-c/determinant,-b/determinant,a/determinant
         image = image.transform(size, Image.Transform.AFFINE,
-            (inverse[0,0],inverse[0,1],offset[0],inverse[1,0],inverse[1,1],offset[1]),
+            (ia,ic,ia*low_x+ic*low_y,ib,id_,ib*low_x+id_*low_y),
             resample=Image.Resampling.BICUBIC)
-        pixels = np.asarray(image)
-    height, width = pixels.shape[:2]
-    return width, height, pixels.tobytes()
+    return image.width, image.height, image.tobytes()
 
 
 def main():

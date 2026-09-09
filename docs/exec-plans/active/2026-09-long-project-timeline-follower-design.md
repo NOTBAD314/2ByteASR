@@ -45,6 +45,8 @@
 
 ## Blockers
 
+- r2冻结 `124305`/`124509` 初始boundary-target失败，解码heartbeat超时重启；源码和512宽单独frozen probe均正常。只读py-spy `tmp/profile-frozen-start` 证实真正阻塞在display_bgra对有padding的plane调用to_ndarray后导入NumPy二进制模块（首次几个GUI viewport宽度触发，后续宽度恰好无padding因此恢复）。已以memoryview逐行pack替代，并用Pillow完成旋转/镜像避免该子进程首次引入NumPy。9种真实编码几何+4管道共13项通过 `tmp/frozen-stride-tests.log`；须新r3冻结完整复验，不择优覆盖r2失败。
+
 - 首次独立r1构建在源码复核发现按钮入口遗漏后主动停止（无交付EXE）；补齐AI应用部分失败、样式范围正常应用的草稿身份保护，工坊READY不再误称已应用。真实按钮源码 `tmp/long-project/20260909-123556` 33/33通过；增加scope实际调用计数，由新独立r2冻结包再次验收。失败注入首次对slots实例改方法失败 `123501` 原样保留，已改为类方法临时注入并finally恢复。
 
 ## 2026-09-09 后续里程碑
