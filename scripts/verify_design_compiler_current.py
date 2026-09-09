@@ -14,6 +14,7 @@ def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--settings',type=Path,required=True)
     parser.add_argument('--replay-trace',type=Path,help='Revalidate saved real output without another model request')
+    parser.add_argument('--repair-saved',action='store_true',help='One explicit same-model correction of observed defects')
     args=parser.parse_args()
     settings=json.loads(args.settings.read_text(encoding='utf-8-sig'))
     out=ROOT/'tmp/compiler-current'/time.strftime('%Y%m%d-%H%M%S');out.mkdir(parents=True)
@@ -55,6 +56,21 @@ def main():
             theme,quality=code_gate(raw,saved['instruction'],saved['scope'])
             result['revalidated_saved_request_id']=saved['request_id']
             result['network_requests_this_run']=0
+            if args.repair_saved:
+                from twobyteasr.studio_ai import refine_web_theme_design
+                progress('修复实测长中文裁切与过大金色脉冲')
+                correction=refine_web_theme_design(theme,
+                    '实际六帧检查发现：1) .cargo-line white-space:nowrap使40字中文越出82%容器，改为可换行，'
+                    '验证无speaker和长speaker；字幕允许两行，保持完整中文。2) 1.74秒巨大的金色扫描环占半屏，'
+                    '违背70/25/5和不遮挡游戏。将全画面金环的峰值透明度压至0.06，扫描只在入场出现，'
+                    '保持段金色只留机械爪/状态灯/短扫描线。保留已有钢铁底板、铆钉、机械爪、时间雨黑索，'
+                    '不要重新换主题或添加emoji。入场、保持、退场与--wt-dur仍须存在。',
+                    cue_text=draft.text,speaker_name=draft.speaker,runtime_settings=settings,
+                    deadline_seconds=180,stage_callback=progress,cancel_check=lambda:False)
+                if correction.source!='refined':raise RuntimeError(correction.message)
+                theme=correction.theme
+                result['network_requests_this_run']=1
+                result['explicit_correction_trace']=getattr(correction,'trace_path','')
             suggestion=SimpleNamespace(theme=theme,trace_path=str(args.replay_trace.resolve()),
                 provider=selection.provider,model=selection.model,concepts=saved['concepts'],
                 selected_concept_id=saved['selected_concept_id'],repair_count=saved['repair_count'],

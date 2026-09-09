@@ -1,5 +1,5 @@
-import React, {useEffect, useMemo, useRef} from 'react';
-import {AbsoluteFill, continueRender, delayRender} from 'remotion';
+import React, {useEffect, useLayoutEffect, useMemo, useRef} from 'react';
+import {AbsoluteFill, cancelRender, continueRender, delayRender} from 'remotion';
 import '../webThemeClock.js';
 
 declare global {
@@ -88,18 +88,19 @@ const driveAnimations = async (root: HTMLElement | null, timeMs: number): Promis
 };
 
 const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number) => {
-  useEffect(() => {
-    // Remotion must not screenshot before the seek lands.
-    const handle = delayRender('web-theme-animation-scrub');
+  // Register the barrier during render, before Remotion can observe ready.
+  // An effect-only barrier races consecutive frames in a real video export.
+  const handle = useMemo(() => delayRender('web-theme-animation-scrub'), [timeMs]);
+  useLayoutEffect(() => {
     let cancelled = false;
-    driveAnimations(ref.current, timeMs).finally(() => {
+    driveAnimations(ref.current, timeMs).then(() => {
       if (!cancelled) continueRender(handle);
-    });
+    }, error => { if (!cancelled) cancelRender(error); });
     return () => {
       cancelled = true;
       continueRender(handle);
     };
-  }, [ref, timeMs]);
+  }, [ref, timeMs, handle]);
 };
 
 /**
@@ -229,7 +230,7 @@ export const WebThemeStage: React.FC<WebThemeStageProps> = ({theme, nowMs, width
   );
   return (
     <div className="wt-scope" style={{position: 'absolute', inset: 0, ...tokens}}>
-      <style>{css}</style>
+      <style>{css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
       <div ref={ref} className="wt-stage" style={{position: 'absolute', inset: 0}}
         dangerouslySetInnerHTML={{__html: String(theme.stageHtml || '')}} />
     </div>
@@ -303,7 +304,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   );
   return (
     <AbsoluteFill className="wt-scope" style={tokens}>
-      <style>{css}</style>
+      <style>{css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
       <div ref={ref} className="wt-cue" style={{position:'absolute'}}
         dangerouslySetInnerHTML={{__html: html}} />
       {debug

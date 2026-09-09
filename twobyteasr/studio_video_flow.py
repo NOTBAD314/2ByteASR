@@ -1243,7 +1243,7 @@ class StudioVideoFlowMixin:
         clock = getattr(video, "_playback_clock", None)
         # Adopt a completed cache at a transport boundary, never interrupt
         # uninterrupted playback just because a background copy has finished.
-        if bool(getattr(video, "_paused", True)) or bool(getattr(clock, "exact_seek_pending", False)):
+        if resolved not in active or bool(getattr(video, "_paused", True)) or bool(getattr(clock, "exact_seek_pending", False)):
             active[resolved] = indexed
         return active.get(resolved, resolved)
 
@@ -1381,7 +1381,8 @@ class StudioVideoFlowMixin:
                         asset = assets.get(clip.asset_id)
                         if asset is not None and not asset.offline:
                             warm.append({'clip_id': clip.id, 'source_ms': clip.source_in_ms,
-                                'source_path': self._overlay_playback_path(str(asset.canonical_source), asset=asset)})
+                                'source_path': self._overlay_playback_path(self._preview_media_path(asset.canonical_source), asset=asset),
+                                'seek_token':self.video.playback_position_snapshot().playback_generation})
             scene.prewarm(warm)
         audio_layers = self._multitrack_audio_layers(timeline_ms)
         standalone = next(

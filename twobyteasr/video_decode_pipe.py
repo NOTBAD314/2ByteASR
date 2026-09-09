@@ -102,6 +102,7 @@ class VideoDecodePipe:
         with self._condition:
             process = self._process
             return {**self._stats, 'pid':process.pid if process and process.poll() is None else None,
+                'source_path':self._request.get('path','') if self._request else '',
                 'epoch':self._epoch, 'pts_ms':self._last_pts, 'mailbox_frames':int(self._frame is not None),
                 'recent_requests':list(self._requests), 'stderr':list(self._stderr),
                 'thread_alive':self._thread.is_alive(),

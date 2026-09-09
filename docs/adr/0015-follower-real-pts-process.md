@@ -1,4 +1,4 @@
-# ADR-0013：follower 使用独立 libavcodec 进程与真实帧时间戳
+# ADR-0015：follower 使用独立 libavcodec 进程与真实帧时间戳
 
 日期：2026-09-09。状态：已实施，长时与冻结验收待完成。
 

@@ -1,5 +1,17 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 真实长工程与主题设计链（2026-09-09）
+
+时间轴仍以SubtitleProject为真相源，cue区间索引只查询可见范围；波形LOD使用mmap与有界tile缓存。pan只更新viewport，scrub采用单在途粗seek和latest-wins目标，release一次exact，播放不等待远处缓存。静态底图复用，窄cue省去不可读文字布局；异常freeze/JSON日志移出GUI，主动向后seek不当异常。
+
+V1仍由mpv呈现，V2/V3经独立PyAV/libavcodec子进程解码：8线程、16原生帧decode-ahead、最新命令/图像单槽；真实PTS只减container origin，经ClipTimeMapper映射，倍率变化不重开容器。转换尺寸按viewport×DPR×transform限定，先校正SAR及DISPLAYMATRIX（旋转和镜像），不改变V1或最终视频图导出。转换、复制、IPC、上传均在GUI之外，mpv ACK后才能复用双缓冲。见[ADR-0015](../adr/0015-follower-real-pts-process.md)。音频端点/图保持不变。
+
+ThemeDraft冻结请求、工程、文案、speaker、scope、模型和规范主题hash。Compiler只调用当前模型：结构brief→三概念本地评分→选定主题→代码门→真实六帧与长/短中文→至多一次定向修复。渲染故障保留主题供重试，不生成fallback；当前传输不支持图片时明确未视觉模型复核。状态机覆盖生成/渲染/应用/导出、阶段时限、取消、旧回调隔离；工坊只取消其自有请求，纯导出不改工程。
+
+每个LIVE消费者拥有私有无头window/page，共享browser；导航重置screencast，seek激活所属页。HTML与Remotion共用动画时序拟合，100/300/500ms保留读字保持段。Remotion初始CSS即暂停，render阶段登记截图屏障，layout effect完成seek后释放，防止首帧与连续帧竞态。SVG本地id保留；默认根样式不覆盖作者bottom/left/transform，不额外包一层改变flex。
+
+原子档案先写staging→重读JSON/HTML同hash→加载实际HTML六帧验证→rename发布；失败不留下半档案、不继承旧成功路径。原稿全文和每层结构/像素证据可诊断，失败仍保留已应用样式。见[ADR-0016](../adr/0016-immutable-theme-drafts-and-browser-frames.md)。下文2026-09-08所述旧ffmpeg rawvideo与无ready驱动以本节为准。
+
 ## 登录、就绪门与设备音频（2026-09-08 第69次修订）
 
 `StudioReadiness`在现有页面的原生子遮罩内按工程、时间轴、播放器、音频、字幕、首paint六个实际阶段计进度；工程读取/mpv创建移至后台，GUI装载分段，失败显示阶段与重试/返回。驻留同工程重入复用ready；实际关闭工程→Home→重开另记warm墙钟，不以驻留0ms代替。就绪直接撤下静态遮罩，100–150ms淡入尚未实现。首次交互仍需单独测量，遮罩出现不代表性能已通过。

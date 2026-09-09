@@ -346,6 +346,7 @@ class VideoCompositionScene(QWidget):
                 self._players[clip_id] = runtime
             runtime.prepare(str(layer['source_path']))
             runtime.request_frame(int(layer['source_ms']), paused=True, seek=True,
+                                  seek_token=layer.get('seek_token'),
                                   audio_output_enabled=False, video_output_enabled=True)
         active = {str(layer['clip_id']) for layer in self._layers} | self._warm_ids
         idle = [key for key in self._players if key not in active]

@@ -149,6 +149,21 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         result['alpha_coverage'] = float((pixels[3][:,:,3] > 230).mean())
         if result['alpha_coverage'] > .4:
             result['errors'].append('大面积不透明区域遮挡视频，须降低背景遮挡')
+        result['text_cases']=[]
+        for duration,text,speaker in ((100,'短句',''),(300,'短句','说话人'),(500,'短句',''),
+                (3000,'就算这句话很长也应该完整呈现每一个中文字，不应裁掉后半句，这是最后六个字','长说话人身份编号')):
+            check();progress(f'检查中文与短字幕 {duration}ms')
+            session.live_text(text=text,speaker=speaker,duration_ms=duration)
+            png=session.live_pause(cue_ms=duration*.5,stage_ms=duration*.5,timeout=4.)
+            path=output/f'text-case-{duration}.png';path.write_bytes(png)
+            details=session._live_request({'type':'live_diagnostics','selectors':['.wt-w']},timeout=3.)['diagnostics']
+            runs=details.get('words',[]) or [r for r in details.get('text_runs',[]) if r['text'].strip() in text]
+            invalid=[r for r in runs if r['opacity']<.5 or r['rect'][2]<=0 or r['rect'][0]<1280*.03
+                or r['rect'][0]+r['rect'][2]>1280*.97 or r['rect'][1]<720*.03 or r['rect'][1]+r['rect'][3]>720*.98]
+            passed=bool(runs) and not invalid and text in details.get('cue_text','')
+            result['text_cases'].append(dict(duration_ms=duration,text=text,speaker=speaker,path=str(path),
+                passed=passed,invalid_runs=invalid,diagnostics=details))
+            if not passed:result['errors'].append(f'{duration}ms中文案例存在隐字或裁切')
         result['elapsed_seconds'] = time.monotonic()-started
         check()
         if result['errors']: raise DraftValidationError('；'.join(result['errors']))

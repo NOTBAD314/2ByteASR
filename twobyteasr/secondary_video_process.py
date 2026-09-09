@@ -126,6 +126,8 @@ class SecondaryVideoSource(QObject):
             self.generation += 1
         self._seek_token = seek_token
         self.requested_ms = target
+        if not paused and self.playback_state != 'PlayingState':
+            self._playing_since = perf_counter()
         self._suspended = False
         self.video_output_attached = True
         self.playback_state = "PausedState" if paused else "PlayingState"
@@ -149,6 +151,7 @@ class SecondaryVideoSource(QObject):
             stats = pipe.snapshot()
             now = perf_counter()
             if (not self._suspended and self.playback_state == 'PlayingState'
+                    and now-getattr(self,'_playing_since',now) > .25
                     and self.frame_age_ms > 250 and now-self._last_stall_at > .25):
                 self._last_stall_at = now
                 self.stall_events.append(dict(at=now, requested_ms=self.requested_ms,

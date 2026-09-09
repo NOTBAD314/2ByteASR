@@ -12,9 +12,10 @@ def main():
     parser.add_argument('--media', type=Path, required=True)
     parser.add_argument('--cues', type=Path, required=True, help='Existing subtitle corpus, read only')
     parser.add_argument('--exe', type=Path)
-    parser.add_argument('--mode', choices=('timeline', 'followers', 'endurance'), default='timeline')
+    parser.add_argument('--mode', choices=('timeline', 'followers', 'endurance', 'transitions', 'ai'), default='timeline')
     parser.add_argument('--seconds', type=float, default=300)
     parser.add_argument('--seek-cache', type=Path)
+    parser.add_argument('--targets-ms',default='0,611234,5080167')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(root))
@@ -45,14 +46,33 @@ def main():
         track = create_video_track(project)
         clip = add_video_clip(project, track.id, asset.asset_id, source_out_ms=duration)
         clip.transform = VideoTransform(scale_x=.45, scale_y=.45, position_x=.28 if index==1 else .73)
+        if args.mode=='transitions':
+            import copy
+            from twobyteasr.studio_media_pool import sync_linked_av_contract
+            clip.source_in_ms=611234;clip.source_out_ms=613234;clip.timeline_out_ms=2000
+            right=add_video_clip(project,track.id,asset.asset_id,timeline_in_ms=2000,
+                source_in_ms=3661234,source_out_ms=3669234)
+            right.playback_rate=2.;right.timeline_out_ms=6000
+            right.transform=copy.deepcopy(clip.transform)
+            sync_linked_av_contract(project)
     fixture = save_project(project, output/'fixture.2byteproj')
+    if args.mode=='ai':
+        from twobyteasr.studio_project import StudioCue
+        from twobyteasr.web_theme import parse_web_theme_sections
+        project.cues=[StudioCue('original',0,3000,'我送的不是货，是整个人类的希望',speaker_id=project.speakers[0].id if project.speakers else '')]
+        for track in project.video_tracks[1:]:track.enabled=False
+        fixture=save_project(project,output/'fixture.2byteproj')
+        raw=(root/'tests/fixtures/death_stranding_original.txt').read_text(encoding='utf8')
+        (output/'original-response.txt').write_text(raw,encoding='utf8')
+        (output/'theme.json').write_text(json.dumps(parse_web_theme_sections(raw),ensure_ascii=False),encoding='utf8')
     (output/'fixture-provenance.json').write_text(json.dumps({'media':str(args.media.resolve()),
         'cue_corpus':str(args.cues.resolve()), 'cues':len(project.cues), 'duration_ms':duration,
         'transcript_matches_recording':original.media.path==str(args.media.resolve()),
-        'kind':'real recording with existing real subtitle corpus; no synthetic cues'}, ensure_ascii=False, indent=2),encoding='utf8')
+        'kind':'real recording with explicit theme sample text' if args.mode=='ai' else 'real recording with existing real subtitle corpus; no synthetic cues'}, ensure_ascii=False, indent=2),encoding='utf8')
     os.environ.update(TWOBYTEASR_ACCEPTANCE_DIR=str(output), TWOBYTEASR_STARTUP_PROJECT=str(fixture),
-        TWOBYTEASR_ACCEPTANCE_SCENARIO='long-project', TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
+        TWOBYTEASR_ACCEPTANCE_SCENARIO='theme-draft' if args.mode=='ai' else 'long-project', TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', TWOBYTEASR_LONG_MODE=args.mode,
+        TWOBYTEASR_LONG_TARGETS=args.targets_ms,
         TWOBYTEASR_LONG_SECONDS=str(args.seconds))
     print('EVIDENCE', output, flush=True)
     if args.exe:
@@ -75,9 +95,10 @@ def main():
             start_acceptance(window)
         QTimer.singleShot(0, enter)
         app.exec()
-    result=json.loads((output/'long-project-acceptance.json').read_text(encoding='utf8'))
+    result=json.loads((output/('theme-draft-acceptance.json' if args.mode=='ai' else 'long-project-acceptance.json')).read_text(encoding='utf8'))
     print(json.dumps({k:result.get(k) for k in ('checks','summary','error')},ensure_ascii=False,indent=2))
     if result.get('error'): raise RuntimeError(result['error'])
+    if not all(result.get('checks',{}).values()):raise AssertionError('Some measured acceptance gates failed; see evidence')
 
 
 if __name__=='__main__':main()

@@ -1,5 +1,9 @@
 # 项目当前状态（唯一事实源）
 
+**本轮实现与源码验收推进中 · 2026-09-09（第70次更新，尚未交付冻结包）**：入口5aad3d1，分支feature/subtitle-studio。真实10160.334秒FLV只读，所有验收工程/缓存在tmp；1225条真实字幕语料来自另一场录播，明确不冒充同素材ASR。已实现时间轴latest-wins/LOD/静态缓存、真实PTS常驻视频进程、不可变主题草稿/原子导出和同模型Design Compiler。详见[本轮活计划](exec-plans/active/2026-09-long-project-timeline-follower-design.md)。
+
+源码60格视频矩阵、5分钟三轨4×、31项原稿UI链、90帧实际MOV已完成，新的独立EXE与冻结复测仍在进行。原稿暖原生变化111–149ms，草稿60.6fps/p95 27.70ms；全部MOV帧对LIVE最大可见MAE 0.218/255。pan GUI p95/max13.78/26.08ms；60轮scrub120seek，立即点击播放首进展682.68ms、自动恢复659.22ms，仍有可改善等待。当前模型真实输出曾被仪表柱误判成底板，检查已改为字幕文本祖先并用保存原文重验；审美仍需与规则通过区分。用户工程/配置/CLI凭据/旧包未修改。
+
 **新一轮工程交付，仍有未关闭验收 · 2026-09-08（第69次更新）**：入口`339215a6cc8ad2dbe259c51c390d80f91cf343b4`，运行源码`ad3dc5c97b1fbac51bdc57bc28b12484f7685e12`。用户确认保留ffmpeg V2并授权H盘素材只读。13个逻辑提交实现官方登录/会话保护、真实就绪门、V2显式代际/PTS、独立音频端点、共享音频图、G试听事务及Web/暂停优化。详见[交付计划](exec-plans/completed/2026-09-studio-startup-audio-login.md)、[独立报告](reports/archive/2026-09-studio-startup-audio-login.md)；未关闭项单列[活计划](exec-plans/active/2026-09-studio-reliability-remaining-gates.md)。
 
 最终源码/冻结reliability各129/129：18起播+18间断PTS/PCM矩阵、G30轮原生帧/WinId/事务、暂停偏移0ms通过。首次zoom最大76.263/21.306ms，连续zoom p95=11.010/10.564ms；1/2/4×连续播放GUI p95均≤13.6ms，首次play最大≤31.7ms。源码Studio冷957.790ms、实际Home重开430.136ms；r3带加载截图为1347.392/644.826ms，无截图r2为987.841/406.591ms。源码MainWindow首paint另为7.761秒，加载期间仍有150.84ms GUI长帧；100–150ms淡入尚未实现，不将Studio就绪指标冒充整应用冷启完成。

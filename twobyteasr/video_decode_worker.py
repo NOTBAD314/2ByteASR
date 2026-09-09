@@ -23,6 +23,54 @@ def source_pts_ms(frame, container_start_us=0):
     return round(float(frame.pts * frame.time_base) * 1000 - container_start_us / 1000)
 
 
+def display_bgra(frame, sar, max_size):
+    """Apply container display geometry after bounded conversion, like autorotate.
+
+    Ordinary landscape frames keep the zero-array fast path. DISPLAYMATRIX also
+    carries reflections, which cannot be reconstructed from frame.rotation.
+    """
+    matrix = frame.side_data.get('DISPLAYMATRIX')
+    values = struct.unpack('=9i', bytes(matrix)) if matrix is not None else None
+    a, b, c, d = ([values[i] / 65536 for i in (0, 1, 3, 4)]
+                  if values else (1., 0., 0., 1.))
+    source_width = max(2, round(frame.width * sar))
+    display_width = abs(a)*source_width + abs(c)*frame.height
+    display_height = abs(b)*source_width + abs(d)*frame.height
+    factor = min(1., max_size[0]/max(2, display_width), max_size[1]/max(2, display_height))
+    width, height = max(2, round(source_width*factor)), max(2, round(frame.height*factor))
+    converted = frame.reformat(width=width, height=height, format='bgra')
+    if (a, b, c, d) == (1., 0., 0., 1.):
+        plane = converted.planes[0]
+        pixels = bytes(plane) if plane.line_size == width*4 else converted.to_ndarray().tobytes()
+        return width, height, pixels
+    import numpy as np
+    pixels = converted.to_ndarray()
+    rounded = tuple(round(x) for x in (a, b, c, d))
+    orthogonal = all(abs(x-y)<.0001 for x,y in zip((a,b,c,d),rounded))
+    if orthogonal and b == c == 0 and abs(a) == abs(d) == 1:
+        if a < 0: pixels = pixels[:, ::-1]
+        if d < 0: pixels = pixels[::-1]
+    elif orthogonal and a == d == 0 and abs(b) == abs(c) == 1:
+        pixels = pixels.transpose(1, 0, 2)
+        if c < 0: pixels = pixels[:, ::-1]
+        if b < 0: pixels = pixels[::-1]
+    else:
+        from PIL import Image
+        transform = np.array([[a,c],[b,d]])
+        corners = transform @ np.array([[0,width,0,width],[0,0,height,height]])
+        low, high = corners.min(axis=1), corners.max(axis=1)
+        inverse = np.linalg.inv(transform)
+        offset = inverse @ low
+        size = tuple(max(2, round(x)) for x in high-low)
+        image = Image.fromarray(pixels)
+        image = image.transform(size, Image.Transform.AFFINE,
+            (inverse[0,0],inverse[0,1],offset[0],inverse[1,0],inverse[1,1],offset[1]),
+            resample=Image.Resampling.BICUBIC)
+        pixels = np.asarray(image)
+    height, width = pixels.shape[:2]
+    return width, height, pixels.tobytes()
+
+
 def main():
     import av
     import ctypes
@@ -158,15 +206,9 @@ def main():
                 if candidates and candidates[-1][0] != published_pts and (
                         request['paused'] or now-last_publish >= .024):
                     pts, frame = candidates[-1]
-                    width, height = request.get('max_size') or (1920, 1080)
                     sar = float(stream.sample_aspect_ratio or 1)
-                    display_width = max(2, round(frame.width*sar))
-                    factor = min(1., width/display_width, height/frame.height)
-                    width, height = max(2, round(display_width*factor)), max(2, round(frame.height*factor))
                     started = time.perf_counter()
-                    converted = frame.reformat(width=width, height=height, format='bgra')
-                    plane = converted.planes[0]
-                    pixels = bytes(plane) if plane.line_size == width*4 else converted.to_ndarray().tobytes()
+                    width, height, pixels = display_bgra(frame, sar, request.get('max_size') or (1920,1080))
                     stats.update(converted=stats['converted']+1, convert_ms=(time.perf_counter()-started)*1000,
                                  queue_frames=len(frames), state='READY')
                     publish(dict(epoch=epoch, generation=request['generation'], path=path,

@@ -14,22 +14,42 @@ def main():
     args.add_argument('--seconds', type=float, default=6)
     args.add_argument('--count', type=int, default=2)
     args.add_argument('--output', default='tmp/follower-process.json')
+    args.add_argument('--cold-warm',action='store_true')
+    args.add_argument('--targets-ms',default='0,611234,5080167')
     options = args.parse_args()
     pipes = [VideoDecodePipe() for _ in range(options.count)]
     rows, phases = [], []
     try:
-        for generation, start_ms in enumerate((0, 611234, 3661234)):
+        for generation, start_ms in enumerate(map(int,options.targets_ms.split(','))):
+            if options.cold_warm:
+                for pipe in pipes:pipe.close()
+                pipes=[VideoDecodePipe() for _ in range(options.count)]
             start = time.perf_counter()
-            for pipe in pipes: pipe.request(options.media, start_ms, generation, True, 1.)
+            epochs=[pipe.request(options.media,start_ms,generation,True,1.) for pipe in pipes]
             first = {}
             while time.perf_counter()-start < 5 and len(first) != len(pipes):
                 for i, pipe in enumerate(pipes):
                     frame = pipe.take_frame()
-                    if frame and i not in first:
+                    if (frame and i not in first and frame.epoch==epochs[i] and frame.generation==generation
+                            and abs(frame.pts_ms-start_ms)<=34):
                         first[i] = dict(ms=(time.perf_counter()-start)*1000, pts=frame.pts_ms,
                                         raw_pts=frame.raw_pts, dts=frame.raw_dts, time_base=frame.time_base)
                 time.sleep(.002)
-            phases.append(dict(seek=start_ms, first=first))
+            phases.append(dict(seek=start_ms,first=first,kind='process-cold' if options.cold_warm else 'seek',
+                stats=[p.snapshot() for p in pipes],os_file_cache='not cleared'))
+            if options.cold_warm:
+                for target,kind in ((start_ms+3000,'warm-away'),(start_ms,'process-warm')):
+                    started=time.perf_counter();epochs=[p.request(options.media,target,generation+100,True,1.) for p in pipes]
+                    first={}
+                    while time.perf_counter()-started<3 and len(first)<len(pipes):
+                        for i,pipe in enumerate(pipes):
+                            frame=pipe.take_frame()
+                            if frame and frame.epoch==epochs[i] and abs(frame.pts_ms-target)<=34 and i not in first:
+                                first[i]=dict(ms=(time.perf_counter()-started)*1000,pts=frame.pts_ms,
+                                    raw_pts=frame.raw_pts,dts=frame.raw_dts,time_base=frame.time_base,epoch=frame.epoch)
+                        time.sleep(.002)
+                    phases.append(dict(seek=target,first=first,kind=kind,stats=[p.snapshot() for p in pipes]))
+                generation+=100
             current = start_ms
             for rate in (1., 2., 3., 4.):
                 phase = f'{start_ms}-{rate:g}x'

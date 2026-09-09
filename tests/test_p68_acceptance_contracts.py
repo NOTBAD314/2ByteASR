@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 import inspect
+import json
 import os
 import sys
 import threading
@@ -413,23 +414,31 @@ def test_ai_preview_real_motion(monkeypatch, tmp_path):
     image.fill(QColor("#FFE45E"))
     target = tmp_path / "motion.png"
     assert image.save(str(target), "PNG")
-    calls: list[int] = []
-
     def render_batch(requests, **_kwargs):
-        calls.extend(int(relative_ms) for _snapshot, relative_ms, _width, _height in requests)
-        return [
-            (f"fixture-{relative_ms}", target, False)
-            for _snapshot, relative_ms, _width, _height in requests
-        ]
-
-    monkeypatch.setattr(page._advanced_preview_cache, "render_snapshot_batch", render_batch)
-    variants = tuple(visual_design_variants("1930s 橡皮管胶片动画风"))
-    page._ai_ready(AIDesignSuggestion("cue", variants[0].to_style_recipe(), variants=variants))
-    assert _wait_until(lambda: len(page._ai_variant_preview_labels) == 3 and len(calls) >= 3)
-    page._play_ai_variant_motion(0, variants[0])
-    assert _wait_until(lambda: {0, 90, 220, 520, 1120, 2050, 2350}.issubset(set(calls)))
-    assert _wait_until(lambda: 0 in page._ai_variant_motion_timers)
-    assert page._ai_variant_motion_timers[0].interval() == 125
+        return [(f'card-{relative_ms}',target,False) for _snapshot,relative_ms,_w,_h in requests]
+    monkeypatch.setattr(page._advanced_preview_cache,'render_snapshot_batch',render_batch)
+    import hashlib
+    from twobyteasr import studio_ai_flow
+    composite=studio_ai_flow.composite_live_scene_layers
+    samples=[]
+    def measured(layers,scene,relative_ms,**kwargs):
+        image,state=composite(layers,scene,relative_ms,**kwargs)
+        samples.append((relative_ms,hashlib.sha256(image.constBits()).hexdigest()))
+        return image,state
+    monkeypatch.setattr(studio_ai_flow,'composite_live_scene_layers',measured)
+    variants=tuple(visual_design_variants('1930s 橡皮管胶片动画风'))
+    page._ai_ready(AIDesignSuggestion('cue',variants[0].to_style_recipe(),variants=variants))
+    assert _wait_until(lambda:len(page._ai_variant_preview_labels)==3)
+    page._play_ai_variant_motion(0,variants[0])
+    assert 0 in page._ai_variant_motion_timers
+    assert page._ai_variant_motion_timers[0].interval()==33
+    assert _wait_until(lambda:0 not in page._ai_variant_motion_timers,timeout_ms=4000)
+    assert len({digest for _,digest in samples})>3
+    assert any(t<250 for t,_ in samples) and any(600<t<1800 for t,_ in samples) and any(t>2200 for t,_ in samples)
+    page._play_ai_variant_motion(0,variants[0])
+    timer=page._ai_variant_motion_timers[0]
+    page._ai_variant_preview_generation+=1
+    assert _wait_until(lambda:not timer.isActive())
     page.close_page()
 
 
@@ -443,12 +452,21 @@ def test_ai_recipe_supports_background_card():
 
 
 def test_ai_recipe_semantic_richness_retry(monkeypatch):
+    monkeypatch.setattr('twobyteasr.studio_ai.available_font_shortlist',lambda **_: {'serif':['SimSun'],'handwriting':['KaiTi'],'chinese_sans':['Microsoft YaHei UI']})
     project = SubtitleProject(
         media=StudioMedia(path="fixture.mp4", duration_ms=4_000, width=1280, height=720),
         cues=[StudioCue("cue", 0, 2_400, "精彩操作")],
     )
     instruction = "1930s 橡皮管胶片动画风"
-    valid = [item.to_style_recipe().to_dict() for item in visual_design_variants(instruction)]
+    from twobyteasr.visual_design_graph import VisualDesignGraph, validate_structural_variants, style_recipe_from_graph
+    from twobyteasr.art_direction import score_visual_graph
+    valid = json.loads((Path(__file__).parent/'fixtures/retro_native_variants.json').read_text(encoding='utf8'))
+    graphs = [VisualDesignGraph.from_dict(item) for item in valid]
+    validate_structural_variants(graphs)
+    for graph in graphs:
+        quality = score_visual_graph(graph)
+        assert quality.accepted, quality.to_dict()
+        assert _semantic_richness(style_recipe_from_graph(graph), instruction)[0] >= 3
     responses = [
         {"design_intent": "generic", "visual_changes": [], "motion_reason": "", "variants": []},
         {
@@ -468,8 +486,10 @@ def test_ai_recipe_semantic_richness_retry(monkeypatch):
     monkeypatch.setattr("twobyteasr.studio_ai.provider_for_stage", lambda *_a, **_k: Provider())
     result = request_style_design(project, "cue", instruction, {"models": {"polish": "fixture"}})
     score, _hits = _semantic_richness(result.recipe, instruction)
+    assert result.provider_succeeded, result.rationale
     assert len(result.variants) == 3
     assert score >= 3
+    assert result.provider_succeeded and result.repair_attempted
     assert responses == []
 
 

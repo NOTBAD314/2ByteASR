@@ -57,3 +57,8 @@
 - 编译器/主题身份/provider/真实音频图40项回归通过 `tmp/final-targeted-b.log`；九种旋转/镜像/SAR真实编码像素与FFmpeg相符，另4项实际解码管道通过。当前持续MOV90帧检测仅frame0失败（其余89帧符合），正在补初始CSS暂停，保留旧MOV与全90帧失败证据。
 - 原稿实际UI `tmp/long-project/20260909-113956`：19项通过，含六帧、连续草稿、六个原生mpv的Web归属、原子导出/重读/重导入、旧回调/取消/忽略隔离。图像已亲自复核，下方货箱、金晶簇与舞台均存在。前两次无帧以及113405的普通镜像失败截图保留：导航后screencast状态未清、后台标签页暂停ready不能结算、多个LIVE标签争抢compositor可见性；每消费者独立headless window共享browser解决。草稿60.51fps/p95 28.05ms，初次368ms仍超200ms，不能将稳定帧率冒充暖首变化通过。
 - 状态机最终源码 `tmp/long-project/20260909-121131` 31/31：增加每个native帧的当前worker/content key/cue time/实际ACK门，暖六时刻110.88–149.19ms；草稿60.60fps/p95 27.70ms，冷页首帧426.75ms另报。导出失败清除旧横幅、重试恢复、部分应用失败恢复冻结pending、取消/忽略/重导入通过。工坊按自有request取消、纯导出不改工程，Studio关闭作废controller并停止动画。
+- 源码新增长中文/无speaker/100/300/500ms真实质量门后 `121746` 31/31仍通过。`tmp/death-stranding-frames/20260909-121234` 实际ProRes4444 113604643字节；全部90帧对LIVE可见MAE最大0.217702/255，首帧竞态由初始CSS强制paused关闭。TypeScript noEmit通过；p68为20通过/2失败，用户三项AI契约全通过，剩余transform鼠标字段与analysis源码文字检查不宣称绿。
+- 发现并关闭预热路径错误：`120541`原检查4/4却漏掉边界约1437ms空层；prewarm用raw FLV、活动层用indexed，导致同一进程opens2。两入口路径/seek token统一、首次绑定允许已完成index后，`122545`新增边界250ms门，5/5，首原生右clip121.88ms。只统计实际active layers的ACK，避免把未呈现的预热帧误计。
+- 索引进程冷/暖 `tmp/follower-cold-warm-indexed.json`：0ms163.84/30.67ms，611234ms296.70/124.26ms，5080167ms305.94/168.79ms；OS文件缓存未清。松手视频目标帧111/155ms，0.66秒首进展主要等待既有audio readiness，按边界不改音频。
+- 正规run_tests编译通过，pytest到6%后90秒结束，自有进程树已回收；两个已有accuracy失败仍在。PYTEST_ADDOPTS反斜杠被shlex剥除形成误命名根目录，已核对路径并原样移入tmp保留，脚本改正斜杠；发布卫生复查仍为3个旧备份/旧脚本问题。没有修改这些受保护旧内容。
+- 自动审批拒绝发送已生成主题到当前AGY模型作一次具体定向修复，理由为该具体payload/destination未获明确授权；请求未执行。当前已保存候选的大金环偏重与长中文nowrap为真实缺陷，规则通过不等于审美通过；固定用户原稿正常验证不受此阻塞影响。

@@ -34,6 +34,7 @@ def main():
         cues=[dict(id='original', text='我送的不是货，是整个人类的希望', speaker='企鹅带带北极熊',
                    startMs=0, endMs=3000, styleId='original', visual={'webTheme':theme})],
         recipes={'original':{'webTheme':theme}})
+    (out/'export-props.json').write_text(json.dumps(props,ensure_ascii=False),encoding='utf8')
     try:
         service.live_set(html, width=1280, height=720)
         for frame in frames:
