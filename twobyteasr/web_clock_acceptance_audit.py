@@ -1,6 +1,6 @@
 """Real Qt/mpv/browser evidence for source and the same frozen entry point."""
 from pathlib import Path
-import time,json,traceback,statistics
+import time,json,traceback,statistics,os
 
 
 def start_web_clock_acceptance(window, output: Path):
@@ -33,7 +33,10 @@ def start_web_clock_acceptance(window, output: Path):
             page=self.page
             yield lambda: page.project is not None and page.video._startup_state=='READY'
             for track in page.project.video_tracks[1:]:track.enabled=False
-            cue=page.project.cues[0];cue.start_ms=500;cue.end_ms=5500;cue.text='跳过几个条件'
+            cue=page.project.cues[0];cue.start_ms=500;cue.end_ms=5500
+            if os.environ.get('TWOBYTEASR_WEB_CLOCK_ORIGINAL')!='1':
+                cue.text='跳过几个条件'
+            self.result['continuous_sample_text']=cue.text
             theme=page.project.style_recipes.get(cue.style_id,{}).get('webTheme') or builtin_web_themes()['balatro-joker'].to_dict()
             page.cue_controller.model_changed();page.select_cue(cue.id)
             page._seek(1.7);yield .3
