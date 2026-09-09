@@ -1,5 +1,12 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-09 四项P0限时修订
+
+- RendererService与Remotion CLI固定使用`tools/node/node.exe`及`renderer/process_policy.cjs`，无PATH回退/继承NODE_OPTIONS。preload统一隐藏Node内部子进程，服务只监听127.0.0.1。Python进程日志默认后台排队，记录命令、动作、PID/PPID和新可见窗口；系统权限窗口仅观察，不获得进程清理资格。ProviderService.login需要UI点击标记，预览/播放不调用登录。
+- AudioProcessBridge以连接身份+endpoint generation隔离旧接收线程，死亡/断管/ACK停滞触发有限恢复。恢复沿带单调时间戳的当前Clock请求推进source_ms，保留视频进程。PCM feeder只有当前process/ring generation可写EOF/错误；非零退出可以恢复，正常EOF保留尾音。amerge分离声道按最长已知片段补齐，最终仍由单一设备混音。
+- StyleController的单编辑draft跨越Command同步刷新；控件加载使用QSignalBlocker，阴影读取当前cue.style_id的recipe，避免基础预设ID吞掉丰富阴影。Enter/失焦/短debounce共用一次提交；不支持数值覆盖的Web主题控件禁用说明。
+- Theme Compiler每次concepts/theme_code/validation/render/review/repair调用有独立ID、开始/最后输出、状态和时限。概念立即保存并经queued signal展示；代码重试复用冻结concept、工程、scope和同模型设置。Provider/Renderer错误分开，完整JSON可终止所属CLI后进入校验，禁止截断JSON与隐式主题替换。详见[ADR-0017](../adr/0017-owned-render-processes-and-stage-recovery.md)。
+
 ## 真实长工程与主题设计链（2026-09-09）
 
 时间轴仍以SubtitleProject为真相源，cue区间索引只查询可见范围；波形LOD使用mmap与有界tile缓存。pan只更新viewport，scrub采用单在途粗seek和latest-wins目标，release一次exact，播放不等待远处缓存。静态底图复用，窄cue省去不可读文字布局；异常freeze/JSON日志移出GUI，主动向后seek不当异常。

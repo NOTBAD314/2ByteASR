@@ -1,5 +1,13 @@
 # 项目当前状态（唯一事实源）
 
+**四项P0限时收口 · 2026-09-09**：本轮入口为上一轮收口，最新生产/验收提交`83fe30f`。只处理进程启动诊断、多轨音频恢复、阴影输入及AI阶段超时；未重做Timeline/Balatro/ASR。69项不同定向测试通过，真实录播225.218秒短流程19项通过（含V1→V1+V2、暂停/seek、V2显隐、AI保存主题预览）。双轨+预览150秒段GUI最大间隔281ms、PCM最后写入最大间隔47ms、follower采样帧龄最大119.93ms，无无声采样、underrun=0。按用户实用标准收口，不追200/250ms或固定FPS。
+
+进程日志默认启用，含受控私有Node、隐藏Chromium/CLI、回环服务器和窗口身份；本次短流程未观察到意外窗口，但原始“Node认证”弹窗标题/路径/PID未捕获，仍不能定性。双轨音频端点死亡后当前位置恢复已实测；短输入导致amerge提前EOF与失效进程误判已修。阴影草稿覆盖和派生recipe读错已修，普通/VisualGraph真实输入、Undo/Redo和原生字幕帧已有证据。
+
+`c40072a9a1414f4d8594c653854bb537` 原日志证明概念62.156s成功、第二阶段238.109s被共享300s取消。已独立阶段计时/ID/候选落盘与“重试主题代码”，原始北极熊JSON入fixture。本轮唯一真实grok-4.6主题代码请求275s仍无正文，安全结束，**真实主题代码成功生成仍未关闭**；没有第二次请求、降级模型或替换设计。额外服务健康测试在HEAD同样失败，保留存量边界。详见[本轮计划](exec-plans/active/2026-09-09-four-p0-short-closeout.md)。`accepted=false`，`USER VERIFIED: NOT VERIFIED`。
+
+**本轮唯一新EXE**：`dist/studio-p0-closeout-20260909/2ByteASR/2ByteASR.exe`；11,848,720字节；SHA256=`40808719927b4e58758994607d0c0bdf3fcc20834fc6031cb92e2e383283cf18`。112秒构建，59.953秒包内短测11/11；双轨+AI预览GUI最大250ms、音频无中断、underrun=0。Build Truth核对460输入、448原文件、235内嵌模块，错误0；最终独立启动INTERACTIVE6324.831ms、正常exit0，进程内指纹`c6c25c2dfe2e2311a0d7ca85afbf4b16b38aa89c724b2cc7698b86072b09e89b`对应运行提交`83fe30f`。包内元数据临时名曾使第一次启动身份缺失，已仅改正资源名并重新启动核对，EXE没有第二次生成。onedir须保留整个配套目录；此为带上述未关闭项的可测试包。
+
 **强制收口，保留未通过验收 · 2026-09-09（第70次更新）**：用户16:53要求20分钟内结束。分支feature/subtitle-studio；生产运行6b22b27，收口前HEAD4d497a9仅增加AI审计初始ACK读取修正。本轮20个实现/验证提交已保存；不再新增构建、模型请求或性能实验。[简洁交接](reports/archive/2026-09-09-long-project-closeout.md)、[活计划](exec-plans/active/2026-09-long-project-timeline-follower-design.md)、[完整诊断](reports/archive/2026-09-long-project-timeline-follower-design.md)。
 
 r8已构建并完成一次收口启动检查：INTERACTIVE 5764.190ms、正常exit0。EXE `dist/studio-long-project-20260909-r8/2ByteASR/2ByteASR.exe`，SHA256 `e0f9e772c945b3c36d07efc0b655f8635eec554ba5778dd8797e465478f5e3e7`，运行6b22b27；不包含4d497a9审计脚本，未启动r9。
@@ -792,6 +800,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-09（四P0限时收口）：私有隐藏Node/显式登录、音频端点及混音EOF恢复、阴影draft、AI分阶段checkpoint；69项定向+源码225秒19门+冻结60秒11门通过，唯一EXE为83fe30f；原弹窗未定性、唯一真实模型275秒无正文继续保留，停止扩展。
 
 - 2026-09-08（第69轮）：339215a→ad3dc5c的13个提交修复官方登录/就绪/V2/独立音频/G/Web，r3独立EXE与源码/冻结矩阵、真实4×300s及1×1200s、WASAPI240窗对照完成；KI-24/26关闭，Web254ms长尾、长播−186ms观察偏差、淡入/冻结前台图/人工gate转活计划，旧数据和包保留。
 

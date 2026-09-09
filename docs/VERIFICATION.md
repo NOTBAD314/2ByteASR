@@ -2,6 +2,14 @@
 
 > 宣称"修复/完成"前先读本文。分层验收的 rationale 见 `docs/adr/0004-offscreen-qt-test-strategy.md`。
 
+## 2026-09-09 四P0限时短验证
+
+`scripts/verify_short_closeout.py --media <授权录播> --seek-cache <既有索引根> --theme <保存的测试主题JSON>`运行约4分钟V1→V1/V2→暂停/seek/显隐→AI预览；`--exe <新EXE> --smoke`仅约1分钟包内复查。配置/工程均在tmp，禁用自动模型readiness，不重建长视频索引。单字幕时长≤30秒，避免人为违反既有VisualGraph时长契约。首次无效600秒fixture的失败记录保留，不作为产品回归或有效播放证据。
+
+本轮证据：`tmp/four-p0-closeout/headed-/20260909-182023` 225.218秒19门；`frozen-/20260909-183420` 59.953秒11门；`build-truth.json`静态源码/归档一致，`final-identity-startup/`验证修正元数据资源名后的真实冻结身份。第一张冷转LIVE的400ms截图未见字幕，后续原生帧正确；未靠反复调等待时间隐藏该样本。
+
+`tests/test_p0_short_closeout.py`、`test_p0_audio_recovery.py`、`test_p0_shadow_input.py`、`test_p0_theme_retry_ui.py`使用fixture及短真实PCM/子进程；只有`tmp/four-p0-closeout/polar-once/`使用本轮唯一真实grok-4.6请求，275秒无正文，不能计为Provider成功。所有自动执行均<300秒，无全量soak或全矩阵。
+
 ## 三层验收模型
 
 | 层 | 回答 | 工具 | 结论效力 |
