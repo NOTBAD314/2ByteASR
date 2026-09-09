@@ -1350,7 +1350,20 @@ class StudioVideoFlowMixin:
             self._audio_contract_signature = signature
         layers = preview_audio_layers(self._audio_contract, timeline_ms)
         overrides = getattr(self, '_gain_preview_values', {})
+        # Reuse only the lossless index already selected by this project's
+        # video preview. Audio never creates an index or changes the graph.
+        resolved_paths = {}
+        indexed_paths = {}
+        if getattr(self, '_preview_path_project', None) is self.project:
+            resolved_paths = getattr(self, '_preview_resolved_paths', {})
+            indexed_paths = getattr(self, '_preview_indexed_paths', {})
         for layer in layers:
+            source = str(layer.get('source_path') or '')
+            resolved = resolved_paths.get(source)
+            if resolved and resolved.lower().endswith('.flv'):
+                indexed = indexed_paths.get(resolved)
+                if indexed and indexed != resolved:
+                    layer['source_path'] = indexed
             if layer['audio_track_id'] in overrides:
                 layer['gain_db'] = overrides[layer['audio_track_id']]
         return layers

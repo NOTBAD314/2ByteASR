@@ -43,6 +43,30 @@ def test_default_graph_is_serializable_and_export_uses_same_segments(project):
     assert capture_video_graph(project)['audio_mix'] == graph['segments']
     assert capture_audio_mix(project) == graph['segments']
 
+
+def test_preview_reuses_only_current_video_index_without_mutating_export(project, monkeypatch):
+    from twobyteasr.studio_video_flow import StudioVideoFlowMixin
+    from twobyteasr.indexed_media import GLOBAL_INDEXED_MEDIA
+    raw = str(Path(project.media_pool[0].canonical_source).with_suffix('.flv'))
+    project.media_pool[0].canonical_source = raw
+    canonical = capture_audio_graph(project)
+    def must_not_build(*args, **kwargs):
+        raise AssertionError('audio preview must not enqueue an index')
+    monkeypatch.setattr(GLOBAL_INDEXED_MEDIA, 'resolve', must_not_build)
+    owner = SimpleNamespace(project=project, _preview_path_project=project,
+        _preview_resolved_paths={raw:raw}, _preview_indexed_paths={raw:'ready-index.mkv'})
+    expected = preview_audio_layers(canonical,500)
+    actual = StudioVideoFlowMixin._multitrack_audio_layers(owner,500)
+    changed = [{**layer, 'source_path':'ready-index.mkv'} if layer['source_path']==raw else layer for layer in expected]
+    assert actual == changed
+    assert capture_audio_graph(project) == canonical
+    assert capture_video_graph(project)['audio_mix'] == canonical['segments']
+    owner._preview_path_project = object()
+    assert StudioVideoFlowMixin._multitrack_audio_layers(owner,500) == expected
+    owner._preview_path_project = project
+    owner._preview_indexed_paths.clear()
+    assert StudioVideoFlowMixin._multitrack_audio_layers(owner,500) == expected
+
 def test_gain_mute_linked_solo_and_trim_share_routing(project):
     gain_command(project,'A2',-12).redo()
     second=project.video_tracks[1].clips[0]
