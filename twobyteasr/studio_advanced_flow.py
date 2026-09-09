@@ -1587,7 +1587,7 @@ class StudioAdvancedFlowMixin:
                 expected.append(color_text)
         if not expected:
             return True
-        live_pixmap = self._advanced_cue_pixmap
+        live_pixmap = getattr(self, '_advanced_cue_pixmap', None)
         if live_pixmap is None or live_pixmap.isNull():
             return True  # no LIVE baseline; do not block the takeover
         try:

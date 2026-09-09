@@ -4,6 +4,7 @@ gate fidelity frames against live renders."""
 from __future__ import annotations
 
 import threading
+import numpy as np
 from collections.abc import Mapping
 from time import perf_counter
 
@@ -45,27 +46,14 @@ def _count_stroke_pixels(pixmap, stroke_colors, *, stride: int = 2) -> int:
     if not references:
         return 0
     tolerance = 24
-    width = image.width()
-    height = image.height()
-    count = 0
-    for y in range(0, height, stride):
-        for x in range(0, width, stride):
-            pixel = image.pixel(x, y)
-            alpha = (pixel >> 24) & 0xFF
-            if alpha <= 40:
-                continue
-            red = (pixel >> 16) & 0xFF
-            green = (pixel >> 8) & 0xFF
-            blue = pixel & 0xFF
-            for reference_red, reference_green, reference_blue in references:
-                if (
-                    abs(red - reference_red) <= tolerance
-                    and abs(green - reference_green) <= tolerance
-                    and abs(blue - reference_blue) <= tolerance
-                ):
-                    count += 1
-                    break
-    return count
+    pixels=np.ndarray((image.height(),image.width(),4),dtype=np.uint8,
+        buffer=image.constBits(),strides=(image.bytesPerLine(),4,1))[::stride,::stride]
+    opaque=pixels[:,:,3]>40
+    colors=pixels[:,:,:3].astype(np.int16)
+    matched=np.zeros(opaque.shape,dtype=bool)
+    for reference in references:
+        matched |= np.all(np.abs(colors-np.asarray(reference,dtype=np.int16))<=tolerance,axis=2)
+    return int(np.count_nonzero(opaque & matched))
 
 
 def _pixmap_alpha_metrics(pixmap, *, stride: int = 2) -> dict[str, object]:
@@ -73,17 +61,13 @@ def _pixmap_alpha_metrics(pixmap, *, stride: int = 2) -> dict[str, object]:
         return {"alpha": 0, "coverage": 0.0, "occupancy": 0.0, "bbox": None}
     image = pixmap.toImage().convertToFormat(QImage.Format.Format_RGBA8888)
     width, height = image.width(), image.height()
-    min_x, min_y, max_x, max_y = width, height, -1, -1
-    alpha_count = 0
-    for y in range(0, height, stride):
-        for x in range(0, width, stride):
-            if ((image.pixel(x, y) >> 24) & 0xFF) <= 40:
-                continue
-            alpha_count += 1
-            min_x, min_y = min(min_x, x), min(min_y, y)
-            max_x, max_y = max(max_x, x), max(max_y, y)
-    if max_x < min_x or max_y < min_y:
+    alpha=np.ndarray((height,width,4),dtype=np.uint8,buffer=image.constBits(),
+        strides=(image.bytesPerLine(),4,1))[::stride,::stride,3]
+    ys,xs=np.nonzero(alpha>40)
+    alpha_count=int(len(xs))
+    if not alpha_count:
         return {"alpha": 0, "coverage": 0.0, "occupancy": 0.0, "bbox": None}
+    min_x,min_y,max_x,max_y=(int(xs.min())*stride,int(ys.min())*stride,int(xs.max())*stride,int(ys.max())*stride)
     bbox_width = max_x - min_x + stride
     bbox_height = max_y - min_y + stride
     canvas_area = max(1, width * height)
