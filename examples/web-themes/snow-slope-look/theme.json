@@ -1,0 +1,141 @@
+{
+  "schema": "2byte.web-visual-theme",
+  "version": 1,
+  "name": "雪坡探看",
+  "concept": "得意黑整行是压实雪坡；北极熊自末两字俯身探看，短厚吻朝左，厚掌扣住字脊上缘",
+  "palette": {
+    "primary": "#F2EDE4",
+    "secondary": "#85ACBC",
+    "background": "#242B30",
+    "accent": "#C89057",
+    "text": "#F2EDE4"
+  },
+  "stageHtml": "",
+  "stageCss": "",
+  "cueHtml": "<div class=\"slope\"><div class=\"lettering\">{{words}}<svg class=\"bear\" viewBox=\"0 0 136 102\"><path fill=\"#F2EDE4\" stroke=\"#242B30\" stroke-width=\"2.6\" stroke-linejoin=\"round\" d=\"M22 50C20 44 24 38 32 38C36 38 38 42 40 46C44 36 50 26 58 23C57 15 68 14 71 23C74 18 82 19 84 28C94 22 108 24 118 32L120 28 123 34C131 42 136 56 130 68C124 76 110 76 98 70C92 68 88 62 86 56C84 68 78 84 68 93C62 100 48 101 40 94C34 88 40 84 50 85C60 86 68 76 74 60C66 55 52 52 44 56L42 53 36 52C28 52 24 54 22 50Z\"/><path fill=\"#CAD9DD\" d=\"M96 40C110 46 124 54 130 52C128 64 114 66 100 58C94 50 94 42 96 40Z M84 32C94 30 102 38 104 50C96 44 88 36 84 34Z M62 18C63 15 69 14 70 20L67 23Z M76 21C78 18 83 18 84 24C81 26 78 25 76 21Z M44 90C52 95 64 96 68 89C62 90 52 90 44 90Z\"/><path fill=\"#242B30\" d=\"M56 33C66 29 76 31 82 40L80 43C74 35 66 33 58 36Z\"/><path fill=\"#242B30\" d=\"M32 36L46 28 58 32 60 44 46 50 34 46Z\"/><path fill=\"#85ACBC\" stroke=\"#242B30\" stroke-width=\".8\" stroke-linejoin=\"round\" d=\"M34 37L46 30 56 33 58 43 46 48 36 44.5Z\"/><path fill=\"#CAD9DD\" d=\"M46 30L56 33 58 43 46 42Z\"/><path class=\"lens-highlight\" fill=\"#F2EDE4\" d=\"M35 37.5L42 33 43 37.5 36 41Z\"/><path fill=\"#242B30\" d=\"M22 50C21 46 24 42 30 43L29 52C25 54 21 53 22 50Z\"/><path fill=\"none\" stroke=\"#C89057\" stroke-width=\".9\" stroke-linecap=\"round\" d=\"M62 34.5L64 35.6M68 34L70 35.2M74 34.4L76 35.6\"/><path fill=\"none\" stroke=\"#242B30\" stroke-width=\"1.4\" stroke-linecap=\"round\" d=\"M50 90L51 95M60 90L61 95\"/></svg></div><svg class=\"snow-edge\" viewBox=\"0 0 800 4\" preserveAspectRatio=\"none\"><path fill=\"#85ACBC\" d=\"M36 1.4L92 .2 148 2 196 .4 220 1.6 218 3.2 170 2.2 120 3.5 80 1.6 38 3Z\"/><path fill=\"#85ACBC\" d=\"M310 1.2L368 .2 430 2.1 488 .3 520 1.5 518 3.1 470 2.2 410 3.4 360 1.5 312 2.8Z\"/><path fill=\"#85ACBC\" d=\"M590 1.5L640 .3 690 2 730 .5 752 1.6 750 3.2 710 2.3 660 3.4 630 1.7 592 3Z\"/></svg></div>",
+  "cueCss": ".wt-cue{inset:0;display:flex;align-items:flex-end;justify-content:center;padding:0 calc(10*var(--wt-u)) calc(12.1*var(--wt-u));box-sizing:border-box;overflow:visible;pointer-events:none}.slope{position:relative;display:block;width:fit-content;max-width:min(100%,calc(148*var(--wt-u)));margin:0 auto;text-align:center;overflow:visible}.lettering{position:relative;z-index:2;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:400;line-height:1.08;color:#F2EDE4;-webkit-text-stroke:calc(.333*var(--wt-u)) #242B30;paint-order:stroke fill;letter-spacing:normal;word-break:normal;overflow-wrap:break-word}.bear{display:inline-block;width:calc(11*var(--wt-u));height:calc(8.5*var(--wt-u));margin-left:calc(-7.2*var(--wt-u));vertical-align:calc(6.7*var(--wt-u));overflow:visible;position:relative;z-index:3}.snow-edge{position:absolute;left:14%;width:70%;bottom:calc(-.18*var(--wt-u));height:calc(.28*var(--wt-u));z-index:1;display:block;overflow:visible}.lens-highlight{fill:#F2EDE4}",
+  "notes": "DESIGN_V2_HERO_GSAP · 保持帧对齐静态稿：Build结束字行全开、熊落掌扣脊、三段雪沿刮痕在位。字行clip上沿-130%，圆耳厚掌向上超出不被裁。Build：雪沿先沿字宽展开；字行从底部雪面斜切迅速剖开，只切边显现、不位移不缩放；熊沿坡右来、绕掌根俯身落掌。Breathe：仅镜片高光自左扫入一次后静止。Resolve：先抬掌离脊，再雪沿带头向右擦除，字行跟擦至空。",
+  "appearance": {
+    "fontFamily": "Smiley Sans, Source Han Sans SC",
+    "fontSize": 96.0,
+    "strokeWidth": 4.0,
+    "bold": false,
+    "color": "#F2EDE4",
+    "strokeColor": "#242B30"
+  },
+  "motionSpec": {
+    "version": 1,
+    "runtime": "gsap",
+    "buildMs": 320.0,
+    "resolveMs": 180.0,
+    "tracks": [
+      {
+        "selector": ".snow-edge",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.5,
+        "ease": "power2.out",
+        "from": {
+          "clipPath": "inset(0% 100% 0% 0%)"
+        },
+        "to": {
+          "clipPath": "inset(0% 0% 0% 0%)"
+        }
+      },
+      {
+        "selector": ".lettering",
+        "phase": "build",
+        "start": 0.06,
+        "end": 0.7,
+        "ease": "power2.out",
+        "from": {
+          "clipPath": "polygon(0% 88%, 100% 94%, 100% 120%, 0% 120%)"
+        },
+        "to": {
+          "clipPath": "polygon(0% -130%, 100% -130%, 100% 120%, 0% 120%)"
+        }
+      },
+      {
+        "selector": ".bear",
+        "phase": "build",
+        "start": 0.34,
+        "end": 1.0,
+        "ease": "power2.out",
+        "from": {
+          "xPercent": 8.0,
+          "yPercent": -18.0,
+          "rotation": -14.0,
+          "transformOrigin": "44% 88%"
+        },
+        "to": {
+          "xPercent": 0.0,
+          "yPercent": 0.0,
+          "rotation": 0.0,
+          "transformOrigin": "44% 88%"
+        }
+      },
+      {
+        "selector": ".lens-highlight",
+        "phase": "breathe",
+        "start": 0.03,
+        "end": 0.14,
+        "ease": "sine.out",
+        "from": {
+          "opacity": 0.0,
+          "xPercent": -50.0
+        },
+        "to": {
+          "opacity": 1.0,
+          "xPercent": 0.0
+        }
+      },
+      {
+        "selector": ".bear",
+        "phase": "resolve",
+        "start": 0.0,
+        "end": 0.46,
+        "ease": "power2.out",
+        "from": {
+          "opacity": 1.0,
+          "yPercent": 0.0,
+          "rotation": 0.0,
+          "transformOrigin": "60% 42%"
+        },
+        "to": {
+          "opacity": 0.0,
+          "yPercent": -22.0,
+          "rotation": -24.0,
+          "transformOrigin": "60% 42%"
+        }
+      },
+      {
+        "selector": ".snow-edge",
+        "phase": "resolve",
+        "start": 0.32,
+        "end": 1.0,
+        "ease": "power2.in",
+        "from": {
+          "clipPath": "inset(0% 0% 0% 0%)"
+        },
+        "to": {
+          "clipPath": "inset(0% 0% 0% 100%)"
+        }
+      },
+      {
+        "selector": ".lettering",
+        "phase": "resolve",
+        "start": 0.4,
+        "end": 1.0,
+        "ease": "power2.in",
+        "from": {
+          "opacity": 1.0,
+          "clipPath": "polygon(0% -130%, 100% -130%, 100% 120%, 0% 120%)"
+        },
+        "to": {
+          "opacity": 0.0,
+          "clipPath": "polygon(100% -130%, 100% -130%, 100% 120%, 100% 120%)"
+        }
+      }
+    ]
+  }
+}
