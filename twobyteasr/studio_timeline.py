@@ -34,7 +34,7 @@ from .studio_edit_sequence import runtime_of, sequence_of, timeline_duration_ms
 from .studio_helpers import _format_ms
 from .studio_project import StudioCue, SubtitleProject
 from .studio_sequence_mapper import source_to_timeline
-from .studio_timing import resolve_split, snap_candidates
+from .studio_timing import resolve_split
 from .studio_video_track import (
     CANDIDATE_LANE_HEIGHT,
     VIDEO_TRACK_HEIGHT,
@@ -1015,47 +1015,38 @@ class WaveformTimeline(QWidget):
         if not self.snap_enabled or self._snap_bypass:
             self._snap_target = None
             return int(value)
-        threshold_ms = max(25, round(8 * self.visible_duration_ms / max(1, self.width())))
+        content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
+        threshold_ms = 8.0 * self.visible_duration_ms / content_width
         held = self._snap_target
-        if self._drag and held and abs(held["time"]-value) <= round(threshold_ms*1.75) and self._valid_snap(held["time"], moving_id):
+        if self._drag and held and abs(held["time"]-value) <= threshold_ms*1.75 and self._valid_snap(held["time"], moving_id):
             return held["time"]
         self._snap_target = None
         candidates = [(self.playhead_ms, "播放头", "", "")]
         if self.project:
             for cue in self._cues_intersecting(value - threshold_ms * 2, value + threshold_ms * 2):
                 if cue.id != moving_id and cue.id not in self._drag_originals:
-                    candidates.extend(((cue.start_ms, f"{cue.speaker_id} 字幕开头", cue.id, "left"),
-                                       (cue.end_ms, f"{cue.speaker_id} 字幕结尾", cue.id, "right")))
-            moving = next((cue for cue in self._cues_by_start if cue.id == moving_id), None)
-            if moving:
-                semantic = snap_candidates(
-                    self.project, moving, value,
-                    edge="start" if self._drag and self._drag[1] == "left" else "end",
-                    playhead_ms=self.playhead_ms,
-                    threshold_ms=threshold_ms,
-                )
-                if semantic:
-                    candidates.extend((item[0], item[1], "", "") for item in semantic)
-        candidates = [item for item in candidates if self._valid_snap(item[0], moving_id)]
+                    name = _speaker_name(self.project, cue.speaker_id)
+                    candidates.extend(((cue.start_ms, f"{name} 轨 · 字幕开头", cue.id, "left"),
+                                       (cue.end_ms, f"{name} 轨 · 字幕结尾", cue.id, "right")))
+            for track in [*self.project.video_tracks, *self.project.audio_tracks]:
+                for clip in track.clips:
+                    candidates.extend(((clip.timeline_in_ms, f"{track.name or track.id} 素材开头", "", ""),
+                                       (clip.timeline_out_ms, f"{track.name or track.id} 素材结尾", "", "")))
+            sequence = sequence_of(self.project)
+            if sequence:
+                if not self.project.video_tracks:
+                    for segment in sequence.segments:
+                        candidates.extend(((segment.timeline_in_ms, "V1 视频切点", "", ""),
+                                           (segment.timeline_out_ms, "V1 视频切点", "", "")))
+                for marker in sequence.markers:
+                    candidates.append((marker.time_ms, f"标记 {marker.label}", "", ""))
+        candidates = [item for item in candidates if self.visible_start_ms <= item[0] <= self.visible_start_ms + self.visible_duration_ms
+                      and self._valid_snap(item[0], moving_id)]
         nearest = min(candidates, key=lambda item: abs(item[0] - value), default=None)
         if nearest and abs(nearest[0] - value) <= threshold_ms:
             if self._drag:
                 self._snap_target = dict(time=nearest[0], label=nearest[1], cue_id=nearest[2], edge=nearest[3])
             return nearest[0]
-        if self.cache:
-            try:
-                level, pairs = self.cache.read_window(value - threshold_ms, value + threshold_ms, 64)
-                if len(pairs):
-                    quiet = int((abs(pairs[:, 0]) + abs(pairs[:, 1])).argmin())
-                    silence = max(0, value - threshold_ms) + round(
-                        quiet * level.milliseconds_per_frame
-                    )
-                    if abs(silence - value) <= threshold_ms and self._valid_snap(silence, moving_id):
-                        if self._drag:
-                            self._snap_target = dict(time=silence, label="静音位置", cue_id="", edge="")
-                        return silence
-            except (OSError, ValueError):
-                pass
         return value
 
     def _valid_snap(self, target, moving_id):

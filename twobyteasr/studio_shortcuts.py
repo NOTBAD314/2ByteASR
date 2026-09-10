@@ -8,7 +8,7 @@ from __future__ import annotations
 import ctypes
 import os
 
-from PySide6.QtCore import QAbstractNativeEventFilter, QKeyCombination, Qt
+from PySide6.QtCore import QAbstractNativeEventFilter, QKeyCombination, Qt, Signal
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QDialog,
@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
+    QWidget,
 )
 
 from .design.presentation import button_role
@@ -70,7 +71,6 @@ STUDIO_COMMANDS = {
 
 # studio_theme re-exports the command metadata. Define it before importing
 # themed dialog primitives so this module is also safe to import directly.
-from .main_ui_dialogs import SpringDialog, DialogSurface
 
 
 class _WindowsMessage(ctypes.Structure):
@@ -147,12 +147,14 @@ class _StudioNativeKeyFilter(QAbstractNativeEventFilter):
         return page._dispatch_shortcut_sequence(sequence), 0
 
 
-class ShortcutSettingsDialog(SpringDialog):
+class ShortcutSettingsPanel(QWidget):
+    accepted = Signal()
+    rejected = Signal()
+
     def __init__(self, shortcuts: dict[str, str], parent=None):
         from .studio_theme import apply_secondary_surface_theme
         super().__init__(parent)
         self.setWindowTitle("Studio 快捷键")
-        self.resize(620, 620)
         apply_secondary_surface_theme(self)
         # 2026-09-02：表格样式跟随主题 token（此前硬编码浅色，深色主题下刺眼）。
         from .ui_theme import theme_definition
@@ -162,10 +164,14 @@ class ShortcutSettingsDialog(SpringDialog):
         self.setObjectName("shortcutSettings")
         self._editors: dict[str, QKeySequenceEdit] = {}
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        surface = DialogSurface(self, title="Studio 快捷键", close_callback=self.reject)
-        outer.addWidget(surface)
-        layout = surface.body_layout
+        outer.setContentsMargins(12, 12, 12, 12)
+        title = QLabel("快捷键设置")
+        title.setObjectName("sectionTitle")
+        outer.addWidget(title)
+        note = QLabel("点击当前快捷键后按键修改；保存后生效。")
+        note.setWordWrap(True)
+        outer.addWidget(note)
+        layout = outer
         search = QLineEdit()
         search.setPlaceholderText("搜索命令")
         layout.addWidget(search)
@@ -191,8 +197,12 @@ class ShortcutSettingsDialog(SpringDialog):
         self.conflict_label = QLabel("")
         self.conflict_label.setObjectName("studioSaveState")
         layout.addWidget(self.conflict_label)
-        actions = surface.footer_layout
+        actions = QHBoxLayout()
+        layout.addLayout(actions)
         reset = QPushButton("恢复默认")
+        from .studio_widgets import _icon
+        reset.setIcon(_icon("fa5s.undo-alt"))
+        self.reset_button = reset
         reset.clicked.connect(self._restore_defaults)
         actions.addWidget(reset)
         actions.addStretch(1)
@@ -201,10 +211,13 @@ class ShortcutSettingsDialog(SpringDialog):
         )
         buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存")
         buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-        buttons.accepted.connect(self.accept)
-        buttons.rejected.connect(self.reject)
+        buttons.accepted.connect(self.accepted)
+        buttons.rejected.connect(self.rejected)
         actions.addWidget(buttons)
         self._save_button = buttons.button(QDialogButtonBox.StandardButton.Save)
+        self.cancel_button = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        self._save_button.setIcon(_icon("fa5s.save"))
+        self.cancel_button.setIcon(_icon("fa5s.times"))
         button_role(self._save_button, "primary")
         search.textChanged.connect(self._filter)
         self._validate_conflicts()
@@ -235,3 +248,8 @@ class ShortcutSettingsDialog(SpringDialog):
             command_id: editor.keySequence().toString(QKeySequence.SequenceFormat.PortableText)
             for command_id, editor in self._editors.items()
         }
+
+
+# Import compatibility for callers that only inspect/edit this widget. Studio
+# always embeds the QWidget and never creates a modal/native shortcut window.
+ShortcutSettingsDialog = ShortcutSettingsPanel

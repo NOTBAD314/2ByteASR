@@ -10,7 +10,7 @@ from PySide6.QtWidgets import QApplication
 
 def start(window, out):
     page = window.studio_page
-    result = {'passed': False, 'checks': [], 'snapshots': [], 'playback_limit_seconds': 15, 'audio': 'silent source and volume=0'}
+    result = {'passed': False, 'checks': [], 'snapshots': [], 'playback_limit_seconds': 10, 'audio': 'silent source and volume=0'}
     def check(name, condition, detail=None):
         result['checks'].append({'name':name,'passed':bool(condition),'detail':detail})
         if not condition:
@@ -55,10 +55,137 @@ def start(window, out):
         QTimer.singleShot(200, inspect)
         QTest.mouseClick(button, Qt.MouseButton.LeftButton)
         if errors: raise AssertionError(errors[0])
+
+    def native_shot(name):
+        from PIL import Image, ImageStat
+        import ctypes
+        # Windows may refuse focus activation by a process launched hidden.
+        # Pin only this owned test HWND above other apps without recreating it.
+        user32=ctypes.windll.user32
+        hwnd=int(window.winId())
+        user32.SetWindowPos.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_uint]
+        user32.SetWindowPos(hwnd,ctypes.c_void_p(-1),0,0,0,0,0x0001|0x0002|0x0010)
+        window.raise_(); window.activateWindow()
+        QTest.qWait(60)
+        # Client origin must belong to Studio, not whichever unrelated app is
+        # currently foreground. Pixel brightness without ownership proves nothing.
+        from ctypes import wintypes
+        point=page.mapToGlobal(QPoint(24,24))
+        ratio=page.devicePixelRatioF()
+        user32.WindowFromPoint.argtypes=[wintypes.POINT]
+        user32.WindowFromPoint.restype=ctypes.c_void_p
+        user32.GetAncestor.argtypes=[ctypes.c_void_p,ctypes.c_uint]
+        user32.GetAncestor.restype=ctypes.c_void_p
+        owner=user32.WindowFromPoint(wintypes.POINT(round(point.x()*ratio),round(point.y()*ratio)))
+        check(name+' screen belongs to Studio',int(user32.GetAncestor(owner,2) or 0)==hwnd,
+              {'expected':hwnd,'root':int(user32.GetAncestor(owner,2) or 0),'point':[point.x(),point.y()],'dpr':ratio})
+        pos = page.mapToGlobal(QPoint(0,0))
+        pix = page.screen().grabWindow(0,pos.x(),pos.y(),page.width(),page.height())
+        pix.save(str(out/(name+'.png')))
+        video = page.video.mapTo(page,QPoint(0,0))
+        scale = pix.width()/page.width()
+        # The central 60% lies inside the actual letterboxed video, avoiding UI.
+        rect=(round((video.x()+page.video.width()*.2)*scale),round((video.y()+page.video.height()*.2)*scale),
+              round((video.x()+page.video.width()*.8)*scale),round((video.y()+page.video.height()*.8)*scale))
+        stats=ImageStat.Stat(Image.open(out/(name+'.png')).convert('RGB').crop(rect))
+        check(name+' actual video pixels nonblack',max(stats.mean)>18 and max(stats.stddev)>8,
+              {'mean':stats.mean,'stddev':stats.stddev,'roi':rect})
+
+    def identity():
+        return (id(page.video), id(page.video.controller), int(page.video.winId()), id(page.video.parent()),
+                id(page.video_compositor), id(page.video_compositor.parent()))
+
+    def external_processes():
+        import psutil
+        names={'node.exe','chrome.exe','chromium.exe','cmd.exe','powershell.exe','pwsh.exe','agy.exe','codex.exe','grok.exe'}
+        return {p.pid for p in psutil.Process().children(recursive=True) if p.is_running() and p.name().lower() in names}
+
+    def taskbar_windows():
+        import ctypes, os
+        user32=ctypes.windll.user32
+        found=[]
+        callback=ctypes.WINFUNCTYPE(ctypes.c_bool,ctypes.c_void_p,ctypes.c_void_p)
+        @callback
+        def record(hwnd,_):
+            pid=ctypes.c_ulong()
+            user32.GetWindowThreadProcessId(hwnd,ctypes.byref(pid))
+            if pid.value==os.getpid() and user32.IsWindowVisible(hwnd) and not user32.GetWindow(hwnd,4) and not (user32.GetWindowLongW(hwnd,-20)&0x80):
+                found.append(int(hwnd))
+            return True
+        user32.EnumWindows(record,0)
+        return sorted(found)
+
+    def shortcut_matrix(lanes,playing):
+        name=f'V{lanes}-shortcut-'+('playing' if playing else 'paused')
+        page.video.set_paused(True)
+        page._set_speed(1.)
+        page._seek(2.)
+        check(name+' buffers ready',wait_for(page._playback_buffers_ready,6))
+        QTest.qWait(100)
+        if playing:
+            play_button()
+            check(name+' playing',wait_for(lambda:not page.video._paused,3))
+        began=time.monotonic()
+        before_id=identity()
+        before_windows=taskbar_windows()
+        before_processes=external_processes()
+        before_context=(page.context_drawer.currentIndex(),page.selected_cue_id,page.timeline.visible_start_ms,page.timeline.visible_duration_ms)
+        before_head=page.timeline.playhead_ms
+        native_shot(name+'-before')
+        QTest.mouseClick(page.studio_shortcut_entry_button,Qt.MouseButton.LeftButton)
+        QTest.qWait(80)
+        panel=page._shortcut_settings_panel
+        check(name+' embedded QWidget page',panel is not None and panel.isVisible() and not panel.isWindow() and panel.window() is window)
+        check(name+' no modal window',QApplication.activeModalWidget() is None)
+        check(name+' same command source',panel.values()['forward']==page._shortcut_values['forward'])
+        check(name+' current play state retained',page.video._paused != playing)
+        native_shot(name+'-open')
+        check(name+' unchanged taskbar windows',bool(before_windows) and taskbar_windows()==before_windows)
+        check(name+' no Node Chrome CLI',not (external_processes()-before_processes))
+        QTest.mouseClick(panel.cancel_button,Qt.MouseButton.LeftButton)
+        QTest.qWait(70)
+        native_shot(name+'-closed')
+        check(name+' same canvas controller compositor and parents',identity()==before_id)
+        check(name+' selection tab zoom unchanged',before_context==(page.context_drawer.currentIndex(),page.selected_cue_id,page.timeline.visible_start_ms,page.timeline.visible_duration_ms))
+        check(name+' state unchanged after close',page.video._paused != playing)
+        if not playing: check(name+' paused playhead unchanged',abs(page.timeline.playhead_ms-before_head)<=20)
+        check(name+' bounded muted playback',time.monotonic()-began<10 and page.volume_slider.value()==0)
+        page.video.set_paused(True)
+
+    def shortcut_editing():
+        from PySide6.QtGui import QKeySequence
+        original=dict(page._shortcut_values)
+        QTest.mouseClick(page.studio_shortcut_entry_button,Qt.MouseButton.LeftButton)
+        panel=page._shortcut_settings_panel
+        editor=panel._editors['forward']
+        panel.table.scrollToItem(panel.table.item(list(panel._editors).index('forward'),0))
+        QTest.mouseClick(editor,Qt.MouseButton.LeftButton)
+        QTest.keyClick(editor,Qt.Key.Key_Space)
+        QTest.qWait(1100)
+        check('shortcut conflict reported and save blocked','冲突' in panel.conflict_label.text() and not panel._save_button.isEnabled())
+        QTest.mouseClick(panel.reset_button,Qt.MouseButton.LeftButton)
+        check('restore defaults clears conflict',panel._save_button.isEnabled())
+        QTest.mouseClick(editor,Qt.MouseButton.LeftButton)
+        QTest.keyClick(editor,Qt.Key.Key_F8,Qt.KeyboardModifier.ControlModifier|Qt.KeyboardModifier.AltModifier)
+        QTest.qWait(1100)
+        changed=panel.values()['forward']
+        check('shortcut key edited',changed=='Ctrl+Alt+F8',changed)
+        QTest.mouseClick(panel._save_button,Qt.MouseButton.LeftButton)
+        check('shortcut save applies',page._shortcut_values['forward']==changed)
+        QTest.mouseClick(page.studio_shortcut_entry_button,Qt.MouseButton.LeftButton)
+        panel=page._shortcut_settings_panel
+        check('shortcut saved key reopens',panel.values()['forward']==changed)
+        QTest.mouseClick(panel.reset_button,Qt.MouseButton.LeftButton)
+        QTest.mouseClick(panel.cancel_button,Qt.MouseButton.LeftButton)
+        check('shortcut cancel preserves saved map',page._shortcut_values['forward']==changed)
+        QTest.mouseClick(page.studio_shortcut_entry_button,Qt.MouseButton.LeftButton)
+        panel=page._shortcut_settings_panel
+        QTest.mouseClick(panel.reset_button,Qt.MouseButton.LeftButton)
+        QTest.mouseClick(panel._save_button,Qt.MouseButton.LeftButton)
+        check('shortcut defaults saved for transport regression',page._shortcut_values['forward']=='L')
     def run():
         try:
             from .studio_find_replace import FindReplaceDialog
-            from .studio_shortcuts import ShortcutSettingsDialog
             check('startup media ready', wait_for(lambda: page.project is not None and page.video._startup_state=='READY',8))
             page.volume_slider.setValue(0)
             page.video.set_paused(True)
@@ -89,10 +216,7 @@ def start(window, out):
             dialog_action(page.studio_find_replace_button,FindReplaceDialog,replace)
             page.undo_stack.undo()
             check('replacement undo',page.project.cues[0].text=='alpha 回归字幕')
-            def shortcuts(dialog):
-                check('same shortcut source',dialog.values()['forward']==page._shortcut_values['forward'])
-                dialog.grab().save(str(out/'shortcut-settings.png'))
-            dialog_action(page.studio_shortcut_entry_button,ShortcutSettingsDialog,shortcuts)
+            shortcut_editing()
             for lanes in (1,2):
                 if lanes==2:
                     page.undo_stack.setClean()
@@ -101,6 +225,8 @@ def start(window, out):
                           and not getattr(getattr(page,'_readiness',None),'active',False),8))
                 page.volume_slider.setValue(0)
                 check(f'{lanes} video tracks loaded',len(page.project.video_tracks)==lanes)
+                for playing in (False,True):
+                    shortcut_matrix(lanes,playing)
                 for scenario in ('buttons','space','repeat_L','eof','seek'):
                     page.video.set_paused(True)
                     page._set_speed(1.)
@@ -137,7 +263,7 @@ def start(window, out):
                     snapshot(f'V{lanes}/{scenario}/replayed')
                     play_button()
                     elapsed = time.monotonic()-began
-                    check(f'V{lanes}/{scenario} short silent test',elapsed<15 and page.volume_slider.value()==0,round(elapsed,3))
+                    check(f'V{lanes}/{scenario} short silent test',elapsed<10 and page.volume_slider.value()==0,round(elapsed,3))
                 for speed in (2.,4.):
                     page.video.set_paused(True)
                     page._seek(1.)

@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-10 已确认双主播与内嵌快捷键
+
+`verify_confirmed_speakers_headed.py`从真实源工程/缓存只读创建显式验证副本，通过现有管理按钮、QWindow真实鼠标打开S02/S03下拉并选择main，其余保持待确认；实际应用与保存按钮、异步切换工程后重开、Undo/Redo、分轨SRT及哈希门。不能混合QWidget/QWindow鼠标；重开必须等待project_path改变且持有旧对象引用，不能只比较可能复用的Python id。
+
+`verify_speaker_workflow.py`现验证内嵌快捷键冲突/修改/重置/保存/取消，V1/V1+V2暂停/播放打开前后关闭实屏，以及L状态；所有短场景静音≤10秒。由隐藏启动器运行时Windows可能拒绝前台激活；审计仅对自己的测试HWND用SetWindowPos临时置顶（不重建句柄），每张图以WindowFromPoint/GetAncestor验证属于Studio再检查视频ROI。`workflow-r1`的Premiere截图被明确作废；`workflow-owned-r2`为183项含归属验证的有效证据。UI像素结论须亲看截图，不能只看统计。
+
 ## 2026-09-10 说话人/拉伸/临时倍率定向验收
 
 `scripts/verify_speaker_recovery_headed.py --project <原工程> --cache <原MOSS缓存> --output tmp/...` 只读源工程/缓存，生成候选工程及明确标记 SIMULATED 的 S03/S06 两轨试验，不能据此认领真人。核验全部标签、文本样式复用、Undo/Redo、autosave重开和一次静音2–4秒1×试听。所有写入在tmp。

@@ -180,3 +180,86 @@ def test_snap_target_hysteresis_alt_release_and_minimum(scene):
     assert timeline._drag_preview[1]-timeline._drag_preview[0] >= 50
     assert timeline._snap_target is None
     QTest.mouseRelease(timeline.windowHandle(), Qt.MouseButton.LeftButton, pos=QPoint(round(timeline._time_to_x(1000)), point.y()))
+
+
+@pytest.mark.parametrize("zoom", [8000, 16000])
+def test_visible_snap_targets_use_same_screen_distance(scene, zoom):
+    timeline, project, _ = scene
+    from twobyteasr.studio_project import VideoTrack, VideoClip
+    from types import SimpleNamespace
+    import numpy as np
+    project.speakers[0].name = "S01"
+    project.speakers[1].name = "S02"
+    project.video_tracks = [VideoTrack(id="V1", name="V1", clips=[VideoClip("v", "fixture", source_out_ms=7300,
+                                                                                       timeline_out_ms=7300)])]
+    # Evidence and a waveform minimum near blank space must never create a
+    # snap point. This is intentionally valid data, not a missing-cache test.
+    project.asr_evidence["hidden"] = {"start_ms":5500,"end_ms":5800,"words":[{"word":"字","start":5.5,"end":5.8}]}
+    project.cues[0].evidence_refs = ["hidden"]
+    timeline.set_project(project)
+    timeline.set_visible_window(0, zoom)
+    timeline.set_snap_enabled(True)
+    point = edge_point(timeline, project.cues[0], "right")
+    QTest.mousePress(timeline.windowHandle(), Qt.MouseButton.LeftButton, pos=point)
+    class Cache:
+        calls = 0
+        def read_window(self, *_args):
+            self.calls += 1
+            return SimpleNamespace(milliseconds_per_frame=1), np.zeros((64,2))
+    cache = Cache()
+    # Skip waveform painting while this focused snap probe supplies its cache.
+    original_cache = timeline.cache
+    timeline.cache = cache
+    blank = QPoint(round(timeline._time_to_x(5600)), point.y())
+    timeline.setUpdatesEnabled(False)
+    move_mouse(timeline, blank)
+    timeline.cache = original_cache
+    timeline.setUpdatesEnabled(True)
+    assert cache.calls == 0
+    assert timeline._snap_target is None
+
+
+    assert abs(timeline._time_to_x(timeline._drag_preview[1])-blank.x()) < 1.5
+    shots = os.environ.get("TWOBYTEASR_RESIZE_SHOTS")
+    if shots:
+        timeline.grab().save(str(Path(shots) / f"blank-no-snap-{zoom}.png"))
+    target_x = round(timeline._time_to_x(6200))
+    move_mouse(timeline, QPoint(target_x-17,point.y()))
+    assert timeline._snap_target is None
+    move_mouse(timeline, QPoint(target_x-6,point.y()))
+    assert timeline._snap_target["time"] == 6200
+    assert timeline._snap_target["label"] == "S02 轨 · 字幕开头"
+    if shots:
+        timeline.grab().save(str(Path(shots) / f"real-cue-edge-{zoom}.png"))
+    move_mouse(timeline, QPoint(target_x+20,point.y()))
+    assert timeline._snap_target is None
+    video_x = round(timeline._time_to_x(7300))
+    move_mouse(timeline, QPoint(video_x-6,point.y()))
+    assert timeline._snap_target["time"] == 7300
+    assert timeline._snap_target["label"] == "V1 素材结尾"
+    if shots:
+        timeline.grab().save(str(Path(shots) / f"real-video-edge-{zoom}.png"))
+    QTest.mouseRelease(timeline.windowHandle(), Qt.MouseButton.LeftButton, pos=QPoint(video_x-6,point.y()))
+    assert timeline._snap_target is None
+
+
+@pytest.mark.parametrize("moving", ["A", "B"])
+def test_high_zoom_no_hidden_25ms_floor_and_both_display_tracks(scene, moving):
+    timeline, project, _ = scene
+    a,b = project.cues
+    a.start_ms, a.end_ms = 5800,6000
+    b.start_ms, b.end_ms = 6400,6600
+    project.speakers[0].name, project.speakers[1].name = "S01", "S02"
+    timeline.set_project(project)
+    timeline.set_visible_window(5700,1000)
+    timeline.set_snap_enabled(True)
+    cue, edge, target, label = (a,"right",6400,"S02") if moving == "A" else (b,"left",6000,"S01")
+    point = edge_point(timeline,cue,edge)
+    QTest.mousePress(timeline.windowHandle(),Qt.MouseButton.LeftButton,pos=point)
+    x=round(timeline._time_to_x(target))
+    move_mouse(timeline,QPoint(x-18,point.y()))
+    assert timeline._snap_target is None
+    move_mouse(timeline,QPoint(x-6,point.y()))
+    assert timeline._snap_target["time"] == target
+    assert label in timeline._snap_target["label"]
+    QTest.mouseRelease(timeline.windowHandle(),Qt.MouseButton.LeftButton,pos=QPoint(x-6,point.y()))

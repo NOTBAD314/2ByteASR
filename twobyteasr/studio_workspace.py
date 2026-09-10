@@ -751,7 +751,10 @@ class StudioWorkspaceBuilder:
             ("fa5s.photo-video", "secondary"),
         ])
         page.context_drawer.currentChanged.connect(page._remember_context_tab)
-        context_layout.addWidget(page.context_drawer, 1)
+        from PySide6.QtWidgets import QStackedWidget
+        page.context_stack = QStackedWidget(page.context_panel)
+        page.context_stack.addWidget(page.context_drawer)
+        context_layout.addWidget(page.context_stack, 1)
         page.upper_splitter.addWidget(page.context_panel)
         page.upper_splitter.setStretchFactor(0, 0)
         page.upper_splitter.setStretchFactor(1, 1)

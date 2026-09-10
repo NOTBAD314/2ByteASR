@@ -1201,6 +1201,9 @@ class SubtitleStudioPage(
         # Presence of the visible canvas editor is the authoritative editing
         # state and disables every global/native Studio shortcut.
         canvas_editor = getattr(self, "_canvas_editor", None)
+        shortcuts = getattr(self, "_shortcut_settings_panel", None)
+        if shortcuts is not None and shortcuts.isVisible():
+            return True
         if canvas_editor is not None and canvas_editor.isVisible():
             return True
         focus = QApplication.focusWidget()
@@ -1230,11 +1233,41 @@ class SubtitleStudioPage(
         editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
 
     def _show_shortcut_settings(self) -> None:
-        dialog = ShortcutSettingsDialog(self._shortcut_values, self)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            self._shortcut_values = dialog.values()
-            self._save_shortcut_values()
-            self._install_shortcuts()
+        if getattr(self, "_shortcut_settings_panel", None) is not None:
+            return
+        from .studio_shortcuts import ShortcutSettingsPanel
+        previous = (self.context_panel.isVisible(), self.upper_splitter.sizes(), QApplication.focusWidget())
+        panel = ShortcutSettingsPanel(self._shortcut_values, self.context_stack)
+        self._shortcut_settings_panel = panel
+        self.context_stack.addWidget(panel)
+        self.context_stack.setCurrentWidget(panel)
+        self.context_panel.show()
+        self.context_expand_button.setChecked(True)
+
+        def finish(save=False):
+            if save:
+                before = self._shortcut_values
+                try:
+                    self._shortcut_values = panel.values()
+                    self._save_shortcut_values()
+                    self._install_shortcuts()
+                except Exception as exc:
+                    self._shortcut_values = before
+                    panel.conflict_label.setText(f"保存失败：{exc}")
+                    return
+            self.context_stack.setCurrentWidget(self.context_drawer)
+            self.context_stack.removeWidget(panel)
+            self._shortcut_settings_panel = None
+            panel.deleteLater()
+            self.context_panel.setVisible(previous[0])
+            self.context_expand_button.setChecked(previous[0])
+            if self.upper_splitter.sizes() != previous[1]:
+                self.upper_splitter.setSizes(previous[1])
+            if previous[2] is not None:
+                previous[2].setFocus(Qt.FocusReason.OtherFocusReason)
+
+        panel.accepted.connect(lambda: finish(True))
+        panel.rejected.connect(lambda: finish(False))
 
     def _tool_button(self, icon_name: str, tooltip: str, slot) -> QToolButton:
         button = QToolButton()
