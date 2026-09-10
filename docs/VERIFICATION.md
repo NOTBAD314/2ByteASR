@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-09-10 说话人/拉伸/临时倍率定向验收
+
+`scripts/verify_speaker_recovery_headed.py --project <原工程> --cache <原MOSS缓存> --output tmp/...` 只读源工程/缓存，生成候选工程及明确标记 SIMULATED 的 S03/S06 两轨试验，不能据此认领真人。核验全部标签、文本样式复用、Undo/Redo、autosave重开和一次静音2–4秒1×试听。所有写入在tmp。
+
+`tests/test_timeline_resize_feedback.py` 使用统一 QWindow 的 QTest 按下/移动/松开入口；混用 QWidget 按下与 QWindow 移动会导致测试鼠标状态不一致。按实际 `devicePixelRatioF()` 断言100/125/150%，不能把本机175%系统缩放下的 QT_SCALE_FACTOR=1 记成100%；本机校正因子分别为1/1.75、1.25/1.75、1.5/1.75。75项覆盖两种zoom、内外2/6/10逻辑像素、上下/中部、窄块、锁定、Undo/Redo/保存和吸附hysteresis/Alt/最小时长。
+
+`scripts/verify_speaker_workflow.py --output tmp/... [--exe <独立包>]` 经正常 quick_start/frozen 主窗口入口，固定现有静音V1/V2素材、音量0、封禁外网、禁自动Provider探测；每个L场景小于15秒。验证实际倍率进入、暂停/普通重播/EOF/seek、手动倍率、音频进程确认及顶部既有功能，不测FPS或改变视频/音频引擎。V2需要等新工程readiness完成和暂停缓冲就绪；旧场景只检查路径+旧READY会早于新媒体加载。
+
 ## 2026-09-10 Stage9有界验证
 
 `tests/test_stage9_provider_snapshot.py`、`test_stage9_cache_and_budget.py`、`test_stage9_production_path.py`、`test_stage9_http_diagnostics.py`覆盖快照、生产入口、文字/缓存、queue及回环HTTP故障。现有Provider/服务/预检回归一起为99项。旧预检fixture现在每例激活独立RuntimeContext，并禁止真实网络；不要仅mock旧polish_llm_settings绕过新解析器。accuracy_consensus两项既有本地切分失败保留，不算新路由门失败。

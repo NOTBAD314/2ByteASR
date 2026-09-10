@@ -1894,6 +1894,10 @@ def test_p205_l_shuttle_steps_and_k_resets(tmp_path, monkeypatch):
     _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     page = SubtitleStudioPage()
+    # This is a controller-only fixture, with no project/media graph. The
+    # normal buffered-play preparation belongs to the real-media audit.
+    monkeypatch.setattr(page.video, "playback_prepare", None)
+    monkeypatch.setattr(page.video, "playback_ready", None)
 
     class Controller:
         running = True

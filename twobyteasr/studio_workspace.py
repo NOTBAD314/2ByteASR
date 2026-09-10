@@ -163,7 +163,7 @@ class StudioWorkspaceBuilder:
         bar.addWidget(library)
         shortcut_settings = page._tool_button("fa5s.keyboard", "Studio 快捷键设置", page._show_shortcut_settings)
         page.studio_shortcut_button = shortcut_settings
-        bar.addWidget(shortcut_settings)
+        shortcut_settings.hide()  # same settings owner remains available through the text entry below
         bar.addWidget(page._toolbar_divider())
         open_button = page._tool_button("fa5s.folder-open", "打开已有工程", page.open_project_dialog)
         page.studio_open_button = open_button
@@ -228,7 +228,16 @@ class StudioWorkspaceBuilder:
         page.review_mode_button.setCheckable(True)
         page.review_mode_button.setToolTip("R 进入 / 退出审核模式")
         page.review_mode_button.toggled.connect(page._set_review_mode)
-        bar.addWidget(page.review_mode_button)
+        page.review_mode_button.setParent(page)
+        page.review_mode_button.hide()
+        find_replace = QPushButton("批量替换")
+        page.studio_find_replace_button = find_replace
+        find_replace.setObjectName("studioButton")
+        find_replace.setStyleSheet("min-width: 94px;")
+        find_replace.setIcon(_icon("fa5s.exchange-alt", GREEN))
+        find_replace.setToolTip("查找并替换字幕文字 (Ctrl+H)")
+        find_replace.clicked.connect(page._open_find_replace)
+        bar.addWidget(find_replace)
         bar.addWidget(page._toolbar_divider())
         # 2026-09-02（用户指示）：说话人管理改为与其它工具一致的
         # 文本按钮 + 同色图标，不再是无文字的白色纯图标。
@@ -256,20 +265,22 @@ class StudioWorkspaceBuilder:
         action_translate.triggered.connect(page._open_translation_dialog)
         page.bilingual_toggle_button.setMenu(bilingual_menu)
         bar.addWidget(page.bilingual_toggle_button)
-        find_replace = QPushButton("批量替换")
-        page.studio_find_replace_button = find_replace
-        find_replace.setObjectName("studioButton")
-        find_replace.setIcon(_icon("fa5s.exchange-alt", GREEN))
-        find_replace.setToolTip("查找并替换字幕文字 (Ctrl+H)")
-        find_replace.clicked.connect(page._open_find_replace)
-        bar.addWidget(find_replace)
         clip_assistant = QPushButton("剪辑助手")
         page.studio_clip_assistant_button = clip_assistant
         clip_assistant.setObjectName("studioButton")
         clip_assistant.setIcon(_icon("fa5s.film", GREEN))
         clip_assistant.setToolTip("录播爆点候选 / 剪辑助手")
         clip_assistant.clicked.connect(page._open_clip_assistant)
-        bar.addWidget(clip_assistant)
+        clip_assistant.setParent(page)
+        clip_assistant.hide()
+        shortcut_entry = QPushButton("快捷键设置")
+        page.studio_shortcut_entry_button = shortcut_entry
+        shortcut_entry.setObjectName("studioButton")
+        shortcut_entry.setStyleSheet("min-width: 94px;")
+        shortcut_entry.setIcon(_icon("fa5s.keyboard", GREEN))
+        shortcut_entry.setToolTip("配置 Studio 快捷键")
+        shortcut_entry.clicked.connect(page._show_shortcut_settings)
+        bar.addWidget(shortcut_entry)
         find_replace_shortcut = QShortcut(QKeySequence("Ctrl+H"), page)
         find_replace_shortcut.activated.connect(page._open_find_replace)
         page._find_replace_shortcut = find_replace_shortcut
@@ -288,9 +299,9 @@ class StudioWorkspaceBuilder:
         bar.addWidget(render)
         # Less frequent commands share one menu; their existing buttons retain
         # signal/shortcut ownership and are used by the menu actions.
-        page._studio_toolbar_overflow_widgets = (shortcut_settings, open_button,
-            page.bilingual_toggle_button, find_replace)
-        page._studio_compact_commands = (page.review_mode_button, page.speaker_manager_button)
+        page._studio_toolbar_overflow_widgets = (open_button,
+            page.bilingual_toggle_button, page.review_mode_button, clip_assistant)
+        page._studio_compact_commands = (page.speaker_manager_button,)
         overflow=page._tool_button('fa5s.ellipsis-h', '更多工作区操作', lambda: None)
         overflow_menu=create_studio_menu(overflow)
         def update_workspace_menu():
@@ -322,6 +333,7 @@ class StudioWorkspaceBuilder:
             (page.review_mode_button,'secondary','fa5s.glasses'),
             (find_replace,'secondary','fa5s.exchange-alt'),
             (clip_assistant,'secondary','fa5s.film'),
+            (shortcut_entry,'secondary','fa5s.keyboard'),
             (export,'secondary','fa5s.file-export'),(render,'primary','fa5s.film')):
             button_role(button,role,icon=icon_name)
         # The application header is intentionally removed in Studio focus
@@ -347,7 +359,7 @@ class StudioWorkspaceBuilder:
         page._hub_toolbar_hidden = [
             shortcut_settings, page.studio_save_button if hasattr(page, "studio_save_button") else page.save_button,
             undo_button, redo_button, page.cue_list_toggle_button, page.context_expand_button,
-            page.review_mode_button, page.speaker_manager_button, find_replace, export, render,
+            page.speaker_manager_button, find_replace, shortcut_entry, export, render,
             import_media,
         ]
         page._hub_toolbar_hidden.extend([page.relink_button])

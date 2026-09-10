@@ -524,6 +524,8 @@ class StudioPlaybackFlowMixin:
             self._sync_play_button(True)
 
     def _sync_play_button(self, paused: bool) -> None:
+        if paused and not getattr(self, "_rate_transition", False):
+            self._clear_shuttle_rate()
         self.play_button.setIcon(_icon("fa5s.play" if paused else "fa5s.pause"))
 
     def _playback_buffers_ready(self) -> bool:
@@ -615,22 +617,42 @@ class StudioPlaybackFlowMixin:
             self._sync_video_compositor(int(self.timeline.playhead_ms))
 
     def _set_speed(self, value: float) -> None:
-        resume = bool(self.video.controller and not getattr(self.video, "_paused", True))
-        if resume:
-            self.video.set_paused(True)
-        self._shuttle_speed = float(value)
-        if hasattr(self, "speed_box"):
-            index = self.speed_box.findData(float(value))
-            if index >= 0 and index != self.speed_box.currentIndex():
-                self.speed_box.blockSignals(True)
-                self.speed_box.setCurrentIndex(index)
-                self.speed_box.blockSignals(False)
-        if self.video.controller:
-            self.video.set_speed(value)
-        if self.project:
-            self._sync_video_compositor(int(self.timeline.playhead_ms))
-        if resume:
-            self.video.set_paused(False)
+        """An explicit dropdown choice persists across ordinary pauses."""
+        self._manual_playback_rate = float(value)
+        self._shuttle_rate = None
+        self._apply_transport_rate(value)
+
+    def _apply_transport_rate(self, value: float, *, resume_playback=True) -> None:
+        # Internal pause/resume during a rate change is not a user pause.
+        # Keep video Clock, the audio graph transport and the dropdown in the
+        # same synchronous transition, through their existing public owners.
+        prior_transition = getattr(self, "_rate_transition", False)
+        self._rate_transition = True
+        try:
+            resume = bool(resume_playback and self.video.controller and not getattr(self.video, "_paused", True))
+            if resume:
+                self.video.set_paused(True)
+            self._shuttle_speed = float(value)  # compatibility: effective transport rate
+            if hasattr(self, "speed_box"):
+                index = self.speed_box.findData(float(value))
+                if index >= 0 and index != self.speed_box.currentIndex():
+                    self.speed_box.blockSignals(True)
+                    self.speed_box.setCurrentIndex(index)
+                    self.speed_box.blockSignals(False)
+            if self.video.controller:
+                self.video.set_speed(value)
+            if self.project:
+                self._sync_video_compositor(int(self.timeline.playhead_ms))
+            if resume:
+                self.video.set_paused(False)
+        finally:
+            self._rate_transition = prior_transition
+
+    def _clear_shuttle_rate(self) -> None:
+        if getattr(self, "_shuttle_rate", None) is None:
+            return
+        self._shuttle_rate = None
+        self._apply_transport_rate(1.0, resume_playback=False)
 
     def _shuttle(self, direction: int) -> None:
         if not self.video.controller:
@@ -651,11 +673,11 @@ class StudioPlaybackFlowMixin:
                 self.video.set_paused(True)
                 self._set_speed(1.0)
                 self._sync_play_button(True)
-                self._shuttle_speed = 0.0
             else:
-                current = float(getattr(self, "_shuttle_speed", 0.0) or 0.0)
+                current = float(getattr(self, "_shuttle_rate", 0.0) or 0.0)
                 speed = 1.0 if current not in (1.0, 2.0, 4.0) else current * 2.0
-                self._set_speed(min(8.0, speed))
+                self._shuttle_rate = min(8.0, speed)
+                self._apply_transport_rate(self._shuttle_rate)
                 self.video.set_paused(False)
                 self._sync_play_button(False)
         except RuntimeError as exc:

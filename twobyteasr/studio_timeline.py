@@ -212,6 +212,10 @@ class WaveformTimeline(QWidget):
         self._pan_drag_moved = False
         self._scrub_drag = False
         self.snap_enabled = True
+        self._resize_hover = None
+        self._snap_target = None
+        self._snap_bypass = False
+        self._snap_alt_held = False
         self._drag_preview: tuple[int, int] | None = None
         self._drag_speaker_preview = ""
         self._drag_originals: dict[str, CueInterval] = {}
@@ -950,19 +954,29 @@ class WaveformTimeline(QWidget):
         # The active cue wins ties when neighboring blocks touch. This keeps
         # the selected cue recoverable while dragging it back from an overlap.
         ordered = sorted(visible, key=lambda cue: cue.id != self.selected_id)
+        edge_hits = []
+        bodies = []
         for cue in ordered:
             track = speaker_rects.get(cue.speaker_id)
             if not track or cue.speaker_id in self.hidden_speakers or not track.contains(point):
                 continue
             left = self._time_to_x(cue.start_ms)
             right = self._time_to_x(cue.end_ms)
+            # Qt event coordinates are logical pixels. The whole edge is a
+            # target, including 10px outside the painted block; dots are only
+            # decoration. All edges take priority over any neighboring body.
+            if track.top()+7 <= point.y() <= track.bottom()-7:
+                for edge, x in (("left", left), ("right", right)):
+                    distance = abs(point.x()-x)
+                    if distance <= 10:
+                        edge_hits.append((distance, cue.id != self.selected_id, cue, edge))
             if left <= point.x() <= right:
-                if abs(point.x() - left) <= 11:
-                    return cue, "left"
-                if abs(point.x() - right) <= 11:
-                    return cue, "right"
-                if left <= point.x() <= right:
-                    return cue, "move"
+                bodies.append(cue)
+        if edge_hits:
+            _distance, _inactive, cue, edge = min(edge_hits, key=lambda hit: (hit[0], hit[1]))
+            return cue, edge
+        if bodies:
+            return bodies[0], "move"
         return None, ""
 
     def _merge_neighbor(self, anchor_id: str, direction: int) -> StudioCue | None:
@@ -998,14 +1012,20 @@ class WaveformTimeline(QWidget):
         self.update()
 
     def _snap_time(self, value: int, moving_id: str) -> int:
-        if not self.snap_enabled:
+        if not self.snap_enabled or self._snap_bypass:
+            self._snap_target = None
             return int(value)
         threshold_ms = max(25, round(8 * self.visible_duration_ms / max(1, self.width())))
-        candidates = [self.playhead_ms]
+        held = self._snap_target
+        if self._drag and held and abs(held["time"]-value) <= round(threshold_ms*1.75) and self._valid_snap(held["time"], moving_id):
+            return held["time"]
+        self._snap_target = None
+        candidates = [(self.playhead_ms, "播放头", "", "")]
         if self.project:
             for cue in self._cues_intersecting(value - threshold_ms * 2, value + threshold_ms * 2):
                 if cue.id != moving_id and cue.id not in self._drag_originals:
-                    candidates.extend((cue.start_ms, cue.end_ms))
+                    candidates.extend(((cue.start_ms, f"{cue.speaker_id} 字幕开头", cue.id, "left"),
+                                       (cue.end_ms, f"{cue.speaker_id} 字幕结尾", cue.id, "right")))
             moving = next((cue for cue in self._cues_by_start if cue.id == moving_id), None)
             if moving:
                 semantic = snap_candidates(
@@ -1015,11 +1035,13 @@ class WaveformTimeline(QWidget):
                     threshold_ms=threshold_ms,
                 )
                 if semantic:
-                    self.setToolTip(f"吸附：{semantic[0][1]} {semantic[0][0] - value:+d}ms")
-                    candidates.extend(item[0] for item in semantic)
-        nearest = min(candidates, key=lambda item: abs(item - value), default=value)
-        if abs(nearest - value) <= threshold_ms:
-            return nearest
+                    candidates.extend((item[0], item[1], "", "") for item in semantic)
+        candidates = [item for item in candidates if self._valid_snap(item[0], moving_id)]
+        nearest = min(candidates, key=lambda item: abs(item[0] - value), default=None)
+        if nearest and abs(nearest[0] - value) <= threshold_ms:
+            if self._drag:
+                self._snap_target = dict(time=nearest[0], label=nearest[1], cue_id=nearest[2], edge=nearest[3])
+            return nearest[0]
         if self.cache:
             try:
                 level, pairs = self.cache.read_window(value - threshold_ms, value + threshold_ms, 64)
@@ -1028,11 +1050,36 @@ class WaveformTimeline(QWidget):
                     silence = max(0, value - threshold_ms) + round(
                         quiet * level.milliseconds_per_frame
                     )
-                    if abs(silence - value) <= threshold_ms:
+                    if abs(silence - value) <= threshold_ms and self._valid_snap(silence, moving_id):
+                        if self._drag:
+                            self._snap_target = dict(time=silence, label="静音位置", cue_id="", edge="")
                         return silence
             except (OSError, ValueError):
                 pass
         return value
+
+    def _valid_snap(self, target, moving_id):
+        if not self._drag or not self._drag_originals:
+            return True
+        original = self._drag_originals.get(moving_id)
+        if original is None:
+            return False
+        mode = self._drag[1]
+        edge = original.end_ms if mode == "right" else original.start_ms
+        proposed = preview_intervals(self._drag_originals, moving_id, mode, target-edge)
+        anchor = proposed[moving_id]
+        if (anchor.end_ms if mode == "right" else anchor.start_ms) != target:
+            return False  # minimum duration / zero boundary clipped the target
+        for key, value in proposed.items():
+            before = self._drag_originals[key]
+            for other in self._cues_intersecting(value.start_ms, value.end_ms):
+                if other.id in proposed or other.speaker_id != value.speaker_id:
+                    continue
+                overlaps = min(value.end_ms, other.end_ms) > max(value.start_ms, other.start_ms)
+                already = min(before.end_ms, other.end_ms) > max(before.start_ms, other.start_ms)
+                if overlaps and not already:
+                    return False
+        return True
 
     def _speaker_at(self, point: QPoint) -> str:
         speaker_rects, translation, _waveform = self._track_layout()
@@ -1547,7 +1594,46 @@ class WaveformTimeline(QWidget):
             self._paint_timing_guides(painter,palette)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self._paint_transport_cursor(painter, palette)
+        self._paint_edge_feedback(painter, palette)
         painter.end()
+
+    def _paint_edge_feedback(self, painter, palette):
+        speaker_rects, _translation, _waveform = self._track_layout()
+        painter.save()
+        painter.setClipRect(self._track_viewport())
+        painter.setPen(QPen(QColor(palette.clip_selected_border), 3))
+        def highlight(cue_id, edge):
+            cue = self._timeline_cue_by_id.get(cue_id)
+            if cue is None:
+                return
+            interval = self._timing_preview.get(cue_id)
+            speaker = interval.speaker_id if interval else cue.speaker_id
+            rect = speaker_rects.get(speaker)
+            if rect is None:
+                return
+            value = (interval.start_ms if edge == "left" else interval.end_ms) if interval else (cue.start_ms if edge == "left" else cue.end_ms)
+            x = round(self._time_to_x(value))
+            painter.drawLine(x, round(rect.top()+7), x, round(rect.bottom()-7))
+        if self._resize_hover:
+            highlight(*self._resize_hover)
+        if self._drag and self._drag[1] in {"left", "right"}:
+            highlight(self._drag[0], self._drag[1])
+        target = self._snap_target if self._drag else None
+        if target:
+            highlight(target["cue_id"], target["edge"])
+            x = round(self._time_to_x(target["time"]))
+            painter.setPen(QPen(QColor(palette.clip_selected_border), 2))
+            viewport = self._track_viewport()
+            painter.drawLine(x, round(viewport.top()), x, round(viewport.bottom()))
+            label = f"吸附：{target['label']} {_format_ms(target['time'])}  · Alt 临时关闭"
+            font = painter.font(); font.setPointSize(10); painter.setFont(font)
+            width = min(self._content_right()-self.TRACK_HEADER_WIDTH, QFontMetrics(font).horizontalAdvance(label)+20)
+            left = max(self.TRACK_HEADER_WIDTH, min(x+8, self._content_right()-width))
+            rect = QRectF(left, viewport.top()+30, width, 28)
+            painter.fillRect(rect, QColor(palette.background))
+            painter.setPen(QColor(palette.clip_text))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
+        painter.restore()
 
     def _count_paint_item(self, kind, count=1, *, bounds=None):
         if bounds is not None and (bounds.bottom() <= self.RULER_HEIGHT or bounds.top() >= self.height()):
@@ -2939,6 +3025,16 @@ class WaveformTimeline(QWidget):
             return
         if not self._drag:
             point = event.position().toPoint()
+            cue, mode = self._cue_at(point)
+            resize_hover = ((cue.id, mode) if cue and mode in {"left", "right"}
+                            and cue.speaker_id not in self.locked_speakers and self.tool_mode == "selection" else None)
+            if self._resize_hover != resize_hover:
+                self._resize_hover = resize_hover
+                QWidget.update(self)
+            if resize_hover:
+                self.setCursor(Qt.CursorShape.SizeHorCursor)
+                self.setToolTip("调整字幕起点" if mode == "left" else "调整字幕终点")
+                return
             if point.y() < self.RULER_HEIGHT and point.x() >= self.TRACK_HEADER_WIDTH:
                 self.setCursor(Qt.CursorShape.OpenHandCursor)
             else:
@@ -3007,6 +3103,7 @@ class WaveformTimeline(QWidget):
             return
         # A non-restarted next-frame callback consumes only the newest input.
         self._pending_timing_pointer = (QPointF(event.position()), perf_counter())
+        self._snap_bypass = self._snap_alt_held or bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
         if not self._timing_frame_timer.isActive():
             self._timing_frame_timer.start()
 
@@ -3020,13 +3117,15 @@ class WaveformTimeline(QWidget):
         target_speaker = self._speaker_at(point.toPoint())
         if target_speaker and target_speaker not in self.locked_speakers:
             self._drag_speaker_preview = target_speaker
-        self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        self.setCursor(Qt.CursorShape.SizeHorCursor if mode in {"left", "right"} else Qt.CursorShape.ClosedHandCursor)
         delta = self._x_to_time(point.x()) - self._drag_origin_time
         edge = end_ms if mode == "right" else start_ms
         delta = self._snap_time(edge + delta, cue_id) - edge
         self._timing_preview = preview_intervals(self._drag_originals, cue_id, mode, delta,
                                                 target_speaker=self._drag_speaker_preview)
         anchor = self._timing_preview[cue_id]
+        if self._snap_target and (anchor.end_ms if mode == "right" else anchor.start_ms) != self._snap_target["time"]:
+            self._snap_target = None
         start, end = anchor.start_ms, anchor.end_ms
         self._drag_preview = (start, end)
         self._visible_cue_window_key = None
@@ -3052,21 +3151,43 @@ class WaveformTimeline(QWidget):
         self._drag_speaker_preview = ""
         self._drag_originals = {}
         self._timing_preview = {}
+        self._snap_target = None
+        self._resize_hover = None
+        self._snap_bypass = False
+        self._snap_alt_held = False
+        self.setToolTip("")
         self._visible_cue_window_key = None
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Alt and self._drag:
+            self._snap_alt_held = True
+            self._snap_bypass = True
+            self._snap_target = None
+            QWidget.update(self)
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Escape and self.cancel_timing_edit():
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Alt:
+            self._snap_alt_held = False
+            self._snap_bypass = False
+            event.accept()
+            return
+        super().keyReleaseEvent(event)
 
     def hideEvent(self, event) -> None:
         self.cancel_timing_edit()
         super().hideEvent(event)
 
     def leaveEvent(self, event) -> None:
+        self._resize_hover = None
+        QWidget.update(self)
         previous_hover = self._hover_header_action
         self._hover_header_action = None
         self.setToolTip("")

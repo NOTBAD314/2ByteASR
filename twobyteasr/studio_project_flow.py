@@ -195,7 +195,7 @@ class StudioProjectFlowMixin:
             id(widget) for widget in getattr(self, "_studio_toolbar_overflow_widgets", ())
         )
         if hasattr(self, "studio_clip_assistant_button"):
-            self.studio_clip_assistant_button.setVisible(editing)
+            self.studio_clip_assistant_button.setVisible(editing and id(self.studio_clip_assistant_button) not in overflow)
         toggle = getattr(self, "bilingual_toggle_button", None)
         if toggle is not None and id(toggle) not in overflow:
             toggle.setVisible(editing)
