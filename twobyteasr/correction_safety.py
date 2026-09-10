@@ -177,6 +177,20 @@ def apply_reference_consensus_corrections(segments):
             primary,
             (segment.firered_text or segment.alternate_text, segment.qwen_asr_text),
         )
+        from .caption_arbitration import arbitrate
+        decision = arbitrate(segment.moss_text or segment.text,
+            segment.firered_text or segment.alternate_text,segment.qwen_asr_text,
+            manual_text=getattr(segment,'manual_text',None),
+            start_ms=round(segment.start*1000),end_ms=round(segment.end*1000))
+        segment.caption_arbitration = decision
+        if decision['reason'] == '用户手动确认':
+            segment.text = decision['selected_text']
+            continue
+        if decision['accepted_spans']:
+            if primary == content_exact(segment.moss_text or segment.text):
+                new_edits = decision['accepted_spans']
+                occupied = {i for row in new_edits for i in range(row['start'],max(row['end'],row['start']+1))}
+                edits = sorted(new_edits + [row for row in edits if not any(i in occupied for i in range(row['start'],row['end']))], key=lambda row:row['start'])
         if not edits:
             continue
         corrected = primary
@@ -190,6 +204,7 @@ def apply_reference_consensus_corrections(segments):
             continue
         before = segment.text
         segment.text = clean_subtitle_text(corrected)
+        decision.update(selected_text=segment.text,reason='FireRed+Qwen片段共识',accepted_spans=edits)
         segment.primary_source = f"{segment.primary_source}+local-consensus"
         changes.extend(
             (segment.segment_id, edit["from"], edit["to"], before, segment.text)

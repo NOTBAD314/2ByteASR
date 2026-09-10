@@ -399,11 +399,18 @@ class StudioCanvasEditMixin:
         editor.setGeometry(rect)
 
     def _commit_canvas_inline_edit(self, *, advance: bool = False) -> None:
+        try:
+            self._commit_canvas_inline_edit_impl(advance=bool(advance or self._review_mode),play_next=bool(advance))
+        finally:
+            self._review_fast_select=False
+
+    def _commit_canvas_inline_edit_impl(self, *, advance: bool = False, play_next: bool = False) -> None:
         editor = getattr(self, "_canvas_editor", None)
         if editor is None and hasattr(self, "subtitle_edit_input"):
             editor = self.subtitle_edit_input
         if editor is None:
             return
+        self._review_fast_select=bool(advance and self._review_mode)
         lock = getattr(self, "_review_edit_lock", None)
         cue_id = str(lock.get("cue_id")) if isinstance(lock, dict) and lock.get("cue_id") else self.selected_cue_id
         if cue_id and cue_id == getattr(self, "_pending_new_cue_id", ""):
@@ -455,7 +462,8 @@ class StudioCanvasEditMixin:
                 )
         if card_editor:
             editor.clear()
-        self._refresh_ass_preview()
+        if not self._review_fast_select:
+            self._refresh_ass_preview()
         if (
             self.position_edit_button.isChecked()
             and self.selected_cue_id
@@ -469,9 +477,10 @@ class StudioCanvasEditMixin:
                 self._queue_advanced_preview(payload)
         if advance and self._review_mode:
             if changed_text:
-                self._advance_review_after_resolution(previous_row, play=True)
+                self._advance_review_after_resolution(previous_row, play=play_next)
             else:
-                self._confirm_current_review(play_next=True)
+                self._confirm_current_review(play_next=play_next)
+        self._review_fast_select=False
         self._studio_trace("INLINE_END", cue_id=cue_id, result="committed")
 
     def _cancel_canvas_inline_edit(self) -> None:

@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-10追加：RenderCueDTO/持久化保留base_preset_id与appearance_generation；ASS与VisualCueSnapshot共用ResolvedCaptionStyle和缓存字体测量。VisualGraph使用max-content/nowrap，Web显式fonts.load→测量锁定→显现。审核Enter先提交并切行，seek/检查器按generation延后，人工文本独立持久保护。边界见ADR-0023。
+
 2026-09-10用户更新V3规则：`optional_motif`将404/缺失/不合格角色转换为omitted，不再阻断静态排版/材质/构图；`resolve_motif`仍可单独严格核验资产。三无角色结构由DesignSpec颜色/填充/边缘/材质实际编译；legacy preview不再因“透明”删除局部底板，hero提示词也明确元数据不能代替图层。已交付三静态稿及12帧检查，选中id为空，未替换正式主题或创建新动画；正式生产应用/MotionSpec/成片仍待用户选择后的验证。
 
 ## 2026-09-10 四回归追加

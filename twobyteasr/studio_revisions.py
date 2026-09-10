@@ -67,6 +67,8 @@ class RenderCueDTO:
     raw_ass_override: str
     appearance_override: FrozenJSON
     transform: FrozenJSON
+    base_preset_id: str = ""
+    appearance_generation: int = 0
 
     @classmethod
     def capture(cls, cue: StudioCue) -> "RenderCueDTO":
@@ -83,6 +85,8 @@ class RenderCueDTO:
             raw_ass_override=str(cue.raw_ass_override),
             appearance_override=freeze_json(cue.appearance_override),
             transform=freeze_json(cue.transform),
+            base_preset_id=str(cue.base_preset_id),
+            appearance_generation=int(cue.appearance_generation),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -99,6 +103,8 @@ class RenderCueDTO:
             "raw_ass_override": self.raw_ass_override,
             "appearance_override": thaw_json(self.appearance_override),
             "transform": thaw_json(self.transform),
+            "base_preset_id": self.base_preset_id,
+            "appearance_generation": self.appearance_generation,
         }
 
 

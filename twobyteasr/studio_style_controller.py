@@ -3209,3 +3209,5 @@ class StudioStyleController:
         for cue_id, text_before_value in text_before.items():
             if cue_by_id(self.session.project, cue_id).text != text_before_value:
                 raise RuntimeError("style application changed subtitle text")
+        from .resolved_caption_style import split_overlong_caption_commands
+        split_overlong_caption_commands(self.session.project,cue_ids,self.session.undo_stack,page._changed)

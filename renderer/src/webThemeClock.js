@@ -1,6 +1,50 @@
 // Shared by the standalone/LIVE page and Remotion. Never edit authored CSS
 // to fit a short cue: adjust the browser animation timing, deterministically.
 (function (runtime) {
+  const captionReady = new WeakMap();
+  runtime.__2bytePrepareCaption = function(root) {
+    if(!root)return Promise.resolve(null);
+    const first=root.firstElementChild;
+    const prior=captionReady.get(root);
+    if(prior&&prior.first===first)return prior.promise;
+    root.style.visibility='hidden';
+    const promise=(async()=>{
+      root.getBoundingClientRect();
+      const nodes=Array.from(root.querySelectorAll('[data-caption-text]'));
+      const fontRequests=nodes.map(node=>{
+        const css=getComputedStyle(node);
+        return document.fonts.load(`${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`,node.textContent);
+      });
+      let timer;
+      const loaded=await Promise.race([Promise.all(fontRequests).then(()=>document.fonts.ready).then(()=>true,()=>false),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve(false),1500);})]);
+      clearTimeout(timer);
+      if(root.firstElementChild!==first)return null;
+      const scope=root.closest('.wt-scope');
+      const available=(scope?.clientWidth||1920)*.90;
+      const context=document.createElement('canvas').getContext('2d');
+      const records=nodes.map(node=>{
+        const css=getComputedStyle(node);
+        const family=loaded&&document.fonts.check(`${css.fontSize} ${css.fontFamily}`)?css.fontFamily:'Arial, sans-serif';
+        const size=parseFloat(css.fontSize)||52;
+        context.font=`${css.fontStyle} ${css.fontWeight} ${size}px ${family}`;
+        const spacing=parseFloat(css.letterSpacing)||0;
+        const measured=context.measureText(node.textContent).width+Math.max(0,node.textContent.length-1)*spacing;
+        return {node,family,size,spacing,measured,ratio:Math.min(1,available/Math.max(1,measured))};
+      });
+      const ratio=Math.min(1,...records.map(row=>row.ratio));
+      for(const row of records){
+        for(const [key,value] of Object.entries({whiteSpace:'nowrap',wordBreak:'keep-all',overflowWrap:'normal',
+          fontFamily:row.family,fontSize:`${row.size*ratio}px`,letterSpacing:`${row.spacing}px`})) row.node.style[key]=value;
+      }
+      const result={fontLoaded:loaded,lineCount:nodes.length?1:0,maxWidth:available,
+        fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size*ratio,width:row.measured*ratio})),locked:true};
+      root.__captionLayout=result;
+      root.style.visibility='';
+      return result;
+    })();
+    captionReady.set(root,{first,promise});return promise;
+  };
   runtime.__2byteApplyPlacement = function (host, value) {
     if (!host) return;
     const p=value || {};

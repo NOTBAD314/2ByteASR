@@ -65,10 +65,11 @@ const substitutePlaceholders = (
   speaker: string,
   translation = '',
 ): string => {
-  const escapedText = escapeHtml(text).replace(/\n/g, '<br>');
-  const words = Array.from(text)
+  text=text.replace(/[\r\n\u2028\u2029]+/g,' ');
+  const escapedText = `<span data-caption-text="true">${escapeHtml(text)}</span>`;
+  const words = '<span data-caption-text="true">'+Array.from(text)
     .map((char) => (/\s/.test(char) ? ' ' : `<span class="wt-w">${escapeHtml(char)}</span>`))
-    .join('');
+    .join('')+'</span>';
   const escapedSpeaker = escapeHtml(speaker);
   const escapedTranslation = escapeHtml(translation);
   return html
@@ -102,6 +103,7 @@ const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: 
   useLayoutEffect(() => {
     let cancelled = false;
     (async()=>{
+      await (window as any).__2bytePrepareCaption(ref.current);
       if(motionSpec&&ref.current){
         ref.current.getBoundingClientRect();await document.fonts.ready;
         if(cancelled)return;

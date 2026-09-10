@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-10追加：caption_arbitration按cue中文字符做最小编辑对齐，将FireRed/Qwen双路局部支持与争议首字分开。原短同音安全规则保留、数量不自动替换；候选/时间/对齐/来源/理由经SpeechSegment进入asr_evidence。模型刷新不能覆盖studio_state.manual_caption_text。文本共识不等于声学验证，详见ADR-0023。
+
 > 深入转写/仲裁/断句/输出时读本文。总览见根目录 `ARCHITECTURE.md`。
 > 本文事实源：代码 + 2026-08 各轮工程报告（已归档于 `docs/reports/archive/`）中仍被当前测试锁定的部分。
 

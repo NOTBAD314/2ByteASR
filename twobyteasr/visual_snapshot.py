@@ -62,6 +62,7 @@ class VisualCueSnapshot:
     appearance_generation: int
     project_id: str = ""
     translation: str = ""
+    resolved_caption: object = None
 
     def to_dict(self) -> dict[str, Any]:
         # dataclasses.asdict already recursively copies every mutable field.
@@ -295,6 +296,10 @@ def build_visual_cue_snapshot(
     cue = next(item for item in project.cues if item.id == cue_id)
     resolved = resolve_cue_visual(project, cue)
     style = resolved.style
+    from .resolved_caption_style import resolve_caption_style
+    caption = resolve_caption_style(project.styles, project.speakers, cue,
+        project.style_recipes, int(project.render_settings.get("play_res_x", 1920)))
+    style = caption.style
     style_ids = {item.id for item in project.styles}
     appearance_base_resolved = bool(
         str(cue.base_preset_id or "") in style_ids or str(cue.style_id or "") in style_ids
@@ -323,6 +328,7 @@ def build_visual_cue_snapshot(
             style,
             resolved.appearance_override,
         )
+    recipe = caption.recipe
     raw_fill = FillSpec.from_value(
         recipe.colors.get("fill", style.primary_color)
     ).to_dict()
@@ -397,7 +403,7 @@ def build_visual_cue_snapshot(
         recipe.layout['webPlacement'] = cue_placement(project, cue)
     typography = recipe.typography if isinstance(recipe.typography, Mapping) else {}
     return VisualCueSnapshot(
-        cue_id=cue.id, text=cue.text, start_ms=cue.start_ms, end_ms=cue.end_ms,
+        cue_id=cue.id, text=caption.text, start_ms=cue.start_ms, end_ms=cue.end_ms,
         font_family=style.font_family or str(typography.get("fontFamily") or "Microsoft YaHei UI"),
         font_size=float(style.font_size), font_weight=800 if style.bold else 500,
         italic=bool(style.italic), letter_spacing=float(style.spacing),
@@ -414,4 +420,5 @@ def build_visual_cue_snapshot(
         appearance_generation=max(0, int(cue.appearance_generation)),
         project_id=str(project.project_id),
         translation=_cue_translation(project, cue.id),
+        resolved_caption=caption,
     )

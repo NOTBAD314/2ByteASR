@@ -286,7 +286,7 @@ class StudioCueController:
             self.commit_manual_term_learning(previous_id)
         self.session.selected_cue_id = cue_id
         timing=getattr(page,"_cue_timing_preview",None)
-        if timing is not None:timing.request_warm()
+        if timing is not None and not getattr(page,'_review_fast_select',False):timing.request_warm()
         if cue_id:
             page.selection_model.active_id = cue_id
             if not page.selection_model.scope.contains(cue_id):
@@ -312,7 +312,7 @@ class StudioCueController:
                     f"选中字幕（{page.selection_model.selected_count()}）",
                 )
         mark("selection_scope_timeline")
-        playing_follow = not hydrate
+        playing_follow = not hydrate or getattr(page,'_review_fast_select',False)
         cursor_position = page.cue_text.textCursor().position() if not playing_follow else 0
         editor_had_focus = page.cue_text.hasFocus() if not playing_follow else False
         page._updating_editor = True
@@ -416,6 +416,14 @@ class StudioCueController:
         finally:
             page._updating_editor = False
         recipe_payload = project.style_recipes.get(cue.style_id) if project and cue_id else None
+        if getattr(page,'_review_fast_select',False):
+            row=page.cue_model.row_for_cue_id(cue_id)
+            if row>=0:
+                blocker=QSignalBlocker(page.cue_table.selectionModel())
+                page.cue_table.selectRow(row)
+                del blocker
+                page.cue_table.scrollTo(page.cue_model.index(row,0),QAbstractItemView.ScrollHint.EnsureVisible)
+            return
         if (
             (isinstance(recipe_payload, Mapping)
              and recipe_payload
@@ -546,7 +554,7 @@ class StudioCueController:
 
         selected_id = self.session.selected_cue_id
         selected_affected = bool(selected_id and selected_id in affected)
-        if selected_affected and dirty & (
+        if selected_affected and not getattr(page,'_review_fast_select',False) and dirty & (
             DirtyDomain.CUE_CONTENT
             | DirtyDomain.CUE_TIMING
             | DirtyDomain.CUE_STYLE
@@ -670,6 +678,8 @@ class StudioCueController:
             )
         )
         self.page._manual_learning_timer.start()
+        from .resolved_caption_style import split_overlong_caption_commands
+        split_overlong_caption_commands(project,[cue.id],self.session.undo_stack,self.changed)
         return True
 
     def set_translation(self, cue_id: str, value: str) -> bool:

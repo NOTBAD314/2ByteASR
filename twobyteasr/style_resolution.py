@@ -73,7 +73,7 @@ def resolve_cue_visual_from_records(
     # layout truth without turning the derived style into a second appearance
     # preset.
     derived = styles.get(getattr(cue, "style_id", ""))
-    if isinstance(derived, SubtitleStyle) and derived.id != getattr(base, "id", ""):
+    if derived is not None and derived.id != getattr(base, "id", ""):
         for name in (
             "position_x", "position_y", "scale_x", "scale_y", "alignment",
             "margin_l", "margin_r", "margin_v",

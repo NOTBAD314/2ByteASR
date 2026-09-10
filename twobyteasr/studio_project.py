@@ -1828,6 +1828,7 @@ def create_studio_outputs(
             "text": str(getattr(segment, "text", "") or ""),
             "speaker_id": str(getattr(segment, "speaker", "S00") or "S00"),
             "primary_source": str(getattr(segment, "primary_source", "") or ""),
+            "caption_arbitration": copy.deepcopy(getattr(segment, "caption_arbitration", {}) or {}),
             "moss_text": str(getattr(segment, "moss_text", "") or ""),
             "moss_start": float(getattr(segment, "moss_start", getattr(segment, "start", 0.0)) or 0.0),
             "moss_end": float(getattr(segment, "moss_end", getattr(segment, "end", 0.0)) or 0.0),

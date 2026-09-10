@@ -1,6 +1,6 @@
 """Shared data objects used across recognition, timing, and export stages."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 
 @dataclass
@@ -55,3 +55,4 @@ class SpeechSegment:
     final_timing_owner: str = "MOSS"
     primary_source: str = "moss-host"
     reference_consensus: float = 0.0
+    caption_arbitration: dict = field(default_factory=dict)

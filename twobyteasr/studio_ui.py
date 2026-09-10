@@ -1711,6 +1711,9 @@ class SubtitleStudioPage(
 
     def _schedule_render_refresh(self, cue_id: str = "") -> None:
         """Single render entry shared by every Studio mutation path."""
+        if getattr(self,'_review_fast_select',False):
+            self._preview_timer.start()
+            return
         if cue_id and cue_id == self.selected_cue_id:
             cue = self._cue_lookup.get(cue_id)
             if cue is not None and hasattr(self, "position_overlay"):

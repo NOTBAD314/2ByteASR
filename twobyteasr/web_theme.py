@@ -1190,13 +1190,14 @@ def substitute_placeholders(
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
-        .replace("\n", "<br>")
+        .replace("\r", " ").replace("\n", " ")
     )
-    words = "".join(
+    escaped = '<span data-caption-text="true">' + escaped + '</span>'
+    words = '<span data-caption-text="true">' + "".join(
         f'<span class="wt-w">{char.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</span>'
         if not char.isspace() else " "
         for char in str(text or "")
-    )
+    ) + '</span>'
     speaker_escaped = (
         str(speaker or "")
         .replace("&", "&amp;")
@@ -1245,6 +1246,7 @@ window.__2byteSeek = async function (cueMs, stageMs) {
   var scope = document.querySelector('.wt-scope');
   var rawDuration = scope ? getComputedStyle(scope).getPropertyValue('--wt-dur').trim() : '0s';
   var durationMs = (parseFloat(rawDuration) || 0) * (/ms$/.test(rawDuration) ? 1 : 1000);
+  await window.__2bytePrepareCaption(cue);
   if(window.__2byteMotionSpec){
     cue.getBoundingClientRect();
     await document.fonts.ready;
@@ -1319,13 +1321,15 @@ window.__2byteSetCue = function (text, speaker, durationMs) {
   var scope = document.querySelector('.wt-scope');
   if (scope && Number.isFinite(durationMs)) scope.style.setProperty('--wt-dur', Math.max(50,durationMs)+'ms');
   var s = String(text == null ? '' : text);
-  var escaped = esc(s).replace(/\\n/g, '<br>');
+  s=s.replace(/[\\r\\n]+/g,' ');
+  var escaped = '<span data-caption-text="true">'+esc(s)+'</span>';
   var words = '';
   var chars = Array.from(s);
   for (var i = 0; i < chars.length; i++) {
     var ch = chars[i];
     words += /\\s/.test(ch) ? ' ' : '<span class="wt-w">' + esc(ch) + '</span>';
   }
+  words='<span data-caption-text="true">'+words+'</span>';
   var html = template
     .replace(/\\{\\{\\s*text\\s*\\}\\}/g, escaped)
     .replace(/\\{\\{\\s*words\\s*\\}\\}/g, words)

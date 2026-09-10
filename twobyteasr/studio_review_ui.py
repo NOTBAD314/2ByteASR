@@ -5,6 +5,7 @@ from __future__ import annotations
 import difflib
 import html
 from datetime import datetime, timezone
+from time import perf_counter
 
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QToolButton
@@ -182,6 +183,8 @@ class StudioReviewMixin:
         self.review_context_label.setText("\n".join(context) if context else "无相邻字幕")
         self.review_current_label.setText("当前字幕\n" + cue.text)
         candidates = review_candidates(self.project, cue)
+        from .caption_arbitration import project_arbitration
+        decision = project_arbitration(self.project, cue)
         self._review_candidates = candidates
         aggregate = ReviewEvidenceAggregator().aggregate(self.project, cue)
         self._review_evidence_aggregate = aggregate
@@ -214,6 +217,9 @@ class StudioReviewMixin:
                         f"{html.escape(' · '.join(candidate.sources))}"
                         for index, candidate in enumerate(candidates[:6], 1)
                     ]
+            chunks.append("选择理由：" + html.escape(decision['reason']))
+            if decision['accepted_spans'] and decision['reason'] != '用户手动确认':
+                chunks.append("片段共识建议：" + html.escape(decision['selected_text']))
             self.review_evidence_label.setText("<br><br>".join(chunks))
             coverage = format_model_evidence_coverage(aggregate.hypotheses)
             if hasattr(self, "review_coverage_label"):
@@ -598,12 +604,14 @@ class StudioReviewMixin:
         if not isinstance(statuses, dict) or not isinstance(confirmations, dict):
             return
         previous_row = self.cue_model.row_for_cue_id(self.selected_cue_id)
+        started=perf_counter()
+        current_id=self.selected_cue_id
         statuses[self.selected_cue_id] = "done"
         confirmations[self.selected_cue_id] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        self.project.studio_state.setdefault('manual_caption_text', {})[current_id]=self._cue_lookup[current_id].text
         self.save_state.setText("未保存")
         self._schedule_autosave()
-        self.cue_model.refresh()
-        self._refresh_cue_list_summary()
+        self.cue_model.refresh_cue(current_id, (4,))
         if hasattr(self, "review_feedback"):
             self.review_feedback.setText("✓ 已确认 · 下一条优先字幕")
             QTimer.singleShot(700, lambda: self.review_feedback.clear())
@@ -615,13 +623,15 @@ class StudioReviewMixin:
             session.resolve(self.selected_cue_id)
             next_id = session.next_id(self.selected_cue_id)
             if next_id:
-                self.select_cue(next_id)
-                if play_next or self.continuous_review_toggle.isChecked():
-                    self._play_review_context()
+                self._select_review_cue_immediately(next_id,play=play_next)
             else:
                 self.review_queue_label.setText(
                     f"审核完成  {session.completed} / {session.total}"
                 )
+            profile=getattr(self,'_review_enter_profile',[])
+            profile.append({'cue_id':current_id,'next_id':next_id,'selection_ms':(perf_counter()-started)*1000,
+                'autosave':'debounced','ass':'unchanged','waveform':'unchanged','thumbnail':'unchanged'})
+            self._review_enter_profile=profile[-200:]
             return
         if self.cue_model.filter_status in {"priority", "critical"} and self.cue_model.rowCount():
             def advance() -> None:
@@ -636,6 +646,28 @@ class StudioReviewMixin:
                 if play_next or self.continuous_review_toggle.isChecked():
                     self._play_review_context()
             advance()
+
+    def _select_review_cue_immediately(self,cue_id,*,play=False):
+        """Commit selection now. Latest selection alone may seek/hydrate later."""
+        project=self.project
+        self._review_fast_select=True
+        try:self.select_cue(cue_id,hydrate=False)
+        finally:self._review_fast_select=False
+        generation=getattr(self,'_review_selection_generation',0)+1
+        self._review_selection_generation=generation
+        if hasattr(self,'review_feedback'):self.review_feedback.setText('已切换 · 正在定位')
+        def current():return self.project is project and self.selected_cue_id==cue_id and self._review_selection_generation==generation and not self._close_requested
+        def locate():
+            if not current():return
+            cue=self._cue_lookup.get(cue_id)
+            if cue:self._seek(cue.start_ms/1000)
+        def hydrate():
+            if not current():return
+            self.cue_controller._select_cue_ui(cue_id,hydrate=True)
+            self._refresh_cue_list_summary()
+            if play or self.continuous_review_toggle.isChecked():self._play_review_context()
+        QTimer.singleShot(0,locate)
+        QTimer.singleShot(80,hydrate)
 
     def _mark_review_resolved(self, cue_id: str) -> None:
         if not self.project:
@@ -726,9 +758,7 @@ class StudioReviewMixin:
             session.resolve(current_id)
             next_id = session.next_id(current_id)
             if next_id:
-                self.select_cue(next_id)
-                if play or self.continuous_review_toggle.isChecked():
-                    self._play_review_context()
+                self._select_review_cue_immediately(next_id,play=play)
             else:
                 self.review_queue_label.setText(
                     f"审核完成  {session.completed} / {session.total}"

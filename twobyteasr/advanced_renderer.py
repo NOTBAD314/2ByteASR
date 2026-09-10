@@ -571,7 +571,7 @@ def compile_composition_data(
             recipes[cue.style_id] = visual
         cues.append({
             "id": cue.id,
-            "text": cue.text,
+            "text": snapshot.text,
             "speaker": next((str(item.name or '') for item in project.speakers
                              if item.id == cue.speaker_id), ''),
             "translation": getattr(snapshot, "translation", ""),
@@ -580,6 +580,8 @@ def compile_composition_data(
             "styleId": cue.style_id,
             "visual": visual,
             "snapshotHash": snapshot.stable_hash(),
+            "resolvedStyleHash": snapshot.resolved_caption.style_hash if snapshot.resolved_caption else "",
+            "lineCount": 1,
         })
     if not cues:
         used = [cue.style_id for cue in project.cues]

@@ -185,7 +185,7 @@ class CueTableModel(QAbstractTableModel):
             self.dataChanged.emit(self.index(0, 0), self.index(self.rowCount() - 1, 4))
 
     def refresh_cue(self, cue_id: str, columns: tuple[int, ...] | None = None) -> None:
-        if self.filter_status != "all" or self.query.strip():
+        if self.scope_ids is None and (self.filter_status != "all" or self.query.strip()):
             self.refresh()
             return
         row = self.row_for_cue_id(cue_id)

@@ -126,10 +126,20 @@ class SetCueFieldsCommand(QUndoCommand):
         self.after = {key: copy.deepcopy(value) for key, value in changes.items()}
         self.changed = changed
         self.origin = MutationOrigin(origin)
+        self._manual_before = project.studio_state.get('manual_caption_text', {}).get(self.cue_id)
 
     def _apply(self, values: Mapping[str, object]) -> None:
         def mutate() -> None:
             cue = cue_by_id(self.project, self.cue_id)
+            if 'text' in values:
+                manual = self.project.studio_state.setdefault('manual_caption_text', {})
+                if self.origin in {MutationOrigin.ASR, MutationOrigin.LLM} and self.cue_id in manual:
+                    return
+                if self.origin in {MutationOrigin.USER_EDIT, MutationOrigin.MODEL_ADOPTION, MutationOrigin.SEARCH_REPLACE}:
+                    if values is self.before:
+                        if self._manual_before is None: manual.pop(self.cue_id, None)
+                        else: manual[self.cue_id] = self._manual_before
+                    else: manual[self.cue_id] = str(values['text'])
             appearance_changed = bool(
                 set(values)
                 & {"style_id", "base_preset_id", "effect_id", "appearance_override"}
