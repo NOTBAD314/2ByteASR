@@ -987,6 +987,7 @@ class MpvController:
         path: str | os.PathLike[str],
         valid_when=None,
         on_applied=None,
+        on_started=None,
         coalesce_key=None,
         **geometry: Any,
     ) -> bool:
@@ -1007,6 +1008,7 @@ class MpvController:
             applied=False
             try:
                 if valid_when is not None and not valid_when():return
+                if on_started is not None:on_started()
                 self._send(command)
                 self._record_visual_applied(overlay, True)
                 applied=True

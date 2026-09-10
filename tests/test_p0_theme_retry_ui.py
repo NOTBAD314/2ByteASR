@@ -47,3 +47,31 @@ def test_phase_timeout_retains_candidates_and_button_retries_only_code(tmp_path,
         controller._stage(operation,'old thinking result')
         assert controller.detail==old_detail
     finally:_finish(page)
+
+
+def test_partial_static_heroes_retry_before_selection(tmp_path,monkeypatch):
+    from twobyteasr import studio_ai
+    from twobyteasr.ai_providers import AIProviderError
+    from tests.test_hero_theme_compiler import design as make_design
+    app,page=_page(tmp_path,monkeypatch)
+    try:
+        design=make_design('')
+        design['concepts'][1].pop('hero_theme')
+        controller=page._theme_drafts()
+        page._ai_request_generation+=1
+        controller.begin(page._ai_request_generation,'a','subtitle','grok_oauth','grok-4.6')
+        controller.design=copy.deepcopy(design)
+        controller._failed(controller.operation,'静态帧连接中断','transport_error')
+        assert page.ai_retry_theme_code_button.isEnabled()
+        assert page.ai_retry_theme_code_button.text()=='重试静态英雄帧'
+        calls=[]
+        def request(*args,**kwargs):
+            calls.append(kwargs)
+            raise AIProviderError('fixture interrupted',category='transport_error')
+        monkeypatch.setattr(studio_ai,'request_web_theme_design',request)
+        page.ai_retry_theme_code_button.click()
+        deadline=time.monotonic()+2
+        while time.monotonic()<deadline and controller.phase!='FAILED':QTest.qWait(10)
+        assert len(calls)==1 and calls[0]['concepts_only'] is True
+        assert calls[0]['resume_design']==design and controller.design['concepts'][0]['hero_theme']
+    finally:_finish(page)

@@ -35,4 +35,12 @@ Build按视觉重要性建立主题动作；Breathe文字稳定，只允许一�
 
 使用已授权Provider实现并进行具体问题驱动的局部返修，最多三轮，仍接近失败样本则换方向；不扩展Provider工具权限，不读取凭据。
 
-运行对应版本的HyperFrames lint、validate/check、inspect、animation map并查看结果，未执行不算通过。验证长中文、短cue、确定性、透明边界；Studio拖动/play/seek/重开、独立HTML和真实编码视频对照同一主题及placement。公开实测差异和未完成项。
+运行对应版本的HyperFrames check（0.8.20已整合lint/布局/运动；旧validate/inspect命令以当前CLI为准）、keyframes动画地图并查看结果，未执行不算通过。通用外部MotionSpec编译器不能被静态keyframes解析时，必须记录空结果/shot未执行，改用实际runtime MotionMap与等时间实采关键帧，不生成第二套动作代码来骗过检查。透明主题contrast检查数可能为0，不等于浅底可读。验证长中文、短cue、确定性、透明边界；Studio拖动/play/seek/重开、独立HTML和真实编码视频对照同一主题及placement。公开实测差异和未完成项。
+
+## 本仓库落地入口
+
+- `twobyteasr/web_theme_compiler.py`：DESIGN/三英雄帧/选定稿的Provider分阶段生成与重试；`theme_art_direction_v2.py`提供新提示词和逐项视觉失败门。
+- `twobyteasr/theme_motion.py`校验有限MotionSpec；`renderer/src/webThemeMotion.js`是唯一动作编译器；`webThemeClock.js`向它传时间。
+- `examples/web-themes/snow-slope-look/`为本轮北极熊样例及DESIGN，不标记用户已认可。
+- `scripts/verify_motion_spec.py`、`verify_motion_video.py`、`verify_theme_hyperframes.py`负责实采与导出；真实Studio交互/保存位置再通过`verify_visible_playback.py --mode placement`及`verify_saved_placement_export.py`核对。
+- `docs/adr/0020-shared-theme-gsap-runtime.md`记录边界。不得仅凭schema、无脚本错误、像素一致或CLI零错误放行视觉设计。

@@ -23,7 +23,7 @@ V1仍由mpv呈现，V2/V3经独立PyAV子进程解码：Windows先探测真实NV
 
 首帧转换不得为去除stride padding而加载NumPy：以memoryview逐行打包，旋转/镜像用Pillow。真实冻结GUI的某些viewport宽度曾在to_ndarray隐式加载NumPy二进制模块时卡过5秒heartbeat；512等无padding测试不能覆盖。冷启动、非对齐宽度与实际GUI尺寸必须分别验证。预热与正式活动clip采用同一已解析索引路径、同一seek generation，避免边界再次打开原FLV。
 
-ThemeDraft冻结请求、工程、文案、speaker、scope、模型和规范主题hash。Compiler只调用当前模型：结构brief→三概念本地评分→选定主题→代码门→真实六帧与长/短中文→至多一次定向修复。渲染故障保留主题供重试，不生成fallback；当前传输不支持图片时明确未视觉模型复核。状态机覆盖生成/渲染/应用/导出、阶段时限、取消、旧回调隔离；工坊只取消其自有请求，纯导出不改工程。
+ThemeDraft冻结请求、工程、文案、speaker、scope、模型和规范主题hash。新Compiler只调用当前模型：结构brief→三份DESIGN与静态英雄帧→显式选择→有限MotionSpec→代码门→真实六帧与长/短中文→最多三次定向修复。渲染故障保留主题供重试，不生成fallback；当前传输不支持图片时明确未视觉模型复核。状态机覆盖生成/渲染/应用/导出、阶段时限、取消、旧回调隔离；工坊只取消其自有请求，纯导出不改工程。
 
 工程样式应用与设计草稿身份分离：存在当前project的request-owned草稿时，单cue/两种范围应用均不能替换pending。批量部分失败保留冻结pending与已验证hash，显示apply_error并允许重试/导出；工坊READY只称已验证，不误称已应用。
 
@@ -322,7 +322,9 @@ cue.transform.web_placement是可选归一化位置；旧position_x/y按PlayRes�
 时间轴FilmstripCache接收由实际像素格计算的FilmstripView；paint仅消费缓存，不能按V1绘制顺序抢占队列。每个可见clip先首/中/尾代表格，按clip轮询，再填其他可见格，最后左右各半屏预取；播放头移动只改变优先距离，pan/zoom更新generation，旧结果不进入新视口。32MB QPixmap内存LRU与filmstrip-v2磁盘JPEG，键包含媒体路径/mtime/size、源秒、128×72及sRGB版本。独立低优先级线程持有最多4个PyAV容器，近关键帧先显示，每张结果先交GUI再压缩存盘；5秒无交互且CPU空闲才逐格精修，10秒后才懒生成秒级缓存。播放暂停全部解码；seek/拖动/滚轮延后空闲层。sidecar记录实际PTS及是否精修；前台不等待精修或整段秒级缓存。clip源入出点与timeline跨度共同映射，QPixmap仅GUI创建，所有媒体解码和图片压缩均在独立后台。
 
 ## 字幕设计V2（2026-09-10）
-ArtDirectionSpec→三个组件实渲预览→用户选择→只编写所选主题→真实浏览器像素/几何与十项审美评分→有界局部截图修复。候选与brief独立落盘；失败只重试当前阶段，CONCEPT_PREVIEW可取消，未选择不得写主题。已有主题格式兼容读取，V2通过DESIGN_V2标记选择审美约束，不再强迫堆物件与无限动画。
+ArtDirectionSpec→三份DESIGN先落盘→模型分别编写三个静态英雄帧→用户选择→只为所选稿编写MotionSpec→真实浏览器像素/几何与逐项视觉证据→最多三次定向修复。新请求不再进入三个固定本地组件或分数选择。候选与brief独立落盘，已完成静态帧保留；失败后“重试静态英雄帧”补齐缺失方向，不要求先选择未完成稿。CONCEPT_PREVIEW可取消，未选择不得写完整动画。已有主题格式兼容读取。
+
+新主题动作由共享`webThemeMotion.js`编译为一条paused GSAP时间轴，Python MotionSpec门与DOM重叠门互补。Studio逐帧传PlaybackClock，HTML传显式seek，Remotion传frame/fps；共享字体字节与字体加载屏障。至少65%阅读区间、逆向seek、换DOM销毁与cue结束清除见[ADR-0020](../adr/0020-shared-theme-gsap-runtime.md)。旧CSS/WAAPI段落仅描述旧主题兼容实现。
 
 Grok CLI采用仓库外补全cwd和禁止工具策略，避免把仓库开发指令带入主题生成。文本分节兼容标题同一行；工具请求/过程说明不作final。截图用ACP image块，压缩后严格限制Windows命令行长度，诊断日志隐藏提示词。阶段A只发送必要帧，失败渲染保存的像素亦可作为定向修复输入。
 

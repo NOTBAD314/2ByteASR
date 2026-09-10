@@ -4,9 +4,10 @@ import re
 SCORE_LABELS={'readability':'字幕可读性','hierarchy':'构图层级','theme_relevance':'主题关联性',
     'typography':'字体选择','material':'材质质感','color_restraint':'色彩克制','motion':'动画节奏',
     'originality':'原创辨识度','subject_clearance':'主体避让','sticker_restraint':'避免廉价贴纸感'}
-AESTHETIC_REVIEW_SYSTEM='''你是动态排版审查员，依据实际渲染截图与时点检查，不凭代码臆测。
-返回JSON {"passed":布尔值,"scores":{readability,hierarchy,theme_relevance,typography,material,color_restraint,motion,originality,subject_clearance,sticker_restraint},"defects":[具体缺陷],"rationale":"依据"}。
-每项0至10分且高分较好，任何一项低于7必须拒收并给局部修复要求。
+AESTHETIC_REVIEW_SYSTEM='''你是动态排版审查员，依据实际渲染截图与时点检查，不凭代码臆测，不给数字评分。
+返回JSON {"passed":布尔值,"checks":{readability,hierarchy,theme_relevance,typography,material,color_restraint,motion,originality,subject_clearance,sticker_restraint},"defects":[具体缺陷],"rationale":"依据"}。
+每项必须是 {"passed":布尔值,"evidence":"指明截图/时点/可见结构的具体依据"}。
+任何关键项失败必须拒收，不能以平均分抵消；证据不足也不能通过。这只是审查意见，不等于用户验收。
 普通黑条、廉价霓虹、emoji、无关飘饰、同构换色、主体遮挡、默认跑到画面中上部、无真实主题动作直接拒收。
 字幕为第一视觉层级，一个主符号和少量细节。浅色/深色都要可读；按时间检查入场、保持微动和干净退场。'''
 
@@ -20,14 +21,25 @@ def validate_aesthetic_scores(critique):
         if not critique.get('defects'):critique['defects']=['需定向修复：'+'、'.join(low)]
     return critique
 
+
+def validate_visual_checks(critique):
+    checks=critique.get('checks',{})
+    for key in SCORE_LABELS:
+        row=checks.get(key,{})
+        if not isinstance(row,dict) or not isinstance(row.get('passed'),bool) or len(str(row.get('evidence','')).strip())<6:
+            raise ValueError('视觉审查必须逐项提供可见证据：'+SCORE_LABELS[key])
+    failed=[SCORE_LABELS[k]+'：'+checks[k]['evidence'] for k in SCORE_LABELS if not checks[k]['passed']]
+    critique['passed']=bool(critique.get('passed')) and not failed and not critique.get('defects')
+    if failed:critique['defects']=list(dict.fromkeys([*critique.get('defects',[]),*failed]))
+    critique.pop('scores',None)
+    return critique
+
 V2_CONCEPT_RULES='''
-本轮使用 ArtDirectionSpec v2。额外输出 "schema_version":2。
-每个concept额外给preview_spec对象，字段必须为：
-layout：type-led / emblem-left / framed-right（三个方向分别使用不同值）；
-symbol：polar-bear / goggles / ice-shard / star-seal / orbit（选择与用户主题最相关的一项）；
-font_treatment：editorial / rounded / condensed（三个方向分别使用不同值）；
-material：paper / frosted-glass / brushed-metal（三个方向分别使用不同值）；
-foreground、secondary、accent：#RRGGBB。这个规格将由本地组件生成真实静态预览卡。
+本轮使用 ArtDirectionSpec v2，workflow="hero-gsap"。每个concept给design对象，字段必须为：
+metaphor（一句话视觉隐喻）、silhouette（稳定帧整体轮廓）、hierarchy、font（所选字体及角色）、
+colors（3至5项，每项hex和role）、material、rhythm（重量与Build/Breathe/Resolve节奏）、
+forbidden、content_relevance（为什么和内容相关）。所有文本简短具体。
+这份设计先保存为DESIGN.md，再各自生成完整静态HTML英雄帧，不能使用组件预设或固定图标列表。
 主字幕优先，只保留一个主视觉符号和少量辅助细节。不要为了物件数量或infinite数量堆装饰。
 三个方案在构图、字体处理、符号、材质、三段动作都应明显不同。
 只返回严格JSON，无HTML/CSS，无文件路径、用户名或工程信息。'''
@@ -39,20 +51,32 @@ entrance,hold,exit,forbidden_patterns,performance_level,transparent,allow_vignet
 不写HTML/CSS，不输出候选，不臆造参考帧没有出现的内容。各文本字段不超过100字。'''
 
 V2_OPTIONS_SYSTEM='''根据给定brief，为字幕设计三个明显不同的视觉方向。只输出JSON对象
-{"schema_version":2,"concepts":[恰好三项]}。每项字段：id,name,subject,composition,palette,materials,
-motion（entrance/hold/exit）,signature_elements（1至3项）,risks（数组）,estimated_performance（low/medium/high）,preview_spec。
+{"schema_version":2,"workflow":"hero-gsap","concepts":[恰好三项]}。每项字段：id,name,subject,composition,palette,materials,
+motion（entrance/hold/exit）,signature_elements（1至3项）,risks（数组）,estimated_performance（low/medium/high）,design。
 构图、字体、主符号、材质和三段动作必须明显不同，禁止同构换色。'''+V2_CONCEPT_RULES
 
-V2_CODE_SYSTEM='''你是动态排版设计师，只实现用户选中的一个方向。输出完整的九个分节：
+V2_HERO_SYSTEM='''你是静态动态排版设计师。只实现输入DESIGN.md对应的一张英雄帧。
+输出严格JSON主题对象{name,concept,palette:{primary,secondary,background,accent,text},appearance:{fontFamily,fontSize,bold,color,strokeColor,strokeWidth},stageHtml:"",stageCss:"",cueHtml,cueCss,notes}。
+concept点名实际语义.class。正文{{text}}或{{words}}，宿主提供.wt-cue，不能重复嵌套。
+静态CSS，禁止animation/transition/@keyframes、脚本、事件、外部资源和随机数。允许原创内联SVG。
+.wt-cue{position:absolute;inset:0;width:100%;height:100%}，内部class布局，不改变subtitle-placement。
+字体从输入可用字体选一个，思源/微软雅黑只回退；CSS用var(--wt-font)、var(--wt-size)，尺寸calc(N * var(--wt-u))，1u=12px。
+主题与字形形成共同轮廓，不能贴纸加普通字幕；必要笔画完整，任意字幕可替换，长句可换行。
+默认透明底部安全区x5%..95% y75%..95%，字幕第一层级。3–5个有职责的颜色，材质优先于光效。
+HTML/CSS合计≤6500字。notes含DESIGN_V2_HERO_GSAP。此时不写动画。'''
+
+V2_CODE_SYSTEM='''你是动态排版设计师，在已选静态hero_theme上添加MotionSpec，不重做已选轮廓。
+输出完整的十个分节：
 ===NAME===主题名
 ===CONCEPT===主视觉符号及辅助细节，点名实际.class，不要堆数量
 ===PALETTE===primary=#RRGGBB secondary=#RRGGBB background=#RRGGBB accent=#RRGGBB text=#RRGGBB
-===APPEARANCE===fontFamily="Microsoft YaHei UI",sans-serif\nfontSize=64\ncolor=#FFFFFF\nstrokeColor=#182631\nstrokeWidth=1\nletterSpacing=1
+===APPEARANCE===保留已选英雄帧的字体与外观，用逐行key=value
 ===STAGE_HTML===透明舞台的HTML
 ===STAGE_CSS===舞台CSS
 ===CUE_HTML===正文使用{{text}}或{{words}}，不要将{{words}}包入.wt-w
 ===CUE_CSS===完整CSS
-===NOTES===DESIGN_V2；一行说明
+===MOTION_SPEC===严格JSON {"version":1,"runtime":"gsap","buildMs":320,"resolveMs":180,"tracks":[...]}
+===NOTES===DESIGN_V2_HERO_GSAP；一行说明
 
 要求：文字是第一层级；一个主符号和一组细节，70/25/5克制配色；字体、材质和动作属于同一语言。
 禁止普通黑色圆角条、大面积霓虹、emoji、随机漂浮装饰、厚描边厚阴影彩虹渐变叠加。
@@ -60,7 +84,14 @@ V2_CODE_SYSTEM='''你是动态排版设计师，只实现用户选中的一个�
 默认透明底部安全区x5%..95% y75%..95%。只有scope=fullscreen允许外围舞台。
 .wt-cue{position:absolute;inset:0;width:100%;height:100%}；内部作者节点负责布局和动画。
 宿主subtitle-placement只负责用户位置。不得选择或修改subtitle-placement及宿主transform。
-所有keyframes以wt-开头；延迟出场使用forwards而非both，delay:calc(var(--wt-dur) - .4s)。
+stageHtml与stageCss必须为空，所有图层在cueHtml中。CSS只画静态，无animation/transition/@keyframes。
+GSAP paused timeline是唯一动作权威，Studio与Remotion仅传入时间。注册、seek和结尾硬清除由宿主统一执行。
+每个track为{selector:".语义class",phase:"build|breathe|resolve",start:0,end:1,ease:"power2.out",from:{x:0,opacity:0},to:{x:12,opacity:1}}。
+start/end为该阶段0–1归一化位置，end>start。from/to显式同组属性：opacity,x,y,xPercent,yPercent,rotation,scaleX,scaleY,clipPath(inset/polygon),transformOrigin。
+ease只用none、power1/2/3.in/out/inOut、sine.in/out/inOut、expo.in/out。同元素同属性时间不得重叠。
+selector限内部class及first/last/nth-child(n)，不选宿主，不用伪元素；需要动作的细节用真实节点。
+最多32条有限动作，阅读阶段最多1条细节动作。build不超过cue20%、resolve不超过15%，至少65%稳定阅读。
+按主题语义建立—静读—退出，不逐字弹跳、不整行缩放、不无限循环、不随机雪花。
 字体消费var(--wt-font)、var(--wt-size)，尺寸用calc(N * var(--wt-u))，1u在1080高时为12px。
 允许内联SVG，禁止外部资源、脚本、事件属性、@import。长句可换行，吉祥物不可抢字或遮字。
 总HTML/CSS控制在12000字以内；不要重述未选方案或输出历史日志。'''
@@ -71,6 +102,14 @@ def validate_art_direction(payload):
     rows=payload.get('concepts',[])
     for row in rows:
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}',str(row.get('id',''))):raise ValueError('方向id必须为安全的英文短标识')
+        if 'design' in row:
+            design=row['design']
+            for key in ('metaphor','silhouette','hierarchy','font','colors','material','rhythm','forbidden','content_relevance'):
+                if not isinstance(design,dict) or not design.get(key):raise ValueError('DESIGN缺少'+key)
+            if not isinstance(design['colors'],list) or not 3<=len(design['colors'])<=5:raise ValueError('DESIGN需要3–5个有职责的颜色')
+            for color in design['colors']:
+                if not isinstance(color,dict) or not re.fullmatch('#[0-9a-fA-F]{6}',str(color.get('hex',''))) or not color.get('role'):raise ValueError('DESIGN颜色需要hex和role')
+            continue
         spec=row.get('preview_spec',{})
         for key,allowed in {'layout':('type-led','emblem-left','framed-right'),
             'symbol':('polar-bear','goggles','ice-shard','star-seal','orbit'),
@@ -79,6 +118,11 @@ def validate_art_direction(payload):
             if spec.get(key) not in allowed:raise ValueError('preview_spec.'+key+'不受支持')
         for key in ('foreground','secondary','accent'):
             if not re.fullmatch('#[0-9a-fA-F]{6}',str(spec.get(key,''))):raise ValueError('预览配色需要#RRGGBB')
+    if any('design' in row for row in rows):
+        if not all('design' in row for row in rows):raise ValueError('三个方向都必须先有DESIGN')
+        for key in ('silhouette','font','metaphor'):
+            if len({str(row['design'][key]) for row in rows})!=3:raise ValueError('三个方向的'+key+'必须不同')
+        return payload
     for key in ('layout','font_treatment','material'):
         if len({row['preview_spec'][key] for row in rows})!=3:raise ValueError('三个方向的'+key+'必须不同')
     return payload
@@ -95,6 +139,8 @@ SYMBOLS={
 
 def preview_theme(concept):
     from .web_theme import WebThemeDocument
+    if concept.get('hero_theme'):return WebThemeDocument.from_dict(concept['hero_theme']).to_dict()
+    if concept.get('design'):raise ValueError('该方向的静态英雄帧尚未完成，请重试本阶段')
     p=concept['preview_spec'];kind=p['layout'];material=p['material']
     svg='<svg class="direction-symbol" viewBox="0 0 100 100">'+SYMBOLS[p['symbol']]+'</svg>'
     html=f'<div class="direction-cluster {kind}">{svg}<div class="direction-type">{{{{text}}}}</div><i class="direction-detail"></i></div>'

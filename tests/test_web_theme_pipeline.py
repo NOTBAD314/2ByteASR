@@ -343,10 +343,10 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
             self.calls += 1
             return self.payloads.pop(0)
 
-    good_theme = builtin_web_themes()["balatro-joker"].to_dict()
-    # Built-in concept now carries the current six implemented objects.
-    concepts=(Path(__file__).parent/'fixtures/death_stranding_concepts.json').read_text(encoding='utf8')
-    provider = FakeProvider([concepts,_to_sections(dict(good_theme,name='AI Joker'))])
+    import json
+    from tests.test_hero_theme_compiler import design,hero
+    good_theme = dict(hero(True),name='AI Selected Hero')
+    provider = FakeProvider([json.dumps(good_theme)])
     monkeypatch.setattr(studio_ai, "provider_for_stage", lambda *_a, **_k: provider)
 
     class FakeSelection:
@@ -378,10 +378,10 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
         StudioCue(id="c1", start_ms=0, end_ms=2000, text="测试字幕", speaker_id="S01")
     )
 
-    suggestion = studio_ai.request_web_theme_design(project, "c1", "小丑牌风格")
+    suggestion = studio_ai.request_web_theme_design(project, "c1", "所选字幕风格",resume_design=design())
     assert suggestion.source == "ai"
-    assert suggestion.theme["name"] == "AI Joker"
-    assert provider.calls == 2
+    assert suggestion.theme["name"] == "AI Selected Hero"
+    assert suggestion.theme['motionSpec'] and provider.calls == 1
 
 
 def test_request_web_theme_invalid_concepts_fail_without_fallback(monkeypatch):

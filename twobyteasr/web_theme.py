@@ -97,6 +97,7 @@ def sanitize_html(source: str, *, section: str) -> str:
     """Rebuild HTML with a tag/attribute whitelist; comments are dropped."""
     text = str(source or "").strip()
     if not text:
+        if section == "stage": return ""
         raise WebThemeValidationError(f"{section} HTML 不能为空")
     if len(text) > _MAX_HTML_CHARS:
         raise WebThemeValidationError(
@@ -190,6 +191,7 @@ def sanitize_css(source: str, *, section: str) -> str:
     """Reject CSS with external references or scripting hooks."""
     text = str(source or "").strip()
     if not text:
+        if section == "stage": return ""
         raise WebThemeValidationError(f"{section} CSS 不能为空")
     if len(text) > _MAX_CSS_CHARS:
         raise WebThemeValidationError(f"{section} CSS 超过 {_MAX_CSS_CHARS} 字符上限")
@@ -471,7 +473,7 @@ def validate_generated_theme(
         _reject_thin_scene(document)
         _reject_washed_out_plate(document, instruction)
     _reject_looping_text_layers(document)
-    _require_dur_anchored_exit(document)
+    if not document.motion_spec:_require_dur_anchored_exit(document)
     if design_version < 2:
         _reject_flat_plate(document, instruction)
     _reject_unbalanced_css(document)
@@ -608,6 +610,7 @@ class WebThemeDocument:
     cue_css: str = ""
     notes: str = ""
     appearance: dict[str, Any] = field(default_factory=dict)
+    motion_spec: dict[str, Any] = field(default_factory=dict)
 
     def validate(self) -> "WebThemeDocument":
         self.name = str(self.name or "").strip()[:80]
@@ -621,6 +624,14 @@ class WebThemeDocument:
         self.stage_css = sanitize_css(self.stage_css, section="stage")
         self.cue_html = sanitize_html(self.cue_html, section="cue")
         self.cue_css = sanitize_css(self.cue_css, section="cue")
+        if self.motion_spec:
+            from .theme_motion import validate_motion_spec
+            try:self.motion_spec=validate_motion_spec(self.motion_spec)
+            except ValueError as exc:raise WebThemeValidationError(str(exc)) from exc
+            if re.search(r'@keyframes|(?:^|[;{])\s*(?:animation(?:-[\w-]+)?|transition(?:-[\w-]+)?)\s*:',self.stage_css+'\n'+self.cue_css,re.I):
+                raise WebThemeValidationError('GSAP主题必须使用静态CSS，不能再含CSS animation/transition')
+            if self.stage_html.strip():
+                raise WebThemeValidationError('GSAP主题的所有图层应放在cueHtml中，统一随cue结束清除')
         if not _PLACEHOLDER_RE.search(self.cue_html):
             raise WebThemeValidationError(
                 "cue_html 必须包含 {{text}} 或 {{words}} 占位符"
@@ -651,6 +662,7 @@ class WebThemeDocument:
         }
         if self.appearance:
             payload["appearance"] = dict(self.appearance)
+        if self.motion_spec:payload['motionSpec']=self.motion_spec
         return payload
 
     @classmethod
@@ -664,6 +676,10 @@ class WebThemeDocument:
         version = int(payload.get("version") or WEB_THEME_VERSION)
         if version != WEB_THEME_VERSION:
             raise WebThemeValidationError(f"web theme 版本不受支持：{version}")
+        if 'motionSpec' in payload:
+            from .theme_motion import validate_motion_spec
+            try:validate_motion_spec(payload['motionSpec'])
+            except ValueError as exc:raise WebThemeValidationError(str(exc)) from exc
         return cls(
             name=str(payload.get("name") or ""),
             concept=str(payload.get("concept") or ""),
@@ -674,6 +690,7 @@ class WebThemeDocument:
             cue_css=str(payload.get("cueCss") or payload.get("cue_css") or ""),
             notes=str(payload.get("notes") or ""),
             appearance=dict(payload.get("appearance") or {}),
+            motion_spec=dict(payload.get('motionSpec') or {}),
         ).validate()
 
     def clone(self) -> "WebThemeDocument":
@@ -1069,6 +1086,7 @@ _SECTION_KEYS = {
     "CONCEPT": "concept",
     "PALETTE": "palette",
     "APPEARANCE": "appearance",
+    "MOTION_SPEC": "motionSpec",
     "STAGE_HTML": "stageHtml",
     "STAGE_CSS": "stageCss",
     "CUE_HTML": "cueHtml",
@@ -1109,6 +1127,7 @@ def parse_web_theme_sections(text: str) -> dict[str, Any]:
         payload["palette"] = _parse_palette_entries(payload["palette"])
     if "appearance" in payload:
         payload["appearance"] = _parse_appearance_entries(payload["appearance"])
+    if 'motionSpec' in payload:payload['motionSpec']=json.loads(payload['motionSpec'])
     return payload
 
 
@@ -1226,13 +1245,18 @@ window.__2byteSeek = async function (cueMs, stageMs) {
   var scope = document.querySelector('.wt-scope');
   var rawDuration = scope ? getComputedStyle(scope).getPropertyValue('--wt-dur').trim() : '0s';
   var durationMs = (parseFloat(rawDuration) || 0) * (/ms$/.test(rawDuration) ? 1 : 1000);
-  window.__2byteFitCueAnimations(cue, durationMs);
-  var count = 0;
-  async function scrub(root, tMs) {
-    if (!root) return;
-    count += await window.__2byteDriveAnimations(root, tMs);
+  if(window.__2byteMotionSpec){
+    cue.getBoundingClientRect();
+    await document.fonts.ready;
+    window.__2byteMountMotion(cue,window.__2byteMotionSpec,durationMs);
   }
-  await Promise.all([scrub(stage, stageMs), scrub(cue, cueMs)]);
+  window.__2byteFitCueAnimations(cue, durationMs);
+  async function scrub(root, tMs) {
+    if (!root) return 0;
+    return await window.__2byteDriveAnimations(root, tMs);
+  }
+  var counts = await Promise.all([scrub(stage, stageMs), scrub(cue, cueMs)]);
+  var count = counts.reduce((total,value)=>total+value,0);
   metrics.seeks++; metrics.animationCount = count;
   metrics.seekMs = performance.now()-started;
   // 二十四轮：与 TSX 运行时同款 token——部分主题用 var(--wt-t) 参与计算。
@@ -1253,6 +1277,7 @@ window.__2byteSeek = async function (cueMs, stageMs) {
 // 出场这类一次性 keyframes）钉在末态，只有未完成/无限动画继续走。
 window.__2bytePlay = async function (cueMs, stageMs, rate) {
   await window.__2byteSeek(cueMs, stageMs);
+  if(window.__2byteMotionSpec)return; // Studio pumps explicit time; no second animation clock.
   var stage = document.querySelector('.wt-stage');
   var cue = document.getElementById('wt-cue');
   function play(root, r) {
@@ -1299,13 +1324,14 @@ window.__2byteSetCue = function (text, speaker, durationMs) {
   var chars = Array.from(s);
   for (var i = 0; i < chars.length; i++) {
     var ch = chars[i];
-    words += /\s/.test(ch) ? ' ' : '<span class="wt-w">' + esc(ch) + '</span>';
+    words += /\\s/.test(ch) ? ' ' : '<span class="wt-w">' + esc(ch) + '</span>';
   }
   var html = template
-    .replace(/\{\{\s*text\s*\}\}/g, escaped)
-    .replace(/\{\{\s*words\s*\}\}/g, words)
-    .replace(/\{\{\s*speaker\s*\}\}/g, esc(String(speaker || '')))
-    .replace(/\{\{\s*translation\s*\}\}/g, '');
+    .replace(/\\{\\{\\s*text\\s*\\}\\}/g, escaped)
+    .replace(/\\{\\{\\s*words\\s*\\}\\}/g, words)
+    .replace(/\\{\\{\\s*speaker\\s*\\}\\}/g, esc(String(speaker || '')))
+    .replace(/\\{\\{\\s*translation\\s*\\}\\}/g, '');
+  if(window.__2byteUnmountMotion)window.__2byteUnmountMotion(cue);
   cue.innerHTML = html;
   var metrics = window.__2byteMetrics || (window.__2byteMetrics = {seeks:0,domSwaps:0});
   metrics.domSwaps++; metrics.domMs=performance.now()-started;
@@ -1336,6 +1362,10 @@ def theme_archive_html(
     placement_json = json.dumps(normalize_placement(placement), allow_nan=False)
     from .runtime_paths import detect_install_root
     animation_runtime = (detect_install_root() / 'renderer/src/webThemeClock.js').read_text(encoding='utf8')
+    motion_runtime=''
+    if document.motion_spec:
+        motion_runtime=(detect_install_root()/'renderer/node_modules/gsap/dist/gsap.min.js').read_text('utf8')+'\n'+(detect_install_root()/'renderer/src/webThemeMotion.js').read_text('utf8')
+    motion_json=json.dumps(document.motion_spec,ensure_ascii=False).replace('</','<\\/') if document.motion_spec else 'null'
     payload = json.dumps(document.to_dict(), ensure_ascii=False).replace("</", "<\\/")
     # 二十二轮：内嵌原始 cue 模板（含占位符），__2byteSetCue 换字不换页。
     cue_template_json = json.dumps(document.cue_html, ensure_ascii=False).replace("</", "<\\/")
@@ -1345,6 +1375,8 @@ def theme_archive_html(
     # 十八轮：档案演示注入主题自带外观（像素字体栈/主题文字色），
     # 双击浏览器打开就是主题设计本貌，而不是工程默认外观。
     look = effective_appearance(document.to_dict())
+    from .web_theme_fonts import offline_font_css
+    font_css=offline_font_css(look['fontFamily'])
     duration = max(0.05, float(duration_seconds))
     replay_script = ("<script>(function(){var timer=null,enabled=true;"
         "window.__2byteStopReplay=function(){enabled=false;clearTimeout(timer);};"
@@ -1353,12 +1385,23 @@ def theme_archive_html(
         "document.getElementById('wt-frame').addEventListener('click',function(){enabled=true;replay();});"
         "replay();})();</script>"
         if auto_replay else "")
+    if document.motion_spec and auto_replay:
+        # The preview transport owns wall time; only explicit seek mutates the
+        # paused animation. Export/LIVE omit this optional transport entirely.
+        replay_script=("<script>(function(){let request=0,enabled=true,anchor;"
+            "window.__2byteStopReplay=()=>{enabled=false;cancelAnimationFrame(request);};"
+            "async function frame(now){if(!enabled)return;if(anchor==null)anchor=now;"
+            f"const ms=(now-anchor)%{int((duration+.5)*1000)};"
+            "await window.__2byteSeek(ms,ms);if(enabled)request=requestAnimationFrame(frame);}"
+            "document.getElementById('wt-frame').addEventListener('click',()=>{window.__2byteStopReplay();enabled=true;anchor=null;request=requestAnimationFrame(frame);});"
+            "request=requestAnimationFrame(frame);})();</script>")
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <title>{html_escape(document.name)} · 2ByteASR 字幕特效档案</title>
 <style>
+{font_css}
   *, *::before, *::after {{ box-sizing: border-box; }}
   html, body {{ margin: 0; height: 100%; background: transparent; overflow: hidden; }}
   .wt-frame {{ position: relative; width: 100%; height: 100%; overflow: hidden; }}
@@ -1389,6 +1432,8 @@ def theme_archive_html(
 <script type="application/json" id="wt-theme-data">{payload}</script>
 <script>window.__2byteCueTemplate = {cue_template_json};</script>
 <script>
+{motion_runtime}
+window.__2byteMotionSpec={motion_json};
 {animation_runtime}
 window.__2byteSetPlacement=function(value){{window.__2byteApplyPlacement(document.getElementById('subtitle-placement'),value);}};
 window.__2byteSetPlacement({placement_json});

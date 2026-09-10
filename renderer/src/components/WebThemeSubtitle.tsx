@@ -1,12 +1,18 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import {AbsoluteFill, cancelRender, continueRender, delayRender} from 'remotion';
+import {gsap as themeGsap} from 'gsap';
+import {bundledThemeFontCss} from '../webThemeFonts';
+import '../webThemeMotion.js';
 import '../webThemeClock.js';
+(globalThis as any).gsap=themeGsap;
 
 declare global {
   interface Window {
     __2byteFitCueAnimations: (root: HTMLElement, durationMs: number) => void;
     __2byteDriveAnimations: (root: HTMLElement, timeMs: number) => Promise<number>;
     __2byteApplyPlacement: (root: HTMLElement | null, placement: Record<string, unknown>) => void;
+    __2byteMountMotion: (root: HTMLElement, spec: Record<string, unknown>, durationMs: number) => unknown;
+    __2byteUnmountMotion: (root: HTMLElement | null) => void;
   }
 }
 
@@ -15,15 +21,13 @@ declare global {
  *
  * Themes are declarative HTML+CSS documents authored by the AI and sanitized
  * on the Python side (tag/attribute whitelist, no external CSS references,
- * no scripts). This runtime is the ONLY executable involved:
+ * no scripts). The app owns the only executable animation runtime:
  *
  *  - substitutes {{text}} / {{words}} / {{speaker}} placeholders,
  *  - injects the project's text-appearance tokens as CSS variables,
- *  - pauses every CSS animation in the theme subtree and drives it through
- *    Web Animations `currentTime`, mapping stage animations to absolute
- *    composition time and cue animations to cue-relative time. That makes
- *    plain CSS keyframes — including infinite loops and negative delays —
- *    deterministic for still previews and ProRes export alike.
+ *  - compiles MotionSpec through the shared paused GSAP timeline and seeks
+ *    it from Remotion's frame time, with the same font barrier as HTML/LIVE;
+ *  - reads older CSS themes through the existing WAAPI compatibility driver.
  */
 
 export type WebThemeAppearance = {
@@ -46,6 +50,7 @@ export type WebTheme = {
   cueHtml?: string;
   cueCss?: string;
   appearance?: WebThemeAppearance;
+  motionSpec?: Record<string, unknown>;
 };
 
 const escapeHtml = (value: string): string =>
@@ -88,20 +93,28 @@ const driveAnimations = async (root: HTMLElement | null, timeMs: number): Promis
   return window.__2byteDriveAnimations(root, timeMs);
 };
 
-const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number) => {
+const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number, motionSpec?: Record<string, unknown>, durationMs=3000, text='') => {
   // Register the barrier during render, before Remotion can observe ready.
   // An effect-only barrier races consecutive frames in a real video export.
-  const handle = useMemo(() => delayRender('web-theme-animation-scrub'), [timeMs]);
+  const handle = useMemo(() => delayRender('web-theme-animation-scrub'), [timeMs,motionSpec,durationMs,text]);
+  useLayoutEffect(()=>{const node=ref.current;return ()=>window.__2byteUnmountMotion(node);},[ref]);
   useLayoutEffect(() => {
     let cancelled = false;
-    driveAnimations(ref.current, timeMs).then(() => {
+    (async()=>{
+      if(motionSpec&&ref.current){
+        ref.current.getBoundingClientRect();await document.fonts.ready;
+        if(cancelled)return;
+        window.__2byteMountMotion(ref.current,motionSpec,durationMs);
+      }
+      await driveAnimations(ref.current,timeMs);
+    })().then(() => {
       if (!cancelled) continueRender(handle);
     }, error => { if (!cancelled) cancelRender(error); });
     return () => {
       cancelled = true;
       continueRender(handle);
     };
-  }, [ref, timeMs, handle]);
+  }, [ref, timeMs, handle,motionSpec,durationMs,text]);
 };
 
 /**
@@ -268,7 +281,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   useLayoutEffect(() => { window.__2byteApplyPlacement(placementRef.current, placement); }, [placement]);
   const ref = useRef<HTMLDivElement>(null);
   const [state, setState] = React.useState({animations: -1, time: -1, cardAnim: -1, scopeOk: -1});
-  useAnimationClock(ref, Math.max(0, localMs));
+  useAnimationClock(ref, localMs,theme.motionSpec,durationMs,text);
   useEffect(() => {
     if (!debug) return;
     let cancelled = false;
@@ -311,7 +324,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
     <AbsoluteFill ref={placementRef} className="subtitle-placement">
     <AbsoluteFill className="theme-motion">
     <AbsoluteFill className="wt-scope" style={tokens}>
-      <style>{css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
+      <style>{bundledThemeFontCss(theme.appearance?.fontFamily)+css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
       <div ref={ref} className="wt-cue" style={{position:'absolute'}}
         dangerouslySetInnerHTML={{__html: html}} />
       {debug

@@ -2411,6 +2411,7 @@ def refine_web_theme_design(
             f"{key}={value}" for key, value in own.items() if str(value).strip()
         ]
         appearance_text = "\n".join(appearance_lines)
+        motion_text = ('===MOTION_SPEC===\n'+json.dumps(payload['motionSpec'],ensure_ascii=False)+'\n') if payload.get('motionSpec') else ''
         return (
             f"===NAME===\n{payload.get('name', '')}\n"
             f"===CONCEPT===\n{payload.get('concept', '')}\n"
@@ -2420,6 +2421,7 @@ def refine_web_theme_design(
             f"===STAGE_CSS===\n{payload.get('stageCss', '')}\n"
             f"===CUE_HTML===\n{payload.get('cueHtml', '')}\n"
             f"===CUE_CSS===\n{payload.get('cueCss', '')}\n"
+            f"{motion_text}"
             f"===NOTES===\n{payload.get('notes', '')}"
         )
 
@@ -2562,6 +2564,8 @@ def refine_web_theme_design(
             progress("VALIDATING")
             try:
                 _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
+                if original.get('motionSpec') and not _document.motion_spec:
+                    raise WebThemeValidationError('修改不得丢失原GSAP MotionSpec')
                 from .web_theme import validate_generated_theme
 
                 validate_generated_theme(_document, instruction=ask,design_version=design_version)

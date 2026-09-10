@@ -1,0 +1,22 @@
+"""Application-owned, offline font faces; models cannot inject asset URLs."""
+import base64
+from functools import lru_cache
+from .runtime_paths import detect_install_root
+
+FONT_FILES={'Source Han Sans SC':('SourceHanSansSC-Medium.woff2','woff2'),
+            'Smiley Sans':('SmileySans-Oblique.woff2','woff2'),
+            'ZCOOL KuaiLe':('ZCOOLKuaiLe-Regular.ttf','truetype'),
+            'ZCOOL QingKe HuangYou':('ZCOOLQingKeHuangYou-Regular.ttf','truetype')}
+
+
+@lru_cache(maxsize=16)
+def offline_font_css(family):
+    faces=[]
+    names=[name.strip().strip('\"\'') for name in str(family).split(',')]
+    for name in names:
+        if name not in FONT_FILES:continue
+        filename,format_name=FONT_FILES[name]
+        data=(detect_install_root()/'assets/fonts'/filename).read_bytes()
+        encoded=base64.b64encode(data).decode('ascii')
+        faces.append(f'@font-face{{font-family:"{name}";src:url(data:font/{format_name};base64,{encoded}) format("{format_name}");font-weight:100 900;font-style:normal;font-display:block;}}')
+    return '\n'.join(faces)

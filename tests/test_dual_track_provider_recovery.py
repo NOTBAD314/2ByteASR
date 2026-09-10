@@ -56,32 +56,30 @@ def test_finished_thinking_without_body_is_explicit():
 
 @pytest.mark.parametrize('elapsed,category',[(241.,'provider_inactivity_timeout'),(901.,'provider_total_timeout')])
 def test_stage_timeouts_are_distinct_and_keep_design(monkeypatch,elapsed,category):
-    from tests.test_web_theme_compiler import setup
+    from tests.test_hero_theme_compiler import setup,design as make_design
     from twobyteasr import studio_ai,web_theme_compiler
     def stalled(kwargs):
         start=web_theme_compiler.time.monotonic()
         web_theme_compiler.time.monotonic=lambda:start+elapsed
         kwargs['cancel_check']()
         raise AssertionError('deadline did not fire')
-    design=json.loads((Path(__file__).parent/'fixtures/polar_bear_f38c393_concepts.json').read_text('utf-8-sig'))
-    design['selected_concept_id']='goggle-peek'
+    design=make_design('b')
     project,settings,calls,traces=setup(monkeypatch,[stalled])
     with pytest.raises(AIProviderError) as failed:
         studio_ai.request_web_theme_design(project,'cue','北极熊',settings,resume_design=design)
     assert failed.value.category==category
-    assert failed.value.design_checkpoint['selected_concept_id']=='goggle-peek'
+    assert failed.value.design_checkpoint['selected_concept_id']=='b'
 
 
 def test_subtitle_prompt_keeps_one_concept_and_has_fresh_long_stage(monkeypatch):
-    from tests.test_web_theme_compiler import setup,original
+    from tests.test_hero_theme_compiler import setup,design as make_design,hero
     from twobyteasr import studio_ai
-    design=json.loads((Path(__file__).parent/'fixtures/polar_bear_f38c393_concepts.json').read_text('utf-8-sig'))
-    design['selected_concept_id']='goggle-peek'
-    p,settings,calls,traces=setup(monkeypatch,[original()])
+    design=make_design('b')
+    p,settings,calls,traces=setup(monkeypatch,[json.dumps(hero(True))])
     studio_ai.request_web_theme_design(p,'cue','北极熊',settings,resume_design=design)
     assert len(calls)==1 and calls[0][1]['timeout']==900
     prompt=json.loads(calls[0][0][1]['content'])
-    assert prompt['selected_concept']['id']=='goggle-peek'
+    assert prompt['selected_concept']['id']=='b'
     assert 'concepts' not in prompt and 'source' not in prompt
     assert prompt['duration_seconds']==3
 

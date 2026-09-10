@@ -300,6 +300,7 @@ class LiveWebPreviewWorker(QObject):
         self._html_lock = threading.Lock()
         self.metrics = []
         self._configuration_generation = 0
+        self._explicit_motion_clock = False
 
     # ------------------------------------------------------------------
     # configuration
@@ -343,6 +344,7 @@ class LiveWebPreviewWorker(QObject):
         # 二十四轮：条带身份 = 主题键 + 文案（换文案=新条带）。
         strip_key = _strip_key_for(theme_key, json.dumps([text, speaker, round(duration, 3), placement], ensure_ascii=False, sort_keys=True))
         with self._html_lock:
+            self._explicit_motion_clock = bool(theme.get('motionSpec'))
             if self._strip_key != strip_key:
                 self._configuration_generation += 1
             self._html = html
@@ -437,6 +439,7 @@ class LiveWebPreviewWorker(QObject):
                     html, text, speaker = self._html, self._strip_text, self._strip_speaker
                     span, dirty = self._strip_span_ms, self._html_dirty
                     placement = dict(self._strip_placement)
+                    explicit_motion = self._explicit_motion_clock
                 if not content_key:
                     self._stop.wait(.01)
                     continue
@@ -463,6 +466,21 @@ class LiveWebPreviewWorker(QObject):
                         # clock again before applying any animation state.
                         continue
                     cue, stage, playing, rate = info
+                    if explicit_motion and playing:
+                        # The shared GSAP timeline always remains paused. Each
+                        # frame consumes the canonical cue time supplied here;
+                        # neither CSS nor a browser timer advances the theme.
+                        t0=time.perf_counter()
+                        png=service.live_frame(cue_ms=cue,stage_ms=stage)
+                        current=self._resolve_time(started)
+                        if (not self._stop.is_set() and generation==self._configuration_generation
+                                and info_clock_generation==generation_of_clock() and current is not None
+                                and current[2] and abs((current[1]-current[0])-(stage-cue))<45):
+                            self.frame_ready.emit(WebFrame(png,id(self),content_key,generation,info_clock_generation),cue,stage)
+                        self._metric('motion_clock_frame',t0)
+                        applied=None
+                        self._stop.wait(max(.001,1/30-(time.perf_counter()-t0)))
+                        continue
                     wall = time.perf_counter()
                     expected = (applied[0] + (wall-applied[4])*1000*applied[3]
                                 if applied and applied[2] else applied[0] if applied else None)

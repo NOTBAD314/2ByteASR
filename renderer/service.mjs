@@ -657,6 +657,8 @@ const handleMessage = async (message) => {
   if (message.type === 'live_diagnostics') {
     const diagnostics = await liveState().page.evaluate((selectors) => ({
       metrics: window.__2byteMetrics || {},
+      motion_map: window.__2byteMotionMap?.(document.querySelector('.wt-cue')) || [],
+      timelines: Object.entries(window.__timelines || {}).map(([id,tl])=>({id,paused:tl.paused(),time:tl.time(),duration:tl.duration()})),
       dom_elements: document.querySelectorAll('*').length,
       animations: document.getAnimations().map(a => {
         const e=a.effect.target, t=a.effect.getTiming();
@@ -694,7 +696,8 @@ const handleMessage = async (message) => {
         const r=e.getBoundingClientRect();
         const c=getComputedStyle(e);
         return {selector:s,rect:[r.x,r.y,r.width,r.height],background:c.backgroundColor,
-          opacity:c.opacity,transform:c.transform,fontSize:c.fontSize,
+          opacity:c.opacity,transform:c.transform,fontSize:c.fontSize,fontFamily:c.fontFamily,clipPath:c.clipPath,
+          gsap:window.gsap?Object.fromEntries(['rotation','xPercent','yPercent','scaleX','scaleY'].map(k=>[k,window.gsap.getProperty(e,k)])):null,
           top:c.top,bottom:c.bottom,left:c.left,right:c.right,
           animation:c.animation,display:c.display,overflow:c.overflow};
       })

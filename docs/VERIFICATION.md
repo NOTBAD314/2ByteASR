@@ -142,3 +142,11 @@ frozen 里出过 DLL 冲突、numpy `.pyd` 缺失、`finally: import torch` 吞�
 ### 2026-09-09 强制收口证据边界
 
 r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Node语法/审计导入共10.36秒。此后不再运行新验收。r8矩阵183门通过，但五分钟V3最大253.320ms、Web暖操作200ms门及AI初始ACK审计失败保留。4d497a9审计修正未做headed/冻结重验，未入r8；r7实际导出和180帧MOV比较按各自版本记录。见[收口交接](reports/archive/2026-09-09-long-project-closeout.md)。
+
+## 2026-09-10 新主题共用运行时
+
+`verify_motion_spec.py --theme examples/web-themes/snow-slope-look/theme.json --output tmp/theme-review`：实际1920像素正反seek、延迟FROM初态、短cue阅读、硬清除、6张生产Remotion帧对照。随后`verify_motion_video.py tmp/theme-review`生成真实90帧透明MOV并解码6帧，不能仅以renderStill称视频已通过。
+
+`verify_theme_hyperframes.py <theme.json> <tmp目录>`导出相同编译器的CLI宿主；`hyperframes check <目录> --at '0.02,0.1,0.2,0.5,1.5,2.9,3' --snapshots --json`。PowerShell逗号参数必须加引号。0.8.20静态keyframes解析不能展开外部通用MotionSpec编译器；透明主题contrast可能checked=0，须保留限制并查看生产runtime MotionMap/实采关键帧与浅深背景，不得把零检查称通过。
+
+实际交互使用`verify_visible_playback.py --mode placement --real-project <隔离副本> --theme <主题> --seconds 20`，再以`verify_saved_placement_export.py <该run目录>`走生产导出后端。测试音频保持静音；素材包含原始游戏画面不能用ACK数代替可见FPS。

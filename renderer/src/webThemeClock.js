@@ -64,6 +64,8 @@
   };
   runtime.__2byteDriveAnimations = async function (root, timeMs) {
     if (!root) return 0;
+    const motion=runtime.__2byteSeekMotion?.(root,timeMs);
+    if(motion!=null)return motion;
     const animations = root.getAnimations({subtree:true});
     for (const animation of animations) animation.pause();
     let timer;

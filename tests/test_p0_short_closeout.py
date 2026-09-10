@@ -82,35 +82,31 @@ def test_missing_private_node_never_falls_back_to_path(tmp_path,monkeypatch):
 
 
 def test_concepts_checkpoint_survives_second_request_failure(monkeypatch):
-    from tests.test_web_theme_compiler import setup
+    from tests.test_hero_theme_compiler import setup,design as make_design
     from twobyteasr import studio_ai
     from twobyteasr.ai_providers import AIProviderError
-    raw=(Path(__file__).parent/'fixtures/polar_bear_c40072_concepts.json').read_text(encoding='utf8')
-    project,settings,calls,traces=setup(monkeypatch,[raw,AIProviderError('second request timed out',category='timeout')])
+    design=make_design('b')
+    design['concepts'][1]['design']['metaphor']='北极熊探看字幕'
+    project,settings,calls,traces=setup(monkeypatch,[AIProviderError('second request timed out',category='timeout')])
     stages=[]
     with pytest.raises(AIProviderError) as error:
         studio_ai.request_web_theme_design(project,'cue','北极熊戴滑雪镜，底部透明字幕',settings,
-            request_id='c40072-fixture',stage_event_callback=stages.append)
+            request_id='c40072-fixture',stage_event_callback=stages.append,resume_design=design)
     checkpoint=error.value.design_checkpoint
     assert len(checkpoint['concepts'])==3 and '北极熊' in json.dumps(checkpoint,ensure_ascii=False)
     assert any(x.get('design')==checkpoint for x in stages)
-    assert len({x['request_id'] for x in stages})==2
-    assert calls[1][1]['timeout']==pytest.approx(900.,abs=.01)
+    assert len({x['request_id'] for x in stages})==1
+    assert calls[0][1]['timeout']==pytest.approx(900.,abs=.01)
     assert traces[0]['concepts']==checkpoint['concepts']
     assert error.value.category=='theme_code_timeout'
 
 
 def test_retry_theme_code_does_not_request_concepts_again(monkeypatch):
-    from tests.test_web_theme_compiler import setup,original
-    from twobyteasr import studio_ai,web_theme_compiler
-    design=json.loads((Path(__file__).parent/'fixtures/polar_bear_c40072_concepts.json').read_text(encoding='utf8'))
-    design['selected_concept_id']='ski-bump-lockup'
-    project,settings,calls,traces=setup(monkeypatch,[original()])
-    # Fixture code gate isolates the transport/retry contract; it is not a
-    # claim that a Death Stranding theme satisfies the polar-bear brief.
-    monkeypatch.setattr(web_theme_compiler,'code_gate',lambda *a:({'name':'北极熊 fixture'},{}))
-    monkeypatch.setattr(web_theme_compiler,'canonical_theme',lambda theme:json.dumps(theme))
+    from tests.test_hero_theme_compiler import setup,design as make_design,hero
+    from twobyteasr import studio_ai
+    design=make_design('b')
+    project,settings,calls,traces=setup(monkeypatch,[json.dumps(hero(True))])
     result=studio_ai.request_web_theme_design(project,'cue','北极熊',settings,resume_design=design)
-    assert len(calls)==1 and result.selected_concept_id=='ski-bump-lockup'
-    assert '滑雪轻撞' in calls[0][0][1]['content']
+    assert len(calls)==1 and result.selected_concept_id=='b'
+    assert design['concepts'][1]['name'] in calls[0][0][1]['content']
     assert result.concepts==traces[-1]['concepts']

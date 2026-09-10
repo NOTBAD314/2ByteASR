@@ -422,6 +422,7 @@ class MpvCanvas(QFrame):
                         overlay_id, path,
                         valid_when=lambda epoch=epoch: epoch == self._video_overlay_epoch,
                         on_applied=applied,
+                        on_started=lambda state=outcome:state.update(command_started=perf_counter()),
                         x=display_rect.x(), y=display_rect.y(),
                         width=image.width(), height=image.height(),
                         stride=image.bytesPerLine(),
@@ -437,6 +438,8 @@ class MpvCanvas(QFrame):
                 self._video_upload_samples.append(dict(**context, overlay_id=overlay_id,
                     epoch=epoch, started=started, write_ms=(written-started)*1000,
                     applied_at=outcome.get('at'), accepted=outcome.get('ok',False),
+                    actor_queue_ms=(outcome['command_started']-written)*1000 if 'command_started' in outcome else None,
+                    ipc_ack_ms=(outcome['at']-outcome['command_started'])*1000 if 'command_started' in outcome and 'at' in outcome else None,
                     total_ms=(perf_counter()-started)*1000, queue_frames=self._video_fast_queue.qsize()))
                 if posted and outcome.get('ok') and epoch == self._video_overlay_epoch:
                     self._compositor_overlay_slots[overlay_id] = slot

@@ -147,7 +147,7 @@ class StudioThemeDraftController(QObject):
                     theme=preview_theme(concept)
                     html=theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False)
                     (folder/(concept['id']+'.html')).write_text(html,encoding='utf8')
-                    service.live_set(html,width=960,height=540)
+                    service.live_set(html,width=1920,height=1080)
                     image=service.live_pause(cue_ms=1500,stage_ms=1500)
                     path=folder/(concept['id']+'.png');path.write_bytes(image)
                     from PIL import Image
@@ -201,6 +201,7 @@ class StudioThemeDraftController(QObject):
         self.operation = draft.request_id+'/provider/'+uuid.uuid4().hex
         operation = self.operation
         design = copy.deepcopy(self.design)
+        hero_pending = any(c.get('design') and not c.get('hero_theme') for c in design.get('concepts', []))
         self.active_stage = None
         self.error = self.category = ''
         self.output_source='ai'
@@ -209,7 +210,7 @@ class StudioThemeDraftController(QObject):
         self.page.ai_generate.setEnabled(True)
         self.page.ai_generate.setText('取消生成')
         self.page._show_ai_progress_bar(True)
-        self._set_phase('PROVIDER','重试主题代码 · 保留已有候选')
+        self._set_phase('PROVIDER','重试静态英雄帧 · 保留已完成方向' if hero_pending else '重试主题代码 · 保留已有候选')
         def work():
             try:
                 def validate(theme, seconds):
@@ -219,7 +220,7 @@ class StudioThemeDraftController(QObject):
                 result=request_web_theme_design(self.request_project,draft.cue_id,self.instruction,self.settings,
                     effect_scope=draft.scope,request_id=draft.request_id,render_validator=validate,
                     resume_design=design,cancel_check=cancel.is_set,
-                    concepts_only=not bool(design.get('concepts')),
+                    concepts_only=not bool(design.get('concepts')) or hero_pending,
                     stage_callback=lambda text:self.stage.emit(operation,text),
                     stage_event_callback=lambda event:self.compiler_event.emit(operation,event),
                     on_stream_text=lambda text:self.page.ai_stream_line_signal.emit(draft.generation,text))
@@ -283,8 +284,9 @@ class StudioThemeDraftController(QObject):
         retry_code = getattr(self.page,'ai_retry_theme_code_button',None)
         if retry_code is not None:
             only_brief=bool(self.design.get('brief')) and not self.design.get('concepts')
-            retry_code.setText('重试三个方向' if only_brief else '生成所选方案' if self.phase=='CHOOSING' else '重试主题代码')
-            retry_code.setEnabled((only_brief or bool(self.design.get('concepts')) and (self.design.get('schema_version')!=2 or bool(self.design.get('selected_concept_id')))) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
+            hero_pending=any(c.get('design') and not c.get('hero_theme') for c in self.design.get('concepts', []))
+            retry_code.setText('重试三个方向' if only_brief else '重试静态英雄帧' if hero_pending else '生成所选方案' if self.phase=='CHOOSING' else '重试主题代码')
+            retry_code.setEnabled((only_brief or hero_pending or bool(self.design.get('concepts')) and (self.design.get('schema_version')!=2 or bool(self.design.get('selected_concept_id')))) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         combo=getattr(self.page,'ai_concept_choice',None)
         if combo is not None:combo.setEnabled(self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         local=getattr(self.page,'ai_local_theme_button',None)
@@ -332,6 +334,8 @@ class StudioThemeDraftController(QObject):
 
     def render(self):
         if self.current is not None and not self.current.theme_json and self.design.get('schema_version')==2:
+            if any(c.get('design') and not c.get('hero_theme') for c in self.design.get('concepts', [])):
+                self.retry_theme_code();return
             self._render_concepts();return
         if self.current is None or not self.current.theme_json: return
         self.page._stop_storyboard_animation()
@@ -385,15 +389,15 @@ class StudioThemeDraftController(QObject):
         concepts = self.design.get('concepts',[])
         self.page.ai_concept_details.setPlainText('\n\n'.join(
             ('采用 · ' if c['id']==self.design.get('selected_concept_id') else '')+
-            f"{c['id']} · {c['name']} · 规则评分 {c['rule_score']}/100\n{c['subject']}\n"
+            f"{c['id']} · {c['name']}\n{c['subject']}\n"
             f"{c['composition']}\n性能开销：{c['estimated_performance']} · 风险：{'；'.join(c['risks']) or '未报告'}"
             for c in concepts) or '导入固定主题；未重新生成设计方向')
         self.page.ai_quality_details.setText('校验警告：'+('；'.join(evidence.get('warnings',[])+
             self.design.get('quality',{}).get('sanitizer_changes',[])) or '未发现')+'\n'+evidence.get('visual_review','未进行视觉模型复核'))
-        scores=self.design.get('quality',{}).get('visual_review',{}).get('scores',{})
-        if scores:
+        checks=self.design.get('quality',{}).get('visual_review',{}).get('checks',{})
+        if checks:
             from .theme_art_direction_v2 import SCORE_LABELS
-            self.page.ai_quality_details.setText(self.page.ai_quality_details.text()+'\n'+' · '.join(f'{label} {scores[key]}/10' for key,label in SCORE_LABELS.items() if key in scores))
+            self.page.ai_quality_details.setText(self.page.ai_quality_details.text()+'\n'+'\n'.join(f"{label}：{checks[key]['evidence']}" for key,label in SCORE_LABELS.items() if key in checks))
         self._set_phase('READY',('本地模板降级 · ' if self.output_source=='local_template' else '')+'六帧校验通过 · '+evidence.get('visual_review','未进行视觉模型复核'))
         QTimer.singleShot(0,lambda:self.page._scroll_ai_panel_into_view(self.page.ai_web_theme_storyboard_wrap))
         self.page._start_web_theme_storyboard(draft.theme)
