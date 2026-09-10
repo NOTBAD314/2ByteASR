@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import time
 import traceback
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -74,6 +74,10 @@ def start(window, out):
             check('toolbar height font and focus match',all(button.height()==page.studio_export_button.height()
                 and button.font()==page.studio_export_button.font() and button.focusPolicy()==page.studio_export_button.focusPolicy()
                 for button in (page.studio_find_replace_button,page.studio_shortcut_entry_button)))
+            toolbar_buttons=(page.studio_find_replace_button,page.studio_shortcut_entry_button,page.studio_export_button)
+            check('adjacent toolbar buttons do not overlap', all(
+                left.mapTo(page,QPoint(0,0)).x()+left.width()<=right.mapTo(page,QPoint(0,0)).x()
+                for left,right in zip(toolbar_buttons,toolbar_buttons[1:])))
             page.grab().save(str(out/'toolbar.png'))
             def replace(dialog):
                 dialog.find_edit.setFocus(); QTest.keyClicks(dialog.find_edit,'alpha')

@@ -233,7 +233,7 @@ class StudioWorkspaceBuilder:
         find_replace = QPushButton("批量替换")
         page.studio_find_replace_button = find_replace
         find_replace.setObjectName("studioButton")
-        find_replace.setStyleSheet("min-width: 94px;")
+        find_replace.setStyleSheet("min-width: 86px; padding: 0 4px;")
         find_replace.setIcon(_icon("fa5s.exchange-alt", GREEN))
         find_replace.setToolTip("查找并替换字幕文字 (Ctrl+H)")
         find_replace.clicked.connect(page._open_find_replace)
@@ -276,7 +276,7 @@ class StudioWorkspaceBuilder:
         shortcut_entry = QPushButton("快捷键设置")
         page.studio_shortcut_entry_button = shortcut_entry
         shortcut_entry.setObjectName("studioButton")
-        shortcut_entry.setStyleSheet("min-width: 94px;")
+        shortcut_entry.setStyleSheet("min-width: 86px; padding: 0 4px;")
         shortcut_entry.setIcon(_icon("fa5s.keyboard", GREEN))
         shortcut_entry.setToolTip("配置 Studio 快捷键")
         shortcut_entry.clicked.connect(page._show_shortcut_settings)
