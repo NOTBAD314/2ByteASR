@@ -1,0 +1,462 @@
+{
+  "schema_version": 2,
+  "visual_contract_version": 3,
+  "workflow": "v3-static-only",
+  "text": "啊感觉他就是你看",
+  "selected_concept_id": "",
+  "status": "BLOCKED_MOTIF_ASSET",
+  "concepts": [
+    {
+      "id": "cryo-ledge",
+      "name": "冰原承台",
+      "design": {
+        "visual_contract_version": 3,
+        "canvas_transparent": true,
+        "local_backplate": {
+          "enabled": true,
+          "structure": "ice-ledge",
+          "role": "deep_blue",
+          "edge_role": "blue_grey"
+        },
+        "text_fill_layers": [
+          {
+            "kind": "linear_gradient",
+            "stops": "gradient_stops",
+            "angle": 180,
+            "opacity": 1
+          }
+        ],
+        "gradient_stops": [
+          {
+            "role": "ice_white",
+            "offset": 0
+          },
+          {
+            "role": "ice_blue",
+            "offset": 1
+          }
+        ],
+        "outline_layers": [
+          {
+            "role": "deep_blue",
+            "width": 12
+          },
+          {
+            "role": "ice_blue",
+            "width": 8
+          },
+          {
+            "role": "ice_white",
+            "width": 3
+          }
+        ],
+        "shadow_layers": [
+          {
+            "role": "deep_blue",
+            "x": 0,
+            "y": 4,
+            "blur": 3,
+            "opacity": 0.65
+          }
+        ],
+        "material_stack": [
+          {
+            "kind": "frost_grain",
+            "role": "ice_white",
+            "opacity": 0.12
+          },
+          {
+            "kind": "ice_strata",
+            "role": "glacier",
+            "opacity": 0.14
+          }
+        ],
+        "palette_roles": {
+          "ice_white": "#F4FCFF",
+          "ice_blue": "#C7E8F4",
+          "blue_grey": "#7699AE",
+          "deep_blue": "#213949",
+          "glacier": "#69BCD9"
+        },
+        "motif_asset": null,
+        "asset_source": {
+          "kind": "pending",
+          "description": "内置image_gen返回HTTP 404，未获得合格透明北极熊滑雪镜PNG/WebP；禁止SVG/emoji/白块代替"
+        },
+        "asset_min_display_size": {
+          "width": 200,
+          "height": 180
+        },
+        "safe_area": {
+          "canvas": [
+            1920,
+            1080
+          ],
+          "bounds": [
+            96,
+            810,
+            1824,
+            1026
+          ]
+        },
+        "hierarchy": "文字第一，熊与局部冰雪框第二，刻痕等材质第三",
+        "colors": [
+          {
+            "hex": "#F4FCFF",
+            "role": "ice_white"
+          },
+          {
+            "hex": "#C7E8F4",
+            "role": "ice_blue"
+          },
+          {
+            "hex": "#7699AE",
+            "role": "blue_grey"
+          },
+          {
+            "hex": "#213949",
+            "role": "deep_blue"
+          },
+          {
+            "hex": "#69BCD9",
+            "role": "glacier"
+          }
+        ],
+        "forbidden": [
+          "抽象白块",
+          "手绘复杂inline SVG吉祥物",
+          "普通黑色圆角字幕条",
+          "随机emoji",
+          "孤立下划线",
+          "角落贴纸",
+          "CSS动画",
+          "自动选稿"
+        ],
+        "content_relevance": "同句“啊感觉他就是你看”：让熊的视线、承重或指向真实参与整簇的阅读方向",
+        "name": "冰原承台",
+        "font_family": "ZCOOL QingKe HuangYou",
+        "font": "ZCOOL QingKe HuangYou为表现字体；本地字体注入，不用系统默认替代",
+        "metaphor": "北极熊双掌压住冰台左侧的受力面，框边从掌下延伸托住整行文字，熊的视线引导起读",
+        "silhouette": "左侧厚实熊肩与前掌接入横向冰岩承台，正文从熊的右侧起读，整簇呈低矮阶梯轮廓",
+        "material": "窄而厚的黄油体、冷色层叠切边、深蓝灰冰岩和细密霜点；中等信息密度",
+        "rhythm": "建立—静读—收束；本轮只记录动作隐喻，不编写动画",
+        "semantic_integration": "北极熊双掌压住冰台左侧的受力面，框边从掌下延伸托住整行文字，熊的视线引导起读",
+        "motion_beats": {
+          "build": "冰台沿受力方向层层压实，文字稳定落在承台内",
+          "breathe": "镜片完成一次轻微折光后静止",
+          "resolve": "熊抬掌，冰台从左向右收拢带走文字"
+        },
+        "composition_silhouette": {
+          "description": "左侧厚实熊肩与前掌接入横向冰岩承台，正文从熊的右侧起读，整簇呈低矮阶梯轮廓",
+          "motif_position": "left",
+          "width": 1100,
+          "font_size": 86
+        }
+      }
+    },
+    {
+      "id": "alpine-slab",
+      "name": "雪脊切面",
+      "design": {
+        "visual_contract_version": 3,
+        "canvas_transparent": true,
+        "local_backplate": {
+          "enabled": true,
+          "structure": "split-slab",
+          "role": "blue_grey",
+          "edge_role": "ice_blue"
+        },
+        "text_fill_layers": [
+          {
+            "kind": "linear_gradient",
+            "stops": "gradient_stops",
+            "angle": 180,
+            "opacity": 1
+          }
+        ],
+        "gradient_stops": [
+          {
+            "role": "ice_white",
+            "offset": 0
+          },
+          {
+            "role": "ice_blue",
+            "offset": 1
+          }
+        ],
+        "outline_layers": [
+          {
+            "role": "deep_blue",
+            "width": 10
+          },
+          {
+            "role": "blue_grey",
+            "width": 6
+          },
+          {
+            "role": "ice_white",
+            "width": 2
+          }
+        ],
+        "shadow_layers": [
+          {
+            "role": "deep_blue",
+            "x": 0,
+            "y": 4,
+            "blur": 3,
+            "opacity": 0.65
+          }
+        ],
+        "material_stack": [
+          {
+            "kind": "etched_lines",
+            "role": "deep_blue",
+            "opacity": 0.13
+          },
+          {
+            "kind": "ice_strata",
+            "role": "ice_white",
+            "opacity": 0.18
+          }
+        ],
+        "palette_roles": {
+          "ice_white": "#F4FCFF",
+          "ice_blue": "#C7E8F4",
+          "blue_grey": "#7699AE",
+          "deep_blue": "#213949",
+          "glacier": "#69BCD9"
+        },
+        "motif_asset": null,
+        "asset_source": {
+          "kind": "pending",
+          "description": "内置image_gen返回HTTP 404，未获得合格透明北极熊滑雪镜PNG/WebP；禁止SVG/emoji/白块代替"
+        },
+        "asset_min_display_size": {
+          "width": 205,
+          "height": 185
+        },
+        "safe_area": {
+          "canvas": [
+            1920,
+            1080
+          ],
+          "bounds": [
+            96,
+            810,
+            1824,
+            1026
+          ]
+        },
+        "hierarchy": "文字第一，熊与局部冰雪框第二，刻痕等材质第三",
+        "colors": [
+          {
+            "hex": "#F4FCFF",
+            "role": "ice_white"
+          },
+          {
+            "hex": "#C7E8F4",
+            "role": "ice_blue"
+          },
+          {
+            "hex": "#7699AE",
+            "role": "blue_grey"
+          },
+          {
+            "hex": "#213949",
+            "role": "deep_blue"
+          },
+          {
+            "hex": "#69BCD9",
+            "role": "glacier"
+          }
+        ],
+        "forbidden": [
+          "抽象白块",
+          "手绘复杂inline SVG吉祥物",
+          "普通黑色圆角字幕条",
+          "随机emoji",
+          "孤立下划线",
+          "角落贴纸",
+          "CSS动画",
+          "自动选稿"
+        ],
+        "content_relevance": "同句“啊感觉他就是你看”：让熊的视线、承重或指向真实参与整簇的阅读方向",
+        "name": "雪脊切面",
+        "font_family": "Smiley Sans",
+        "font": "Smiley Sans为表现字体；本地字体注入，不用系统默认替代",
+        "metaphor": "右侧熊的前掌与上扬雪板接触，雪板切面沿正文基线推进，熊的侧脸回看文字而非浮在角落",
+        "silhouette": "长条斜切冰雪板在中部断成两块互扣切面，右端熊侧身扶住上扬的板缘，整体向右昂起",
+        "material": "原生斜体得意黑、低饱和蓝灰压纹、硬质雪层与细刻线；比承台更紧凑的运动器材结构",
+        "rhythm": "建立—静读—收束；本轮只记录动作隐喻，不编写动画",
+        "semantic_integration": "右侧熊的前掌与上扬雪板接触，雪板切面沿正文基线推进，熊的侧脸回看文字而非浮在角落",
+        "motion_beats": {
+          "build": "两段雪板从同一切口咬合成字幕载体",
+          "breathe": "短暂镜片反射沿板面方向扫过一次",
+          "resolve": "雪板退回切口，熊顺势侧身收掌"
+        },
+        "composition_silhouette": {
+          "description": "长条斜切冰雪板在中部断成两块互扣切面，右端熊侧身扶住上扬的板缘，整体向右昂起",
+          "motif_position": "right",
+          "width": 1120,
+          "font_size": 84
+        }
+      }
+    },
+    {
+      "id": "frost-crest",
+      "name": "霜雪徽冠",
+      "design": {
+        "visual_contract_version": 3,
+        "canvas_transparent": true,
+        "local_backplate": {
+          "enabled": true,
+          "structure": "snow-crest",
+          "role": "deep_blue",
+          "edge_role": "ice_blue"
+        },
+        "text_fill_layers": [
+          {
+            "kind": "linear_gradient",
+            "stops": "gradient_stops",
+            "angle": 180,
+            "opacity": 1
+          }
+        ],
+        "gradient_stops": [
+          {
+            "role": "ice_white",
+            "offset": 0
+          },
+          {
+            "role": "ice_blue",
+            "offset": 1
+          }
+        ],
+        "outline_layers": [
+          {
+            "role": "deep_blue",
+            "width": 10
+          },
+          {
+            "role": "ice_blue",
+            "width": 6
+          },
+          {
+            "role": "ice_white",
+            "width": 2
+          }
+        ],
+        "shadow_layers": [
+          {
+            "role": "deep_blue",
+            "x": 0,
+            "y": 3,
+            "blur": 6,
+            "opacity": 0.45
+          }
+        ],
+        "material_stack": [
+          {
+            "kind": "frost_grain",
+            "role": "ice_white",
+            "opacity": 0.15
+          }
+        ],
+        "palette_roles": {
+          "ice_white": "#F4FCFF",
+          "ice_blue": "#C7E8F4",
+          "blue_grey": "#7699AE",
+          "deep_blue": "#213949",
+          "glacier": "#69BCD9"
+        },
+        "motif_asset": null,
+        "asset_source": {
+          "kind": "pending",
+          "description": "内置image_gen返回HTTP 404，未获得合格透明北极熊滑雪镜PNG/WebP；禁止SVG/emoji/白块代替"
+        },
+        "asset_min_display_size": {
+          "width": 196,
+          "height": 140
+        },
+        "safe_area": {
+          "canvas": [
+            1920,
+            1080
+          ],
+          "bounds": [
+            96,
+            810,
+            1824,
+            1026
+          ]
+        },
+        "hierarchy": "文字第一，熊与局部冰雪框第二，刻痕等材质第三",
+        "colors": [
+          {
+            "hex": "#F4FCFF",
+            "role": "ice_white"
+          },
+          {
+            "hex": "#C7E8F4",
+            "role": "ice_blue"
+          },
+          {
+            "hex": "#7699AE",
+            "role": "blue_grey"
+          },
+          {
+            "hex": "#213949",
+            "role": "deep_blue"
+          },
+          {
+            "hex": "#69BCD9",
+            "role": "glacier"
+          }
+        ],
+        "forbidden": [
+          "抽象白块",
+          "手绘复杂inline SVG吉祥物",
+          "普通黑色圆角字幕条",
+          "随机emoji",
+          "孤立下划线",
+          "角落贴纸",
+          "CSS动画",
+          "自动选稿"
+        ],
+        "content_relevance": "同句“啊感觉他就是你看”：让熊的视线、承重或指向真实参与整簇的阅读方向",
+        "name": "霜雪徽冠",
+        "font_family": "ZCOOL KuaiLe",
+        "font": "ZCOOL KuaiLe为表现字体；本地字体注入，不用系统默认替代",
+        "metaphor": "熊双掌扣住中央徽冠上缘，耳朵与框体冰肩共同形成一体轮廓；镜片和鼻吻占明确可辨面积",
+        "silhouette": "中央北极熊双掌伏在宽阔霜雪盾形框上缘，正文在其下完整横排，左右冰肩构成对称徽冠",
+        "material": "快乐体的圆润字面、冰瓷渐变、细霜粒与柔和层边；低密度但框体完整，整体更有收藏徽章感",
+        "rhythm": "建立—静读—收束；本轮只记录动作隐喻，不编写动画",
+        "semantic_integration": "熊双掌扣住中央徽冠上缘，耳朵与框体冰肩共同形成一体轮廓；镜片和鼻吻占明确可辨面积",
+        "motion_beats": {
+          "build": "徽冠冰肩向外展开，熊顺着框体升起，正文在下方显现",
+          "breathe": "正文静读，仅镜片留一次短促反光",
+          "resolve": "熊与徽冠整体合拢，保持完整轮廓退出"
+        },
+        "composition_silhouette": {
+          "description": "中央北极熊双掌伏在宽阔霜雪盾形框上缘，正文在其下完整横排，左右冰肩构成对称徽冠",
+          "motif_position": "center",
+          "width": 1120,
+          "font_size": 66
+        }
+      }
+    }
+  ],
+  "references": {
+    "positive": {
+      "title": "Balatro CRT Mult",
+      "html": "tmp/caption-audit-20260910/visual/A-audit-copy.html",
+      "frame": "tmp/caption-audit-20260910/visual/A-game-1500.png"
+    },
+    "negative": {
+      "title": "雪坡探看",
+      "html": "tmp/caption-audit-20260910/visual/B-audit-copy.html",
+      "frame": "tmp/caption-audit-20260910/visual/B-game-1500.png"
+    },
+    "background": "tmp/caption-audit-20260910/visual/game.png"
+  }
+}

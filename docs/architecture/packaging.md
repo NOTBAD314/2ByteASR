@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-10人工确认追加的唯一独立A验收包为`dist/confirmed-speakers-20260910/2ByteASR/2ByteASR.exe`，运行a037af4，12,158,938字节，SHA256=`23f1f78fd84164f7d66dd42cd790637da3f032ce57d84f43a68fc842d088c21a`。89.839秒构建，505输入/493原始文件/258归档模块与源码一致，包内无网络Stage9自检及正常入口183项通过。此包包含内嵌快捷键与人工S03恢复，后续V3静态设计源码单独提交，不构建第二包。旧包未覆盖。
+
 2026-09-10说话人恢复轮仅构建一次`dist/speaker-recovery-20260910/2ByteASR/2ByteASR.exe`（c5f1470）。Build Truth对该提交504输入/492原文件/258归档模块零差异，Stage9离线自检通过；正常入口105门通过不等于像素验收全过，随后确认其窄工具栏重叠。最终源码90ae0de已修正，受用户一次构建上限约束未重建，故该包不是最终HEAD全匹配交付。新`TWOBYTEASR_ACCEPTANCE_SCENARIO=speaker-workflow`沿用tmp/配置隔离守卫，经正常主窗口验证本地工具和静音短倍率状态；不会运行ASR或外部Provider。
 
 2026-09-10新增`--asr-provider-self-test <cwd/tmp目录>`固定入口：在GUI、音视频和用户配置迁移之前运行包内离线ASR快照/缓存夹具，网络及CLI被禁用。结果写`result.json`，含包内BuildIdentity、Stage8/9实际适配器身份和cache复用。只验证本轮ASR修复，不代替完整ASR或真人验收。

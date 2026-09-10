@@ -1,5 +1,9 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-10 V3静态视觉契约（资产门尚未通过）
+
+`theme_design_spec_v3`定义透明画布与局部底板分离、颜色职责/渐变停点/填充/多层边缘/阴影/材质、独立轮廓/语义/动作隐喻、安全区与可信PNG/WebP资产。`theme_art_direction_v2.validate_art_direction`兼容带visual_contract_version=3的design；`web_theme_compiler.prepare_static_v3_options`是显式本地静态入口，消费图层与本地字体、保留placement外层，先检查全部资产再返回三个HTML；无Provider调用、无自动选择、无MotionSpec。默认V2 UI生成及共享GSAP运行时保持兼容。本轮内置imagegen404导致三计划资产均pending，未发放英雄帧/浏览器视觉通过结论，详见示例README与active plan。
+
 ## 2026-09-10 说话人恢复与编辑控制
 
 人工确认追加：管理页按原始段边界展示最多3行带时间码片段（软换行/末行省略/完整tooltip），同主题斑马纹、选中/hover/修改态区分；摘要给出确切本地轨道/cue数及未确认标签。S06等未决候选不再阻断S02/S03应用。一次QUndo事务保留raw ID及原文；display_labels与默认speaker.name映射独立编号，实名保持；Qt回调异常回滚并显示具体失败。

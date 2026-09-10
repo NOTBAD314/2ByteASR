@@ -104,6 +104,9 @@ def validate_art_direction(payload):
         if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}',str(row.get('id',''))):raise ValueError('方向id必须为安全的英文短标识')
         if 'design' in row:
             design=row['design']
+            if isinstance(design,dict) and design.get('visual_contract_version') == 3:
+                from .theme_design_spec_v3 import validate_design_spec
+                validate_design_spec(design)
             for key in ('metaphor','silhouette','hierarchy','font','colors','material','rhythm','forbidden','content_relevance'):
                 if not isinstance(design,dict) or not design.get(key):raise ValueError('DESIGN缺少'+key)
             if not isinstance(design['colors'],list) or not 3<=len(design['colors'])<=5:raise ValueError('DESIGN需要3–5个有职责的颜色')

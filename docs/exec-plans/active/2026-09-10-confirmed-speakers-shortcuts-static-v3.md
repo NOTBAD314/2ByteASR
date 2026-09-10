@@ -13,11 +13,13 @@
 - [x] 默认只吸附真实字幕/素材边界、播放头、标记/视频切点；像素门、hysteresis、Alt与真实鼠标跨缩放验证。
 - [x] 快捷键在现有工具区内编辑/重置/冲突/保存/取消；V1/V1+V2 暂停/播放实屏非黑、实例/parent/媒体/窗口/进程不变。
 - [x] L→暂停→普通1×、手动倍率分离、边缘10px/resize优先、Stage9 HTTP Snapshot零请求回归。
-- [ ] A全部通过后至多一次独立包，Build Truth/包内自检/短测、SHA256、文档和提交。
+- [x] A全部通过后至多一次独立包，Build Truth/包内自检/短测、SHA256、文档和提交。
 - [ ] B读取字幕设计规范，V3 DesignSpec实际消费视觉字段；同一句/背景/安全区三份1920×1080静态英雄帧与1:1裁切/无A-B-C标签对照，多背景逐项检查。禁止自动选择与动画。
 
 ## Current state
 开始 2026-09-10 19:05 CST / 11:05 UTC。A硬截止20:20 CST /12:20 UTC；B启动后60分钟，最迟21:20 CST /13:20 UTC停止。入口HEAD 90ae0de；唯一既有未跟踪 dist-prev-8f242df-prebuild/ 保留。旧计划身份待确认结论已由本轮用户确认取代。
+
+最终状态：A于19:39完成；B于20:02因合格透明吉祥物资产缺失停在资产门。内置image_gen唯一一次请求返回HTTP404，没有输出图片；没有Grok调用、没有动画/视频渲染、没有第二次构建。V3契约与三份明确标记“未生成英雄帧”的设计计划已保存，实际三份资产前置门均阻断，rendered_options=0、checked=0、selected_concept_id为空。不能声明STATIC OPTIONS READY。本计划保留active等待资产服务恢复或合格资产输入。
 
 ## Tasks
 1. 修复应用阻断、事务与独立显示映射，管理页改善，真实窗口验证。
@@ -43,6 +45,42 @@ Qt按文件独立运行；QTest真实QWindow鼠标/键盘，实屏抓取保留mp
 - 19:34 第二里程碑：恢复/候选最终21项、Stage9离线/回环47项、旧管理/声学/倍率9项、旧切分合并20项、主题尺寸7项均通过。100%实际DPR鼠标77项，150%新增1秒极限zoom/S01与S02双向边缘后79项。源码正常入口183项通过，真实V1/V1+V2四场的打开前/打开后/关闭后12张Studio原生屏幕图均非黑；已亲看快捷键功能、双视频及管理斑马纹/双轨/空白无吸附图。
 - 首次workflow-r1虽171逻辑断言通过，但截图拍到前台Premiere，像素门作废。增加HWND归属硬断言与仅测试窗口原生置顶，不重建句柄后，workflow-owned-r2的183项才作为有效像素证据。未用重复重跑覆盖产品失败；此项属于验收捕获修正。
 - S03第一里程碑commit 816a91f；源码阶段A门已满足，准备第二提交及唯一独立onedir。尚未进入B。
+- 19:39 阶段A完成（约34分钟）。第二提交a037af4；唯一构建89.839秒，12,158,938字节。Build Truth505输入/493原文件/258归档模块差异0；源码与包内正常入口各183项通过，包内Stage9真实Provider/CLI/cache replay均0。旧Stage9包SHA未变。B自19:39 CST /11:39 UTC起算，硬截止20:39 CST /12:39 UTC。
+- 20:02 B停止于资产硬门（约23分钟，未达到60分钟上限）。读取了用户指定字幕/HyperFrames/GSAP/Remotion规范；按HTML标题和实图认定正面Balatro CRT Mult、负面雪坡探看，不按A/B编号猜。唯一内置imagegen调用立即404；仓库无合格透明熊，近期生成目录实际为兔耳角色精灵，无替代资格。没有重试或换API/模型，没有生成占位稿。
+- V3新增15项视觉字段的结构校验、实际静态HTML层/颜色/字体/局部底板消费、可信本地PNG/WebP身份/Alpha/尺寸资产门、逐项视觉证据门；`prepare_static_v3_options`先核验全三稿资产再返回静态预览文档，不调用Provider、不自动选择、不创建MotionSpec。默认既有V2生成/运行时保持兼容；V3是显式静态编译入口，尚未作为Studio默认候选发布。
+- 三份设计计划（冰原承台/雪脊切面/霜雪徽冠）与schema在`examples/web-themes/polar-static-v3/`，全部motif_asset=null/asset_source=pending。V3新17项+旧英雄帧/动作15项=32定向测试通过，仅证明技术契约。实际资产门结果`tmp/confirmed-speakers/v3-asset-gate.json`的三项均BLOCKED_MOTIF_ASSET。请求prompt及404在`v3-imagegen-request.md`。全画面、1:1裁切、contact sheet、多背景视觉验证仍未完成，checked=0是失败而非放行。
+
+## 阶段A交付证据
+- 包：`dist/confirmed-speakers-20260910/2ByteASR/2ByteASR.exe`（运行a037af4）。SHA256=`23f1f78fd84164f7d66dd42cd790637da3f032ce57d84f43a68fc842d088c21a`；SourceSHA256=`54321dfe025df5392b063357593deb0efede7f3dc754ee172d19ff090633d370`。git_dirty仅来自既有dist-prev未跟踪目录，已验证源码指纹/原文件/编译模块一致。
+- 说话人前图：用户本轮附件1/2；当前修复后应用前/未应用/应用后：`tmp/confirmed-speakers/headed-r3/{before-manager,pending-manager,applied-manager}.png`。同一可见当前工程双轨：`dual-tracks-current-studio.png`；32项完整记录`result.json`。
+- 独立可查看的已应用工程：`tmp/confirmed-speakers/headed-r3/confirmed-current-project.2byteproj`，1轨32→2轨49（原始S02=32、S03=17），S02→显示S01、S03→显示S02。它是本轮实际按钮应用/保存/重开的显式验证副本，原用户工程/缓存只读不改；修复面向任意当前打开工程的同一应用链，未创建隐藏候选冒充。
+- 空白不吸附/字幕真边/视频边：`tmp/confirmed-speakers/snap-100/{blank-no-snap-8000,real-cue-edge-8000,real-video-edge-8000}.png`；150%与高zoom复验在`snap-150`。
+- 快捷键实屏：`tmp/confirmed-speakers/workflow-frozen/V1-shortcut-paused-open.png`与`V2-shortcut-playing-open.png`，同目录含四场×前/开/关12图和183项JSON；源码有效证据在`workflow-owned-r2`。`workflow-r1`像素门作废，不能引用其Premiere截图。
+- Stage9离线47项、管理/时序/倍率9项、恢复/候选21项、切分合并20项、主题尺寸7项、已有导出2项通过；不将重复集合累加。100%77与150%79真实鼠标门；源码/包正常入口各183。构建/Build Truth在`tmp/confirmed-speakers/build`，包内自检在`frozen-stage9`。
 
 ## Blockers
-暂无；阶段B严格依赖A的全部验收。
+阶段B缺合格的可辨北极熊+滑雪镜透明PNG/WebP；内置imagegen返回404。遵守用户“没有合格资产就报告阻塞”的硬要求，不生成/交付失败候选，不声称三稿已就绪。取得资产后需接本地静态浏览器验收并补齐三背景/实际尺寸/裁切/contact sheet，等待用户选择；不自动进入动画。
+
+## 阶段A截图
+
+用户反馈原图（应用前仍只有S02）：
+
+![用户反馈说话人管理](../../../tmp/confirmed-speakers/user-before-speaker-manager.png)
+
+当前应用成功、代表片段/斑马纹/候选提示：
+
+![应用成功后的管理页](../../../tmp/confirmed-speakers/headed-r3/applied-manager.png)
+
+同一个当前工程的两条真实字幕轨和双说话人列表：
+
+![双轨当前工程](../../../tmp/confirmed-speakers/headed-r3/dual-tracks-current-studio.png)
+
+空白位置不显示吸附反馈；靠近真实S02字幕边缘才显示目标：
+
+![空白位置无吸附](../../../tmp/confirmed-speakers/snap-100/blank-no-snap-8000.png)
+
+![真实字幕边缘吸附](../../../tmp/confirmed-speakers/snap-100/real-cue-edge-8000.png)
+
+唯一新包中的内嵌快捷键页面，V1/V2播放画面均正常：
+
+![新包快捷键与双视频](../../../tmp/confirmed-speakers/workflow-frozen/V2-shortcut-playing-open.png)

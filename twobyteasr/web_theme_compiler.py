@@ -113,6 +113,34 @@ def code_gate(raw, instruction, scope, design_version=1):
                            sanitizer_changes=warnings)
 
 
+def prepare_static_v3_options(payload, text, *, asset_root, background_data=""):
+    """Compile a complete static review set without Provider or motion calls.
+
+    Kept separate from WebThemeDocument/GSAP execution: a static design is not
+    yet an approved animated theme. The local browser is the review consumer.
+    """
+    from .theme_art_direction_v2 import validate_art_direction
+    from .theme_design_spec_v3 import compile_static_html, resolve_motif, DesignSpecError
+    value = validate_art_direction(copy.deepcopy(payload))
+    concepts = value.get('concepts', [])
+    if len(concepts) != 3 or any(c['design'].get('visual_contract_version') != 3 for c in concepts):
+        raise DesignSpecError('静态选择门需要恰好三个V3设计')
+    for key, getter in (
+        ('底板结构', lambda d:d['local_backplate']['structure']),
+        ('熊与文字相对位置', lambda d:d['composition_silhouette']['motif_position']),
+        ('字体', lambda d:d['font_family']),
+    ):
+        if len({getter(c['design']) for c in concepts}) != 3:
+            raise DesignSpecError('三个静态方向必须有不同的'+key)
+    # Fail before compiling any option when any required asset is unavailable.
+    for concept in concepts:
+        resolve_motif(concept['design'], asset_root)
+    return dict(visual_contract_version=3, selected_concept_id='', motion_authored=False,
+                options=[dict(id=c['id'], name=c['name'], design=copy.deepcopy(c['design']),
+                              html=compile_static_html(c['design'], text, asset_root=asset_root, background_data=background_data))
+                         for c in concepts])
+
+
 def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_seconds=None,
                   cancel_check=None,stage_callback=None,on_stream_text=None,effect_scope='subtitle',
                   request_id='',render_validator=None,stage_event_callback=None,resume_design=None,
