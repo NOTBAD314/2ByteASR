@@ -26,9 +26,9 @@ DesignSpec V3：design.visual_contract_version=3，保留metaphor/silhouette/hie
 并给出canvas_transparent、local_backplate、text_fill_layers、gradient_stops、outline_layers、shadow_layers、
 material_stack、palette_roles、motif_asset、asset_source、asset_min_display_size、composition_silhouette、semantic_integration、motion_beats、safe_area。
 透明画布允许、且本次要求字幕簇的局部冰雪底板。text_fill_layers明确渐变，gradient_stops引用颜色职责；至少两层非单黑描边。
-北极熊和滑雪镜必须是可识别的合格透明PNG/WebP，提供真实资产来源；没有资产时motif_asset=null、asset_source.kind=pending，明确阻塞。
+角色仅在有清楚可辨的合格PNG/WebP时使用。图像工具404/超时/不可用后，记录实际错误，motif_asset=null、asset_source.kind=omitted，立即生成无角色方案，不阻断排版、底板、材质和构图。
 不得用inline SVG、CSS图形、emoji、抽象白块代替关键吉祥物，不允许捏造资产路径或已通过的视觉检查。
-三稿轮廓、底板、熊位置、字体材质和密度不同；同句同背景同1920x1080及底部安全区。
+三稿轮廓、底板、主题元素、字体材质和密度不同；同句同背景同1920x1080及底部安全区。无角色稿不保留空的角色占位区。
 motion_beats此时只写动作隐喻说明，禁止MotionSpec、GSAP代码或任何动画。输出结构化设计，不输出HTML。
 """
 
@@ -104,7 +104,7 @@ def validate_design_spec(spec):
         raise DesignSpecError("本设计需要围绕字幕簇的局部冰雪底板")
     for key in ("role", "edge_role"):
         role_in({"role":plate.get(key)})
-    if plate.get("structure") not in {"ice-ledge", "split-slab", "snow-crest"}:
+    if plate.get("structure") not in {"ice-ledge", "split-slab", "snow-crest", "glacier-window", "frost-ticket"}:
         raise DesignSpecError("local_backplate.structure不受支持")
     materials = spec["material_stack"]
     if not isinstance(materials, list) or not 1 <= len(materials) <= 3:
@@ -115,7 +115,7 @@ def validate_design_spec(spec):
             raise DesignSpecError("未知material_stack材质")
         _number(layer.get("opacity"),.01,.5,"material.opacity")
     layout = spec["composition_silhouette"]
-    if not isinstance(layout,dict) or layout.get("motif_position") not in {"left", "right", "center"} or not layout.get("description"):
+    if not isinstance(layout,dict) or layout.get("motif_position") not in {"left", "right", "center", "none"} or not layout.get("description"):
         raise DesignSpecError("composition_silhouette需要轮廓说明和熊的位置")
     _number(layout.get("width"), 700, 1500, "silhouette.width")
     _number(layout.get("font_size"), 60, 100, "silhouette.font_size")
@@ -137,10 +137,10 @@ def validate_design_spec(spec):
     if not isinstance(beats,dict) or set(beats) != {"build","breathe","resolve"} or not all(isinstance(v,str) and v.strip() for v in beats.values()):
         raise DesignSpecError("motion_beats此时只允许三段动作隐喻文字")
     source = spec["asset_source"]
-    if not isinstance(source,dict) or source.get("kind") not in {"pending","existing","imagegen"} or not source.get("description"):
+    if not isinstance(source,dict) or source.get("kind") not in {"pending","omitted","existing","imagegen"} or not source.get("description"):
         raise DesignSpecError("asset_source需要真实来源，缺失资产明确pending")
     asset = spec["motif_asset"]
-    if source["kind"] == "pending":
+    if source["kind"] in {"pending","omitted"}:
         if asset is not None:
             raise DesignSpecError("pending资产不能伪造motif_asset")
     elif not isinstance(asset,dict) or not asset.get("path") or not re.fullmatch(r"[0-9a-f]{64}",str(asset.get("sha256",""))):
@@ -177,17 +177,31 @@ def resolve_motif(spec, asset_root):
     return "data:"+mime+";base64,"+base64.b64encode(blob).decode("ascii")
 
 
+def optional_motif(spec,asset_root):
+    """An unavailable/unsuitable character degrades to a complete character-free design."""
+    if spec.get('motif_asset') is None:
+        return None,dict(status='omitted',reason=spec.get('asset_source',{}).get('description','no character asset'),
+                         provider_error=spec.get('asset_source',{}).get('provider_error'))
+    try:
+        return resolve_motif(spec,asset_root),dict(status='qualified')
+    except (DesignSpecError,OSError,ValueError) as exc:
+        return None,dict(status='omitted',reason=str(exc),category='character_asset_unavailable')
+
+
 def compile_static_html(spec, text, *, asset_root, background_data=""):
-    """Consume every visual layer; only return a document when an asset exists."""
+    """Consume the visual contract; missing characters never block static typography."""
     spec = validate_design_spec(spec)
-    motif = resolve_motif(spec,asset_root)
+    motif,asset_status = optional_motif(spec,asset_root)
     from .web_theme_fonts import FONT_FILES, offline_font_css
     family = spec.get("font_family")
     if family not in FONT_FILES:
         raise DesignSpecError("font_family必须是已注入的本地字体")
     if background_data and not re.fullmatch(r"data:image/(?:png|webp|jpeg);base64,[A-Za-z0-9+/=]+",background_data):
         raise DesignSpecError("背景必须为调用者冻结的本地图像数据")
-    def color(role): return spec["palette_roles"][role]
+    aliases={'ice_white':spec['gradient_stops'][0]['role'],'ice_blue':spec['gradient_stops'][-1]['role'],
+             'blue_grey':spec['local_backplate']['edge_role'],'deep_blue':spec['local_backplate']['role'],
+             'glacier':spec['gradient_stops'][-1]['role']}
+    def color(role): return spec["palette_roles"].get(role,spec['palette_roles'].get(aliases.get(role,''),next(iter(spec['palette_roles'].values()))))
     def rgba(role,opacity):
         rgb = color(role)
         return f"rgba({int(rgb[1:3],16)},{int(rgb[3:5],16)},{int(rgb[5:7],16)},{opacity})"
@@ -211,6 +225,32 @@ def compile_static_html(spec, text, *, asset_root, background_data=""):
     font_css=offline_font_css(family)
     variables=";".join(f"--palette-{key}:{value}" for key,value in spec["palette_roles"].items())
     asset_size=spec["asset_min_display_size"]
+    decoration='''<div class="v3-structure" aria-hidden="true"><i class="joint joint-left"></i><i class="joint joint-right"></i><i class="crest"></i><i class="edge-rail"></i><i class="facet"></i></div>'''
+    # All theme elements carry the plate, border or stamped treatment. No
+    # pseudo-character is substituted when the optional mascot is unavailable.
+    extra_css=f'''
+.without-motif .v3-type{{left:80px;right:80px;top:97px}}
+.v3-structure{{position:absolute;inset:0;pointer-events:none;color:{color('ice_blue')}}}
+.v3-structure i{{position:absolute;display:block}}
+.glacier-window .v3-backplate{{inset:64px 0 9px;clip-path:polygon(3% 0,97% 0,100% 20%,100% 80%,97% 100%,3% 100%,0 80%,0 20%);border:0;background:linear-gradient(160deg,{color('blue_grey')},{color('deep_blue')} 16%,{color('deep_blue')} 75%,{color('blue_grey')});box-shadow:inset 0 3px 0 {color('ice_white')},inset 0 -6px 0 {color('deep_blue')}}}
+.glacier-window .v3-backplate::before{{content:"";position:absolute;inset:9px 13px;border:2px solid {color('ice_blue')};clip-path:polygon(2% 0,98% 0,100% 16%,100% 84%,98% 100%,2% 100%,0 84%,0 16%);background:linear-gradient(174deg,{rgba('ice_blue',.22)},transparent 30%,{rgba('glacier',.1)} 80%);box-shadow:inset 0 1px 0 {rgba('ice_white',.8)}}}
+.glacier-window .joint{{top:90px;width:42px;height:68px;border:2px solid {color('ice_blue')};background:linear-gradient(100deg,{color('blue_grey')},{color('deep_blue')});clip-path:polygon(0 14%,80% 0,100% 14%,100% 86%,80% 100%,0 86%)}}
+.glacier-window .joint-left{{left:-12px}}.glacier-window .joint-right{{right:-12px;transform:scaleX(-1)}}
+.glacier-window .edge-rail{{left:12%;right:12%;top:60px;height:6px;border-top:2px solid {color('ice_white')};background:{color('glacier')}}}
+.glacier-window .facet{{top:66px;left:51px;width:30px;height:127px;background:linear-gradient(130deg,{rgba('ice_white',.22)},transparent);clip-path:polygon(0 0,100% 0,35% 100%,0 100%)}}
+.split-slab .v3-backplate{{inset:82px 14px 6px;transform:skewX(-7deg);border:0;background:linear-gradient(168deg,{color('ice_white')} 0%,{color('blue_grey')} 8%,{color('deep_blue')} 10%,{color('blue_grey')} 82%,{color('ice_blue')} 84%,{color('deep_blue')} 100%);clip-path:polygon(3% 0,96% 0,100% 20%,97% 86%,68% 100%,2% 92%,0 68%)}}
+.split-slab .v3-type{{top:83px;left:100px;right:88px}}
+.split-slab .edge-rail{{bottom:6px;left:50px;right:62px;height:26px;background:linear-gradient(177deg,{color('ice_blue')},{color('glacier')} 30%,{color('deep_blue')} 35%);clip-path:polygon(0 0,100% 0,85% 75%,30% 100%,0 55%)}}
+.split-slab .facet{{left:9px;bottom:23px;width:89px;height:137px;background:linear-gradient(122deg,{color('ice_white')} 0 25%,{color('ice_blue')} 26% 52%,{color('blue_grey')} 53% 76%,{color('glacier')} 77%);clip-path:polygon(63% 0,100% 72%,46% 100%,0 75%);filter:drop-shadow(4px 3px 0 {color('deep_blue')})}}
+.split-slab .joint-right{{right:0;top:87px;width:67px;height:91px;background:linear-gradient(70deg,{color('ice_blue')},{color('blue_grey')});clip-path:polygon(0 0,84% 0,100% 45%,30% 100%)}}
+.frost-ticket .v3-backplate{{inset:58px 20px 10px;border:3px solid {color('blue_grey')};background:linear-gradient(155deg,{color('ice_white')},{color('ice_blue')} 60%,{color('blue_grey')});clip-path:polygon(0 4%,100% 0,100% 91%,1% 100%);box-shadow:inset 0 3px 0 {color('ice_white')},inset 0 -10px 0 {rgba('deep_blue',.15)}}}
+.frost-ticket::before{{content:"";position:absolute;inset:65px 17px 7px;background:{rgba('deep_blue',.55)};clip-path:polygon(0 4%,100% 0,100% 91%,1% 100%)}}
+.frost-ticket .v3-type{{left:220px;right:45px;top:95px}}
+.frost-ticket .joint-left{{left:33px;top:66px;width:167px;height:127px;border-right:2px dashed {color('blue_grey')};background:radial-gradient(circle at 50% 50%,{color('ice_white')} 0 31%,{color('ice_blue')} 32% 40%,{color('deep_blue')} 41% 42%,transparent 43%)}}
+.frost-ticket .crest{{left:84px;top:104px;width:64px;height:64px;background:linear-gradient(140deg,{color('blue_grey')},{color('deep_blue')});clip-path:polygon(42% 0,58% 0,58% 28%,82% 12%,90% 25%,66% 42%,100% 42%,100% 58%,67% 58%,90% 77%,82% 89%,58% 72%,58% 100%,42% 100%,42% 72%,18% 89%,10% 77%,33% 58%,0 58%,0 42%,33% 42%,10% 25%,18% 12%,42% 28%)}}
+.frost-ticket .edge-rail{{left:239px;right:65px;top:79px;height:3px;background:linear-gradient(90deg,{color('blue_grey')} 0 35%,transparent 35% 38%,{color('blue_grey')} 38% 100%)}}
+.frost-ticket .joint-right{{right:42px;bottom:25px;width:43px;height:11px;background:repeating-linear-gradient(90deg,{color('deep_blue')} 0 2px,transparent 2px 5px)}}
+'''
     return f'''<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>{escape(spec.get("name","V3 static"))}</title>
 <style>{font_css}
 html,body{{margin:0;width:1920px;height:1080px;overflow:hidden;background:transparent}}
@@ -227,17 +267,18 @@ html,body{{margin:0;width:1920px;height:1080px;overflow:hidden;background:transp
 .v3-motif{{position:absolute;bottom:12px;left:12px;width:{asset_size['width']}px;height:{asset_size['height']}px;object-fit:contain}}
 .right .v3-motif{{left:auto;right:8px}}.right .v3-type{{left:30px;right:220px}}
 .center .v3-motif{{left:50%;transform:translateX(-50%);bottom:auto;top:0}}.center .v3-type{{top:{asset_size['height']}px;left:110px;right:110px}}
-</style><div class="frame">{f'<img class="game" src="{background_data}" alt="">' if background_data else ''}<div class="subtitle-placement">
-<div class="v3-cluster {shape} {layout['motif_position']}" data-semantic-integration="{escape(spec['semantic_integration'],quote=True)}">
-<div class="v3-backplate">{''.join(materials)}</div><img class="v3-motif" src="{motif}" alt="戴滑雪镜的北极熊">
+{extra_css}</style><div class="frame">{f'<img class="game" src="{background_data}" alt="">' if background_data else ''}<div class="subtitle-placement">
+<div class="v3-cluster {shape} {layout['motif_position'] if motif else 'without-motif'}" data-character-status="{asset_status['status']}" data-semantic-integration="{escape(spec['semantic_integration'],quote=True)}">
+<div class="v3-backplate">{''.join(materials)}</div>{decoration}{f'<img class="v3-motif" src="{motif}" alt="戴滑雪镜的北极熊">' if motif else ''}
 <div class="v3-type">{''.join(layers)}</div></div></div></div></html>'''
 
 
 def validate_static_visual_evidence(evidence):
     """A technical render or checked=0 can never satisfy the human selection gate."""
-    required = ("gradient_visible","layered_edges","local_backplate","bear_recognizable",
-                "goggles_recognizable","integrated_silhouette","readable_actual_size",
+    required = ("gradient_visible","layered_edges","local_backplate","integrated_silhouette","readable_actual_size",
                 "palette_consumed","safe_area","reference_completeness")
+    if isinstance(evidence,dict) and evidence.get('character_present'):
+        required += ('bear_recognizable','goggles_recognizable')
     checked = evidence.get("checked",0) if isinstance(evidence,dict) else 0
     if isinstance(checked,bool) or not isinstance(checked,int) or checked <= 0:
         raise DesignSpecError("checked=0：没有有效静态视觉检查")

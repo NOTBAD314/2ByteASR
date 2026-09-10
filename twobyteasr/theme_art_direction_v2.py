@@ -58,11 +58,13 @@ motion（entrance/hold/exit）,signature_elements（1至3项）,risks（数组�
 V2_HERO_SYSTEM='''你是静态动态排版设计师。只实现输入DESIGN.md对应的一张英雄帧。
 输出严格JSON主题对象{name,concept,palette:{primary,secondary,background,accent,text},appearance:{fontFamily,fontSize,bold,color,strokeColor,strokeWidth},stageHtml:"",stageCss:"",cueHtml,cueCss,notes}。
 concept点名实际语义.class。正文{{text}}或{{words}}，宿主提供.wt-cue，不能重复嵌套。
-静态CSS，禁止animation/transition/@keyframes、脚本、事件、外部资源和随机数。允许原创内联SVG。
+静态CSS，禁止animation/transition/@keyframes、脚本、事件、外部资源和随机数。允许清楚的几何主题结构，不得用难辨的inline SVG/CSS/emoji冒充角色。
 .wt-cue{position:absolute;inset:0;width:100%;height:100%}，内部class布局，不改变subtitle-placement。
 字体从输入可用字体选一个，思源/微软雅黑只回退；CSS用var(--wt-font)、var(--wt-size)，尺寸calc(N * var(--wt-u))，1u=12px。
 主题与字形形成共同轮廓，不能贴纸加普通字幕；必要笔画完整，任意字幕可替换，长句可换行。
 默认透明底部安全区x5%..95% y75%..95%，字幕第一层级。3–5个有职责的颜色，材质优先于光效。
+画布透明与局部字幕底板独立；不能因“透明”删除局部底板。需求中的文字渐变、多层边缘、框体、材质和颜色职责必须落实到可见CSS图层，不能仅填palette元数据。
+角色资产不可用时直接省略角色，完整制作文字/底板/材质/构图，不留空的角色占位区，不因此停止本阶段。
 HTML/CSS合计≤6500字。notes含DESIGN_V2_HERO_GSAP。此时不写动画。'''
 
 V2_CODE_SYSTEM='''你是动态排版设计师，在已选静态hero_theme上添加MotionSpec，不重做已选轮廓。
@@ -166,7 +168,7 @@ def preview_theme(concept):
 .framed-right .direction-detail{{display:none}}'''
     # The component card must honor the director's explicit transparent/no-bar
     # decision. Materials belong to the symbol, not an invented wide plate.
-    if re.search('无底栏|无框|透明',concept.get('composition','')):
+    if re.search('无底栏|无框',concept.get('composition','')):
         css+='''.framed-right{background:transparent;border:0;clip-path:none;padding-left:0}
 .framed-right .direction-type{color:var(--wt-color);-webkit-text-stroke:calc(.09*var(--wt-u)) #233844;transform:skewX(-6deg);font-weight:800}
 .framed-right .direction-symbol{height:calc(9*var(--wt-u));width:calc(4*var(--wt-u));right:calc(.6*var(--wt-u));transform:rotate(8deg)}

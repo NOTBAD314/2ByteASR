@@ -20,6 +20,8 @@ MotionSpec 是现有 WebTheme 文档的可选字段。Python 验证版本、内�
 
 ## 验证边界
 
+2026-09-10后续用户修订（覆盖此前V3资产硬门）：角色是可选资源；已知404/超时/不可用只记录错误并省略角色，不能阻止静态排版、底板、材质和构图。禁止抽象熊/emoji占位，允许完全无角色的合格静态设计。`optional_motif`保留严格资产读取器的身份/Alpha校验，但将不可用结果转换为omitted状态；静态证据只在character_present=true时要求角色辨识门。默认V2预览也不得因“透明画布”删除局部框体。用户选择门与单一GSAP时间权威保持不变。
+
 2026-09-10 V3静态契约追加：透明画布与局部底板分开，颜色职责必须真实消费至渐变/多层边缘/材质。关键吉祥物先核验本地PNG/WebP及来源、身份、Alpha和最小尺寸；缺少合格资产时保留设计并停止，不用SVG/CSS/emoji占位，不发放静态候选。静态编译不创建空GSAP时间线，动作隐喻仅记录为文字；必须在三背景、实际尺寸及逐项图像硬门之后等待用户选择，再进入既有MotionSpec路径。checked=0或平均分不能替代这些门。此次实现为显式静态入口，未改变已分发的A验收包和旧运行时。
 
 `verify_motion_spec.py` 比较正反 seek、短 cue、硬清除与六张生产 Remotion 帧；`verify_motion_video.py` 比较实际 ProRes 4444 解码帧；`verify_theme_hyperframes.py` 将原始 HTML/CSS/字体与共享编译器交给官方 CLI 的 lint、check、keyframes。CLI 宿主仅登记同一条 timeline，没有第二套动画。

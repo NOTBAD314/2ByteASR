@@ -1,0 +1,519 @@
+{
+  "schema_version": 2,
+  "visual_contract_version": 3,
+  "workflow": "v3-static-only",
+  "text": "啊感觉他就是你看",
+  "selected_concept_id": "",
+  "status": "STATIC_REVIEW_PENDING",
+  "concepts": [
+    {
+      "id": "glacier-window",
+      "name": "冰川舱窗",
+      "design": {
+        "visual_contract_version": 3,
+        "canvas_transparent": true,
+        "local_backplate": {
+          "enabled": true,
+          "structure": "glacier-window",
+          "role": "deep_blue",
+          "edge_role": "blue_grey"
+        },
+        "text_fill_layers": [
+          {
+            "kind": "linear_gradient",
+            "stops": "gradient_stops",
+            "angle": 180,
+            "opacity": 1
+          }
+        ],
+        "gradient_stops": [
+          {
+            "role": "ice_white",
+            "offset": 0
+          },
+          {
+            "role": "ice_blue",
+            "offset": 0.42
+          },
+          {
+            "role": "glacier",
+            "offset": 1
+          }
+        ],
+        "outline_layers": [
+          {
+            "role": "deep_blue",
+            "width": 8
+          },
+          {
+            "role": "ice_blue",
+            "width": 5
+          },
+          {
+            "role": "blue_grey",
+            "width": 1.5
+          }
+        ],
+        "shadow_layers": [
+          {
+            "role": "deep_blue",
+            "x": 0,
+            "y": 4,
+            "blur": 3,
+            "opacity": 0.65
+          }
+        ],
+        "material_stack": [
+          {
+            "kind": "frost_grain",
+            "role": "ice_white",
+            "opacity": 0.1
+          },
+          {
+            "kind": "etched_lines",
+            "role": "glacier",
+            "opacity": 0.08
+          }
+        ],
+        "palette_roles": {
+          "ice_white": "#F4FCFF",
+          "ice_blue": "#C7E8F4",
+          "blue_grey": "#7699AE",
+          "deep_blue": "#213949",
+          "glacier": "#69BCD9"
+        },
+        "motif_asset": null,
+        "asset_source": {
+          "kind": "omitted",
+          "description": "图像路由404，主动采用完整无角色方案",
+          "provider_error": {
+            "category": "image_provider_route_not_found",
+            "status_code": 404,
+            "tool": "image_gen.imagegen",
+            "provider": "内置image_gen；底层provider未暴露",
+            "http_request_url": null,
+            "reason": "尚未确认具体404原因",
+            "observed_error": "image generation failed: http 404 Not Found: Some(\"\")",
+            "new_requests_this_round": 0,
+            "retries": 0
+          }
+        },
+        "asset_min_display_size": {
+          "width": 200,
+          "height": 180
+        },
+        "safe_area": {
+          "canvas": [
+            1920,
+            1080
+          ],
+          "bounds": [
+            96,
+            810,
+            1824,
+            1026
+          ]
+        },
+        "hierarchy": "文字第一，熊与局部冰雪框第二，刻痕等材质第三",
+        "colors": [
+          {
+            "hex": "#F4FCFF",
+            "role": "ice_white"
+          },
+          {
+            "hex": "#C7E8F4",
+            "role": "ice_blue"
+          },
+          {
+            "hex": "#7699AE",
+            "role": "blue_grey"
+          },
+          {
+            "hex": "#213949",
+            "role": "deep_blue"
+          },
+          {
+            "hex": "#69BCD9",
+            "role": "glacier"
+          }
+        ],
+        "forbidden": [
+          "抽象白块",
+          "手绘复杂inline SVG吉祥物",
+          "普通黑色圆角字幕条",
+          "随机emoji",
+          "孤立下划线",
+          "角落贴纸",
+          "CSS动画",
+          "自动选稿"
+        ],
+        "content_relevance": "同句“啊感觉他就是你看”：让熊的视线、承重或指向真实参与整簇的阅读方向",
+        "name": "冰川舱窗",
+        "font_family": "Source Han Sans SC",
+        "font": "Source Han Sans SC；本地字体内嵌",
+        "metaphor": "舱窗锁扣扣住两端边框；细长上沿接光面与内框围合字幕，体现极地设备的结构感",
+        "silhouette": "低矮的冰蓝舱窗与左右锁扣连成完整横向轮廓，正文坐在霜面玻璃的中央",
+        "material": "凝霜玻璃、深蓝灰内胆、冰白接光棱边；顶部入光、下沿压暗，左右锁扣连接底板",
+        "rhythm": "仅静态英雄帧；建立/静读/收束的动作隐喻留待用户选择后实现",
+        "semantic_integration": "舱窗锁扣扣住两端边框；细长上沿接光面与内框围合字幕，体现极地设备的结构感",
+        "motion_beats": {
+          "build": "两侧锁扣推进，玻璃舱窗从中间撑开，字幕由内层显现",
+          "breathe": "文字静读，只让上沿接光发生一次短反射",
+          "resolve": "锁扣回收，内框向中间合拢并清空"
+        },
+        "composition_silhouette": {
+          "description": "低矮的冰蓝舱窗与左右锁扣连成完整横向轮廓，正文坐在霜面玻璃的中央",
+          "motif_position": "none",
+          "width": 1040,
+          "font_size": 90
+        }
+      }
+    },
+    {
+      "id": "snow-ridge",
+      "name": "雪脊切面",
+      "design": {
+        "visual_contract_version": 3,
+        "canvas_transparent": true,
+        "local_backplate": {
+          "enabled": true,
+          "structure": "split-slab",
+          "role": "blue_grey",
+          "edge_role": "ice_blue"
+        },
+        "text_fill_layers": [
+          {
+            "kind": "linear_gradient",
+            "stops": "gradient_stops",
+            "angle": 180,
+            "opacity": 1
+          }
+        ],
+        "gradient_stops": [
+          {
+            "role": "ice_white",
+            "offset": 0
+          },
+          {
+            "role": "ice_blue",
+            "offset": 0.42
+          },
+          {
+            "role": "glacier",
+            "offset": 1
+          }
+        ],
+        "outline_layers": [
+          {
+            "role": "deep_blue",
+            "width": 14
+          },
+          {
+            "role": "glacier",
+            "width": 9
+          },
+          {
+            "role": "ice_white",
+            "width": 3
+          }
+        ],
+        "shadow_layers": [
+          {
+            "role": "deep_blue",
+            "x": 0,
+            "y": 6,
+            "blur": 1,
+            "opacity": 0.85
+          }
+        ],
+        "material_stack": [
+          {
+            "kind": "etched_lines",
+            "role": "deep_blue",
+            "opacity": 0.13
+          },
+          {
+            "kind": "ice_strata",
+            "role": "ice_white",
+            "opacity": 0.18
+          }
+        ],
+        "palette_roles": {
+          "ice_white": "#F4FCFF",
+          "ice_blue": "#C7E8F4",
+          "blue_grey": "#7699AE",
+          "deep_blue": "#213949",
+          "glacier": "#69BCD9"
+        },
+        "motif_asset": null,
+        "asset_source": {
+          "kind": "omitted",
+          "description": "图像路由404，主动采用完整无角色方案",
+          "provider_error": {
+            "category": "image_provider_route_not_found",
+            "status_code": 404,
+            "tool": "image_gen.imagegen",
+            "provider": "内置image_gen；底层provider未暴露",
+            "http_request_url": null,
+            "reason": "尚未确认具体404原因",
+            "observed_error": "image generation failed: http 404 Not Found: Some(\"\")",
+            "new_requests_this_round": 0,
+            "retries": 0
+          }
+        },
+        "asset_min_display_size": {
+          "width": 205,
+          "height": 185
+        },
+        "safe_area": {
+          "canvas": [
+            1920,
+            1080
+          ],
+          "bounds": [
+            96,
+            810,
+            1824,
+            1026
+          ]
+        },
+        "hierarchy": "文字第一，熊与局部冰雪框第二，刻痕等材质第三",
+        "colors": [
+          {
+            "hex": "#F4FCFF",
+            "role": "ice_white"
+          },
+          {
+            "hex": "#C7E8F4",
+            "role": "ice_blue"
+          },
+          {
+            "hex": "#7699AE",
+            "role": "blue_grey"
+          },
+          {
+            "hex": "#213949",
+            "role": "deep_blue"
+          },
+          {
+            "hex": "#69BCD9",
+            "role": "glacier"
+          }
+        ],
+        "forbidden": [
+          "抽象白块",
+          "手绘复杂inline SVG吉祥物",
+          "普通黑色圆角字幕条",
+          "随机emoji",
+          "孤立下划线",
+          "角落贴纸",
+          "CSS动画",
+          "自动选稿"
+        ],
+        "content_relevance": "同句“啊感觉他就是你看”：让熊的视线、承重或指向真实参与整簇的阅读方向",
+        "name": "雪脊切面",
+        "font_family": "Smiley Sans",
+        "font": "Smiley Sans；本地字体内嵌",
+        "metaphor": "左侧棱晶与底板有承重接触，雪脊切面承托倾斜字行，正文与结构共享运动方向",
+        "silhouette": "斜切承托、左侧立体冰晶与底部断层构成上轻下实的雪脊，字形呈前倾动势",
+        "material": "多层硬雪、晶体切面和深蓝投影；文字高处冰白，下部淡蓝，底板为倾斜冻结切面",
+        "rhythm": "仅静态英雄帧；建立/静读/收束的动作隐喻留待用户选择后实现",
+        "semantic_integration": "左侧棱晶与底板有承重接触，雪脊切面承托倾斜字行，正文与结构共享运动方向",
+        "motion_beats": {
+          "build": "晶体首先落位，雪脊从它的根部延展，字行顺切面显现",
+          "breathe": "冻结正文，晶体侧面只完成一次微弱折光",
+          "resolve": "雪脊沿斜切方向分层收回，正文随上层消失"
+        },
+        "composition_silhouette": {
+          "description": "斜切承托、左侧立体冰晶与底部断层构成上轻下实的雪脊，字形呈前倾动势",
+          "motif_position": "none",
+          "width": 1020,
+          "font_size": 98
+        }
+      }
+    },
+    {
+      "id": "frost-ticket",
+      "name": "霜印票根",
+      "design": {
+        "visual_contract_version": 3,
+        "canvas_transparent": true,
+        "local_backplate": {
+          "enabled": true,
+          "structure": "frost-ticket",
+          "role": "ice_blue",
+          "edge_role": "blue_grey"
+        },
+        "text_fill_layers": [
+          {
+            "kind": "linear_gradient",
+            "stops": "gradient_stops",
+            "angle": 180,
+            "opacity": 1
+          }
+        ],
+        "gradient_stops": [
+          {
+            "role": "ice_white",
+            "offset": 0
+          },
+          {
+            "role": "ice_blue",
+            "offset": 0.42
+          },
+          {
+            "role": "glacier",
+            "offset": 1
+          }
+        ],
+        "outline_layers": [
+          {
+            "role": "deep_blue",
+            "width": 9
+          },
+          {
+            "role": "blue_grey",
+            "width": 6
+          },
+          {
+            "role": "ice_white",
+            "width": 2
+          }
+        ],
+        "shadow_layers": [
+          {
+            "role": "deep_blue",
+            "x": 0,
+            "y": 3,
+            "blur": 2,
+            "opacity": 0.4
+          }
+        ],
+        "material_stack": [
+          {
+            "kind": "frost_grain",
+            "role": "deep_blue",
+            "opacity": 0.05
+          }
+        ],
+        "palette_roles": {
+          "ice_white": "#F5FAF6",
+          "ice_blue": "#C4DFE8",
+          "blue_grey": "#86A3B6",
+          "deep_blue": "#264153",
+          "glacier": "#87B6CF"
+        },
+        "motif_asset": null,
+        "asset_source": {
+          "kind": "omitted",
+          "description": "图像路由404，主动采用完整无角色方案",
+          "provider_error": {
+            "category": "image_provider_route_not_found",
+            "status_code": 404,
+            "tool": "image_gen.imagegen",
+            "provider": "内置image_gen；底层provider未暴露",
+            "http_request_url": null,
+            "reason": "尚未确认具体404原因",
+            "observed_error": "image generation failed: http 404 Not Found: Some(\"\")",
+            "new_requests_this_round": 0,
+            "retries": 0
+          }
+        },
+        "asset_min_display_size": {
+          "width": 196,
+          "height": 140
+        },
+        "safe_area": {
+          "canvas": [
+            1920,
+            1080
+          ],
+          "bounds": [
+            96,
+            810,
+            1824,
+            1026
+          ]
+        },
+        "hierarchy": "文字第一，熊与局部冰雪框第二，刻痕等材质第三",
+        "colors": [
+          {
+            "hex": "#F5FAF6",
+            "role": "ice_white"
+          },
+          {
+            "hex": "#C4DFE8",
+            "role": "ice_blue"
+          },
+          {
+            "hex": "#86A3B6",
+            "role": "blue_grey"
+          },
+          {
+            "hex": "#264153",
+            "role": "deep_blue"
+          },
+          {
+            "hex": "#87B6CF",
+            "role": "glacier"
+          }
+        ],
+        "forbidden": [
+          "抽象白块",
+          "手绘复杂inline SVG吉祥物",
+          "普通黑色圆角字幕条",
+          "随机emoji",
+          "孤立下划线",
+          "角落贴纸",
+          "CSS动画",
+          "自动选稿"
+        ],
+        "content_relevance": "同句“啊感觉他就是你看”：让熊的视线、承重或指向真实参与整簇的阅读方向",
+        "name": "霜印票根",
+        "font_family": "ZCOOL KuaiLe",
+        "font": "ZCOOL KuaiLe；本地字体内嵌",
+        "metaphor": "雪晶压印属于票根左栏，虚线和框体共同组织左右信息，字行印在主票面而非悬浮贴纸",
+        "silhouette": "轻色霜面票根与左侧压印雪晶形成紧凑的不对称印刷版式，正文占右侧主体",
+        "material": "霜面纸纤维、冰蓝印章、细齿虚线与压边；右上受光，左段压印更深",
+        "rhythm": "仅静态英雄帧；建立/静读/收束的动作隐喻留待用户选择后实现",
+        "semantic_integration": "雪晶压印属于票根左栏，虚线和框体共同组织左右信息，字行印在主票面而非悬浮贴纸",
+        "motion_beats": {
+          "build": "票根沿进纸方向展开，雪晶落印后字行显现",
+          "breathe": "正文静读，压印表面的高光轻轻移动一次",
+          "resolve": "票根沿虚线折合，字行随主票面收回"
+        },
+        "composition_silhouette": {
+          "description": "轻色霜面票根与左侧压印雪晶形成紧凑的不对称印刷版式，正文占右侧主体",
+          "motif_position": "none",
+          "width": 1050,
+          "font_size": 84
+        }
+      }
+    }
+  ],
+  "references": {
+    "positive": {
+      "title": "Balatro CRT Mult",
+      "html": "tmp/caption-audit-20260910/visual/A-audit-copy.html",
+      "frame": "tmp/caption-audit-20260910/visual/A-game-1500.png"
+    },
+    "negative": {
+      "title": "雪坡探看",
+      "html": "tmp/caption-audit-20260910/visual/B-audit-copy.html",
+      "frame": "tmp/caption-audit-20260910/visual/B-game-1500.png"
+    },
+    "background": "tmp/caption-audit-20260910/visual/game.png"
+  },
+  "character_mode": "omitted",
+  "image_provider": {
+    "category": "image_provider_route_not_found",
+    "status_code": 404,
+    "tool": "image_gen.imagegen",
+    "provider": "内置image_gen；底层provider未暴露",
+    "http_request_url": null,
+    "reason": "尚未确认具体404原因",
+    "observed_error": "image generation failed: http 404 Not Found: Some(\"\")",
+    "new_requests_this_round": 0,
+    "retries": 0
+  }
+}

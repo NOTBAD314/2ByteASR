@@ -33,12 +33,14 @@ def swatch_asset(spec,tmp_path):
     return path
 
 
-def test_three_pending_designs_are_valid_but_cannot_emit_hero_documents(tmp_path):
+def test_three_pending_designs_degrade_without_blocking_hero_documents(tmp_path):
     payload=options()
     for c in payload['concepts']:
         validate_design_spec(c['design'])
-    with pytest.raises(MotifAssetUnavailable,match='缺少合格'):
-        prepare_static_v3_options(payload,payload['text'],asset_root=tmp_path)
+    result=prepare_static_v3_options(payload,payload['text'],asset_root=tmp_path)
+    assert len(result['options'])==3 and result['selected_concept_id']==''
+    assert all('class="v3-motif"' not in option['html'] for option in result['options'])
+    assert all(row['status']=='omitted' for row in result['asset_status'].values())
     assert list(tmp_path.iterdir()) == []
     assert payload['selected_concept_id'] == ''
 
@@ -78,6 +80,7 @@ def test_opaque_image_cannot_claim_transparency(tmp_path):
     Image.new('RGB',(256,256),'white').save(path)
     d['motif_asset']['sha256']=hashlib.sha256(path.read_bytes()).hexdigest()
     with pytest.raises(DesignSpecError,match='Alpha'):resolve_motif(d,tmp_path)
+    assert 'class="v3-motif"' not in compile_static_html(d,'无角色方案仍应成立',asset_root=tmp_path)
 
 
 def test_compiler_consumes_layers_palette_and_preserves_static_selection_boundary(tmp_path):
