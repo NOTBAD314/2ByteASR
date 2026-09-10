@@ -107,8 +107,12 @@
       "user_rating": null,
       "local_refinement_count": 0,
       "limitations": [
-        "首轮本地验证器将审美门混入schema；HTTP原始正文未保留，无法编译或评分，未重发"
-      ]
+        "首轮本地验证器将审美门混入schema；HTTP原始正文未保留，无法编译或评分，未重发",
+        "应用级调用1次，底层实际设计HTTP2次（SSE→整段回退），另readiness1次；未达到严格单次底层请求门"
+      ],
+      "wire_design_http_requests": 2,
+      "wire_readiness_http_requests": 1,
+      "transport_fallback": "Existing HTTP adapter fell back from SSE to a complete-response request, both HTTP 200. This was an automatic transport fallback, not a second operator trial."
     },
     {
       "provider": "grok_account",
@@ -142,5 +146,6 @@
         "首轮原始Grok响应从已有流日志恢复，未重发"
       ]
     }
-  ]
+  ],
+  "request_count_scope": "application-level design calls; wire-level fallback requests counted separately when observable"
 }

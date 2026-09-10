@@ -58,3 +58,5 @@ antigravity / gemini-3.8-flash-high · 仅当前稿件的助手视觉评价，�
 只记录本次样本，不据此宣称模型长期最稳定或审美最好。所有候选用户评分为空。
 
 [完整Provider证据](./provider-results.json) · [候选身份和单次改进记录](./manifest.json)。Grok的第一名主题另经过真实Studio保存重开及3秒生产导出；其它两份只有浏览器静态验收，不能称全部通过Studio和成片。
+
+DeepSeek请求数特别说明：1次应用调用内部产生了2次设计HTTP请求（SSE→整段回退，均HTTP200），另有1次readiness探针。不可把应用调用数冒充底层请求数；本轮没有手动重发其试稿。

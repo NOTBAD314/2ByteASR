@@ -51,6 +51,7 @@
 - 无运行中的用户 EXE，实际用户测试版本暂不能确认。
 
 ## P1 milestone / provider evidence
+- 最后复核HTTP日志更正计数：DeepSeek为1次应用级调用，但现有adapter在SSE→整段回退时实际发送2次设计HTTP（均200），另有1次readiness。严格“一次底层请求”门未通过；前文“每家1次”均指应用调用，不能当成wire请求数。未手动重发DeepSeek。本轮不再扩展传输修复。
 - 开始15:48 UTC，设计阶段截止17:03 UTC。用户直接消息确认了DeepSeek api.deepseek.com/Agy/Grok/Codex CLI可接收P1要求、样文、同游戏帧与schema；此前两次自动审批拒绝未发请求。可选Agy交叉审稿又因派生候选图片载荷被拒，未再外发，改由本助手直接读图。
 - common输入SHA256=5f8453760b772640998db614bca1df576c219866b320559d9c1ea5e9c555ddba，两个批次一致。但文字端点只收到同帧引用与说明，Agy明确无工具读图，所以“所有Provider相同像素输入”未通过，不能称多模态公平对比。
 - 实际设计请求每家1次：Codex CLI默认模型（实际模型名未返回）20.422s/首token19.468s；Grok4.6 80.422s/73.016s；Agy gemini-3.8-flash-high 32.906s/30.422s；DeepSeekV4 Pro41.625s/首token未记录。均返回合法JSON/schema。Agy另有一次0.015s本地载荷预检失败，未发出请求。
@@ -71,3 +72,11 @@
 8. **image_gen**：无需调用，实际调用0、图片404路由0。
 9. **偏好持久化**：[版本化记录](../../design/caption-preferences.json)；[新进程8门回读](../../../tmp/caption-runtime-trials/source-selftest/result.json)。3个pending试稿/0用户选择，正例为空；测试另证实接受且评分>=8才入最近最多两项参考，拒绝稿不入。没有训练/自动学习声明。
 10. **未通过**：原用户EXE进程身份不可回溯；原工程字体问题无现场复现；P0完整阶段性能/视频预取/ASS增量尚缺；全局多组重叠显示未新增完整矩阵；三个方向多样性部分不足；Provider一致像素输入未过、Agy视觉没实证、DeepSeek原稿丢失；两稿未做Studio/视频导出；旧p64整文件Qt退出和round19旧fixture失败保留。源码验证不能代替最终包或真人认可。计划保持active，不移到completed。
+
+## 唯一构建（16:52–16:56 UTC）
+- P0提交2542b74；P1提交0c71324。独立构建192.9秒，无第二次构建、未覆盖旧包。入口旧dist-prev未跟踪目录始终保留；metadata git_dirty=true来自该既存目录，产品源文件在构建时已提交。
+- EXE：dist/caption-runtime-20260911/2ByteASR/2ByteASR.exe，12,209,059 bytes，SHA256=57a312aced2bff2b1f9c7d8f89802d25f4457faf0ced74da7f9105dd44c2d800。
+- 进程内git=0c71324df57bab0bece7419578a5648e69c8609e，SourceSHA256=a06fb479b4098d21c60a71c10e442f8196fc18d3ef9a3cc7e2c0eb0a62a868e0。519输入/507原文件/264归档模块/1构建spec差异0；离线自检8门通过、外部请求0、偏好3pending/0用户选择。[Build Truth](../../../tmp/caption-runtime-trials/build-truth.json)、[包内回读](../../../tmp/caption-runtime-trials/frozen-selftest/result.json)。
+- 包内真实短场景完成：frozen-runtime正常exit0，五预设各5.03–5.05秒静音、31状态含真实重开均单行；普通确认30/30、median2.1923/P952.9520ms。frozen-review-edit真实编辑Enter30/30、median5.29575/P956.7653ms，按键内整表/ASS重建各0；默认静音。实屏已读，不以json标记代替看图。[包内状态证据](../../../tmp/caption-runtime-trials/frozen-runtime/result.json)、[包内编辑Enter](../../../tmp/caption-runtime-trials/frozen-review-edit/result.json)。
+- 三份静态候选另随包复制到examples/web-themes/provider-static-20260911（34个审阅文件），不是第二次构建；EXE及源码指纹未改。
+- 17:04 UTC验收收口：实现工作未再扩展，全部未通过项保持开放；P1实现/设计在16:52前完成，之后仅构建/包内检查/报告。没有全量ASR或长播放，正式构建1次。真人审美/真实工程反馈待用户，不将本计划移动为completed。
