@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-10四回归轮最新独立包为`dist/studio-four-regressions-20260910/2ByteASR/2ByteASR.exe`，运行c082108，12,177,582字节，SHA256=`b3fe309956570d2348f437f94900fe5c4ff1bb61b1760f7d28f7a514ad351bde`，SourceSHA=`eaa7c40211a0762b63ecc9c3b090332736e16e6db3831e60552511c321d2ce2f`。仅一次174.416秒构建，509输入/497原文件/259归档模块一致；包内离线自检0请求，正常入口187门通过，最长场景0.828秒静音，新增7.8秒播放硬保护。当前源码与旧默认dist/2ByteASR的8f242df不可混称；不覆盖旧目录，具体运行身份来自新EXE进程内自检与Build Truth。
+
 2026-09-10人工确认追加的唯一独立A验收包为`dist/confirmed-speakers-20260910/2ByteASR/2ByteASR.exe`，运行a037af4，12,158,938字节，SHA256=`23f1f78fd84164f7d66dd42cd790637da3f032ce57d84f43a68fc842d088c21a`。89.839秒构建，505输入/493原始文件/258归档模块与源码一致，包内无网络Stage9自检及正常入口183项通过。此包包含内嵌快捷键与人工S03恢复，后续V3静态设计源码单独提交，不构建第二包。旧包未覆盖。
 
 2026-09-10说话人恢复轮仅构建一次`dist/speaker-recovery-20260910/2ByteASR/2ByteASR.exe`（c5f1470）。Build Truth对该提交504输入/492原文件/258归档模块零差异，Stage9离线自检通过；正常入口105门通过不等于像素验收全过，随后确认其窄工具栏重叠。最终源码90ae0de已修正，受用户一次构建上限约束未重建，故该包不是最终HEAD全匹配交付。新`TWOBYTEASR_ACCEPTANCE_SCENARIO=speaker-workflow`沿用tmp/配置隔离守卫，经正常主窗口验证本地工具和静音短倍率状态；不会运行ASR或外部Provider。

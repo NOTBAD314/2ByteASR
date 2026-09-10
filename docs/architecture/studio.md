@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-10用户更新V3规则：`optional_motif`将404/缺失/不合格角色转换为omitted，不再阻断静态排版/材质/构图；`resolve_motif`仍可单独严格核验资产。三无角色结构由DesignSpec颜色/填充/边缘/材质实际编译；legacy preview不再因“透明”删除局部底板，hero提示词也明确元数据不能代替图层。已交付三静态稿及12帧检查，选中id为空，未替换正式主题或创建新动画；正式生产应用/MotionSpec/成片仍待用户选择后的验证。
+
 ## 2026-09-10 四回归追加
 
 快捷键只保留入布局的顶部入口；旧无parent键盘按钮不得存在于_hub_toolbar_hidden（进入Studio会统一setVisible）。冷启窗口验证必须断言仅主HWND，不能只做前后集合不变。管理表的控件wrapper按FontMetrics/minimumSizeHint和QSS外部cell padding动态定列/行，单行片段居中，多行QTextLayout全高换行。

@@ -5,6 +5,10 @@
 
 ## 🔴 用户可见故障
 
+### 待核实：较长MOSS跨标签交叉（2026-09-10）
+
+本轮指定34秒短交接已修并实屏验证，但已确认双轨副本另有4组较长数据交叉（700/313/437/273ms），没有独立真叠说证据。现标记`unverified_long_overlap`并保留review，不把MOSS区间自身当作已完成真人判断，也不盲裁可能覆盖完整后续词句的长段。原声学/文字不改。精确cue对和区间见`tmp/studio-four-regressions/handoff-real-r3/result.json`；后续应按短片段人工/独立声学证据单独裁定，不完整ASR重跑、不重判S03身份。[本轮报告](exec-plans/completed/2026-09-10-studio-four-regressions-static-v3.md)
+
 ### KI-30 ⚪ 原始Node认证弹窗未定性（2026-09-09）
 
 - 原弹窗不在本轮运行现场，标题/完整可执行路径/命令/PID/PPID没有历史证据，不能将其冒认为OAuth或防火墙窗口。

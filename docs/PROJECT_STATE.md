@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-10 22:20 · 四回归修复与无角色V3静态稿交付**：运行源码6846a06/f9cf641/c082108，入口HEAD曾为c8bfcf6；开始时无运行中的Studio，未冒用旧包身份。删除启动孤立键盘按钮，3次冷启各31门仅主窗口；管理表按FontMetrics/QSS padding动态测量，175%/100%/150%有效78/79/79门。缩略图改毫秒LOD/真实PTS/粗细渐进，31.8–35.6秒250ms细采样15个PTS正确，14视口门通过；指定交接34130→34033ms，数据重叠97→0，原生sub-text/Undo/生产自动保存/SRT/ASS25門通过；较长未验证交叉4组仍review。唯一新包`dist/studio-four-regressions-20260910/2ByteASR/2ByteASR.exe`，运行c082108，12,177,582字节，SHA256=`b3fe309956570d2348f437f94900fe5c4ff1bb61b1760f7d28f7a514ad351bde`，SourceSHA=`eaa7c40211a0762b63ecc9c3b090332736e16e6db3831e60552511c321d2ce2f`；509输入/497原文件/259归档一致，包内187正常入口门与0请求自检通过。用户取消熊硬门后已生成冰川舱窗/雪脊切面/霜印票根三份静态HTML、全图/1:1与评分，12浏览器帧/透明安全区/字体检查、32相关测试通过；不调用图像失败路由、不自动选稿、不改正式主题、不动画。详见[完成计划与八项报告](exec-plans/completed/2026-09-10-studio-four-regressions-static-v3.md)。
+
 **2026-09-10 20:02 · A完成，V3在透明资产门阻塞**：A唯一包与32项真实S03应用、源码/冻结各183项正常入口、Build Truth及Stage9零请求证据见下段及[本轮计划](exec-plans/active/2026-09-10-confirmed-speakers-shortcuts-static-v3.md)。B内置imagegen唯一调用HTTP404，无输出；仓库无合格透明北极熊滑雪镜，未使用SVG/emoji/白块替代。V3新增15项视觉字段/静态颜色图层消费/资产身份Alpha门/逐项视觉拒收门与显式静态编译入口，17新+15既有测试通过；三份设计计划在`examples/web-themes/polar-static-v3/`，并非英雄帧。实际rendered_options=0、checked=0、未选择：三稿/裁切/contact sheet/多背景视觉门均未完成，不能称STATIC OPTIONS READY。未写动画、未渲染视频、未请求Grok、未第二次构建；源码B契约不在a037af4阶段A包中。计划保持active，待合格资产。
 
 **2026-09-10 19:39 · 已确认双主播阶段A验收完成，进入V3静态稿**：816a91f/a037af4修复S06未确认阻断S03应用、独立显示编号、60%自动候选跨度、代表片段与斑马纹、仅可见点吸附、工具区内嵌快捷键。真实工程同窗口1轨32cue→2轨49cue，raw S02→显示S01/raw S03→显示S02；32窗口门及保存重开/SRT/Undo通过，原数据哈希不变。源码/唯一冻结包正常入口各183项、100%/150%鼠标77/79项、定向回归均通过。有效截图均断言Studio HWND归属；第一次被Premiere遮挡的截图明确作废。唯一新包`dist/confirmed-speakers-20260910/2ByteASR/2ByteASR.exe`，运行a037af4，12,158,938字节，SHA256=`23f1f78fd84164f7d66dd42cd790637da3f032ce57d84f43a68fc842d088c21a`，89.839秒构建；505输入/493原文件/258归档模块Build Truth差异0，Stage9包内自检0真实请求。B从19:39起限60分钟，仅三份静态候选，不动画、不再构建。[计划及完整交付证据](exec-plans/active/2026-09-10-confirmed-speakers-shortcuts-static-v3.md)。
@@ -953,3 +955,4 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 - 2026-09-06(Recovery Session 7)：按用户要求重建dist/2ByteASR/2ByteASR.exe，隔离frozen冷启动及构建指纹核对通过；旧包备份tmp/ui-recovery-exe/run-20260906-223429/previous-build。构建日志/首屏/指纹在同目录，等待用户验收。公开发布卫生门仍有既有round46验证脚本本机路径问题。
 
 - 2026-09-10（Stage9）：e2ce52c/20c1b9e，99定向门、受控8次HTTP与7/7零请求缓存复用、一次独立包及冻结自检/Build Truth通过；2项旧fallback失败和首次兼容测试隔离证据缺口保留。
+- 2026-09-10（四回归与无角色V3）：6846a06/f9cf641/c082108，冷启3次、三DPI表格、毫秒LOD/15真实PTS、34.033秒交接、唯一包187入口门/Build Truth通过；三静态稿与评分就绪，待用户选择，长MOSS交叉4组仍需独立复核。

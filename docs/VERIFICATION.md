@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-09-10 四回归有界验收
+
+`verify_speaker_workflow.py`包内/源码正常入口新增“可见顶层窗口只有主HWND”硬门与7.8秒静音播放保护；`TWOBYTEASR_P0_COLD_ONLY=1`仅冷启+快捷键编辑/关闭，3次各31门。`verify_speaker_layout_headed.py`以FontMetrics/minimumSizeHint/QSS padding核对全表、真实截图，175%/100%/150%有效78/79/79门。多屏不同DPI时先将测试窗口绑定主屏再以实际DPR断言，不把QT_SCALE_FACTOR当实际DPI；实屏必须验证HWND归属。
+
+`verify_viewport_lod_headed.py`仅一个30秒真实视口与31.8–35.6秒，记录离散LOD、精确请求/PTS、粗图即时保留、细图补齐、取消、GUI事件与缓存。测Python/PyAV后台吞吐时采用processEvents+Python短sleep显式让出GIL；反复QTest.qWait会把测试线程持锁造成的等待混成产品慢。真实滚轮仍用Qt事件，不能用内部setter冒充交互。
+
+`verify_handoff_headed.py`等待整个StudioReadiness完成，验证当前项目自动可撤销收口、真实mpv sub-text/屏幕、生产自动保存和SRT/ASS。仅暂停seek，无长播放。原生ASS没有HTML DOM，应报告厘秒事件与首次消失的实际视频PTS，不虚构亚帧节点销毁时间。证据与失败保存在tmp/studio-four-regressions。
+
 ## 2026-09-10 已确认双主播与内嵌快捷键
 
 `verify_confirmed_speakers_headed.py`从真实源工程/缓存只读创建显式验证副本，通过现有管理按钮、QWindow真实鼠标打开S02/S03下拉并选择main，其余保持待确认；实际应用与保存按钮、异步切换工程后重开、Undo/Redo、分轨SRT及哈希门。不能混合QWidget/QWindow鼠标；重开必须等待project_path改变且持有旧对象引用，不能只比较可能复用的Python id。
