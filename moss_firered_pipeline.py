@@ -60,7 +60,7 @@ MOSS_OVERLAP_CONFLICT_SECONDS = 0.15
 # 二者分开，避免为了三主播直播而把大量一次性节目/角色声全部写入成片。
 MOSS_AUTO_MAX_HOST_SPEAKERS = 4
 MOSS_MAX_EXPECTED_SPEAKERS = 6
-MOSS_HOST_MIN_SPAN_RATIO = 0.80
+MOSS_HOST_MIN_SPAN_RATIO = 0.60  # Candidate timeline persistence; never voiceprint similarity.
 MOSS_HOST_MIN_ACTIVE_BIN_RATIO = 0.75
 FIRERED_LLM_MIN_GPU_GB = 15.5
 # 走增量识别的主力后端。三十六轮起不含 "api"：增量层把整块 45s 当
@@ -2624,6 +2624,9 @@ def select_host_speakers(
             "chars": sum(len(legacy.content_only(item.get("text", ""))) for item in rows),
         }
     max_bins = max(item["bins"] for item in stats.values())
+    for speaker, item in stats.items():
+        print(f"   [说话人候选] raw_moss_label={speaker} timeline_span_ratio={item['span_ratio']:.4f} "
+              f"candidate_min_span_ratio={MOSS_HOST_MIN_SPAN_RATIO:.2f} identity_confirmed=false")
     max_count = max(item["count"] for item in stats.values())
     eligible = [
         speaker

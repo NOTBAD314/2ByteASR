@@ -650,13 +650,31 @@ class RecoverSpeakersCommand(SpeakerStateCommand):
         self.after_evidence = copy.deepcopy(recovered.asr_evidence)
         self.before_order = list(project.studio_state.get("speaker_track_order", []))
         self.after_order = list(recovered.studio_state.get("speaker_track_order", []))
+        self.error = ""
+        self._committed = False
 
     def _restore(self, forward):
-        self.project.generation_metadata = copy.deepcopy(self.after_metadata if forward else self.before_metadata)
-        self.project.asr_evidence = copy.deepcopy(self.after_evidence if forward else self.before_evidence)
-        self.project.studio_state["speaker_track_order"] = list(self.after_order if forward else self.before_order)
-        self._apply(self.after_speakers if forward else self.before_speakers,
-                    self.after_cues if forward else self.before_cues)
+        backup = (copy.deepcopy(self.project.generation_metadata), copy.deepcopy(self.project.asr_evidence),
+                  copy.deepcopy(self.project.studio_state), copy.deepcopy(self.project.speakers), copy.deepcopy(self.project.cues))
+        self.error = ""
+        try:
+            self.project.generation_metadata = copy.deepcopy(self.after_metadata if forward else self.before_metadata)
+            self.project.asr_evidence = copy.deepcopy(self.after_evidence if forward else self.before_evidence)
+            self.project.studio_state["speaker_track_order"] = list(self.after_order if forward else self.before_order)
+            self._apply(self.after_speakers if forward else self.before_speakers,
+                        self.after_cues if forward else self.before_cues)
+            self._committed = True
+        except Exception as exc:
+            (self.project.generation_metadata, self.project.asr_evidence, self.project.studio_state,
+             self.project.speakers, self.project.cues) = backup
+            self.error = f"{type(exc).__name__}: {exc}"
+            if not self._committed:
+                self.setObsolete(True)
+            try:
+                if self.changed:
+                    self.changed()
+            except Exception as refresh_error:
+                self.error += f"；回滚后刷新失败：{refresh_error}"
 
     def redo(self):
         self._restore(True)

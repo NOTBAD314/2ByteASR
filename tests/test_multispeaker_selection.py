@@ -48,6 +48,22 @@ def test_auto_mode_keeps_three_stable_hosts_but_rejects_one_off_voice():
     assert set(selected) == {"S01", "S02", "S03"}
 
 
+def test_auto_candidate_span_60_percent_has_named_diagnostics(capsys):
+    rows = []
+    for label, times in (("S02", [0,60,120,239]), ("S03", [20,80,140,199]), ("S06", [30,90,150,209])):
+        rows.extend(_segment(label, start) for start in times)
+    reviews = []
+    legacy = SimpleNamespace(RUNTIME_EXPECTED_SPEAKERS=0, content_only=lambda text:text,
+                             add_review_item=lambda *args, **kwargs: reviews.append(args))
+    assert pipeline.MOSS_HOST_MIN_SPAN_RATIO == .60
+    selected = pipeline.select_host_speakers(rows, 300, legacy)
+    assert set(selected) == {"S02", "S03", "S06"}
+    output = capsys.readouterr().out
+    assert "timeline_span_ratio=0.6000" in output
+    assert "candidate_min_span_ratio=0.60 identity_confirmed=false" in output
+    assert any("说话人需要确认" in row for row in reviews)
+
+
 def _build_legacy(events):
     return SimpleNamespace(
         RUNTIME_EXPECTED_SPEAKERS=0,

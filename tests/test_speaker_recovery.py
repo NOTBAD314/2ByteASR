@@ -8,7 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtGui import QUndoStack
 from PySide6.QtWidgets import QApplication
-from twobyteasr.speaker_recovery import candidate_snapshot, candidate_statistics, load_candidate_snapshot, rebuild_selected_speakers, representative_interval
+from twobyteasr.speaker_recovery import candidate_snapshot, candidate_statistics, load_candidate_snapshot, rebuild_selected_speakers, representative_interval, selected_display_mapping, recovery_preview
 from twobyteasr.studio_commands import RecoverSpeakersCommand
 from twobyteasr.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject, save_project, load_project, save_autosave
 
@@ -28,8 +28,9 @@ def test_auto_requires_confirmation_without_claiming_an_identity():
     project, state = fixture_project()
     assert state["needs_confirmation"] and state["expected_speakers"] == 0
     assert state["roles"] == {"S02": "main", "S03": "unconfirmed", "S06": "unconfirmed"}
-    with pytest.raises(ValueError, match="需要确认"):
-        rebuild_selected_speakers(project, state, state["roles"])
+    result = rebuild_selected_speakers(project, state, state["roles"])
+    assert result.generation_metadata["speaker_recovery"]["unconfirmed_candidates"] == ["S03", "S06"]
+    assert not result.generation_metadata["speaker_recovery"]["needs_confirmation"]
 
 
 @pytest.mark.parametrize("second", ["S03", "S06"])
@@ -46,11 +47,60 @@ def test_user_choice_restores_only_two_tracks_and_reuses_existing_text(second):
     assert state["raw_segments"] == raw_before
 
 
-def test_explicit_two_does_not_silently_accept_one():
+def test_manual_labels_override_expected_count_hint():
     project, state = fixture_project()
     state["expected_speakers"] = 2
-    with pytest.raises(ValueError, match="预期 2"):
-        rebuild_selected_speakers(project, state, {"S02": "main", "S03": "game", "S06": "ignore"})
+    result = rebuild_selected_speakers(project, state, {"S02": "main", "S03": "game", "S06": "ignore"})
+    assert [s.id for s in result.speakers] == ["S02"]
+
+
+def test_confirmed_s03_applies_while_s06_remains_unconfirmed():
+    project, state = fixture_project()
+    roles = dict(state["roles"], S03="main")
+    result = rebuild_selected_speakers(project, state, roles)
+    assert {c.speaker_id for c in result.cues} == {"S02", "S03"}
+    assert {s.id: s.name for s in result.speakers} == {"S02": "S01", "S03": "S02"}
+    assert result.generation_metadata["speaker_recovery"]["roles"]["S06"] == "unconfirmed"
+    assert recovery_preview(project, state, roles) == {"S02": 1, "S03": 3}
+
+
+def test_manual_short_low_support_label_is_never_filtered():
+    project, state = fixture_project()
+    state["raw_segments"] = [row for row in state["raw_segments"] if row["speaker"] != "S03"]
+    state["raw_segments"].append(dict(speaker="S03", start=3., end=3.2, text="是"))
+    result = rebuild_selected_speakers(project, state, dict(state["roles"], S03="main"))
+    assert [c.text for c in result.cues if c.speaker_id == "S03"] == ["是"]
+
+
+def test_display_ranking_and_custom_name_survive_round_trip(tmp_path):
+    project, state = fixture_project()
+    state["raw_segments"].append(dict(speaker="S03", start=33., end=37., text="更长发言"))
+    project.speakers[0].name = "主播甲"
+    roles = dict(state["roles"], S03="main")
+    result = rebuild_selected_speakers(project, state, roles)
+    assert selected_display_mapping(state, roles) == {"S03": "S01", "S02": "S02"}
+    assert next(s for s in result.speakers if s.id == "S02").name == "主播甲"
+    reopened = load_project(save_project(result, tmp_path / "named.2byteproj"))
+    again = rebuild_selected_speakers(reopened, reopened.generation_metadata["speaker_recovery"], roles)
+    assert {s.id:s.name for s in again.speakers} == {"S02":"主播甲", "S03":"S01"}
+    from twobyteasr.studio_subtitle_export import export_subtitle_artifacts, SubtitleExportOptions
+    artifacts = export_subtitle_artifacts(again, tmp_path, "双轨", SubtitleExportOptions(speaker_mode="per_speaker"))
+    assert {a.speaker_id:a.path.name for a in artifacts} == {"S03":"双轨_S01.srt", "S02":"双轨_S02.srt"}
+
+
+def test_failed_refresh_rolls_back_current_project_atomically():
+    app = QApplication.instance() or QApplication([])
+    project, state = fixture_project()
+    before = copy.deepcopy(project.to_dict())
+    result = rebuild_selected_speakers(project, state, dict(state["roles"], S03="main"))
+    def fail():
+        raise RuntimeError("test refresh failure")
+    command = RecoverSpeakersCommand(project, result, fail)
+    stack = QUndoStack()
+    stack.push(command)
+    assert "test refresh failure" in command.error
+    assert project.to_dict() == before
+    assert stack.count() == 0
 
 
 def test_undo_redo_save_and_autosave_preserve_speakers_and_raw_evidence(tmp_path):

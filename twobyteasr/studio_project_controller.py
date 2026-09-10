@@ -935,8 +935,9 @@ class StudioProjectController:
         page = self.page
         project = self.session.project
         pending = bool(project and project.generation_metadata.get("speaker_recovery", {}).get("needs_confirmation"))
+        unapplied = bool(getattr(page, "_speaker_roles_pending", False))
         if hasattr(page, "speaker_manager_button"):
-            page.speaker_manager_button.setText("说话人管理 · 待确认" if pending else "说话人管理")
+            page.speaker_manager_button.setText("说话人管理 · 待应用" if unapplied else "说话人管理 · 待确认" if pending else "说话人管理")
             page.speaker_manager_button.setToolTip("检测到多个持续说话人，需要确认。打开全部 MOSS 标签试听并恢复轨道。" if pending else "说话人管理与 MOSS 缓存恢复")
         page.speaker.blockSignals(True)
         page.speaker.clear()

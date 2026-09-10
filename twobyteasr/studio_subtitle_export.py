@@ -164,9 +164,10 @@ def export_subtitle_artifacts(
         speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in visible_cues))
         used_names: set[str] = set()
         for speaker_id in speaker_ids:
-            # Stable edit-facing identity: video_S01.srt, video_S02.srt.
-            # Display-name changes must never rename an established delivery contract.
-            label = _speaker_filename(speaker_id)
+            # Confirmed recovery keeps raw IDs internally and persists a separate
+            # display/export numbering. Legacy projects keep their established IDs.
+            mapping = project.generation_metadata.get("speaker_recovery", {}).get("display_labels", {})
+            label = _speaker_filename(mapping.get(speaker_id, speaker_id))
             if label.casefold() in used_names:
                 label = f"{label}_{len(used_names) + 1}"
             used_names.add(label.casefold())

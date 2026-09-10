@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor
+from PySide6.QtCore import Qt, QTimer, QPointF
+from PySide6.QtGui import QColor, QTextLayout, QTextOption, QPalette, QBrush
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QTabWidget,
     QVBoxLayout,
     QWidget,
+    QStyledItemDelegate, QStyleOptionViewItem, QStyle,
 )
 
 from .studio_commands import (
@@ -47,6 +48,45 @@ from .studio_widgets import _icon
 if TYPE_CHECKING:
     from .studio_ui import SubtitleStudioPage
 
+
+class _CandidateExcerptDelegate(QStyledItemDelegate):
+    """Three readable, wrapping lines; the untouched originals remain in tooltip."""
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text.replace("\n", "\u2028")
+        opt.text = ""
+        opt.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        rect = opt.rect.adjusted(8, 6, -8, -6)
+        layout = QTextLayout(text, opt.font)
+        settings = QTextOption()
+        settings.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+        layout.setTextOption(settings)
+        painter.save()
+        painter.setClipRect(rect)
+        painter.setFont(opt.font)
+        painter.setPen(opt.palette.color(QPalette.ColorRole.HighlightedText if opt.state & QStyle.StateFlag.State_Selected else QPalette.ColorRole.Text))
+        layout.beginLayout()
+        y = 0.0
+        lines = []
+        for n in range(3):
+            line = layout.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(rect.width())
+            line.setPosition(QPointF(0, y))
+            y += line.height()
+            lines.append(line)
+        layout.endLayout()
+        for n, line in enumerate(lines):
+            if n == 2 and line.textStart() + line.textLength() < len(text):
+                tail = text[line.textStart():].split("\u2028", 1)[0] + "…"
+                painter.drawText(QPointF(rect.x(), rect.y() + line.y() + line.ascent()),
+                                 opt.fontMetrics.elidedText(tail, Qt.TextElideMode.ElideRight, rect.width()))
+            else:
+                line.draw(painter, QPointF(rect.topLeft()))
+        painter.restore()
+
 class SpeakerManagerDialog(QDialog):
     def __init__(self, page: "SubtitleStudioPage"):
         super().__init__(page)
@@ -54,7 +94,7 @@ class SpeakerManagerDialog(QDialog):
         self.setWindowTitle("说话人管理")
         self.setObjectName("toolDialog")
         self.setMinimumSize(720, 480)
-        self.resize(980, 620)
+        self.resize(1040, 740)
         apply_secondary_surface_theme(self)
         root = QVBoxLayout(self)
         self.tabs = QTabWidget()
@@ -173,7 +213,19 @@ class SpeakerManagerDialog(QDialog):
         self.candidate_note.setWordWrap(True)
         box.addWidget(self.candidate_note)
         self.candidate_table = QTableWidget(0, 6)
-        self.candidate_table.setHorizontalHeaderLabels(("MOSS 标签", "段数 / 时长", "时间分布（分:秒）", "代表原文", "用途", "试听"))
+        self.candidate_table.setHorizontalHeaderLabels(("显示 / 原始标签", "段数 / 时长", "时间分布（分:秒）", "代表片段", "用途", "试听"))
+        self.candidate_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.candidate_table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.candidate_table.setAlternatingRowColors(True)
+        self.candidate_table.setMouseTracking(True)
+        self.candidate_table.setItemDelegateForColumn(3, _CandidateExcerptDelegate(self.candidate_table))
+        theme = _active_theme(None)
+        light = QColor(theme.surface).lighter(110).name()
+        self.candidate_table.setStyleSheet(
+            f"QTableWidget {{ background:{light}; alternate-background-color:{theme.panel}; color:{theme.text}; }}"
+            f"QTableWidget::item {{ padding:6px; border-bottom:1px solid {theme.border}; }}"
+            f"QTableWidget::item:hover {{ background:{theme.surface_elevated}; }}"
+            f"QTableWidget::item:selected {{ background:{theme.selected}; color:{theme.text}; }}")
         self.candidate_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.candidate_table.verticalHeader().hide()
         header = self.candidate_table.horizontalHeader()
@@ -182,6 +234,9 @@ class SpeakerManagerDialog(QDialog):
         for column in (2, 3):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         box.addWidget(self.candidate_table, 1)
+        self.apply_summary = QLabel()
+        self.apply_summary.setWordWrap(True)
+        box.addWidget(self.apply_summary)
         actions = QHBoxLayout()
         self.load_cache_button = QPushButton("选择本素材 MOSS 缓存")
         self.load_cache_button.setObjectName("studioButton")
@@ -197,6 +252,7 @@ class SpeakerManagerDialog(QDialog):
         self.tabs.insertTab(0, panel, "候选恢复")
         self.tabs.setCurrentIndex(0)
         self._candidate_snapshot = None
+        self._applying = False
         self._load_candidates()
 
     @staticmethod
@@ -233,24 +289,64 @@ class SpeakerManagerDialog(QDialog):
         for row, item in enumerate(stats):
             label = item["label"]
             intervals = "、".join(_format_ms(round(start*1000)) for start, _ in item["intervals"])
-            sample = max((x for x in state["raw_segments"] if x.get("speaker") == label), key=lambda x: x["end"]-x["start"])
-            values = (label, f"{item['segments']} 段 / {item['seconds']:.2f}s", intervals, sample["text"])
+            samples = sorted((x for x in state["raw_segments"] if x.get("speaker") == label),
+                             key=lambda x: (-(x["end"] - x["start"]), x["start"]))[:3]
+            samples.sort(key=lambda x: x["start"])
+            excerpt = "\n".join(f"{_format_ms(round(x['start']*1000))}  {x['text']}" for x in samples)
+            full = "\n\n".join(f"{_format_ms(round(x['start']*1000))}  {x['text']}"
+                               for x in state["raw_segments"] if x.get("speaker") == label)
+            shown = state.get("display_labels", {}).get(label)
+            speaker = next((x for x in self.page.project.speakers if x.id == label), None)
+            display = (speaker.name or speaker.id if speaker else shown) or "候选"
+            values = (f"{display}\n原始 {label}", f"{item['segments']} 段 / {item['seconds']:.2f}s", intervals, excerpt)
             for col, value in enumerate(values):
                 cell = QTableWidgetItem(value)
-                cell.setToolTip(value)
+                cell.setToolTip(full if col == 3 else value)
+                cell.setData(Qt.ItemDataRole.UserRole, label)
                 self.candidate_table.setItem(row, col, cell)
             role = StudioComboBox()
             for title, value in (("待确认", "unconfirmed"), ("主要说话人", "main"), ("游戏或节目声", "game"), ("忽略", "ignore")):
                 role.addItem(title, value)
             role.setCurrentIndex(max(0, role.findData(state["roles"].get(label, "unconfirmed"))))
             self._role_boxes[label] = role
+            role.currentIndexChanged.connect(self._candidate_roles_changed)
             self.candidate_table.setCellWidget(row, 4, role)
             preview = QPushButton("试听")
             preview.setObjectName("studioButton")
             preview.setIcon(_icon("fa5s.play"))
             preview.clicked.connect(lambda _checked=False, label=label: self._preview_candidate(label))
             self.candidate_table.setCellWidget(row, 5, preview)
-            self.candidate_table.setRowHeight(row, 48)
+            self.candidate_table.setRowHeight(row, max(76, self.fontMetrics().lineSpacing()*3+16))
+        self._candidate_roles_changed()
+
+    def _candidate_roles_changed(self, *_args):
+        from .speaker_recovery import recovery_preview, selected_display_mapping
+        if self._candidate_snapshot is None or self._applying:
+            return
+        roles = {label: box.currentData() for label, box in self._role_boxes.items()}
+        changed = {label for label, role in roles.items() if role != self._candidate_snapshot["roles"].get(label)}
+        self.page._speaker_roles_pending = bool(changed)
+        self.page._populate_speakers()
+        counts = recovery_preview(self.page.project, self._candidate_snapshot, roles)
+        mapping = selected_display_mapping(self._candidate_snapshot, roles)
+        selected = "、".join(f"原始{raw} → {shown}" for raw, shown in mapping.items()) or "尚未选择"
+        pending = [label for label, role in roles.items() if role == "unconfirmed"]
+        prefix = "有未应用修改。" if changed else "当前选择。"
+        self.apply_summary.setText(f"{prefix}主要说话人：{selected}；预计 {len(counts)} 条轨道 / {sum(counts.values())} cue。\n"
+                                   + (f"未确认候选：{'、'.join(pending)}（保留待确认，不阻止应用）。" if pending else "全部候选已分类。"))
+        self.rebuild_button.setEnabled(bool(counts))
+        theme = _active_theme(None)
+        for row, label in enumerate(self._role_boxes):
+            for col in range(4):
+                self.candidate_table.item(row, col).setBackground(QColor(theme.warning_soft) if label in changed else QBrush())
+            box = self._role_boxes[label]
+            box.setToolTip("有未应用修改" if label in changed else "")
+            box.setStyleSheet(f"QComboBox {{ border:2px solid {theme.warning}; }}" if label in changed else "")
+
+    def done(self, result):
+        self.page._speaker_roles_pending = False
+        self.page._populate_speakers()
+        super().done(result)
 
     def _preview_candidate(self, label):
         from .speaker_recovery import representative_interval
@@ -281,18 +377,34 @@ class SpeakerManagerDialog(QDialog):
                 self.page._set_speed(self._preview_return_rate)
 
     def _apply_candidates(self):
+        if self._applying:
+            return
+        self._applying = True
+        self.rebuild_button.setEnabled(False)
+        self.rebuild_button.setText("正在应用…")
+        self.candidate_note.setText("正在从本地缓存恢复已选说话人并刷新当前工程…")
+        QTimer.singleShot(50, self._commit_candidates)
+
+    def _commit_candidates(self):
         from .speaker_recovery import rebuild_selected_speakers
         self._stop_preview()
         try:
             recovered = rebuild_selected_speakers(self.page.project, self._candidate_snapshot,
                                                   {label: box.currentData() for label, box in self._role_boxes.items()})
-        except (ValueError, KeyError, TypeError) as exc:
-            self.candidate_note.setText(str(exc))
-            return
-        self.page.undo_stack.push(RecoverSpeakersCommand(self.page.project, recovered, self.page._speaker_structure_changed))
-        self._load_candidates()
-        self.refresh()
-        self.candidate_note.setText(f"已恢复 {len(recovered.speakers)} 条主要说话人字幕轨；新增标签采用 MOSS 原文与时间，待复核。可撤销、保存和重开。")
+            command = RecoverSpeakersCommand(self.page.project, recovered, self.page._speaker_structure_changed)
+            self.page.undo_stack.push(command)
+            if command.error:
+                raise RuntimeError(command.error)
+            self._applying = False
+            self._load_candidates()
+            self.refresh()
+            self.candidate_note.setText(f"应用成功：当前工程已更新为 {len(recovered.speakers)} 条主要说话人字幕轨 / {len(recovered.cues)} cue。新增原文及时间待复核；可撤销、保存和重开。")
+        except Exception as exc:
+            self.candidate_note.setText(f"应用失败，当前工程已保留原状态：{type(exc).__name__}: {exc}")
+        finally:
+            self._applying = False
+            self.rebuild_button.setText("应用选择并从缓存重建轨道")
+            self._candidate_roles_changed()
 
     def _selected_speaker_id(self) -> str:
         row = self.table.currentRow()
@@ -316,7 +428,8 @@ class SpeakerManagerDialog(QDialog):
             color_item = QTableWidgetItem("●")
             color_item.setForeground(color)
             color_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            identity = QTableWidgetItem(speaker.id)
+            identity = QTableWidgetItem(project.generation_metadata.get("speaker_recovery", {}).get("display_labels", {}).get(speaker.id, speaker.id))
+            identity.setToolTip(f"raw_moss_label={speaker.id}")
             identity.setData(Qt.ItemDataRole.UserRole, speaker.id)
             display_name = speaker.name or speaker.id
             if speaker.is_host:

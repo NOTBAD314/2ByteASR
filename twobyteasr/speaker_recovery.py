@@ -30,6 +30,34 @@ def candidate_statistics(rows):
     return result
 
 
+def selected_display_mapping(snapshot, roles):
+    """Presentation only. Raw MOSS labels and cached speaker fields never change."""
+    selected = [item for item in candidate_statistics(snapshot["raw_segments"])
+                if roles.get(item["label"]) == "main"]
+    selected.sort(key=lambda item: (-item["seconds"], -item["segments"], item["first"], item["label"]))
+    return {item["label"]: f"S{index:02d}" for index, item in enumerate(selected, 1)}
+
+
+def recovery_preview(project, snapshot, roles):
+    """Exact local cue count, without constructing or mutating a project."""
+    saved = snapshot.get("cue_cache", {})
+    counts = {}
+    for label, role in roles.items():
+        if role != "main":
+            continue
+        current = [cue for cue in project.cues if cue.speaker_id == label]
+        if current:
+            counts[label] = len(current)
+        elif saved.get(label):
+            counts[label] = len(saved[label])
+        else:
+            counts[label] = sum(min(len(str(row.get("text") or "")), max(1, math.ceil(
+                (round(row["end"] * 1000) - round(row["start"] * 1000)) / 5000)))
+                for row in snapshot["raw_segments"] if str(row.get("speaker") or "S00") == label
+                and str(row.get("text") or "").strip())
+    return counts
+
+
 def candidate_snapshot(rows, retained=(), expected=0):
     raw = copy.deepcopy(list(rows))
     for row in raw:
@@ -98,7 +126,7 @@ def representative_interval(snapshot, label):
 
 
 def rebuild_selected_speakers(project, snapshot, roles):
-    """Build a reviewable new project; existing selected cues are reused verbatim.
+    """Prepare an atomic update of the current project; edited cues are reused.
 
     New labels use MOSS's existing natural sentence boundaries, with a local
     proportional split only above five seconds. No speculative text correction.
@@ -107,19 +135,19 @@ def rebuild_selected_speakers(project, snapshot, roles):
     from .studio_project import StudioCue, StudioSpeaker, SubtitleProject
 
     state = copy.deepcopy(snapshot)
+    # Revalidate persisted evidence too: manual authority cannot recover corrupt data.
+    candidate_snapshot(state["raw_segments"])
     labels = {item["label"] for item in candidate_statistics(state["raw_segments"])}
     if set(roles) != labels or any(role not in {"main", "game", "ignore", "unconfirmed"} for role in roles.values()):
         raise ValueError("请为全部 MOSS 标签选择有效用途。")
     selected = {label for label, role in roles.items() if role == "main"}
     if not selected:
         raise ValueError("至少选择一位主要说话人。")
-    expected = int(state.get("expected_speakers") or 0)
-    if expected and len(selected) != expected:
-        raise ValueError(f"预期 {expected} 位主要说话人，请选择对应标签；不要以角色声凑数。")
     unresolved = [item["label"] for item in candidate_statistics(state["raw_segments"])
                   if item["sustained"] and roles[item["label"]] == "unconfirmed"]
-    if unresolved:
-        raise ValueError("检测到多个持续说话人，需要确认：" + "、".join(unresolved))
+    # An explicit label selection is final authority, including when an unrelated
+    # candidate or the old expected-count hint is still unresolved. Never run the
+    # Stage 5 span/count, host_priority, FireRed or confidence gates on this path.
     result = SubtitleProject.from_dict(project.to_dict())
     saved = state.setdefault("cue_cache", {})
     for label in {cue.speaker_id for cue in project.cues}:
@@ -129,7 +157,7 @@ def rebuild_selected_speakers(project, snapshot, roles):
     added = []
     used_ids = {cue.id for cue in project.cues}
     for label in sorted(selected):
-        if label in saved:
+        if saved.get(label):
             cues.extend(StudioCue(**copy.deepcopy(row)) for row in saved[label])
             continue
         added.append(label)
@@ -148,7 +176,7 @@ def rebuild_selected_speakers(project, snapshot, roles):
                 a, b = start+(end-start)*lo//len(text), start+(end-start)*hi//len(text)
                 ref = f"moss-raw:{index}:{part}"
                 result.asr_evidence[ref] = {
-                    "speaker_id": label, "text": text[lo:hi], "moss_text": text,
+                    "speaker_id": label, "raw_moss_label": label, "text": text[lo:hi], "moss_text": text,
                     "start_ms": a, "end_ms": b, "moss_start": row["start"], "moss_end": row["end"],
                     "acoustic_start_ms": start, "acoustic_end_ms": end,
                     "display_split_estimated": parts > 1,
@@ -158,16 +186,29 @@ def rebuild_selected_speakers(project, snapshot, roles):
                 cues.append(StudioCue(cue_id, a, b, text[lo:hi], speaker_id=label,
                                       evidence_refs=[ref], style_id=result.styles[0].id))
         saved[label] = [asdict(cue) for cue in cues if cue.speaker_id == label]
+    missing = selected - {cue.speaker_id for cue in cues}
+    if missing:
+        raise ValueError("已选标签没有可恢复的有效原文：" + "、".join(sorted(missing)))
     result.cues = sorted(cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
     result.speakers = [copy.deepcopy(current.get(label)) or StudioSpeaker(label, name=label, style_id=result.styles[0].id)
                        for label in sorted(selected)]
     for speaker in result.speakers:
         speaker.hidden = False
         speaker.is_host = True
+    mapping = selected_display_mapping(state, roles)
+    previous_mapping = state.get("display_labels", {})
+    for speaker in result.speakers:
+        if not speaker.name or speaker.name in {speaker.id, previous_mapping.get(speaker.id)}:
+            speaker.name = mapping[speaker.id]
+    for cue in result.cues:
+        for ref in cue.evidence_refs:
+            if isinstance(result.asr_evidence.get(ref), dict):
+                result.asr_evidence[ref].setdefault("raw_moss_label", cue.speaker_id)
     state.update(roles=dict(roles), needs_confirmation=False, confirmed_by="user",
+                 unconfirmed_candidates=unresolved, display_labels=mapping,
                  newly_restored=added, reconstruction="MOSS natural boundaries; local only; no model requests")
     result.generation_metadata["speaker_recovery"] = state
-    result.studio_state["speaker_track_order"] = sorted(selected)
+    result.studio_state["speaker_track_order"] = list(mapping)
     from .display_timing import protect_project_display_tails
     protect_project_display_tails(result)
     result.validate()
