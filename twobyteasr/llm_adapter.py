@@ -341,7 +341,17 @@ def post_chat_completion(
     structured_retry_max_tokens=None,
     key_source="",
     _structured_empty_retry=False,
+    request_diagnostics=None,
+    cancel_check=None,
+    _total_deadline=None,
 ):
+    if request_diagnostics is not None:
+        from .asr_http_transport import complete
+        return complete(messages, model=model, api_key=api_key, url=url,
+            max_tokens=max_tokens, temperature=temperature, timeout=timeout,
+            enable_thinking=enable_thinking, response_format=response_format,
+            provider=provider, base_url=base_url, request_diagnostics=request_diagnostics,
+            cancel_check=cancel_check, _total_deadline=_total_deadline)
     import requests
 
     if not api_key:

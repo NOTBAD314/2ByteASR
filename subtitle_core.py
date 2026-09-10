@@ -388,6 +388,9 @@ def get_dashscope_api_key():
 
 def polish_llm_settings():
     """Return the current OpenAI-compatible endpoint used by subtitle correction."""
+    snapshot = get_runtime_context().provider_snapshot
+    if snapshot is not None:
+        return snapshot.endpoint()
     return endpoint_from_settings(RUNTIME_SETTINGS, "polish")
 
 
@@ -420,6 +423,9 @@ def mask_api_key(key):
 
 def group_llm_settings():
     """Return the current OpenAI-compatible endpoint used by full-text grouping."""
+    snapshot = get_runtime_context().provider_snapshot
+    if snapshot is not None:
+        return snapshot.endpoint()
     return endpoint_from_settings(RUNTIME_SETTINGS, "group")
 
 
@@ -581,6 +587,8 @@ def validate_grouping_boundaries_with_llm(
     segment_batch,
     boundary_offsets,
     firered_tokens=(),
+    provider_snapshot=None,
+    batch_diagnostics=None,
 ):
     """第二轮云端校验：只允许移动竖线，禁止增删改任何原字。"""
     source_text = "".join(clean_subtitle_text(segment.text) for segment in segment_batch)
@@ -593,7 +601,13 @@ def validate_grouping_boundaries_with_llm(
     except Exception:
         return list(boundary_offsets)
 
-    settings = group_llm_settings()
+    from twobyteasr.asr_provider_snapshot import task_provider_snapshot, request_record, classify_request_error
+    snapshot = provider_snapshot or task_provider_snapshot("group")
+    settings = snapshot.endpoint()
+    diag = request_record(snapshot, stage="grouped_validate",
+        batch_id=(batch_diagnostics or {}).get("batch_id"), speaker=segment_batch[0].speaker,
+        attempt=1, cache_key=(batch_diagnostics or {}).get("cache_key", ""), input_characters=len(source_text))
+    started = time.perf_counter()
     prompt = f"""你是中文口语视频字幕的断句校验器，不是润色器、不是校对器。
 
 绝对约束：
@@ -617,38 +631,14 @@ def validate_grouping_boundaries_with_llm(
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
     ]
     try:
-        # 2026-09-04：CLI 传输（Grok/Antigravity 账号会话）走 provider broker，
-        # 与首轮断句同构；此前纯 HTTP 让登录用户的二轮校验永远静默跳过。
-        from twobyteasr.ai_providers import provider_for_stage, transport_for_stage
-
-        transport = transport_for_stage(RUNTIME_SETTINGS, "group")
-        cli_transport = str(getattr(transport, "value", transport)) in {
-            "grok_cli",
-            "antigravity_cli",
-        }
-        if cli_transport:
-            content = provider_for_stage(
-                RUNTIME_SETTINGS, "group", sender=post_chat_completion
-            ).complete(
-                messages,
-                stage="grouped_validate",
-                max_tokens=min(4096, max(512, total_length * 2)),
-                temperature=0.0,
-                timeout=(10, GROUPING_API_TIMEOUT_SECONDS),
-                response_format={"type": "json_object"},
-            )
-        else:
-            content = post_chat_completion(
-                messages,
-                model=settings["model"],
-                api_key=settings["api_key"],
-                url=settings["url"],
-                max_tokens=min(4096, max(512, total_length * 2)),
-                temperature=0.0,
-                timeout=(10, GROUPING_API_TIMEOUT_SECONDS),
-                enable_thinking=False,
-                response_format={"type": "json_object"},
-            )
+        from twobyteasr.ai_providers import provider_for_stage
+        content = provider_for_stage(snapshot.execution_settings(), "group", sender=post_chat_completion).complete(
+            messages, stage="grouped_validate", max_tokens=min(4096, max(512, total_length * 2)),
+            temperature=0.0, timeout=snapshot.timeout_policy.total, _timeout_policy=snapshot.timeout_policy,
+            request_diagnostics=diag, enable_thinking=False, response_format={"type": "json_object"},
+            cancel_check=lambda: bool(getattr(get_runtime_context().cancellation_token, "is_cancelled", False)),
+        )
+        diag["raw_response_length"] = len(content)
         returned = parse_qwen_object(content)
         new_segmented = returned.get("segmented_text")
         if isinstance(new_segmented, str) and new_segmented.strip():
@@ -684,7 +674,16 @@ def validate_grouping_boundaries_with_llm(
                     pass
     except Exception as exc:
         print(f"   [警告] 断句校验未采纳，沿用首轮边界：{exc}")
-        record_run_event("grouping_validate_skip", error=redact_runtime_secrets(exc))
+        diag["fallback_reason"] = classify_request_error(exc)
+        record_run_event("grouping_validate_skip", error=classify_request_error(exc),
+                         provider_snapshot_fingerprint=snapshot.fingerprint)
+        if classify_request_error(exc) == "cancelled":
+            from twobyteasr.service import CancelledError
+            raise CancelledError("断句任务已取消。") from exc
+    finally:
+        diag["total_duration_ms"] = round((time.perf_counter()-started)*1000, 3)
+        diag["validator_result"] = "accepted_boundary_check" if diag["fallback_reason"] is None else "kept_first_pass"
+        record_run_event("asr_provider_request", **diag)
     return list(boundary_offsets)
 
 

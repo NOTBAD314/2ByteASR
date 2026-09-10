@@ -82,6 +82,8 @@ class ProviderRequestHandle:
     _cancelled: threading.Event = field(default_factory=threading.Event)
     _value: Any = None
     _error: BaseException | None = None
+    request_timeout_seconds: float | None = None
+    timeout_category: str = "timeout"
 
     def cancel(self) -> None:
         self._cancelled.set()
@@ -93,7 +95,7 @@ class ProviderRequestHandle:
     def result(self, timeout: float | None = None) -> Any:
         if not self._event.wait(timeout):
             self.cancel()
-            raise AIProviderError("AI 请求超时。", category="timeout")
+            raise AIProviderError("AI 请求超时。", category=self.timeout_category)
         if self._error is not None:
             raise self._error
         return self._value
@@ -211,7 +213,17 @@ class AIClient(AIProvider):
             stage=stage,
             **kwargs,
         )
-        value = handle.result(max(0.1, seconds) + 1.0)
+        policy = kwargs.get("_timeout_policy")
+        wait_seconds = policy.queue + policy.total if policy is not None else seconds
+        if policy is not None:
+            while not handle._event.wait(.02):
+                if cancel_check is not None and cancel_check():
+                    handle.cancel()
+                    raise AIProviderError("ASR请求已取消。", category="cancelled")
+                if time.monotonic() >= handle.deadline_monotonic:
+                    handle.cancel()
+                    raise AIProviderError("ASR请求超时。", category=handle.timeout_category)
+        value = handle.result(max(0.1, wait_seconds) + 1.0)
         self.last_timings = {**self.invocation_trace().get("timings", {}), "total_seconds": time.monotonic() - started}
         return str(value)
 
@@ -683,10 +695,13 @@ class ProviderService:
     ) -> ProviderRequestHandle:
         runtime = self._runtime_for(settings, stage, sender)
         request_id = uuid.uuid4().hex
+        policy = kwargs.get("_timeout_policy")
         handle = ProviderRequestHandle(
             request_id=request_id,
             provider_id=str(getattr(runtime.adapter, "provider_id", "unavailable")),
-            deadline_monotonic=time.monotonic() + max(0.1, float(timeout)),
+            deadline_monotonic=time.monotonic() + (policy.queue if policy is not None else max(0.1, float(timeout))),
+            request_timeout_seconds=policy.total if policy is not None else None,
+            timeout_category="queue_timeout" if policy is not None else "timeout",
         )
         callbacks = {
             name: callback
@@ -722,7 +737,7 @@ class ProviderService:
                     ),
                 ) as allowed:
                     if not allowed:
-                        category = "cancelled" if handle.cancelled else "timeout"
+                        category = "cancelled" if handle.cancelled or (request.external_cancel and request.external_cancel()) else handle.timeout_category
                         raise AIProviderError("AI 请求已取消。" if handle.cancelled else "AI 请求超时。", category=category)
                     handle._value = self._execute(request)
             except BaseException as exc:
@@ -764,7 +779,17 @@ class ProviderService:
         runtime, handle = request.runtime, request.handle
         started = time.monotonic()
         health = runtime.health
-        if health.state is ProviderHealthState.UNKNOWN and runtime.transport is AITransport.OPENAI_COMPATIBLE:
+        policy = request.kwargs.get("_timeout_policy")
+        if policy is not None:
+            # ASR snapshots were resolved before the task. Do not issue an
+            # uncounted readiness request or inherit another batch's circuit.
+            if runtime.configuration_error or runtime.adapter is None:
+                raise AIProviderError("ASR Provider配置无效。", category="configuration_error")
+            if runtime.transport is AITransport.OPENAI_COMPATIBLE:
+                from .llm_config import validate_endpoint
+                validate_endpoint(runtime.adapter.endpoint, "ASR Provider")
+            health = ProviderHealth(ProviderHealthState.READY, "ASR配置已验证", time.monotonic())
+        elif health.state is ProviderHealthState.UNKNOWN and runtime.transport is AITransport.OPENAI_COMPATIBLE:
             # The runtime already owns the configured adapter; keep the initial
             # auth probe bounded so a missing login never becomes a 150s call.
             assert runtime.adapter is not None or runtime.configuration_error
@@ -798,7 +823,16 @@ class ProviderService:
         }:
             raise AIProviderError(health.message or "AI Provider 不可用。", category=health.state.value.casefold())
         if time.monotonic() >= handle.deadline_monotonic:
-            raise AIProviderError("AI 请求超时。", category="timeout")
+            raise AIProviderError("AI 请求等待超时。", category=handle.timeout_category)
+        policy = request.kwargs.get("_timeout_policy")
+        if policy is not None:
+            handle.deadline_monotonic = time.monotonic() + policy.total
+            handle.timeout_category = "total_timeout"
+            diagnostics = request.kwargs.get("request_diagnostics")
+            if diagnostics is not None:
+                diagnostics["queue_wait_ms"] = round(
+                    float(diagnostics.get("queue_wait_ms") or 0) + (time.monotonic()-handle.submitted_monotonic)*1000, 3)
+                diagnostics["transport_started_monotonic"] = time.monotonic()
         callback = request.callbacks.get("on_start")
         if callback:
             callback(handle.request_id)
@@ -813,7 +847,10 @@ class ProviderService:
                 request.external_cancel is not None and request.external_cancel()
             )
             kwargs = dict(request.kwargs)
-            kwargs["timeout"] = remaining
+            kwargs.pop("_timeout_policy", None)
+            kwargs["timeout"] = (min(policy.connect, remaining), min(policy.read_idle, remaining)) if policy is not None and runtime.transport is AITransport.OPENAI_COMPATIBLE else remaining
+            if policy is not None:
+                kwargs["_total_deadline"] = handle.deadline_monotonic
             kwargs["cancel_check"] = cancel_check
             kwargs["stage"] = kwargs.pop("_adapter_stage", "")
             try:
@@ -860,7 +897,7 @@ class ProviderService:
                 retryable = category in {
                     "connection", "server_error", "transient", "rate_limit", "rate_limited",
                 }
-                if not retryable or retry_count >= 1 or handle.cancelled:
+                if policy is not None or not retryable or retry_count >= 1 or handle.cancelled:
                     break
                 retry_count += 1
         assert last_error is not None
@@ -873,6 +910,8 @@ class ProviderService:
             # 回退取证）；调用方已有自己的重试与本地回退。
             "timeout",
             "provider_total_timeout", "provider_inactivity_timeout",
+            "queue_timeout", "connect_timeout", "read_idle_timeout", "total_timeout",
+            "empty_response", "format_mismatch", "parse_failure", "text_mutation_rejected",
         }:
             runtime.failure_count += 1
             if runtime.failure_count >= self._circuit_failures:

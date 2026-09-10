@@ -781,22 +781,25 @@ def _preflight_cloud_stages(legacy):
     校对无 API 密钥，30 分钟 GPU 转写整轮作废。HTTP 端点缺模型/地址/密钥、
     CLI 传输未安装/未登录都必须在这里立即抛错，错误信息给出可行动指引。
     """
-    from twobyteasr.ai_providers import provider_for_stage, transport_for_stage
+    from twobyteasr.ai_providers import provider_for_stage
+    from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
     from twobyteasr.llm_config import validate_endpoint
-
-    stages = [("polish", "字幕校对模型", legacy.polish_llm_settings)]
+    context = get_runtime_context()
+    if context.provider_snapshot is None:
+        context.provider_snapshot = resolve_provider_snapshot(legacy.RUNTIME_SETTINGS)
+    snapshot = context.provider_snapshot
+    stages = [("polish", "字幕校对模型")]
     if legacy.RUNTIME_SETTINGS.get("switches", {}).get("use_ai_grouping", True):
-        stages.append(("group", "全文断句模型", legacy.group_llm_settings))
-    for stage, label, resolver in stages:
-        endpoint = resolver()
-        transport = transport_for_stage(legacy.RUNTIME_SETTINGS, stage)
-        if str(getattr(transport, "value", transport)) in {
-            "grok_cli",
-            "antigravity_cli",
-        }:
+        stages.append(("group", "全文断句模型"))
+    for stage, label in stages:
+        endpoint = snapshot.endpoint()
+        transport = snapshot.transport
+        legacy.record_run_event("asr_provider_snapshot", job_id=context.job_id,
+                                stage=f"preflight_{stage}", **snapshot.public_identity())
+        if snapshot.kind == "cli":
             # CLI 传输的模型名来自 provider profile（可为空=CLI 默认模型），
             # 没有 API 密钥概念；只校验会话可用性。
-            provider = provider_for_stage(legacy.RUNTIME_SETTINGS, stage)
+            provider = provider_for_stage(snapshot.execution_settings(), stage)
             probe = provider.validate(use_cache=True)
             if not probe.available or not probe.authenticated:
                 raise RuntimeError(
@@ -3606,6 +3609,9 @@ def process_media(
     runtime_context=None,
 ):
     runtime_context = runtime_context or get_runtime_context()
+    if runtime_context.provider_snapshot is None:
+        from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
+        runtime_context.provider_snapshot = resolve_provider_snapshot(legacy.RUNTIME_SETTINGS)
     runtime_context.reset_for_media()
     legacy.reset_review_items()
     started = time.perf_counter()
@@ -4429,11 +4435,13 @@ def process_media(
         )
 
         stage_index += 1
+        legacy.record_run_event("asr_provider_snapshot", job_id=runtime_context.job_id,
+                                stage="polished", **runtime_context.provider_snapshot.public_identity())
         segments = legacy.run_timed_stage(
             stage_index,
             stage_total,
             "云端模型受限校对",
-            "OpenAI 兼容 API+本地安全裁决",
+            f"{runtime_context.provider_snapshot.provider}/{runtime_context.provider_snapshot.model} · {runtime_context.provider_snapshot.transport}+本地安全裁决",
             lambda: legacy.run_cached_stage(
                 "polished",
                 cache_context,
@@ -4452,27 +4460,28 @@ def process_media(
         and legacy.RUNTIME_SETTINGS.get("switches", {}).get("use_ai_grouping", True)
     )
     stage_index += 1
+    legacy.record_run_event("asr_provider_snapshot", job_id=runtime_context.job_id,
+                            stage="grouped", **runtime_context.provider_snapshot.public_identity())
     cues = legacy.run_timed_stage(
         stage_index,
         stage_total,
         "云端模型全文智能断句" if grouping_uses_ai else "本地规则全文断句",
         (
-            "OpenAI 兼容 API+说话人插话保护"
+            f"{runtime_context.provider_snapshot.provider}/{runtime_context.provider_snapshot.model} · {runtime_context.provider_snapshot.transport}+说话人插话保护"
             if grouping_uses_ai
             else "MOSS 自然语句+FireRed 停顿+本地护栏"
         ),
         lambda: legacy.run_cached_stage(
             "grouped",
             cache_context,
-            lambda: legacy.add_safe_punctuation(
-                legacy.group_subtitles(
+            lambda: legacy.group_subtitles(
                     segments,
                     firered_tokens=firered_tokens,
                     speech_regions=speech_regions,
                     protect_all_source_boundaries=False,
                     cache_context=cache_context,
                     use_ai=grouping_uses_ai,
-                )
+                    provider_snapshot=runtime_context.provider_snapshot,
             ),
             encoder=legacy.serialize_cues,
             decoder=legacy.deserialize_cues,

@@ -416,7 +416,7 @@ def load_shared_audio(media_path, cache_context):
     return audio
 
 
-def cache_stage_signature(stage, extra=None):
+def cache_stage_signature(stage, extra=None, provider_snapshot=None):
     runtime_context = get_runtime_context()
     version = CACHE_STAGE_VERSIONS.get(stage)
     if version is None and str(stage).startswith("primary_"):
@@ -484,9 +484,13 @@ def cache_stage_signature(stage, extra=None):
             }
         )
     elif stage == "grouped":
-        endpoint = group_llm_settings()
+        from .asr_provider_snapshot import task_provider_snapshot, GROUP_CACHE_VERSION
+        snapshot = provider_snapshot or task_provider_snapshot("group")
+        endpoint = snapshot.endpoint()
         base.update(
             {
+                "provider_snapshot": snapshot.cache_identity(),
+                "cache_version": GROUP_CACHE_VERSION,
                 "provider": endpoint["provider"],
                 "model": endpoint["model"],
                 "base_url": endpoint["base_url"],
@@ -526,6 +530,24 @@ def atomic_write_json(path, payload):
                 pass
 
 
+def _stage_cache_path(stage, cache_context, signature):
+    # Legacy grouped.json is retained verbatim. New identities never replace it.
+    name = f"grouped-snapshot-{signature}.json" if stage == "grouped" else f"{stage}.json"
+    return os.path.join(cache_context["cache_dir"], name)
+
+
+def _grouped_stage_text_valid(value, extra_signature):
+    source = extra_signature.get("segments") if isinstance(extra_signature, dict) else None
+    if source is None:
+        return False
+    expected, actual = {}, {}
+    for row in source:
+        expected.setdefault(row.get("speaker") or "S00", []).append(row["text"])
+    for cue in value:
+        actual.setdefault(cue.speaker or "S00", []).append(cue.text)
+    return {k: "".join(v) for k,v in expected.items()} == {k: "".join(v) for k,v in actual.items()}
+
+
 def run_cached_stage(
     stage,
     cache_context,
@@ -536,7 +558,7 @@ def run_cached_stage(
     should_cache=lambda value: True,
 ):
     signature = cache_stage_signature(stage, extra_signature)
-    cache_path = os.path.join(cache_context["cache_dir"], f"{stage}.json")
+    cache_path = _stage_cache_path(stage, cache_context, signature)
     dependency_hash = stable_digest(extra_signature) if extra_signature is not None else ""
     rejected_reason = "missing_artifact"
     try:
@@ -553,6 +575,10 @@ def run_cached_stage(
             reasons.append("upstream_hash_mismatch" if payload.get("dependency_hash") else "missing_dependency")
         if api_stage_force_refresh(stage):
             reasons.append("force_refresh")
+        if stage == "grouped" and (payload.get("producer") != "ai" or payload.get("validation") != "exact_text_and_boundaries"):
+            reasons.append("legacy_or_unvalidated_grouped")
+        if stage == "grouped" and not reasons and not _grouped_stage_text_valid(decoder(payload.get("data")), extra_signature):
+            reasons.append("text_mismatch")
         if not reasons:
             extend_review_items(payload.get("review_items", []))
             try:
@@ -575,7 +601,10 @@ def run_cached_stage(
         item.get("category") in ("漏句回退", "校对回退", "断句回退")
         for item in stage_review_items
     )
-    if should_cache(value) and not used_fallback:
+    verified_group = stage != "grouped" or (
+        getattr(value, "origin", None) == "ai" and getattr(value, "validated", False)
+        and _grouped_stage_text_valid(value, extra_signature))
+    if should_cache(value) and not used_fallback and verified_group:
         atomic_write_json(
             cache_path,
             {
@@ -584,6 +613,7 @@ def run_cached_stage(
                 "identity": cache_context["identity"],
                 "signature": signature,
                 "dependency_hash": dependency_hash,
+                **({"producer": "ai", "validation": "exact_text_and_boundaries"} if stage == "grouped" else {}),
                 "model_identity": (extra_signature.get("model_identity") if isinstance(extra_signature, dict) else ""),
                 "runtime_version": (extra_signature.get("runtime_version") if isinstance(extra_signature, dict) else "") or PIPELINE_BUILD_ID,
                 "upstream_artifact_hashes": (extra_signature.get("upstream_artifact_hashes") if isinstance(extra_signature, dict) else {}),
@@ -622,11 +652,16 @@ def run_cached_api_batch(
     encoder=lambda value: value,
     decoder=lambda value: value,
     fallback_categories=(),
+    provider_snapshot=None,
+    validator=None,
+    diagnostics=None,
 ):
     """逐批保存成功的 DashScope 结果；单批失败不会拖累其余批次缓存。"""
     if stage not in ("polished", "grouped"):
         raise ValueError(f"不支持的 API 逐批缓存阶段：{stage}")
-    signature = cache_stage_signature(stage)
+    from .asr_provider_snapshot import GroupedBatchResult, GROUP_CACHE_VERSION
+    strict_group = stage == "grouped" and provider_snapshot is not None
+    signature = cache_stage_signature(stage, provider_snapshot=provider_snapshot)
     batch_key = stable_digest(
         {
             "identity": cache_context["identity"],
@@ -636,6 +671,8 @@ def run_cached_api_batch(
     )
     batch_dir = os.path.join(cache_context["cache_dir"], "api_batches", stage)
     cache_path = os.path.join(batch_dir, f"{batch_key}.json")
+    if diagnostics is not None:
+        diagnostics.update(cache_key=batch_key, cache_version=GROUP_CACHE_VERSION, cache_hit=False)
     if not api_stage_force_refresh(stage):
         try:
             with open(cache_path, "r", encoding="utf-8") as file:
@@ -645,12 +682,22 @@ def run_cached_api_batch(
                 and payload.get("identity") == cache_context["identity"]
                 and payload.get("signature") == signature
                 and payload.get("dependency_hash") == stable_digest(dependency)
+                and (not strict_group or (
+                    payload.get("provider_fingerprint") == provider_snapshot.fingerprint
+                    and payload.get("producer") == "ai"
+                    and payload.get("validation") == "exact_text_and_boundaries"
+                ))
             ):
+                decoded = decoder(payload.get("data"))
+                if strict_group and (validator is None or not validator(decoded)):
+                    raise ValueError("Cached grouped text no longer matches immutable input")
                 extend_review_items(payload.get("review_items", []))
                 print(f"      [逐批缓存命中] {stage}")
                 record_run_event("CACHE_ACCEPTED", stage=f"{stage}_batch", path=cache_path, reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match")
                 record_run_event("cache_hit", stage=f"{stage}_batch", path=cache_path)
-                return decoder(payload.get("data"))
+                if diagnostics is not None:
+                    diagnostics["cache_hit"] = True
+                return GroupedBatchResult(decoded, validated=True, cache_hit=True) if strict_group else decoded
             record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", path=cache_path, reason="signature_or_dependency_mismatch")
         except (OSError, ValueError, TypeError):
             record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", path=cache_path, reason="missing_artifact")
@@ -662,7 +709,11 @@ def run_cached_api_batch(
         item.get("category") in set(fallback_categories)
         for item in batch_review_items
     )
-    if not used_fallback:
+    validated_ai = not strict_group or (
+        getattr(value, "origin", None) == "ai" and getattr(value, "validated", False)
+        and validator is not None and validator(value)
+    )
+    if not used_fallback and validated_ai:
         os.makedirs(batch_dir, exist_ok=True)
         atomic_write_json(
             cache_path,
@@ -672,6 +723,9 @@ def run_cached_api_batch(
                 "identity": cache_context["identity"],
                 "signature": signature,
                 "dependency_hash": stable_digest(dependency),
+                **({"provider_fingerprint": provider_snapshot.fingerprint,
+                    "cache_version": GROUP_CACHE_VERSION, "producer": "ai",
+                    "validation": "exact_text_and_boundaries"} if strict_group else {}),
                 "review_items": batch_review_items,
                 "data": encoder(value),
             },
@@ -687,7 +741,7 @@ def cached_stage_is_valid(stage, cache_context, extra_signature=None):
     """只检查缓存签名，供批量模型预热跳过已完成文件。"""
     signature = cache_stage_signature(stage, extra_signature)
     dependency_hash = stable_digest(extra_signature) if extra_signature is not None else ""
-    cache_path = os.path.join(cache_context["cache_dir"], f"{stage}.json")
+    cache_path = _stage_cache_path(stage, cache_context, signature)
     try:
         with open(cache_path, "r", encoding="utf-8") as file:
             payload = json.load(file)

@@ -271,7 +271,15 @@ def call_grouping_api(
     batch_index=None,
     batch_total=None,
     _split_depth=0,
+    provider_snapshot=None,
+    batch_diagnostics=None,
 ):
+    from .asr_provider_snapshot import (
+        task_provider_snapshot, request_record, classify_request_error,
+        GroupedBatchResult, validate_grouped_text, restore_source_text,
+    )
+    from .ai_providers import AIProviderError
+    snapshot = provider_snapshot or task_provider_snapshot("group")
     if abort_event is not None and abort_event.is_set():
         add_review_item(
             segment_batch[0].start,
@@ -288,9 +296,7 @@ def call_grouping_api(
     hard_break_offsets = sorted(
         hard_break_character_offsets(segment_batch, firered_tokens)
     )
-    source_text = "".join(
-        clean_subtitle_text(segment.text) for segment in segment_batch
-    )
+    source_text = "".join(segment.text for segment in segment_batch)
     total_length = display_length(source_text)
     segment_payload = []
     content_cursor = 0
@@ -364,16 +370,22 @@ def call_grouping_api(
         {"role": "system", "content": prompt},
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
     ]
-    group_settings = group_llm_settings()
-    provider = provider_for_stage(RUNTIME_SETTINGS, "group", sender=post_chat_completion)
+    group_settings = snapshot.endpoint()
+    provider = provider_for_stage(snapshot.execution_settings(), "group", sender=post_chat_completion)
     print(
-        f"   [断句] 使用 {group_settings['model']}（禁止改字，仅插入|）"
+        f"   [断句] {snapshot.provider}/{snapshot.model} · {snapshot.transport}（数字 boundaries，原文不可变）"
     )
     last_error = None
     last_category = "request_error"
     working_messages = list(messages)
     for attempt in range(1, GROUPING_API_RETRIES + 1):
         content = ""
+        diag = request_record(snapshot, stage="grouped", batch_id=batch_index,
+            speaker=segment_batch[0].speaker or "S00", attempt=attempt,
+            cache_key=(batch_diagnostics or {}).get("cache_key", ""), input_characters=len(source_text))
+        if batch_diagnostics:
+            diag["queue_wait_ms"] = batch_diagnostics.get("scheduler_queue_wait_ms", 0)
+        attempt_started = time.perf_counter()
         try:
             content = provider.complete(
                 working_messages,
@@ -381,7 +393,11 @@ def call_grouping_api(
                 batch_index=batch_index,
                 max_tokens=GROUPING_OUTPUT_TOKENS,
                 temperature=0.0,
-                timeout=(10, GROUPING_API_TIMEOUT_SECONDS),
+                timeout=snapshot.timeout_policy.total,
+                _timeout_policy=snapshot.timeout_policy,
+                request_diagnostics=diag,
+                cancel_check=lambda: bool(abort_event is not None and abort_event.is_set()) or bool(
+                    getattr(get_runtime_context().cancellation_token, "is_cancelled", False)),
                 enable_thinking=False,
                 response_format={"type": "json_object"},
                 structured_retry_system_prompt=(
@@ -396,17 +412,20 @@ def call_grouping_api(
                     "required": ["boundaries"],
                 },
             )
-            returned = parse_qwen_object(content)
+            diag["raw_response_length"] = len(content)
+            if not str(content).strip():
+                raise AIProviderError("断句正文为空。", category="empty_response")
+            try:
+                returned = parse_qwen_object(content)
+            except (ValueError, TypeError) as exc:
+                raise AIProviderError("断句JSON无法解析。", category="parse_failure") from exc
             boundary_offsets = returned.get("boundaries")
             segmented_text = returned.get("segmented_text")
             if isinstance(segmented_text, str) and segmented_text.strip():
-                proposed_texts = [
-                    clean_subtitle_text(part)
-                    for part in segmented_text.split("|")
-                ]
+                proposed_texts = segmented_text.split("|")
                 if not proposed_texts or any(not part for part in proposed_texts):
                     raise ValueError("模型 segmented_text 含有空字幕。")
-                if content_exact("".join(proposed_texts)) == content_exact(source_text):
+                if "".join(proposed_texts) == source_text:
                     # 逐字一致时，带竖线的正文最能反映模型的自然语义判断；
                     # 本地只把竖线换算为数字断点，实际正文仍从 source_text 切片。
                     boundary_offsets = []
@@ -414,8 +433,8 @@ def call_grouping_api(
                     for text in proposed_texts:
                         running_offset += display_length(text)
                         boundary_offsets.append(running_offset)
-                elif not isinstance(boundary_offsets, list):
-                    raise ValueError("模型插入断句线时改动了原文字或顺序。")
+                else:
+                    raise AIProviderError("模型改动了原文。", category="text_mutation_rejected")
             elif not isinstance(boundary_offsets, list):
                 raise ValueError("模型 JSON 中缺少 boundaries 数组。")
             if not isinstance(boundary_offsets, list) or not boundary_offsets:
@@ -498,6 +517,8 @@ def call_grouping_api(
                     segment_batch,
                     boundary_offsets,
                     firered_tokens=firered_tokens,
+                    provider_snapshot=snapshot,
+                    batch_diagnostics=diag,
                 )
             boundary_offsets = repair_lexical_boundary_offsets(
                 segment_batch,
@@ -590,40 +611,28 @@ def call_grouping_api(
                 boundary_offsets,
                 firered_tokens,
             )
-            return cues_from_resegmented_texts(
+            result = cues_from_resegmented_texts(
                 segment_batch,
                 proposed_texts,
                 firered_tokens,
                 speech_regions,
             )
+            if not restore_source_text(segment_batch, result):
+                raise AIProviderError("断句结果未通过逐字符原文校验。", category="text_mutation_rejected")
+            diag.update(boundary_count=len(boundary_offsets), validator_result="exact_text_and_boundaries",
+                        total_duration_ms=round((time.perf_counter()-attempt_started)*1000, 3), result_origin="ai")
+            record_run_event("asr_provider_request", **diag)
+            return GroupedBatchResult(result, validated=True)
         except Exception as exc:
             last_error = exc
-            last_category = getattr(exc, "category", "request_error")
-            if content:
-                diagnostics = get_last_llm_response_diagnostics()
-                if diagnostics.get("finish_reason") in {"length", "max_tokens"}:
-                    category = "structured_output_truncated"
-                    exc = ValueError("JSON 输出被截断（finish_reason=length）。")
-                    last_error = exc
-                else:
-                    category = classify_structured_output_failure(exc, diagnostics)
-                last_category = category
-                try:
-                    record_structured_output_failure(
-                        exc,
-                        content=content,
-                        diagnostics=diagnostics,
-                        stage="grouped",
-                        batch_index=batch_index,
-                        attempt=attempt,
-                        provider=group_settings.get("provider", "custom"),
-                        model=group_settings.get("model", ""),
-                        base_url=group_settings.get("base_url", ""),
-                        url=group_settings.get("url", ""),
-                        api_key=group_settings.get("api_key", ""),
-                    )
-                except Exception:
-                    pass
+            last_category = classify_request_error(exc)
+            diag.update(validator_result=last_category if content else "not_run",
+                        fallback_reason=last_category, result_origin="failed_attempt",
+                        total_duration_ms=round((time.perf_counter()-attempt_started)*1000, 3))
+            record_run_event("asr_provider_request", **diag)
+            if last_category == "cancelled":
+                from .service import CancelledError
+                raise CancelledError("断句任务已取消。") from exc
             response = getattr(exc, "response", None)
             status_code = getattr(response, "status_code", None)
             if status_code in {400, 401, 403, 404}:
@@ -658,7 +667,7 @@ def call_grouping_api(
                     batch_index=batch_index,
                     batch_total=batch_total,
                     attempt=attempt + 1,
-                    category=(category if content else getattr(exc, "category", "request_error")),
+                    category=last_category,
                 )
                 delay = 2 ** (attempt - 1)
                 print(
@@ -697,6 +706,8 @@ def call_grouping_api(
                 batch_index=batch_index,
                 batch_total=batch_total,
                 _split_depth=_split_depth + 1,
+                provider_snapshot=snapshot,
+                batch_diagnostics=batch_diagnostics,
             ))
         return child_cues
 
@@ -720,7 +731,12 @@ def call_grouping_api(
         batch_index=batch_index,
         batch_total=batch_total,
     )
-    return fallback_group(segment_batch, firered_tokens, speech_regions)
+    result = fallback_group(segment_batch, firered_tokens, speech_regions)
+    if not restore_source_text(segment_batch, result):
+        result = [individual_cue(segment) for segment in segment_batch]
+        for cue, segment in zip(result, segment_batch):
+            cue.text = segment.text
+    return GroupedBatchResult(result, origin="fallback")
 
 
 def group_subtitles(
@@ -730,7 +746,11 @@ def group_subtitles(
     protect_all_source_boundaries=False,
     cache_context=None,
     use_ai=True,
+    provider_snapshot=None,
+    max_workers=None,
 ):
+    from .asr_provider_snapshot import task_provider_snapshot, digest, GroupedBatchResult, validate_grouped_text, restore_source_text
+    snapshot = provider_snapshot or task_provider_snapshot("group")
     use_ai = bool(use_ai)
     if use_ai:
         print(
@@ -785,6 +805,10 @@ def group_subtitles(
             "protected_after": sorted(interrupted_after),
             "firered_tokens": firered_tokens,
             "speech_regions": speech_regions,
+            "input_content_hash": digest([item.text for item in batch]),
+            "boundaries_hash": digest({"protect_all": bool(protect_all_source_boundaries),
+                                       "protected_after": sorted(interrupted_after),
+                                       "source_boundaries": sorted(source_segment_character_offsets(batch))}),
         }
         jobs.append((index, speaker, batch, dependency))
 
@@ -792,6 +816,7 @@ def group_subtitles(
         index, speaker, batch, dependency = job
         print(f"   断句批次 {index}/{len(batches)}，说话人 {speaker}")
         started_at = time.perf_counter()
+        batch_diag = {"scheduler_queue_wait_ms": round((started_at-dispatched_at)*1000, 3)}
 
         def run_group_batch():
             if not use_ai:
@@ -805,6 +830,8 @@ def group_subtitles(
                 abort_event=grouping_abort_event,
                 batch_index=index,
                 batch_total=len(batches),
+                provider_snapshot=snapshot,
+                batch_diagnostics=batch_diag,
             )
         with capture_review_items() as review_items:
             if cache_context is not None:
@@ -816,6 +843,9 @@ def group_subtitles(
                     encoder=serialize_cues,
                     decoder=deserialize_cues,
                     fallback_categories=("断句回退",),
+                    provider_snapshot=snapshot,
+                    validator=lambda values: validate_grouped_text(batch, values),
+                    diagnostics=batch_diag,
                 )
             else:
                 batch_cues = run_group_batch()
@@ -829,6 +859,12 @@ def group_subtitles(
             batch_total=len(batches),
             cue_count=len(batch),
             elapsed_seconds=round(elapsed_seconds, 3),
+            provider_snapshot_fingerprint=snapshot.fingerprint,
+            resolved_provider=snapshot.provider, model=snapshot.model,
+            transport=snapshot.transport, protocol=snapshot.protocol,
+            endpoint_identity=snapshot.endpoint_identity,
+            cache_key=batch_diag.get("cache_key", ""), cache_hit=batch_diag.get("cache_hit", False),
+            result_origin=getattr(batch_cues, "origin", "local" if not use_ai else "fallback"),
         )
         return index, batch_cues, review_items
 
@@ -838,6 +874,9 @@ def group_subtitles(
         if use_ai and PARALLEL_CLOUD_BATCHES
         else 1
     )
+    if max_workers is not None:
+        workers = max(1, min(workers, int(max_workers)))
+    dispatched_at = time.perf_counter()
     if workers > 1:
         from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -865,7 +904,12 @@ def group_subtitles(
     cues = merge_isolated_two_character_cues(cues)
     cues = repair_mid_word_adjacent_cues(cues)
     cues = merge_hanging_attribute_cues(cues)
+    for speaker, source_rows in speaker_groups.items():
+        output_rows = [cue for cue in cues if (cue.speaker or "S00") == speaker]
+        if not restore_source_text(source_rows, output_rows):
+            raise ValueError("Stage 9后处理违反原文逐字符守恒；停止返回错误字幕。")
     cues.sort(key=lambda cue: (cue.start, cue.end, cue.speaker))
     for cue_id, cue in enumerate(cues, 1):
         cue.cue_id = cue_id
-    return cues
+    all_ai = bool(use_ai) and all(getattr(value, "origin", None) == "ai" and getattr(value, "validated", False) for value in results.values())
+    return GroupedBatchResult(cues, origin="ai" if all_ai else "fallback" if use_ai else "local", validated=all_ai)

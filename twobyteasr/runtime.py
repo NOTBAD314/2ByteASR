@@ -9,6 +9,7 @@ Legacy module attributes are mirrored while old entry points are still kept.
 from __future__ import annotations
 
 import threading
+import uuid
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Any, Iterator
@@ -16,6 +17,8 @@ from typing import Any, Iterator
 
 @dataclass
 class RuntimeContext:
+    job_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    provider_snapshot: Any | None = None
     game_name: str = ""
     enable_domain_terms: bool = False
     enabled_glossary_ids: list[str] = field(default_factory=list)

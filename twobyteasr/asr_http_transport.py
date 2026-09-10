@@ -1,0 +1,138 @@
+"""Bounded HTTP execution for snapshot-bound ASR requests only.
+
+No retries or transport fallback here. Each grouping attempt owns one request.
+Requests combines connect/response-header timing, so connect_ms remains unknown.
+"""
+from __future__ import annotations
+
+import json
+import socket
+import threading
+import time
+
+
+def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
+             timeout=(10, 120), provider="custom", base_url="", enable_thinking=False,
+             response_format=None, request_diagnostics=None, cancel_check=None,
+             _total_deadline=None, protocol="chat", json_schema=None, **ignored):
+    import requests
+    from .llm_adapter import LLMRequestError, extract_chat_message_text, llm_provider_capabilities
+    from .asr_provider_snapshot import classify_request_error
+
+    diag = request_diagnostics if request_diagnostics is not None else {}
+    started = time.monotonic()
+    deadline = _total_deadline or started + (max(timeout) if isinstance(timeout, tuple) else timeout)
+    if not api_key:
+        raise LLMRequestError("HTTP Provider缺少凭据。", category="auth_config")
+    if protocol == "responses":
+        body = {"model": model, "input": list(messages), "max_output_tokens": max_tokens}
+        if json_schema:
+            body["text"] = {"format": {"type": "json_schema", "name": "asr", "schema": json_schema, "strict": True}}
+    else:
+        body = {"model": model, "messages": list(messages), "max_tokens": max_tokens, "temperature": temperature}
+        caps = llm_provider_capabilities(provider, base_url)
+        if caps["supports_deepseek_thinking"] and enable_thinking is not None:
+            body["thinking"] = {"type": "enabled" if enable_thinking else "disabled"}
+        elif caps["supports_enable_thinking"] and enable_thinking is not None:
+            body["enable_thinking"] = bool(enable_thinking)
+        if response_format is not None:
+            body["response_format"] = response_format
+
+    done = threading.Event()
+    stop = threading.Event()
+    state = {}
+
+    def read_response():
+        response = None
+        try:
+            if stop.is_set():
+                return
+            response = requests.post(url, headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+                                     json=body, timeout=timeout, stream=True)
+            state["response"] = response
+            diag["http_status"] = response.status_code
+            headers = response.headers
+            # Request IDs are metadata; do not accept arbitrary server content.
+            request_id = headers.get("x-request-id") or headers.get("request-id")
+            if request_id:
+                import re
+                diag["http_request_id"] = request_id[:160] if re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", request_id) else "[redacted]"
+            diag["headers_received_ms"] = round((time.monotonic()-started)*1000, 3)
+            chunks=[]
+            length=0
+            for chunk in response.iter_content(chunk_size=1):
+                if stop.is_set():
+                    return
+                if not chunk:
+                    continue
+                now=round((time.monotonic()-started)*1000, 3)
+                if diag.get("first_activity_ms") is None:
+                    diag["first_activity_ms"] = now
+                if chunk.strip() and diag.get("first_body_byte_ms") is None:
+                    diag["first_body_byte_ms"] = now
+                diag["last_activity_ms"] = now
+                chunks.append(chunk)
+                length += len(chunk)
+                if length > 4*1024*1024:
+                    raise LLMRequestError("HTTP响应超过ASR响应上限。", category="format_mismatch")
+            state["body"] = b"".join(chunks)
+        except BaseException as exc:
+            state["error"] = exc
+        finally:
+            if response is not None:
+                response.close()
+            done.set()
+
+    worker=threading.Thread(target=read_response, name="asr-http-request", daemon=True)
+    worker.start()
+    while not done.wait(.02):
+        cancelled=bool(cancel_check and cancel_check())
+        if cancelled or time.monotonic() >= deadline:
+            stop.set()
+            response=state.get("response")
+            if response is not None:
+                # Interrupt a blocking socket read before Response.close can wait
+                # on its buffered reader. No unrelated process/session is touched.
+                try:
+                    sock=response.raw._fp.fp.raw._sock
+                    sock.shutdown(socket.SHUT_RDWR)
+                except (AttributeError, OSError):
+                    pass
+            worker.join(.2)
+            diag["transport_cleanup_pending"] = worker.is_alive()
+            raise LLMRequestError("HTTP请求已取消。" if cancelled else "HTTP请求总时限已到。",
+                                  category="cancelled" if cancelled else "total_timeout")
+    if "error" in state:
+        exc=state["error"]
+        category=classify_request_error(exc)
+        # urllib3 can wrap its socket read timeout in requests.ConnectionError.
+        if category=="connection_error" and "read timed out" in str(exc).lower():
+            category="read_idle_timeout"
+        raise LLMRequestError("HTTP传输失败："+category, category=category) from exc
+    raw=state.get("body",b"")
+    diag["http_body_bytes"] = len(raw)
+    status=diag.get("http_status")
+    if status is not None and status >= 400:
+        category="rate_limited" if status==429 else "server_error" if status>=500 else "auth_error" if status in (401,403) else "configuration_error"
+        raise LLMRequestError(f"HTTP {status}：{category}", category=category, response=state.get("response"))
+    if not raw.strip():
+        raise LLMRequestError("HTTP响应为空。", category="empty_response")
+    try:
+        payload=json.loads(raw)
+    except (ValueError, UnicodeError) as exc:
+        raise LLMRequestError("HTTP响应不是合法JSON。", category="parse_failure") from exc
+    try:
+        if protocol=="responses":
+            content="".join(part.get("text", "") for item in payload.get("output", []) for part in item.get("content", []) if part.get("type")=="output_text")
+        else:
+            choice=payload["choices"][0]
+            if choice.get("finish_reason")=="length":
+                raise LLMRequestError("HTTP正文因长度限制被截断。", category="format_mismatch")
+            content=extract_chat_message_text(choice["message"], prefer_structured=True)
+    except (KeyError, IndexError, TypeError) as exc:
+        raise LLMRequestError("HTTP响应缺少正文结构。", category="format_mismatch") from exc
+    diag["raw_response_length"]=len(content)
+    diag["timing_observation"] = "first_activity_is_http_body_byte; connect_and_model_ttft_unavailable_nonstreaming"
+    if not content.strip():
+        raise LLMRequestError("HTTP正文为空。", category="empty_response")
+    return content

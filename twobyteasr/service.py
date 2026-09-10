@@ -354,6 +354,12 @@ def run_media_queue(
 
             try:
                 token.raise_if_cancelled()
+                runtime_settings = getattr(legacy, "RUNTIME_SETTINGS", None)
+                if isinstance(runtime_settings, dict):
+                    from .asr_provider_snapshot import resolve_provider_snapshot
+                    runtime_context.provider_snapshot = resolve_provider_snapshot(runtime_settings)
+                    legacy.record_run_event("asr_provider_snapshot", job_id=runtime_context.job_id,
+                                            stage="task_start", **runtime_context.provider_snapshot.public_identity())
                 # Phase B：运行环境 preflight correctness gate——坏的 Main/MOSS
                 # 环境必须在真正启动 ASR/MOSS worker/FireRed pipeline 之前
                 # 被拒绝（UI 按钮检查只是更好展示，不是唯一保护）。

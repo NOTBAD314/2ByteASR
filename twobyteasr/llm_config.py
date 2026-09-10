@@ -709,6 +709,10 @@ def update_active_profile(
 
 
 def endpoint_from_settings(settings: dict, stage: str) -> dict:
+    from .asr_provider_snapshot import snapshot_in_settings
+    snapshot = snapshot_in_settings(settings)
+    if snapshot is not None:
+        return snapshot.endpoint()
     models = settings.get("models", {})
     unified_model = bool(
         settings.get("switches", {}).get("unified_glm_processing", False)

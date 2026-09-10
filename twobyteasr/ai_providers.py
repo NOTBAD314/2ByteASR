@@ -336,6 +336,12 @@ class OpenAICompatibleProvider(AIProvider):
             raise AIProviderError("AI 请求已取消。", category="cancelled")
         protocol = str(self.endpoint.get("protocol") or "openai_compatible_chat")
         if protocol == "responses":
+            if kwargs.get("request_diagnostics") is not None:
+                from .asr_http_transport import complete
+                return complete(list(messages), model=self.endpoint["model"], api_key=self.endpoint["api_key"],
+                    url=self.endpoint["url"], max_tokens=max_tokens, temperature=temperature,
+                    timeout=timeout, protocol="responses", json_schema=json_schema,
+                    cancel_check=cancel_check, **kwargs)
             return post_responses(
                 list(messages),
                 model=self.endpoint["model"],
@@ -354,6 +360,8 @@ class OpenAICompatibleProvider(AIProvider):
         response_format = kwargs.pop("response_format", None)
         if json_schema is not None:
             response_format = {"type": "json_object"}
+        if kwargs.get("request_diagnostics") is not None:
+            kwargs["cancel_check"] = cancel_check
         return self._sender(
             list(messages),
             model=self.endpoint["model"],
@@ -462,7 +470,8 @@ class CLIProvider(AIProvider):
 
     def _run_cli_command(self, command: Sequence[str], *, purpose: str,
                          timeout: float, cancel_check=None, cwd=None, input_text=None,
-                         on_line=None, keep_stdin_open=False, stop_when=None):
+                         on_line=None, keep_stdin_open=False, stop_when=None,
+                         request_diagnostics=None):
         started = time.perf_counter()
         self._diagnostic_request_id = uuid.uuid4().hex
         self._diagnostic_cwd = str(Path(cwd or Path.cwd()).resolve())
@@ -485,6 +494,8 @@ class CLIProvider(AIProvider):
                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                 encoding="utf-8", errors="replace")
             self.last_timings["spawn_seconds"] = time.perf_counter()-started
+            if request_diagnostics is not None:
+                request_diagnostics["cli_pid"] = process.pid
             with self._active_process_lock:self._active_process=process
             def drain(name):
                 stream = getattr(process,name)
@@ -517,6 +528,11 @@ class CLIProvider(AIProvider):
                     first=stream.read(1)
                     if first:
                         self.last_timings["first_"+name+"_seconds"]=time.perf_counter()-started
+                        if request_diagnostics is not None:
+                            now = round((time.perf_counter()-started)*1000, 3)
+                            if request_diagnostics.get("first_activity_ms") is None:
+                                request_diagnostics["first_activity_ms"] = now
+                            request_diagnostics["last_activity_ms"] = now
                         if on_line is not None:
                             line = first + stream.readline()
                             buffers[name].append(line)
@@ -530,6 +546,8 @@ class CLIProvider(AIProvider):
                         chunk=stream.read(4096)
                         if not chunk:break
                         buffers[name].append(chunk)
+                        if request_diagnostics is not None:
+                            request_diagnostics["last_activity_ms"] = round((time.perf_counter()-started)*1000, 3)
                 except (OSError,ValueError):pass
             for name in buffers:
                 thread=threading.Thread(target=drain,args=(name,),daemon=True)
@@ -559,6 +577,8 @@ class CLIProvider(AIProvider):
             for reader in readers:reader.join(timeout=1)
             stdout,stderr=''.join(buffers['stdout']),''.join(buffers['stderr'])
             code=process.returncode if process is not None else None
+            if request_diagnostics is not None:
+                request_diagnostics.update(cli_exit_code=code, raw_response_length=len(stdout))
             self.last_timings.update(process_seconds=time.perf_counter()-started,return_code=code,
                                      raw_response_length=len(stdout))
             self._trace_process(command,purpose=purpose,return_code=code,stdout=stdout,stderr=stderr)
@@ -1086,6 +1106,7 @@ class CLIProvider(AIProvider):
         try:
             process=self._run_cli_command(command,purpose=f"{self.purpose} request",
                                           timeout=seconds,cancel_check=cancel_check,
+                                          **({"request_diagnostics": _kwargs["request_diagnostics"]} if _kwargs.get("request_diagnostics") is not None else {}),
                                           cwd=command[command.index('--cwd')+1] if self.transport == AITransport.GROK_CLI else None)
         except subprocess.TimeoutExpired as exc:
             raise AIProviderError("AI CLI 请求超时。",category="timeout") from exc
@@ -1356,6 +1377,10 @@ def transport_for_stage(settings: Mapping[str, Any], stage: str) -> AITransport:
     than Settings just tested. Non-custom active services always use their
     spec transport; ``custom``/legacy states keep honoring the flat key.
     """
+    from .asr_provider_snapshot import snapshot_in_settings
+    snapshot = snapshot_in_settings(settings)
+    if snapshot is not None:
+        return AITransport(snapshot.transport)
     models = settings.get("models", {}) if isinstance(settings, Mapping) else {}
     service_transport = ""
     if isinstance(settings, Mapping):
