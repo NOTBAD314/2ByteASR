@@ -13,12 +13,13 @@
 - [x] resize 优先于 move/marquee，全高边缘内外 10 逻辑像素；鼠标/DPI/窄块/锁定/Undo/Redo 验证。
 - [x] 吸附目标线、标签、双边高亮、hysteresis 与释放清理；截图。
 - [x] 顶部批量替换/快捷键复用已有页面，原功能保留；截图。
-- [x] L 临时速率与持久手动倍率分离；暂停/停止/EOF 清临时倍率，各短静音场景。
+- [ ] L 临时速率与持久手动倍率分离、暂停/停止/EOF清除已验证；多次源/冻结矩阵通过，但最后源复验一次V2普通重播在2秒门内仍缓冲，全部场景稳定闭环不宣称通过。
 - [ ] Stage 9 定向回归、分块 commit、文档；全通过后至多一次独立 onedir。
 
 ## Current state
 开始 2026-09-10 16:13 CST（08:13 UTC）；第一项 17:13 前未通过立即停止，其余总截止 17:43。
 入口只有既有未跟踪 dist-prev-8f242df-prebuild/，不处理。
+最终状态：本轮限时停止，保留active。当前源码90ae0de；唯一包c5f1470不含最终窄工具栏修正。源码入口和包均非“全部人工验收通过”；不得再自动构建或继续主题/音视频性能工作。
 
 ## Tasks
 1. 只读审计报告、工程、MOSS 缓存；回答五问。
@@ -55,3 +56,45 @@ S03的接话式原文可作为试听线索；不能靠文字或时长认领真�
 
 ## Blockers
 真人身份尚未有声纹/人工证据；允许交付候选恢复与试听选择，不自动认领。
+
+## 最终交付与未关闭验收
+
+### 原始标签（来源：原moss.json，不作真人认领）
+
+| 标签 | 段数 | 累计秒数 | 原Stage5状态 | 当前候选交付 |
+|---|---:|---:|---|---|
+| S01 | 1 | 0.67 | 过滤 | 原文与区间保留，待确认 |
+| S02 | 39 | 56.12 | 保留 | 复用现有32cue与样式 |
+| S03 | 17 | 24.08 | 过滤 | 待真人试听选择 |
+| S04 | 1 | 1.03 | 过滤 | 原文与区间保留，待确认 |
+| S05 | 2 | 2.57 | 过滤 | 原文与区间保留，待确认 |
+| S06 | 10 | 25.74 | 过滤 | 待真人试听选择 |
+
+没有用户或声纹证据认领第二人；也未断言同一真人是否被拆标签。原“10对”无配对清单，在当前1轨工程找不到对应集合：这10对保持未核实，人工补偿/声学真实数量不能可靠给出。实际可重现的S03模拟为1/6/0，S06模拟为1/0/0（补偿/按MOSS区间相交/不确定），不能把这些不同集合凑成10对。
+
+### 构建与代码
+
+- commits：589e53b候选保留/恢复；9aa0680声学与显示边界；c5f1470拉伸/吸附/顶部/L；90ae0de最终窄工具栏间距修正。
+- 唯一构建：200.493秒；`dist/speaker-recovery-20260910/2ByteASR/2ByteASR.exe`，12,148,116字节。
+- EXE SHA256：`2ae26d5384d802599a4f809dab8e857ff2d2dcd0335c36a73e95bec416de2191`。
+- 包运行源码：c5f1470；SourceSHA256：`b4ffc425f943db7ba5a3433cf1cae73c73cb442cd9f87f95cf070e3fff405ac8`；504输入/492原文件/258编译模块，与c5f1470差异0。不是与最终90ae0de匹配的声明。
+- 包内Stage9自检：frozen=true、同HTTP快照、原文守恒、cache_replay_requests=0、真实Provider/CLI=0，exit0。
+- 独立候选工程：`tmp/speaker-recovery/delivery/candidate-recovery.2byteproj`，使用独立项目ID，1轨/32cue、70原始段、待确认；不与原工程或模拟工程共用ID。
+
+### 最后实屏发现（覆盖先前乐观结论）
+
+构建后亲看`workflow-frozen/toolbar.png`发现新按钮128px虽容纳文字，却在约1320逻辑宽窗口挤压相邻按钮；原自动门只检查自身尺寸，漏检相邻几何。此项冻结视觉验收失败。90ae0de把两个新按钮恢复为96×38，保留同字号/焦点/图标角色，并增加相邻边界断言；`workflow-spacing-final/toolbar.png`已亲看无重叠、完整文字，相关顶部门通过。**没有第二次构建，唯一包仍有旧顶部问题，不能称最终完整交付包。**
+
+最后只改顶部的源码复验附带走完整流程，83项通过后在V2/repeat_L普通重播2秒门失败。失败快照：paused=true、shuttle=null、effective/UI/video/audio request/audio engine均1.0、READY、buffered=true、buffer_ready=false、source_dead=false。倍率复位已成功，但起播仍在等待；保留`workflow-spacing-final/result.json`，不追视频/音频性能、不靠重复重跑隐藏它。先前源105/105最长0.859秒、音频确认最高62ms；冻结105/105最长0.891秒、音频确认最高47ms，均为静音短场景。这些通过记录不覆盖最后失败。
+
+### 证据与使用
+
+- 源候选窗口20门与哈希：`tmp/speaker-recovery/headed-final/result.json`、`speaker-candidates.png`。
+- 吸附：`tmp/speaker-recovery/resize-150/snap-feedback.png`；各DPR目录有矩阵记录，100%另存final-snap与dpi.json。进入阈值沿用原公式，脱离为1.75倍；内外10逻辑像素、全块高、nearest-edge、Alt、锁定及Undo/Redo/保存均有真实QWindow鼠标事件证据。
+- 最终顶部源码截图：`tmp/speaker-recovery/workflow-spacing-final/toolbar.png`；旧包缺陷图：`workflow-frozen/toolbar.png`。
+- L矩阵：`workflow-rate-verified/result.json`、`workflow-frozen/result.json`；最新失败单列上段。
+- 102项Stage9/配置、36项相关功能与兼容、三DPR各75次鼠标门；详细日志`tmp/speaker-recovery/regression/`。没有全仓pytest、没有整段ASR、没有真实模型请求、没有长播放。
+- 原工程及全部缓存JSON哈希前后相同；旧Stage9 EXE哈希仍为e7b3e5bf95fb384ce9518a7d720fefc7664f1d100460ba5f57db1b8ac2ca9026。
+- 可在最终源码启动Studio后打开独立候选工程，经“…”→“说话人管理”试听和选择。正常源码入口：`.venv-main/Scripts/python.exe quick_start.py`。新包仅供带上述限制的验证；须保留整个onedir目录。
+
+尚未完成：第二真人认定、原10对旧清单逐对对应、最后源码的重新冻结（受一次构建上限限制）、V2重播缓冲偶发等待的进一步定位。用户要求停止并等待验证，本plan不伪造completed状态。
