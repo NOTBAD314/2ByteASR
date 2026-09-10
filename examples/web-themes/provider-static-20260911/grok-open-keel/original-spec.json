@@ -1,0 +1,77 @@
+{
+  "version": "caption-design-spec-1",
+  "name": "Pine Stamp Ticket",
+  "concept": "水绿色画面底部的压印票根：暖金字芯、松墨内描、奶油外描，盖章锁定口语。",
+  "typography": {
+    "family": "Smiley Sans",
+    "weight": 800,
+    "size": 128,
+    "tracking": 0.8,
+    "tilt": -1.5
+  },
+  "fill_gradient": {
+    "angle": 112,
+    "colors": [
+      "#F6DE8A",
+      "#E39A3A",
+      "#B85A16"
+    ]
+  },
+  "inner_dark_stroke": {
+    "color": "#1B3C36",
+    "width": 4
+  },
+  "outer_light_stroke": {
+    "color": "#F4E4B8",
+    "width": 7
+  },
+  "shadow": {
+    "color": "#0C1916",
+    "opacity": 0.24,
+    "blur": 16,
+    "y": 5
+  },
+  "backplate": {
+    "structure": "pressed_ticket",
+    "color": "#2C2618",
+    "edge": "#D4B36A",
+    "height": 118,
+    "width_percent": 70
+  },
+  "material": {
+    "kind": "ceramic",
+    "intensity": 0.12
+  },
+  "accent_elements": [
+    {
+      "kind": "notch",
+      "color": "#C9A45E"
+    },
+    {
+      "kind": "seal",
+      "color": "#8B3A22"
+    }
+  ],
+  "entrance": {
+    "semantic": "pressure_stamp",
+    "duration_ms": 280
+  },
+  "hold": {
+    "semantic": "local_highlight",
+    "intensity": 0.08
+  },
+  "exit": {
+    "semantic": "hard_hide",
+    "duration_ms": 0
+  },
+  "performance_level": "low",
+  "forbidden_patterns": [
+    "冰蓝矩形框配浅色或白色字芯",
+    "浅色作为第一圈描边导致字缘发虚",
+    "emoji、随机星星、无语义粒子、整屏闪光",
+    "廉价弹跳与clearProps all",
+    "全屏暗板压住游戏原画面",
+    "结束残留上一句字幕"
+  ],
+  "asset_requirements": []
+}

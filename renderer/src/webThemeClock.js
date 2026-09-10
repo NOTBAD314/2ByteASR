@@ -30,7 +30,11 @@
         context.font=`${css.fontStyle} ${css.fontWeight} ${size}px ${family}`;
         const spacing=parseFloat(css.letterSpacing)||0;
         const measured=context.measureText(node.textContent).width+Math.max(0,node.textContent.length-1)*spacing;
-        return {node,family,size,spacing,measured,ratio:Math.min(1,available/Math.max(1,measured))};
+        // Legacy themes may have a narrower authored text well beside a
+        // mascot. Use its real layout width, not the whole video safe width.
+        const parentWidth=node.parentElement?.clientWidth||available;
+        const usable=Math.min(available,parentWidth);
+        return {node,family,size,spacing,measured,ratio:Math.min(1,usable/Math.max(1,measured))};
       });
       const ratio=Math.min(1,...records.map(row=>row.ratio));
       for(const row of records){

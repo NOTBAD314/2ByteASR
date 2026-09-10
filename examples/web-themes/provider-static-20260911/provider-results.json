@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "common_input_sha256": "5f8453760b772640998db614bca1df576c219866b320559d9c1ea5e9c555ddba",
+  "same_common_input": true,
+  "ratings_are_subjective": true,
+  "sample_scope": "one actual design request per provider; readiness probes excluded; no long-term reliability claim",
+  "image_input_limitation": "All received identical frame reference and written context. Text-only clients did not receive pixels; Agy reported no tool-based image viewing. Pixel-identical multimodal trials were not achieved.",
+  "external_visual_review": "automatic approval rejected derived candidate images; no review request sent; current assistant read screenshots instead",
+  "providers": [
+    {
+      "provider": "antigravity",
+      "model": "gemini-3.8-flash-high",
+      "connection": "已认证，真实请求返回",
+      "request_count": 1,
+      "request_success_count": 1,
+      "first_token_seconds": 30.42199999999866,
+      "total_seconds": 32.906,
+      "json_valid_count": 1,
+      "schema_valid_count": 1,
+      "html_compile_success": true,
+      "browser_render_success": true,
+      "text_reasoning": true,
+      "structured_output": true,
+      "declared_vision": true,
+      "verified_image_delivery": false,
+      "image_generation": false,
+      "aesthetics": {
+        "typography": 7.9,
+        "hierarchy": 7.7,
+        "theme_consistency": 7.2,
+        "game_blending": 8.0,
+        "small_readability": 8.4,
+        "animation_potential": 7.6
+      },
+      "aesthetic_source": "current assistant actual browser screenshots",
+      "user_rating": null,
+      "local_refinement_count": 0,
+      "limitations": [
+        "首轮图片base64超过CLI本地预算，未发请求；随后使用同帧路径。模型明确未用工具看图，视觉能力未实证"
+      ]
+    },
+    {
+      "provider": "custom",
+      "model": "gpt-5.6-sol",
+      "connection": "配置存在但未检测到凭据；未请求",
+      "request_count": 0,
+      "aesthetics": null
+    },
+    {
+      "provider": "codex_cli",
+      "model": "(CLI default)",
+      "connection": "已认证，真实请求返回",
+      "request_count": 1,
+      "request_success_count": 1,
+      "first_token_seconds": 19.468000000000757,
+      "total_seconds": 20.422,
+      "json_valid_count": 1,
+      "schema_valid_count": 1,
+      "html_compile_success": true,
+      "browser_render_success": true,
+      "text_reasoning": true,
+      "structured_output": true,
+      "declared_vision": false,
+      "verified_image_delivery": false,
+      "image_generation": false,
+      "aesthetics": {
+        "typography": 8.2,
+        "hierarchy": 8.0,
+        "theme_consistency": 7.6,
+        "game_blending": 8.2,
+        "small_readability": 8.2,
+        "animation_potential": 7.8
+      },
+      "aesthetic_source": "current assistant actual browser screenshots",
+      "user_rating": null,
+      "local_refinement_count": 0,
+      "limitations": [
+        "未指定模型，CLI未回传实际模型名；不得推断为某个GPT版本"
+      ]
+    },
+    {
+      "provider": "gemini",
+      "model": "gemini-3.7-flash-high",
+      "connection": "配置存在但未检测到凭据；未请求",
+      "request_count": 0,
+      "aesthetics": null
+    },
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "connection": "已认证，真实请求返回",
+      "request_count": 1,
+      "request_success_count": 1,
+      "first_token_seconds": null,
+      "total_seconds": 41.625,
+      "json_valid_count": 1,
+      "schema_valid_count": 1,
+      "html_compile_success": null,
+      "browser_render_success": null,
+      "text_reasoning": true,
+      "structured_output": true,
+      "declared_vision": false,
+      "verified_image_delivery": false,
+      "image_generation": false,
+      "aesthetics": null,
+      "aesthetic_source": null,
+      "user_rating": null,
+      "local_refinement_count": 0,
+      "limitations": [
+        "首轮本地验证器将审美门混入schema；HTTP原始正文未保留，无法编译或评分，未重发"
+      ]
+    },
+    {
+      "provider": "grok_account",
+      "model": "grok-4.6",
+      "connection": "已认证，真实请求返回",
+      "request_count": 1,
+      "request_success_count": 1,
+      "first_token_seconds": 73.01599999999598,
+      "total_seconds": 80.422,
+      "json_valid_count": 1,
+      "schema_valid_count": 1,
+      "html_compile_success": true,
+      "browser_render_success": true,
+      "text_reasoning": true,
+      "structured_output": true,
+      "declared_vision": false,
+      "verified_image_delivery": false,
+      "image_generation": false,
+      "aesthetics": {
+        "typography": 8.5,
+        "hierarchy": 8.1,
+        "theme_consistency": 7.8,
+        "game_blending": 8.0,
+        "small_readability": 8.0,
+        "animation_potential": 8.2
+      },
+      "aesthetic_source": "current assistant actual browser screenshots",
+      "user_rating": null,
+      "local_refinement_count": 1,
+      "limitations": [
+        "首轮原始Grok响应从已有流日志恢复，未重发"
+      ]
+    }
+  ]
+}

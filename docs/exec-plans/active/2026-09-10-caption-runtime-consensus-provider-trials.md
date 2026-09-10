@@ -49,3 +49,25 @@
 
 ## Blockers
 - 无运行中的用户 EXE，实际用户测试版本暂不能确认。
+
+## P1 milestone / provider evidence
+- 开始15:48 UTC，设计阶段截止17:03 UTC。用户直接消息确认了DeepSeek api.deepseek.com/Agy/Grok/Codex CLI可接收P1要求、样文、同游戏帧与schema；此前两次自动审批拒绝未发请求。可选Agy交叉审稿又因派生候选图片载荷被拒，未再外发，改由本助手直接读图。
+- common输入SHA256=5f8453760b772640998db614bca1df576c219866b320559d9c1ea5e9c555ddba，两个批次一致。但文字端点只收到同帧引用与说明，Agy明确无工具读图，所以“所有Provider相同像素输入”未通过，不能称多模态公平对比。
+- 实际设计请求每家1次：Codex CLI默认模型（实际模型名未返回）20.422s/首token19.468s；Grok4.6 80.422s/73.016s；Agy gemini-3.8-flash-high 32.906s/30.422s；DeepSeekV4 Pro41.625s/首token未记录。均返回合法JSON/schema。Agy另有一次0.015s本地载荷预检失败，未发出请求。
+- 首轮验证器将“最暗渐变停点”混入schema。已分离schema与审美检查；Grok从原流日志恢复，不重发。DeepSeek HTTP原始正文未保留，不能渲染、编译或评分；新工具现先保存原始正文再校验。此缺口保留，不用后续他稿补作DeepSeek成功。
+- 三原稿全为pressed_ticket，仅原排名第一Grok做一次集中改进为开放托底；Codex/Agy仍属票根家族，多样性部分不足。最终三稿各11个布尔浏览器门通过：单行/唯一语义/字体/描边/安全区/透明度/脚本等；数值审美来自本助手读图且用户评分为空。
+- 新正常Studio静态入口为一份已选Provider DesignSpec+两个明确标注的本地对照，不跨Provider静默请求；失败仍有本地三稿。所有概念/代码单请求预算封顶90秒。偏好JSON有5条负面规则、3个pending候选、0个用户选择；新进程自检8门通过，未把助手评分作为用户正样本。
+- 第一名隔离Studio14门（应用、拖动、短播放/seek、保存重开）通过；3秒生产Web导出LIVE/编码bbox=[144,201,815,277]完全一致，1,361,650 bytes。其它两稿只完成浏览器静态验收。旧主题面板长句暴露窄文字井适配回归，测量改取真实父容器宽度后该文件3/3通过，shared Web/Remotion21门再通过。
+
+## Final evidence checklist（交付用；尚有未通过项）
+
+1. **覆盖转换与hash**：RenderCueDTO缺base_preset_id/appearance_generation，后台ASS/自动保存从主预设退到派生默认。采用原9793a83 DTO和同一夹具、以新hash算法重构：暂停2574e2d75be6be604c3c78bc3279cf4ea3b3ca97caafea41f475788ea3334568 → 旧worker0589915cfed1b64d5df8932e3d9505ae1ee08987f8cbbce14ef28dc8f7b4f5f3；新worker恢复2574e2d…4568。旧worker为Microsoft YaHei UI/52，新worker为Source Han Sans SC Heavy/139.34375（显示前fit）。这是[基线DTO重构](../../../tmp/caption-runtime-trials/style-transition-reconstruction.json)，不是原用户工程实录。普通预设基线未复现字体消失；另实际抓到并修正VisualGraph三行和Web导出font-ready竞态。
+2. **状态截图**：[暂停](../../../tmp/caption-runtime-trials/after-visual-r2/0-game-paused.png)、[首播放帧](../../../tmp/caption-runtime-trials/after-visual-r2/0-game-first.png)、[1秒](../../../tmp/caption-runtime-trials/after-visual-r2/0-game-1s.png)、[3秒](../../../tmp/caption-runtime-trials/after-visual-r2/0-game-3s.png)、[seek](../../../tmp/caption-runtime-trials/after-visual-r2/0-game-seek.png)、[重播](../../../tmp/caption-runtime-trials/after-visual-r2/0-game-replay.png)、[真实重开](../../../tmp/caption-runtime-trials/after-visual-r2/reopened-studio.png)、[生产导出](../../../tmp/caption-runtime-trials/production-export/export-1.png)。五预设各5.03秒静音、31状态。最终默认hash=9fd11a81c33313a22a34ae7db8af21aa0c2bebb4bbf09cfe743fb812cf64e13c与生产导出一致、1行。不能用这些夹具宣称所有用户工程已验收。
+3. **图二1/2/3/4**：原局部算法第一替换块“哦他→这还/啊还”不一致，后一个“他→还”又被粒子保护门挡住；不是纯exact-match。新对齐保留哦/这/啊争议，默认选择“哦还有送球的还有送球的”。Current若已人工修改/选中，manual_caption_text最高优先；Undo/Redo、模型刷新、保存重开/再次仲裁保持Current。独立文本证据不被标成声学概率，不接受无支持润色；候选/对齐/来源/时间/理由进入保存记录。
+4. **Enter前后**：普通确认5.636/6.479→2.091/3.007ms；编辑器Enter原8.723/11.053ms但0/30前进，新5.209/6.874ms且30/30正确、按键内0整表/ASS重建。计时口径是keydown到选择提交/返回，不是最终视频帧抵达。完整八阶段耗时、下一条视频帧额外预取未完成；文本更改后的后台ASS仍使用现有debounce/actor，不宣称已经实现整轨增量编译。
+5. **Provider清单**：DeepSeek V4 Pro、Agy gemini-3.8-flash-high、Grok4.6和Codex默认CLI均真实返回；另自定义gpt-5.6-sol/Gemini gemini-3.7-flash-high配置存在但未检测到凭据、未请求。全部本轮只证明文本/结构化输出，图像生成没有验证或使用，视觉能力不得从注册表声明冒充实测。
+6. **稳定性/审美**：见[独立排行榜](../../../examples/web-themes/provider-static-20260911/provider-results.json)和[可读表](../../../examples/web-themes/provider-static-20260911/README.md)。实际请求返回/JSON/schema均1/1；DeepSeek缺原稿，HTML/浏览器/审美N/A。三稿数值是本助手对本稿的主观评价，不是用户评分或长期排名。缺失首token保持null，不写0。
+7. **三份全图与1:1**：[最终静态候选](../../../examples/web-themes/provider-static-20260911/README.md)。保留原始DesignSpec、唯一改进记录、全图/1:1/透明图/HTML/可导入主题；没有自动选择或覆盖正式主题，没有复杂动画。
+8. **image_gen**：无需调用，实际调用0、图片404路由0。
+9. **偏好持久化**：[版本化记录](../../design/caption-preferences.json)；[新进程8门回读](../../../tmp/caption-runtime-trials/source-selftest/result.json)。3个pending试稿/0用户选择，正例为空；测试另证实接受且评分>=8才入最近最多两项参考，拒绝稿不入。没有训练/自动学习声明。
+10. **未通过**：原用户EXE进程身份不可回溯；原工程字体问题无现场复现；P0完整阶段性能/视频预取/ASS增量尚缺；全局多组重叠显示未新增完整矩阵；三个方向多样性部分不足；Provider一致像素输入未过、Agy视觉没实证、DeepSeek原稿丢失；两稿未做Studio/视频导出；旧p64整文件Qt退出和round19旧fixture失败保留。源码验证不能代替最终包或真人认可。计划保持active，不移到completed。

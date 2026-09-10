@@ -2343,6 +2343,11 @@ def request_web_theme_design(project, cue_id, instruction, runtime_settings=None
         deadline_seconds=None, cancel_check=None, stage_callback=None, on_stream_text=None,
         effect_scope='subtitle', request_id='', render_validator=None,
         stage_event_callback=None, resume_design=None, concepts_only=False, reference_frames=()):
+    if concepts_only and not resume_design and effect_scope == 'subtitle':
+        from .caption_design_trials import request_static_options
+        from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+        return request_static_options(project,cue_id,instruction,runtime_settings or GLOBAL_PROVIDER_REGISTRY.settings(),
+            request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,reference_frames=reference_frames)
     from .web_theme_compiler import compile_theme
     return compile_theme(project,cue_id,instruction,runtime_settings,
         deadline_seconds=deadline_seconds,cancel_check=cancel_check,stage_callback=stage_callback,

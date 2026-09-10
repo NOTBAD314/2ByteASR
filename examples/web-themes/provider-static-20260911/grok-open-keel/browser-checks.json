@@ -1,0 +1,101 @@
+{
+  "id": "grok-open-keel",
+  "name": "琥珀舷刃",
+  "spec_path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\provider-static-20260911\\grok-open-keel\\spec.json",
+  "checks": {
+    "inner_is_theme_dark": true,
+    "outer_is_wider": true,
+    "stroke_contrast": true,
+    "brightest_fill_visible": true,
+    "gradient_low_stop_luminance": 0.2810234343888147,
+    "font_loaded": true,
+    "single_line": true,
+    "unique_semantic_text": true,
+    "no_script_errors": true,
+    "text_in_safe_zone": true,
+    "transparent_outside_caption": true,
+    "visible_pixels": true
+  },
+  "metrics": {
+    "fontLoaded": true,
+    "fontFamily": "Smiley Sans",
+    "fontSize": 140,
+    "lineCount": 1,
+    "maxWidth": 1226,
+    "text": "啊感觉他就是你看",
+    "rects": [
+      [
+        493.1910095214844,
+        822,
+        933.443359375,
+        174
+      ],
+      [
+        493.2782897949219,
+        817,
+        933.443359375,
+        174
+      ],
+      [
+        493.2782897949219,
+        817,
+        933.443359375,
+        174
+      ],
+      [
+        493.2782897949219,
+        817,
+        933.443359375,
+        174
+      ]
+    ],
+    "semanticCount": 1,
+    "structure": "signal_fin",
+    "strokeOrder": [
+      "gradient",
+      "dark-inner",
+      "light-outer",
+      "soft-shadow"
+    ],
+    "root": [
+      288,
+      838,
+      1344,
+      132
+    ],
+    "outer": {
+      "font": "800 140px / 154px TrialFace",
+      "stroke": "rgb(248, 224, 177)",
+      "strokeWidth": "11.2px",
+      "filter": "none",
+      "opacity": "1"
+    },
+    "inner": {
+      "font": "800 140px / 154px TrialFace",
+      "stroke": "rgb(24, 59, 51)",
+      "strokeWidth": "7.2px",
+      "filter": "none",
+      "opacity": "1"
+    },
+    "shadow": {
+      "font": "800 140px / 154px TrialFace",
+      "stroke": "rgb(12, 25, 22)",
+      "strokeWidth": "0px",
+      "filter": "blur(16px)",
+      "opacity": "0.24"
+    }
+  },
+  "alpha_bbox": [
+    288,
+    804,
+    1632,
+    1007
+  ],
+  "visible_bbox": [
+    288,
+    823,
+    1632,
+    985
+  ],
+  "passed": true
+}

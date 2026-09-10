@@ -1,0 +1,73 @@
+{
+  "version": "caption-design-spec-1",
+  "name": "琥珀舷刃",
+  "concept": "沿木筏舷缘的开放折面托底，暖琥珀字芯配松墨内描。入场规划为一次折射扫描锁定，保持只留局部边缘高光。",
+  "typography": {
+    "family": "Smiley Sans",
+    "weight": 800,
+    "size": 140,
+    "tracking": 0.8,
+    "tilt": -1
+  },
+  "fill_gradient": {
+    "angle": 176,
+    "colors": [
+      "#FFF0CB",
+      "#E9B362",
+      "#C08442"
+    ]
+  },
+  "inner_dark_stroke": {
+    "color": "#183B33",
+    "width": 3.6
+  },
+  "outer_light_stroke": {
+    "color": "#F8E0B1",
+    "width": 5.6
+  },
+  "shadow": {
+    "color": "#0C1916",
+    "opacity": 0.24,
+    "blur": 16,
+    "y": 5
+  },
+  "backplate": {
+    "structure": "signal_fin",
+    "color": "#263C35",
+    "edge": "#C79B5D",
+    "height": 132,
+    "width_percent": 70
+  },
+  "material": {
+    "kind": "brushed",
+    "intensity": 0.08
+  },
+  "accent_elements": [
+    {
+      "kind": "facet",
+      "color": "#E6BD79"
+    }
+  ],
+  "entrance": {
+    "semantic": "refraction_scan",
+    "duration_ms": 280
+  },
+  "hold": {
+    "semantic": "local_highlight",
+    "intensity": 0.08
+  },
+  "exit": {
+    "semantic": "hard_hide",
+    "duration_ms": 0
+  },
+  "performance_level": "low",
+  "forbidden_patterns": [
+    "冰蓝矩形框配浅色或白色字芯",
+    "浅色作为第一圈描边导致字缘发虚",
+    "emoji、随机星星、无语义粒子、整屏闪光",
+    "廉价弹跳与clearProps all",
+    "全屏暗板压住游戏原画面",
+    "结束残留上一句字幕"
+  ],
+  "asset_requirements": []
+}

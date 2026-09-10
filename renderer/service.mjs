@@ -646,6 +646,23 @@ const handleLiveFrame = async (message) => {
 };
 
 const handleMessage = async (message) => {
+  if (message.type === 'live_caption_review') {
+    const page=liveState().page;
+    if(!page)throw new Error('live page not configured');
+    const metrics=await page.evaluate(async()=>{
+      await window.__trialReady;
+      if(!window.__trialMetrics)throw new Error('static caption trial required');
+      const root=document.querySelector('.caption').getBoundingClientRect();
+      const style=selector=>{const s=getComputedStyle(document.querySelector(selector));return {font:s.font,stroke:s.webkitTextStrokeColor,strokeWidth:s.webkitTextStrokeWidth,filter:s.filter,opacity:s.opacity};};
+      return {...window.__trialMetrics,root:[root.x,root.y,root.width,root.height],
+        outer:style('.outer'),inner:style('.inner'),shadow:style('.shadow')};
+    });
+    const clip={x:96,y:810,width:1728,height:216};
+    const captured=await page._client().send('Page.captureScreenshot',{format:'png',fromSurface:true,captureBeyondViewport:false,clip:{...clip,scale:1}});
+    const detail=captured.value.data;
+    send({type:'result',request_id:message.request_id,status:'OK',metrics,detail_png_base64:detail,script_errors:liveState().scriptErrors||[]});
+    return;
+  }
   if (message.type === 'live_close') {
     const state = liveState();
     if (state.page) await state.page.close();

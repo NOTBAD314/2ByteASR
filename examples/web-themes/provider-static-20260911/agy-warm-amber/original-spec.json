@@ -1,0 +1,75 @@
+{
+  "version": "caption-design-spec-1",
+  "name": "压印票根-温玉琥珀",
+  "concept": "无工具看图模式：适配水绿场景，以温润玉瓷与金石印信为意象，暖琥珀字芯反衬深绿底板并经压印稳定锁定",
+  "typography": {
+    "family": "Smiley Sans",
+    "weight": 800,
+    "size": 124,
+    "tracking": 0.5,
+    "tilt": 0
+  },
+  "fill_gradient": {
+    "angle": 180,
+    "colors": [
+      "#FFFFFF",
+      "#FFF1D0",
+      "#F5CB84"
+    ]
+  },
+  "inner_dark_stroke": {
+    "color": "#122B23",
+    "width": 3.5
+  },
+  "outer_light_stroke": {
+    "color": "#FFF8E7",
+    "width": 6
+  },
+  "shadow": {
+    "color": "#071713",
+    "opacity": 0.25,
+    "blur": 14,
+    "y": 4
+  },
+  "backplate": {
+    "structure": "pressed_ticket",
+    "color": "#10231F",
+    "edge": "#3B695B",
+    "height": 118,
+    "width_percent": 75
+  },
+  "material": {
+    "kind": "ceramic",
+    "intensity": 0.12
+  },
+  "accent_elements": [
+    {
+      "kind": "notch",
+      "color": "#DDAA55"
+    },
+    {
+      "kind": "seal",
+      "color": "#F3CA7E"
+    }
+  ],
+  "entrance": {
+    "semantic": "pressure_stamp",
+    "duration_ms": 260
+  },
+  "hold": {
+    "semantic": "local_highlight",
+    "intensity": 0.06
+  },
+  "exit": {
+    "semantic": "hard_hide",
+    "duration_ms": 0
+  },
+  "performance_level": "low",
+  "forbidden_patterns": [
+    "浅色第一圈描边导致字芯边缘发虚",
+    "冰蓝框加白字通用套路模板",
+    "无语义星星、粒子与全屏闪烁",
+    "结束残留或非硬隐藏退出动画"
+  ],
+  "asset_requirements": []
+}

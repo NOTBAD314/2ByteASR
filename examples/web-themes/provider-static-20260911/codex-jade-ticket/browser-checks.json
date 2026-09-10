@@ -1,0 +1,101 @@
+{
+  "id": "codex-jade-ticket",
+  "name": "潮汐压印舷签",
+  "spec_path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\provider-static-20260911\\codex-jade-ticket\\spec.json",
+  "checks": {
+    "inner_is_theme_dark": true,
+    "outer_is_wider": true,
+    "stroke_contrast": true,
+    "brightest_fill_visible": true,
+    "gradient_low_stop_luminance": 0.24122132935742624,
+    "font_loaded": true,
+    "single_line": true,
+    "unique_semantic_text": true,
+    "no_script_errors": true,
+    "text_in_safe_zone": true,
+    "transparent_outside_caption": true,
+    "visible_pixels": true
+  },
+  "metrics": {
+    "fontLoaded": true,
+    "fontFamily": "ZCOOL QingKe HuangYou",
+    "fontSize": 132,
+    "lineCount": 1,
+    "maxWidth": 1303,
+    "text": "啊感觉他就是你看",
+    "rects": [
+      [
+        536.5413818359375,
+        823.40625,
+        846.72705078125,
+        165.1875
+      ],
+      [
+        536.628662109375,
+        818.40625,
+        846.72705078125,
+        165.1875
+      ],
+      [
+        536.628662109375,
+        818.40625,
+        846.72705078125,
+        165.1875
+      ],
+      [
+        536.628662109375,
+        818.40625,
+        846.72705078125,
+        165.1875
+      ]
+    ],
+    "semanticCount": 1,
+    "structure": "pressed_ticket",
+    "strokeOrder": [
+      "gradient",
+      "dark-inner",
+      "light-outer",
+      "soft-shadow"
+    ],
+    "root": [
+      249.6015625,
+      838,
+      1420.796875,
+      126
+    ],
+    "outer": {
+      "font": "700 132px / 145.2px TrialFace",
+      "stroke": "rgb(189, 232, 210)",
+      "strokeWidth": "14px",
+      "filter": "none",
+      "opacity": "1"
+    },
+    "inner": {
+      "font": "700 132px / 145.2px TrialFace",
+      "stroke": "rgb(22, 60, 59)",
+      "strokeWidth": "8px",
+      "filter": "none",
+      "opacity": "1"
+    },
+    "shadow": {
+      "font": "700 132px / 145.2px TrialFace",
+      "stroke": "rgb(16, 45, 44)",
+      "strokeWidth": "0px",
+      "filter": "blur(16px)",
+      "opacity": "0.28"
+    }
+  },
+  "alpha_bbox": [
+    236,
+    812,
+    1685,
+    1006
+  ],
+  "visible_bbox": [
+    243,
+    831,
+    1678,
+    987
+  ],
+  "passed": true
+}

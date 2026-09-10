@@ -267,6 +267,11 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
         source=dict(instruction=instruction,scope=effect_scope,text=cue.text,speaker=speaker,
             viewport=[1920,1080],default_anchor='bottom safe lower third',transparent=True,
             fonts=[*FONT_FILES,'Source Han Sans SC (fallback only)'])
+        from .caption_design_trials import CaptionPreferences
+        from .runtime_paths import detect_install_root
+        preferences=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json')
+        source['preference_context']={'positive':preferences.positive_references(limit=2),
+            'negative':preferences.read()['negative_rules'],'training_claim':False}
         design_version=2
         if design_version==2:source.pop('speaker',None)
         if design_version==2:

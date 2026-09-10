@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "user_selected": null,
+  "user_rating": null,
+  "formal_theme_overwritten": false,
+  "animation_implemented": false,
+  "image_gen": "无需调用",
+  "review_source": "current assistant read actual browser screenshots; subjective ratings; optional external critique was approval-blocked",
+  "candidates": [
+    {
+      "id": "grok-open-keel",
+      "name": "琥珀舷刃",
+      "provider": "grok_account",
+      "model": "grok-4.6",
+      "rank_before_refinement": 1,
+      "assistant_scores_before_refinement": {
+        "typography": 8.5,
+        "hierarchy": 8.1,
+        "theme_consistency": 7.8,
+        "game_blending": 8.0,
+        "small_readability": 8.0,
+        "animation_potential": 8.2
+      },
+      "user_rating": null,
+      "local_refinement_count": 1,
+      "original_spec_sha256": "5ec8258f827b707cbc80bb4706ebb7a53693f87039abeab8a4d33db03b6b03f9",
+      "spec_path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\provider-static-20260911\\grok-open-keel\\spec.json"
+    },
+    {
+      "id": "codex-jade-ticket",
+      "name": "潮汐压印舷签",
+      "provider": "codex_cli",
+      "model": "CLI default (runtime name unavailable)",
+      "rank_before_refinement": 2,
+      "assistant_scores_before_refinement": {
+        "typography": 8.2,
+        "hierarchy": 8.0,
+        "theme_consistency": 7.6,
+        "game_blending": 8.2,
+        "small_readability": 8.2,
+        "animation_potential": 7.8
+      },
+      "user_rating": null,
+      "local_refinement_count": 0,
+      "original_spec_sha256": "cf1d10e0ed370346c472b05889d421b76438f748e5fe0131a8d1c1fd4f60c482",
+      "spec_path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\provider-static-20260911\\codex-jade-ticket\\spec.json"
+    },
+    {
+      "id": "agy-warm-amber",
+      "name": "压印票根-温玉琥珀",
+      "provider": "antigravity",
+      "model": "gemini-3.8-flash-high",
+      "rank_before_refinement": 3,
+      "assistant_scores_before_refinement": {
+        "typography": 7.9,
+        "hierarchy": 7.7,
+        "theme_consistency": 7.2,
+        "game_blending": 8.0,
+        "small_readability": 8.4,
+        "animation_potential": 7.6
+      },
+      "user_rating": null,
+      "local_refinement_count": 0,
+      "original_spec_sha256": "bd74bb5c6c2d8ae364fd6f069bb055c791bbbc955ac74d93e2bb3a10216b410e",
+      "spec_path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\provider-static-20260911\\agy-warm-amber\\spec.json"
+    }
+  ],
+  "diversity_limitation": "Three providers initially chose pressed_ticket. One concentrated refinement opens the top-ranked Grok backplate; Codex and Agy still share a ticket family, so the diversity goal is only partly met."
+}

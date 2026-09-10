@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-11 字幕静态规格与短运行
+
+`verify_caption_runtime.py --mode style|review|review-edit`在tmp隔离正常Studio入口；style固定长句180px、5预设各5秒静音、暂停/首帧/1s/3s/seek/replay/真实重开，检查真实前景Alpha高度，不能以计划中的line_count=1代替实际像素。review-edit真实编辑器Enter30次，普通Enter必须提交并前进；切行统计与视频seek完成分开。`verify_caption_export.py`输出3秒生产成片与hash；`verify_saved_placement_export.py`另验证Web真实保存位置。
+
+`run_caption_design_trials.py`仅对明确授权的具名Provider外发；同common输入、并发2、89秒上限，原始响应在校验前保存。`render_caption_design_trials.py`用实际Chromium全图/1:1裁片，schema和审美门独立，静态单行/字体/Alpha/脚本验收不能替代Studio/导出。`quick_start.py --caption-provider-self-test <tmp目录>`（冻结同参数）离线验证字体、规格编译、DTO与偏好回读8门，强制禁止网络。
+
 ## 2026-09-10 四回归有界验收
 
 `verify_speaker_workflow.py`包内/源码正常入口新增“可见顶层窗口只有主HWND”硬门与7.8秒静音播放保护；`TWOBYTEASR_P0_COLD_ONLY=1`仅冷启+快捷键编辑/关闭，3次各31门。`verify_speaker_layout_headed.py`以FontMetrics/minimumSizeHint/QSS padding核对全表、真实截图，175%/100%/150%有效78/79/79门。多屏不同DPI时先将测试窗口绑定主屏再以实际DPR断言，不把QT_SCALE_FACTOR当实际DPI；实屏必须验证HWND归属。

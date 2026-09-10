@@ -21,6 +21,7 @@ if not build_metadata.is_file():
 datas.append((str(build_metadata), "."))
 for source, destination in (
     ("assets", "assets"),
+    ("docs/design/caption-preferences.json", "docs/design"),
     ("lexicons", "lexicons"),
     ("renderer", "renderer"),
     ("scripts", "scripts"),

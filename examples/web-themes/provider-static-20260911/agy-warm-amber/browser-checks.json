@@ -1,0 +1,101 @@
+{
+  "id": "agy-warm-amber",
+  "name": "压印票根-温玉琥珀",
+  "spec_path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\provider-static-20260911\\agy-warm-amber\\spec.json",
+  "checks": {
+    "inner_is_theme_dark": true,
+    "outer_is_wider": true,
+    "stroke_contrast": true,
+    "brightest_fill_visible": true,
+    "gradient_low_stop_luminance": 0.6379029239125025,
+    "font_loaded": true,
+    "single_line": true,
+    "unique_semantic_text": true,
+    "no_script_errors": true,
+    "text_in_safe_zone": true,
+    "transparent_outside_caption": true,
+    "visible_pixels": true
+  },
+  "metrics": {
+    "fontLoaded": true,
+    "fontFamily": "Smiley Sans",
+    "fontSize": 124,
+    "lineCount": 1,
+    "maxWidth": 1322,
+    "text": "啊感觉他就是你看",
+    "rects": [
+      [
+        547.1875,
+        822.8125,
+        825.609375,
+        156.390625
+      ],
+      [
+        547.1875,
+        818.8125,
+        825.609375,
+        156.390625
+      ],
+      [
+        547.1875,
+        818.8125,
+        825.609375,
+        156.390625
+      ],
+      [
+        547.1875,
+        818.8125,
+        825.609375,
+        156.390625
+      ]
+    ],
+    "semanticCount": 1,
+    "structure": "pressed_ticket",
+    "strokeOrder": [
+      "gradient",
+      "dark-inner",
+      "light-outer",
+      "soft-shadow"
+    ],
+    "root": [
+      240,
+      838,
+      1440,
+      118
+    ],
+    "outer": {
+      "font": "800 124px / 136.4px TrialFace",
+      "stroke": "rgb(255, 248, 231)",
+      "strokeWidth": "12px",
+      "filter": "none",
+      "opacity": "1"
+    },
+    "inner": {
+      "font": "800 124px / 136.4px TrialFace",
+      "stroke": "rgb(18, 43, 35)",
+      "strokeWidth": "7px",
+      "filter": "none",
+      "opacity": "1"
+    },
+    "shadow": {
+      "font": "800 124px / 136.4px TrialFace",
+      "stroke": "rgb(7, 23, 19)",
+      "strokeWidth": "0px",
+      "filter": "blur(14px)",
+      "opacity": "0.25"
+    }
+  },
+  "alpha_bbox": [
+    226,
+    807,
+    1694,
+    987
+  ],
+  "visible_bbox": [
+    233,
+    823,
+    1687,
+    973
+  ],
+  "passed": true
+}

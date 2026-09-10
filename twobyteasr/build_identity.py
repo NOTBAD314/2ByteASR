@@ -30,6 +30,7 @@ _SOURCE_EXTENSIONS = {
 }
 _SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/")
 _SOURCE_FILES = {
+    "docs/design/caption-preferences.json",
     "2byteasr_version.json",
     "dependencies.lock.json",
     "moss_firered_pipeline.py",

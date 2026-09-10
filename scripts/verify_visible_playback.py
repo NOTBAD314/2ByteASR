@@ -53,7 +53,9 @@ def main():
     parser.add_argument('--real-project',type=Path,help='Read-only project copy; preserve video packets and silence audio in isolated media')
     parser.add_argument('--thumbnails',choices=['on','off'],default='on')
     args = parser.parse_args()
-    if not 15 <= args.seconds <= 30: parser.error('Each playback scene must be 15 to 30 seconds')
+    if args.mode == 'placement':
+        if not .1 <= args.seconds <= 8: parser.error('Placement checks must use a 0.1 to 8 second budget')
+    elif not 15 <= args.seconds <= 30: parser.error('Each playback scene must be 15 to 30 seconds')
     media = root/'tmp/progressive-v2-theme/silent-media' if args.real_project else make_media(root)
     media.mkdir(parents=True,exist_ok=True)
     if args.mode=='filmstrip':

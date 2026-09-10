@@ -1,0 +1,79 @@
+{
+  "version": "caption-design-spec-1",
+  "name": "潮汐压印舷签",
+  "concept": "以游戏场景的水绿色为环境基底，用暖玉字芯与深青压印票根建立冷暖分层；短促压力锁定构成签名效果。",
+  "typography": {
+    "family": "ZCOOL QingKe HuangYou",
+    "weight": 700,
+    "size": 132,
+    "tracking": 1,
+    "tilt": -1
+  },
+  "fill_gradient": {
+    "angle": 90,
+    "colors": [
+      "#FFF1B8",
+      "#E8C878",
+      "#B87935"
+    ]
+  },
+  "inner_dark_stroke": {
+    "color": "#163C3B",
+    "width": 4
+  },
+  "outer_light_stroke": {
+    "color": "#BDE8D2",
+    "width": 7
+  },
+  "shadow": {
+    "color": "#102D2C",
+    "opacity": 0.28,
+    "blur": 16,
+    "y": 5
+  },
+  "backplate": {
+    "structure": "pressed_ticket",
+    "color": "#173F3A",
+    "edge": "#79BBA2",
+    "height": 126,
+    "width_percent": 74
+  },
+  "material": {
+    "kind": "woven",
+    "intensity": 0.11
+  },
+  "accent_elements": [
+    {
+      "kind": "seal",
+      "color": "#D89B45"
+    },
+    {
+      "kind": "notch",
+      "color": "#9BD1B9"
+    }
+  ],
+  "entrance": {
+    "semantic": "pressure_stamp",
+    "duration_ms": 280
+  },
+  "hold": {
+    "semantic": "local_highlight",
+    "intensity": 0.07
+  },
+  "exit": {
+    "semantic": "hard_hide",
+    "duration_ms": 0
+  },
+  "performance_level": "low",
+  "forbidden_patterns": [
+    "浅色描边直接接触字芯",
+    "冰蓝框与白字的通用模板组合",
+    "随机星星、emoji或无语义粒子",
+    "整屏闪光与全屏暗板",
+    "弹跳、持续抖动或大幅缩放",
+    "多行字幕或超出底部安全区",
+    "结束后残留上一句字幕",
+    "依赖多重text-shadow伪造全部描边"
+  ],
+  "asset_requirements": []
+}

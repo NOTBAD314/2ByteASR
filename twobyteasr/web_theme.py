@@ -66,6 +66,7 @@ _VOID_TAGS: frozenset[str] = frozenset({"br", "stop", "circle", "rect", "ellipse
 
 _ALLOWED_ATTRS: frozenset[str] = frozenset({
     "class", "id",
+    "aria-hidden", "data-semantic-text",
     # SVG geometry / paint.  Values are checked for forbidden substrings.
     "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "viewBox",
     "points", "transform", "fill", "stroke", "stroke-width", "stroke-linecap",
