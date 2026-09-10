@@ -113,6 +113,13 @@ class StudioPlaybackFlowMixin:
 
         self._playhead_ui_last_ts = _time.monotonic()
         seconds, defer_follow = pending
+        clock=getattr(self.video,'_playback_clock',None)
+        if clock is not None and not self.video._paused and not clock.exact_seek_pending:
+            # The GUI can be busy switching a cue. Its queued position is then
+            # old, while the independent follower has already extrapolated
+            # past it. Sample the same Clock now instead of resetting demand
+            # to that old position with a fresh timestamp.
+            seconds=clock.sample_presentation(source='ui_flush').presentation_media_ms/1000.
         self._position_changed(seconds, defer_follow=defer_follow, _bypass_throttle=True)
 
     def _apply_project_playhead(self, milliseconds: int, *, defer_follow: bool = False) -> None:

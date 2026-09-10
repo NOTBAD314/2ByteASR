@@ -538,7 +538,7 @@ class VideoCompositionScene(QWidget):
                 runtime=self._players.get(str(layer['clip_id']))
                 if runtime is None or runtime._pipe is None:continue
                 copied=dict(layer)
-                copied.update(path=runtime._pending_path,generation=runtime.generation,
+                copied.update(path=runtime._pending_path,generation=runtime.generation,decode_epoch=runtime._epoch,
                               transform=_transform_dict(layer.get('transform')),effects=dict(layer.get('effects') or {}))
                 state['layers'].append(copied)
                 runtime._pipe.on_frame=lambda frame,key=str(layer['clip_id']),worker=self._async_compositor:worker.receive(key,frame)

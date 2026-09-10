@@ -111,6 +111,7 @@ class MpvCanvas(QFrame):
         self._web_live_overlay_active = False
         self._web_overlay_thread: threading.Thread | None = None
         self._overlay_file_lock = threading.Lock()
+        self._subtitle_raster_publisher = None
         self._native_subtitle_visible = True
         self._native_subtitle_visibility_controller = None
         self._external_clock_provider = None
@@ -529,6 +530,24 @@ class MpvCanvas(QFrame):
         if image.isNull():
             self.remove_compositor_overlay(overlay_id, context=context)
             return False
+        if (int(overlay_id)==int(self.ADVANCED_OVERLAY_ID) and not self._paused
+                and (context or {}).get('web_worker_id') is None
+                and str((context or {}).get('caller','')).startswith('AdvancedLiveCanvas.')
+                and float(opacity)>.001 and callable(getattr(self.controller,'post_raw_overlay',None))):
+            # Native cue changes used to hold the video's file lock for a
+            # synchronous 10–70ms disk write. This channel owns separate files.
+            if self._subtitle_raster_publisher is None:
+                from .subtitle_raster_publisher import SubtitleRasterPublisher
+                self._subtitle_raster_publisher=SubtitleRasterPublisher(self._compositor_overlay_dir)
+            dpr=max(1.,float(self.devicePixelRatioF()))
+            rect=QRect(round(target_rect.x()*dpr),round(target_rect.y()*dpr),round(target_rect.width()*dpr),round(target_rect.height()*dpr))
+            posted=self._subtitle_raster_publisher.submit(int(overlay_id),image,rect,max(0,min(1,float(opacity))),self.controller)
+            if posted:
+                self._active_compositor_overlays.add(int(overlay_id))
+                self._compositor_overlay_contexts[int(overlay_id)]=dict(context or {})
+            return posted
+        if int(overlay_id)==int(self.ADVANCED_OVERLAY_ID) and self._subtitle_raster_publisher is not None:
+            self._subtitle_raster_publisher.revoke(int(overlay_id))
         # mpv requires premultiplied BGRA (also Qt's native raster format).
         image = image.convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
         clamped_opacity = max(0.0, min(1.0, float(opacity)))
@@ -681,6 +700,8 @@ class MpvCanvas(QFrame):
             details["call_stack"] = "".join(traceback.format_stack(limit=12))
             self._trace_compositor_event("REMOVE_REJECTED", overlay_id, details)
             return False
+        if self._subtitle_raster_publisher is not None:
+            self._subtitle_raster_publisher.revoke(overlay_id)
         if overlay_id not in self._active_compositor_overlays:
             return False
         # 二十七轮：作废 web-live 快速通道的在途帧（否则发布线程可能在 remove
@@ -1350,6 +1371,9 @@ class MpvCanvas(QFrame):
         )
 
     def begin_seek_trace(self, target_seconds: float, *, source: str = "studio") -> int:
+        # Reject already queued pre-seek rasters immediately. The retained
+        # native image stays visible until the new decode epoch is ready.
+        self._video_overlay_epoch += 1
         now = perf_counter()
         target = self._clamp_position(target_seconds)
         baseline_frame = None
@@ -1921,6 +1945,9 @@ class MpvCanvas(QFrame):
         self._sync_timer.stop()
         for overlay_id in tuple(self._active_compositor_overlays):
             self.remove_compositor_overlay(overlay_id, force=True)
+        if self._subtitle_raster_publisher is not None:
+            self._subtitle_raster_publisher.close()
+            self._subtitle_raster_publisher=None
         # 二十七轮：停掉 web-live 发布线程（毒丸；线程 daemon，进程退出也无碍）。
         self._video_overlay_epoch += 1
         self._video_fast_queue.put_nowait(None)

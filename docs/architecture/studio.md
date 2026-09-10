@@ -19,7 +19,7 @@
 
 时间轴仍以SubtitleProject为真相源，cue区间索引只查询可见范围；波形LOD使用mmap与有界tile缓存。pan只更新viewport，scrub采用单在途粗seek和latest-wins目标，release一次exact，播放不等待远处缓存。静态底图复用，窄cue省去不可读文字布局；异常freeze/JSON日志移出GUI，主动向后seek不当异常。
 
-V1仍由mpv呈现，V2/V3经独立PyAV/libavcodec子进程解码：8线程、16原生帧decode-ahead、最新命令/图像单槽；真实PTS只减container origin，经ClipTimeMapper映射，倍率变化不重开容器。转换尺寸按viewport×DPR×transform限定，先校正SAR及DISPLAYMATRIX（旋转和镜像），不改变V1或最终视频图导出。转换、复制、IPC、上传均在GUI之外，mpv ACK后才能复用双缓冲。见[ADR-0015](../adr/0015-follower-real-pts-process.md)。音频端点/图保持不变。
+V1仍由mpv呈现，V2/V3经独立PyAV子进程解码：Windows先探测真实NVDEC帧，不支持时回CPU 8线程；16原生帧decode-ahead、最新命令/图像单槽。真实PTS只减container origin，经ClipTimeMapper映射，倍率变化不重开容器。仅选中帧下载/转换，复用2线程VideoReformatter；转换尺寸按viewport×DPR×transform限定并校正SAR及DISPLAYMATRIX。单个全幅无变换不透明V2直接交mpv GPU缩放，其他图层后台QPainter合成。generation与decode epoch共同隔离seek旧帧，收到的Clock锚点最多外推500ms。视频和原生字幕各有私有发布双缓冲，ACK前不复用或关闭，GUI不写整图文件。见[ADR-0019](../adr/0019-preview-frame-composition.md)。音频端点、图和最终导出不变。
 
 首帧转换不得为去除stride padding而加载NumPy：以memoryview逐行打包，旋转/镜像用Pillow。真实冻结GUI的某些viewport宽度曾在to_ndarray隐式加载NumPy二进制模块时卡过5秒heartbeat；512等无padding测试不能覆盖。冷启动、非对齐宽度与实际GUI尺寸必须分别验证。预热与正式活动clip采用同一已解析索引路径、同一seek generation，避免边界再次打开原FLV。
 

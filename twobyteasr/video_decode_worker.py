@@ -8,11 +8,45 @@ No Qt, audio endpoint, project state, or independent playback clock lives here.
 from __future__ import annotations
 
 import json
+import os
 import struct
 import sys
 import threading
 import time
 from collections import deque
+
+_conversion = threading.local()
+
+
+def open_decoder(path, backend='auto'):
+    """Probe one real frame before committing to hardware; retain CPU fallback.
+
+    CUDA surfaces stay on the device until display_bgra selects a visible frame.
+    Unsupported codecs/adapters fail here rather than freezing the follower.
+    """
+    import av
+    from av.codec.hwaccel import HWAccel
+    errors=[]
+    modes=['cuda','cpu'] if backend=='auto' and sys.platform=='win32' else [backend if backend!='auto' else 'cpu']
+    if modes[-1]!='cpu':modes.append('cpu')
+    for mode in modes:
+        container=None
+        try:
+            kwargs={} if mode=='cpu' else dict(hwaccel=HWAccel(mode,allow_software_fallback=False,is_hw_owned=True))
+            container=av.open(path,timeout=(4.,4.),**kwargs)
+            stream=container.streams.video[0]
+            stream.codec_context.thread_count=8 if mode=='cpu' else 1
+            stream.codec_context.thread_type='FRAME' if mode=='cpu' else 'SLICE'
+            first=next(container.decode(stream))
+            # Epoch initialization seeks again; this only checks the actual
+            # codec/device and its transfer path, including unsupported formats.
+            display_bgra(first,float(stream.sample_aspect_ratio or 1),(128,72))
+            return container,stream,dict(backend='nvdec-process' if mode=='cuda' else 'libavcodec-process',
+                hardware_frame_format=first.format.name,hardware_fallback='; '.join(errors))
+        except Exception as exc:
+            if container is not None:container.close()
+            errors.append(f'{mode}: {type(exc).__name__}: {exc}')
+    raise RuntimeError('; '.join(errors))
 
 
 def source_pts_ms(frame, container_start_us=0):
@@ -38,7 +72,13 @@ def display_bgra(frame, sar, max_size):
     display_height = abs(b)*source_width + abs(d)*frame.height
     factor = min(1., max_size[0]/max(2, display_width), max_size[1]/max(2, display_height))
     width, height = max(2, round(source_width*factor)), max(2, round(frame.height*factor))
-    converted = frame.reformat(width=width, height=height, format='bgra')
+    # VideoFrame.reformat creates a per-frame SwsContext. Its default thread
+    # count is the entire machine, causing repeated thread creation and long
+    # spikes. Reuse one context per decoder thread with a bounded worker count.
+    if not hasattr(_conversion,'reformatter'):
+        from av.video.reformatter import VideoReformatter
+        _conversion.reformatter=VideoReformatter()
+    converted = _conversion.reformatter.reformat(frame,width=width,height=height,format='bgra',threads=2)
     plane = converted.planes[0]
     # Arbitrary viewport widths often have a padded libav stride. Calling
     # to_ndarray here lazily loads NumPy/OpenBLAS in the frozen child and can
@@ -149,10 +189,8 @@ def main():
                 if path != request['path'] or container is None:
                     if container is not None: container.close()
                     start = time.perf_counter()
-                    container = av.open(request['path'], timeout=(4., 4.))
-                    stream = container.streams.video[0]
-                    stream.codec_context.thread_count = 8
-                    stream.codec_context.thread_type = 'FRAME'
+                    container,stream,backend_stats=open_decoder(request['path'],os.environ.get('TWOBYTEASR_VIDEO_DECODE_BACKEND','auto'))
+                    stats.update(backend_stats)
                     path = request['path']
                     stats.update(opens=stats['opens']+1, open_ms=(time.perf_counter()-start)*1000,
                         stream_start_time=stream.start_time, time_base=str(stream.time_base),
@@ -172,8 +210,10 @@ def main():
                 target_ms = request['source_ms']
                 if not request['paused'] and request.get('clock_observed_at'):
                     # Extrapolate the received PlaybackClock anchor, never a
-                    # separate playback clock. Bound stale demand to 150ms.
-                    age=max(0,min(.15,time.perf_counter()-request['clock_observed_at']))
+                    # separate playback clock. Cover a bounded GUI cue swap
+                    # while audio/native V1 keep running; explicit pause/seek
+                    # arrives on the control channel and cancels this anchor.
+                    age=max(0,min(.5,time.perf_counter()-request['clock_observed_at']))
                     target_ms+=age*1000*request['rate']
                 # Retain one latest past frame plus a bounded native lookahead.
                 while len(frames) > 1 and frames[1][0] <= target_ms:
@@ -229,7 +269,13 @@ def main():
                     publish(dict(epoch=epoch, heartbeat=True))
                     last_heartbeat = now
                 with demand_condition:
-                    if latest[0] is request: demand_condition.wait(.003)
+                    # Fill the bounded native lookahead without sleeping per
+                    # source frame (4x needs 240 source frames per wall second).
+                    # Old frames are discarded before GPU download/BGRA work.
+                    if head < target_ms+ahead_ms and len(frames)<16 and not stats.get('eof'):
+                        continue
+                    if latest[0] is request:
+                        demand_condition.wait(max(.001,min(.01,1/60-(time.perf_counter()-last_publish))))
             except Exception as exc:
                 failed_epoch = request['epoch']
                 stats.update(error=f'{type(exc).__name__}: {exc}', state='FAILED', failures=1)

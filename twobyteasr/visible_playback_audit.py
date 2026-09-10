@@ -114,6 +114,8 @@ def start(window, out):
                 now=time.perf_counter()
                 if self.start_at and now-self.last>=.2:
                     state=performance_snapshot(self.page,compact=True);state['at']=now
+                    native_pts=self.page.video.controller.observed_property('time-pos',None)
+                    state['native_v1_pts_ms']=float(native_pts)*1000 if native_pts is not None else None
                     state['window_id']=int(window.winId())
                     state['recorder_exit']=self.recorder.poll() if self.recorder else None
                     self.result['telemetry'].append(state);self.last=now
@@ -180,24 +182,31 @@ def start(window, out):
             user.SetWindowPos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
             # Only this isolated test window; closing it restores the previous desktop.
             user.SetWindowPos(int(window.winId()),-1,0,0,0,0,0x0001|0x0002|0x0040)
-            duration='1200s' if os.environ.get('TWOBYTEASR_VISIBLE_MODE')=='filmstrip' else '120s'
-            self.drop(f'V1-{duration}.mp4');yield 2
-            while not self.page.project.media.path:yield .2
-            self.play(False);yield .3
-            self.field(self.page.timecode_input,'00:00:00.000');yield .5
-            self.drop(f'V2-{duration}.mp4');yield 2
-            while len(self.page.project.video_tracks)<2:yield .2
-            self.play(False);yield .5
-            rect=self.page.timeline._video_track_rect('V2')
-            QTest.mouseClick(self.page.timeline,Qt.LeftButton,pos=QPoint(round(self.page.timeline._time_to_x(3000)),int(rect.center().y())));yield .3
-            assert self.page.timeline.selected_video_clip_id,'Clip selection did not succeed'
-            # Use actual video transform controls for a right-upper picture-in-picture.
-            for name,value in [('video_scale_x','45'),('video_scale_y','45'),('video_position_x','72'),('video_position_y','30')]:
-                self.field(getattr(self.page,name),value);yield .1
-            selected=self.page._selected_video_clip()[1]
-            assert abs(selected.transform.scale_x-.45)<.001 and abs(selected.transform.position_x-.72)<.001,vars(selected.transform)
+            real=os.environ.get('TWOBYTEASR_VISIBLE_REAL')=='1'
+            self.result['real_media']=real
+            if real:
+                while self.page._readiness.active:yield .1
+                assert len(self.page.project.video_tracks)>=2
+                self.play(False);yield .5
+            else:
+                duration='1200s' if os.environ.get('TWOBYTEASR_VISIBLE_MODE')=='filmstrip' else '120s'
+                self.drop(f'V1-{duration}.mp4');yield 2
+                while not self.page.project.media.path:yield .2
+                self.play(False);yield .3
+                self.field(self.page.timecode_input,'00:00:00.000');yield .5
+                self.drop(f'V2-{duration}.mp4');yield 2
+                while len(self.page.project.video_tracks)<2:yield .2
+                self.play(False);yield .5
+                rect=self.page.timeline._video_track_rect('V2')
+                QTest.mouseClick(self.page.timeline,Qt.LeftButton,pos=QPoint(round(self.page.timeline._time_to_x(3000)),int(rect.center().y())));yield .3
+                assert self.page.timeline.selected_video_clip_id,'Clip selection did not succeed'
+                # Standard fixture keeps two independent visible frame codes.
+                for name,value in [('video_scale_x','45'),('video_scale_y','45'),('video_position_x','72'),('video_position_y','30')]:
+                    self.field(getattr(self.page,name),value);yield .1
+                selected=self.page._selected_video_clip()[1]
+                assert abs(selected.transform.scale_x-.45)<.001 and abs(selected.transform.position_x-.72)<.001,vars(selected.transform)
             captions=os.environ.get('TWOBYTEASR_VISIBLE_CAPTIONS','none')
-            if captions!='none':
+            if captions!='none' and not real:
                 self.drop('captions.srt');yield 1
                 assert len(self.page.project.cues)==600
                 if captions=='web':
@@ -220,6 +229,10 @@ def start(window, out):
             for _ in range(index):QTest.keyClick(view,Qt.Key_Down)
             QTest.keyClick(view,Qt.Key_Return);yield .3
             assert w.currentData()==self.rate
+            self.result['events']=[]
+            self.result['thumbnails']=os.environ.get('TWOBYTEASR_VISIBLE_THUMBNAILS','on')
+            if self.result['thumbnails']=='off' and self.page.filmstrip_toggle.isChecked():
+                QTest.mouseClick(self.page.filmstrip_toggle,Qt.LeftButton);yield .2
             self.result['tracks']=[{'id':t.id,'clips':[vars(c.transform) for c in t.clips]} for t in self.page.project.video_tracks]
             if os.environ.get('TWOBYTEASR_VISIBLE_MODE')=='placement':
                 yield from self.placement_checks()
@@ -248,6 +261,7 @@ def start(window, out):
             self.result['geometry']=[origin.x(),origin.y(),width,height]
             # Both video frames are 16:9; compositor viewport is the letterboxed video rectangle.
             rects={'V1':(0,0,width,height),'V2':(.495*width,.075*height,.45*width,.45*height)}
+            if real:rects={'V2':(0,0,width,height)}
             self.result['barcode_rects']=rects
             self.result['device_pixel_ratio']=scene.devicePixelRatioF()
             # Windows Graphics Capture includes the native D3D video surface;
@@ -286,10 +300,17 @@ def start(window, out):
             if os.environ.get('TWOBYTEASR_VISIBLE_PROFILE')=='1':
                 import cProfile
                 self.profile=cProfile.Profile();self.profile.enable()
+            self.result['events'].append(dict(name='play',at=time.perf_counter(),target_ms=1000))
             self.play(True)
             while self.page.video.playback_position_snapshot().paused:yield .02
             self.start_at=time.perf_counter()
-            yield self.seconds
+            if real:
+                yield 8
+                self.result['events'].append(dict(name='seek',at=time.perf_counter(),target_ms=90000))
+                self.field(self.page.timecode_input,'00:01:30.000')
+                self.play(True)
+                yield max(0,self.seconds-8)
+            else:yield self.seconds
             self.end_at=time.perf_counter();self.stop.set();self.play(False)
             (out/'capture-stop').touch()
             if self.profile:self.profile.disable();self.profile.dump_stats(str(out/'gui.prof'))
@@ -306,7 +327,7 @@ def start(window, out):
                 probe=json.loads((out/'probe.json').read_text('utf8'))
                 self.rows=probe['rows'];self.capture_error=probe['error']
             self.result['play_window']=[self.start_at,self.end_at]
-            self.result['screen']=summarize(self.rows,self.start_at,self.end_at)
+            self.result['screen']=(dict(measurement='WGC recording complete; actual game source matching pending') if real else summarize(self.rows,self.start_at,self.end_at))
             self.result['checks']['actual_rate']=all(abs(r['clock']['playback_rate']-self.rate)<.001 for r in self.result['telemetry'])
             for layer in (() if self.recorder else ('V1','V2')):
                 data=self.result['screen'][layer]
@@ -314,7 +335,8 @@ def start(window, out):
             self.result['uploads']=list(self.page.video._video_upload_samples)
             self.result['decoder_samples']={key:list(source.samples) for key,source in scene._players.items()}
             self.result['decoder_transport_stats']={key:source._pipe.snapshot() for key,source in scene._players.items() if source._pipe is not None}
-            self.result['primary_decoder']={key:self.page.video.controller.get_property(key,None) for key in ('hwdec-current','hwdec-interop','video-codec')}
+            self.result['primary_decoder']={key:self.page.video.controller.get_property(key,None) for key in ('hwdec-current','hwdec-interop','video-codec','path')}
+            self.result['filmstrip_metrics']=dict(self.page.timeline._thumbnails.metrics)
             self.result['error']=self.capture_error
             if os.environ.get('TWOBYTEASR_VISIBLE_RECOVER')=='1':
                 track=self.page.timeline._video_track_rect('V2')

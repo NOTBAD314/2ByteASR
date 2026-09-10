@@ -50,9 +50,12 @@ def main():
     parser.add_argument('--theme',type=Path)
     parser.add_argument('--recover',action='store_true')
     parser.add_argument('--capture',choices=['gdi','wgc'],default='gdi')
+    parser.add_argument('--real-project',type=Path,help='Read-only project copy; preserve video packets and silence audio in isolated media')
+    parser.add_argument('--thumbnails',choices=['on','off'],default='on')
     args = parser.parse_args()
     if not 15 <= args.seconds <= 30: parser.error('Each playback scene must be 15 to 30 seconds')
-    media = make_media(root)
+    media = root/'tmp/progressive-v2-theme/silent-media' if args.real_project else make_media(root)
+    media.mkdir(parents=True,exist_ok=True)
     if args.mode=='filmstrip':
         from twobyteasr.processes import run_hidden_subprocess
         for layer in (1,2):
@@ -82,16 +85,40 @@ def main():
     os.environ['TWOBYTEASR_VISIBLE_THEME']=str(args.theme.resolve()) if args.theme else ''
     os.environ['TWOBYTEASR_VISIBLE_RECOVER']='1' if args.recover else '0'
     os.environ['TWOBYTEASR_VISIBLE_CAPTURE']=args.capture
+    os.environ['TWOBYTEASR_VISIBLE_REAL']='1' if args.real_project else '0'
+    os.environ['TWOBYTEASR_VISIBLE_THUMBNAILS']=args.thumbnails
     os.environ['TWOBYTEASR_STARTUP_TRACE']=str(out/'startup-trace.jsonl')
     from twobyteasr.studio_project import SubtitleProject, StudioMedia, save_project
-    save_project(SubtitleProject(media=StudioMedia(path='', display_name='静音呈现诊断')), out/'fixture.2byteproj')
     from twobyteasr.processes import run_hidden_subprocess
+    if args.real_project:
+        # Recursively replace only media path strings in the isolated fixture.
+        # Video is stream copied; audio packet content alone is made silent.
+        data=json.loads(args.real_project.read_text('utf8'));mapping={}
+        import hashlib
+        for asset in data['media_pool']:
+            source=Path(asset['canonical_source']);stat=source.stat()
+            key=hashlib.sha256(f'{source}|{stat.st_size}|{stat.st_mtime_ns}'.encode()).hexdigest()[:16]
+            destination=media/(key+'.mp4')
+            if not destination.exists():
+                run_hidden_subprocess([str(root/'tools/ffmpeg/bin/ffmpeg.exe'),'-v','error','-y','-i',str(source),
+                    '-map','0:v:0','-map','0:a:0?','-c:v','copy','-af','volume=0','-c:a','aac',str(destination)],
+                    purpose='isolated actual video packet copy with silent audio',check=True,timeout=30)
+            mapping[str(source)]=str(destination)
+        def replace(value):
+            if isinstance(value,str):return mapping.get(value,value)
+            if isinstance(value,list):return [replace(v) for v in value]
+            if isinstance(value,dict):return {k:replace(v) for k,v in value.items()}
+            return value
+        (out/'fixture.2byteproj').write_text(json.dumps(replace(data),ensure_ascii=False,indent=2),encoding='utf8')
+        (out/'media-map.json').write_text(json.dumps(mapping,ensure_ascii=False,indent=2),encoding='utf8')
+    else:
+        save_project(SubtitleProject(media=StudioMedia(path='', display_name='静音呈现诊断')), out/'fixture.2byteproj')
     print('EVIDENCE', out, flush=True)
     with (out/'application.log').open('wb') as log:
         result = run_hidden_subprocess([str(args.exe.resolve())] if args.exe else [sys.executable, '-B', str(root/'quick_start.py')], cwd=root,
             purpose='silent short Studio screen-content audit', stdout=log, stderr=log, timeout=150)
     print('exit', result.returncode, flush=True)
-    if args.capture=='wgc':
+    if args.capture=='wgc' and not args.real_project:
         run_hidden_subprocess([sys.executable,'-B',str(root/'scripts/analyze_visible_playback.py'),str(out)],purpose='count actual frames from short WGC recording',check=True,timeout=40)
     report = json.loads((out/'result.json').read_text('utf8'))
     print(json.dumps({k:report.get(k) for k in ('error','screen','checks')}, ensure_ascii=False), flush=True)

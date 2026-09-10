@@ -432,8 +432,7 @@ class StudioCueController:
         row = page.cue_model.row_for_cue_id(self.session.selected_cue_id)
         if row >= 0:
             index = page.cue_model.index(row, 0)
-            current_rows = page.cue_table.selectionModel().selectedRows()
-            if not current_rows or not any(item.row() == row for item in current_rows):
+            if not page.cue_table.selectionModel().isRowSelected(row,index.parent()):
                 # The canonical scope was already committed above. A mirrored
                 # row must not re-enter table_selection_changed and hydrate
                 # the inspector during lightweight playback-follow.

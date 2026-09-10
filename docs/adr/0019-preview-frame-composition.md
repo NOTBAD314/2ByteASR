@@ -6,7 +6,9 @@
 600条Web字幕的4×诊断中V2真实可见更新19.005fps。GUI反复校验配方、深拷贝快照、重建时间轴位图及每cue新线程阻塞呈现，合成本身P95约1.5ms。
 
 ## 决策
-PlaybackClock仍是唯一时间轴。GUI提交不可变的图层/几何/epoch状态；每轨独立解码只保留最新帧。video_composition_worker以QImage在后台合成并直接写入已有原生位图发布单槽，GUI负责交互和暂停状态。解码进程按收到的Clock锚点最多外推150ms，发布上限60Hz；过期代际/路径/图层帧不进入新画面。
+PlaybackClock仍是唯一时间轴。GUI提交不可变的图层/几何/epoch状态；每轨独立解码只保留最新帧。video_composition_worker以QImage在后台合成并直接写入已有原生位图发布单槽，GUI负责交互和暂停状态。解码进程按收到的Clock锚点最多外推500ms，发布上限60Hz；暂停/seek显式撤销。过期generation、decode epoch、路径、图层或发布epoch均不能进入新画面。
+
+2026-09-10真人素材修订：Windows优先真实探帧的NVDEC（不支持时回CPU），GPU持有16帧前瞻，只把选中帧转换为BGRA；VideoReformatter以2线程复用。单个全幅无变换不透明V2保留原解码图供mpv GPU缩放，其他多层/旋转/透明/混合走现有合成。原生字幕另有独立后台裁切发布槽和私有双缓冲，不与视频写盘锁竞争；关闭只撤销发布，ACK或actor停止前仍保留文件所有权。
 
 配方按内容键缓存；时间轴静态QPixmap复用；LIVE栅格worker常驻且最多一个最新待办。最终视频导出仍使用原生产导出链路。
 
