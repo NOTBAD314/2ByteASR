@@ -267,6 +267,7 @@ class WaveformTimeline(QWidget):
         from .video_filmstrip import FilmstripCache
         self.filmstrip_visible = True
         self._thumbnails = FilmstripCache(self)
+        self.interaction_changed.connect(lambda active:self._thumbnails.set_interacting(active))
         self._thumbnails.updated.connect(lambda _key: self.update())
 
     def _timeline_palette(self) -> TimelinePalette:
@@ -791,6 +792,7 @@ class WaveformTimeline(QWidget):
         if next_value == previous:
             return
         self.playhead_ms = next_value
+        self._thumbnails.note_activity()
         old_x = self._time_to_x(previous)
         new_x = self._time_to_x(self.playhead_ms)
         for x in {round(old_x), round(new_x)}:
@@ -1122,27 +1124,32 @@ class WaveformTimeline(QWidget):
         primary_id = primary.id if primary is not None else "V1"
         thumbnails = self._thumbnails if self.filmstrip_visible else None
         if thumbnails is not None:
-            start=self.visible_start_ms;end=start+self.visible_duration_ms;span=self.visible_duration_ms
-            regions=((start,end,0),(max(0,start-span),start,1),(end,end+span,1))
-            spans=[]
-            def collect(path,tin,tout,sin,sout):
+            from .video_filmstrip import FilmstripView,filmstrip_tiles
+            view_left=self.TRACK_HEADER_WIDTH+1;view_right=self._content_right()-1
+            view_width=max(1,view_right-view_left)
+            views=[]
+            def collect(path,tin,tout,sin,sout,track_id,owner):
                 if not path or tout<=tin:return
-                for a,b,priority in regions:
-                    a,b=max(a,tin),min(b,tout)
-                    if b>a:
-                        ratio=(sout-sin)/(tout-tin)
-                        spans.append((path,sin+(a-tin)*ratio,min(sout,sin+(b-tin)*ratio),priority))
+                rect=video_rects.get(track_id,QRectF())
+                if rect.bottom()<0 or rect.top()>=self.height():return
+                left,right=self._time_to_x(tin),self._time_to_x(tout)
+                height=rect.height()-(18 if track_id==primary_id else 16)
+                visible=tuple(t for x,e,t in filmstrip_tiles(left,right,view_left,view_right,sin,sout,height))
+                nearby=tuple(t for x,e,t in filmstrip_tiles(left,right,view_left-view_width*.5,view_right+view_width*.5,sin,sout,height) if t not in visible)
+                if visible or nearby:
+                    focus=sin+max(0,min(tout-tin,self.playhead_ms-tin))*(sout-sin)/(tout-tin)
+                    views.append(FilmstripView(path,visible,nearby,int(focus),f'{track_id}:{owner}',int(sin),int(sout)))
             for segment in sequence.segments:
                 collect(segment.source_path or sequence.source_path,segment.timeline_in_ms,segment.timeline_out_ms,
-                        segment.source_in_ms,segment.source_out_ms)
+                        segment.source_in_ms,segment.source_out_ms,primary_id,segment.id)
             media={asset.asset_id:asset for asset in self.project.media_pool} if self.project else {}
             for item in tracks:
                 if item is primary:continue
                 for clip in item.clips:
                     asset=media.get(clip.asset_id)
                     if asset and not asset.offline:
-                        collect(asset.canonical_source,clip.timeline_in_ms,clip.timeline_out_ms,clip.source_in_ms,clip.source_out_ms)
-            thumbnails.set_view(spans)
+                        collect(asset.canonical_source,clip.timeline_in_ms,clip.timeline_out_ms,clip.source_in_ms,clip.source_out_ms,item.id,clip.id)
+            thumbnails.set_view(views)
         paint_video_track(
             painter,
             sequence,
@@ -2355,6 +2362,7 @@ class WaveformTimeline(QWidget):
         )
 
     def mousePressEvent(self, event: QMouseEvent):
+        self._thumbnails.note_activity()
         point = event.position().toPoint()
         cue, _mode = self._cue_at(point)
         ruler_area = (
@@ -3270,6 +3278,7 @@ class WaveformTimeline(QWidget):
         self.interaction_changed.emit(False)
 
     def wheelEvent(self, event: QWheelEvent):
+        self._thumbnails.note_activity()
         delta = event.angleDelta().y()
         duration = self._duration_ms()
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:

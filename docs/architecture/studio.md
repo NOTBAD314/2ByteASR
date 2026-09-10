@@ -319,7 +319,7 @@ cue.transform.web_placement是可选归一化位置；旧position_x/y按PlayRes�
 ## 独立预览合成与filmstrip（2026-09-10）
 播放时video_composition_worker持有最新轨道帧与GUI生成的不可变布局，在后台QImage合成后进入原生发布单槽。暂停、选框及布局仍归GUI；导出路径不变，见[ADR-0019](../adr/0019-preview-frame-composition.md)。
 
-时间轴FilmstripCache后台单线程PyAV批量解码，源秒/媒体mtime及size/128px/sRGB版本为键。32MB内存LRU加磁盘JPEG；当前视口优先于左右各一屏预取，视口变化取消旧代际，远景限制后台工作集，绘制所需单元优先补齐。播放暂停生成与静态图反复更新。clip源入出点和timeline跨度共同映射，变速不复用错误时间。QPixmap仅在GUI创建，图片压缩与解码在后台。
+时间轴FilmstripCache接收由实际像素格计算的FilmstripView；paint仅消费缓存，不能按V1绘制顺序抢占队列。每个可见clip先首/中/尾代表格，按clip轮询，再填其他可见格，最后左右各半屏预取；播放头移动只改变优先距离，pan/zoom更新generation，旧结果不进入新视口。32MB QPixmap内存LRU与filmstrip-v2磁盘JPEG，键包含媒体路径/mtime/size、源秒、128×72及sRGB版本。独立低优先级线程持有最多4个PyAV容器，近关键帧先显示，每张结果先交GUI再压缩存盘；5秒无交互且CPU空闲才逐格精修，10秒后才懒生成秒级缓存。播放暂停全部解码；seek/拖动/滚轮延后空闲层。sidecar记录实际PTS及是否精修；前台不等待精修或整段秒级缓存。clip源入出点与timeline跨度共同映射，QPixmap仅GUI创建，所有媒体解码和图片压缩均在独立后台。
 
 ## 字幕设计V2（2026-09-10）
 ArtDirectionSpec→三个组件实渲预览→用户选择→只编写所选主题→真实浏览器像素/几何与十项审美评分→有界局部截图修复。候选与brief独立落盘；失败只重试当前阶段，CONCEPT_PREVIEW可取消，未选择不得写主题。已有主题格式兼容读取，V2通过DESIGN_V2标记选择审美约束，不再强迫堆物件与无限动画。

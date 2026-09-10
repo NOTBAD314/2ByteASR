@@ -3,7 +3,7 @@ os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 import time
 from pathlib import Path
 from PySide6.QtWidgets import QApplication
-from twobyteasr.video_filmstrip import FilmstripCache,filmstrip_tiles
+from twobyteasr.video_filmstrip import FilmstripCache,FilmstripView,filmstrip_tiles
 
 
 def test_trim_rate_and_zoom_select_source_seconds_without_gaps():
@@ -28,7 +28,7 @@ def test_async_decode_disk_reuse_and_viewport_cancellation(tmp_path):
     cache=FilmstripCache(cache_root=tmp_path/'cache');cache.set_view([(str(source),0,4000,0)])
     try:
         wait(lambda:len(cache.memory)==4)
-        assert cache.metrics['batches']==1 and cache.metrics['decoded']==4
+        assert cache.metrics['opens']==1 and cache.metrics['decoded']==4
         first=cache.key(str(source),1000);assert cache.get(str(source),1000) is not None
         cache.set_paused(True);cache.set_view([(str(source),90000,100000,0)])
         assert all(v[2]>=90 for v in cache.wanted.values())
@@ -43,3 +43,41 @@ def test_async_decode_disk_reuse_and_viewport_cancellation(tmp_path):
         reopened.identities.clear()
         assert reopened.key(str(source),1000)!=first
     finally:reopened.close();reopened.thread.join(2)
+
+
+def test_visible_cells_are_the_whole_foreground_demand_and_stale_delivery_is_rejected(tmp_path):
+    app=QApplication.instance() or QApplication([])
+    from PySide6.QtGui import QImage
+    cache=FilmstripCache(cache_root=tmp_path/'cache')
+    cache.set_paused(True)
+    try:
+        view=FilmstripView('same.mp4',(0,90000,179000),(180000,),90000,'V1:clip',0,900000)
+        cache.set_view([view,FilmstripView('same.mp4',(0,90000,179000),(),90000,'V2:clip')])
+        assert len(cache.wanted)==4  # duplicates share media cache, not 900 source seconds
+        assert sum(v[0]==0 for v in cache.wanted.values())==3
+        old=cache.generation;key=cache.key('same.mp4',0)
+        cache.set_view([FilmstripView('new.mp4',(40000,))])
+        image=QImage(128,72,QImage.Format_ARGB32);image.fill(0xffffffff)
+        cache._accept(key,image,old)
+        assert key not in cache.memory
+        assert not any(v[1]=='same.mp4' for v in cache.wanted.values())
+        cache.get('unseen.mp4',5000)
+        assert len(cache.wanted)==1  # painting cannot resurrect off-viewport jobs
+    finally:cache.close();cache.thread.join(2)
+
+
+def test_idle_decode_waits_for_quiet_and_round_robins_clips(tmp_path,monkeypatch):
+    app=QApplication.instance() or QApplication([])
+    import psutil
+    monkeypatch.setattr(psutil,'cpu_percent',lambda:0)
+    cache=FilmstripCache(cache_root=tmp_path/'cache');cache.set_paused(True)
+    try:
+        cache.set_view([FilmstripView('one.mp4',(0,5000),owner='V1'),FilmstripView('two.mp4',(0,5000),owner='V2')])
+        assert cache._idle_job() is None
+        cache.view_changed-=6
+        first=cache._idle_job();assert first[1][4]=='V1'
+        cache.last_source='V1';cache.last_idle=0
+        assert cache._idle_job()[1][4]=='V2'
+        monkeypatch.setattr(psutil,'cpu_percent',lambda:90);cache.last_idle=0
+        assert cache._idle_job() is None
+    finally:cache.close();cache.thread.join(2)
