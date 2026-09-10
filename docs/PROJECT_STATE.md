@@ -1,6 +1,6 @@
 # 项目当前状态（唯一事实源）
 
-**2026-09-10 · Stage9 ProviderSnapshot实现验收**：本轮仅修ASR配置/传输/诊断/缓存。Stage8/9及预检共用active profile不可变快照，显式CLI才可启动CLI，queue与request预算分离；grouped完整身份版本化，仅逐字符与边界验证AI结果缓存，旧文件保留。99项定向回归通过，既有accuracy_consensus两项本地fallback失败保留。实际DeepSeek V4 Pro最长102字2.109s/1请求，唯一7批场景13.140s/7次HTTP 200/0fallback，随后7/7cache hit、0请求/0.437s；输入全文逐字符一致，未跑Stage1–8。用户应用配置与源码目录配置不同，真实测试显式只读LOCALAPPDATA的DeepSeek配置。独立包正在收口，尚未真人验证；主题/重叠/拖拽/吸附未实施。详见[本轮计划](exec-plans/active/2026-09-10-stage9-provider-snapshot.md)。
+**2026-09-10 · Stage9 ProviderSnapshot实现验收**：本轮仅修ASR配置/传输/诊断/缓存。Stage8/9及预检共用active profile不可变快照，显式CLI才可启动CLI，queue与request预算分离；grouped完整身份版本化，仅逐字符与边界验证AI结果缓存，旧文件保留。99项定向回归通过，既有accuracy_consensus两项本地fallback失败保留。实际DeepSeek V4 Pro最长102字2.109s/1请求，唯一7批场景13.140s/7次HTTP 200/0fallback，随后7/7cache hit、0请求/0.437s；输入全文逐字符一致，未跑Stage1–8。用户应用配置与源码目录配置不同，真实测试显式只读LOCALAPPDATA的DeepSeek配置。独立包`dist/stage9-provider-snapshot-20260910/2ByteASR/2ByteASR.exe`（20c1b9e，12,127,222字节，SHA256=e7b3e5bf95fb384ce9518a7d720fefc7664f1d100460ba5f57db1b8ac2ca9026）已完成一次构建；包内无网络自检exit0，499输入/487原文件/255归档模块Build Truth差异0。尚未真人验证；主题/重叠/拖拽/吸附未实施。首次旧兼容测试有网络隔离证据缺口，已封网修正复测，详情见[完成计划](exec-plans/completed/2026-09-10-stage9-provider-snapshot.md)。
 
 **2026-09-10 本轮源码验收结果**：已提交缩略图106a833、真实V2播放优化fb06f06、DESIGN/英雄帧/共用GSAP运行时493ca26。第三轮“雪坡探看”样例已完成实际浏览器浅/深/游戏与关键帧复核；22项runtime/6张真实MOV帧/15项Studio位置与保存重开/生产后端3秒成片对照通过，76项相关回归与tsc通过，2byteskill最终校验通过。透明MOV20,434,039字节，主题档案和完整证据在tmp/progressive-v2-theme；用户审美认可仍未取得。**新EXE未构建**：真实V2 4×27.82→32.52fps虽明显改善，帧间隔P95仍66.67ms、P99 166.17ms，逐秒节奏门未完全通过。另亲眼发现原生橙色编辑框仍使用Qt文字代理边界，未贴合Web主题实际图形；拖动/保存/导出位置一致，但不能称编辑框几何正确。计划保持active，未假称全部完成。
 
@@ -943,3 +943,5 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 - 2026-09-06(UI Recovery Chunk A)：字体恢复与headed证据完成；正文Microsoft YaHei UI Regular 400、标题/模型名Source Han Sans SC Heavy 800。字体4/4、presentation6/6、theme4/4；曾遇审批stream disconnected，后已提交49cafc8；BM-02=verified-headed，不等于真人验收。
 - 2026-09-06(Recovery Session 6)：2d47242按钮层级/前景、9734f2e导出字段/固定底栏、740dbc5 V2原生呈现；67项不同回归通过，warm/slate UI与真实媒体V2真屏复核通过，两份实施plan归档。EXE仍待重建验收。
 - 2026-09-06(Recovery Session 7)：按用户要求重建dist/2ByteASR/2ByteASR.exe，隔离frozen冷启动及构建指纹核对通过；旧包备份tmp/ui-recovery-exe/run-20260906-223429/previous-build。构建日志/首屏/指纹在同目录，等待用户验收。公开发布卫生门仍有既有round46验证脚本本机路径问题。
+
+- 2026-09-10（Stage9）：e2ce52c/20c1b9e，99定向门、受控8次HTTP与7/7零请求缓存复用、一次独立包及冻结自检/Build Truth通过；2项旧fallback失败和首次兼容测试隔离证据缺口保留。
