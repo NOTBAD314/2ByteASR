@@ -86,3 +86,40 @@ def test_queue_does_not_consume_request_budget(monkeypatch):
     assert diag['queue_wait_ms'] >= 100
     assert isinstance(seen[1],tuple) and seen[1][1] > .4
     assert service.wait_for_idle(1)
+
+
+def test_queue_timeout_has_its_own_diagnostic(context):
+    from twobyteasr.provider_service import ProviderService
+    from twobyteasr.asr_provider_snapshot import TimeoutPolicy
+    from twobyteasr.ai_providers import AIProviderError
+    _,ctx,_=context
+    service=ProviderService(workers=1)
+    entered=threading.Event()
+    def sender(*a,**k):
+        entered.set();time.sleep(.15);return '{}'
+    client=service.client_for_stage(ctx.provider_snapshot.execution_settings(),'group',sender=sender)
+    first=client.submit([],timeout=.5,_timeout_policy=TimeoutPolicy(.1,.5,.5,1),request_diagnostics={})
+    assert entered.wait(1)
+    diag={}
+    with pytest.raises(AIProviderError) as error:
+        client.complete([],timeout=.5,_timeout_policy=TimeoutPolicy(.1,.5,.5,.03),request_diagnostics=diag)
+    assert error.value.category=='queue_timeout' and diag['queue_wait_ms']>=25
+    assert first.result(1)=='{}'
+    assert service.wait_for_idle(1)
+
+
+def test_whole_group_cache_preserves_legacy_file(context):
+    from pathlib import Path
+    from twobyteasr.cache import run_cached_stage
+    from twobyteasr.asr_provider_snapshot import GroupedBatchResult
+    core,ctx,cache=context
+    old=Path(cache['cache_dir'])/'grouped.json';old.write_text('legacy evidence',encoding='utf-8')
+    calls=[]
+    def run():
+        calls.append(1)
+        return GroupedBatchResult([core.SubtitleCue(1,0,1,'你好',speaker='S01')],validated=True)
+    for _ in range(2):
+        result=run_cached_stage('grouped',cache,run,encoder=core.serialize_cues,decoder=core.deserialize_cues,
+            extra_signature={'segments':[{'text':'你好','speaker':'S01'}]})
+        assert result[0].text=='你好'
+    assert calls==[1] and old.read_text(encoding='utf-8')=='legacy evidence'

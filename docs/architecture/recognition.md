@@ -5,6 +5,8 @@
 
 ## 运行入口与队列接口
 
+**2026-09-10 Stage8/9配置所有权**：任务开始由`service.run_media_queue`解析active profile为不可变`ProviderSnapshot`并存入`RuntimeContext`。Stage8、Stage9、预检、可选二轮校验与grouped缓存消费同一指纹；不能重新读取旧flat settings或默默改走CLI。HTTP只有真实批次请求，无额外readiness请求；快照请求queue预算不消耗connect/read_idle/total预算。新grouped缓存仅收逐字符/边界验证AI结果，整阶段按signature另存，保留旧缓存。参见[ADR0021](../adr/0021-asr-provider-snapshot.md)。
+
 ```text
 2ByteASR.bat / 2ByteASR.exe
   → quick_start.py                （环境探测、启动跟踪、PySide6 主窗口）
@@ -92,13 +94,11 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
   ≥85% 被覆盖时长段整段删除。漏剥会让下游同说话人 cue 碰撞被 `normalize_cue_times`
   推成 0.35s 阶梯串（当单实测 42.9 字/秒）。新增去重形态必须补
   `tests/test_recall_quality_round.py` 的真实形状案例。
-- **断句批次上限与超时是 CLI 传输契约**：`GROUP_API_BATCH_MAX_CUES=10` /
+- **断句批次上限与预算**：`GROUP_API_BATCH_MAX_CUES=10` /
   `GROUP_API_BATCH_MAX_CHARS=1800` / `GROUPING_API_TIMEOUT_SECONDS=120`。
-  indexed_content 逐字编号使载荷随字数线性膨胀；同传输的 polish 单批实测最长 136s。
-  provider 熔断不计 `timeout`（延迟≠供应商死亡，调用方自有重试回退）。
+  数字boundaries协议保留。快照默认connect10、read_idle120、total120、queue120秒，分开计算；诊断场景另设90秒取消。当前实证不能将102字批次失败归因为回显过长。
 - **管线内一切 LLM 调用点必须按传输分派（2026-09-04 起）**：CLI 账号会话
-  （grok_cli/antigravity_cli）走 `provider_for_stage` broker、HTTP 走
-  `validate_endpoint + post_chat_completion`。现存调用点清单：polish 主体、
+  （grok_cli/antigravity_cli）及HTTP在Stage8/9统一由快照绑定`provider_for_stage` broker；HTTP适配器仍用兼容协议。其余调用点保留既有路由。现存调用点清单：polish 主体、
   全文断句、**联网全局术语表决（domain_terms）**、**断句二轮校验
   （validate_grouping_boundaries_with_llm）**。新增调用点照此分派，否则登录
   用户会在识别收尾报“缺少 API 密钥”整轮作废（t=0 预检只覆盖已分派路径）。

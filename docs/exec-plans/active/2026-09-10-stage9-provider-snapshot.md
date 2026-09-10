@@ -8,11 +8,11 @@
 
 ## Acceptance criteria
 - [x] active DeepSeek覆盖旧flat CLI；Stage8/9/preflight同snapshot指纹，明确CLI选择才允许CLI（生产入口离线测试）。
-- [ ] 每批attempt有脱敏身份、cache/version、输入规模、队列/传输时点、响应/validator/fallback及准确错误枚举；未知观测写null。
-- [ ] queue不消耗request预算；connect/read_idle/total独立，total≤300秒。
-- [ ] grouped完整身份版本化；legacy miss不删除；仅文字/边界验证成功AI结果写缓存；成功partial可恢复。
-- [ ] 先写定向测试；8类用户指定门及两项既有fallback失败重新核对，不修改旧断言。
-- [ ] polished只读→最长102字batch生产入口，成功才至多7批Stage9-only；每场90秒取消；第二次已验证缓存0请求。
+- [x] 每批attempt有脱敏身份、cache/version、输入规模、队列/传输时点、响应/validator/fallback及准确错误枚举；未知观测写null。
+- [x] queue不消耗request预算；connect/read_idle/total独立，total≤300秒。
+- [x] grouped完整身份版本化；legacy miss不删除；仅文字/边界验证成功AI结果写缓存；成功partial可恢复。
+- [x] 先写定向测试；8类用户指定门及两项既有fallback失败重新核对，不修改旧断言。
+- [x] polished只读→最长102字batch生产入口，成功才至多7批Stage9-only；每场90秒取消；第二次已验证缓存0请求。
 - [ ] 限定文件提交、文档/ADR、验收和单次独立构建记录；停止等待真人验证。
 
 ## Current state
@@ -41,6 +41,12 @@ endpoint_from_settings对非统一group可读flat配置，因此快照解析必�
 - 第一里程碑：42项定向测试通过（5.21s，tmp/stage9-provider-snapshot/targeted-r4.log）。包含真实Stage8/9+预检同指纹、无隐式HTTP就绪请求、partial缓存恢复、原文标点/空格恢复、loopback 429/503/read/total/cancel与解析失败；真实Provider请求仍0。
 - 红测已先行；修复了新测试暴露的边界集合JSON序列化、broker额外就绪请求、标点/空格规范化破坏逐字符守恒。初次numpy DLL权限、缺tmp父目录及新代码缩进失败单独保留，不掩为生产根因。
 - 接下来只做相关兼容回归、既有两项fallback复核和有界Stage9-only；源码定向门通过后才考虑一次独立构建。
+- 真实结果：最长原batch3/S02/102字，1次HTTP请求、2.109s、1miss/0hit/0fallback；随后唯一一次7批（52/52/102/71/86/78/4字）并发1，7次HTTP 200、13.140s、7miss/0hit/0fallback。两场均原文逐字符一致。
+- 网络禁止的相同输入复跑：0.437s、7hit/0miss/0fallback、Provider请求0。原应用settings及polished字节前后相同。受控Stage9场景真实请求总计8，没有Stage1–8运行。
+- 配置来源边界：源码目录现为Gemini，首次inspect已停止、请求0；实际用户EXE配置来自LOCALAPPDATA（当前DeepSeek V4 Pro），随后显式只读该配置，未改动两份配置。snapshot=09c3ba444c7d9f33ae30f8250e5b7f2990cb615bd2cd8bbc167c065d60175303。
+- 最终9文件99项定向回归通过（19.36s）；活动时钟改用perf_counter后10项诊断复测通过；源码无GUI自检通过Stage8/9同身份、原文、cache0请求。首次旧兼容fixture仍mock旧resolver，且未隔离新RuntimeContext，不能作为已证明纯离线证据；已改为每例隔离任务+凭据reader+禁止网络，并保留原业务断言，复跑15/15。
+- accuracy_consensus：4通过/2原有失败（0.79s），仍为13/16字本地comfort切分；不是路由故障，未改其断言或本地算法。其中“单肩包”拆词质量问题留待后续。
+- 下一步：提交第二里程碑，执行获准的唯一一次独立构建及包内离线自检/Build Truth；不再发送模型请求。
 
 ## Blockers
 无。历史CLI具体厂商/PID/TTFT仍缺证，不影响修复当前配置所有权。

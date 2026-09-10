@@ -659,8 +659,10 @@ def run_cached_api_batch(
     """逐批保存成功的 DashScope 结果；单批失败不会拖累其余批次缓存。"""
     if stage not in ("polished", "grouped"):
         raise ValueError(f"不支持的 API 逐批缓存阶段：{stage}")
-    from .asr_provider_snapshot import GroupedBatchResult, GROUP_CACHE_VERSION
-    strict_group = stage == "grouped" and provider_snapshot is not None
+    from .asr_provider_snapshot import GroupedBatchResult, GROUP_CACHE_VERSION, task_provider_snapshot
+    strict_group = stage == "grouped"
+    if strict_group and provider_snapshot is None:
+        provider_snapshot = task_provider_snapshot("group")
     signature = cache_stage_signature(stage, provider_snapshot=provider_snapshot)
     batch_key = stable_digest(
         {
@@ -734,6 +736,8 @@ def run_cached_api_batch(
         record_run_event("cache_write", stage=f"{stage}_batch", path=cache_path)
     else:
         print(f"      [逐批缓存跳过] {stage} 当前批次使用回退。")
+        record_run_event("cache_skip_fallback", stage=f"{stage}_batch", cache_key=batch_key,
+                         result_origin=getattr(value, "origin", "unvalidated"))
     return value
 
 

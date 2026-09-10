@@ -179,7 +179,7 @@ def cues_from_resegmented_texts(
                 for cue in repaired
             )
             print(
-                f"   [本地修复] Qwen 单条 {'+'.join(repair_reasons)} -> {summary}"
+                f"   [本地修复] 断句结果单条 {'+'.join(repair_reasons)} -> {summary}"
             )
             cues.extend(repaired)
             running_offset = cursor
@@ -621,11 +621,15 @@ def call_grouping_api(
                 raise AIProviderError("断句结果未通过逐字符原文校验。", category="text_mutation_rejected")
             diag.update(boundary_count=len(boundary_offsets), validator_result="exact_text_and_boundaries",
                         total_duration_ms=round((time.perf_counter()-attempt_started)*1000, 3), result_origin="ai")
+            if batch_diagnostics is not None:
+                batch_diagnostics["fallback_reason"] = None
             record_run_event("asr_provider_request", **diag)
             return GroupedBatchResult(result, validated=True)
         except Exception as exc:
             last_error = exc
             last_category = classify_request_error(exc)
+            if batch_diagnostics is not None:
+                batch_diagnostics["fallback_reason"] = last_category
             diag.update(validator_result=last_category if content else "not_run",
                         fallback_reason=last_category, result_origin="failed_attempt",
                         total_duration_ms=round((time.perf_counter()-attempt_started)*1000, 3))
@@ -855,6 +859,7 @@ def group_subtitles(
         record_run_event(
             "cloud_batch_completed",
             stage="grouped" if use_ai else "grouped_local",
+            job_id=get_runtime_context().job_id,
             batch_index=index,
             batch_total=len(batches),
             cue_count=len(batch),
@@ -865,6 +870,8 @@ def group_subtitles(
             endpoint_identity=snapshot.endpoint_identity,
             cache_key=batch_diag.get("cache_key", ""), cache_hit=batch_diag.get("cache_hit", False),
             result_origin=getattr(batch_cues, "origin", "local" if not use_ai else "fallback"),
+            fallback_reason=batch_diag.get("fallback_reason"),
+            validator_result="exact_text_and_boundaries" if getattr(batch_cues, "validated", False) else "not_validated_ai",
         )
         return index, batch_cues, review_items
 

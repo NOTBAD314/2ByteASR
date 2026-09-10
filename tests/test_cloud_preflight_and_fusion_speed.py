@@ -22,6 +22,20 @@ from twobyteasr.processes import run_subprocess_with_tree_kill
 from twobyteasr.text_similarity import _phonetic_text_cached, phonetic_text
 
 
+@pytest.fixture(autouse=True)
+def isolated_asr_task(monkeypatch, tmp_path):
+    """Each test is a new task; credentials/network must not come from the host."""
+    from twobyteasr import llm_config
+    from twobyteasr.runtime import RuntimeContext, activate_runtime_context
+    import requests
+    monkeypatch.setattr(llm_config, "read_scoped_api_key", lambda *a, **k: ("", "fixture"))
+    monkeypatch.setattr(llm_config, "resolve_api_key", lambda *a, **k: ("", "fixture"))
+    monkeypatch.setattr(requests.sessions.Session, "request",
+                        lambda *a, **k: pytest.fail("Unexpected network in offline preflight test"))
+    with activate_runtime_context(RuntimeContext(event_log_path=str(tmp_path / "events.jsonl")), legacy=subtitle_core):
+        yield
+
+
 def _segment(segment_id, text, *, start=0.0, end=2.0):
     return subtitle_core.SpeechSegment(
         segment_id=segment_id,

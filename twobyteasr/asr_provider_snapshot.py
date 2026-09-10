@@ -4,7 +4,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import time
 from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
@@ -89,15 +88,13 @@ def snapshot_in_settings(settings) -> ProviderSnapshot | None:
 
 
 def resolve_provider_snapshot(settings, *, timeout_policy=None) -> ProviderSnapshot:
-    from .llm_config import AI_SERVICE_SPECS, active_service_values, endpoint_from_settings, get_active_service
+    from .llm_config import endpoint_from_settings, get_active_service, resolved_service_values
     frozen = copy.deepcopy(dict(settings))
     profile_id = get_active_service(frozen)
-    values = active_service_values(frozen, stage="polish")
+    values = resolved_service_values(frozen, profile_id)
     transport = str(values.get("transport") or "openai_compatible")
-    # Custom accounts may explicitly select their transport. Never infer CLI
-    # from a timeout, endpoint failure or a stale non-custom flat field.
-    if profile_id == "custom":
-        transport = str(frozen.get("models", {}).get("polish_transport") or transport)
+    if transport.endswith("_cli") and not frozen.get("models", {}).get("ai_service"):
+        raise ValueError("ASR requires an explicitly selected CLI provider profile")
     allowed = {"openai_compatible", "grok_cli", "antigravity_cli", "codex_cli"}
     if transport not in allowed:
         raise ValueError("Unsupported explicitly configured ASR transport")

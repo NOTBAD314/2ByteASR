@@ -78,3 +78,19 @@ def test_connect_timeout_is_distinct(monkeypatch):
     with pytest.raises(LLMRequestError) as error:
         complete([],model='fixture',api_key='secret',url='http://127.0.0.1:1',max_tokens=10,request_diagnostics={})
     assert error.value.category=='connect_timeout'
+
+
+def test_cli_exit_diagnostic_uses_owned_process_without_launch(monkeypatch):
+    import io
+    from types import SimpleNamespace
+    from twobyteasr import ai_providers
+    from twobyteasr.asr_provider_snapshot import classify_request_error
+    process=SimpleNamespace(pid=1234,returncode=3,stdout=io.StringIO(''),stderr=io.StringIO('fixture exit'),poll=lambda:3)
+    monkeypatch.setattr(ai_providers,'popen_hidden_subprocess',lambda *a,**k:process)
+    provider=ai_providers.CLIProvider(model='fixture',executable='never-launched')
+    monkeypatch.setattr(provider,'_request_command',lambda *a,**k:['never-launched'])
+    diag={}
+    with pytest.raises(ai_providers.AIProviderError) as error:
+        provider.complete([],request_diagnostics=diag)
+    assert classify_request_error(error.value)=='cli_exit'
+    assert diag['cli_pid']==1234 and diag['cli_exit_code']==3

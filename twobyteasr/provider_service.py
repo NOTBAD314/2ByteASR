@@ -222,6 +222,9 @@ class AIClient(AIProvider):
                     raise AIProviderError("ASR请求已取消。", category="cancelled")
                 if time.monotonic() >= handle.deadline_monotonic:
                     handle.cancel()
+                    diagnostics = kwargs.get("request_diagnostics")
+                    if diagnostics is not None and handle.timeout_category == "queue_timeout":
+                        diagnostics["queue_wait_ms"] = round((time.monotonic()-handle.submitted_monotonic)*1000, 3)
                     raise AIProviderError("ASR请求超时。", category=handle.timeout_category)
         value = handle.result(max(0.1, wait_seconds) + 1.0)
         self.last_timings = {**self.invocation_trace().get("timings", {}), "total_seconds": time.monotonic() - started}

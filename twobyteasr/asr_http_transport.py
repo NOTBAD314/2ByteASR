@@ -21,6 +21,7 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
 
     diag = request_diagnostics if request_diagnostics is not None else {}
     started = time.monotonic()
+    activity_started = time.perf_counter()
     deadline = _total_deadline or started + (max(timeout) if isinstance(timeout, tuple) else timeout)
     if not api_key:
         raise LLMRequestError("HTTP Provider缺少凭据。", category="auth_config")
@@ -57,7 +58,7 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
             if request_id:
                 import re
                 diag["http_request_id"] = request_id[:160] if re.fullmatch(r"[A-Za-z0-9_.:-]{1,160}", request_id) else "[redacted]"
-            diag["headers_received_ms"] = round((time.monotonic()-started)*1000, 3)
+            diag["headers_received_ms"] = round((time.perf_counter()-activity_started)*1000, 3)
             chunks=[]
             length=0
             for chunk in response.iter_content(chunk_size=1):
@@ -65,7 +66,7 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
                     return
                 if not chunk:
                     continue
-                now=round((time.monotonic()-started)*1000, 3)
+                now=round((time.perf_counter()-activity_started)*1000, 3)
                 if diag.get("first_activity_ms") is None:
                     diag["first_activity_ms"] = now
                 if chunk.strip() and diag.get("first_body_byte_ms") is None:

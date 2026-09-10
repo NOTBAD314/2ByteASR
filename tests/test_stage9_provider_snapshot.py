@@ -62,6 +62,21 @@ def test_transport_changes_identity(snapshot):
     assert changed.fingerprint != snapshot.fingerprint
 
 
+def test_unselected_legacy_cli_is_rejected():
+    from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
+    with pytest.raises(ValueError, match="explicitly selected"):
+        resolve_provider_snapshot(config(""))
+
+
+def test_custom_profile_ignores_stale_cli_flat_field(monkeypatch):
+    from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
+    monkeypatch.setattr(llm_config,"read_scoped_api_key",lambda *a:('test','fixture'))
+    settings=config('custom')
+    settings['models']['provider_profiles']['custom']={'base_url':'https://example.com/v1','model':'custom-model','protocol':'openai_compatible_chat'}
+    snapshot=resolve_provider_snapshot(settings)
+    assert snapshot.kind=='http' and snapshot.transport=='openai_compatible'
+
+
 def test_endpoint_queries_never_leak_but_affect_identity(monkeypatch):
     from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
     monkeypatch.setattr(llm_config, "read_scoped_api_key", lambda *a: ("secret", "fixture"))

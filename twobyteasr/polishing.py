@@ -208,6 +208,8 @@ def call_correction_api(
     from twobyteasr.ai_providers import provider_for_stage
     snapshot = task_provider_snapshot("polish")
     endpoint = snapshot.endpoint()
+    if snapshot.kind == "http":
+        validate_endpoint(endpoint, "字幕校对模型")
     provider = provider_for_stage(snapshot.execution_settings(), "polish", sender=post_chat_completion)
 
     def _send(working_messages):

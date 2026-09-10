@@ -146,6 +146,9 @@ def _write_setup_marker() -> None:
 
 
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == '--asr-provider-self-test':
+        from twobyteasr.stage9_acceptance_audit import main as asr_self_test_main
+        return asr_self_test_main(sys.argv[2])
     if len(sys.argv) > 2 and sys.argv[1] == '--studio-screen-probe':
         from twobyteasr.visible_pixel_probe import main as screen_probe_main
         screen_probe_main(sys.argv[2])

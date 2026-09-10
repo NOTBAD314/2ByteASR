@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-09-10 Stage9有界验证
+
+`tests/test_stage9_provider_snapshot.py`、`test_stage9_cache_and_budget.py`、`test_stage9_production_path.py`、`test_stage9_http_diagnostics.py`覆盖快照、生产入口、文字/缓存、queue及回环HTTP故障。现有Provider/服务/预检回归一起为99项。旧预检fixture现在每例激活独立RuntimeContext，并禁止真实网络；不要仅mock旧polish_llm_settings绕过新解析器。accuracy_consensus两项既有本地切分失败保留，不算新路由门失败。
+
+`scripts/verify_stage9_snapshot.py --mode inspect|longest|all|cache-only --settings <只读应用配置> --polished <现有缓存> --output <cwd/tmp目录>`。源码配置与冻结应用配置可能不同，必须记录来源。只允许DeepSeek HTTP、并发1（上限2）、每场90秒取消，诊断每批一次尝试；cache-only显式禁止HTTP。当前受控Stage9真实8次请求已用完本轮验证范围，不重复云端请求。
+
+`2ByteASR.exe --asr-provider-self-test <cwd/tmp目录>`在GUI/音视频初始化前运行包内无网络夹具，验证旧CLI配置不污染Stage8/9、原文及第二次cache0请求。源码入口为`python quick_start.py`同参数。它证明包内代码路径，不冒充真实EXE全链ASR或真人验收。Build Truth另跑`verify_studio_build_truth.py`静态核对所有原文件和归档模块。
+
 ## 2026-09-10 真实可见帧与短测
 
 `scripts/verify_visible_playback.py --rate 4 --seconds 20 --captions web --capture wgc [--recover] [--exe <独立包>]`从正常入口导入双1080p60静音诊断素材，画中画同时可见。WGC直接GPU→NVENC编码后按两层屏幕条码去重；禁止以timer/ACK冒充可见fps。GDI仅为受采样速度限制的下界，记录采样空档；两次BitBlt会额外等待桌面刷新，不能据此认定产品降帧。单场15～30秒、性能组≤约3分钟；不再运行10分钟音频测试。启动追踪、配置和工程均显式指向每次tmp目录。
