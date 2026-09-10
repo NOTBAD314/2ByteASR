@@ -39,7 +39,7 @@ def candidate_snapshot(rows, retained=(), expected=0):
     labels = {item["label"] for item in candidate_statistics(raw)}
     retained = set(retained) & labels
     sustained = {item["label"] for item in candidate_statistics(raw) if item["sustained"]}
-    pending = bool(sustained - retained) or (expected > 0 and len(retained) != expected)
+    pending = len(sustained) > 1 or bool(sustained - retained) or (expected > 0 and len(retained) != expected)
     return {
         "version": 1, "raw_segments": raw,
         "roles": {label: "main" if label in retained else "unconfirmed" for label in sorted(labels)},
@@ -150,7 +150,8 @@ def rebuild_selected_speakers(project, snapshot, roles):
                 result.asr_evidence[ref] = {
                     "speaker_id": label, "text": text[lo:hi], "moss_text": text,
                     "start_ms": a, "end_ms": b, "moss_start": row["start"], "moss_end": row["end"],
-                    "acoustic_start_ms": a, "acoustic_end_ms": b,
+                    "acoustic_start_ms": start, "acoustic_end_ms": end,
+                    "display_split_estimated": parts > 1,
                     "confidence": 0.5, "final_timing_owner": "MOSS_DEGRADED",
                     "review_required": True, "source": "user-selected MOSS cache",
                 }
@@ -167,5 +168,7 @@ def rebuild_selected_speakers(project, snapshot, roles):
                  newly_restored=added, reconstruction="MOSS natural boundaries; local only; no model requests")
     result.generation_metadata["speaker_recovery"] = state
     result.studio_state["speaker_track_order"] = sorted(selected)
+    from .display_timing import protect_project_display_tails
+    protect_project_display_tails(result)
     result.validate()
     return result

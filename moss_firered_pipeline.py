@@ -4544,6 +4544,11 @@ def process_media(
         ),
     )
 
+    # Run outside the cache callback too: old final_timing artifacts may carry
+    # editorial tails across a different speaker's source onset.
+    from twobyteasr.display_timing import protect_runtime_display_tails
+    overlap_audit = protect_runtime_display_tails(cues, segments)
+    legacy.record_run_event("display_overlap_classification", pairs=overlap_audit)
     stage_index += 1
     model_statuses = _model_stage_summary(legacy)
     legacy.record_run_event("model_summary", models=model_statuses)

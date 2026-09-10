@@ -152,6 +152,8 @@ def finalize_cues(
         speech_regions,
         firered_tokens,
     )
+    from .display_timing import protect_runtime_display_tails
+    protect_runtime_display_tails(finalized, segments)
     return finalized
 
 

@@ -86,3 +86,16 @@ def test_wrong_media_cache_rejected_without_mutation(tmp_path):
     with pytest.raises(ValueError, match="不属于"):
         load_candidate_snapshot(project, tmp_path)
     assert project.generation_metadata == {}
+
+
+def test_long_restored_display_split_does_not_invent_acoustic_bounds():
+    project, state = fixture_project()
+    state["raw_segments"] = [dict(speaker="S03", start=3., end=12., text="这是一段需要本地拆分但原始声学区间必须保留的文字")]
+    state["roles"] = {"S03": "main"}
+    recovered = rebuild_selected_speakers(project, state, {"S03": "main"})
+    assert len(recovered.cues) == 2
+    assert "".join(cue.text for cue in recovered.cues) == state["raw_segments"][0]["text"]
+    for cue in recovered.cues:
+        evidence = recovered.asr_evidence[cue.evidence_refs[0]]
+        assert (evidence["acoustic_start_ms"], evidence["acoustic_end_ms"]) == (3000, 12000)
+        assert evidence["display_split_estimated"] and evidence["review_required"]

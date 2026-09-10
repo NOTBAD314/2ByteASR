@@ -63,7 +63,7 @@ class SpeakerManagerDialog(QDialog):
         existing = QWidget()
         self._style_panel(existing)
         layout = QVBoxLayout(existing)
-        self.tabs.addTab(existing, "现有字幕与样式")
+        self.tabs.addTab(existing, "字幕样式")
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
         title = QLabel("说话人管理")
@@ -162,6 +162,7 @@ class SpeakerManagerDialog(QDialog):
         self._preview_timer.timeout.connect(self._stop_preview)
         self.finished.connect(self._stop_preview)
         self._preview_video = None
+        self._preview_return_rate = 1.0
         self._build_candidates()
 
     def _build_candidates(self):
@@ -193,7 +194,7 @@ class SpeakerManagerDialog(QDialog):
         self.rebuild_button.clicked.connect(self._apply_candidates)
         actions.addWidget(self.rebuild_button)
         box.addLayout(actions)
-        self.tabs.insertTab(0, panel, "MOSS 候选与轨道恢复")
+        self.tabs.insertTab(0, panel, "候选恢复")
         self.tabs.setCurrentIndex(0)
         self._candidate_snapshot = None
         self._load_candidates()
@@ -254,12 +255,17 @@ class SpeakerManagerDialog(QDialog):
     def _preview_candidate(self, label):
         from .speaker_recovery import representative_interval
         start, end = representative_interval(self._candidate_snapshot, label)
+        self._start_preview(start, end)
+
+    def _start_preview(self, start, end):
         self._stop_preview()
         video = self.page.video
         if not video.controller:
             self.candidate_note.setText("请先等待媒体预览就绪，再点击试听。")
             return
         video.set_paused(True)
+        self._preview_return_rate = float(self.page.speed_box.currentData() or 1.)
+        self.page._set_speed(1.)
         self.page._seek(start / 1000)
         self._preview_video = video
         video.set_paused(False)
@@ -271,6 +277,8 @@ class SpeakerManagerDialog(QDialog):
         self._preview_video = None
         if video is not None and video.controller:
             video.set_paused(True)
+            if self._preview_return_rate != 1.:
+                self.page._set_speed(self._preview_return_rate)
 
     def _apply_candidates(self):
         from .speaker_recovery import rebuild_selected_speakers
@@ -388,14 +396,8 @@ class SpeakerManagerDialog(QDialog):
             )
             return
         representative = max(cues, key=lambda cue: cue.end_ms - cue.start_ms)
-        self._stop_preview()
-        if not self.page.video.controller:
-            return
-        self.page.video.set_paused(True)
-        self.page._seek(representative.start_ms / 1000.0)
-        self._preview_video = self.page.video
-        self.page.video.set_paused(False)
-        self._preview_timer.start(min(4000, max(2000, representative.end_ms-representative.start_ms)))
+        duration = min(4000, max(2000, representative.end_ms-representative.start_ms))
+        self._start_preview(representative.start_ms, representative.start_ms+duration)
         self.refresh(speaker_id)
 
     def _set_host(self) -> None:

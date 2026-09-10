@@ -81,7 +81,9 @@ def main():
             QTest.mouseClick(dialog.rebuild_button, Qt.MouseButton.LeftButton)
             QTest.qWait(120)
             check(f"simulated {second} two independent tracks", set(page.timeline.speaker_ids()) == {"S02", second})
-            check(f"simulated {second} S02 reused", [c for c in page.project.to_dict()["cues"] if c["speaker_id"] == "S02"] == before_s02)
+            def content(rows):
+                return [{key:value for key,value in row.items() if key not in {"end_ms"}} for row in rows]
+            check(f"simulated {second} S02 text/style/start reused", content([c for c in page.project.to_dict()["cues"] if c["speaker_id"] == "S02"]) == content(before_s02))
             save_project(page.project, out / f"SIMULATED-{second}-not-identity.2byteproj")
             auto = save_autosave(page.project, project_path=deliverable, base=out / f"autosave-{second}")
             check(f"{second} autosave reopens two tracks", len(load_project(auto).speakers) == 2)
@@ -93,10 +95,13 @@ def main():
             dialog._load_candidates()
         # One real audition, muted, bounded by the production timer at 2–4 seconds.
         row = next(i for i in range(6) if dialog.candidate_table.item(i, 0).text() == "S03")
+        page._set_speed(4.)
         QTest.mouseClick(dialog.candidate_table.cellWidget(row, 5), Qt.MouseButton.LeftButton)
         check("audition timer 2–4 seconds", 2000 <= dialog._preview_timer.interval() <= 4000)
+        check("audition uses natural 1x speed", page.speed_box.currentData() == 1.)
         QTest.qWait(dialog._preview_timer.interval() + 150)
         check("audition automatically pauses", page.video._paused)
+        check("audition restores manual rate", page.speed_box.currentData() == 4.)
         check("test muted", page.volume_slider.value() == 0)
         page.grab().save(str(out / "studio-candidate-warning.png"))
         dialog.close()

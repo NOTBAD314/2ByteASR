@@ -17,5 +17,6 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 | [0016](0016-immutable-theme-drafts-and-browser-frames.md) | 不可变主题草稿 | Accepted | 当前请求身份、同模型Compiler、私有浏览器页与原子档案验证 |
 | [0017](0017-owned-render-processes-and-stage-recovery.md) | 受控进程与阶段恢复 | Accepted | 私有隐藏Node、显式登录、音频端点有限恢复、阴影draft与AI阶段checkpoint |
 | [0021](0021-asr-provider-snapshot.md) | ASR不可变ProviderSnapshot | Accepted | Stage8/9/预检/缓存同一身份，queue与request独立预算，验证AI结果才缓存 |
+| [0022](0022-moss-candidates-and-display-timing.md) | MOSS候选保留与显示时间 | Accepted | 完整候选随工程保存，人工确认后离线恢复，声学未交叠时限制显示尾巴 |
 
 新增 ADR：复制编号模式 `NNNN-slug.md`，含 状态/背景/决策/后果/证据。

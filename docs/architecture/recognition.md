@@ -5,6 +5,8 @@
 
 ## 运行入口与队列接口
 
+**2026-09-10 候选恢复**：Stage 5 前保存完整 MOSS 原始段至任务 context，输出工程时写入既有 generation_metadata 字典。AUTO=0 保留原含义；多个持续标签需要确认，筛选结果不是真人身份结论。Studio 从报告指向的缓存核验媒体身份后可导入旧候选，人工选择仅恢复后续字幕轨道，不调用 ASR/声纹/Provider。已有 S02 文字与样式复用，仅在原始声学证据支持时缩短显示尾巴。最终时间保护还在 final_timing 缓存回调之外执行，使旧缓存命中也经过同一安全门；不改变缓存签名体系。见 [ADR0022](../adr/0022-moss-candidates-and-display-timing.md)。
+
 **2026-09-10 Stage8/9配置所有权**：任务开始由`service.run_media_queue`解析active profile为不可变`ProviderSnapshot`并存入`RuntimeContext`。Stage8、Stage9、预检、可选二轮校验与grouped缓存消费同一指纹；不能重新读取旧flat settings或默默改走CLI。HTTP只有真实批次请求，无额外readiness请求；快照请求queue预算不消耗connect/read_idle/total预算。新grouped缓存仅收逐字符/边界验证AI结果，整阶段按signature另存，保留旧缓存。参见[ADR0021](../adr/0021-asr-provider-snapshot.md)。
 
 ```text
