@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer, QPointF
+from PySide6.QtCore import Qt, QTimer, QPointF, QSize, QEvent
 from PySide6.QtGui import QColor, QTextLayout, QTextOption, QPalette, QBrush
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle,
+    QSizePolicy,
 )
 
 from .studio_commands import (
@@ -50,41 +51,48 @@ if TYPE_CHECKING:
 
 
 class _CandidateExcerptDelegate(QStyledItemDelegate):
-    """Three readable, wrapping lines; the untouched originals remain in tooltip."""
-    def paint(self, painter, option, index):
-        opt = QStyleOptionViewItem(option)
-        self.initStyleOption(opt, index)
-        text = opt.text.replace("\n", "\u2028")
-        opt.text = ""
-        opt.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
-        rect = opt.rect.adjusted(8, 6, -8, -6)
-        layout = QTextLayout(text, opt.font)
+    """Single lines center; longer excerpts wrap with their complete measured height."""
+    @staticmethod
+    def text_layout(text, font, width):
+        layout = QTextLayout(text.replace("\n", "\u2028"), font)
         settings = QTextOption()
         settings.setWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
         layout.setTextOption(settings)
+        layout.beginLayout()
+        y = 0.0
+        while True:
+            line = layout.createLine()
+            if not line.isValid():
+                break
+            line.setLineWidth(max(1, width))
+            line.setPosition(QPointF(0, y))
+            y += line.height()
+        layout.endLayout()
+        return layout, y
+
+    def sizeHint(self, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        width = self.parent().columnWidth(index.column())
+        _layout, height = self.text_layout(opt.text, opt.font, width-16)
+        return QSize(width, int(height+13))
+
+    def paint(self, painter, option, index):
+        opt = QStyleOptionViewItem(option)
+        self.initStyleOption(opt, index)
+        text = opt.text
+        opt.text = ""
+        opt.widget.style().drawControl(QStyle.ControlElement.CE_ItemViewItem, opt, painter, opt.widget)
+        rect = opt.rect.adjusted(8, 6, -8, -6)
+        layout, _height = self.text_layout(text, opt.font, rect.width())
         painter.save()
         painter.setClipRect(rect)
         painter.setFont(opt.font)
         painter.setPen(opt.palette.color(QPalette.ColorRole.HighlightedText if opt.state & QStyle.StateFlag.State_Selected else QPalette.ColorRole.Text))
-        layout.beginLayout()
-        y = 0.0
-        lines = []
-        for n in range(3):
-            line = layout.createLine()
-            if not line.isValid():
-                break
-            line.setLineWidth(rect.width())
-            line.setPosition(QPointF(0, y))
-            y += line.height()
-            lines.append(line)
-        layout.endLayout()
-        for n, line in enumerate(lines):
-            if n == 2 and line.textStart() + line.textLength() < len(text):
-                tail = text[line.textStart():].split("\u2028", 1)[0] + "…"
-                painter.drawText(QPointF(rect.x(), rect.y() + line.y() + line.ascent()),
-                                 opt.fontMetrics.elidedText(tail, Qt.TextElideMode.ElideRight, rect.width()))
-            else:
-                line.draw(painter, QPointF(rect.topLeft()))
+        if layout.lineCount() <= 1:
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, text)
+        else:
+            layout.draw(painter, QPointF(rect.topLeft()))
         painter.restore()
 
 class SpeakerManagerDialog(QDialog):
@@ -231,6 +239,8 @@ class SpeakerManagerDialog(QDialog):
         header = self.candidate_table.horizontalHeader()
         for column in (0, 1, 4, 5):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        for column in (4, 5):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
         for column in (2, 3):
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
         box.addWidget(self.candidate_table, 1)
@@ -253,7 +263,56 @@ class SpeakerManagerDialog(QDialog):
         self.tabs.setCurrentIndex(0)
         self._candidate_snapshot = None
         self._applying = False
+        self._reflow_timer = QTimer(self)
+        self._reflow_timer.setSingleShot(True)
+        self._reflow_timer.timeout.connect(self._resize_candidate_rows)
+        self.candidate_table.viewport().installEventFilter(self)
+        self.candidate_table.horizontalHeader().sectionResized.connect(lambda *_: self._reflow_timer.start(0))
         self._load_candidates()
+
+    def eventFilter(self, watched, event):
+        if hasattr(self, "_reflow_timer") and watched is self.candidate_table.viewport() and event.type() in (QEvent.Type.Resize, QEvent.Type.FontChange):
+            self._reflow_timer.start(0)
+        return super().eventFilter(watched, event)
+
+    @staticmethod
+    def _center_control(control):
+        holder = QWidget()
+        holder.content_control = control
+        holder.setObjectName("speakerCellControl")
+        holder.setStyleSheet("QWidget#speakerCellControl {background:transparent;}")
+        layout = QHBoxLayout(holder)
+        layout.setContentsMargins(8, 5, 8, 5)
+        layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        control.ensurePolished()
+        control.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        metrics = control.fontMetrics()
+        text = control.text() if isinstance(control, QPushButton) else max((control.itemText(i) for i in range(control.count())), key=metrics.horizontalAdvance)
+        icon_width = control.iconSize().width() if isinstance(control, QPushButton) and not control.icon().isNull() else 20
+        needed = metrics.horizontalAdvance(text) + icon_width + control.style().pixelMetric(QStyle.PixelMetric.PM_ButtonMargin)*2 + 18
+        control.setMinimumWidth(max(control.minimumSizeHint().width(), control.sizeHint().width(), needed))
+        layout.addWidget(control, 0, Qt.AlignmentFlag.AlignCenter)
+        return holder
+
+    def _resize_candidate_rows(self):
+        if not hasattr(self, "_role_boxes"):
+            return
+        table = self.candidate_table
+        for col in (4, 5):
+            holders=[table.cellWidget(row,col) for row in range(table.rowCount())]
+            needed=max((max(h.sizeHint().width(),h.content_control.minimumWidth()+16) for h in holders),default=0)
+            # QSS item padding is outside the cellWidget geometry. Header's
+            # resize-to-contents omits this inset, which clipped text/centering.
+            table.setColumnWidth(col,needed+14)
+        option = QStyleOptionViewItem()
+        option.initFrom(table)
+        for row in range(table.rowCount()):
+            index = table.model().index(row, 3)
+            hint = table.itemDelegateForColumn(3).sizeHint(option, index).height()
+            controls = max(max(table.cellWidget(row,col).sizeHint().height(),
+                               table.cellWidget(row,col).content_control.minimumSizeHint().height()+10) for col in (4,5))
+            label_height = table.fontMetrics().lineSpacing()*2+16
+            table.setRowHeight(row, max(hint, controls, label_height)+14)
 
     @staticmethod
     def _style_panel(panel):
@@ -279,6 +338,7 @@ class SpeakerManagerDialog(QDialog):
         stats = candidate_statistics(state["raw_segments"])
         self.candidate_table.setRowCount(len(stats))
         self._role_boxes = {}
+        self._preview_buttons = {}
         expected = state.get("expected_speakers") or "自动"
         status = "检测到多个持续说话人，需要确认。" if state.get("needs_confirmation") else "原始 MOSS 标签已保留。"
         self.candidate_note.setText(
@@ -289,6 +349,7 @@ class SpeakerManagerDialog(QDialog):
         for row, item in enumerate(stats):
             label = item["label"]
             intervals = "、".join(_format_ms(round(start*1000)) for start, _ in item["intervals"])
+            interval_excerpt = "、".join(_format_ms(round(start*1000)) for start, _ in item["intervals"][:6]) + ("…" if len(item["intervals"]) > 6 else "")
             samples = sorted((x for x in state["raw_segments"] if x.get("speaker") == label),
                              key=lambda x: (-(x["end"] - x["start"]), x["start"]))[:3]
             samples.sort(key=lambda x: x["start"])
@@ -298,10 +359,10 @@ class SpeakerManagerDialog(QDialog):
             shown = state.get("display_labels", {}).get(label)
             speaker = next((x for x in self.page.project.speakers if x.id == label), None)
             display = (speaker.name or speaker.id if speaker else shown) or "候选"
-            values = (f"{display}\n原始 {label}", f"{item['segments']} 段 / {item['seconds']:.2f}s", intervals, excerpt)
+            values = (f"{display}\n原始 {label}", f"{item['segments']} 段 / {item['seconds']:.2f}s", interval_excerpt, excerpt)
             for col, value in enumerate(values):
                 cell = QTableWidgetItem(value)
-                cell.setToolTip(full if col == 3 else value)
+                cell.setToolTip(full if col == 3 else intervals if col == 2 else value)
                 cell.setData(Qt.ItemDataRole.UserRole, label)
                 self.candidate_table.setItem(row, col, cell)
             role = StudioComboBox()
@@ -310,13 +371,14 @@ class SpeakerManagerDialog(QDialog):
             role.setCurrentIndex(max(0, role.findData(state["roles"].get(label, "unconfirmed"))))
             self._role_boxes[label] = role
             role.currentIndexChanged.connect(self._candidate_roles_changed)
-            self.candidate_table.setCellWidget(row, 4, role)
+            self.candidate_table.setCellWidget(row, 4, self._center_control(role))
             preview = QPushButton("试听")
             preview.setObjectName("studioButton")
             preview.setIcon(_icon("fa5s.play"))
             preview.clicked.connect(lambda _checked=False, label=label: self._preview_candidate(label))
-            self.candidate_table.setCellWidget(row, 5, preview)
-            self.candidate_table.setRowHeight(row, max(76, self.fontMetrics().lineSpacing()*3+16))
+            self._preview_buttons[label] = preview
+            self.candidate_table.setCellWidget(row, 5, self._center_control(preview))
+        self._reflow_timer.start(0)
         self._candidate_roles_changed()
 
     def _candidate_roles_changed(self, *_args):

@@ -161,9 +161,6 @@ class StudioWorkspaceBuilder:
         library.setCheckable(True)
         page.studio_library_button = library
         bar.addWidget(library)
-        shortcut_settings = page._tool_button("fa5s.keyboard", "Studio 快捷键设置", page._show_shortcut_settings)
-        page.studio_shortcut_button = shortcut_settings
-        shortcut_settings.hide()  # same settings owner remains available through the text entry below
         bar.addWidget(page._toolbar_divider())
         open_button = page._tool_button("fa5s.folder-open", "打开已有工程", page.open_project_dialog)
         page.studio_open_button = open_button
@@ -275,6 +272,9 @@ class StudioWorkspaceBuilder:
         clip_assistant.hide()
         shortcut_entry = QPushButton("快捷键设置")
         page.studio_shortcut_entry_button = shortcut_entry
+        # One owned entry only. The old unattached icon button was later shown
+        # by _set_hub_toolbar_mode(False), becoming an orphan native window.
+        page.studio_shortcut_button = shortcut_entry
         shortcut_entry.setObjectName("studioButton")
         shortcut_entry.setStyleSheet("min-width: 86px; padding: 0 4px;")
         shortcut_entry.setIcon(_icon("fa5s.keyboard", GREEN))
@@ -357,7 +357,7 @@ class StudioWorkspaceBuilder:
         bar.addWidget(controls)
         outer.addWidget(toolbar)
         page._hub_toolbar_hidden = [
-            shortcut_settings, page.studio_save_button if hasattr(page, "studio_save_button") else page.save_button,
+            page.studio_save_button if hasattr(page, "studio_save_button") else page.save_button,
             undo_button, redo_button, page.cue_list_toggle_button, page.context_expand_button,
             page.speaker_manager_button, find_replace, shortcut_entry, export, render,
             import_media,

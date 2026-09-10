@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import time
 import traceback
+import os
 from PySide6.QtCore import Qt, QTimer, QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
@@ -10,7 +11,18 @@ from PySide6.QtWidgets import QApplication
 
 def start(window, out):
     page = window.studio_page
-    result = {'passed': False, 'checks': [], 'snapshots': [], 'playback_limit_seconds': 10, 'audio': 'silent source and volume=0'}
+    result = {'passed': False, 'checks': [], 'snapshots': [], 'playback_limit_seconds': 8, 'audio': 'silent source and volume=0'}
+    playing_since=[None]
+    watchdog=QTimer(window)
+    watchdog.setInterval(25)
+    def limit_playback():
+        if page.video._paused:playing_since[0]=None
+        elif playing_since[0] is None:playing_since[0]=time.monotonic()
+        elif time.monotonic()-playing_since[0]>=7.8:
+            page.video.set_paused(True)
+            result['playback_watchdog_triggered']=True
+    watchdog.timeout.connect(limit_playback)
+    watchdog.start()
     def check(name, condition, detail=None):
         result['checks'].append({'name':name,'passed':bool(condition),'detail':detail})
         if not condition:
@@ -149,7 +161,7 @@ def start(window, out):
         check(name+' selection tab zoom unchanged',before_context==(page.context_drawer.currentIndex(),page.selected_cue_id,page.timeline.visible_start_ms,page.timeline.visible_duration_ms))
         check(name+' state unchanged after close',page.video._paused != playing)
         if not playing: check(name+' paused playhead unchanged',abs(page.timeline.playhead_ms-before_head)<=20)
-        check(name+' bounded muted playback',time.monotonic()-began<10 and page.volume_slider.value()==0)
+        check(name+' bounded muted playback',time.monotonic()-began<8 and page.volume_slider.value()==0)
         page.video.set_paused(True)
 
     def shortcut_editing():
@@ -189,6 +201,19 @@ def start(window, out):
             check('startup media ready', wait_for(lambda: page.project is not None and page.video._startup_state=='READY',8))
             page.volume_slider.setValue(0)
             page.video.set_paused(True)
+            from .window_audit import win32_top_level_windows
+            windows=win32_top_level_windows(pids={os.getpid()})
+            result['cold_start_windows']=windows
+            visible=[row for row in windows if row['visible'] and not (row['exstyle']&0x80)]
+            check('cold startup has only the Studio main window',[row['hwnd'] for row in visible]==[int(window.winId())],visible)
+            check('shortcut page not constructed at startup',getattr(page,'_shortcut_settings_panel',None) is None)
+            native_shot('cold-start')
+            if os.environ.get('TWOBYTEASR_P0_COLD_ONLY')=='1':
+                shortcut_editing()
+                shortcut_matrix(1,False)
+                check('watchdog not triggered',not result.get('playback_watchdog_triggered'))
+                result['passed']=True
+                return
             check('replacement entry visible', page.studio_find_replace_button.isVisible())
             check('shortcut entry visible', page.studio_shortcut_entry_button.isVisible())
             check('review and assistant retained in overflow', page.review_mode_button in page._studio_toolbar_overflow_widgets and page.studio_clip_assistant_button in page._studio_toolbar_overflow_widgets)
@@ -263,7 +288,7 @@ def start(window, out):
                     snapshot(f'V{lanes}/{scenario}/replayed')
                     play_button()
                     elapsed = time.monotonic()-began
-                    check(f'V{lanes}/{scenario} short silent test',elapsed<10 and page.volume_slider.value()==0,round(elapsed,3))
+                    check(f'V{lanes}/{scenario} short silent test',elapsed<8 and page.volume_slider.value()==0,round(elapsed,3))
                 for speed in (2.,4.):
                     page.video.set_paused(True)
                     page._seek(1.)
@@ -282,6 +307,7 @@ def start(window, out):
             try: page.grab().save(str(out/'failure.png'));snapshot('failure')
             except Exception: pass
         finally:
+            watchdog.stop()
             page.video.set_paused(True)
             page.undo_stack.setClean()
             (out/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2,default=str),encoding='utf8')
