@@ -713,6 +713,13 @@ class StudioProjectController:
         )
         page.timeline.set_playhead(playhead_ms)
         mark_hydration("timeline_window")
+        if project.generation_metadata.get('display_overlap_audit',{}).get('status') != 'user_undone':
+            from .display_timing import project_display_tail_plan
+            from .studio_commands import RepairDisplayHandoffsCommand
+            ends,audit=project_display_tail_plan(project)
+            if ends:
+                page.undo_stack.push(RepairDisplayHandoffsCommand(project,ends,audit,page._changed))
+                page.save_state.setToolTip(f"已收口{len(ends)}条说话人交接显示边界，可撤销；原始声学证据保留。")
         missing_fonts = missing_project_fonts(project)
         if missing_fonts:
             message = "缺失字体: " + "、".join(missing_fonts)

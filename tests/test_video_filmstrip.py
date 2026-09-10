@@ -27,11 +27,13 @@ def test_async_decode_disk_reuse_and_viewport_cancellation(tmp_path):
         assert predicate()
     cache=FilmstripCache(cache_root=tmp_path/'cache');cache.set_view([(str(source),0,4000,0)])
     try:
-        wait(lambda:len(cache.memory)==4)
-        assert cache.metrics['opens']==1 and cache.metrics['decoded']==4
+        wait(lambda:len(cache.memory)==4 and len(cache.refined)==4)
+        assert cache.metrics['opens']==1 and cache.metrics['decoded']<=7
+        assert {r['requested_ms'] for r in cache.trace if r.get('exact')}=={0,1000,2000,3000}
+        assert all(abs(r['pts_ms']-r['requested_ms'])<=34 for r in cache.trace if r.get('exact'))
         first=cache.key(str(source),1000);assert cache.get(str(source),1000) is not None
         cache.set_paused(True);cache.set_view([(str(source),90000,100000,0)])
-        assert all(v[2]>=90 for v in cache.wanted.values())
+        assert all(v[2]>=90000 for v in cache.wanted.values())
         cache.set_view([]);assert not cache.wanted
     finally:cache.close();cache.thread.join(2)
     reopened=FilmstripCache(cache_root=tmp_path/'cache')

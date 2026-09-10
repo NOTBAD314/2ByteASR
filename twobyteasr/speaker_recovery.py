@@ -107,6 +107,14 @@ def load_candidate_snapshot(project, cache_directory=None):
     expected = report.get("settings", {}).get("content_profile", {}).get("expected_speakers", 0)
     snapshot = candidate_snapshot(rows, {cue.speaker_id for cue in project.cues}, int(expected or 0))
     snapshot.update(source_path=str(source), source_sha256=hashlib.sha256(blob).hexdigest())
+    vad_path=Path(directory)/'firered_vad.json'
+    if vad_path.is_file():
+        try:
+            vad=json.loads(vad_path.read_text(encoding='utf-8-sig'))
+            if vad.get('identity')==identity and isinstance(vad.get('data'),list):
+                snapshot['vad_intervals']=copy.deepcopy(vad['data'])
+        except (OSError,ValueError):
+            pass  # VAD is optional evidence, never a reason to reject a manual label.
     return snapshot
 
 

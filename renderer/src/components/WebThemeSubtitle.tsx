@@ -93,11 +93,12 @@ const driveAnimations = async (root: HTMLElement | null, timeMs: number): Promis
   return window.__2byteDriveAnimations(root, timeMs);
 };
 
-const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number, motionSpec?: Record<string, unknown>, durationMs=3000, text='') => {
+const useAnimationClock = (ref: React.RefObject<HTMLDivElement | null>, timeMs: number, motionSpec?: Record<string, unknown>, durationMs=3000, text='', bounded=false) => {
   // Register the barrier during render, before Remotion can observe ready.
   // An effect-only barrier races consecutive frames in a real video export.
   const handle = useMemo(() => delayRender('web-theme-animation-scrub'), [timeMs,motionSpec,durationMs,text]);
-  useLayoutEffect(()=>{const node=ref.current;return ()=>window.__2byteUnmountMotion(node);},[ref]);
+  const outsideCue=bounded && (timeMs < 0 || timeMs >= durationMs);
+  useLayoutEffect(()=>{const node=ref.current;return ()=>window.__2byteUnmountMotion(node);},[ref,outsideCue]);
   useLayoutEffect(() => {
     let cancelled = false;
     (async()=>{
@@ -281,7 +282,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
   useLayoutEffect(() => { window.__2byteApplyPlacement(placementRef.current, placement); }, [placement]);
   const ref = useRef<HTMLDivElement>(null);
   const [state, setState] = React.useState({animations: -1, time: -1, cardAnim: -1, scopeOk: -1});
-  useAnimationClock(ref, localMs,theme.motionSpec,durationMs,text);
+  useAnimationClock(ref, localMs,theme.motionSpec,durationMs,text,true);
   useEffect(() => {
     if (!debug) return;
     let cancelled = false;
@@ -320,6 +321,7 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
     () => substitutePlaceholders(String(theme.cueHtml || ''), text, speaker, translation),
     [theme.cueHtml, text, speaker],
   );
+  if (localMs < 0 || localMs >= durationMs) return null;
   return (
     <AbsoluteFill ref={placementRef} className="subtitle-placement">
     <AbsoluteFill className="theme-motion">

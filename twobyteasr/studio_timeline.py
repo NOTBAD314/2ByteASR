@@ -1162,7 +1162,7 @@ class WaveformTimeline(QWidget):
         primary_id = primary.id if primary is not None else "V1"
         thumbnails = self._thumbnails if self.filmstrip_visible else None
         if thumbnails is not None:
-            from .video_filmstrip import FilmstripView,filmstrip_tiles
+            from .video_filmstrip import FilmstripView,filmstrip_tiles,filmstrip_lod_ms
             view_left=self.TRACK_HEADER_WIDTH+1;view_right=self._content_right()-1
             view_width=max(1,view_right-view_left)
             views=[]
@@ -1173,10 +1173,11 @@ class WaveformTimeline(QWidget):
                 left,right=self._time_to_x(tin),self._time_to_x(tout)
                 height=rect.height()-(18 if track_id==primary_id else 16)
                 visible=tuple(t for x,e,t in filmstrip_tiles(left,right,view_left,view_right,sin,sout,height))
-                nearby=tuple(t for x,e,t in filmstrip_tiles(left,right,view_left-view_width*.5,view_right+view_width*.5,sin,sout,height) if t not in visible)
+                nearby=tuple(t for x,e,t in filmstrip_tiles(left,right,view_left-view_width*.15,view_right+view_width*.15,sin,sout,height) if t not in visible)
                 if visible or nearby:
                     focus=sin+max(0,min(tout-tin,self.playhead_ms-tin))*(sout-sin)/(tout-tin)
-                    views.append(FilmstripView(path,visible,nearby,int(focus),f'{track_id}:{owner}',int(sin),int(sout)))
+                    lod=filmstrip_lod_ms((right-left)*1000/max(1,sout-sin),height)
+                    views.append(FilmstripView(path,visible,nearby,int(focus),f'{track_id}:{owner}',int(sin),int(sout),lod))
             for segment in sequence.segments:
                 collect(segment.source_path or sequence.source_path,segment.timeline_in_ms,segment.timeline_out_ms,
                         segment.source_in_ms,segment.source_out_ms,primary_id,segment.id)

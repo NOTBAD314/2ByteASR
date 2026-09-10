@@ -1,5 +1,13 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-10 四回归追加
+
+快捷键只保留入布局的顶部入口；旧无parent键盘按钮不得存在于_hub_toolbar_hidden（进入Studio会统一setVisible）。冷启窗口验证必须断言仅主HWND，不能只做前后集合不变。管理表的控件wrapper按FontMetrics/minimumSizeHint和QSS外部cell padding动态定列/行，单行片段居中，多行QTextLayout全高换行。
+
+filmstrip-v3按源时间pixelsPerSecond选择125/250/500ms及1/2/5/10秒等离散LOD；key包含媒体path/mtime/size、准确ms、128×72与LOD。paint只读内存，旧LOD最近粗图持续显示；后台持久PyAV容器，初始代表关键帧后按时间顺序细化真实PTS，已有粗图时直接精确解码；generation取消过期任务并关闭旧迭代器。只视口±15%预取，无idle全片扫描；disk JPEG/元数据均后台处理。
+
+display_timing的短交接策略以帧间隔和局部词/时长推导误差窗，MOSS交叉/单声道连续VAD不能独立证明同时发声；优先最近词/VAD边界，否则收口到下一cue的帧边界。原声学字段不改，打开旧工程用单个可撤销命令修正cue end并自动保存；用户撤销状态尊重保存。较长不明确交叉保留review而非伪称真叠说。Web活跃范围为[start,end)，不再+400ms，迟到帧同时核对其时间和当前播头；React cue end删除节点并卸载Motion context。普通ASS消费相同数据，格式自身量化为厘秒。
+
 ## 2026-09-10 V3静态视觉契约（资产门尚未通过）
 
 `theme_design_spec_v3`定义透明画布与局部底板分离、颜色职责/渐变停点/填充/多层边缘/阴影/材质、独立轮廓/语义/动作隐喻、安全区与可信PNG/WebP资产。`theme_art_direction_v2.validate_art_direction`兼容带visual_contract_version=3的design；`web_theme_compiler.prepare_static_v3_options`是显式本地静态入口，消费图层与本地字体、保留placement外层，先检查全部资产再返回三个HTML；无Provider调用、无自动选择、无MotionSpec。默认V2 UI生成及共享GSAP运行时保持兼容。本轮内置imagegen404导致三计划资产均pending，未发放英雄帧/浏览器视觉通过结论，详见示例README与active plan。

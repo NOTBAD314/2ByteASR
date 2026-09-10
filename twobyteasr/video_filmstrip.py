@@ -21,13 +21,22 @@ class FilmstripView:
     owner: str = ''
     source_in_ms: int = 0
     source_out_ms: int = 0
+    lod_ms: int = 1000
+
+
+FILMSTRIP_LODS_MS = (125,250,500,1000,2000,5000,10000,20000,30000,60000,120000,300000,600000)
+
+
+def filmstrip_lod_ms(pixels_per_second, height=40):
+    ideal = max(1, height*16/9*1000/max(.001,pixels_per_second))
+    return min(FILMSTRIP_LODS_MS,key=lambda step:abs(math.log(step/ideal)))
 
 
 def filmstrip_tiles(left,right,visible_left,visible_right,source_in,source_out,height):
-    """Source-second aligned adaptive cells; trimmed/rate-changed clips map linearly."""
+    """Discrete source-time LOD cells; zoom requests real subsecond samples."""
     scale=(right-left)/max(1,source_out-source_in)
     if scale<=0:return []
-    step=max(1,math.ceil(height*16/9/max(.001,scale*1000)))*1000
+    step=filmstrip_lod_ms(scale*1000,height)
     first=math.floor((source_in+(max(left,visible_left)-left)/scale)/step)*step
     result=[]
     for source in range(first,int(source_out)+step,step):
@@ -35,7 +44,7 @@ def filmstrip_tiles(left,right,visible_left,visible_right,source_in,source_out,h
         if x>=min(right,visible_right):break
         end=min(right,x+step*scale)
         if end>visible_left:
-            result.append((max(left,x),end,max(int(source_in),min(int(source_out)-1,source))//1000*1000))
+            result.append((max(left,x),end,max(int(source_in),min(int(source_out)-1,source))))
     return result
 
 
@@ -46,13 +55,14 @@ class FilmstripCache(QObject):
     def __init__(self,parent=None,*,cache_root=None,memory_bytes=32*1024*1024):
         super().__init__(parent)
         from .studio_project import studio_data_root
-        self.root=Path(cache_root) if cache_root else studio_data_root()/'filmstrip-v2'
+        self.root=Path(cache_root) if cache_root else studio_data_root()/'filmstrip-v3'
         self.limit=memory_bytes;self.bytes=0;self.memory=OrderedDict();self.identities={}
         self.condition=threading.Condition();self.wanted={};self.completed=set();self.failed=set()
         self.closed=False;self.paused=False;self.generation=0;self.view_key=None
         self.last_source=''
         self.trace=[];self.started=time.perf_counter();self.view_changed=self.started
         self.views=();self.refined=set();self.idle_cursor={};self.last_idle=0.;self.interacting=False
+        self.samples={}
         self.metrics=dict(decoded=0,disk_hits=0,memory_hits=0,cancelled=0,batches=0,errors=0,opens=0,source_frames=0,refined=0,idle_generated=0)
         self._ready.connect(self._accept)
         self.timer=QTimer(self);self.timer.setSingleShot(True);self.timer.setInterval(16)
@@ -70,12 +80,20 @@ class FilmstripCache(QObject):
         self.identities[source]=(now,value)
         return value
 
-    def key(self,source,source_ms,width=128):
-        return f'{self.identity(source)}-{max(0,int(source_ms))//1000}-{width}x72-srgb2'
+    def key(self,source,source_ms,width=128,lod_ms=1000):
+        return f'{self.identity(source)}-t{max(0,int(source_ms))}-{width}x72-lod{int(lod_ms)}-srgb3'
 
-    def get(self,source,source_ms,width=128,*,request_missing=True):
-        key=self.key(source,source_ms,128)
+    def get(self,source,source_ms,width=128,*,request_missing=True,lod_ms=1000):
+        key=self.key(source,source_ms,width,lod_ms)
         image=self.memory.get(key)
+        if image is None:
+            # Keep old coarse cells visible while the current LOD is filled.
+            # This lookup never starts jobs and never reads the disk on paint.
+            candidates=[(abs(ms-source_ms),k) for (ms,lod,k) in self.samples.get(self.identity(source),())
+                        if k in self.memory and abs(ms-source_ms)<=max(lod,lod_ms)]
+            if candidates:
+                _distance,key=min(candidates)
+                image=self.memory.get(key)
         if image is not None:
             self.memory.move_to_end(key);self.metrics['memory_hits']+=1
         # paint is a consumer only. The complete viewport demand is published
@@ -86,24 +104,25 @@ class FilmstripCache(QObject):
         # Compatibility for callers with explicit short source spans. Production
         # passes pixel-derived FilmstripView cells, never a whole second range.
         views=tuple(v if isinstance(v,FilmstripView) else FilmstripView(v[0],tuple(range(max(0,int(v[1])//1000)*1000,int(v[2]),1000))) for v in views)
-        view_key=tuple((self.identity(v.source),v.visible,v.prefetch,v.owner,v.source_in_ms,v.source_out_ms) for v in views)
+        view_key=tuple((self.identity(v.source),v.visible,v.prefetch,v.owner,v.source_in_ms,v.source_out_ms,v.lod_ms) for v in views)
         if view_key==self.view_key:
             # A playhead move reprioritizes unfinished cells without throwing
             # away useful viewport work or restarting the decoder generation.
             with self.condition:
                 if tuple(v.focus_ms for v in views)!=tuple(v.focus_ms for v in self.views):
                     focus={v.owner or v.source:v.focus_ms for v in views}
-                    self.wanted={k:(*job[:5],abs(job[2]*1000-focus.get(job[4],0))) for k,job in self.wanted.items()}
+                    self.wanted={k:(*job[:5],abs(job[2]-focus.get(job[4],0)),job[6]) for k,job in self.wanted.items()}
                     self.views=views
             return
         wanted={}
         for view in views:
             visible=tuple(dict.fromkeys(view.visible))
             representatives={visible[i] for i in (0,len(visible)//2,len(visible)-1)} if visible else set()
+            has_prior=bool(self.samples.get(self.identity(view.source)))
             for source_ms in visible+view.prefetch:
-                priority=0 if source_ms in representatives else 1 if source_ms in visible else 2
-                key=self.key(view.source,source_ms)
-                value=(priority,view.source,max(0,int(source_ms))//1000,128,view.owner or view.source,abs(source_ms-view.focus_ms))
+                priority=0 if source_ms in representatives and not has_prior else 1 if source_ms in visible else 2
+                key=self.key(view.source,source_ms,lod_ms=view.lod_ms)
+                value=(priority,view.source,max(0,int(source_ms)),128,view.owner or view.source,abs(source_ms-view.focus_ms),view.lod_ms)
                 if key not in wanted or priority<wanted[key][0]:wanted[key]=value
         with self.condition:
             self.view_key=view_key;self.wanted=wanted;self.generation+=1
@@ -134,9 +153,15 @@ class FilmstripCache(QObject):
         old=self.memory.pop(key,None)
         if old is not None:self.bytes-=old.width()*old.height()*4
         self.memory[key]=pixmap;self.bytes+=pixmap.width()*pixmap.height()*4
+        job=self.wanted.get(key)
+        if job:
+            identity=key.split('-')[0]
+            self.samples.setdefault(identity,set()).add((job[2],job[6],key))
         while self.bytes>self.limit and len(self.memory)>1:
             previous,value=self.memory.popitem(last=False);self.bytes-=value.width()*value.height()*4
             self.completed.discard(previous)
+            identity=previous.split('-')[0]
+            if identity in self.samples:self.samples[identity]={sample for sample in self.samples[identity] if sample[2]!=previous}
         if not self.paused and not self.timer.isActive():self.timer.start()
 
     def close(self):
@@ -165,16 +190,8 @@ class FilmstripCache(QObject):
             owner=next((s for s in owners if s>self.last_source),owners[0])
             key,job=next(item for item in pending if item[1][4]==owner)
             return key,(3,*job[1:])
-        if now-self.view_changed<10:return None
-        ordered=sorted(self.views,key=lambda v:(v.owner<=self.last_source,v.owner))
-        for view in ordered:
-            if view.source_out_ms<=view.source_in_ms:continue
-            second=max(view.source_in_ms//1000,self.idle_cursor.get(view.source,0))
-            if second*1000>=view.source_out_ms:continue
-            self.idle_cursor[view.source]=second+1
-            key=self.key(view.source,second*1000)
-            if key not in self.completed and key not in self.failed:
-                return key,(4,view.source,second,128,view.owner,0)
+        # No idle whole-source crawl. Only the current viewport and its bounded
+        # prefetch region may own decode work, even after a long pause.
         return None
 
     def _work(self):
@@ -192,10 +209,13 @@ class FilmstripCache(QObject):
         import av
         self.root.mkdir(parents=True,exist_ok=True)
         containers=OrderedDict()
+        decoders={}
         try:
             while True:
                 with self.condition:
                     jobs=[(key,value) for key,value in self.wanted.items() if key not in self.completed and key not in self.failed]
+                    jobs.extend((key,(3,*value[1:])) for key,value in self.wanted.items()
+                                if value[0]<2 and key in self.completed and key not in self.refined and key not in self.failed)
                     if self.closed:return
                     if self.paused:self.condition.wait(.05);continue
                     if not jobs:
@@ -203,11 +223,18 @@ class FilmstripCache(QObject):
                         if idle is None:self.condition.wait(.05);continue
                         key,job=idle;priority=job[0];owner=job[4]
                     else:
-                        priority=min(v[0] for k,v in jobs)
-                        owners=sorted({v[4] for k,v in jobs if v[0]==priority})
+                        # Refine the three coarse representatives in the same
+                        # chronological pass as other visible exact samples.
+                        # Deferring them until after prefetch caused backward
+                        # GOP re-decodes and delayed completion of the viewport.
+                        rank=lambda job:1 if job[0]==3 else job[0]
+                        priority_rank=min(rank(v) for k,v in jobs)
+                        owners=sorted({v[4] for k,v in jobs if rank(v)==priority_rank})
                         owner=next((s for s in owners if s>self.last_source),owners[0])
-                        key,job=min((item for item in jobs if item[1][0]==priority and item[1][4]==owner),key=lambda item:(item[1][5],item[1][2]))
+                        key,job=min((item for item in jobs if rank(item[1])==priority_rank and item[1][4]==owner),key=lambda item:(item[1][2],item[1][5]))
+                        priority=job[0]
                     self.last_source=owner;generation=self.generation
+                job_started=time.perf_counter()
                 try:
                     destination=self.root/(key+'.jpg')
                     image=QImage(str(destination)) if priority<3 and destination.is_file() else QImage()
@@ -222,47 +249,69 @@ class FilmstripCache(QObject):
                     if handle_key not in containers:
                         container=av.open(source,timeout=(1.,1.))
                         stream=container.streams.video[0]
-                        stream.codec_context.thread_count=2
-                        stream.codec_context.thread_type='SLICE'
+                        # Full-frame decoding is required for dense subsecond
+                        # samples; frame threading avoids serial slice-only H264.
+                        stream.codec_context.thread_count=4
+                        stream.codec_context.thread_type='AUTO'
                         stream.codec_context.skip_frame='NONKEY'
                         containers[handle_key]=(container,stream)
                         self.metrics['opens']+=1
-                        while len(containers)>4:containers.popitem(last=False)[1][0].close()
+                        while len(containers)>4:
+                            old_handle,old_container=containers.popitem(last=False)
+                            old_container[0].close()
+                            decoders.pop(old_handle,None)
                     containers.move_to_end(handle_key)
                     container,stream=containers[handle_key]
-                    stream.codec_context.skip_frame='DEFAULT' if priority>=3 else 'NONKEY'
+                    exact = priority != 0
+                    stream.codec_context.skip_frame='DEFAULT' if exact else 'NONKEY'
                     origin=container.start_time or 0
                     self.metrics['batches']+=1
-                    container.seek(int((job[2]+origin/1e6)/stream.time_base),stream=stream,backward=True)
-                    decoder=container.decode(stream)
-                    frame=next(decoder,None)
-                    if priority>=3:
-                        while frame is not None and frame.pts is not None and float(frame.pts*frame.time_base)-origin/1e6 < job[2]-.001:
-                            if self._cancelled(generation) or self.interacting or time.perf_counter()-self.view_changed<5:break
+                    target=job[2]/1000
+                    prior=decoders.get(handle_key) if exact else None
+                    if prior and job[2]>=prior[2] and 0<=target-prior[3]<=2:
+                        decoder,frame=prior[:2]
+                    else:
+                        stale=decoders.pop(handle_key,None)
+                        if stale is not None:stale[0].close()
+                        container.seek(int((target+origin/1e6)/stream.time_base),stream=stream,backward=True)
+                        decoder=container.decode(stream)
+                        frame=next(decoder,None)
+                    if exact:
+                        while frame is not None and frame.pts is not None and float(frame.pts*frame.time_base)-origin/1e6 < target-.001:
+                            if self._cancelled(generation):break
                             self.metrics['source_frames']+=1
                             frame=next(decoder,None)
-                    if self._cancelled(generation):self.metrics['cancelled']+=1;continue
-                    if priority>=3 and (self.interacting or time.perf_counter()-self.view_changed<5):continue
+                    if self._cancelled(generation):
+                        self.metrics['cancelled']+=1
+                        decoders.pop(handle_key,None)
+                        decoder.close()
+                        continue
                     if frame is None:
                         with self.condition:self.failed.add(key)
                         continue
+                    pts_seconds=float(frame.pts*frame.time_base)-origin/1e6
+                    if exact:decoders[handle_key]=(decoder,frame,job[2],pts_seconds)
+                    else:
+                        decoders.pop(handle_key,None)
+                        decoder.close()
                     self.metrics['source_frames']+=1
                     from .video_decode_worker import display_bgra
                     w,h,pixels=display_bgra(frame,float(stream.sample_aspect_ratio or 1),(128,72))
                     image=QImage(pixels,w,h,w*4,QImage.Format_ARGB32).copy()
                     # Deliver before JPEG/disk work, independently for each clip.
                     self.metrics['decoded']+=1
-                    if priority==3:self.metrics['refined']+=1;self.refined.add(key)
+                    if exact:self.metrics['refined']+=1;self.refined.add(key)
                     if priority==4:self.metrics['idle_generated']+=1
                     if priority<4:self._deliver(key,image,generation)
                     else:self.completed.add(key)
                     if len(self.trace)<4096:self.trace.append(dict(ms=round((time.perf_counter()-self.started)*1000,2),owner=owner,
-                        requested_ms=job[2]*1000,pts_ms=round(float(frame.pts*frame.time_base)*1000-origin/1000),priority=priority,generation=generation))
+                        requested_ms=job[2],pts_ms=round(float(frame.pts*frame.time_base)*1000-origin/1000),priority=priority,generation=generation,lod_ms=job[6],exact=exact,
+                        job_ms=round((time.perf_counter()-job_started)*1000,2)))
                     if not self._cancelled(generation):
                         temporary=self.root/(key+'.part')
                         if image.save(str(temporary),'JPG',82):
                             temporary.replace(destination)
-                            destination.with_suffix('.json').write_text(json.dumps({'exact':priority>=3,
+                            destination.with_suffix('.json').write_text(json.dumps({'exact':exact,'requested_ms':job[2],'lod_ms':job[6],
                                 'pts_ms':round(float(frame.pts*frame.time_base)*1000-origin/1000)}),encoding='utf8')
                 except Exception as exc:
                     self.metrics['errors']+=1
@@ -273,8 +322,9 @@ class FilmstripCache(QObject):
 
     def paint(self,painter,block,source,left,right,source_in,source_out):
         painter.save();painter.setClipRect(block,Qt.ClipOperation.IntersectClip)
+        lod=filmstrip_lod_ms((right-left)*1000/max(1,source_out-source_in),block.height())
         for x,end,source_ms in filmstrip_tiles(left,right,block.left(),block.right(),source_in,source_out,block.height()):
-            pixmap=self.get(source,source_ms)
+            pixmap=self.get(source,source_ms,lod_ms=lod)
             cell=QRectF(x,block.top(),max(1,end-x),block.height())
             if pixmap is not None:painter.drawPixmap(cell.toRect(),pixmap,pixmap.rect())
             else:

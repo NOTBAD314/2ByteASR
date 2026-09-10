@@ -273,8 +273,9 @@ class StudioAdvancedFlowMixin:
             def _resolve(candidate_cue):
                 local_ms = position_ms - float(candidate_cue.start_ms)
                 span = float(candidate_cue.end_ms - candidate_cue.start_ms)
-                # 出场尾巴保留 +400ms：让"完全消失的出场"空帧真正落到画布上。
-                if (timing is None or not timing.active) and (local_ms < -400.0 or local_ms > span + 400.0):
+                # All exit motion lives inside the half-open cue interval.
+                # A late clear frame cannot extend visibility into the next turn.
+                if (timing is None or not timing.active) and (local_ms < 0.0 or local_ms >= span):
                     return None
                 return candidate_cue, local_ms, span
 
@@ -309,7 +310,7 @@ class StudioAdvancedFlowMixin:
                 or 1.0
             )
             return (
-                max(0.0, min(cue_ms, span + 400.0)),
+                max(0.0, min(cue_ms, span)),
                 max(0.0, position_ms),
                 playing,
                 rate,
@@ -369,6 +370,12 @@ class StudioAdvancedFlowMixin:
         if not self._web_frame_is_current(png):
             return
         snapshot = getattr(self, "_web_live_snapshot", None)
+        cue = (getattr(self, '_cue_lookup', None) or {}).get(str(getattr(snapshot,'cue_id','')))
+        if cue is not None:
+            timing=getattr(self,'_cue_timing_preview',None)
+            interval=timing.values.get(cue.id,cue) if timing is not None and timing.active else cue
+            now_ms=getattr(getattr(self,'timeline',None),'playhead_ms',stage_ms)
+            if not (interval.start_ms<=stage_ms<interval.end_ms and interval.start_ms<=now_ms<interval.end_ms):return
         overlay = getattr(self, "advanced_cue_overlay", None)
         if snapshot is None or overlay is None:
             return
@@ -435,6 +442,11 @@ class StudioAdvancedFlowMixin:
             return
         if getattr(self, "_web_live_snapshot", snapshot) is not snapshot:
             return
+        cue = (getattr(self, '_cue_lookup', None) or {}).get(str(getattr(snapshot,'cue_id','')))
+        if cue is not None:
+            interval=timing.values.get(cue.id,cue) if timing is not None and timing.active else cue
+            now_ms=getattr(getattr(self,'timeline',None),'playhead_ms',stage_ms)
+            if not (interval.start_ms<=stage_ms<interval.end_ms and interval.start_ms<=now_ms<interval.end_ms):return
         # 二十七轮：worker 发原始 PNG bytes——解码（~15ms）在发布线程，
         # GUI 只算几何+门控。首帧（cue 切换/换绑）走完整 set_visual 绑定
         # snapshot/可见性；稳态帧走快速通道（旧路径每帧 ~6 次全画布拷贝+

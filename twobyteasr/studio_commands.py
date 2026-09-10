@@ -1200,6 +1200,25 @@ class EditCueIntervalsCommand(QUndoCommand):
     def undo(self): self._apply(self.before)
 
 
+class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
+    """Undoable end-only policy repair; acoustic evidence and visual styles stay intact."""
+    def __init__(self, project, ends, audit, changed=None):
+        from .timeline_cue_gesture import CueInterval
+        values={c.id:CueInterval(c.start_ms,ends[c.id],c.speaker_id) for c in project.cues if c.id in ends}
+        super().__init__(project,values,changed)
+        self.setText("收口说话人交接边界")
+        self.before_audit=copy.deepcopy(project.generation_metadata.get('display_overlap_audit'))
+        self.after_audit=copy.deepcopy(audit)
+
+    def redo(self):
+        self.project.generation_metadata['display_overlap_audit']=copy.deepcopy(self.after_audit)
+        super().redo()
+
+    def undo(self):
+        self.project.generation_metadata['display_overlap_audit']=dict(status='user_undone',previous=copy.deepcopy(self.before_audit))
+        super().undo()
+
+
 class BatchTimingCommand(QUndoCommand):
     def __init__(self, project: SubtitleProject, values: Mapping[str, tuple[int, int]], text: str = "Timing offset", changed: ChangedCallback | None = None) -> None:
         super().__init__(text)
