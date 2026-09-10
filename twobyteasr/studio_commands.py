@@ -634,6 +634,37 @@ class SpeakerStateCommand(QUndoCommand):
         self._apply(self.before_speakers, self.before_cues)
 
 
+class RecoverSpeakersCommand(SpeakerStateCommand):
+    """Candidate evidence, track selection and cues form one undo transaction."""
+
+    def __init__(self, project, recovered, changed=None):
+        super().__init__(project, recovered.speakers, recovered.cues, "从 MOSS 缓存恢复说话人", changed)
+        self.before_metadata = copy.deepcopy(project.generation_metadata)
+        self.after_metadata = copy.deepcopy(recovered.generation_metadata)
+        if not self.before_metadata.get("speaker_recovery"):
+            from .speaker_recovery import candidate_snapshot
+            source = self.after_metadata["speaker_recovery"]
+            self.before_metadata["speaker_recovery"] = candidate_snapshot(
+                source["raw_segments"], {cue.speaker_id for cue in project.cues}, source.get("expected_speakers", 0))
+        self.before_evidence = copy.deepcopy(project.asr_evidence)
+        self.after_evidence = copy.deepcopy(recovered.asr_evidence)
+        self.before_order = list(project.studio_state.get("speaker_track_order", []))
+        self.after_order = list(recovered.studio_state.get("speaker_track_order", []))
+
+    def _restore(self, forward):
+        self.project.generation_metadata = copy.deepcopy(self.after_metadata if forward else self.before_metadata)
+        self.project.asr_evidence = copy.deepcopy(self.after_evidence if forward else self.before_evidence)
+        self.project.studio_state["speaker_track_order"] = list(self.after_order if forward else self.before_order)
+        self._apply(self.after_speakers if forward else self.before_speakers,
+                    self.after_cues if forward else self.before_cues)
+
+    def redo(self):
+        self._restore(True)
+
+    def undo(self):
+        self._restore(False)
+
+
 class SetSpeakerCommand(SpeakerStateCommand):
     def __init__(
         self,

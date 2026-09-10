@@ -507,6 +507,14 @@ class StudioProjectController:
         page._ass_generation += 1
         page._pending_motion_replay_cue_id = ""
         page._overlay_cue_id = ""
+        # Read-only migration of older projects: keep all raw MOSS labels in
+        # the next explicit save/autosave, even if Stage 5 excluded them.
+        if not project.generation_metadata.get("speaker_recovery") and project.report_path:
+            from .speaker_recovery import load_candidate_snapshot
+            try:
+                project.generation_metadata["speaker_recovery"] = load_candidate_snapshot(project)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                project.generation_metadata["speaker_recovery_error"] = str(exc)
         page.project = project
         visibility = project.studio_state.get("subtitle_track_visibility", {})
         page._subtitle_track_visibility = {
@@ -926,6 +934,10 @@ class StudioProjectController:
     def _populate_speakers(self) -> None:
         page = self.page
         project = self.session.project
+        pending = bool(project and project.generation_metadata.get("speaker_recovery", {}).get("needs_confirmation"))
+        if hasattr(page, "speaker_manager_button"):
+            page.speaker_manager_button.setText("说话人管理 · 待确认" if pending else "说话人管理")
+            page.speaker_manager_button.setToolTip("检测到多个持续说话人，需要确认。打开全部 MOSS 标签试听并恢复轨道。" if pending else "说话人管理与 MOSS 缓存恢复")
         page.speaker.blockSignals(True)
         page.speaker.clear()
         if project:

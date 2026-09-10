@@ -4,13 +4,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QColorDialog,
     QDialog,
+    QFileDialog,
     QGridLayout,
     QHBoxLayout,
     QHeaderView,
@@ -20,7 +21,9 @@ from PySide6.QtWidgets import (
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
+    QTabWidget,
     QVBoxLayout,
+    QWidget,
 )
 
 from .studio_commands import (
@@ -29,6 +32,7 @@ from .studio_commands import (
     SetHostSpeakerCommand,
     SetSpeakerCommand,
     SetSpeakersVisibilityCommand,
+    RecoverSpeakersCommand,
 )
 from .studio_cue_table import _speaker_color
 from .studio_helpers import _format_ms
@@ -36,6 +40,7 @@ from .studio_theme import (
     StudioComboBox,
     apply_secondary_surface_theme,
     studio_message_box,
+    _active_theme,
 )
 from .studio_widgets import _icon
 
@@ -46,12 +51,19 @@ class SpeakerManagerDialog(QDialog):
     def __init__(self, page: "SubtitleStudioPage"):
         super().__init__(page)
         self.page = page
-        self.setWindowTitle("Speaker Manager")
+        self.setWindowTitle("说话人管理")
         self.setObjectName("toolDialog")
         self.setMinimumSize(720, 480)
-        self.resize(760, 520)
+        self.resize(980, 620)
         apply_secondary_surface_theme(self)
-        layout = QVBoxLayout(self)
+        root = QVBoxLayout(self)
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName("contextDrawer")
+        root.addWidget(self.tabs)
+        existing = QWidget()
+        self._style_panel(existing)
+        layout = QVBoxLayout(existing)
+        self.tabs.addTab(existing, "现有字幕与样式")
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(10)
         title = QLabel("说话人管理")
@@ -145,6 +157,134 @@ class SpeakerManagerDialog(QDialog):
         layout.addLayout(track_actions)
         self._color = ""
         self.refresh()
+        self._preview_timer = QTimer(self)
+        self._preview_timer.setSingleShot(True)
+        self._preview_timer.timeout.connect(self._stop_preview)
+        self.finished.connect(self._stop_preview)
+        self._preview_video = None
+        self._build_candidates()
+
+    def _build_candidates(self):
+        panel = QWidget()
+        self._style_panel(panel)
+        box = QVBoxLayout(panel)
+        self.candidate_note = QLabel()
+        self.candidate_note.setWordWrap(True)
+        box.addWidget(self.candidate_note)
+        self.candidate_table = QTableWidget(0, 6)
+        self.candidate_table.setHorizontalHeaderLabels(("MOSS 标签", "段数 / 时长", "时间分布（分:秒）", "代表原文", "用途", "试听"))
+        self.candidate_table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.candidate_table.verticalHeader().hide()
+        header = self.candidate_table.horizontalHeader()
+        for column in (0, 1, 4, 5):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.ResizeToContents)
+        for column in (2, 3):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        box.addWidget(self.candidate_table, 1)
+        actions = QHBoxLayout()
+        self.load_cache_button = QPushButton("选择本素材 MOSS 缓存")
+        self.load_cache_button.setObjectName("studioButton")
+        self.load_cache_button.setIcon(_icon("fa5s.folder-open"))
+        self.load_cache_button.clicked.connect(self._choose_cache)
+        actions.addWidget(self.load_cache_button)
+        actions.addStretch()
+        self.rebuild_button = QPushButton("应用选择并从缓存重建轨道")
+        self.rebuild_button.setObjectName("studioPrimary")
+        self.rebuild_button.clicked.connect(self._apply_candidates)
+        actions.addWidget(self.rebuild_button)
+        box.addLayout(actions)
+        self.tabs.insertTab(0, panel, "MOSS 候选与轨道恢复")
+        self.tabs.setCurrentIndex(0)
+        self._candidate_snapshot = None
+        self._load_candidates()
+
+    @staticmethod
+    def _style_panel(panel):
+        theme = _active_theme(None)
+        panel.setObjectName("speakerManagerPanel")
+        panel.setStyleSheet(f"QWidget#speakerManagerPanel {{ background: {theme.surface}; color: {theme.text}; }}")
+
+    def _choose_cache(self):
+        directory = QFileDialog.getExistingDirectory(self, "选择含 moss.json 的缓存目录")
+        if directory:
+            self._load_candidates(directory)
+
+    def _load_candidates(self, directory=None):
+        from .speaker_recovery import load_candidate_snapshot, candidate_statistics
+        try:
+            state = load_candidate_snapshot(self.page.project, directory)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            self.candidate_note.setText(str(exc))
+            self.rebuild_button.setEnabled(False)
+            return
+        self._candidate_snapshot = state
+        self.rebuild_button.setEnabled(True)
+        stats = candidate_statistics(state["raw_segments"])
+        self.candidate_table.setRowCount(len(stats))
+        self._role_boxes = {}
+        expected = state.get("expected_speakers") or "自动"
+        status = "检测到多个持续说话人，需要确认。" if state.get("needs_confirmation") else "原始 MOSS 标签已保留。"
+        self.candidate_note.setText(
+            f"{status} 预计说话人数：{expected}。标签不等于真人身份，可选择两位主要说话人。\n"
+            "先按需试听（每次 2–4 秒，不自动播放），再标记主要说话人 / 游戏或节目声 / 忽略。"
+            "应用时复用已有字幕；新增标签从 MOSS 原文与自然断句恢复，时间和文字待复核，不请求模型。"
+        )
+        for row, item in enumerate(stats):
+            label = item["label"]
+            intervals = "、".join(_format_ms(round(start*1000)) for start, _ in item["intervals"])
+            sample = max((x for x in state["raw_segments"] if x.get("speaker") == label), key=lambda x: x["end"]-x["start"])
+            values = (label, f"{item['segments']} 段 / {item['seconds']:.2f}s", intervals, sample["text"])
+            for col, value in enumerate(values):
+                cell = QTableWidgetItem(value)
+                cell.setToolTip(value)
+                self.candidate_table.setItem(row, col, cell)
+            role = StudioComboBox()
+            for title, value in (("待确认", "unconfirmed"), ("主要说话人", "main"), ("游戏或节目声", "game"), ("忽略", "ignore")):
+                role.addItem(title, value)
+            role.setCurrentIndex(max(0, role.findData(state["roles"].get(label, "unconfirmed"))))
+            self._role_boxes[label] = role
+            self.candidate_table.setCellWidget(row, 4, role)
+            preview = QPushButton("试听")
+            preview.setObjectName("studioButton")
+            preview.setIcon(_icon("fa5s.play"))
+            preview.clicked.connect(lambda _checked=False, label=label: self._preview_candidate(label))
+            self.candidate_table.setCellWidget(row, 5, preview)
+            self.candidate_table.setRowHeight(row, 48)
+
+    def _preview_candidate(self, label):
+        from .speaker_recovery import representative_interval
+        start, end = representative_interval(self._candidate_snapshot, label)
+        self._stop_preview()
+        video = self.page.video
+        if not video.controller:
+            self.candidate_note.setText("请先等待媒体预览就绪，再点击试听。")
+            return
+        video.set_paused(True)
+        self.page._seek(start / 1000)
+        self._preview_video = video
+        video.set_paused(False)
+        self._preview_timer.start(end - start)
+
+    def _stop_preview(self, *_args):
+        self._preview_timer.stop()
+        video = self._preview_video
+        self._preview_video = None
+        if video is not None and video.controller:
+            video.set_paused(True)
+
+    def _apply_candidates(self):
+        from .speaker_recovery import rebuild_selected_speakers
+        self._stop_preview()
+        try:
+            recovered = rebuild_selected_speakers(self.page.project, self._candidate_snapshot,
+                                                  {label: box.currentData() for label, box in self._role_boxes.items()})
+        except (ValueError, KeyError, TypeError) as exc:
+            self.candidate_note.setText(str(exc))
+            return
+        self.page.undo_stack.push(RecoverSpeakersCommand(self.page.project, recovered, self.page._speaker_structure_changed))
+        self._load_candidates()
+        self.refresh()
+        self.candidate_note.setText(f"已恢复 {len(recovered.speakers)} 条主要说话人字幕轨；新增标签采用 MOSS 原文与时间，待复核。可撤销、保存和重开。")
 
     def _selected_speaker_id(self) -> str:
         row = self.table.currentRow()
@@ -248,11 +388,14 @@ class SpeakerManagerDialog(QDialog):
             )
             return
         representative = max(cues, key=lambda cue: cue.end_ms - cue.start_ms)
-        try:
-            self.page._seek(representative.start_ms / 1000.0)
-            self.page._toggle_playback()
-        except Exception:
-            self.page._seek(representative.start_ms / 1000.0)
+        self._stop_preview()
+        if not self.page.video.controller:
+            return
+        self.page.video.set_paused(True)
+        self.page._seek(representative.start_ms / 1000.0)
+        self._preview_video = self.page.video
+        self.page.video.set_paused(False)
+        self._preview_timer.start(min(4000, max(2000, representative.end_ms-representative.start_ms)))
         self.refresh(speaker_id)
 
     def _set_host(self) -> None:

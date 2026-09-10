@@ -2645,12 +2645,20 @@ def select_host_speakers(
         reverse=True,
     )
     selected = ranked[:max_hosts]
+    from twobyteasr.speaker_recovery import candidate_snapshot
+    inventory = candidate_snapshot(moss_segments, selected, requested)
+    if inventory["needs_confirmation"]:
+        legacy.add_review_item(
+            0.0, "说话人需要确认",
+            "检测到多个持续说话人，需要确认。请在说话人管理中试听全部 MOSS 标签并选择主要说话人；自动筛选不代表真人身份。",
+            priority=3,
+        )
     detail = "，".join(
         f"{speaker}(跨{stats[speaker]['bins']}分钟窗/{stats[speaker]['span_ratio']:.0%})"
         for speaker in selected
     )
     source = "用户指定人数" if requested else "自动筛选"
-    print(f"   [主播筛选] {source}，保留 {detail}；其余标签作为节目/角色声不写入成片字幕。")
+    print(f"   [主播筛选] {source}，暂用 {detail}；未选标签保存在工程候选中，不自动认定为节目/角色声。")
     if requested and len(selected) < requested:
         legacy.add_review_item(
             0.0,
@@ -3910,6 +3918,12 @@ def process_media(
             moss_payload = run_moss_stage()
     stage_index = 3
 
+    # Capture before host filtering, duplicate cleanup or voiceprint relabeling.
+    # This is project evidence, independent of Stage 9 cache identities.
+    from twobyteasr.speaker_recovery import candidate_snapshot
+    runtime_context.speaker_recovery = candidate_snapshot(
+        moss_payload.get("segments", []), (), runtime_context.expected_speakers,
+    ) if moss_payload.get("segments") else {}
     if not moss_payload.get("segments"):
         raise RuntimeError(f"{primary_backend} 主力转写没有生成可用片段。")
 
@@ -4533,6 +4547,15 @@ def process_media(
     stage_index += 1
     model_statuses = _model_stage_summary(legacy)
     legacy.record_run_event("model_summary", models=model_statuses)
+    raw_candidates = runtime_context.speaker_recovery.get("raw_segments", [])
+    if raw_candidates:
+        runtime_context.speaker_recovery = candidate_snapshot(
+            raw_candidates, {segment.speaker for segment in segments}, runtime_context.expected_speakers,
+        )
+        if runtime_context.speaker_recovery["needs_confirmation"]:
+            legacy.add_review_item(
+                0.0, "说话人需要确认", "检测到多个持续说话人，需要确认；请打开说话人管理恢复候选。", priority=3,
+            )
     return complete_media_run(
         cues=cues,
         segments=segments,

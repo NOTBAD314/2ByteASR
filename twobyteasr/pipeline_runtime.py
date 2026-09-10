@@ -229,6 +229,7 @@ def complete_media_run(
                         "analysis_transcript": str(getattr(runtime_context, "recognition_purpose", "final") or "final") == "analysis",
                         "asr_manifest_key": str(getattr(runtime_context, "asr_manifest_key", "") or ""),
                         "asr_provisional_cues": list(getattr(runtime_context, "asr_provisional_cues", ()) or ()),
+                        "speaker_recovery": dict(getattr(runtime_context, "speaker_recovery", {}) or {}),
                     },
                     glossary_ids=getattr(runtime_context, "enabled_glossary_ids", ()),
                     target_project_path=str(
@@ -276,7 +277,7 @@ def complete_media_run(
         if isinstance(item, dict)
     )
     report_json_path, report_text_path = legacy.finish_media_report(
-        "degraded_success" if degraded else "success",
+        "degraded_success" if degraded or getattr(runtime_context, "speaker_recovery", {}).get("needs_confirmation") else "success",
         elapsed_seconds=round(elapsed, 3),
         audio_seconds=round(audio_seconds, 3),
         cue_count=len(cues),

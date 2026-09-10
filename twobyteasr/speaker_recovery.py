@@ -1,0 +1,171 @@
+"""Lossless MOSS candidate inventory and offline, user-confirmed track recovery.
+
+This service never runs an ASR model or a provider. The original MOSS rows and
+existing edited cues are retained in the project's extensible metadata.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import math
+import os
+from dataclasses import asdict
+from pathlib import Path
+
+
+def candidate_statistics(rows):
+    result = []
+    for label in sorted({str(row.get("speaker") or "S00") for row in rows}):
+        selected = [row for row in rows if str(row.get("speaker") or "S00") == label]
+        intervals = sorted((float(row["start"]), float(row["end"])) for row in selected)
+        # Persistence is a review signal, never proof of a human identity.
+        result.append({
+            "label": label, "segments": len(selected),
+            "seconds": round(sum(end - start for start, end in intervals), 3),
+            "first": intervals[0][0], "last": max(end for _, end in intervals),
+            "intervals": intervals,
+            "sustained": len(selected) >= 3 and sum(b-a for a, b in intervals) >= 3.0,
+        })
+    return result
+
+
+def candidate_snapshot(rows, retained=(), expected=0):
+    raw = copy.deepcopy(list(rows))
+    for row in raw:
+        start, end = float(row["start"]), float(row["end"])
+        if not math.isfinite(start + end) or start < 0 or end <= start:
+            raise ValueError("MOSS 候选时间区间无效")
+    labels = {item["label"] for item in candidate_statistics(raw)}
+    retained = set(retained) & labels
+    sustained = {item["label"] for item in candidate_statistics(raw) if item["sustained"]}
+    pending = bool(sustained - retained) or (expected > 0 and len(retained) != expected)
+    return {
+        "version": 1, "raw_segments": raw,
+        "roles": {label: "main" if label in retained else "unconfirmed" for label in sorted(labels)},
+        "expected_speakers": int(expected), "needs_confirmation": pending,
+        "confirmed_by": "", "retained_at_recognition": sorted(retained),
+        "timing_owner": "MOSS_DEGRADED", "cue_cache": {},
+    }
+
+
+def load_candidate_snapshot(project, cache_directory=None):
+    """Read old project evidence through its report; never write source caches."""
+    existing = project.generation_metadata.get("speaker_recovery")
+    if isinstance(existing, dict) and existing.get("raw_segments"):
+        return copy.deepcopy(existing)
+    report = {}
+    if project.report_path and Path(project.report_path).is_file():
+        report = json.loads(Path(project.report_path).read_text(encoding="utf-8-sig"))
+    directory = cache_directory or report.get("cache", {}).get("directory")
+    if not directory:
+        raise ValueError("工程未保存原始 MOSS 候选，且任务报告没有缓存路径。请选择本素材的 MOSS 缓存目录。")
+    source = Path(directory) / "moss.json"
+    blob = source.read_bytes()
+    payload = json.loads(blob.decode("utf-8-sig"))
+    identity = payload.get("identity", {})
+    source_path = os.path.normcase(os.path.abspath(str(identity.get("path") or "")))
+    media_path = os.path.normcase(os.path.abspath(project.media.path))
+    if source_path != media_path:
+        raise ValueError("MOSS 缓存不属于当前媒体，未应用。")
+    media = Path(project.media.path)
+    if media.is_file():
+        stat = media.stat()
+        if identity.get("size") != stat.st_size or identity.get("mtime_ns") != stat.st_mtime_ns:
+            raise ValueError("媒体已变化，MOSS 缓存身份不匹配，未应用。")
+    rows = payload.get("data", {}).get("segments", [])
+    if not rows:
+        raise ValueError("缓存中没有 MOSS 段。")
+    expected = report.get("settings", {}).get("content_profile", {}).get("expected_speakers", 0)
+    snapshot = candidate_snapshot(rows, {cue.speaker_id for cue in project.cues}, int(expected or 0))
+    snapshot.update(source_path=str(source), source_sha256=hashlib.sha256(blob).hexdigest())
+    return snapshot
+
+
+def representative_interval(snapshot, label):
+    rows = [row for row in snapshot["raw_segments"] if str(row.get("speaker") or "S00") == label]
+    if not rows:
+        raise ValueError("该标签没有原始语音段。")
+    # Prefer a long clean turn over a turn overlapped by another label.
+    def score(row):
+        overlap = sum(max(0, min(row["end"], other["end"]) - max(row["start"], other["start"]))
+                      for other in snapshot["raw_segments"] if other.get("speaker") != label)
+        return (row["end"] - row["start"] - overlap, row["end"] - row["start"])
+    row = max(rows, key=score)
+    start = max(0, round(row["start"] * 1000) - 150)
+    duration = min(4000, max(2000, round((row["end"] - row["start"]) * 1000) + 300))
+    return start, start + duration
+
+
+def rebuild_selected_speakers(project, snapshot, roles):
+    """Build a reviewable new project; existing selected cues are reused verbatim.
+
+    New labels use MOSS's existing natural sentence boundaries, with a local
+    proportional split only above five seconds. No speculative text correction.
+    Every newly restored cue remains explicitly pending human timing/text review.
+    """
+    from .studio_project import StudioCue, StudioSpeaker, SubtitleProject
+
+    state = copy.deepcopy(snapshot)
+    labels = {item["label"] for item in candidate_statistics(state["raw_segments"])}
+    if set(roles) != labels or any(role not in {"main", "game", "ignore", "unconfirmed"} for role in roles.values()):
+        raise ValueError("请为全部 MOSS 标签选择有效用途。")
+    selected = {label for label, role in roles.items() if role == "main"}
+    if not selected:
+        raise ValueError("至少选择一位主要说话人。")
+    expected = int(state.get("expected_speakers") or 0)
+    if expected and len(selected) != expected:
+        raise ValueError(f"预期 {expected} 位主要说话人，请选择对应标签；不要以角色声凑数。")
+    unresolved = [item["label"] for item in candidate_statistics(state["raw_segments"])
+                  if item["sustained"] and roles[item["label"]] == "unconfirmed"]
+    if unresolved:
+        raise ValueError("检测到多个持续说话人，需要确认：" + "、".join(unresolved))
+    result = SubtitleProject.from_dict(project.to_dict())
+    saved = state.setdefault("cue_cache", {})
+    for label in {cue.speaker_id for cue in project.cues}:
+        saved[label] = [asdict(cue) for cue in project.cues if cue.speaker_id == label]
+    cues = []
+    current = {speaker.id: speaker for speaker in project.speakers}
+    added = []
+    used_ids = {cue.id for cue in project.cues}
+    for label in sorted(selected):
+        if label in saved:
+            cues.extend(StudioCue(**copy.deepcopy(row)) for row in saved[label])
+            continue
+        added.append(label)
+        for index, row in enumerate(state["raw_segments"]):
+            if str(row.get("speaker") or "S00") != label or not str(row.get("text") or "").strip():
+                continue
+            text = str(row["text"])
+            start, end = round(row["start"] * 1000), round(row["end"] * 1000)
+            parts = min(len(text), max(1, math.ceil((end-start)/5000)))
+            for part in range(parts):
+                lo, hi = len(text)*part//parts, len(text)*(part+1)//parts
+                cue_id = f"moss-{label}-{index}-{part}"
+                while cue_id in used_ids:
+                    cue_id += "-r"
+                used_ids.add(cue_id)
+                a, b = start+(end-start)*lo//len(text), start+(end-start)*hi//len(text)
+                ref = f"moss-raw:{index}:{part}"
+                result.asr_evidence[ref] = {
+                    "speaker_id": label, "text": text[lo:hi], "moss_text": text,
+                    "start_ms": a, "end_ms": b, "moss_start": row["start"], "moss_end": row["end"],
+                    "acoustic_start_ms": a, "acoustic_end_ms": b,
+                    "confidence": 0.5, "final_timing_owner": "MOSS_DEGRADED",
+                    "review_required": True, "source": "user-selected MOSS cache",
+                }
+                cues.append(StudioCue(cue_id, a, b, text[lo:hi], speaker_id=label,
+                                      evidence_refs=[ref], style_id=result.styles[0].id))
+        saved[label] = [asdict(cue) for cue in cues if cue.speaker_id == label]
+    result.cues = sorted(cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    result.speakers = [copy.deepcopy(current.get(label)) or StudioSpeaker(label, name=label, style_id=result.styles[0].id)
+                       for label in sorted(selected)]
+    for speaker in result.speakers:
+        speaker.hidden = False
+        speaker.is_host = True
+    state.update(roles=dict(roles), needs_confirmation=False, confirmed_by="user",
+                 newly_restored=added, reconstruction="MOSS natural boundaries; local only; no model requests")
+    result.generation_metadata["speaker_recovery"] = state
+    result.studio_state["speaker_track_order"] = sorted(selected)
+    result.validate()
+    return result

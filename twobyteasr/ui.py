@@ -4996,6 +4996,7 @@ class MainWindow(QWidget):
         speaker_label = QLabel("预计说话人数")
         self.expected_speakers = FramelessPopupCombo()
         self.expected_speakers.addItems(["自动", "1", "2", "3", "4", "5", "6"])
+        self.expected_speakers.setToolTip("自动不等于单人。多个持续标签无法可靠判定时，需要在说话人管理中试听确认；指定人数也不代表自动确认真人身份。")
         self.expected_speakers.setMaximumWidth(220)  # soft; avoid CN truncation in forms
         speaker_row.addWidget(speaker_label)
         speaker_row.addWidget(self.expected_speakers)
