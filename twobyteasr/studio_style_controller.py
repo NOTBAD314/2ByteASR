@@ -933,6 +933,9 @@ class StudioStyleController:
         page.style_scope.setCurrentIndex(0)
         page.style_scope.setToolTip("选择后，后续样式调整会自动作用于该范围")
         scope_layout.addWidget(page.style_scope)
+        page.style_apply_geometry = QCheckBox("同时应用预设的位置与缩放")
+        page.style_apply_geometry.setToolTip("关闭时保留每条字幕的位置、边距和缩放；字体及外观仍按预设应用。")
+        scope_layout.addWidget(page.style_apply_geometry)
         layout.addWidget(scope_card)
 
         position_card, position_layout = page._style_section("高级位置与对齐", expanded=False)
@@ -1571,6 +1574,8 @@ class StudioStyleController:
             engine="remotion" if gradient is not None else "native",
             typography={
                 "fontFamily": style.font_family, "fontSize": style.font_size,
+                "fontWeight": style.font_weight, "fontStyleName": style.font_style_name,
+                "fontFile": style.font_file, "fontFaceIndex": style.font_face_index,
                 "bold": style.bold, "italic": style.italic, "underline": style.underline,
                 "spacing": style.spacing, "scaleX": style.scale_x, "scaleY": style.scale_y,
             },
@@ -2707,9 +2712,13 @@ class StudioStyleController:
         page = self.page
         style = copy.deepcopy(source)
         style.font_family = page.style_font.currentText().strip() or style.font_family
+        if style.font_family != source.font_family:
+            style.font_weight, style.font_style_name, style.font_file, style.font_face_index = 0, "", "", 0
         style.font_size = page.style_font_size.value()
         style.spacing = page.style_spacing.value()
         style.bold = page.style_bold.isChecked()
+        if style.bold != source.bold:
+            style.font_weight, style.font_style_name = (700 if style.bold else 400), ""
         style.italic = page.style_italic.isChecked()
         style.underline = page.style_underline.isChecked()
         style.alignment = int(page.style_alignment.currentData() or 2)
@@ -2951,6 +2960,18 @@ class StudioStyleController:
         if not cue_ids:
             return
         preset_id = str(page.style_preset.currentData() or "default")
+        if replace_preset:
+            from .preset_application import preset_command
+            patch = StylePresetStore().load_patch(preset_id)
+            if patch:
+                command = preset_command(self.session.project, cue_ids, patch,
+                    apply_geometry=bool(getattr(page, 'style_apply_geometry', None)
+                                        and page.style_apply_geometry.isChecked()), changed=page._changed)
+                if command is not None:
+                    self.session.undo_stack.push(command)
+                if hasattr(page, 'ensure_active_subtitle_renderer'):
+                    page.ensure_active_subtitle_renderer(reason='preset_patch')
+                return
         current_cue = cue_by_id(self.session.project, cue_ids[0]) if len(cue_ids) == 1 else None
         current_recipe_payload = self.session.project.style_recipes.get(current_cue.style_id) if current_cue else None
         preserve_advanced = bool(
@@ -3087,6 +3108,10 @@ class StudioStyleController:
                 "color": preset.back_color,
             })
             style_recipes[target_style_id] = recipe.to_dict()
+        elif replace_preset and isinstance(saved_recipe, Mapping):
+            # A preset owns its authored rich shadow/graph. Inspector controls
+            # still describe the previous cue during this transaction.
+            style_recipes[target_style_id] = copy.deepcopy(dict(saved_recipe))
         elif gradient is not None or preset.shadow > 0 or page.style_glow.isChecked() or len(preset.stroke_layers()) > 1:
             candidate_recipe = page._style_recipe_for_style(preset, gradient)
             if getattr(page, "_motion_contract_dirty", False):
@@ -3209,5 +3234,4 @@ class StudioStyleController:
         for cue_id, text_before_value in text_before.items():
             if cue_by_id(self.session.project, cue_id).text != text_before_value:
                 raise RuntimeError("style application changed subtitle text")
-        from .resolved_caption_style import split_overlong_caption_commands
-        split_overlong_caption_commands(self.session.project,cue_ids,self.session.undo_stack,page._changed)
+        # Applying appearance must never split authored text or timing.

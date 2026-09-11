@@ -47,6 +47,12 @@ class StylePresetStore:
         except (OSError, ValueError, TypeError, KeyError):
             return {}
 
+    def load_patch(self, style_id: str) -> dict:
+        if style_id in BUILTIN_PRESETS:
+            return asdict(BUILTIN_PRESETS[style_id])
+        return next((dict(item) for item in self._load_payload().get('presets', [])
+                     if isinstance(item, dict) and item.get('id') == style_id), {})
+
     def _load_payload(self) -> dict:
         if not self.path.is_file():
             return {}

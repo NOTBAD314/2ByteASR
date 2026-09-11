@@ -799,6 +799,9 @@ def render_live_snapshot(
     font = QFont(snapshot.font_family)
     font.setPixelSize(max(1, round(float(snapshot.font_size) * type_scale)))
     font.setWeight(QFont.Weight(max(1, min(1000, int(snapshot.font_weight)))))
+    face = snapshot.resolved_caption
+    if face is not None:
+        font.setStyleName(face.style.font_style_name)
     font.setItalic(bool(snapshot.italic))
     font.setLetterSpacing(
         QFont.SpacingType.AbsoluteSpacing,

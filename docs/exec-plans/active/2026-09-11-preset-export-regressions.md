@@ -1,0 +1,47 @@
+# 字幕预设与生产压制回归
+
+## Goal
+对截图对应的真实 57 秒工程建立只读来源副本，逐字段定位预设→工程→预览→导出第一个数据损坏边界；修复字体/布局及 57517ms 解码失败，并以真实生产输出和冻结运行验证。
+
+## Non-goals
+不修改 ASR schema v7.18、MOSS/FireRed/Qwen、用户原工程/配置；不缩字号、扩框、跳失败帧，不降低画质冒充性能。
+
+## Acceptance criteria
+- [ ] 保存七个样式边界完整 JSON 和逐字段差异、实际字体 face/weight/metrics。
+- [ ] 四应用范围明确字段覆盖、幂等、保存重开；15 CJK 原字号单行；正常旧项目不变。
+- [ ] 首中尾、57517ms 真实 PTS 预检，CFR/分数帧率/VFR/start_time/trim/多轨与 worker 隔离回归。
+- [ ] 真实普通及高级样本成功生产导出、完整解码、帧数/时长/音画同步/首尾像素正确。
+- [ ] 三组同样本 benchmark 和硬件实际探测，明确阶段瓶颈及目标差距。
+- [ ] 持久处理、有界资源、真实进度、失败/取消清理、验证后原子发布。
+- [ ] 独立新 EXE Build Truth 和进程内真实样本复测。
+
+## Current state
+入口工作区只有既有未跟踪 dist-prev-8f242df-prebuild；当前默认包为 99df3e1。已保存用户工程、backup/autosave 和 style-presets.json 的隔离副本与原始边界。首批实现及定向回归通过，源码真实输出已成功；字体可见像素、七字换行根因、完整 HTML 动效与冻结验证仍待完成，不能宣称整项关闭。
+
+## Tasks
+1. 保存源副本/哈希、全链快照、ffprobe/实际 PTS、旧失败证据。
+2. 字体/预设/布局修复与语义、headed、生产渲染验证。
+3. 导出解码契约、预检与可靠性；先完成真实输出。
+4. 官方架构资料与三阶段 benchmark 驱动优化。
+5. 冻结验证、文档与分阶段提交。
+
+## Verification strategy
+所有配置/缓存/测试输出隔离到 tmp/preset-export-20260911。Qt 测试逐文件 offscreen；UI 门使用真实 headed 像素。实测前后用相同媒体、尺寸、帧率及质量设置；未采集指标标未测量。用户目录只读，禁止向 Provider 发送工程/素材。
+
+## Findings
+- video_export.compose_video 使用预览 VideoDecodePipe，请求 paused=True，每帧等待；中间 FFV1 后再烧录编码；所有 video_tracks（包括原样 V1）都强制合成。
+- 错误字符串 READY 来自 snapshot.state 的兜底文本。原 worker 已返回 57517ms 帧（raw PTS 3451000），但 decode-ahead 同时置 eof；compose 在取得有效帧后仍无条件检查 eof 抛错。完整解码 3453 帧约 1.98s，最后 PTS 为 57.533333s，57517ms 有效；无损坏、无重启或握手串帧证据。生产路径已退出预览 replaceable mailbox，改用独立持久顺序 PyAV 解码器和有界前后帧。
+- resolved_caption_style 已存在共享解析，但 family+bold 描述不能表示任意 weight，且 fit_single_line 会在 resolved 副本改字号；不得把该临时副本写回 authored 数据。
+- 原始 basic style 预设→应用字段没有改变。最早明确的 rich recipe 变坏发生在 inspector 用旧控件重建 shadow：预设 0.5/13 变成 0.78/15；随后 graph 将 Heavy+bold=False 写成 400，snapshot 写成 500。真实 OTF name/OS2 是 Source Han Sans SC / Heavy / 900，90px 的 15 CJK advance=1350px。Qt 中该 full face 名即使 requested weight=500 仍可能匹配 Heavy，因此不能只凭数值断言已证明宋体替换。
+- 新的明确字段 preset patch 不使用 inspector resolved 值，几何必须显式选择；停止样式操作暗中 split cue，测量不改 authored 字号。新增字体字段为既有 SubtitleStyle 的可选字段，不另建用户数据格式。
+- 源码真实 57.55s / 1920×1080 / 60fps / 3453 帧、CQ20、p4：无字幕 11.19s、普通 ASS 12.33s、原项目静态高级阴影 40.10s，均经过完整输出解码后原子发布，AAC copy。静态高级 20 张浏览器字幕耗时 27.63s，连续合成编码 7.14s，验证 1.78s；不是 HTML/AI 动效组成绩。
+
+## Decisions
+先用用户副本证明数据与解码边界；保持 PlaybackClock 和 ClipTimeMapper 不变量。此前 active 计划继续保留各自未决项，本计划不宣称关闭它们。
+
+## Blockers
+无；真实复现及实际依赖正在核实。
+
+## Progress
+- 2026-09-11：读取治理/事实源/相关架构及预设、字体、导出入口，定位真实工程。
+- 首轮里程碑：证据保存在 tmp/preset-export-20260911（before-style-diffs、style-before、decoded-pts、decode-before、ffprobe-input 及三次 benchmark JSON）。定向测试 preset/font 6、PTS 7、video graph 12、style controller 9 通过；TS 类型检查通过。扩大回归发现若干旧断言及 Qt 原生退出，逐文件诊断中。

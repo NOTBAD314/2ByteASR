@@ -189,6 +189,7 @@ def _materialize_recipe_appearance(
         "fontFamily": style.font_family,
         "fontSize": style.font_size,
         "bold": style.bold,
+        "fontWeight": style.font_weight, "fontStyleName": style.font_style_name,
         "italic": style.italic,
         "spacing": style.spacing,
         "scaleX": style.scale_x,
@@ -242,7 +243,7 @@ def _materialize_recipe_appearance(
                 font.update({
                     "family": style.font_family,
                     "size": style.font_size,
-                    "weight": 700 if style.bold else 400,
+                    "weight": style.font_weight or (700 if style.bold else 400),
                     "italic": style.italic,
                 })
             text_layer["strokes"] = copy.deepcopy(strokes)
@@ -408,7 +409,7 @@ def build_visual_cue_snapshot(
     return VisualCueSnapshot(
         cue_id=cue.id, text=caption.text, start_ms=cue.start_ms, end_ms=cue.end_ms,
         font_family=style.font_family or str(typography.get("fontFamily") or "Microsoft YaHei UI"),
-        font_size=float(style.font_size), font_weight=800 if style.bold else 500,
+        font_size=float(style.font_size), font_weight=style.font_weight or (700 if style.bold else 400),
         italic=bool(style.italic), letter_spacing=float(style.spacing),
         fill=raw_fill, strokes=strokes,
         shadow=shadow,

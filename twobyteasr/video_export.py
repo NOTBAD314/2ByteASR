@@ -14,12 +14,16 @@ import time
 from contextlib import contextmanager
 from dataclasses import asdict, replace
 from pathlib import Path
+from fractions import Fraction
+import json
+import uuid
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QImage, QPainter
 
 from .processes import popen_hidden_subprocess
-from .video_decode_pipe import VideoDecodePipe
+from .export_media import SequentialExportDecoder, probe_media, identity_video_graph
+from .clip_time_mapper import project_to_source_exact
 from .video_compositor import apply_chroma_key, layer_geometry, _BLEND_COMPOSITION_MODES
 
 
@@ -80,15 +84,13 @@ def _audio_arguments(ffmpeg, job) -> list[str]:
     return ["-ss", f"{job.start_seconds or 0.:.6f}", "-i", job.media_path, "-map", "1:a:0", "-c:a", "pcm_s16le"]
 
 
-def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=None) -> dict:
-    from .studio_render import export_progress, STAGE_PREPARE_PROJECT
+def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=None, indexes=None) -> dict:
+    from .studio_render import export_progress, STAGE_ENCODE
     graph = job.video_graph
     width = int(job.settings.width or graph["width"])
     height = int(job.settings.height or graph["height"])
     fps = float(job.settings.fps or graph.get("fps") or 0.)
     if fps <= 0:
-        from fractions import Fraction
-        import json
         from .processes import run_hidden_subprocess
         probe = run_hidden_subprocess([str(ffmpeg.with_name("ffprobe.exe" if ffmpeg.suffix == ".exe" else "ffprobe")),
                                        "-v", "error", "-select_streams", "v:0", "-show_entries",
@@ -108,7 +110,11 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                "-r", f"{fps:.9f}", "-i", "pipe:0", *_audio_arguments(ffmpeg, job),
                "-map", "0:v:0", "-c:v", "ffv1", "-level", "3", "-threads", "2",
                "-t", f"{duration:.6f}", str(output)]
-    decoders: dict[str, VideoDecodePipe] = {}
+    decoders = {}
+    indexes = indexes or {a['canonical_source']: probe_media(ffmpeg,a['canonical_source'],cancelled=cancelled) for a in graph['media_pool'] if a.get('video_metadata',{}).get('has_video',True)}
+    job_id = uuid.uuid4().hex
+    receipt_file = output.parent / 'decode-requests.jsonl'
+    receipts = receipt_file.open('w',encoding='utf-8')
     errors = output.with_suffix(".stderr")
     done = threading.Event()
     heartbeat = [time.monotonic()]
@@ -127,7 +133,8 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
             for index in range(frame_count):
                 if cancelled and cancelled():
                     raise InterruptedError("render cancelled")
-                timeline_ms = (start + index / fps) * 1000
+                timeline_seconds = Fraction(str(start)) + Fraction(index) / Fraction(str(fps))
+                timeline_ms = timeline_seconds * 1000
                 active = [c for c in clips if c["timeline_in_ms"] <= timeline_ms < c["timeline_out_ms"]]
                 active_ids = {c["id"] for c in active}
                 for key in list(decoders):
@@ -140,24 +147,18 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                 try:
                     for clip in active:
                         rate = float(clip.get("playback_rate") or 1.)
-                        source_ms = round(clip["source_in_ms"] + (timeline_ms - clip["timeline_in_ms"]) * rate)
+                        source_seconds = project_to_source_exact(clip, timeline_seconds)
+                        path = assets[clip['asset_id']]['canonical_source']
                         decoder = decoders.get(clip["id"])
                         if decoder is None:
-                            decoder = VideoDecodePipe(ffmpeg, max_size=None, sample_fps=fps / rate)
+                            decoder = SequentialExportDecoder(indexes[path])
                             decoders[clip["id"]] = decoder
-                        decoder.request(assets[clip["asset_id"]]["canonical_source"], source_ms, 0, True, rate)
-                        deadline = time.monotonic() + 10
-                        frame = None
-                        while frame is None:
-                            if cancelled and cancelled():
-                                raise InterruptedError("render cancelled")
-                            frame = decoder.take_frame()
-                            stats = decoder.snapshot()
-                            if stats["eof"] or stats["failures"] >= 3 or time.monotonic() > deadline:
-                                raise RuntimeError(f"视频片段 {clip['id']} 无法解码 {source_ms}ms: {stats['error'] or stats['state']}")
-                            if frame is None:
-                                time.sleep(.001)
-                        layer = QImage(frame.pixels, frame.width, frame.height, frame.width * 4,
+                        (fw,fh,pixels), receipt = decoder.read(source_seconds,context=dict(export_job_id=job_id,
+                            clip_id=clip['id'],timeline_frame_index=index,timeline_pts=str(timeline_seconds),
+                            clip_local_pts=str(timeline_seconds-Fraction(clip['timeline_in_ms'],1000)),
+                            clip_in=clip['source_in_ms'],clip_out=clip['source_out_ms']))
+                        receipts.write(json.dumps(receipt)+'\n')
+                        layer = QImage(pixels, fw, fh, fw * 4,
                                        QImage.Format.Format_ARGB32)
                         paint_layer(painter, width, height, layer, clip)
                 finally:
@@ -165,7 +166,7 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                 process.stdin.write(image.constBits())
                 heartbeat[0] = time.monotonic()
                 if progress and (index % max(1, round(fps)) == 0 or index == frame_count - 1):
-                    progress(export_progress(STAGE_PREPARE_PROJECT,
+                    progress(export_progress(STAGE_ENCODE,
                               message=f"合成视频轨 {index + 1}/{frame_count} 帧", percent=100 * (index + 1) / frame_count))
             process.stdin.close()
             returncode = process.wait(timeout=60)
@@ -185,6 +186,7 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
             watcher.join(timeout=1)
             for decoder in decoders.values():
                 decoder.close()
+            receipts.close()
     return {"fps": fps, "duration_seconds": duration}
 
 
@@ -195,9 +197,14 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None):
         return
     parent = Path(job.output_path).resolve().parent
     parent.mkdir(parents=True, exist_ok=True)
+    indexes = preflight_video_job(ffmpeg,job,cancelled=cancelled,progress=progress)
+    if identity_video_graph(job.video_graph,job.media_path):
+        index = indexes[str(Path(job.media_path).resolve())]
+        yield replace(job,video_graph=None,edit_segments=(),settings=replace(job.settings,fps=job.settings.fps or float(index.fps)))
+        return
     with tempfile.TemporaryDirectory(prefix=".video-composition-", dir=parent) as folder:
         output = Path(folder) / "video.mkv"
-        composed = compose_video(Path(ffmpeg), job, output, cancelled=cancelled, progress=progress)
+        composed = compose_video(Path(ffmpeg), job, output, cancelled=cancelled, progress=progress,indexes=indexes)
         # Original ASS/Advanced timestamps remain in project time; media now
         # starts at the range origin and must not be input-seeked a second time.
         audio = job.settings.audio_codec
@@ -205,3 +212,32 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None):
                            audio_codec=("opus" if job.settings.container == "webm" else "aac") if audio == "copy" else audio)
         yield replace(job, media_path=str(output), settings=settings, edit_segments=(),
                       video_graph=None, composition_resolved=True, duration_seconds=composed["duration_seconds"])
+
+
+def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
+    from .studio_render import export_progress, STAGE_PREPARE_PROJECT
+    if progress: progress(export_progress(STAGE_PREPARE_PROJECT,message='检查媒体实际首尾 PTS 与完整可解码性…'))
+    graph=job.video_graph;assets={a['asset_id']:a for a in graph['media_pool']};indexes={};receipts=[]
+    for track in graph['video_tracks']:
+        if not track.get('enabled',True):continue
+        for clip in track.get('clips',[]):
+            if not clip.get('enabled',True):continue
+            asset=assets[clip['asset_id']]
+            if asset.get('video_metadata',{}).get('has_video') is False:continue
+            path=str(Path(asset['canonical_source']).resolve())
+            media=indexes.setdefault(path,probe_media(ffmpeg,path,cancelled=cancelled))
+            # Endpoint requests use exact rational video time, not duration as
+            # the timestamp of a nonexistent last frame.
+            start=Fraction(clip['source_in_ms'],1000);end=Fraction(clip['source_out_ms'],1000)
+            samples=[start,(start+end)/2,end-media.interval*3,end-media.interval*2,end-media.interval,end]
+            for value in samples:
+                if value<start:continue
+                try: target=media.target(value)
+                except ValueError as exc:
+                    from .export_media import ExportMediaError
+                    raise ExportMediaError('CLIP_MAPPING',dict(clip_id=clip['id'],source_ms=float(value)*1000),exc) from exc
+                receipts.append(dict(clip_id=clip['id'],source_pts=str(value),resolved_pts=str(target),
+                    time_base=str(media.time_base),last_pts=media.pts[-1],frame_count=len(media.pts),probe_seconds=media.elapsed))
+    destination=Path(job.output_path).with_suffix('.preflight.json')
+    destination.write_text(json.dumps(receipts,indent=2),encoding='utf-8')
+    return indexes

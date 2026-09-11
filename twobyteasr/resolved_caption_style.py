@@ -22,58 +22,22 @@ def one_line_text(text):
 
 @lru_cache(maxsize=128)
 def font_face(family, bold):
-    root=Path(__file__).resolve().parents[1]
-    fonts=root/'assets/fonts'
-    known={
-        'ZCOOL KuaiLe':'ZCOOLKuaiLe-Regular.ttf',
-        '站酷快乐体':'ZCOOLKuaiLe-Regular.ttf',
-        'ZCOOL QingKe HuangYou':'ZCOOLQingKeHuangYou-Regular.ttf',
-        '站酷庆科黄油体':'ZCOOLQingKeHuangYou-Regular.ttf',
-    }
-    if family in known and (fonts/known[family]).is_file():
-        return family,str(fonts/known[family]),True
-    if any(name in family for name in ('Source Han','思源黑体')):
-        path=fonts/('SourceHanSansSC-Heavy.otf' if bold or 'Heavy' in family else 'SourceHanSansSC-Medium.otf')
-        if path.is_file():return family,str(path),True
-    if os.name=='nt':
-        import winreg
-        key_path=r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
-        # Query the requested face only. Never enumerate Qt's GDI font database.
-        aliases=[family+(' Bold' if bold else '')+' (TrueType)', family+' (TrueType)']
-        for hive in (winreg.HKEY_LOCAL_MACHINE,winreg.HKEY_CURRENT_USER):
-            try:
-                with winreg.OpenKey(hive,key_path) as key:
-                    for alias in aliases:
-                        try:
-                            filename=winreg.QueryValueEx(key,alias)[0]
-                            path=Path(filename)
-                            if not path.is_absolute():path=Path(os.environ.get('WINDIR',r'C:\Windows'))/'Fonts'/path
-                            if path.is_file():return family,str(path),True
-                        except OSError:pass
-            except OSError:pass
-        if family in ('Microsoft YaHei UI','Microsoft YaHei'):
-            path=Path(os.environ.get('WINDIR',r'C:\Windows'))/'Fonts'/('msyhbd.ttc' if bold else 'msyh.ttc')
-            if path.is_file():return family,str(path),True
-    path=fonts/'SourceHanSansSC-Medium.otf'
-    return 'Source Han Sans SC',str(path),False
+    from .font_metadata import resolve_local_face
+    face, reason = resolve_local_face(family, bold=bold)
+    return face.full_name, face.file, not reason
 
 
 @lru_cache(maxsize=4096)
-def fit_single_line(text,family,bold,size,spacing,max_width,scale_x):
+def fit_single_line(text, family, bold, size, spacing, max_width, scale_x,
+                    weight=0, style_name='', filename='', face_index=0):
     from PIL import ImageFont
-    actual,path,loaded=font_face(family,bold)
-    try:
-        font=ImageFont.truetype(path,1000)
-        em_width=font.getlength(text)/1000
-    except OSError:
-        # Stable explicit fallback if the packaged font itself is unavailable.
-        actual,loaded='sans-serif',False
-        em_width=sum(.65 if ord(c)<128 else 1.05 for c in text)
-    available=max(1,max_width/max(.01,scale_x))
-    fitted=min(float(size),max(1,(available-max(0,len(text)-1)*spacing)/max(.001,em_width)))
-    needs_split=fitted<min(24,float(size))
-    fitted=max(min(24,float(size)),int(fitted*64)/64)
-    return actual,loaded,fitted,round((em_width*fitted+max(0,len(text)-1)*spacing)*scale_x,3),needs_split
+    from .font_metadata import resolve_local_face
+    face, reason = resolve_local_face(family, weight, style_name, bold, filename, face_index)
+    font = ImageFont.truetype(face.file, 1000, index=face.index)
+    width = (font.getlength(text)/1000 * size + max(0, len(text)-1)*spacing)*scale_x
+    # Measuring is read-only. Neither the authored size nor cue text/timing may
+    # be rewritten by a presentation operation.
+    return face.full_name, not reason, float(size), round(width, 3), width > max_width
 
 
 @dataclass(frozen=True,slots=True)
@@ -86,6 +50,8 @@ class ResolvedCaptionStyle:
     font_loaded: bool
     requires_split: bool
     line_count: int = 1
+    font_face_json: str = "{}"
+    font_warning: str = ""
 
     @property
     def style(self):return SubtitleStyle(**json.loads(self.style_json))
@@ -107,15 +73,21 @@ def resolve_caption_style(styles,speakers,cue,recipes,play_res_x=1920):
     text=one_line_text(cue.text)
     max_width=max(1,float(play_res_x)-max(40,style.margin_l)-max(40,style.margin_r)-2*(max(style.outline_width,style.outline2_width)+style.shadow+4))
     family,loaded,size,width,requires_split=fit_single_line(text,style.font_family,style.bold,
-        style.font_size,style.spacing,max_width,style.scale_x/100)
+        style.font_size,style.spacing,max_width,style.scale_x/100,
+        style.font_weight,style.font_style_name,style.font_file,style.font_face_index)
+    from .font_metadata import resolve_local_face
+    face, warning = resolve_local_face(style.font_family, style.font_weight, style.font_style_name,
+        style.bold, style.font_file, style.font_face_index)
     style.font_family,style.font_size=family,size
+    style.font_style_name,style.font_weight=face.style,face.weight
     if any(item.id in {getattr(cue,'base_preset_id',''),cue.style_id} for item in styles):
         recipe=_materialize_recipe_appearance(recipe,style,visual.appearance_override)
     else:
         recipe.typography.update(fontFamily=family,fontSize=size)
     recipe.layout.update(singleLine=True,maxWidthPx=max_width,fitLocked=True)
     encode=lambda value:json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
-    return ResolvedCaptionStyle(encode(asdict(style)),encode(recipe.to_dict()),text,max_width,width,loaded,requires_split)
+    return ResolvedCaptionStyle(encode(asdict(style)),encode(recipe.to_dict()),text,max_width,width,loaded,requires_split,
+        font_face_json=encode(asdict(face)),font_warning=warning)
 
 
 def split_overlong_caption_commands(project,cue_ids,stack,changed=None):

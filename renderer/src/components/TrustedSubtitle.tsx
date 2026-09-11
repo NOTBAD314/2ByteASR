@@ -122,7 +122,7 @@ export const TrustedSubtitle: React.FC<{text: string; recipe: Recipe; frame: num
     rotate:`${(recipe.layout.rotation ?? 0) + entryRotate}deg`,
     transformOrigin:`${anchorX}% ${anchorY}%`,
     whiteSpace: 'nowrap', wordBreak: 'keep-all', overflowWrap: 'normal', textAlign: 'center', fontFamily: recipe.typography.fontFamily,
-    fontSize: recipe.typography.fontSize, fontWeight: recipe.typography.bold ? 800 : 500,
+    fontSize: recipe.typography.fontSize, fontWeight: recipe.typography.fontWeight ?? (recipe.typography.bold ? 700 : 400),
     fontStyle: recipe.typography.italic ? 'italic' : 'normal', letterSpacing: recipe.typography.spacing,
     lineHeight: numberValue((recipe.layout as Record<string, unknown>).lineGap, 1.12), opacity,
     maxWidth:`${numberValue((recipe.layout as Record<string, unknown>).maxWidth, 82)}vw`,

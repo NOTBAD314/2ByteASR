@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import deque
 from dataclasses import asdict, dataclass
 from typing import Any, Mapping
+from fractions import Fraction
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,6 +110,15 @@ def project_to_source(timing: Any, project_ms: int) -> int | None:
     source = clip.source_in_ms + (time_ms - clip.timeline_in_ms) * clip.rate
     last = max(clip.source_in_ms, clip.source_out_ms - 1)
     return int(min(max(clip.source_in_ms, round(source)), last))
+
+
+def project_to_source_exact(timing: Any, project_seconds: Fraction) -> Fraction | None:
+    """Production frame mapping before any millisecond quantization/clamping."""
+    clip = clip_timing_from(timing)
+    milliseconds = project_seconds * 1000
+    if not clip.timeline_in_ms <= milliseconds < clip.timeline_out_ms:
+        return None
+    return (Fraction(clip.source_in_ms) + (milliseconds-clip.timeline_in_ms)*Fraction(str(clip.rate)))/1000
 
 
 def source_to_project(timing: Any, source_ms: int) -> int | None:

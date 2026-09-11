@@ -30,6 +30,10 @@ _SOURCE_EXTENSIONS = {
 }
 _SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/")
 _SOURCE_FILES = {
+    "assets/fonts/SourceHanSansSC-Heavy.otf",
+    "assets/fonts/SourceHanSansSC-Medium.otf",
+    "renderer/public/fonts/SourceHanSansSC-Heavy.otf",
+    "renderer/public/fonts/SourceHanSansSC-Medium.otf",
     "assets/fonts/Cubic11.ttf",
     "assets/fonts/Cubic11-OFL.txt",
     "renderer/public/fonts/Cubic11.ttf",

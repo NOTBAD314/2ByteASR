@@ -815,8 +815,14 @@ def _run_render_attempt(
     if not temporary.is_file() or temporary.stat().st_size <= 0:
         raise RuntimeError("FFmpeg completed without a playable output file")
     if progress:
-        progress(export_progress(STAGE_MUX, message="正在封装文件…"))
-    os.replace(temporary, output)
+        progress(export_progress(STAGE_MUX, message="校验完整视频与音频后发布文件…"))
+    try:
+        from .export_validation import validate_output
+        metadata = validate_output(ffmpeg_path,temporary,duration=job.duration_seconds,fps=job.settings.fps,cancelled=cancelled)
+        if trace: trace('validated_output',metadata)
+        os.replace(temporary, output)
+    finally:
+        temporary.unlink(missing_ok=True)
     if progress:
         progress(export_progress(
             STAGE_MUX,

@@ -96,7 +96,7 @@ def _style_line(style: SubtitleStyle) -> str:
         _ass_color(style.primary_color, "#FFFFFF"),
         _ass_color(outline_color, "#000000"),
         _ass_color(style.back_color, "#000000"),
-        "-1" if style.bold else "0",
+        str(style.font_weight) if style.font_weight else ("-1" if style.bold else "0"),
         "-1" if style.italic else "0",
         "-1" if style.underline else "0",
         "0",

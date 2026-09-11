@@ -134,6 +134,10 @@ class RenderStyleDTO:
     position_y: int | None
     scale_x: float
     scale_y: float
+    font_style_name: str = ""
+    font_weight: int = 0
+    font_file: str = ""
+    font_face_index: int = 0
 
     @classmethod
     def capture(cls, style: SubtitleStyle) -> "RenderStyleDTO":

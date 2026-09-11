@@ -442,6 +442,7 @@ def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]
         "fontFamily": snapshot.font_family,
         "fontSize": snapshot.font_size,
         "bold": snapshot.font_weight >= 700,
+        "fontWeight": snapshot.font_weight,
         "italic": snapshot.italic,
         "spacing": snapshot.letter_spacing,
     }
@@ -532,6 +533,7 @@ def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]
                 "fontFamily": snapshot.font_family,
                 "fontSize": snapshot.font_size,
                 "bold": snapshot.font_weight >= 700,
+        "fontWeight": snapshot.font_weight,
                 "italic": snapshot.italic,
                 "color": _css_color(snapshot_fill.color, "#FFFFFF"),
                 "strokeColor": _css_color(primary_stroke.get("color"), "#000000"),
@@ -919,6 +921,9 @@ class AdvancedRendererBackend:
                                    cancelled=cancelled, trace=trace)
         if cancelled and cancelled():
             raise InterruptedError("render cancelled")
+        from .static_caption_export import static_graph_project, render_static_graph
+        if not job.edit_segments and static_graph_project(project):
+            return render_static_graph(project,ffmpeg_path,job,progress=progress,cancelled=cancelled,trace=trace)
         if progress:
             progress(export_progress(STAGE_PREPARE_PROJECT, message="正在解析高级字幕工程…"))
         started = time.perf_counter()

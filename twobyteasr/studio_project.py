@@ -454,10 +454,21 @@ class SubtitleStyle:
     scale_x: float = 100.0
     scale_y: float = 100.0
 
+    # Optional authored face identity. Empty/0 preserves legacy family+bold;
+    # resolved fallbacks are never written here.
+    font_style_name: str = ""
+    font_weight: int = 0
+    font_file: str = ""
+    font_face_index: int = 0
+
     def validate(self) -> None:
         self.id = _clean_id(self.id, "style.id")
         self.name = str(self.name or self.id)
         self.font_family = str(self.font_family or "Microsoft YaHei UI")
+        self.font_style_name = str(self.font_style_name or "")
+        self.font_weight = max(0, min(1000, int(self.font_weight)))
+        self.font_file = str(self.font_file or "")
+        self.font_face_index = max(0, int(self.font_face_index))
         self.font_size = max(1.0, float(self.font_size))
         self.primary_color = str(self.primary_color or "#FFFFFF")
         self.outline_color = str(self.outline_color or "#000000")

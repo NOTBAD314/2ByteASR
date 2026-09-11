@@ -99,6 +99,11 @@ def test_export_preserves_source_fps_audio_and_preview_range(fixture, tmp_path):
                            "-c:v", "copy", "-c:a", "pcm_s16le", str(audio)],
                           purpose="audio fixture", check=True, timeout=10)
     job.media_path = str(audio)
+    # The immutable graph, not the legacy media_path alone, owns audio routing.
+    project.media.path = str(audio)
+    project.media_pool[0].canonical_source = str(audio)
+    project.media_pool[0].audio_metadata = {"has_audio": True}
+    job.video_graph = capture_video_graph(project)
     job.settings = replace(job.settings, fps=0, audio_codec="copy")
     output = run_render_job(FFMPEG, job)
     probe = run_hidden_subprocess([str(FFMPEG.with_name("ffprobe.exe")), "-v", "error", "-show_streams",

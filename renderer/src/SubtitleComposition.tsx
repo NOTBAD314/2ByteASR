@@ -1,14 +1,15 @@
-import React from 'react';
-import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
+import React, {useEffect, useState} from 'react';
+import {AbsoluteFill, useCurrentFrame, useVideoConfig, delayRender, continueRender, cancelRender} from 'remotion';
 import {TrustedSubtitle} from './components/TrustedSubtitle';
 import {VisualDesignGraphSubtitle} from './components/VisualDesignGraphSubtitle';
 import {WebThemeCue, WebThemeStage} from './components/WebThemeSubtitle';
+import {bundledThemeFontCss} from './webThemeFonts';
 
 export type Cue = {id: string; text: string; speaker?: string; translation?: string; startMs: number; endMs: number; styleId: string; visual?: Recipe; snapshotHash?: string};
 export type Recipe = {
   name: string;
   components: string[];
-  typography: {fontFamily: string; fontSize: number; bold: boolean; italic: boolean; spacing: number};
+  typography: {fontFamily: string; fontSize: number; fontWeight?: number; bold: boolean; italic: boolean; spacing: number};
   fill: {type: 'solid'; color: string} | {type: 'gradient'; kind?: 'linear'|'radial'; angle: number; stops: {color: string; pos: number}[]};
   strokes: {color: string; width: number}[];
   glow: {color: string; blur: number; opacity: number};
@@ -35,6 +36,12 @@ export type SubtitleProps = {
 };
 
 export const SubtitleComposition: React.FC<SubtitleProps> = ({cues, recipes}) => {
+  const [fontGate] = useState(()=>delayRender('caption font faces'));
+  useEffect(()=>{
+    Promise.all(cues.map(cue=>cue.visual ?? recipes[cue.styleId]).filter(Boolean).map(recipe=>
+      document.fonts.load(`${recipe.typography.fontWeight || (recipe.typography.bold?700:400)} 90px ${JSON.stringify(recipe.typography.fontFamily)}`, '字幕Aa')))
+      .then(()=>document.fonts.ready).then(()=>continueRender(fontGate)).catch(cancelRender);
+  }, [fontGate, cues, recipes]);
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
   const nowMs = frame / fps * 1000;
@@ -44,6 +51,7 @@ export const SubtitleComposition: React.FC<SubtitleProps> = ({cues, recipes}) =>
     .map((cue) => (cue.visual ?? recipes[cue.styleId])?.webTheme)
     .find((theme) => theme);
   return <AbsoluteFill style={{backgroundColor: 'transparent'}}>
+    <style>{[...new Set(cues.map(cue=>(cue.visual ?? recipes[cue.styleId])?.typography.fontFamily).filter(Boolean))].map(family=>bundledThemeFontCss(family)).join('\n')}</style>
     {activeStageTheme
       ? <WebThemeStage key="wt-stage" theme={activeStageTheme} nowMs={nowMs} width={width} height={height}/>
       : null}

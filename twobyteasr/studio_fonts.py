@@ -17,6 +17,11 @@ def missing_project_fonts(
     project: SubtitleProject,
     installed: Iterable[str] | None = None,
 ) -> list[str]:
+    if installed is None:
+        from .font_metadata import resolve_local_face
+        return sorted({warning for style in project.styles
+            for _, warning in [resolve_local_face(style.font_family, style.font_weight,
+                style.font_style_name, style.bold, style.font_file, style.font_face_index)] if warning})
     available = (
         installed_font_families()
         if installed is None
