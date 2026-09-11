@@ -68,6 +68,11 @@ def test_failed_provider_raw_saved_and_never_local_fallback(tmp_path,monkeypatch
     saved=json.loads((tmp_path/'ledger.json').read_text('utf8'))
     assert saved['raw_user_prompt']=='  Balatro\n原始要求 '
     assert saved['status']=='failed' and len(calls)==1 and calls[0][1]['timeout']<=90
+    context=saved['creative_context']
+    assert 'Cubic 11' in context['bundled_fonts']
+    assert context['material_direction']['living_type'] and context['current_feedback']
+    sent=calls[0][0][0]['content']
+    assert 'backgroundPositionY' in sent and 'repeat' in sent and '实体' in sent
 
 def test_crystal_cannot_be_an_opaque_blue_renaming():
     with pytest.raises(ValueError,match='Crystal'):

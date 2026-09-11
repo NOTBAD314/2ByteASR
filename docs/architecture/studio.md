@@ -4,6 +4,8 @@
 
 2026-09-11当前：所有新主题请求由caption_creative_pipeline保存原始prompt/参考hash，接收三份作者自有DOM/CSS/MotionSpec；安全适配不重新设计，无本地结构枚举回退。真实预览进入VISUAL_REVIEW，只有绑定当前源码/参考/图片hash的实际看图审核才能开放三稿选择；默认不自动应用。旧三稿全部用户3/10负例，明确认可的Balatro历史作品单独记录。共享字体布局按真实最窄祖先测量；共面描边先flat合成再投影。详见ADR-0026，旧ADR-0024只保留历史与旧设计恢复兼容。
 
+本日材质返修：creative-source-2将实际打包/系统字体名、用户revision_feedback与材质原则传入新请求；ColorRole检查数值范围，配色比例不再写死。透明外画布与实体物件分离，保持纹理须作用在字面，禁止无依据的大幅固定计分。MotionSpec v1兼容新增breathe专用repeat(0..24)/yoyo、steps(2..32)、backgroundPositionX/Y；区间覆盖所有循环，runtime缩短单次duration，短cue每次至少120ms以限制循环密度。Python/Remotion将字体栈每个命名字体加引号（Cubic 11数字名不能裸写），同字节Cubic随离线资源分发，保存格式未变。
+
 2026-09-10追加：RenderCueDTO/持久化保留base_preset_id与appearance_generation；ASS与VisualCueSnapshot共用ResolvedCaptionStyle和缓存字体测量。VisualGraph使用max-content/nowrap，Web显式fonts.load→测量锁定→显现。审核Enter先提交并切行，seek/检查器按generation延后，人工文本独立持久保护。边界见ADR-0023。
 
 2026-09-10用户更新V3规则：`optional_motif`将404/缺失/不合格角色转换为omitted，不再阻断静态排版/材质/构图；`resolve_motif`仍可单独严格核验资产。三无角色结构由DesignSpec颜色/填充/边缘/材质实际编译；legacy preview不再因“透明”删除局部底板，hero提示词也明确元数据不能代替图层。已交付三静态稿及12帧检查，选中id为空，未替换正式主题或创建新动画；正式生产应用/MotionSpec/成片仍待用户选择后的验证。

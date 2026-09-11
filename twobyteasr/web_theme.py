@@ -1402,7 +1402,7 @@ def theme_archive_html(
     # 十八轮：档案演示注入主题自带外观（像素字体栈/主题文字色），
     # 双击浏览器打开就是主题设计本貌，而不是工程默认外观。
     look = effective_appearance(document.to_dict())
-    from .web_theme_fonts import offline_font_css
+    from .web_theme_fonts import offline_font_css, css_font_stack
     font_css=offline_font_css(look['fontFamily'])
     duration = max(0.05, float(duration_seconds))
     replay_script = ("<script>(function(){var timer=null,enabled=true;"
@@ -1433,7 +1433,7 @@ def theme_archive_html(
   html, body {{ margin: 0; height: 100%; background: transparent; overflow: hidden; }}
   .wt-frame {{ position: relative; width: 100%; height: 100%; overflow: hidden; }}
   .wt-scope {{ position: absolute; inset: 0;
-    --wt-font: {look["fontFamily"]};
+    --wt-font: {css_font_stack(look["fontFamily"])};
     --wt-size: {float(look["fontSize"])/10.8:.6f}vh; --wt-weight: {"700" if look["bold"] else "400"}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
     --wt-stroke: {look["strokeColor"]}; --wt-stroke-w: {float(look["strokeWidth"])/10.8:.6f}vh; --wt-stroke2: {look["stroke2Color"]}; --wt-stroke2-w: {float(look["stroke2Width"])/10.8:.6f}vh;
     --wt-spacing: {float(look["letterSpacing"])/10.8:.6f}vh; --wt-u: 1.111111vh; --wt-w: 100vw; --wt-h: 100vh; --wt-dur: {duration:.3f}s; --wt-t: 0s; --wt-at: 0s; --wt-p: 0;

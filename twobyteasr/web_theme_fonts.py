@@ -1,12 +1,22 @@
 """Application-owned, offline font faces; models cannot inject asset URLs."""
 import base64
+import json
 from functools import lru_cache
 from .runtime_paths import detect_install_root
 
-FONT_FILES={'Source Han Sans SC':('SourceHanSansSC-Medium.woff2','woff2'),
+FONT_FILES={'Cubic 11':('Cubic11.ttf','truetype'),
+            'Source Han Sans SC':('SourceHanSansSC-Medium.woff2','woff2'),
             'Smiley Sans':('SmileySans-Oblique.woff2','woff2'),
             'ZCOOL KuaiLe':('ZCOOLKuaiLe-Regular.ttf','truetype'),
             'ZCOOL QingKe HuangYou':('ZCOOLQingKeHuangYou-Regular.ttf','truetype')}
+
+
+def css_font_stack(family):
+    """Quote each named face: a bare number makes an entire CSS stack invalid."""
+    generic={'serif','sans-serif','monospace','cursive','fantasy','system-ui','ui-serif','ui-sans-serif','ui-monospace','ui-rounded','emoji','math','fangsong'}
+    names=[n.strip().strip('"\'') for n in str(family or '').split(',')]
+    return ', '.join(n.lower() if n.lower() in generic else json.dumps(n,ensure_ascii=False)
+                     for n in names if n) or 'sans-serif'
 
 
 @lru_cache(maxsize=16)

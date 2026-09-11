@@ -6,7 +6,7 @@ from __future__ import annotations
 import base64,copy,hashlib,json,re,time,uuid
 from pathlib import Path
 
-VERSION='caption-creative-source-1'
+VERSION='caption-creative-source-2'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 BALATRO=('chips-stack','mult-flame','joker-mark','foil-shimmer','card-slider','crt-local')
@@ -144,9 +144,10 @@ def adapt_candidate(candidate,ledger):
     validate_material_contract(candidate['MaterialContract'],theme)
     roles=candidate['ColorRole'];by_role={r['role']:r for r in roles}
     if not {'base','primary','contrast','support','highlight','shadow'}<=set(by_role):raise ValueError('ColorRole六个用途不完整')
-    if ledger.value['theme']=='Balatro':
-        for key,low,high in [('base',55,65),('primary',20,25),('contrast',10,15),('highlight',5,5)]:
-            if not low<=by_role[key]['percent']<=high:raise ValueError('ColorRole比例不符合用户要求：'+key)
+    for role in roles:
+        percent=role.get('percent')
+        if isinstance(percent,bool) or not isinstance(percent,(int,float)) or not 0<=percent<=100:
+            raise ValueError('ColorRole比例必须是0–100的有限数值')
     for key in ('entrance','hold','exit'):
         if not candidate['MotionContract'].get(key):raise ValueError('缺少语义动作：'+key)
     ledger.stage('generated_source',dict(theme='Balatro' if ledger.value['theme']=='Balatro' else ledger.value['theme'],
@@ -191,6 +192,9 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     from .caption_design_trials import CaptionPreferences
     from .runtime_paths import detect_install_root
     from .web_theme_compiler import parse_object
+    from .web_theme_fonts import FONT_FILES
+    from .font_system import windows_font_family_names
+    from .caption_material_direction import MATERIAL_DIRECTION, MOTION_DELIVERY
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
     prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
     raw=instruction if raw_user_prompt is None else raw_user_prompt
@@ -203,14 +207,19 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
         priority=PRIORITY,subtitle_text=cue.text,references=ledger.value['reference_files'],
         accepted_positive_references=ledger.value['accepted_positive_references'],
-        rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']])
+        rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']],
+        bundled_fonts=list(FONT_FILES),installed_font_names=list(windows_font_family_names())[:100],
+        font_policy='优先按主题选择已打包字体；Cubic 11适合16bit/CRT，常规400、禁止伪粗体与斜体；中文回退只补缺字。系统字体不保证跨机可复现。',
+        current_feedback=prefs.get('revision_feedback',[]),negative_rules=prefs.get('negative_rules',[]),
+        material_direction=MATERIAL_DIRECTION)
+    ledger.value['creative_context']=creative;ledger.save()
     # Creativity is authoritative; the following is a separate delivery shape.
     delivery={'candidates':[{'id':'A/B/C','name':'作者命名','composition_family':'作者自己的构图描述，无模板枚举',
         'art_direction_contract':'包含主题与每项必需语汇的对象','design_spec':'核心隐喻/轮廓/字体/材质/布局对象',
         'ColorRole':'六用途数组 role/hex/percent（support/shadow归入base）','MaterialContract':'material/selectors/实际材质层',
         'MotionContract':'entrance/hold/exit语义对象','generated_source':'完整WebTheme name/concept/appearance/palette/cueHtml/cueCss/stageHtml/stageCss/motionSpec'}]}
     prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
-    prompt+='\n技术交付附录：透明1920×1080字幕簇；{{text}}、var(--wt-font)；静态CSS，所有图层在cueHtml。MotionSpec version=1/runtime=gsap/buildMs/resolveMs/tracks，track用class selector、phase build/breathe/resolve、start/end 0..1、ease、from/to相同数值属性。可用opacity/x/y/rotation/rotationX/rotationY/scaleX/scaleY；不改宿主。不要脚本或网络链接。'
+    prompt+='\n技术交付附录：'+MOTION_DELIVERY
     if ledger.value['theme']=='Balatro':prompt+='Balatro源码class保留'+','.join(BALATRO)+'。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)

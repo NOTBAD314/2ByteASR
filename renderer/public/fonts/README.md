@@ -4,6 +4,7 @@
 
 | 文件 | 来源 | 许可证 |
 | --- | --- | --- |
+| Cubic11.ttf | 用户本机已有 Cubic.ttf 原字节；[ACh-K/Cubic-11](https://github.com/ACh-K/Cubic-11) | Cubic11-OFL.txt（官方完整授权及上游声明） |
 | SmileySans-Oblique.woff2 | atelier-anchor/smiley-sans，v2.0.1 原 WOFF2 | SmileySans-OFL.txt |
 | ZCOOLKuaiLe-Regular.ttf | google/fonts，ofl/zcoolkuaile | ZCOOLKuaiLe-OFL.txt |
 | ZCOOLQingKeHuangYou-Regular.ttf | google/fonts，ofl/zcoolqingkehuangyou | ZCOOLQingKeHuangYou-OFL.txt |

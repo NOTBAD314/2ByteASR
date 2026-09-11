@@ -40,3 +40,23 @@ def test_visual_rejection_cannot_be_averaged_away():
     review['checks']['theme_relevance']=dict(passed=False,evidence='熊只剩两个耳点，不能辨认主题身份')
     result=validate_visual_checks(review)
     assert not result['passed'] and '熊只剩' in result['defects'][0] and 'scores' not in result
+
+
+@pytest.mark.parametrize('repeat',[-1,25,True,1.5,float('inf')])
+def test_material_repetition_must_be_bounded(repeat):
+    s=spec();s['tracks'][0].update(phase='breathe',repeat=repeat)
+    with pytest.raises(ValueError,match='repeat'):validate_motion_spec(s)
+
+
+def test_repeat_and_pixel_step_material_roundtrip():
+    s=spec();s['tracks'][0].update(phase='breathe',repeat=9,yoyo=True,ease='steps(8)',
+        **{'from':{'backgroundPositionY':0},'to':{'backgroundPositionY':48}})
+    assert validate_motion_spec(s)==s
+    s['tracks'][0]['phase']='build'
+    with pytest.raises(ValueError,match='阅读'):validate_motion_spec(s)
+
+
+@pytest.mark.parametrize('ease',['steps(1)','steps(33)','steps(-1)','steps(8);alert(1)'])
+def test_pixel_step_ease_is_a_finite_whitelist(ease):
+    s=spec();s['tracks'][0]['ease']=ease
+    with pytest.raises(ValueError,match='easing'):validate_motion_spec(s)

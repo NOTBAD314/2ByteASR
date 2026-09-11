@@ -1,7 +1,7 @@
 import React, {useEffect, useLayoutEffect, useMemo, useRef} from 'react';
 import {AbsoluteFill, cancelRender, continueRender, delayRender} from 'remotion';
 import {gsap as themeGsap} from 'gsap';
-import {bundledThemeFontCss} from '../webThemeFonts';
+import {bundledThemeFontCss, cssFontStack} from '../webThemeFonts';
 import '../webThemeMotion.js';
 import '../webThemeClock.js';
 (globalThis as any).gsap=themeGsap;
@@ -197,8 +197,7 @@ const scopeCss = (css: string, scope: string): string => {
 const fontStackToken = (family: unknown): string => {
   const raw = String(family || '').trim();
   if (!raw) return '"Microsoft YaHei UI", "PingFang SC", sans-serif';
-  if (raw.includes(',') || raw.includes('"') || raw.includes("'")) return raw;
-  return `"${raw.replace(/"/g, '')}", sans-serif`;
+  return cssFontStack(raw);
 };
 
 const tokenStyle = (

@@ -34,7 +34,11 @@
         const span=track.phase==='build'?build:track.phase==='breathe'?hold:resolve;
         const start=phaseStart+track.start*span,end=phaseStart+track.end*span;
         const from={...track.from},to={...track.to};
-        for(const state of [from,to])for(const p of ['x','y'])if(p in state)state[p]*=scale;
+        for(const state of [from,to])for(const p of ['x','y','backgroundPositionX','backgroundPositionY'])if(p in state)state[p]*=scale;
+        const requestedRepeat=track.repeat??0,yoyo=track.yoyo??false;
+        if(!Number.isInteger(requestedRepeat)||requestedRepeat<0||requestedRepeat>24||typeof yoyo!=='boolean'||(requestedRepeat&&track.phase!=='breathe'))throw new Error('MotionSpec requires bounded material repetition');
+        // A 100ms cue must not cram twenty texture cycles into its reading span.
+        const repeat=Math.min(requestedRepeat,Math.max(0,Math.floor((end-start)/.12)-1));
         for(const element of targets){
           const properties=ownership.get(element)||new Map();ownership.set(element,properties);
           for(const property of Object.keys(to)){
@@ -45,8 +49,8 @@
             if(!first.has(property)||start<first.get(property).start)first.set(property,{start,value:from[property]});
           }
         }
-        prepared.push({targets,from,to,start,end,ease:track.ease});
-        animationMap.push({selector:track.selector,phase:track.phase,start,end,properties:Object.keys(to),targets:targets.length});
+        prepared.push({targets,from,to,start,end,ease:track.ease,repeat,yoyo});
+        animationMap.push({selector:track.selector,phase:track.phase,start,end,repeat,yoyo,properties:Object.keys(to),targets:targets.length});
       }
       // A delayed entrance must already be in its FROM pose before it starts.
       // Otherwise GSAP restores the static hero on a backwards seek, then
@@ -54,7 +58,8 @@
       for(const [element,properties] of initial)timeline.set(element,Object.fromEntries(
         Array.from(properties,([property,value])=>[property,value.value])),0);
       for(const item of prepared)timeline.fromTo(item.targets,item.from,{...item.to,
-        duration:Math.max(.000001,item.end-item.start),ease:item.ease,immediateRender:false},item.start);
+        duration:Math.max(.000001,(item.end-item.start)/(item.repeat+1)),repeat:item.repeat,yoyo:item.yoyo,
+        ease:item.ease,immediateRender:false},item.start);
       timeline.set(root,{opacity:0},duration);
     });}catch(error){context.revert();throw error;}
     const state={signature,id,context,timeline,first:root.firstElementChild,duration,animationMap};

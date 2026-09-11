@@ -1,10 +1,10 @@
 {
   "version": 1,
   "negative_rules": [
-    "禁止浅色第一圈描边：必须渐变字芯、深色内描边、浅色外描边、低透明深软阴影",
+    "字芯在稳定阅读阶段保持实体；根据主题选择印刷、金属或磷光，描边层数与渐变不再强制统一。",
     "禁止冰蓝框加白字作为所有方向的共同模板；结构、字形、材质必须有差异",
     "禁止emoji、随机星星、无语义粒子、整屏闪光、廉价弹跳、clearProps all",
-    "只一行字幕；主体稳定；动画仅外层transform/opacity/有限clip-path；结束硬隐藏",
+    "一行字幕、正文位置稳定；可使用有限repeat/yoyo、steps及字内纹理，短cue限制循环密度，结束硬清场。",
     "真实Joker插画使用已有或生成图像资产；禁止难辨随手SVG冒充。用户当前要求高于house style。"
   ],
   "choices": [],
@@ -334,6 +334,15 @@
       "acceptance": "用户在本轮明确列作较满意的历史参考",
       "path": "assets/theme-references/balatro-crt-mult.html",
       "sha256": "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9"
+    }
+  ],
+  "revision_feedback": [
+    {
+      "date": "2026-09-11",
+      "samples": "balatro-20260911/A,B,C",
+      "accepted": false,
+      "source": "用户本轮三张截图与直接反馈",
+      "feedback": "入退场单一难看；配色字体不搭；使用本地Cubic字；纸牌/金币/16bit入场；持续电视杂色扫描与字面互动；C常态主体不能整体透明；先设计好无字HTML装置。"
     }
   ]
 }
