@@ -207,41 +207,50 @@ def _run_streaming_process(command: list[str], *, cwd: Path | None = None,
         env=renderer_child_environment() if command and Path(command[0]).name.lower() in {'node.exe','node'} else None,
     )
     tail: list[str] = []
-    state = {"last_line": time.monotonic(), "stall_killed": False}
+    state = {"last_line": time.monotonic(), "stall_killed": False, "cancelled": False}
+    finished = threading.Event()
 
     def stall_watchdog() -> None:
         # Remotion 正常时每帧都打 "Rendered N/M"（行级心跳）；静默超过
         # stall_timeout 且进程仍存活 = 真挂死，主动终止让导出给出明确
         # 报错而不是永远停在"高级字幕渲染"。
-        while process.poll() is None:
-            time.sleep(2.0)
-            if time.monotonic() - state["last_line"] > float(stall_timeout or 0):
+        from .processes import stop_process_tree
+        while not finished.wait(.05) and process.poll() is None:
+            if cancelled and cancelled():
+                state['cancelled'] = True
+                stop_process_tree(process)
+                return
+            if stall_timeout and time.monotonic() - state["last_line"] > float(stall_timeout):
                 state["stall_killed"] = True
                 tail.append(f"[2ByteASR] 渲染进程超过 {stall_timeout:.0f}s 无输出，已终止（疑似挂死）。")
                 try:
-                    process.kill()
+                    stop_process_tree(process)
                 except OSError:
                     pass
                 return
 
-    if stall_timeout:
+    if stall_timeout or cancelled:
         threading.Thread(
             target=stall_watchdog, daemon=True, name="advanced-render-stall-watchdog"
         ).start()
     assert process.stdout is not None
-    for raw in iter(process.stdout.readline, ""):
-        line = raw.strip()
-        state["last_line"] = time.monotonic()
-        if line:
-            tail.append(line)
-            del tail[:-120]
-            if on_line:
-                on_line(line)
-        if cancelled and cancelled():
-            process.terminate()
-            process.wait(timeout=10)
-            raise InterruptedError("render cancelled")
-    code = process.wait()
+    try:
+        for raw in iter(process.stdout.readline, ""):
+            line = raw.strip()
+            state["last_line"] = time.monotonic()
+            if line:
+                tail.append(line)
+                del tail[:-120]
+                if on_line:
+                    on_line(line)
+        code = process.wait()
+    finally:
+        finished.set()
+        if process.poll() is None:
+            from .processes import stop_process_tree
+            stop_process_tree(process)
+    if state['cancelled'] or (cancelled and cancelled()):
+        raise InterruptedError("render cancelled")
     if state["stall_killed"]:
         raise RuntimeError("\n".join(tail[-12:]))
     return code, "\n".join(tail)

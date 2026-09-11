@@ -8,6 +8,8 @@ HTML导出仍经ExportWorkspace→队列/RenderJob→AdvancedRenderer。完整�
 
 完成页的元数据与640px封面随完整解码校验一次获得，`RenderJob`内仅作瞬态receipt，队列持久化剔除新字段。GUI只加载小图和字段；原子发布后展示可滚动的响应式结果面板，文件名/路径省略、复制、Enter/Esc与失败反馈不改工程。
 
+导出子进程的取消/watchdog独立于stdout读取：50ms检查取消，调用既有`stop_process_tree`回收Node、Chromium、编码器。静默ProRes阶段不会因没有新日志而延后处理取消；退出时抛InterruptedError，已存在成片保持不变。
+
 2026-09-11追加：Web主题runtime默认建立整视频尺寸的`.wt-cue` containing block，作者root CSS仍可覆盖；字体先加载再测量，不自动缩字，overflow记录不改作者数据。Web appearance的字号/描边/spacing保留1080p作者单位，HTML vh/Remotion tokenStyle单处换算，禁止compile层再乘预览比例。fontWeight沿原appearance可选字段传递，full-face Heavy按真实字体表为900。生产`web_caption_preflight`在完整HTML序列前检查首句/最长句的alpha像素，空层明确失败，不能只用MP4可解码当作字幕验收。
 
 2026-09-11 预设/导出修复：`font_metadata` 读取真实 OpenType name/OS2，`font_system` 与 `resolved_caption_style` 共用；Heavy full face 的旧缺省身份保守补齐900，显式选择不改。`preset_application` 只合并原始字段，几何复用原 cue，明确选择才覆盖；不再在样式操作中缩字号或拆 cue。生产 `export_media` 使用独立顺序 PyAV 解码和真实PTS预检，避免 EOF 覆盖已取到帧；原样单V1证明后直接持久FFmpeg，静态高级图缓存真实字幕像素，HTML动效仍逐帧生产渲染。输出完整解码后原子发布，真实合成阶段单独显示。见 [ADR-0027](../adr/0027-authored-fonts-and-production-decode.md)；源真实成功，冻结证据在当日active plan更新。
