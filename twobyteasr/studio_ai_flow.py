@@ -311,17 +311,24 @@ class StudioAIFlowMixin:
         self._refresh_ai_design_provider_summary()
         self._start_ai_provider_probe(service)
 
+    def _ai_operation_registry(self):
+        from .request_operations import RequestOperations
+        if not hasattr(self, '_ai_operations'):
+            self._ai_operations = RequestOperations()
+        return self._ai_operations
+
     def _ai_cli_account_action(self,action):
         if str(self.ai_provider.currentData())!="codex_cli":return
-        old=getattr(self,"_ai_provider_probe_cancel",None)
-        if old is not None:
-            old.set()
-            if getattr(self,"_ai_cli_login_running",False):
+        old=self._ai_operation_registry().current.get('account')
+        if old is not None and not old.done:
+            old.cancel.set()
+            if action == 'login':
                 self._apply_ai_provider_status("CANCELLED","正在取消官方登录…")
                 return
         self._ai_provider_probe_generation+=1
         generation=self._ai_provider_probe_generation
-        event=threading.Event();self._ai_provider_probe_cancel=event
+        operation=self._ai_operation_registry().begin('account',generation)
+        event=operation.cancel
         self._ai_cli_login_running=True
         self.ai_cli_login.setText("取消登录")
         self._apply_ai_provider_status("REQUESTING", "正在启动官方登录窗口…")
@@ -373,8 +380,10 @@ class StudioAIFlowMixin:
         self._apply_ai_provider_status("UNKNOWN", "模型已切换；下次请求使用当前选择")
 
     def _start_ai_provider_probe(self, service_id: str, *, force=False, refresh_models=False) -> None:
-        cancel=getattr(self,"_ai_provider_probe_cancel",None)
-        running=cancel is not None and not cancel.is_set()
+        kind='models' if refresh_models else 'test' if force else 'detect'
+        old=self._ai_operation_registry().current.get(kind)
+        cancel=old.cancel if old is not None else None
+        running=old is not None and not old.done and not cancel.is_set()
         if running:
             cancel.set()
             if force and service_id==getattr(self,"_ai_provider_probe_service",None):
@@ -399,7 +408,8 @@ class StudioAIFlowMixin:
             if age<480 and not force and not refresh_models:return
         else:
             self._apply_ai_provider_status("REQUESTING","正在后台检测当前模型…")
-        event=threading.Event();self._ai_provider_probe_cancel=event
+        operation=self._ai_operation_registry().begin(kind,generation)
+        event=operation.cancel;self._ai_provider_probe_cancel=event
         self.ai_test_connection.setText("取消检测")
         def work():
             models=()
@@ -433,9 +443,12 @@ class StudioAIFlowMixin:
             self.ai_provider_health.show()
 
     def _ai_provider_probe_finished(self,generation,state,message,discovered=None):
+        operation=self._ai_operation_registry().finish(generation)
         if generation!=self._ai_provider_probe_generation:return
-        self._ai_provider_probe_cancel=None
-        self._ai_cli_login_running=False
+        if operation is None or operation.kind != 'account':
+            self._ai_provider_probe_cancel=None
+        if operation is not None and operation.kind == 'account':
+            self._ai_cli_login_running=False
         if hasattr(self,"ai_cli_login"):
             self.ai_cli_login.setText("重新登录或切换账号" if state in ("READY", "SESSION READY") else "打开官方 Codex 登录")
         self._refresh_ai_design_provider_summary()

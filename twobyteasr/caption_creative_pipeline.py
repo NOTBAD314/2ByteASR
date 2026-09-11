@@ -216,6 +216,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         'MotionContract':'entrance/hold/exit语义对象','generated_source':'完整WebTheme name/concept/appearance/palette/cueHtml/cueCss/stageHtml/stageCss/motionSpec'}]}
     prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
+    prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -229,10 +230,23 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     started=time.monotonic()
     try:
         raw_response=client.complete([{'role':'user','content':message}],timeout=89,max_tokens=14000,
-            cancel_check=lambda:time.monotonic()-started>=89 or bool(cancel_check and cancel_check()))
+            cancel_check=cancel_check)
+        if cancel_check and cancel_check():
+            from .ai_providers import AIProviderError
+            raise AIProviderError('字幕生成已取消。', category='cancelled')
         ledger.raw_response(str(raw_response),selection.provider,selection.model)
         return accept_authored_set(parse_object(raw_response),ledger,selection.provider,selection.model)
     except Exception as exc:
+        import threading, traceback
+        from .provider_diagnostics import redact_diagnostics
+        ledger.value['failure_diagnostics'] = redact_diagnostics({
+            'request_id': request_id, 'operation': 'caption_generation',
+            'worker': threading.current_thread().name, 'elapsed_seconds': time.monotonic()-started,
+            'cancellation_requested': bool(cancel_check and cancel_check()),
+            'exception_type': type(exc).__name__,
+            'stack': [{'file': Path(f.filename).name, 'line': f.lineno, 'function': f.name}
+                      for f in traceback.extract_tb(exc.__traceback__)],
+        })
         ledger.value.update(status='failed',error=type(exc).__name__+': '+str(exc)[:500]);ledger.save()
         # No fallback direction, old brief, or different provider.
         exc.trace_path=str(ledger.root/'ledger.json');raise

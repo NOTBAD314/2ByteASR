@@ -485,7 +485,7 @@ class CLIProvider(AIProvider):
         readers = []
         try:
             if _cancelled(cancel_check):
-                raise AIProviderError("AI CLI 检测已取消。", category="cancelled")
+                raise AIProviderError(f"AI CLI {phase}已取消。", category="cancelled")
             safe_command=list(command)
             for flag in ('-p','--prompt-json'):
                 if flag in safe_command:safe_command[safe_command.index(flag)+1]="<redacted-prompt>"
@@ -567,7 +567,7 @@ class CLIProvider(AIProvider):
                     except subprocess.TimeoutExpired:pass
                     break
                 if _cancelled(cancel_check):
-                    raise AIProviderError("AI CLI 检测已取消。",category="cancelled")
+                    raise AIProviderError(f"AI CLI {phase}已取消。",category="cancelled")
                 if time.perf_counter()-started >= timeout:
                     raise subprocess.TimeoutExpired([self.executable,phase],timeout)
                 try:process.wait(timeout=.05)

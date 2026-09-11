@@ -28,12 +28,8 @@ build/breathe/resolve有限、同属性无重叠、至少65%阅读时间；不�
 
 
 def parse_object(raw):
-    text = str(raw).strip()
-    if text.startswith('```'):
-        text = re.sub(r'^```(?:json)?\s*|\s*```$', '', text)
-    value = json.loads(text)
-    if not isinstance(value,dict): raise ValueError('必须返回JSON对象')
-    return value
+    from .structured_output import response_object
+    return response_object(raw)
 
 
 def parse_critique(raw):

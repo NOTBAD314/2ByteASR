@@ -679,8 +679,17 @@ class WebThemeDocument:
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "WebThemeDocument":
+        from .structured_output import object_value
         if not isinstance(payload, Mapping):
             raise WebThemeValidationError("web theme 根必须是对象")
+        payload = dict(payload)
+        for field in ('palette', 'appearance', 'motionSpec'):
+            if field not in payload or payload[field] is None:
+                continue
+            try:
+                payload[field] = object_value(payload[field], 'webTheme.' + field)
+            except ValueError as exc:
+                raise WebThemeValidationError(str(exc)) from exc
         if str(payload.get("schema") or WEB_THEME_SCHEMA) != WEB_THEME_SCHEMA:
             raise WebThemeValidationError(
                 f"web theme schema 不受支持：{payload.get('schema')!r}"

@@ -31,6 +31,7 @@ class StudioThemeDraftController(QObject):
         self.phase = 'EMPTY'
         self.operation = ''
         self.cancel_event = threading.Event()
+        self.user_cancelled = False
         self.started = time.monotonic()
         self.last_output = self.started
         self.error = ''
@@ -61,6 +62,7 @@ class StudioThemeDraftController(QObject):
         self.cancel_event.set()
         self.page._stop_storyboard_animation()
         self.cancel_event = threading.Event()
+        self.user_cancelled = False
         cue = cue_by_id(self.page.project, cue_id)
         speaker = next((s.name for s in self.page.project.speakers if s.id==cue.speaker_id), '')
         self.current = ThemeDraft(uuid.uuid4().hex, generation, cue_id, cue.text, speaker,
@@ -470,6 +472,7 @@ class StudioThemeDraftController(QObject):
 
     def cancel(self):
         if self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
+        self.user_cancelled = True
         self._failed(self.operation,'当前请求已取消；已应用的主题保留','cancelled')
 
     def invalidate(self):
@@ -478,7 +481,11 @@ class StudioThemeDraftController(QObject):
         self.page._stop_storyboard_animation()
         self.page._pending_web_theme = None
         self.page._ai_request_active = False
-        self._set_phase('CANCELLED','已忽略当前草稿')
+        # Dismissing a finished request must not rewrite its terminal reason.
+        if self.phase not in {'FAILED', 'CANCELLED'}:
+            self._set_phase('DISMISSED','已忽略当前草稿')
+        else:
+            self._save_state()
 
     def repair(self, instruction, *, theme=None, cue_id=None, targets=None):
         if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
@@ -527,6 +534,7 @@ class StudioThemeDraftController(QObject):
 
     def _failed(self, operation, message, category):
         if operation!=self.operation or self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
+        if self.current.generation != getattr(self.page, '_ai_request_generation', self.current.generation) or self.page.project is not self.project: return
         self.cancel_event.set()
         self.page._stop_storyboard_animation()
         self.error,self.category = message,category
@@ -596,8 +604,11 @@ class StudioThemeDraftController(QObject):
             design=self.design,compiler_phases=list(self.compiler_phases.values()),
             operation_id=self.operation,started_monotonic=self.started,last_output_monotonic=self.last_output,
             output_source=self.output_source,cue_id=self.current.cue_id if self.current else '',
-            trace_path=self.current.trace_path if self.current else '')
+            trace_path=self.current.trace_path if self.current else '',
+            generation=self.current.generation if self.current else None,
+            cancellation_requested=self.user_cancelled)
 
     def _save_state(self):
+        if not hasattr(self, 'root'): return
         self.root.mkdir(parents=True,exist_ok=True)
         (self.root/'request.json').write_text(json.dumps(self.diagnostics(),ensure_ascii=False,indent=2),encoding='utf8')
