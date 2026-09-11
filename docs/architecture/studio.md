@@ -2,11 +2,11 @@
 
 2026-09-12：CLI操作由`RequestOperations`按种类保存独立token/request/generation；最终信号附带request_id，迟到或重复回调不能覆盖当前状态。结构化边界先校验Mapping/JSON/JSONL终态，再构建主题；deadline报timeout，草稿关闭不改写原始失败。
 
-时间仍由`PlaybackClock`与`ClipTimeMapper`负责。尺标单点释放只发一次exact；实际拖动暂停并按16ms有界合并coarse，释放丢弃中间目标后exact，并保存包括buffered resume在内的原播放意图。seek后350ms内actor观察间隔8ms、GUI同步16ms，以降低已完成帧被75/150ms轮询迟报的问题；普通播放恢复原间隔。Windows Studio可见时持有1ms Python线程交接租约，隐藏/销毁恢复原策略。`TWOBYTEASR_PLAYBACK_PROBE=1`才记录有界内存时序；不在播放线程写文件。112边界P95已低于8ms，但>50ms绘制离群值仍存在，详见活动计划，不能宣称用户200ms现象已关闭。
+时间仍由`PlaybackClock`与`ClipTimeMapper`负责。尺标单点释放只发一次exact；实际拖动暂停并按16ms有界合并coarse，释放丢弃中间目标后exact，并保存包括buffered resume在内的原播放意图。seek后350ms内actor观察间隔8ms、GUI同步16ms，以降低已完成帧被75/150ms轮询迟报的问题；只有T5观察到目标帧信息与T6 seeking=false都就绪后才恢复普通间隔，避免ack先到导致额外150ms轮询长尾。本机mpv未返回video-frame-info/pts时保持未知，不能用Clock目标冒充视频帧PTS。Windows Studio可见时持有1ms Python线程交接租约，隐藏/销毁恢复原策略。`TWOBYTEASR_PLAYBACK_PROBE=1`才记录有界内存时序；不在播放线程写文件。112边界P95已低于8ms，但>50ms绘制离群值仍存在，详见活动计划，不能宣称用户200ms现象已关闭。
 
-HTML导出仍经ExportWorkspace→队列/RenderJob→AdvancedRenderer。完整透明层使用随包Headless Shell、一次bundle/browser和最多4个Remotion页面；`render-overlays.mjs`通过公开renderMedia生成原质量ProRes4444。`export-browser.mjs`用全新Chrome合成中文页读通用字体，在页面导航前设置同一CDP字体偏好，避免NSimSun/Courier默认差异，不改作者字体栈。CSS时间驱动等待当前animation对象pause完成，拟合缓存按对象身份失效。缓存key包含代码、浏览器身份、字体与props，SHA256侧车校验损坏，仍保持2GiB淘汰预算。当前Remotion ProRes先落PNG后编码，未采用有风险的无界内存帧队列。
+HTML导出仍经ExportWorkspace→队列/RenderJob→AdvancedRenderer。完整透明层使用随包Headless Shell、一次bundle/browser和最多4个Remotion页面；`render-overlays.mjs`通过公开renderMedia生成原质量ProRes4444。`export-browser.mjs`用全新Chrome合成中文页读通用字体，在页面导航前设置同一CDP字体偏好，避免NSimSun/Courier默认差异，不改作者字体栈。CSS时间驱动等待当前animation对象pause完成，拟合缓存按对象身份失效；延迟且结束时间对齐cue尾的有限动画作为退场处理，避免retrieve/grab命名被当作入场而再次压缩。跨浏览器像素一致还须辅以作者保持段/退场时序断言。缓存key包含代码、浏览器身份、字体与props，SHA256侧车校验损坏，最终压缩overlay缓存保持2GiB淘汰预算；临时全尺寸PNG尚未纳入该全局上限。当前Remotion ProRes先落PNG后编码，未采用有风险的无界内存帧队列。
 
-完成页的元数据与640px封面随完整解码校验一次获得，`RenderJob`内仅作瞬态receipt，队列持久化剔除新字段。GUI只加载小图和字段；原子发布后展示可滚动的响应式结果面板，文件名/路径省略、复制、Enter/Esc与失败反馈不改工程。
+完成页的元数据与640px封面随完整解码校验一次获得，`RenderJob`内仅作瞬态receipt，队列持久化剔除新字段。static路径的prepared job通过共享字典update转交receipt，不能重新赋值断开最终任务的字段。GUI只加载小图和字段；原子发布后展示可滚动的响应式结果面板，文件名/路径省略、复制、Enter/Esc与失败反馈不改工程。
 
 导出子进程的取消/watchdog独立于stdout读取：50ms检查取消，调用既有`stop_process_tree`回收Node、Chromium、编码器。静默ProRes阶段不会因没有新日志而延后处理取消；退出时抛InterruptedError，已存在成片保持不变。
 

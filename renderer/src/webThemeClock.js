@@ -94,7 +94,13 @@
       }
       const duration = Number(timing.duration) || 0;
       const finite = Number.isFinite(timing.iterations);
-      const exit = finite && /(?:^|-)(out|exit|retract|leave|hide)(?:-|$)/i.test(animation.animationName || '');
+      // Authored responsive CSS also names terminal motions "retrieve" or
+      // "grab". Their end is explicitly tied to --wt-dur. Counting these
+      // delayed tails as entry makes the whole cue look overlong and moves
+      // a correctly timed exit into the readable hold.
+      const end = timing.delay + duration * timing.iterations;
+      const alignedTail = timing.delay > 0 && Math.abs(end - durationMs) <= 2;
+      const exit = finite && (alignedTail || /(?:^|-)(out|exit|retract|leave|hide)(?:-|$)/i.test(animation.animationName || ''));
       if (exit) exitDuration = Math.max(exitDuration, duration * timing.iterations);
       else if (finite) entryEnd = Math.max(entryEnd, timing.delay + duration * timing.iterations);
       return {animation, timing, duration, finite, exit};
