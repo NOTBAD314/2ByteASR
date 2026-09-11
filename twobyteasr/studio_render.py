@@ -609,8 +609,10 @@ def build_render_command(
     command = [str(Path(ffmpeg_path).resolve()), "-hide_banner", "-loglevel", "warning", "-y"]
     slices = [(float(start), float(end)) for start, end in (job.edit_segments or ())]
     ass_filter = f"ass=filename={_filter_path(ass)}"
-    if settings.font_directory:
-        ass_filter += f":fontsdir={_filter_path(settings.font_directory)}"
+    # Qt's application fonts are process-local. libass in FFmpeg cannot see
+    # them unless the same bundled bytes are explicitly supplied here.
+    font_directory = settings.font_directory or str(Path(__file__).resolve().parents[1] / 'assets/fonts')
+    ass_filter += f":fontsdir={_filter_path(font_directory)}"
     scale = f"scale={settings.width}:{settings.height}" if settings.width and settings.height else ""
     if slices:
         command.extend(["-i", str(media)])

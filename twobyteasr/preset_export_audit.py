@@ -121,9 +121,22 @@ def start(window, out):
                     export_ui._last_job = job
                     started = time.perf_counter()
                     events = []
-                    AdvancedRendererBackend().render(reopened, ffmpeg, job,
-                        progress=export_ui._progress,
-                        trace=lambda event, value: events.append({'event':event, 'value':value}))
+                    def trace(event, value):
+                        record = {'at':time.perf_counter()-started, 'event':event, 'value':value}
+                        events.append(record)
+                        with (out/'export-events.jsonl').open('a', encoding='utf8') as log:
+                            log.write(json.dumps(record,ensure_ascii=False,default=str)+'\n')
+                    import os
+                    if os.environ.get('TWOBYTEASR_PRESET_AUDIT_EXPORT_MODE') == 'native':
+                        from .ass_compiler import compile_ass
+                        from .studio_render import run_render_job
+                        ordinary = deepcopy(reopened)
+                        ordinary.style_recipes = {}
+                        (out/'reopened.ass').write_text(compile_ass(ordinary), encoding='utf8')
+                        run_render_job(ffmpeg, job, progress=export_ui._progress, trace=trace)
+                    else:
+                        AdvancedRendererBackend().render(reopened, ffmpeg, job,
+                            progress=export_ui._progress, trace=trace)
                     result['export'] = {'elapsed': time.perf_counter()-started, 'events':events}
                 except Exception:
                     result['export_error'] = traceback.format_exc()

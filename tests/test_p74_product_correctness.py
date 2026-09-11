@@ -151,7 +151,13 @@ def test_transform_delta_does_not_capture_or_restore_stale_appearance(tmp_path):
     assert snapshot.position_x == 820
     assert snapshot.rotation == -3
     ass = compile_ass(project)
-    assert r"\pos(820,910)" in ass
+    import re
+    pos = re.search(r'\\pos\(([^,]+),([^\)]+)\)', ass)
+    assert float(pos[1]) == 820
+    cue.transform['position_y'] += 100
+    moved_pos = re.search(r'\\pos\(([^,]+),([^\)]+)\)', compile_ass(project))
+    assert float(moved_pos[2]) - float(pos[2]) == 100
+    cue.transform['position_y'] -= 100
     assert r"\fscx112" in ass
     assert r"\frz-3" in ass
 

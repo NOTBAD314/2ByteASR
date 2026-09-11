@@ -11,3 +11,5 @@
 字体文件 name/OS2 数据归 font_metadata 读取，既有 font_system 与 resolved_caption_style 共享该结果；SubtitleStyle 增加可选 face/weight/file/index，不改变 ASR 或媒体图格式。只有旧 full-face alias 经实际字体数据唯一证明 Heavy/900、且未指定 weight/style/file 时才补齐身份。缺失字体的临时无衬线 fallback 带警告且不写回项目。预设按原始 JSON 字段覆盖，几何须显式选择；应用样式不能改 cue 文本、时间或自动缩小字号。不同预设选择各占一撤销事务，重复应用无变化。
 
 后果：数字 weight 不再被当作视觉字体匹配的证据；需要字体字节、实际渲染和保存重开共同验证。已有项目内手工/自动 split 无可靠来源标记，不按 ID 猜测合并。见当日活动计划与真实证据目录 tmp/preset-export-20260911。
+
+ASS 边界单独做 em → REAL_DIM 转换：读取同一 face 的 unitsPerEm/usWinAscent/usWinDescent，生成 ASS 字高并补偿 line-box 锚点；作者的90px始终保留，不能为对齐而写回130.32。libass Style Bold 仅布尔解释，所以每个事件另发实际 `\b900`。真实15字ASS与CSS白色墨迹宽1345px相同、上下边界差1px，数字相同不代表单位相同。

@@ -129,10 +129,10 @@ def _style_position_override(style: SubtitleStyle, effect_override: str) -> str:
         return ""
     if r"\pos" in effect_override or r"\move" in effect_override:
         return ""
-    return rf"\pos({style.position_x},{style.position_y})"
+    return rf"\pos({_ass_number(style.position_x)},{_ass_number(style.position_y)})"
 
 
-def _cue_transform_override(cue: Any, effect_override: str) -> str:
+def _cue_transform_override(cue: Any, effect_override: str, resolved_style=None) -> str:
     raw = getattr(cue, "transform", {})
     transform = thaw_json(raw)
     if not isinstance(transform, Mapping):
@@ -140,7 +140,8 @@ def _cue_transform_override(cue: Any, effect_override: str) -> str:
     tags: list[str] = []
     x, y = transform.get("position_x"), transform.get("position_y")
     if x is not None and y is not None and r"\pos" not in effect_override and r"\move" not in effect_override:
-        tags.append(rf"\pos({int(x)},{int(y)})")
+        x, y = (resolved_style.position_x, resolved_style.position_y) if resolved_style else (x, y)
+        tags.append(rf"\pos({_ass_number(x)},{_ass_number(y)})")
     if transform.get("scale_x") is not None:
         tags.append(rf"\fscx{_ass_number(float(transform['scale_x']))}")
     if transform.get("scale_y") is not None:
@@ -148,7 +149,8 @@ def _cue_transform_override(cue: Any, effect_override: str) -> str:
     if transform.get("rotation") is not None:
         tags.append(rf"\frz{_ass_number(float(transform['rotation']))}")
     if transform.get("font_size") is not None:
-        tags.append(rf"\fs{_ass_number(float(transform['font_size']))}")
+        size = resolved_style.font_size if resolved_style else float(transform['font_size'])
+        tags.append(rf"\fs{_ass_number(size)}")
     return "".join(tags)
 
 
@@ -156,13 +158,10 @@ def _style_anchor_position(
     style: SubtitleStyle, play_res_x: int, play_res_y: int
 ) -> tuple[int, int]:
     if style.position_x is not None and style.position_y is not None:
-        return int(style.position_x), int(style.position_y)
+        return style.position_x, style.position_y
     horizontal = (style.margin_l, play_res_x // 2, play_res_x - style.margin_r)
     vertical = (play_res_y - style.margin_v, play_res_y // 2, style.margin_v)
-    return (
-        int(horizontal[(style.alignment - 1) % 3]),
-        int(vertical[(style.alignment - 1) // 3]),
-    )
+    return (horizontal[(style.alignment - 1) % 3], vertical[(style.alignment - 1) // 3])
 
 
 def _dialogue_line(
@@ -254,7 +253,8 @@ def _compile_ass_records(
     lines.extend(_style_line(style) for style in styles)
     for cue in cues:
         caption = resolved_captions[cue.id]
-        effective = caption.style
+        from .ass_font_units import ass_font_style
+        effective = ass_font_style(caption.style, play_res_x, play_res_y)
         effective.id = f"resolved-{caption.style_hash[:20]}"
         cue_styles[cue.id] = effective
     lines.extend(_style_line(style) for style in {style.id:style for style in cue_styles.values()}.values())
@@ -287,7 +287,7 @@ def _compile_ass_records(
         lines.append(f"; CaptionStyle cue={cue.id} hash={caption.style_hash} lines=1 width={caption.measured_width:g}")
         # Static appearance belongs to the resolved style; legacy recipe tags
         # may animate placement/opacity but cannot repaint fill/stroke/shadow.
-        ass_override = ""
+        ass_override = rf"\q2\b{resolved_style.font_weight}\fs{_ass_number(resolved_style.font_size)}"
         target_position = _style_anchor_position(resolved_style, play_res_x, play_res_y)
         motion_segments = compile_position_motion_segments(
             effect,
@@ -323,7 +323,7 @@ def _compile_ass_records(
                     target_position=target_position,
                 )
                 settled_override = ass_override + settled_override
-                settled_override = _cue_transform_override(cue, settled_override) + settled_override
+                settled_override = _cue_transform_override(cue, settled_override, resolved_style) + settled_override
                 settled_override = _style_position_override(resolved_style, settled_override) + settled_override
                 settled_text = ("{" + settled_override + "}" + text) if settled_override else text
                 lines.append(
@@ -344,9 +344,8 @@ def _compile_ass_records(
             target_position=target_position,
         )
         override = ass_override + override
-        override = _cue_transform_override(cue, override) + override
+        override = _cue_transform_override(cue, override, resolved_style) + override
         override = _style_position_override(resolved_style, override) + override
-        override += rf"\q2\fs{resolved_style.font_size:g}"
         if override:
             text = "{" + override + "}" + text
         lines.append(

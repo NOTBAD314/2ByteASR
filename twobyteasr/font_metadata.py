@@ -15,6 +15,9 @@ class FontMetadata:
     postscript: str
     weight: int
     aliases: tuple[str, ...]
+    units_per_em: int = 1000
+    win_ascent: int = 1000
+    win_descent: int = 0
 
 
 @lru_cache(maxsize=1024)
@@ -44,7 +47,10 @@ def read_faces(filename: str) -> tuple[FontMetadata, ...]:
         faces.append(FontMetadata(str(Path(filename).resolve()), index,
             names.get(16, names.get(1, '')), names.get(17, names.get(2, '')),
             names.get(4, names.get(1, '')), names.get(6, ''),
-            u16(tables[b'OS/2'] + 4) if b'OS/2' in tables else 400, tuple(sorted(aliases))))
+            u16(tables[b'OS/2'] + 4) if b'OS/2' in tables else 400, tuple(sorted(aliases)),
+            u16(tables[b'head'] + 18),
+            u16(tables[b'OS/2'] + 74) if b'OS/2' in tables else u16(tables[b'hhea'] + 4),
+            u16(tables[b'OS/2'] + 76) if b'OS/2' in tables else -struct.unpack_from('>h', data, tables[b'hhea'] + 6)[0]))
     return tuple(faces)
 
 

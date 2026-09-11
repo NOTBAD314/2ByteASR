@@ -29,6 +29,7 @@
 所有配置/缓存/测试输出隔离到 tmp/preset-export-20260911。Qt 测试逐文件 offscreen；UI 门使用真实 headed 像素。实测前后用相同媒体、尺寸、帧率及质量设置；未采集指标标未测量。用户目录只读，禁止向 Provider 发送工程/素材。
 
 ## Findings
+- 像素验证同时证明 Qt 注册的 bundled font 对独立 FFmpeg 不可见：没有 fontsdir 时 `Source Han Sans SC Heavy,900` 被 DirectWrite 选为 Arial/MicrosoftYaHeiUI-Bold；给同一OTF后选为 SourceHanSansSC-Heavy。普通生产命令原来仅在调用者手填 font_directory 时传目录，已把 bundled 字体目录接入默认生产命令，不能用 benchmark 手填参数掩盖 UI 路径。
 - video_export.compose_video 使用预览 VideoDecodePipe，请求 paused=True，每帧等待；中间 FFV1 后再烧录编码；所有 video_tracks（包括原样 V1）都强制合成。
 - 错误字符串 READY 来自 snapshot.state 的兜底文本。原 worker 已返回 57517ms 帧（raw PTS 3451000），但 decode-ahead 同时置 eof；compose 在取得有效帧后仍无条件检查 eof 抛错。完整解码 3453 帧约 1.98s，最后 PTS 为 57.533333s，57517ms 有效；无损坏、无重启或握手串帧证据。生产路径已退出预览 replaceable mailbox，改用独立持久顺序 PyAV 解码器和有界前后帧。
 - resolved_caption_style 已存在共享解析，但 family+bold 描述不能表示任意 weight，且 fit_single_line 会在 resolved 副本改字号；不得把该临时副本写回 authored 数据。
@@ -43,6 +44,7 @@
 无；真实复现及实际依赖正在核实。
 
 ## Progress
+- 后续像素门发现 ASS 的 90 被 libass 按 REAL_DIM（Win ascent+descent）解释，与 CSS em90 不等价。Source Han Heavy 字体表为1000/1160/288，增加仅 ASS 输出适配130.32及对应line-box基线；同15字白色字形ASS bbox(288,712,1633,797)，CSS(288,711,1633,797)，宽度一致、y差1px，项目仍90。添加真实FFmpeg字体选择/四测试文本的像素回归。3ab91f6冻结静态四范围+输出已过；完整HTML冻结首次300s验证超时并正确清掉子进程，未算成功，重建后延长审计上限并保留实耗时。
 - 2026-09-11：读取治理/事实源/相关架构及预设、字体、导出入口，定位真实工程。
 - 首轮里程碑：证据保存在 tmp/preset-export-20260911（before-style-diffs、style-before、decoded-pts、decode-before、ffprobe-input 及三次 benchmark JSON）。定向测试 preset/font 6、PTS 7、video graph 12、style controller 9 通过；TS 类型检查通过。扩大回归发现若干旧断言及 Qt 原生退出，逐文件诊断中。
 - 第二轮：源码正常入口 headed-source 的 current/selected(2)/speaker(10)/all(20)、重复应用、几何不变、文本时间不变、保存重开、真实完整高级静态导出均通过；实际 mpv 画面 15 CJK 保持单行。旧/新 Remotion 同份 15 CJK 透明图宽 1414/1418px（含阴影），均单行，尚不能声称复现七字换行。增加仅实际 full face alias 明确证明 Heavy/900 的保守缺省身份补齐；显式 weight、自定义位置字号和缺失字体均不动。

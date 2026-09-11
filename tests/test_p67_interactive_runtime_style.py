@@ -200,7 +200,15 @@ def test_transform_box_moves_actual_subtitle(monkeypatch, tmp_path):
     style = next(item for item in snapshot.styles if item.id == cue.style_id)
     assert (style.position_x, style.position_y) == (444, 555)
     ass = compile_ass(snapshot)
-    assert r"\pos(444,555)" in ass
+    import re
+    pos = re.search(r'\\pos\(([^,]+),([^\)]+)\)', ass)
+    assert float(pos[1]) == 444
+    # The ASS adapter compensates its REAL_DIM line box; a 100px authored
+    # drag must still move the actual ASS anchor exactly 100px.
+    page._position_overlay_moved(444, 655)
+    moved = compile_ass(page._ass_preview_snapshot(page.project))
+    moved_pos = re.search(r'\\pos\(([^,]+),([^\)]+)\)', moved)
+    assert float(moved_pos[2]) - float(pos[2]) == 100
     page.close_page()
 
 

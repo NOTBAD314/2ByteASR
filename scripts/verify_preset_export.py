@@ -16,11 +16,14 @@ def main():
     parser.add_argument('--project', type=Path, required=True)
     parser.add_argument('--presets', type=Path, required=True)
     parser.add_argument('--exe', type=Path)
+    parser.add_argument('--timeout', type=int, default=600)
+    parser.add_argument('--export-mode', choices=('native','advanced'), default='advanced')
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp'): raise ValueError('isolated tmp output required')
     out.mkdir(parents=True, exist_ok=True)
     os.environ.update(LOCALAPPDATA=str(out/'local'), APPDATA=str(out/'roaming'), QT_QPA_PLATFORM='windows',
+        TWOBYTEASR_PRESET_AUDIT_EXPORT_MODE=args.export_mode,
         TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='caption-runtime',
         TWOBYTEASR_CAPTION_AUDIT_MODE='preset-export', TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'),
         TWOBYTEASR_STARTUP_OPEN_STUDIO='1', TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',
@@ -40,7 +43,7 @@ def main():
     command = [str(args.exe.resolve())] if args.exe else [sys.executable, str(root/'quick_start.py')]
     with (out/'process.log').open('w', encoding='utf8') as log:
         child = run_hidden_subprocess(command, cwd=root, env=os.environ.copy(), stdout=log,
-            stderr=subprocess.STDOUT, timeout=300, purpose='preset and export normal-entry audit')
+            stderr=subprocess.STDOUT, timeout=args.timeout, purpose='preset and export normal-entry audit')
     data = json.loads((out/'result.json').read_text('utf8'))
     print(json.dumps({k:data.get(k) for k in ('passed','error','export_error','scopes')}, ensure_ascii=False))
     return child.returncode or (0 if data.get('passed') else 1)
