@@ -469,6 +469,8 @@ class SubtitleStyle:
         self.font_weight = max(0, min(1000, int(self.font_weight)))
         self.font_file = str(self.font_file or "")
         self.font_face_index = max(0, int(self.font_face_index))
+        from .font_metadata import restore_legacy_heavy_identity
+        restore_legacy_heavy_identity(self)
         self.font_size = max(1.0, float(self.font_size))
         self.primary_color = str(self.primary_color or "#FFFFFF")
         self.outline_color = str(self.outline_color or "#000000")

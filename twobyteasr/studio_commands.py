@@ -903,6 +903,7 @@ class SetCuesPresentationCommand(QUndoCommand):
         styles=None,
         effects=None,
         style_recipes=None,
+        merge_enabled: bool = True,
         text: str,
         changed: ChangedCallback | None = None,
     ) -> None:
@@ -961,6 +962,8 @@ class SetCuesPresentationCommand(QUndoCommand):
         )
         self.changed = changed
 
+        self.merge_enabled = bool(merge_enabled)
+
     def _apply(self, values, styles, effects, style_recipes) -> None:
         def mutate() -> None:
             for cue in self.project.cues:
@@ -1000,7 +1003,7 @@ class SetCuesPresentationCommand(QUndoCommand):
         self._apply(self.before, self.before_styles, self.before_effects, self.before_style_recipes)
 
     def id(self) -> int:
-        return self.COMMAND_ID
+        return self.COMMAND_ID if self.merge_enabled else -1
 
     def mergeWith(self, other: QUndoCommand) -> bool:
         if not isinstance(other, SetCuesPresentationCommand):

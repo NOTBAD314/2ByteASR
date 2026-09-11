@@ -231,7 +231,7 @@ def test_preset_materializes_full_style(monkeypatch, tmp_path):
     cue = page._cue_lookup["cue"]
     style = next(item for item in page.project.styles if item.id == cue.style_id)
     preset = BUILTIN_PRESETS["game"]
-    assert cue.style_id == "game"
+    assert cue.base_preset_id == "game"
     assert (style.font_family, style.font_size, style.bold, style.outline_width) == (
         preset.font_family, preset.font_size, preset.bold, preset.outline_width,
     )
@@ -239,17 +239,18 @@ def test_preset_materializes_full_style(monkeypatch, tmp_path):
     page.close_page()
 
 
-def test_preset_does_not_inherit_previous_style(monkeypatch, tmp_path):
+def test_sparse_preset_overwrites_authored_color_and_keeps_unspecified_recipe(monkeypatch, tmp_path):
     page = _page(monkeypatch, tmp_path)
     old = copy.deepcopy(style_recipe_for_prompt("赛博渐变 glitch"))
     page.project.style_recipes["default"] = old.to_dict()
     page._queue_advanced_preview = lambda *_a, **_k: None
     _apply_game_preset(page)
     cue = page._cue_lookup["cue"]
-    assert cue.style_id == "game"
-    recipe = page.project.style_recipes[cue.style_id]
-    assert recipe != old.to_dict()
-    assert recipe["colors"]["fill"] == BUILTIN_PRESETS["game"].primary_color
+    assert cue.base_preset_id == "game"
+    from twobyteasr.visual_snapshot import build_visual_cue_snapshot
+    from twobyteasr.advanced_renderer import normalized_visual_snapshot
+    resolved = normalized_visual_snapshot(build_visual_cue_snapshot(page.project, cue.id))
+    assert resolved['fill'] == {'type':'solid','color':'#FFFFFF'}
     page.close_page()
 
 

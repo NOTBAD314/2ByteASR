@@ -31,11 +31,16 @@ from twobyteasr.style_presets import StylePresetStore
 from twobyteasr.style_resolution import resolve_cue_visual
 
 
+_APP = None
+
 def _app() -> QApplication:
-    return QApplication.instance() or QApplication([])
+    global _APP
+    _APP = QApplication.instance() or QApplication([])
+    return _APP
 
 
 def _make_page(tmp_path, cue_count=2):
+    _app()
     cues = [
         StudioCue(f"c{index}", index * 3000, index * 3000 + 1500, f"句子 {index}", speaker_id="S01")
         for index in range(cue_count)

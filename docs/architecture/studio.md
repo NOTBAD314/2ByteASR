@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-11 预设/导出修复：`font_metadata` 读取真实 OpenType name/OS2，`font_system` 与 `resolved_caption_style` 共用；Heavy full face 的旧缺省身份保守补齐900，显式选择不改。`preset_application` 只合并原始字段，几何复用原 cue，明确选择才覆盖；不再在样式操作中缩字号或拆 cue。生产 `export_media` 使用独立顺序 PyAV 解码和真实PTS预检，避免 EOF 覆盖已取到帧；原样单V1证明后直接持久FFmpeg，静态高级图缓存真实字幕像素，HTML动效仍逐帧生产渲染。输出完整解码后原子发布，真实合成阶段单独显示。见 [ADR-0027](../adr/0027-authored-fonts-and-production-decode.md)；源真实成功，冻结证据在当日active plan更新。
+
 2026-09-11 档案校验：`live_diagnostics.semantic_text_runs` 只计实际占位符正文，排除 `aria-hidden=true` 材质/残影副本；作者声明 `data-semantic-text=true` 时优先该正文层。可见度累计全部祖先，不能把隐藏正文当成通过。GSAP 入/出场按共享编译器实际命中正文的 `motion_map.affects_text` 与唯一 paused timeline 校验，CSS 主题仍走既有动画证据；两种路径均需真实六帧像素变化、短/长句与安全区通过，不能只靠动作声明。
 
 2026-09-11 cue边界：active_cue_ids只更新表格专用paint role与时间轴局部矩形，selected_cue_id归人工。selection-only revision共享已冻结内容；当前及后续两cue的样式、路由、hash、Web HTML在PlaybackCaptionCache后台准备。主题页面跨cue保留，六组DOM节点池、时钟暂时越界不退出、温热Web不再重复Qt备用光栅，首帧PNG后台解码。性能/浏览器捕帧/实际WGC三类证据独立，详见ADR-0025。

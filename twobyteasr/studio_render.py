@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import queue
 import json
 import math
 import re
@@ -42,12 +43,14 @@ CONTAINER_CODECS = {
 }
 
 STAGE_PREPARE_PROJECT = "prepare_project"
+STAGE_COMPOSE_VIDEO = "compose_video"
 STAGE_PREPARE_SUBTITLES = "prepare_subtitles"
 STAGE_ADVANCED_RENDER = "advanced_render"
 STAGE_ENCODE = "encode"
 STAGE_MUX = "mux"
 STAGE_ORDER = (
     STAGE_PREPARE_PROJECT,
+    STAGE_COMPOSE_VIDEO,
     STAGE_PREPARE_SUBTITLES,
     STAGE_ADVANCED_RENDER,
     STAGE_ENCODE,
@@ -55,6 +58,7 @@ STAGE_ORDER = (
 )
 STAGE_LABELS = {
     STAGE_PREPARE_PROJECT: "准备工程",
+    STAGE_COMPOSE_VIDEO: "视频轨合成",
     STAGE_PREPARE_SUBTITLES: "准备字幕",
     STAGE_ADVANCED_RENDER: "高级样式渲染",
     STAGE_ENCODE: "视频编码",
@@ -698,7 +702,8 @@ def render_fallback_job(job: RenderJob, error: BaseException) -> tuple[RenderJob
     ):
         software = _software_encoder(job.settings.codec)
         return (
-            replace(job, settings=replace(job.settings, encoder=software)),
+            replace(job, settings=replace(job.settings, encoder=software,
+                preset='fast' if str(job.settings.preset).startswith('p') and str(job.settings.preset)[1:].isdigit() else job.settings.preset)),
             f"硬件编码不可用，已自动改用 {software}。",
         )
     audio_markers = (
@@ -774,15 +779,26 @@ def _run_render_attempt(
         target=drain_stderr, daemon=True, name="studio-render-stderr"
     )
     stderr_thread.start()
+    stdout_lines = queue.Queue()
+    def drain_stdout():
+        try:
+            if process.stdout:
+                for value in process.stdout:
+                    stdout_lines.put(value)
+        finally:
+            stdout_lines.put(None)
+    stdout_thread = threading.Thread(target=drain_stdout, daemon=True, name='studio-render-progress')
+    stdout_thread.start()
     try:
         while True:
             if cancelled and cancelled():
                 raise InterruptedError("render cancelled")
-            line = process.stdout.readline() if process.stdout else ""
-            if not line:
-                if process.poll() is not None:
-                    break
+            try:
+                line = stdout_lines.get(timeout=.1)
+            except queue.Empty:
                 continue
+            if line is None:
+                break
             key, separator, value = line.strip().partition("=")
             if separator:
                 current[key] = value
@@ -853,12 +869,15 @@ def run_render_job(
     output = Path(job.output_path).resolve()
     if output.exists() and not job.overwrite_existing:
         raise FileExistsError(f"输出文件已存在: {output}")
-    if progress:
+    if progress and not job.composition_resolved:
         progress(export_progress(
             STAGE_PREPARE_PROJECT,
             message="正在解析工程并检查输入文件…",
         ))
     current = job
+    if current.settings.encoder == 'auto':
+        current = replace(current, settings=replace(current.settings,
+            encoder=select_encoder(ffmpeg_path, current.settings)))
     attempted: set[tuple[str, str]] = set()
     while True:
         key = (current.settings.encoder, current.settings.audio_codec)
@@ -876,6 +895,9 @@ def run_render_job(
             if fallback is None:
                 raise
             current, notice = fallback
+            if trace:
+                trace('encoder_or_audio_fallback', {'reason':str(exc), 'notice':notice,
+                    'encoder':current.settings.encoder, 'preset':current.settings.preset})
             if progress:
                 progress({"notice": notice})
 

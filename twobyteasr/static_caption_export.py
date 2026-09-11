@@ -33,7 +33,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
     from .advanced_renderer import compile_composition_data, _run_streaming_process, _ffmpeg_filter_path, _native_segment_project
     from .ass_compiler import compile_ass
     from .renderer_service import RendererService, RendererJob
-    from .studio_render import select_encoder, _quality_arguments, export_progress, STAGE_PREPARE_SUBTITLES, STAGE_ENCODE, STAGE_MUX
+    from .studio_render import select_encoder, _quality_arguments, export_progress, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX
     from .export_validation import validate_output
     output=Path(job.output_path).resolve()
     if output.exists() and not job.overwrite_existing:raise FileExistsError(output)
@@ -55,7 +55,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
                 render=RendererJob(str(path),local,0,cue_id=cue['id'],job_kind='production')
                 jobs.append(render)
                 layers.append(dict(path=path,start=max(0,cue['startMs']/1000),end=min(duration,cue['endMs']/1000)))
-            if progress:progress(export_progress(STAGE_PREPARE_SUBTITLES,message=f'绘制 {len(jobs)} 张静态字幕并复用完整时段…'))
+            if progress:progress(export_progress(STAGE_ADVANCED_RENDER,message=f'绘制 {len(jobs)} 张静态字幕并复用完整时段…'))
             if jobs:
                 handle=service.submit(jobs,timeout=180)
                 while not handle._event.wait(.05):
@@ -73,7 +73,8 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         if job.settings.width and job.settings.height:filters.append(f'{base}scale={width}:{height}[scaled]');base='[scaled]'
         if native.cues:
             ass=temp/'native.ass';ass.write_text(compile_ass(native),encoding='utf-8-sig')
-            filters.append(f'{base}ass=filename={_ffmpeg_filter_path(ass)}[native]');base='[native]'
+            fonts = Path(__file__).resolve().parents[1]/'assets/fonts'
+            filters.append(f'{base}ass=filename={_ffmpeg_filter_path(ass)}:fontsdir={_ffmpeg_filter_path(fonts)}[native]');base='[native]'
         total_png=0
         for i,layer in enumerate(layers):
             with Image.open(layer['path']) as im:
@@ -90,10 +91,18 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         command+=['-i',job.media_path,*inputs,'-t',f'{duration:.9f}','-filter_complex',';'.join(filters),'-map',base,'-map','0:a?',
             '-c:v',encoder,*_quality_arguments(encoder,job.settings),'-pix_fmt',job.settings.pixel_format,'-r',f'{fps:.12g}']
         if job.settings.preset:command+=['-preset',job.settings.preset]
+        if job.settings.profile:command+=['-profile:v',job.settings.profile]
+        if job.settings.level:command+=['-level:v',job.settings.level]
+        if job.settings.gop>0:command+=['-g',str(job.settings.gop)]
+        if job.settings.b_frames>=0:command+=['-bf',str(job.settings.b_frames)]
         if job.settings.audio_codec=='none':command+=['-an']
         elif job.settings.audio_codec=='copy':command+=['-c:a','copy']
-        else:command+=['-c:a','libopus' if job.settings.audio_codec=='opus' else 'aac','-b:a',f'{job.settings.audio_bitrate_kbps}k']
-        command+=['-movflags','+faststart','-progress','pipe:1','-nostats',str(partial)]
+        else:
+            command+=['-c:a','libopus' if job.settings.audio_codec=='opus' else 'aac','-b:a',f'{job.settings.audio_bitrate_kbps}k']
+            if job.settings.audio_sample_rate:command+=['-ar',str(job.settings.audio_sample_rate)]
+            if job.settings.audio_channels:command+=['-ac',str(job.settings.audio_channels)]
+        if job.settings.container in {'mp4','mov'}:command+=['-movflags','+faststart']
+        command+=['-progress','pipe:1','-nostats',str(partial)]
         if trace:trace('static_caption_command',command)
         if progress:progress(export_progress(STAGE_ENCODE,message='连续合成字幕与视频并编码…',duration_seconds=duration))
         def line(value):

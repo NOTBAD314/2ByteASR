@@ -138,7 +138,7 @@ class StylePresetStore:
             style.validate()
             if style.id in BUILTIN_PRESETS:
                 raise ValueError("built-in style presets are read-only")
-            item = asdict(style)
+            item = self._stored_style_fields(style)
             if style.id in recipes:
                 item["recipe"] = recipes[style.id]
             item.update(metadata.get(style.id, {}))
@@ -181,6 +181,17 @@ class StylePresetStore:
             "created_at": str(current.get("created_at") or datetime.now(timezone.utc).isoformat(timespec="seconds")),
         }
         self.save_user(styles.values(), recipes, metadata)
+
+    def _stored_style_fields(self, style: SubtitleStyle) -> dict:
+        """Metadata edits must not turn an existing sparse preset into defaults."""
+        old = self.load_patch(style.id)
+        current = asdict(style)
+        if not old:
+            return current
+        fields = set(current)
+        previous = asdict(SubtitleStyle(**{k:v for k,v in old.items() if k in fields}))
+        authored = (set(old) & fields) | {k for k,v in current.items() if v != previous[k]}
+        return {k:v for k,v in current.items() if k in authored}
 
     def set_favorite(self, style_id: str, favorite: bool) -> None:
         style_id = str(style_id)
@@ -260,7 +271,7 @@ class StylePresetStore:
         try:
             rows = []
             for style in styles.values():
-                item = asdict(style)
+                item = self._stored_style_fields(style)
                 if style.id in recipes:
                     item["recipe"] = recipes[style.id]
                 item.update(metadata.get(style.id, {}))

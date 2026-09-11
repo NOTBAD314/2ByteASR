@@ -26,6 +26,13 @@ def test_cfr_fractional_frames_eof_and_duration(fps,tmp_path):
         with pytest.raises(ExportMediaError,match='FRAME_REQUEST'):
             decoder.read(index.last+index.interval*3)
     finally:decoder.close()
+    fresh = SequentialExportDecoder(index)
+    try:
+        _, resumed = fresh.read(index.last, context={'clip_id':'retried-clip'})
+        assert resumed['generation'] != decoder.generation
+        assert resumed['request_id'] == 1 and resumed['clip_id'] == 'retried-clip'
+        assert resumed['state'] == 'FRAME' and resumed['frame_pts'] == index.pts[-1]
+    finally:fresh.close()
 
 def test_vfr_and_nonzero_start_keep_real_pts(tmp_path):
     path=tmp_path/'vfr.mkv'
@@ -52,4 +59,4 @@ def test_exact_trim_and_move_mapping_before_quantization():
 
 def test_damaged_media_fails_during_probe(tmp_path):
     path=tmp_path/'broken.mp4';path.write_bytes(b'not an MP4')
-    with pytest.raises(Exception):probe_media(FFMPEG,path)
+    with pytest.raises(ExportMediaError,match='MEDIA_PROBE'):probe_media(FFMPEG,path)

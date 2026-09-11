@@ -40,14 +40,20 @@ class MediaIndex:
 
     def target(self, seconds):
         value = Fraction(seconds)
-        if value < -self.interval or value > self.last+self.interval:
+        first = self.pts[0]*self.time_base-self.origin
+        if value < first-self.interval or value > self.last+self.interval:
             raise ValueError(f'target {float(value):.9f}s outside decodable interval ending {float(self.last):.9f}s')
-        return min(self.last, max(self.pts[0]*self.time_base-self.origin, value))
+        return min(self.last, max(first, value))
 
 
 def probe_media(ffmpeg, path, *, cancelled=None):
-    stat = Path(path).stat()
-    return _probe(str(ffmpeg), str(Path(path).resolve()), stat.st_size, stat.st_mtime_ns, cancelled)
+    try:
+        stat = Path(path).stat()
+        return _probe(str(ffmpeg), str(Path(path).resolve()), stat.st_size, stat.st_mtime_ns, cancelled)
+    except (InterruptedError, ExportMediaError):
+        raise
+    except Exception as exc:
+        raise ExportMediaError('MEDIA_PROBE', {'path':str(path)}, exc) from exc
 
 
 @lru_cache(maxsize=24)

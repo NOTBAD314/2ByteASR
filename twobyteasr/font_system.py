@@ -129,6 +129,11 @@ def resolve_source_han_heavy(
     inventory: Iterable[SystemFontEntry | str] | None = None,
 ) -> ResolvedFontFace:
     """Resolve a real Source Han Heavy face, with an explicit readable fallback."""
+    if inventory is None:
+        from .font_metadata import resolve_local_face
+        face, warning = resolve_local_face('Source Han Sans SC Heavy', 900)
+        return ResolvedFontFace(face.full_name, face.style, face.weight,
+            face.family == 'Source Han Sans SC', warning)
     raw = tuple(inventory) if inventory is not None else windows_font_family_names()
     entries = tuple(
         item if isinstance(item, SystemFontEntry) else SystemFontEntry(str(item), ())
@@ -185,6 +190,12 @@ def _style_weight(style: str) -> int:
 def resolve_font_weight(family: str, preferred_weight: str | int = 400,
                         database: Any = None) -> tuple[str, int]:
     """Resolve a requested semantic weight to the closest installed face."""
+    if database is None:
+        from .font_metadata import resolve_local_face
+        requested = (_WEIGHT_WORDS.get(re.sub(r'[^a-z]', '', preferred_weight.casefold()),400)
+                     if isinstance(preferred_weight,str) else int(preferred_weight))
+        face, _warning = resolve_local_face(family, requested)
+        return face.style, face.weight
     db = _font_database(database)
     styles = [str(item) for item in db.styles(str(family))] or ["Regular"]
     if isinstance(preferred_weight, str):

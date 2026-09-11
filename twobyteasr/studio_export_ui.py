@@ -36,7 +36,7 @@ from .studio_sequence_mapper import export_source_slices
 from .advanced_renderer import AdvancedRendererBackend, project_requires_advanced
 from .studio_render import (
     RenderJob, RenderSettings, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX,
-    STAGE_ORDER, STAGE_PREPARE_PROJECT, STAGE_PREPARE_SUBTITLES,
+    STAGE_ORDER, STAGE_PREPARE_PROJECT, STAGE_PREPARE_SUBTITLES, STAGE_COMPOSE_VIDEO,
     cached_encoder_choices, export_progress, load_encoder_capabilities,
     parse_ffmpeg_out_time_seconds, run_render_job, validate_export_config,
 )
@@ -1084,6 +1084,7 @@ class StudioExportWorkspace(QWidget):
         stages = QHBoxLayout(); self.render_stage_labels = []
         self._stage_specs = [
             (STAGE_PREPARE_PROJECT, "准备工程"),
+            (STAGE_COMPOSE_VIDEO, "视频轨合成"),
             (STAGE_PREPARE_SUBTITLES, "准备字幕"),
             (STAGE_ADVANCED_RENDER, "高级样式"),
             (STAGE_ENCODE, "视频编码"),
@@ -1096,7 +1097,8 @@ class StudioExportWorkspace(QWidget):
             card.setProperty("exportStage", True)
             card.setProperty("stageState", "waiting")
             stages.addWidget(card, 1); self.render_stage_labels.append(card)
-        self.render_stage_labels[2].hide()
+        self.render_stage_labels[1].hide()
+        self.render_stage_labels[3].hide()
         self._pipeline_stage_states = None
         layout.addLayout(stages)
         body = QSplitter(Qt.Orientation.Horizontal); body.setChildrenCollapsible(False)
@@ -1592,6 +1594,7 @@ class StudioExportWorkspace(QWidget):
             range_end=(start or 0.0) + effective_duration, codec=settings.codec, encoder=settings.encoder,
         )
         self._last_job, self._running, self._started_at = job, True, time.monotonic()
+        self._has_composition_stage = False
         self._cancelled.clear(); self._last_preview_sync_ms = -10_000
         self.processing_output.setText(f"输出：{output}")
         self._progress_target = 0; self._progress_display = 0.0; self._progress_indeterminate = True
@@ -1628,12 +1631,12 @@ class StudioExportWorkspace(QWidget):
         self._worker.start()
 
     def _visible_stage_specs(self) -> list[tuple[str, str]]:
-        if self._advanced_route:
-            return list(self._stage_specs)
-        return [item for item in self._stage_specs if item[0] != STAGE_ADVANCED_RENDER]
+        return [item for item in self._stage_specs
+                if (item[0] != STAGE_ADVANCED_RENDER or self._advanced_route)
+                and (item[0] != STAGE_COMPOSE_VIDEO or getattr(self,'_has_composition_stage',False))]
 
     def _show_advanced_stage(self, visible: bool) -> None:
-        advanced = self.render_stage_labels[2]
+        advanced = self.render_stage_labels[3]
         advanced.setVisible(bool(visible))
 
     def _progress(self, payload: dict) -> None:
@@ -1685,6 +1688,8 @@ class StudioExportWorkspace(QWidget):
 
     def _paint_progress_copy(self, payload: dict) -> None:
         stage = str(payload.get("stage") or STAGE_PREPARE_PROJECT)
+        if stage == STAGE_COMPOSE_VIDEO:
+            self._has_composition_stage = True
         label = str(payload.get("stage_label") or {
             STAGE_PREPARE_PROJECT: "准备工程",
             STAGE_PREPARE_SUBTITLES: "准备字幕",
@@ -1758,7 +1763,7 @@ class StudioExportWorkspace(QWidget):
         labels = {"waiting": "等待", "running": "运行中", "complete": "完成"}
         visible_labels = []
         for widget, (stage_key, name) in zip(self.render_stage_labels, self._stage_specs):
-            if stage_key == STAGE_ADVANCED_RENDER and not self._advanced_route:
+            if stage_key not in {key for key,_name in specs}:
                 widget.hide()
                 continue
             widget.show()
@@ -1800,7 +1805,9 @@ class StudioExportWorkspace(QWidget):
 
     def _show_failure(self, message: str) -> None:
         self._running, self._last_failure = False, str(message); self._move_preview_to_setup()
-        self.failure_reason.setText((str(message).strip().splitlines()[-1] if str(message).strip() else "FFmpeg 未返回可读原因")[:500])
+        phase = str(getattr(self,'_progress_payload',{}).get('stage_label') or '准备工程')
+        detail = str(message).strip().split('\n\n',1)[0] or '未返回可读原因'
+        self.failure_reason.setText(f'失败阶段：{phase}\n{detail[:1500]}')
         self.install_renderer_button.setVisible("高级字幕渲染环境尚未安装" in str(message))
         self.details.setPlainText(str(message)); self.details.hide(); self.details_button.setChecked(False); self.pages.setCurrentWidget(self.failure_page)
 

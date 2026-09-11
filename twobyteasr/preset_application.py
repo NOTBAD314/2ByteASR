@@ -26,7 +26,7 @@ def preset_command(project, cue_ids, patch, *, apply_geometry=False, changed=Non
     base.validate()
     styles = {s.id: deepcopy(s) for s in project.styles}
     # A changed library preset must not mutate unselected cues through a shared id.
-    if preset_id in styles and styles[preset_id] != base and any(c.id not in cue_ids and c.base_preset_id == preset_id for c in project.cues):
+    if preset_id in styles and styles[preset_id] != base and any(c.id not in cue_ids and (c.base_preset_id or c.style_id) == preset_id for c in project.cues):
         base.id = preset_id + '-revision-' + hashlib.sha256(json.dumps(asdict(base),sort_keys=True).encode()).hexdigest()[:10]
     styles[base.id] = base
     recipes = deepcopy(project.style_recipes)
@@ -42,6 +42,10 @@ def preset_command(project, cue_ids, patch, *, apply_geometry=False, changed=Non
         # A complete recipe replaces appearance/motion explicitly; a sparse
         # recipe merges only the sections/keys its author supplied.
         recipe = _merge(recipes.get(cue.style_id, {}), patch.get('recipe', {}))
+        if recipe and 'primary_color' in patch and 'fill' not in patch.get('recipe', {}).get('colors', {}):
+            # A supplied native solid fill is explicit too. A previous gradient
+            # cannot survive merely because it equals the new preset base.
+            recipe.setdefault('colors', {})['fill'] = authored.primary_color
         if recipe:
             recipe.setdefault('name', base.name)
         if not apply_geometry:
@@ -62,6 +66,7 @@ def preset_command(project, cue_ids, patch, *, apply_geometry=False, changed=Non
     command = SetCuesPresentationCommand(project, cue_ids, style_id=base.id, effect_id='none',
         style_ids=mapped, base_preset_id=base.id, appearance_overrides=overrides,
         effect_ids=effects, styles=list(styles.values()), style_recipes=recipes,
+        merge_enabled=False,
         text='应用字幕预设', changed=changed)
     if command.before == command.after and command.before_styles == command.after_styles and command.before_style_recipes == command.after_style_recipes:
         return None

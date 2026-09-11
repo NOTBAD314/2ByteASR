@@ -96,3 +96,19 @@ def resolve_local_face(family: str, weight: int = 0, style: str = '', bold: bool
         return chosen, reason
     chosen = next(face for face in faces if face.family == 'Source Han Sans SC' and face.weight == 500)
     return chosen, f'缺失字体：{family}；临时使用 {chosen.full_name}，原始选择保留'
+
+
+def restore_legacy_heavy_identity(style):
+    """Only fill absent identity when a real full face alias proves Heavy/900.
+
+    An explicit weight/style/file or a generic family is never migrated. This
+    does not infer a face from the word Heavy, and never persists a fallback.
+    """
+    if style.font_weight or style.font_style_name or style.font_file:
+        return
+    family = style.font_family.casefold()
+    matches = [f for f in local_faces() if family in {a.casefold() for a in f.aliases}
+               and family != f.family.casefold()]
+    if matches and {(f.style, f.weight) for f in matches} == {('Heavy', 900)}:
+        style.font_style_name = 'Heavy'
+        style.font_weight = 900

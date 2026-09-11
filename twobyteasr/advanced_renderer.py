@@ -13,6 +13,7 @@ import threading
 import time
 from copy import deepcopy
 from dataclasses import dataclass
+from functools import lru_cache
 from pathlib import Path
 from typing import Callable, Mapping
 
@@ -533,7 +534,7 @@ def normalized_visual_snapshot(snapshot: VisualCueSnapshot) -> dict[str, object]
                 "fontFamily": snapshot.font_family,
                 "fontSize": snapshot.font_size,
                 "bold": snapshot.font_weight >= 700,
-        "fontWeight": snapshot.font_weight,
+                "fontWeight": snapshot.font_weight,
                 "italic": snapshot.italic,
                 "color": _css_color(snapshot_fill.color, "#FFFFFF"),
                 "strokeColor": _css_color(primary_stroke.get("color"), "#000000"),
@@ -628,9 +629,32 @@ def _overlay_cache_dir() -> Path:
 
 
 def _overlay_cache_path(props: Mapping[str, object]) -> Path:
-    encoded = json.dumps(props, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    encoded = json.dumps([_renderer_cache_fingerprint(), props], ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     digest = hashlib.sha1(encoded).hexdigest()
     return _overlay_cache_dir() / f"{digest}.mov"
+
+
+@lru_cache(maxsize=1)
+def _renderer_cache_fingerprint() -> str:
+    root = Path(__file__).resolve().parents[1]/'renderer'
+    digest = hashlib.sha256()
+    for path in sorted([*root.joinpath('src').rglob('*'), *root.joinpath('public/fonts').glob('*')]):
+        if path.is_file():
+            digest.update(str(path.relative_to(root)).encode())
+            digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _trim_overlay_cache() -> None:
+    """Derived compressed overlays have a 2 GiB oldest-first disk budget."""
+    files = sorted(_overlay_cache_dir().glob('*.mov'), key=lambda p:p.stat().st_mtime, reverse=True)
+    used = 0
+    for path in files:
+        try:
+            used += path.stat().st_size
+            if used > 2*1024**3:path.unlink()
+        except OSError:
+            pass
 
 
 def _restore_overlay_cache(props: Mapping[str, object], overlay: Path) -> bool:
@@ -646,13 +670,14 @@ def _store_overlay_cache(props: Mapping[str, object], overlay: Path) -> None:
         return
     try:
         shutil.copy2(overlay, _overlay_cache_path(props))
+        _trim_overlay_cache()
     except OSError:
         pass
 
 
 def _segment_cache_path(props: Mapping[str, object], frame_start: int, frame_end: int) -> Path:
     encoded = json.dumps(
-        [props, int(frame_start), int(frame_end)],
+        [_renderer_cache_fingerprint(), props, int(frame_start), int(frame_end)],
         ensure_ascii=False, sort_keys=True, separators=(",", ":"),
     ).encode("utf-8")
     return _overlay_cache_dir() / f"{hashlib.sha1(encoded).hexdigest()}-seg.mov"
@@ -663,6 +688,7 @@ def _segment_cache_store(props: Mapping[str, object], frame_start: int, frame_en
         return
     try:
         shutil.copy2(segment, _segment_cache_path(props, frame_start, frame_end))
+        _trim_overlay_cache()
     except OSError:
         pass
 
@@ -924,7 +950,7 @@ class AdvancedRendererBackend:
         from .static_caption_export import static_graph_project, render_static_graph
         if not job.edit_segments and static_graph_project(project):
             return render_static_graph(project,ffmpeg_path,job,progress=progress,cancelled=cancelled,trace=trace)
-        if progress:
+        if progress and not job.composition_resolved:
             progress(export_progress(STAGE_PREPARE_PROJECT, message="正在解析高级字幕工程…"))
         started = time.perf_counter()
         timings: dict[str, float] = {}
@@ -1097,7 +1123,7 @@ class AdvancedRendererBackend:
             native_project = _native_segment_project(project, start_ms, end_ms)
             if native_project.cues:
                 native_ass.write_text(compile_ass(native_project), encoding="utf-8-sig")
-            partial = output.with_name(f".{output.stem}.advanced.partial{output.suffix}")
+            partial = Path(temp_name) / f"output.partial{output.suffix}"
             composite = [str(Path(ffmpeg_path).resolve()), "-hide_banner", "-loglevel", "warning", "-y"]
             slices = [(float(a), float(b)) for a, b in (getattr(job, "edit_segments", ()) or ())]
             scale_chain = f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2"
@@ -1149,10 +1175,7 @@ class AdvancedRendererBackend:
                 parts.append(";" + overlay_filter)
                 prev_label = next_label
             filter_graph = "".join(parts)
-            try:
-                encoder = select_encoder(ffmpeg_path, job.settings)
-            except RuntimeError:
-                encoder = "libx264"
+            encoder = select_encoder(ffmpeg_path, job.settings)
             quality = _quality_arguments(encoder, job.settings)
             pix = job.settings.pixel_format or "yuv420p"
             composite.extend(["-i", str(Path(job.media_path).resolve())])
@@ -1161,8 +1184,13 @@ class AdvancedRendererBackend:
             composite.extend(["-t", f"{duration:.3f}",
                               "-filter_complex", filter_graph, "-map", "[v]", "-map", audio_map,
                               "-c:v", encoder, *quality, "-pix_fmt", pix])
-            if job.settings.preset and encoder.startswith("lib"):
+            if job.settings.preset:
                 composite.extend(["-preset", job.settings.preset])
+            if job.settings.fps>0:composite.extend(['-r',f'{job.settings.fps:.12g}'])
+            if job.settings.profile:composite.extend(['-profile:v',job.settings.profile])
+            if job.settings.level:composite.extend(['-level:v',job.settings.level])
+            if job.settings.gop>0:composite.extend(['-g',str(job.settings.gop)])
+            if job.settings.b_frames>=0:composite.extend(['-bf',str(job.settings.b_frames)])
             if job.settings.audio_codec == "none": composite.append("-an")
             elif job.settings.audio_codec == "copy" and not slices: composite.extend(["-c:a", "copy"])
             else: composite.extend(["-c:a", "libopus" if job.settings.audio_codec == "opus" else "aac", "-b:a", f"{job.settings.audio_bitrate_kbps}k"])
@@ -1203,6 +1231,10 @@ class AdvancedRendererBackend:
             mux_started = time.perf_counter()
             if progress:
                 progress(export_progress(STAGE_MUX, message="正在封装文件…"))
+            from .export_validation import validate_output
+            metadata = validate_output(ffmpeg_path, partial, duration=duration, fps=fps, cancelled=cancelled)
+            if trace:
+                trace("validated_output", metadata)
             os.replace(partial, output)
             timings["mux"] = time.perf_counter() - mux_started
         timings["wall"] = time.perf_counter() - started

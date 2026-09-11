@@ -61,6 +61,10 @@ def test_partial_store_retains_absence(tmp_path):
     store=StylePresetStore(tmp_path);store.path.parent.mkdir(parents=True,exist_ok=True)
     store.path.write_text(json.dumps({'presets':[{'id':'partial','name':'p','bold':False}]}),encoding='utf-8')
     assert store.load_patch('partial')=={'id':'partial','name':'p','bold':False}
+    store.set_favorite('partial', True)
+    assert 'font_family' not in store.load_patch('partial')
+    store.upsert(SubtitleStyle('another', 'another'))
+    assert 'font_size' not in store.load_patch('partial')
 
 def test_layout_never_rewrites_authored_size_or_text():
     p=project()
@@ -71,3 +75,14 @@ def test_layout_never_rewrites_authored_size_or_text():
     p.cues[0].text='长'*80
     assert resolve_caption_style(p.styles,p.speakers,p.cues[0],p.style_recipes).style.font_size==90
     assert len(p.cues)==4
+
+
+def test_conservative_legacy_face_migration_never_resets_custom_values():
+    heavy=SubtitleStyle('h','h',font_family='思源黑体 Heavy',font_size=91,position_y=983,spacing=1.25)
+    heavy.validate()
+    assert (heavy.font_style_name,heavy.font_weight)==('Heavy',900)
+    assert (heavy.font_size,heavy.position_y,heavy.spacing)==(91,983,1.25)
+    custom=SubtitleStyle('c','c',font_family='思源黑体 Heavy',font_weight=500,font_size=91)
+    custom.validate();assert custom.font_weight==500
+    missing=SubtitleStyle('m','m',font_family='Missing Heavy')
+    missing.validate();assert missing.font_weight==0

@@ -45,3 +45,8 @@
 ## Progress
 - 2026-09-11：读取治理/事实源/相关架构及预设、字体、导出入口，定位真实工程。
 - 首轮里程碑：证据保存在 tmp/preset-export-20260911（before-style-diffs、style-before、decoded-pts、decode-before、ffprobe-input 及三次 benchmark JSON）。定向测试 preset/font 6、PTS 7、video graph 12、style controller 9 通过；TS 类型检查通过。扩大回归发现若干旧断言及 Qt 原生退出，逐文件诊断中。
+- 第二轮：源码正常入口 headed-source 的 current/selected(2)/speaker(10)/all(20)、重复应用、几何不变、文本时间不变、保存重开、真实完整高级静态导出均通过；实际 mpv 画面 15 CJK 保持单行。旧/新 Remotion 同份 15 CJK 透明图宽 1414/1418px（含阴影），均单行，尚不能声称复现七字换行。增加仅实际 full face alias 明确证明 Heavy/900 的保守缺省身份补齐；显式 weight、自定义位置字号和缺失字体均不动。
+- 完整 HTML Balatro Dealer Press 真实 3453 帧导出 205.11s，完整解码通过；它使用自带 66px 微软雅黑外观，独立于普通90px Heavy样本，未冒充普通字幕性能改善。约2575个有活动字幕的帧仍需逐帧 Chromium 绘制，瓶颈明确保留。
+- 616.56 驱动 / RTX5070Ti 实际 NVENC/NVDEC 可用；同质量 1080p60 普通 ASS：CPU decode+ASS 6.603s，CUDA decode→CPU ASS 6.611s；纯CUDA转码6.498s是无字幕对照，不是GPU字幕合成成绩。保留CPU解码+CPU ASS/NVENC。串行二次生产测量带资源采样：bare11.88/native11.74/静态高级29.17s；冷首轮静态40.10s同时保留。
+- 取消被新预检诊断包裹成失败的回归已由测试发现并修正；生产诊断日志保留在成片旁，合成阶段独立显示；普通/高级输出均先完整解码再原子发布。压缩高级缓存增加2GiB预算与渲染器/字体字节身份。
+- `test_style_recipe` 的 unsafe 直接 dict 修改后保存未抛错在48f1f31基线同样失败（隔离baseline复验），不作为本轮回归；源码测试结果不能冒充冻结结果。冻结构建与最终输出像素/音频核验继续执行。

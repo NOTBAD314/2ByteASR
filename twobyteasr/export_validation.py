@@ -15,6 +15,10 @@ def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None):
     data=json.loads(result.stdout);video=next(s for s in data['streams'] if s['codec_type']=='video')
     if duration and abs(float(video.get('duration',data['format']['duration']))-duration)>max(.05,2/(fps or 30)):
         raise RuntimeError('导出验证失败：视频时长与工程范围不一致')
+    if duration and fps and video.get('nb_frames') not in (None, 'N/A'):
+        expected = round(duration * fps)
+        if abs(int(video['nb_frames']) - expected) > 1:
+            raise RuntimeError(f'导出验证失败：帧数 {video["nb_frames"]} 与范围 {expected} 不一致')
     log=path.with_suffix(path.suffix+'.validation.log')
     try:
         with log.open('wb') as stderr:

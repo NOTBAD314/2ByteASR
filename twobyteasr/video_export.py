@@ -85,7 +85,7 @@ def _audio_arguments(ffmpeg, job) -> list[str]:
 
 
 def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=None, indexes=None) -> dict:
-    from .studio_render import export_progress, STAGE_ENCODE
+    from .studio_render import export_progress, STAGE_COMPOSE_VIDEO
     graph = job.video_graph
     width = int(job.settings.width or graph["width"])
     height = int(job.settings.height or graph["height"])
@@ -113,7 +113,7 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
     decoders = {}
     indexes = indexes or {a['canonical_source']: probe_media(ffmpeg,a['canonical_source'],cancelled=cancelled) for a in graph['media_pool'] if a.get('video_metadata',{}).get('has_video',True)}
     job_id = uuid.uuid4().hex
-    receipt_file = output.parent / 'decode-requests.jsonl'
+    receipt_file = Path(job.output_path).with_suffix('.decode-requests.jsonl')
     receipts = receipt_file.open('w',encoding='utf-8')
     errors = output.with_suffix(".stderr")
     done = threading.Event()
@@ -148,7 +148,7 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                     for clip in active:
                         rate = float(clip.get("playback_rate") or 1.)
                         source_seconds = project_to_source_exact(clip, timeline_seconds)
-                        path = assets[clip['asset_id']]['canonical_source']
+                        path = str(Path(assets[clip['asset_id']]['canonical_source']).resolve())
                         decoder = decoders.get(clip["id"])
                         if decoder is None:
                             decoder = SequentialExportDecoder(indexes[path])
@@ -166,7 +166,7 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                 process.stdin.write(image.constBits())
                 heartbeat[0] = time.monotonic()
                 if progress and (index % max(1, round(fps)) == 0 or index == frame_count - 1):
-                    progress(export_progress(STAGE_ENCODE,
+                    progress(export_progress(STAGE_COMPOSE_VIDEO,
                               message=f"合成视频轨 {index + 1}/{frame_count} 帧", percent=100 * (index + 1) / frame_count))
             process.stdin.close()
             returncode = process.wait(timeout=60)
@@ -175,6 +175,11 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
         except BaseException as exc:
             if cancelled and cancelled():
                 raise InterruptedError("render cancelled") from exc
+            details = dict(getattr(exc, 'receipt', {}), export_job_id=job_id,
+                timeline_frame_index=locals().get('index'), stderr_tail=errors.read_text(encoding='utf8',errors='replace')[-3000:],
+                encoder_exit_code=process.poll(), log_path=str(receipt_file))
+            receipts.write(json.dumps(dict(error=details),ensure_ascii=False)+'\n')
+            Path(job.output_path).with_suffix('.diagnostic.json').write_text(json.dumps(details,ensure_ascii=False,indent=2),encoding='utf8')
             raise
         finally:
             done.set()
@@ -197,7 +202,13 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None):
         return
     parent = Path(job.output_path).resolve().parent
     parent.mkdir(parents=True, exist_ok=True)
-    indexes = preflight_video_job(ffmpeg,job,cancelled=cancelled,progress=progress)
+    try:
+        indexes = preflight_video_job(ffmpeg,job,cancelled=cancelled,progress=progress)
+    except Exception as exc:
+        if isinstance(exc, InterruptedError):raise
+        diagnostic=Path(job.output_path).with_suffix('.diagnostic.json')
+        diagnostic.write_text(json.dumps(dict(getattr(exc,'receipt',{}),stage='media_preflight',detail=str(exc)),ensure_ascii=False,indent=2),encoding='utf8')
+        raise RuntimeError(f'{exc}\n诊断日志：{diagnostic}') from exc
     if identity_video_graph(job.video_graph,job.media_path):
         index = indexes[str(Path(job.media_path).resolve())]
         yield replace(job,video_graph=None,edit_segments=(),settings=replace(job.settings,fps=job.settings.fps or float(index.fps)))
@@ -225,7 +236,13 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
             asset=assets[clip['asset_id']]
             if asset.get('video_metadata',{}).get('has_video') is False:continue
             path=str(Path(asset['canonical_source']).resolve())
-            media=indexes.setdefault(path,probe_media(ffmpeg,path,cancelled=cancelled))
+            try:
+                if path not in indexes:indexes[path]=probe_media(ffmpeg,path,cancelled=cancelled)
+                media=indexes[path]
+            except Exception as exc:
+                if isinstance(exc,InterruptedError):raise
+                from .export_media import ExportMediaError
+                raise ExportMediaError('MEDIA_PREFLIGHT',dict(clip_id=clip['id'],path=path),exc) from exc
             # Endpoint requests use exact rational video time, not duration as
             # the timestamp of a nonexistent last frame.
             start=Fraction(clip['source_in_ms'],1000);end=Fraction(clip['source_out_ms'],1000)

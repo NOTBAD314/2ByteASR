@@ -1,0 +1,150 @@
+"""Opt-in normal-entry audit; runs only inside the guarded acceptance fixture."""
+from copy import deepcopy
+from dataclasses import asdict
+import json
+import threading
+import time
+import traceback
+
+from PySide6.QtCore import QItemSelectionModel, QSignalBlocker, QTimer
+from PySide6.QtWidgets import QApplication
+
+
+def start(window, out):
+    page = window.studio_page
+    result = {'passed': False, 'states': [], 'scopes': []}
+
+    def pump(seconds):
+        end = time.perf_counter() + seconds
+        while time.perf_counter() < end:
+            QApplication.processEvents()
+            time.sleep(.005)
+
+    def state(name):
+        from .visual_snapshot import build_visual_cue_snapshot
+        from .style_resolution import resolve_cue_visual
+        from .ass_compiler import compile_ass
+        from .advanced_renderer import compile_composition_data
+        cue = page._cue_lookup['3']
+        snap = build_visual_cue_snapshot(page.project, cue.id)
+        payload = {'name': name, 'project': page.project.to_dict(),
+                   'authored_style': asdict(resolve_cue_visual(page.project, cue).style),
+                   'snapshot': snap.to_dict(), 'truth': page.render_truth_probe(force=True)}
+        (out/(name+'.json')).write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding='utf8')
+        (out/(name+'.ass')).write_text(compile_ass(page.project), encoding='utf8')
+        (out/(name+'-props.json')).write_text(json.dumps(compile_composition_data(page.project,
+            width=1920, height=1080, fps=60, start_seconds=0, duration_seconds=57.55),
+            ensure_ascii=False, indent=2), encoding='utf8')
+        window.grab().save(str(out/(name+'-window.png')))
+        page.video.controller.screenshot_to_file(out/(name+'-video.png'))
+        canvas = page.advanced_cue_overlay
+        pixmap = getattr(canvas, '_source', None)
+        if pixmap is not None and not pixmap.isNull():
+            pixmap.save(str(out/(name+'-foreground.png')))
+        result['states'].append({'name': name, 'font_size': snap.font_size,
+            'family': snap.font_family, 'weight': snap.font_weight,
+            'caption': snap.resolved_caption.to_dict(), 'glyph_hash': snap.glyph_hash()})
+        assert snap.font_size == 90 and snap.font_weight == 900
+        assert not snap.resolved_caption.requires_split
+        return snap
+
+    def run():
+        try:
+            from .style_presets import StylePresetStore
+            from .studio_project import save_project, load_project
+            from .visual_snapshot import build_visual_cue_snapshot
+            from .style_resolution import resolve_cue_visual
+            page.volume_slider.setValue(0)
+            page.video.controller.set_volume(0)
+            page.video.set_paused(True)
+            window.raise_(); window.activateWindow()
+            page.select_cue('3'); page._seek(5); pump(.8)
+            preset_id = 'user-2f4ded66a113'
+            preset = StylePresetStore().load_patch(preset_id)
+            assert preset
+            (out/'preset.json').write_text(json.dumps(preset, ensure_ascii=False, indent=2), encoding='utf8')
+            state('before')
+            original = [(c.id, c.text, c.start_ms, c.end_ms, deepcopy(c.transform)) for c in page.project.cues]
+            for scope in ('current', 'selected', 'speaker', 'all'):
+                page.select_cue('3')
+                with QSignalBlocker(page.style_scope):
+                    page.style_scope.setCurrentIndex(page.style_scope.findData(scope))
+                if scope == 'selected':
+                    selection = page.cue_table.selectionModel()
+                    for cue_id in ('3', '4'):
+                        row = page.cue_model.row_for_cue_id(cue_id)
+                        selection.select(page.cue_model.index(row, 0),
+                            QItemSelectionModel.SelectionFlag.Select | QItemSelectionModel.SelectionFlag.Rows)
+                targets = page._style_target_ids()
+                before = {c.id: asdict(resolve_cue_visual(page.project, c).style) for c in page.project.cues}
+                page._apply_style(replace_preset=True)
+                once = deepcopy(page.project.to_dict())
+                page._apply_style(replace_preset=True)
+                assert once == page.project.to_dict(), f'{scope}: non-idempotent'
+                for cue in page.project.cues:
+                    current = asdict(resolve_cue_visual(page.project, cue).style)
+                    if cue.id not in targets:
+                        assert current == before[cue.id], f'{scope}: changed non-target'
+                    for key in ('position_x', 'position_y', 'scale_x', 'scale_y', 'margin_l', 'margin_r'):
+                        assert current[key] == before[cue.id][key], f'{scope}: changed geometry {key}'
+                result['scopes'].append({'scope': scope, 'targets': targets, 'idempotent': True})
+                page._seek(5); pump(.45); state(scope)
+            assert original == [(c.id, c.text, c.start_ms, c.end_ms, deepcopy(c.transform)) for c in page.project.cues]
+            save_project(page.project, out/'saved.2byteproj')
+            reopened = load_project(out/'saved.2byteproj')
+            result['saved_hash'] = build_visual_cue_snapshot(reopened, '3').glyph_hash()
+            assert result['saved_hash'] == result['states'][-1]['glyph_hash']
+            page.undo_stack.setClean()
+            page.open_project(out/'saved.2byteproj')
+            deadline = time.monotonic() + 15
+            while page._readiness.active and time.monotonic() < deadline: pump(.05)
+            assert not page._readiness.active
+            page.select_cue('3'); page._seek(5); pump(.8); state('reopened')
+            from .studio_export_ui import StudioExportWorkspace
+            export_ui = StudioExportWorkspace(reopened, str(out/'reopened.ass'), out/'saved.2byteproj')
+            export_ui._advanced_route = True
+            export_ui.resize(1600, 950)
+            export_ui.pages.setCurrentWidget(export_ui.exporting_page)
+            export_ui.show()
+            # Full real media render happens in the same source/frozen process.
+            # Qt continues pumping so cancellation and playback resources stay live.
+            def export():
+                try:
+                    from pathlib import Path
+                    from .studio_render import RenderJob, RenderSettings
+                    from .video_export import capture_video_graph
+                    from .advanced_renderer import AdvancedRendererBackend
+                    ffmpeg = Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
+                    job = RenderJob(reopened.media.path, str(out/'reopened.ass'), str(out/'verified.mp4'),
+                        settings=RenderSettings(encoder='h264_nvenc', preset='p4', quality=20),
+                        duration_seconds=57.55, overwrite_existing=True, video_graph=capture_video_graph(reopened))
+                    export_ui._last_job = job
+                    started = time.perf_counter()
+                    events = []
+                    AdvancedRendererBackend().render(reopened, ffmpeg, job,
+                        progress=export_ui._progress,
+                        trace=lambda event, value: events.append({'event':event, 'value':value}))
+                    result['export'] = {'elapsed': time.perf_counter()-started, 'events':events}
+                except Exception:
+                    result['export_error'] = traceback.format_exc()
+            worker = threading.Thread(target=export, name='acceptance-export')
+            worker.start()
+            seen = set()
+            while worker.is_alive():
+                pump(.05)
+                stage = export_ui._progress_payload.get('stage')
+                if stage and stage not in seen:
+                    seen.add(stage)
+                    export_ui.grab().save(str(out/('export-'+stage+'.png')))
+            result['export_stages'] = sorted(seen)
+            export_ui._progress_clock.stop()
+            export_ui.close(); export_ui.deleteLater()
+            assert 'export' in result, result.get('export_error')
+            result['passed'] = True
+        except Exception:
+            result['error'] = traceback.format_exc()
+        finally:
+            page.undo_stack.setClean()
+            (out/'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding='utf8')
+            QTimer.singleShot(200, window.close)
+    QTimer.singleShot(300, run)

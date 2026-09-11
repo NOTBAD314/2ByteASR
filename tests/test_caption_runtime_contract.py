@@ -38,12 +38,13 @@ def test_revision_and_persistence_keep_complete_style_identity(tmp_path):
     assert build_visual_cue_snapshot(p,'c').resolved_caption.style_hash==build_visual_cue_snapshot(reopened,'c').resolved_caption.style_hash
 
 
-def test_native_consumes_fitted_resolved_font_shadow_fill_and_no_wrap():
+def test_native_preserves_authored_font_size_and_reports_overflow():
     p=project();before=copy.deepcopy(p)
     snapshot=build_visual_cue_snapshot(p,'c')
     caption=snapshot.resolved_caption
-    assert caption.measured_width<=caption.max_width
-    assert caption.style.font_size<180
+    assert caption.measured_width > caption.max_width
+    assert caption.requires_split
+    assert caption.style.font_size == 180
     assert caption.style.shadow==6
     assert caption.style.font_family=='Source Han Sans SC Heavy'
     ass=compile_ass(p)
