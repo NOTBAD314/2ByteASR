@@ -1,0 +1,194 @@
+{
+  "passed": false,
+  "checks": {
+    "100_boundaries": true,
+    "boundary_p95_under_8": true,
+    "moving_paint_max_under_50": false,
+    "no_200ms_gui_stall": true
+  },
+  "operations": [],
+  "gil_switch_interval": 0.001,
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "462a8a80dc864faf574532c4e6cdc09f2cda2bf5",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "0d5d29c727a6f562038f152f474722f958b259c693eb38d1d4f2da310a220f25",
+    "source_file_count": 557,
+    "mode": "source"
+  },
+  "window": {
+    "dpr": 1.75,
+    "width": 1320,
+    "height": 880
+  },
+  "boundary_handler": {
+    "n": 112,
+    "p50_ms": 1.3969,
+    "p95_ms": 2.9163,
+    "p99_ms": 3.2398,
+    "max_ms": 3.2525
+  },
+  "heartbeat": {
+    "n": 4900,
+    "p50_ms": 5.0077,
+    "p95_ms": 7.0445,
+    "p99_ms": 18.2573,
+    "max_ms": 34.7038
+  },
+  "stall_counts": {
+    "16": 76,
+    "33": 1,
+    "50": 0,
+    "100": 0,
+    "200": 0
+  },
+  "stages": {
+    "activate_renderer": {
+      "n": 1589,
+      "p50_ms": 0.0583,
+      "p95_ms": 0.0937,
+      "p99_ms": 0.1615,
+      "max_ms": 0.3735
+    },
+    "active_cues": {
+      "n": 1589,
+      "p50_ms": 0.0209,
+      "p95_ms": 0.3025,
+      "p99_ms": 0.3888,
+      "max_ms": 0.5852
+    },
+    "apply_playhead": {
+      "n": 1589,
+      "p50_ms": 1.032,
+      "p95_ms": 1.4115,
+      "p99_ms": 1.6344,
+      "max_ms": 15.3466
+    },
+    "clock_observe": {
+      "n": 169,
+      "p50_ms": 0.0387,
+      "p95_ms": 0.0579,
+      "p99_ms": 0.0702,
+      "max_ms": 0.0765
+    },
+    "clock_sample": {
+      "n": 3182,
+      "p50_ms": 0.0354,
+      "p95_ms": 0.063,
+      "p99_ms": 0.0741,
+      "max_ms": 0.1245
+    },
+    "ensure_renderer": {
+      "n": 1591,
+      "p50_ms": 0.1856,
+      "p95_ms": 0.2977,
+      "p99_ms": 0.412,
+      "max_ms": 2.0326
+    },
+    "list_highlight": {
+      "n": 113,
+      "p50_ms": 0.1152,
+      "p95_ms": 0.1839,
+      "p99_ms": 0.2762,
+      "max_ms": 0.2866
+    },
+    "mpv_time_pos": {
+      "n": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "max_ms": null
+    },
+    "playhead_paint": {
+      "n": 1554,
+      "p50_ms": 0.3843,
+      "p95_ms": 0.4788,
+      "p99_ms": 0.5501,
+      "max_ms": 0.983
+    },
+    "playhead_target": {
+      "n": 1589,
+      "p50_ms": 0.0398,
+      "p95_ms": 0.1409,
+      "p99_ms": 0.2287,
+      "max_ms": 0.2885
+    },
+    "prepare_window": {
+      "n": 115,
+      "p50_ms": 0.0407,
+      "p95_ms": 0.0578,
+      "p99_ms": 0.0667,
+      "max_ms": 0.0686
+    },
+    "qt_position": {
+      "n": 3353,
+      "p50_ms": 0.0131,
+      "p95_ms": 1.3119,
+      "p99_ms": 1.5471,
+      "max_ms": 15.3521
+    },
+    "timeline_activity": {
+      "n": 113,
+      "p50_ms": 0.0818,
+      "p95_ms": 0.1677,
+      "p99_ms": 0.2087,
+      "max_ms": 0.3273
+    }
+  },
+  "arrival_intervals": {
+    "mpv_time_pos": {
+      "n": 3409,
+      "p50_ms": 0.0079,
+      "p95_ms": 75.4714,
+      "p99_ms": 89.1799,
+      "max_ms": 96.3909
+    },
+    "clock_observe": {
+      "n": 168,
+      "p50_ms": 151.3147,
+      "p95_ms": 159.8335,
+      "p99_ms": 165.9745,
+      "max_ms": 167.394
+    },
+    "clock_sample": {
+      "n": 3181,
+      "p50_ms": 3.1003,
+      "p95_ms": 16.8217,
+      "p99_ms": 21.8567,
+      "max_ms": 38.0664
+    },
+    "playhead_target": {
+      "n": 1588,
+      "p50_ms": 16.0137,
+      "p95_ms": 18.2516,
+      "p99_ms": 29.88,
+      "max_ms": 38.1879
+    },
+    "playhead_paint": {
+      "n": 1553,
+      "p50_ms": 16.0284,
+      "p95_ms": 19.8333,
+      "p99_ms": 36.0425,
+      "max_ms": 50.8139
+    }
+  },
+  "moving_paint_intervals": {
+    "n": 1553,
+    "p50_ms": 16.0284,
+    "p95_ms": 19.8333,
+    "p99_ms": 36.0425,
+    "max_ms": 50.8139
+  },
+  "input_to_paint": {
+    "n": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "p99_ms": null,
+    "max_ms": null
+  },
+  "input_already_displayed": 0
+}

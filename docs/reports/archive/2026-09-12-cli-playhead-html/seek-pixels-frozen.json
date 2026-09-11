@@ -1,0 +1,167 @@
+{
+  "passed": false,
+  "capture_count": 57,
+  "matched_operations": 3,
+  "paused_operations": 28,
+  "matches": [
+    {
+      "kind": "single",
+      "target_ms": 9203,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 2170,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 9093,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 2308,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 8984,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 2445,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 8874,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 2610,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 8764,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 2747,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 8681,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 2885,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 8571,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 3022,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 8462,
+      "captured": false
+    },
+    {
+      "kind": "single",
+      "target_ms": 3159,
+      "captured": false
+    },
+    {
+      "kind": "rapid",
+      "target_ms": 5687,
+      "captured": false
+    },
+    {
+      "kind": "rapid",
+      "target_ms": 7253,
+      "captured": false
+    },
+    {
+      "kind": "rapid",
+      "target_ms": 5687,
+      "captured": false
+    },
+    {
+      "kind": "rapid",
+      "target_ms": 7253,
+      "captured": false
+    },
+    {
+      "kind": "rapid",
+      "target_ms": 5687,
+      "captured": false
+    },
+    {
+      "kind": "rapid",
+      "target_ms": 7253,
+      "captured": false
+    },
+    {
+      "kind": "drag",
+      "target_ms": 5687,
+      "captured": true,
+      "screenshot": "0035.png",
+      "best_source_frame": 368,
+      "error_frames": 26.78000000000003,
+      "sampled_rgb_mae": 13.236512345679012,
+      "within_one_frame": false
+    },
+    {
+      "kind": "drag",
+      "target_ms": 7253,
+      "captured": true,
+      "screenshot": "0037.png",
+      "best_source_frame": 416,
+      "error_frames": 19.180000000000007,
+      "sampled_rgb_mae": 13.100586419753087,
+      "within_one_frame": false
+    },
+    {
+      "kind": "drag",
+      "target_ms": 5687,
+      "captured": true,
+      "screenshot": "0039.png",
+      "best_source_frame": 368,
+      "error_frames": 26.78000000000003,
+      "sampled_rgb_mae": 13.236512345679012,
+      "within_one_frame": false
+    },
+    {
+      "kind": "drag",
+      "target_ms": 7253,
+      "captured": false
+    },
+    {
+      "kind": "drag",
+      "target_ms": 5687,
+      "captured": false
+    },
+    {
+      "kind": "drag",
+      "target_ms": 7253,
+      "captured": false
+    }
+  ],
+  "method": "Read-only additional mpv IPC client; screenshot video mode excludes subtitle/OSD. Match sampled RGB pixels to independently decoded source, +/-30-frame search. Separate correctness run, not performance. Does not measure physical scanout.",
+  "errors": [
+    "owned mpv pipe closed"
+  ]
+}

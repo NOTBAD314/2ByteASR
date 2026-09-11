@@ -1,0 +1,142 @@
+{
+  "passed": false,
+  "checks": {
+    "100_boundaries": true,
+    "boundary_p95_under_8": false,
+    "no_200ms_gui_stall": true
+  },
+  "operations": [],
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "2ebc77c2b26a22da05d2b36140db8785cbd978f4",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "2d9ec77312b0da7dcaef8d3d335efd90aaa119287ac078b429fb265958e1d9f2",
+    "source_file_count": 554,
+    "mode": "source"
+  },
+  "boundary_handler": {
+    "n": 112,
+    "p50_ms": 2.1305,
+    "p95_ms": 8.0332,
+    "p99_ms": 12.794,
+    "max_ms": 19.0595
+  },
+  "heartbeat": {
+    "n": 4510,
+    "p50_ms": 5.0234,
+    "p95_ms": 11.3982,
+    "p99_ms": 21.1087,
+    "max_ms": 49.7798
+  },
+  "stall_counts": {
+    "16": 149,
+    "33": 3,
+    "50": 0,
+    "100": 0,
+    "200": 0
+  },
+  "stages": {
+    "activate_renderer": {
+      "n": 1571,
+      "p50_ms": 0.0546,
+      "p95_ms": 0.4676,
+      "p99_ms": 0.5363,
+      "max_ms": 6.537
+    },
+    "active_cues": {
+      "n": 1571,
+      "p50_ms": 0.0229,
+      "p95_ms": 0.4169,
+      "p99_ms": 0.6208,
+      "max_ms": 17.3399
+    },
+    "apply_playhead": {
+      "n": 1571,
+      "p50_ms": 1.002,
+      "p95_ms": 2.0698,
+      "p99_ms": 7.7865,
+      "max_ms": 19.0595
+    },
+    "clock_observe": {
+      "n": 168,
+      "p50_ms": 0.0421,
+      "p95_ms": 0.0644,
+      "p99_ms": 0.0749,
+      "max_ms": 0.0758
+    },
+    "ensure_renderer": {
+      "n": 1573,
+      "p50_ms": 0.1222,
+      "p95_ms": 0.3933,
+      "p99_ms": 5.2813,
+      "max_ms": 10.9082
+    },
+    "list_highlight": {
+      "n": 113,
+      "p50_ms": 0.1578,
+      "p95_ms": 0.3588,
+      "p99_ms": 0.6291,
+      "max_ms": 16.8726
+    },
+    "mpv_time_pos": {
+      "n": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "max_ms": null
+    },
+    "playhead_paint": {
+      "n": 1508,
+      "p50_ms": 0.4418,
+      "p95_ms": 0.5992,
+      "p99_ms": 0.7863,
+      "max_ms": 1.6678
+    },
+    "playhead_target": {
+      "n": 1571,
+      "p50_ms": 0.0305,
+      "p95_ms": 0.1203,
+      "p99_ms": 0.215,
+      "max_ms": 14.6181
+    },
+    "prepare_window": {
+      "n": 115,
+      "p50_ms": 0.0642,
+      "p95_ms": 0.0967,
+      "p99_ms": 0.0999,
+      "max_ms": 0.1071
+    },
+    "qt_position": {
+      "n": 3317,
+      "p50_ms": 0.0128,
+      "p95_ms": 1.4306,
+      "p99_ms": 2.8982,
+      "max_ms": 19.0655
+    },
+    "timeline_activity": {
+      "n": 113,
+      "p50_ms": 0.1288,
+      "p95_ms": 0.3083,
+      "p99_ms": 0.6882,
+      "max_ms": 0.7071
+    }
+  },
+  "moving_paint_intervals": {
+    "n": 1507,
+    "p50_ms": 16.0138,
+    "p95_ms": 28.9971,
+    "p99_ms": 45.7313,
+    "max_ms": 66.7464
+  },
+  "input_to_paint": {
+    "n": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "p99_ms": null,
+    "max_ms": null
+  }
+}

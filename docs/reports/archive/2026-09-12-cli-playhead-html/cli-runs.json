@@ -1,0 +1,154 @@
+[
+  {
+    "run": "codex-source",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "2ebc77c2b26a22da05d2b36140db8785cbd978f4",
+      "git_dirty": true,
+      "build_time": "not-built",
+      "build_channel": "stable",
+      "packaged": false,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "source_sha256": "acc0ff1f8965a0c8cb0c171ef6e8b9f00d7a87ae2e4d65a64b6ae9609b52cbcf",
+      "source_file_count": 552,
+      "mode": "source"
+    },
+    "real_requests": 1,
+    "passed": false,
+    "elapsed_seconds": 13.314385300007416,
+    "error": "cue_css 必须通过 var(--wt-font…) 消费字体 token（颜色 token 可选：主题可自带配色）"
+  },
+  {
+    "run": "codex-source-corrected",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "2ebc77c2b26a22da05d2b36140db8785cbd978f4",
+      "git_dirty": true,
+      "build_time": "not-built",
+      "build_channel": "stable",
+      "packaged": false,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "source_sha256": "fa2aae93f671aa028e33cb949959e78b508084edfe11e5f170ed181ec0436b4c",
+      "source_file_count": 552,
+      "mode": "source"
+    },
+    "real_requests": 1,
+    "passed": true,
+    "elapsed_seconds": 10.855627500015544,
+    "error": null
+  },
+  {
+    "run": "codex-frozen",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "ecb54bcc3efe81baa0ad26f0a7e81772481e396f",
+      "git_dirty": true,
+      "build_time": "2026-09-11T17:39:23Z",
+      "build_channel": "cli-playhead-html-20260912",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0d5d29c727a6f562038f152f474722f958b259c693eb38d1d4f2da310a220f25",
+      "source_file_count": 557,
+      "mode": "packaged"
+    },
+    "real_requests": 1,
+    "passed": true,
+    "elapsed_seconds": 10.75869600000442,
+    "error": null
+  },
+  {
+    "run": "codex-frozen-r2",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "7ebeafc400e9c7ec6c3aac64d8db98e64030c103",
+      "git_dirty": true,
+      "build_time": "2026-09-11T17:54:53Z",
+      "build_channel": "cli-playhead-html-20260912-r2",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r2\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "e16fa3263b591edd88efaa1a832aa158248c7451322b38a0bdfb0b259a2d79b6",
+      "source_file_count": 557,
+      "mode": "packaged"
+    },
+    "real_requests": 1,
+    "passed": true,
+    "elapsed_seconds": 11.569327100005466,
+    "error": null
+  },
+  {
+    "run": "codex-frozen-r3",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "c0e5477e7989960461b149086a55112ef9304454",
+      "git_dirty": true,
+      "build_time": "2026-09-11T18:08:41Z",
+      "build_channel": "cli-playhead-html-20260912-r3",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r3\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "51409b1e86a315fb6e4bc3ecd0883f89fba39367bed79cb2cb5654c4581c85af",
+      "source_file_count": 557,
+      "mode": "packaged"
+    },
+    "real_requests": 1,
+    "passed": true,
+    "elapsed_seconds": 10.928141799988225,
+    "error": null
+  },
+  {
+    "run": "codex-frozen-r4",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "1c1f0ba21f17c556803b90b970d122b21fced253",
+      "git_dirty": true,
+      "build_time": "2026-09-11T18:20:07Z",
+      "build_channel": "cli-playhead-html-20260912-r4",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r4\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "194192e719a60e60fc7ef9fb840b279ee5ea7bd564cf86d62a3b4f491fb4d6db",
+      "source_file_count": 557,
+      "mode": "packaged"
+    },
+    "real_requests": 1,
+    "passed": true,
+    "elapsed_seconds": 11.046078300016234,
+    "error": null
+  },
+  {
+    "run": "codex-frozen-r5",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6fa3f8caea9f8bc0588f90b631e12ad4e2dd9a00",
+      "git_dirty": true,
+      "build_time": "2026-09-11T18:29:37Z",
+      "build_channel": "cli-playhead-html-20260912-r5",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r5\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "861fe77fa0a6e69884eefe200e2d892eda22ec74094edfa7ac622e2a7ef2d81f",
+      "source_file_count": 557,
+      "mode": "packaged"
+    },
+    "real_requests": 1,
+    "passed": true,
+    "elapsed_seconds": 12.044915199978277,
+    "error": null
+  },
+  {
+    "run": "codex-frozen-r6",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "22dce5c929b4cdc149e33d2c3493c84accc777e7",
+      "git_dirty": true,
+      "build_time": "2026-09-11T19:02:44Z",
+      "build_channel": "cli-playhead-html-20260912-r6",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r6\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "f8eab2f40831e90c2d3e54aa5c7ddd19d8a74222698efe594b8e9844b342e274",
+      "source_file_count": 557,
+      "mode": "packaged"
+    },
+    "real_requests": 1,
+    "passed": true,
+    "elapsed_seconds": 11.19387600000482,
+    "error": null
+  }
+]

@@ -1,0 +1,175 @@
+[
+  {
+    "run": "html-cold-tail-fixed",
+    "elapsed": 107.04502079999656,
+    "error": null,
+    "cpu_mean_machine_percent": 25.222583693304536,
+    "rss_peak_gib": 2.5155029296875,
+    "stages": [
+      {
+        "at": 7.625541299988981,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "bundle",
+          "atMs": 850.1852000000001
+        }
+      },
+      {
+        "at": 8.592744800000219,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "browser",
+          "atMs": 1824.4070000000002,
+          "genericFonts": {
+            "standard": "Noto Sans SC",
+            "fixed": "NSimSun",
+            "serif": "SimSun",
+            "sansSerif": "Noto Sans SC",
+            "cursive": "KaiTi",
+            "fantasy": "Impact"
+          }
+        }
+      },
+      {
+        "at": 9.059646099980455,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "composition",
+          "atMs": 2291.3364
+        }
+      },
+      {
+        "at": 13.24231079997844,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 6459.4673999999995,
+          "start": 8,
+          "end": 158,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 14.669284699979471,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 7900.9814,
+          "start": 8,
+          "end": 158,
+          "done": 151,
+          "total": 2575
+        }
+      },
+      {
+        "at": 57.14331059998949,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 50374.997500000005,
+          "start": 263,
+          "end": 1951,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 69.99788849998731,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 63229.5662,
+          "start": 263,
+          "end": 1951,
+          "done": 1840,
+          "total": 2575
+        }
+      },
+      {
+        "at": 77.33151329998509,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 70550.1335,
+          "start": 2453,
+          "end": 2716,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 79.60835140000563,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 72840.0355,
+          "start": 2453,
+          "end": 2716,
+          "done": 2104,
+          "total": 2575
+        }
+      },
+      {
+        "at": 91.08461550000357,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 84316.29639999999,
+          "start": 2891,
+          "end": 3361,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 94.81043260000297,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 88039.1998,
+          "start": 2891,
+          "end": 3361,
+          "done": 2575,
+          "total": 2575
+        }
+      },
+      {
+        "at": 95.0640150999825,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "complete",
+          "atMs": 88285.5797
+        }
+      },
+      {
+        "at": 107.04468859999906,
+        "event": "advanced_timings",
+        "value": {
+          "remotion": 89.37362620001659,
+          "overlay_segments": 4,
+          "overlay_cache": "segments",
+          "ffmpeg_composite": 8.85999460000312,
+          "mux": 1.799896999989869,
+          "wall": 104.46808179997606
+        }
+      }
+    ]
+  },
+  {
+    "run": "html-hot-tail-fixed",
+    "elapsed": 18.189397799986182,
+    "error": null,
+    "cpu_mean_machine_percent": 28.22225,
+    "rss_peak_gib": 1.1728668212890625,
+    "stages": [
+      {
+        "at": 18.189071700006025,
+        "event": "advanced_timings",
+        "value": {
+          "remotion": 0.0,
+          "overlay_cache": "segments-hit",
+          "ffmpeg_composite": 8.689012000017101,
+          "mux": 1.8256557999993674,
+          "wall": 15.524043099983828
+        }
+      }
+    ]
+  }
+]

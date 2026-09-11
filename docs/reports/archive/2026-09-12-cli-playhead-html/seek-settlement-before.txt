@@ -1,0 +1,36 @@
+F                                                                        [100%]
+================================== FAILURES ===================================
+________ test_seeking_false_before_target_frame_keeps_fast_observation ________
+
+    def test_seeking_false_before_target_frame_keeps_fast_observation():
+        app = QApplication.instance() or QApplication([])
+        properties = {
+            'duration': 30.0, 'pause': True, 'speed': 1.0,
+            'time-pos': 2.61, 'seeking': False,
+            'video-frame-info': {'pts': 0.0},
+        }
+        canvas = MpvCanvas()
+        canvas._startup_state = 'READY'
+        canvas.controller = SimpleNamespace(
+            running=True,
+            observed_properties=lambda: properties.copy(),
+            observed_property=lambda key, default=None: properties.get(key, default),
+        )
+        try:
+            canvas.begin_seek_trace(2.61)
+            canvas.mark_seek_stage('T4_mpv_seek_accepted')
+            canvas._reconcile_position()
+            markers = canvas._active_seek_trace['markers']
+            assert 'T6_seeking_false' in markers
+            assert 'T5_first_target_frame' not in markers
+            assert not canvas._playback_clock.exact_seek_pending
+>           assert canvas._sync_timer.interval() == 16
+E           assert 150 == 16
+E            +  where 150 = <built-in method interval of PySide6.QtCore.QTimer object at 0x000001773D182440>()
+E            +    where <built-in method interval of PySide6.QtCore.QTimer object at 0x000001773D182440> = <PySide6.QtCore.QTimer(0x1773c405170) at 0x000001773D182440>.interval
+E            +      where <PySide6.QtCore.QTimer(0x1773c405170) at 0x000001773D182440> = <twobyteasr.studio_video_canvas.MpvCanvas(0x1773c3b5d50, name="videoSurface") at 0x000001773D181C40>._sync_timer
+
+tests\test_seek_observation_settlement.py:30: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_seek_observation_settlement.py::test_seeking_false_before_target_frame_keeps_fast_observation
+1 failed in 0.19s

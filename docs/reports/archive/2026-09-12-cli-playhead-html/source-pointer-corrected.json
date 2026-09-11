@@ -1,0 +1,28 @@
+[
+  {
+    "run": "seek-native-final",
+    "input_count": 520,
+    "already_displayed": 182,
+    "over_one_frame": 0,
+    "input_to_paint": {
+      "n": 520,
+      "p50_ms": 0.9140000038314611,
+      "p95_ms": 1.6381999885197729,
+      "p99_ms": 3.4198999928776175,
+      "max_ms": 7.868400018196553
+    }
+  },
+  {
+    "run": "seek-web-final",
+    "input_count": 520,
+    "already_displayed": 182,
+    "over_one_frame": 3,
+    "input_to_paint": {
+      "n": 520,
+      "p50_ms": 0.9317000221926719,
+      "p95_ms": 1.6007000231184065,
+      "p99_ms": 5.9658999962266535,
+      "max_ms": 26.34280000347644
+    }
+  }
+]

@@ -1,0 +1,282 @@
+[
+  {
+    "version": "before",
+    "duration": 100,
+    "expectedDelay": 74,
+    "correct": false,
+    "opacity": 0.977076,
+    "transform": "matrix(1, 0, 0, 1, -4.58471, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 27.200000000000003,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 20.8,
+        "delay": 59.2
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "duration": 300,
+    "expectedDelay": 222,
+    "correct": false,
+    "opacity": 0.977076,
+    "transform": "matrix(1, 0, 0, 1, -4.58471, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 81.60000000000001,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 62.400000000000006,
+        "delay": 177.60000000000002
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "duration": 500,
+    "expectedDelay": 370,
+    "correct": false,
+    "opacity": 0.977076,
+    "transform": "matrix(1, 0, 0, 1, -4.58471, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 136,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 104,
+        "delay": 296
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "duration": 1150,
+    "expectedDelay": 851,
+    "correct": false,
+    "opacity": 0.977076,
+    "transform": "matrix(1, 0, 0, 1, -4.58471, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 312.8,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 239.20000000000002,
+        "delay": 680.8000000000001
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "duration": 1500,
+    "expectedDelay": 1120,
+    "correct": false,
+    "opacity": 0.993888,
+    "transform": "matrix(1, 0, 0, 1, -1.22239, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 352,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 304,
+        "delay": 896
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "duration": 3000,
+    "expectedDelay": 2620,
+    "correct": false,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 352,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 304,
+        "delay": 2096
+      }
+    ]
+  },
+  {
+    "version": "before",
+    "duration": 6000,
+    "expectedDelay": 5620,
+    "correct": false,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 352,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 304,
+        "delay": 4496
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "duration": 100,
+    "expectedDelay": 74,
+    "correct": true,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 34,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 26.000000000000004,
+        "delay": 74.00000000000001
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "duration": 300,
+    "expectedDelay": 222,
+    "correct": true,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 102.00000000000001,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 78,
+        "delay": 221.99999999999997
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "duration": 500,
+    "expectedDelay": 370,
+    "correct": true,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 170,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 130,
+        "delay": 370
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "duration": 1150,
+    "expectedDelay": 851,
+    "correct": true,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 391.00000000000006,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 299.00000000000006,
+        "delay": 851.0000000000001
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "duration": 1500,
+    "expectedDelay": 1120,
+    "correct": true,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 440,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 380,
+        "delay": 1120
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "duration": 3000,
+    "expectedDelay": 2620,
+    "correct": true,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 440,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 380,
+        "delay": 2620
+      }
+    ]
+  },
+  {
+    "version": "after",
+    "duration": 6000,
+    "expectedDelay": 5620,
+    "correct": true,
+    "opacity": 1,
+    "transform": "matrix(1, 0, 0, 1, 0, 0)",
+    "animations": [
+      {
+        "name": "wt-slam",
+        "duration": 440,
+        "delay": 0
+      },
+      {
+        "name": "wt-retrieve",
+        "duration": 380,
+        "delay": 5620
+      }
+    ]
+  }
+]

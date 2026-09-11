@@ -1,0 +1,175 @@
+[
+  {
+    "run": "html-cold-final",
+    "elapsed": 103.57075160002569,
+    "error": null,
+    "cpu_mean_machine_percent": 25.52450952914798,
+    "rss_peak_gib": 2.519306182861328,
+    "stages": [
+      {
+        "at": 7.411712200002512,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "bundle",
+          "atMs": 837.6269
+        }
+      },
+      {
+        "at": 8.301298200007295,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "browser",
+          "atMs": 1727.3102999999999,
+          "genericFonts": {
+            "standard": "Noto Sans SC",
+            "fixed": "NSimSun",
+            "serif": "SimSun",
+            "sansSerif": "Noto Sans SC",
+            "cursive": "KaiTi",
+            "fantasy": "Impact"
+          }
+        }
+      },
+      {
+        "at": 8.788868600007845,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "composition",
+          "atMs": 2214.9107000000004
+        }
+      },
+      {
+        "at": 12.740774400008377,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 6166.796600000001,
+          "start": 8,
+          "end": 158,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 14.141269200015813,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 7567.2714000000005,
+          "start": 8,
+          "end": 158,
+          "done": 151,
+          "total": 2575
+        }
+      },
+      {
+        "at": 54.53374990000157,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 47959.7601,
+          "start": 263,
+          "end": 1951,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 67.26685320000979,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 60692.8652,
+          "start": 263,
+          "end": 1951,
+          "done": 1840,
+          "total": 2575
+        }
+      },
+      {
+        "at": 74.30086230000597,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 67726.87789999999,
+          "start": 2453,
+          "end": 2716,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 76.48466280000866,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 69910.68999999999,
+          "start": 2453,
+          "end": 2716,
+          "done": 2104,
+          "total": 2575
+        }
+      },
+      {
+        "at": 87.3706715000153,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 80796.68879999999,
+          "start": 2891,
+          "end": 3361,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 91.07623930001864,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 84493.83279999999,
+          "start": 2891,
+          "end": 3361,
+          "done": 2575,
+          "total": 2575
+        }
+      },
+      {
+        "at": 91.46635710002738,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "complete",
+          "atMs": 84889.62019999999
+        }
+      }
+    ]
+  },
+  {
+    "run": "html-hot-final",
+    "elapsed": 17.815903700015042,
+    "error": null,
+    "cpu_mean_machine_percent": 28.386087328767125,
+    "rss_peak_gib": 1.1594696044921875,
+    "stages": []
+  },
+  {
+    "run": "native-final",
+    "elapsed": 11.390892099996563,
+    "error": null,
+    "cpu_mean_machine_percent": 11.837375,
+    "rss_peak_gib": 0.6087913513183594,
+    "stages": []
+  },
+  {
+    "run": "static-cold-final",
+    "elapsed": 28.145238500001142,
+    "error": null,
+    "cpu_mean_machine_percent": 7.555720766129032,
+    "rss_peak_gib": 1.1931304931640625,
+    "stages": []
+  },
+  {
+    "run": "static-hot-final",
+    "elapsed": 28.410761400009505,
+    "error": null,
+    "cpu_mean_machine_percent": 7.63755,
+    "rss_peak_gib": 1.2052879333496094,
+    "stages": []
+  }
+]

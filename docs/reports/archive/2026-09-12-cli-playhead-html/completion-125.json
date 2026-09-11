@@ -1,0 +1,86 @@
+{
+  "dpr": 1.25,
+  "available": [
+    3072,
+    1672
+  ],
+  "geometry": [
+    {
+      "requested": [
+        1600,
+        850
+      ],
+      "window": [
+        1600,
+        850
+      ],
+      "card": [
+        320,
+        201,
+        960,
+        449
+      ],
+      "preview": [
+        437,
+        246
+      ],
+      "scroll_max": 0,
+      "overflow": []
+    },
+    {
+      "requested": [
+        1050,
+        760
+      ],
+      "window": [
+        1050,
+        760
+      ],
+      "card": [
+        45,
+        156,
+        960,
+        449
+      ],
+      "preview": [
+        437,
+        246
+      ],
+      "scroll_max": 0,
+      "overflow": []
+    },
+    {
+      "requested": [
+        710,
+        820
+      ],
+      "window": [
+        710,
+        820
+      ],
+      "card": [
+        24,
+        24,
+        654,
+        812
+      ],
+      "preview": [
+        596,
+        335
+      ],
+      "scroll_max": 40,
+      "overflow": []
+    }
+  ],
+  "checks": {
+    "preview_loaded": true,
+    "long_name_elided": true,
+    "copy": true,
+    "enter": true,
+    "player_failure": true,
+    "reveal_select": true,
+    "missing_file": true,
+    "escape": true
+  },
+  "passed": true
+}

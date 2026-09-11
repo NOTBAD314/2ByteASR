@@ -1,0 +1,3802 @@
+{
+  "passed": true,
+  "checks": {
+    "requested_boundaries": true,
+    "bounded_playback_duration": true,
+    "selected_unchanged": true,
+    "no_edit_side_effects": true,
+    "p95_below_16_7": true,
+    "max_below_50": true,
+    "manual_click_edits": true
+  },
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "428cd34001a8ed4000f470213bab83a84f6fd6f0",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "8017fbd3a0a36b54e8e15d38c5b068324d1e5b4a51ff4e47f84f35e4a14773b4",
+    "source_file_count": 550,
+    "mode": "source"
+  },
+  "legacy_playback_module_replay": false,
+  "panels": {
+    "requested": "both",
+    "list_visible": true,
+    "tools_visible": true
+  },
+  "tracks": 2,
+  "capture_running": true,
+  "geometry": [
+    732,
+    313,
+    600,
+    338
+  ],
+  "window_geometry": [
+    437,
+    157,
+    1320,
+    880
+  ],
+  "playback_seconds": 25.65295679998235,
+  "summary": {
+    "boundary_handler": {
+      "n": 112,
+      "p50_ms": 4.8944,
+      "p95_ms": 9.6186,
+      "p99_ms": 10.6463,
+      "max_ms": 23.8237
+    },
+    "boundary_frame_delta": {
+      "n": 112,
+      "p50_ms": 16.0222,
+      "p95_ms": 27.5289,
+      "p99_ms": 28.9194,
+      "max_ms": 49.5173
+    },
+    "ordinary_frame_delta": {
+      "n": 1437,
+      "p50_ms": 16.0074,
+      "p95_ms": 26.0517,
+      "p99_ms": 33.377,
+      "max_ms": 66.9265
+    },
+    "gui_heartbeat": {
+      "n": 4086,
+      "p50_ms": 5.13,
+      "p95_ms": 17.0428,
+      "p99_ms": 23.6945,
+      "max_ms": 72.3749
+    },
+    "functions": {
+      "studio_playback_flow.py:_position_changed": {
+        "n": 3275,
+        "p50_ms": 0.0332,
+        "p95_ms": 3.0697,
+        "p99_ms": 5.144,
+        "max_ms": 23.8445
+      },
+      "studio_timeline.py:_paint_timeline": {
+        "n": 1382,
+        "p50_ms": 0.7709,
+        "p95_ms": 0.9584,
+        "p99_ms": 1.122,
+        "max_ms": 1.4935
+      },
+      "audio_playback_graph.py:configure": {
+        "n": 3100,
+        "p50_ms": 0.0044,
+        "p95_ms": 0.006,
+        "p99_ms": 0.0074,
+        "max_ms": 0.0167
+      },
+      "studio_video_flow.py:raise_": {
+        "n": 2322,
+        "p50_ms": 0.0445,
+        "p95_ms": 0.0868,
+        "p99_ms": 0.1265,
+        "max_ms": 0.3647
+      },
+      "studio_video_flow.py:_activate_multitrack_preview": {
+        "n": 1550,
+        "p50_ms": 1.3307,
+        "p95_ms": 1.6374,
+        "p99_ms": 1.9611,
+        "max_ms": 18.4886
+      },
+      "studio_runtime_state.py:cues_at": {
+        "n": 6534,
+        "p50_ms": 0.0065,
+        "p95_ms": 0.0119,
+        "p99_ms": 0.0157,
+        "max_ms": 0.0484
+      },
+      "studio_playback_flow.py:_update_active_cues": {
+        "n": 1550,
+        "p50_ms": 0.053,
+        "p95_ms": 0.8906,
+        "p99_ms": 1.1601,
+        "max_ms": 19.7598
+      },
+      "studio_advanced_flow.py:_renderer_cue_at_playhead": {
+        "n": 4871,
+        "p50_ms": 0.0288,
+        "p95_ms": 0.0398,
+        "p99_ms": 0.0552,
+        "max_ms": 0.1442
+      },
+      "studio_advanced_flow.py:_activate_selected_advanced_if_needed": {
+        "n": 1550,
+        "p50_ms": 0.1258,
+        "p95_ms": 1.1073,
+        "p99_ms": 1.184,
+        "max_ms": 1.6767
+      },
+      "studio_advanced_flow.py:setVisible": {
+        "n": 3100,
+        "p50_ms": 0.0026,
+        "p95_ms": 0.217,
+        "p99_ms": 0.3444,
+        "max_ms": 5.2343
+      },
+      "studio_video_canvas.py:active_compositor_overlay_ids": {
+        "n": 1550,
+        "p50_ms": 0.0029,
+        "p95_ms": 0.004,
+        "p99_ms": 0.0056,
+        "max_ms": 0.0196
+      },
+      "studio_mpv.py:applied_visual_state": {
+        "n": 1550,
+        "p50_ms": 0.0083,
+        "p95_ms": 0.0108,
+        "p99_ms": 0.0167,
+        "max_ms": 0.0426
+      },
+      "studio_mpv.py:observed_property": {
+        "n": 1550,
+        "p50_ms": 0.0061,
+        "p95_ms": 0.0074,
+        "p99_ms": 0.0102,
+        "max_ms": 0.0835
+      },
+      "studio_advanced_flow.py:subtitle_visibility_trace": {
+        "n": 1550,
+        "p50_ms": 0.2255,
+        "p95_ms": 0.2847,
+        "p99_ms": 0.3924,
+        "max_ms": 6.1109
+      },
+      "studio_advanced_flow.py:ensure_active_subtitle_renderer": {
+        "n": 1550,
+        "p50_ms": 0.4357,
+        "p95_ms": 0.9631,
+        "p99_ms": 1.1133,
+        "max_ms": 6.9297
+      },
+      "studio_playback_flow.py:_apply_project_playhead": {
+        "n": 1550,
+        "p50_ms": 2.3703,
+        "p95_ms": 4.8004,
+        "p99_ms": 5.5502,
+        "max_ms": 23.8237
+      },
+      "studio_playback_flow.py:_flush_pending_playhead": {
+        "n": 1554,
+        "p50_ms": 2.619,
+        "p95_ms": 5.0489,
+        "p99_ms": 5.8169,
+        "max_ms": 24.0759
+      },
+      "studio_advanced_flow.py:_ensure_web_live_preview": {
+        "n": 112,
+        "p50_ms": 0.4378,
+        "p95_ms": 0.4892,
+        "p99_ms": 0.7086,
+        "max_ms": 0.7105
+      },
+      "studio_advanced_flow.py:_schedule_advanced_preview": {
+        "n": 112,
+        "p50_ms": 0.717,
+        "p95_ms": 0.7991,
+        "p99_ms": 1.014,
+        "max_ms": 1.1205
+      },
+      "style_recipe.py:recipe_payload_for_style": {
+        "n": 3058,
+        "p50_ms": 0.0026,
+        "p95_ms": 0.0031,
+        "p99_ms": 0.0046,
+        "max_ms": 0.0402
+      },
+      "studio_advanced_flow.py:raise_": {
+        "n": 772,
+        "p50_ms": 0.002,
+        "p95_ms": 0.0387,
+        "p99_ms": 0.0441,
+        "max_ms": 0.0788
+      },
+      "studio_advanced_flow.py:_queue_live_layer_prefetch": {
+        "n": 111,
+        "p50_ms": 0.0335,
+        "p95_ms": 0.0395,
+        "p99_ms": 0.0484,
+        "max_ms": 0.0515
+      },
+      "studio_video_canvas.py:_trace_compositor_event": {
+        "n": 336,
+        "p50_ms": 0.1545,
+        "p95_ms": 0.2122,
+        "p99_ms": 0.2608,
+        "max_ms": 0.2782
+      },
+      "live_web_preview.py:configure_prepared": {
+        "n": 111,
+        "p50_ms": 0.0104,
+        "p95_ms": 0.0149,
+        "p99_ms": 0.0219,
+        "max_ms": 0.025
+      },
+      "studio_video_canvas.py:remove_compositor_overlay": {
+        "n": 112,
+        "p50_ms": 0.2034,
+        "p95_ms": 0.2652,
+        "p99_ms": 0.3331,
+        "max_ms": 5.0559
+      },
+      "studio_live_canvas.py:hideEvent": {
+        "n": 112,
+        "p50_ms": 0.2252,
+        "p95_ms": 0.2891,
+        "p99_ms": 0.3578,
+        "max_ms": 5.082
+      },
+      "studio_timeline.py:setVisible": {
+        "n": 20,
+        "p50_ms": 0.0018,
+        "p95_ms": 0.0028,
+        "p99_ms": 0.0028,
+        "max_ms": 0.0028
+      }
+    }
+  },
+  "stage_counts": {
+    "position": 6379,
+    "lookup": 12955,
+    "selection": 0,
+    "inspector": 0,
+    "style": 0,
+    "render": 3323,
+    "track": 0,
+    "autosave": 0,
+    "seek": 0,
+    "timeline_paint": 1382,
+    "media": 1550,
+    "nodes": 3323,
+    "revision": 0,
+    "lifecycle": 16032,
+    "qt_selection_scroll": 0,
+    "gui_image_decode": 0
+  },
+  "web_workers": [
+    {
+      "generation": 112,
+      "metrics": [
+        {
+          "phase": "page_load",
+          "duration_ms": 1364.6194000029936,
+          "wall": 133261.812,
+          "seeks": 0,
+          "domSwaps": 1,
+          "cueBuilds": 3,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 1,
+          "domMs": 0.5999999940395355
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 73.77590000396594,
+          "wall": 133261.89,
+          "driver_ms": 6.290000000000191,
+          "settle_ms": 0.0006999999998242856,
+          "capture_ms": 66.09710000000018,
+          "total_ms": 72.407,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.51760000083596,
+          "wall": 133263.703
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.31430001510307,
+          "wall": 133263.765
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.779100003652275,
+          "wall": 133263.828
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.37930002762005,
+          "wall": 133263.89
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.44320000638254,
+          "wall": 133263.906,
+          "seeks": 5,
+          "domSwaps": 2,
+          "cueBuilds": 5,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 2,
+          "domMs": 1,
+          "animationCount": 18,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.65859998227097,
+          "wall": 133263.968
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.19020001846366,
+          "wall": 133264.031
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 64.83090002438985,
+          "wall": 133264.109
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.478400023188442,
+          "wall": 133264.109,
+          "seeks": 8,
+          "domSwaps": 3,
+          "cueBuilds": 6,
+          "prepareMs": 0.20000000298023224,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 3,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 51.38680001255125,
+          "wall": 133264.156
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.995699991006404,
+          "wall": 133264.234
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 45.23210000479594,
+          "wall": 133264.281
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.55670000589453,
+          "wall": 133264.343
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.676999992923811,
+          "wall": 133264.343,
+          "seeks": 12,
+          "domSwaps": 4,
+          "cueBuilds": 8,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 4,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.910900010028854,
+          "wall": 133264.406
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.501600018236786,
+          "wall": 133264.453
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 68.2583000161685,
+          "wall": 133264.531
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8316000059712678,
+          "wall": 133264.531,
+          "seeks": 15,
+          "domSwaps": 5,
+          "cueBuilds": 10,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 5,
+          "domMs": 0.5999999940395355,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.73249999200925,
+          "wall": 133264.593
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.47609997726977,
+          "wall": 133264.656
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 46.158699988154694,
+          "wall": 133264.703
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.16999999014661,
+          "wall": 133264.781
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.6023000061977655,
+          "wall": 133264.781,
+          "seeks": 19,
+          "domSwaps": 6,
+          "cueBuilds": 13,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 6,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.16760000702925,
+          "wall": 133264.828
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.06439998256974,
+          "wall": 133264.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.15130000701174,
+          "wall": 133264.953
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.80640000011772,
+          "wall": 133265.015
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.330999996047467,
+          "wall": 133265.015,
+          "seeks": 23,
+          "domSwaps": 7,
+          "cueBuilds": 15,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 7,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.695900010410696,
+          "wall": 133265.078
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.942099993349984,
+          "wall": 133265.14
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.05340001382865,
+          "wall": 133265.218
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3260999985504895,
+          "wall": 133265.218,
+          "seeks": 26,
+          "domSwaps": 8,
+          "cueBuilds": 16,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 8,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.815200002864,
+          "wall": 133265.281
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.322600001702085,
+          "wall": 133265.343
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.23429999570362,
+          "wall": 133265.406
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.47169998055324,
+          "wall": 133265.468
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.6193999908864498,
+          "wall": 133265.468,
+          "seeks": 30,
+          "domSwaps": 9,
+          "cueBuilds": 19,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 9,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.3999999910593033
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 64.46329999016598,
+          "wall": 133265.531
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 55.03109999699518,
+          "wall": 133265.593
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.18299998808652,
+          "wall": 133265.656
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 3.2247999915853143,
+          "wall": 133265.671,
+          "seeks": 33,
+          "domSwaps": 10,
+          "cueBuilds": 20,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 10,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.30149999889545,
+          "wall": 133265.734
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.49640002613887,
+          "wall": 133265.796
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.38230000459589,
+          "wall": 133265.875
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.365600008284673,
+          "wall": 133265.875,
+          "seeks": 36,
+          "domSwaps": 11,
+          "cueBuilds": 22,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 11,
+          "domMs": 0.30000001192092896,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.534899974707514,
+          "wall": 133265.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 54.97779999859631,
+          "wall": 133265.984
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 64.99270000495017,
+          "wall": 133266.062
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.13329999707639,
+          "wall": 133266.125
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.43859998206608,
+          "wall": 133266.125,
+          "seeks": 40,
+          "domSwaps": 12,
+          "cueBuilds": 25,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 12,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.086200010729954,
+          "wall": 133266.187
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 80.35010000457987,
+          "wall": 133266.265
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.10790000902489,
+          "wall": 133266.328
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 3.625299985287711,
+          "wall": 133266.343,
+          "seeks": 43,
+          "domSwaps": 13,
+          "cueBuilds": 26,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 13,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.03039999934845,
+          "wall": 133266.39
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 45.404500007862225,
+          "wall": 133266.437
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.527100005652755,
+          "wall": 133266.5
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.7311999774538,
+          "wall": 133266.562
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4876000059302896,
+          "wall": 133266.562,
+          "seeks": 47,
+          "domSwaps": 14,
+          "cueBuilds": 29,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 14,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.04609999177046,
+          "wall": 133266.625
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.24500001128763,
+          "wall": 133266.687
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.188300023786724,
+          "wall": 133266.75
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.34829999529757,
+          "wall": 133266.812
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3603000261355191,
+          "wall": 133266.828,
+          "seeks": 51,
+          "domSwaps": 15,
+          "cueBuilds": 31,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 15,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 53.27579998993315,
+          "wall": 133266.875
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.43309999909252,
+          "wall": 133266.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.76420001429506,
+          "wall": 133267.0
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.67869999585673,
+          "wall": 133267.062
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.6585999876260757,
+          "wall": 133267.062,
+          "seeks": 55,
+          "domSwaps": 16,
+          "cueBuilds": 33,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 16,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.26559999980964,
+          "wall": 133267.14
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.73139999737032,
+          "wall": 133267.203
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.20769997849129,
+          "wall": 133267.265
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.722700020764023,
+          "wall": 133267.265,
+          "seeks": 58,
+          "domSwaps": 17,
+          "cueBuilds": 35,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 17,
+          "domMs": 0.20000000298023224,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 70.35810002707876,
+          "wall": 133267.343
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.82769999234006,
+          "wall": 133267.406
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 55.076499993447214,
+          "wall": 133267.468
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.727299983846024,
+          "wall": 133267.484,
+          "seeks": 61,
+          "domSwaps": 18,
+          "cueBuilds": 36,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 18,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 79.78589998674579,
+          "wall": 133267.562
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 54.32419999851845,
+          "wall": 133267.625
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.09320001350716,
+          "wall": 133267.687
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 80.36399999400601,
+          "wall": 133267.765
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8795999931171536,
+          "wall": 133267.765,
+          "seeks": 65,
+          "domSwaps": 19,
+          "cueBuilds": 39,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 19,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.070700004464015,
+          "wall": 133267.828
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.04610001016408,
+          "wall": 133267.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.078299993416294,
+          "wall": 133267.953
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.5009000091813505,
+          "wall": 133267.953,
+          "seeks": 68,
+          "domSwaps": 20,
+          "cueBuilds": 41,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 20,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.52609999035485,
+          "wall": 133268.015
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.13679997320287,
+          "wall": 133268.078
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.11780001386069,
+          "wall": 133268.14
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.40339999133721,
+          "wall": 133268.156,
+          "seeks": 71,
+          "domSwaps": 21,
+          "cueBuilds": 42,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 21,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.314000012818724,
+          "wall": 133268.218
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.38619999447837,
+          "wall": 133268.296
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.84320000628941,
+          "wall": 133268.359
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 4.588100011460483,
+          "wall": 133268.375,
+          "seeks": 74,
+          "domSwaps": 22,
+          "cueBuilds": 44,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 22,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.8782000199426,
+          "wall": 133268.421
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 75.2306999929715,
+          "wall": 133268.5
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.125700015807524,
+          "wall": 133268.562
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.701800007838756,
+          "wall": 133268.625
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.205300010042265,
+          "wall": 133268.625,
+          "seeks": 78,
+          "domSwaps": 23,
+          "cueBuilds": 47,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 23,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.71349999890663,
+          "wall": 133268.687
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.29699999978766,
+          "wall": 133268.75
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.93050001072697,
+          "wall": 133268.812
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3736000109929591,
+          "wall": 133268.812,
+          "seeks": 81,
+          "domSwaps": 24,
+          "cueBuilds": 48,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 24,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.53680000919849,
+          "wall": 133268.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.63569999788888,
+          "wall": 133268.953
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 48.80379998940043,
+          "wall": 133269.015
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.46440001227893,
+          "wall": 133269.078
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1743000068236142,
+          "wall": 133269.078,
+          "seeks": 85,
+          "domSwaps": 25,
+          "cueBuilds": 51,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 25,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.251100017922,
+          "wall": 133269.14
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.59329998586327,
+          "wall": 133269.203
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 77.48599999467842,
+          "wall": 133269.281
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1711999832186848,
+          "wall": 133269.281,
+          "seeks": 88,
+          "domSwaps": 26,
+          "cueBuilds": 52,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 26,
+          "domMs": 0.30000001192092896,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 68.2426999846939,
+          "wall": 133269.343
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.536000007530674,
+          "wall": 133269.406
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.62749997363426,
+          "wall": 133269.468
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.659100002842024,
+          "wall": 133269.531
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2547999795060605,
+          "wall": 133269.531,
+          "seeks": 92,
+          "domSwaps": 27,
+          "cueBuilds": 55,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 27,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.96940000518225,
+          "wall": 133269.593
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 82.04350000596605,
+          "wall": 133269.687
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.50750001124106,
+          "wall": 133269.75
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2512999819591641,
+          "wall": 133269.75,
+          "seeks": 95,
+          "domSwaps": 28,
+          "cueBuilds": 56,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 28,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 55.23249998805113,
+          "wall": 133269.812
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.694599992828444,
+          "wall": 133269.875
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.1631999888923,
+          "wall": 133269.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.73209999199025,
+          "wall": 133270.0
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4391000149771571,
+          "wall": 133270.0,
+          "seeks": 99,
+          "domSwaps": 29,
+          "cueBuilds": 59,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 29,
+          "domMs": 0.30000001192092896,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.467999992193654,
+          "wall": 133270.062
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.24360001133755,
+          "wall": 133270.125
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.58279999019578,
+          "wall": 133270.187
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3213999918662012,
+          "wall": 133270.187,
+          "seeks": 102,
+          "domSwaps": 30,
+          "cueBuilds": 60,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 30,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 51.27640001592226,
+          "wall": 133270.25
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.878400000045076,
+          "wall": 133270.312
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 54.56049999338575,
+          "wall": 133270.375
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.75769999856129,
+          "wall": 133270.437
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3882000057492405,
+          "wall": 133270.437,
+          "seeks": 106,
+          "domSwaps": 31,
+          "cueBuilds": 63,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 31,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 51.486600015778095,
+          "wall": 133270.5
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.89499999466352,
+          "wall": 133270.546
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.80500000785105,
+          "wall": 133270.609
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.137300016824156,
+          "wall": 133270.671
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1212999816052616,
+          "wall": 133270.671,
+          "seeks": 110,
+          "domSwaps": 32,
+          "cueBuilds": 65,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 32,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.24169997544959,
+          "wall": 133270.734
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.790699996985495,
+          "wall": 133270.796
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.810400006128475,
+          "wall": 133270.859
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3873999996576458,
+          "wall": 133270.859,
+          "seeks": 113,
+          "domSwaps": 33,
+          "cueBuilds": 67,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 33,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.39809999777935,
+          "wall": 133270.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.54360000276938,
+          "wall": 133271.015
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.59820000035688,
+          "wall": 133271.093
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.7170999781228602,
+          "wall": 133271.093,
+          "seeks": 116,
+          "domSwaps": 34,
+          "cueBuilds": 68,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 34,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.07140001747757,
+          "wall": 133271.156
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.80509999021888,
+          "wall": 133271.218
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.26980000268668,
+          "wall": 133271.281
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.879200005438179,
+          "wall": 133271.312,
+          "seeks": 119,
+          "domSwaps": 35,
+          "cueBuilds": 70,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 35,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.476899980334565,
+          "wall": 133271.359
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.36930000805296,
+          "wall": 133271.421
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 45.84189999150112,
+          "wall": 133271.468
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.617699997033924,
+          "wall": 133271.531
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4549000188708305,
+          "wall": 133271.546,
+          "seeks": 123,
+          "domSwaps": 36,
+          "cueBuilds": 73,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 36,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.58750001061708,
+          "wall": 133271.593
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.24150000163354,
+          "wall": 133271.671
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.77960000745952,
+          "wall": 133271.734
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 6.448100000852719,
+          "wall": 133271.75,
+          "seeks": 126,
+          "domSwaps": 37,
+          "cueBuilds": 74,
+          "prepareMs": 0.20000000298023224,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 37,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.844499985454604,
+          "wall": 133271.812
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.05239998782054,
+          "wall": 133271.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.26470000203699,
+          "wall": 133271.953
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.2365000047721,
+          "wall": 133272.015
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4040999813005328,
+          "wall": 133272.015,
+          "seeks": 130,
+          "domSwaps": 38,
+          "cueBuilds": 77,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 38,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.80419997894205,
+          "wall": 133272.093
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.98630001745187,
+          "wall": 133272.156
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 64.10330001381226,
+          "wall": 133272.218
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.6646000042092055,
+          "wall": 133272.218,
+          "seeks": 133,
+          "domSwaps": 39,
+          "cueBuilds": 78,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 39,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.3539000088349,
+          "wall": 133272.296
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.838299988768995,
+          "wall": 133272.343
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.72170001082122,
+          "wall": 133272.421
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.999099987093359,
+          "wall": 133272.453,
+          "seeks": 136,
+          "domSwaps": 40,
+          "cueBuilds": 80,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 40,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 70.96569999703206,
+          "wall": 133272.515
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.45970000559464,
+          "wall": 133272.578
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.84070001775399,
+          "wall": 133272.64
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.27629999397323,
+          "wall": 133272.718
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1656000278890133,
+          "wall": 133272.718,
+          "seeks": 140,
+          "domSwaps": 41,
+          "cueBuilds": 83,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 41,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.13649999699555,
+          "wall": 133272.781
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.7171999795828,
+          "wall": 133272.843
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.9544999927748,
+          "wall": 133272.906
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.617999980226159,
+          "wall": 133272.906,
+          "seeks": 143,
+          "domSwaps": 42,
+          "cueBuilds": 85,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 42,
+          "domMs": 0.30000001192092896,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.75129997730255,
+          "wall": 133272.968
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.77960000745952,
+          "wall": 133273.031
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 82.3384000104852,
+          "wall": 133273.109
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3951000000815839,
+          "wall": 133273.109,
+          "seeks": 146,
+          "domSwaps": 43,
+          "cueBuilds": 86,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 43,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 76.98690000688657,
+          "wall": 133273.187
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 49.50799999642186,
+          "wall": 133273.25
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.83179997908883,
+          "wall": 133273.312
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.13620001915842,
+          "wall": 133273.359
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4902000257279724,
+          "wall": 133273.375,
+          "seeks": 150,
+          "domSwaps": 44,
+          "cueBuilds": 89,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 44,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.41249998775311,
+          "wall": 133273.421
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.64160002279095,
+          "wall": 133273.484
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.58439998398535,
+          "wall": 133273.546
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4251999964471906,
+          "wall": 133273.562,
+          "seeks": 153,
+          "domSwaps": 45,
+          "cueBuilds": 90,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 45,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.294399990700185,
+          "wall": 133273.609
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 77.19719997840002,
+          "wall": 133273.687
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 77.11209999979474,
+          "wall": 133273.765
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.2145000111777335,
+          "wall": 133273.781,
+          "seeks": 156,
+          "domSwaps": 46,
+          "cueBuilds": 92,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 46,
+          "domMs": 0.30000001192092896,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 70.35419999738224,
+          "wall": 133273.843
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.51439998112619,
+          "wall": 133273.921
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.67599999834783,
+          "wall": 133274.0
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.7850000003818423,
+          "wall": 133274.0,
+          "seeks": 159,
+          "domSwaps": 47,
+          "cueBuilds": 95,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 47,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.57909998204559,
+          "wall": 133274.078
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.244299984537065,
+          "wall": 133274.14
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.980499994708225,
+          "wall": 133274.203
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.615900023141876,
+          "wall": 133274.25
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2261999945621938,
+          "wall": 133274.265,
+          "seeks": 163,
+          "domSwaps": 48,
+          "cueBuilds": 97,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 48,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.88499998440966,
+          "wall": 133274.328
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.47269998816773,
+          "wall": 133274.39
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.59280000673607,
+          "wall": 133274.453
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3244000147096813,
+          "wall": 133274.468,
+          "seeks": 166,
+          "domSwaps": 49,
+          "cueBuilds": 98,
+          "prepareMs": 0.20000000298023224,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 49,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.42729999939911,
+          "wall": 133274.531
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.58609999995679,
+          "wall": 133274.578
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.369899975834414,
+          "wall": 133274.64
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.09189998684451,
+          "wall": 133274.718
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.5130999963730574,
+          "wall": 133274.718,
+          "seeks": 170,
+          "domSwaps": 50,
+          "cueBuilds": 101,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 50,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.02960000094026,
+          "wall": 133274.781
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.76309998752549,
+          "wall": 133274.843
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 64.8640000144951,
+          "wall": 133274.906
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.5855000237934291,
+          "wall": 133274.906,
+          "seeks": 173,
+          "domSwaps": 51,
+          "cueBuilds": 102,
+          "prepareMs": 0.20000000298023224,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 51,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 68.63950000843033,
+          "wall": 133274.984
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.44770000455901,
+          "wall": 133275.046
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.90000000363216,
+          "wall": 133275.109
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 67.12580000748858,
+          "wall": 133275.171
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 17.06499999272637,
+          "wall": 133275.187,
+          "seeks": 177,
+          "domSwaps": 52,
+          "cueBuilds": 105,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 52,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 81.48069999879226,
+          "wall": 133275.265
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.12829998508096,
+          "wall": 133275.328
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.63209999026731,
+          "wall": 133275.39
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1137999827042222,
+          "wall": 133275.39,
+          "seeks": 180,
+          "domSwaps": 53,
+          "cueBuilds": 107,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 53,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 75.10069999261759,
+          "wall": 133275.468
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.88450000202283,
+          "wall": 133275.531
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.98629999905825,
+          "wall": 133275.593
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.557500014314428,
+          "wall": 133275.593,
+          "seeks": 183,
+          "domSwaps": 54,
+          "cueBuilds": 109,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 54,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.45549999503419,
+          "wall": 133275.656
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.37719999928959,
+          "wall": 133275.718
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.51049998495728,
+          "wall": 133275.781
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.777600013650954,
+          "wall": 133275.843
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 4.739000025438145,
+          "wall": 133275.859,
+          "seeks": 187,
+          "domSwaps": 55,
+          "cueBuilds": 110,
+          "prepareMs": 0.19999998807907104,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 55,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.90720001421869,
+          "wall": 133275.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.992300000274554,
+          "wall": 133276.0
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.61380000715144,
+          "wall": 133276.062
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.276399998459965,
+          "wall": 133276.062,
+          "seeks": 190,
+          "domSwaps": 56,
+          "cueBuilds": 113,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 56,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.68649998493493,
+          "wall": 133276.14
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.76650000573136,
+          "wall": 133276.203
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.04049998149276,
+          "wall": 133276.265
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4547999890055507,
+          "wall": 133276.281,
+          "seeks": 193,
+          "domSwaps": 57,
+          "cueBuilds": 114,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 57,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.472099986625835,
+          "wall": 133276.328
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.116500003961846,
+          "wall": 133276.39
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.721199988620356,
+          "wall": 133276.453
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 68.94510000711307,
+          "wall": 133276.531
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.390100020216778,
+          "wall": 133276.531,
+          "seeks": 197,
+          "domSwaps": 58,
+          "cueBuilds": 117,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 58,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.00230001215823,
+          "wall": 133276.593
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.82230002316646,
+          "wall": 133276.656
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.540300000458956,
+          "wall": 133276.718
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.9043000065721571,
+          "wall": 133276.718,
+          "seeks": 200,
+          "domSwaps": 59,
+          "cueBuilds": 119,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 59,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.956699977396056,
+          "wall": 133276.781
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.64830000652,
+          "wall": 133276.859
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.88329998217523,
+          "wall": 133276.921
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.12389999139123,
+          "wall": 133276.968
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1940999829676002,
+          "wall": 133276.984,
+          "seeks": 204,
+          "domSwaps": 60,
+          "cueBuilds": 121,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 60,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.353900004178286,
+          "wall": 133277.046
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.770099993329495,
+          "wall": 133277.093
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 76.97090000147,
+          "wall": 133277.187
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 75.9169000084512,
+          "wall": 133277.265
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.567100000102073,
+          "wall": 133277.265,
+          "seeks": 208,
+          "domSwaps": 61,
+          "cueBuilds": 123,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 61,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.73980000778101,
+          "wall": 133277.328
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.10519998380914,
+          "wall": 133277.39
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1442000104580075,
+          "wall": 133277.39,
+          "seeks": 210,
+          "domSwaps": 62,
+          "cueBuilds": 125,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 62,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.35010002576746,
+          "wall": 133277.453
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.567000000039116,
+          "wall": 133277.515
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.89130000327714,
+          "wall": 133277.578
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.56749998871237,
+          "wall": 133277.656
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2465000036172569,
+          "wall": 133277.656,
+          "seeks": 214,
+          "domSwaps": 63,
+          "cueBuilds": 127,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 63,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.01539999851957,
+          "wall": 133277.718
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.672499996144325,
+          "wall": 133277.781
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 88.49580000969581,
+          "wall": 133277.875
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3102999946568161,
+          "wall": 133277.875,
+          "seeks": 217,
+          "domSwaps": 64,
+          "cueBuilds": 128,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 64,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.41819999902509,
+          "wall": 133277.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.269700003322214,
+          "wall": 133278.0
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.37750001857057,
+          "wall": 133278.078
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.670899993972853,
+          "wall": 133278.078,
+          "seeks": 220,
+          "domSwaps": 65,
+          "cueBuilds": 131,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 65,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.162600005744025,
+          "wall": 133278.125
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.20650000148453,
+          "wall": 133278.187
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.58089998643845,
+          "wall": 133278.25
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.22900001355447,
+          "wall": 133278.312
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2628999829757959,
+          "wall": 133278.328,
+          "seeks": 224,
+          "domSwaps": 66,
+          "cueBuilds": 133,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 66,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.54879998555407,
+          "wall": 133278.375
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.68670000624843,
+          "wall": 133278.437
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.00090001220815,
+          "wall": 133278.515
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3411999971140176,
+          "wall": 133278.515,
+          "seeks": 227,
+          "domSwaps": 67,
+          "cueBuilds": 134,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 67,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.46569998702034,
+          "wall": 133278.578
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.22660001064651,
+          "wall": 133278.64
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 80.33960001193918,
+          "wall": 133278.734
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 3.1592999876011163,
+          "wall": 133278.734,
+          "seeks": 230,
+          "domSwaps": 68,
+          "cueBuilds": 136,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 68,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.84150000708178,
+          "wall": 133278.796
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.21389999659732,
+          "wall": 133278.859
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.0039000089746,
+          "wall": 133278.921
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.32280001393519,
+          "wall": 133278.984
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2719999940600246,
+          "wall": 133278.984,
+          "seeks": 234,
+          "domSwaps": 69,
+          "cueBuilds": 139,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 69,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.16700001782738,
+          "wall": 133279.046
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.06070001120679,
+          "wall": 133279.125
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.758699990808964,
+          "wall": 133279.187
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.0102999988012016,
+          "wall": 133279.187,
+          "seeks": 237,
+          "domSwaps": 70,
+          "cueBuilds": 141,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 70,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.061999985715374,
+          "wall": 133279.25
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 87.34679999179207,
+          "wall": 133279.343
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.40449999575503,
+          "wall": 133279.406
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3764000032097101,
+          "wall": 133279.406,
+          "seeks": 240,
+          "domSwaps": 71,
+          "cueBuilds": 143,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 71,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.94989999756217,
+          "wall": 133279.453
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.55329999374226,
+          "wall": 133279.515
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.01520000468008,
+          "wall": 133279.578
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.69680001726374,
+          "wall": 133279.64
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1737000022549182,
+          "wall": 133279.656,
+          "seeks": 244,
+          "domSwaps": 72,
+          "cueBuilds": 145,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 72,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 75.72849999996834,
+          "wall": 133279.718
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.368800008902326,
+          "wall": 133279.781
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 53.99119999492541,
+          "wall": 133279.843
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 4.97229999746196,
+          "wall": 133279.859,
+          "seeks": 247,
+          "domSwaps": 73,
+          "cueBuilds": 146,
+          "prepareMs": 0.20000000298023224,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 73,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 79.0827999881003,
+          "wall": 133279.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 55.83229998592287,
+          "wall": 133280.0
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.97680002031848,
+          "wall": 133280.078
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.179000002797693,
+          "wall": 133280.078,
+          "seeks": 250,
+          "domSwaps": 74,
+          "cueBuilds": 148,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 74,
+          "domMs": 0.30000001192092896,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.71379997837357,
+          "wall": 133280.156
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.75640000542626,
+          "wall": 133280.218
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.72609998914413,
+          "wall": 133280.281
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 45.09119997965172,
+          "wall": 133280.328
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1377000191714615,
+          "wall": 133280.328,
+          "seeks": 254,
+          "domSwaps": 75,
+          "cueBuilds": 151,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 75,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.08759997691959,
+          "wall": 133280.39
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.02149999747053,
+          "wall": 133280.453
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.561099991900846,
+          "wall": 133280.515
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.00319999596104,
+          "wall": 133280.562
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 3.223299980163574,
+          "wall": 133280.578,
+          "seeks": 258,
+          "domSwaps": 76,
+          "cueBuilds": 153,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 76,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.61219999822788,
+          "wall": 133280.64
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.47019998612814,
+          "wall": 133280.718
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.410200007027015,
+          "wall": 133280.781
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2169999827165157,
+          "wall": 133280.781,
+          "seeks": 261,
+          "domSwaps": 77,
+          "cueBuilds": 155,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 77,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.694299990544096,
+          "wall": 133280.843
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 45.92229999252595,
+          "wall": 133280.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.49109999649227,
+          "wall": 133280.953
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.172999979229644,
+          "wall": 133281.015
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3441999908536673,
+          "wall": 133281.015,
+          "seeks": 265,
+          "domSwaps": 78,
+          "cueBuilds": 157,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 78,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.082799998577684,
+          "wall": 133281.078
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.463599977083504,
+          "wall": 133281.14
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.72960000508465,
+          "wall": 133281.203
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 6.753399997251108,
+          "wall": 133281.218,
+          "seeks": 268,
+          "domSwaps": 79,
+          "cueBuilds": 158,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 79,
+          "domMs": 0.30000001192092896,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 51.997600006870925,
+          "wall": 133281.281
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 75.10470002307557,
+          "wall": 133281.359
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.39890000061132,
+          "wall": 133281.421
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.567599990172312,
+          "wall": 133281.437,
+          "seeks": 271,
+          "domSwaps": 80,
+          "cueBuilds": 160,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 80,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.58550001378171,
+          "wall": 133281.5
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.0434999903664,
+          "wall": 133281.562
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.75019999803044,
+          "wall": 133281.625
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.6229999975767,
+          "wall": 133281.671
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4349000121001154,
+          "wall": 133281.687,
+          "seeks": 275,
+          "domSwaps": 81,
+          "cueBuilds": 163,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 81,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.90720000350848,
+          "wall": 133281.75
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.65970001509413,
+          "wall": 133281.828
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.24509998597205,
+          "wall": 133281.875
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 4.732899978989735,
+          "wall": 133281.89,
+          "seeks": 278,
+          "domSwaps": 82,
+          "cueBuilds": 164,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 82,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 45.95250001875684,
+          "wall": 133281.937
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.060700012603775,
+          "wall": 133282.0
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 65.77300000935793,
+          "wall": 133282.078
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.17390001984313,
+          "wall": 133282.14
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3632999907713383,
+          "wall": 133282.14,
+          "seeks": 282,
+          "domSwaps": 83,
+          "cueBuilds": 166,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 83,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.02019999991171,
+          "wall": 133282.203
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.284599989652634,
+          "wall": 133282.265
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.77050001034513,
+          "wall": 133282.343
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.348899986827746,
+          "wall": 133282.343,
+          "seeks": 285,
+          "domSwaps": 84,
+          "cueBuilds": 168,
+          "prepareMs": 0.20000000298023224,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 84,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.61310000810772,
+          "wall": 133282.421
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.35759999556467,
+          "wall": 133282.484
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.8148000058718,
+          "wall": 133282.546
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 44.80949998833239,
+          "wall": 133282.593
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1989999911747873,
+          "wall": 133282.593,
+          "seeks": 289,
+          "domSwaps": 85,
+          "cueBuilds": 171,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 85,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.44180001481436,
+          "wall": 133282.656
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.54249999579042,
+          "wall": 133282.718
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.147899988805875,
+          "wall": 133282.781
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.68009998672642,
+          "wall": 133282.859
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 4.380200000014156,
+          "wall": 133282.859,
+          "seeks": 293,
+          "domSwaps": 86,
+          "cueBuilds": 173,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 86,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 54.11220001406036,
+          "wall": 133282.921
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.536000015214086,
+          "wall": 133282.984
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.355199988000095,
+          "wall": 133283.031
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4164000167511404,
+          "wall": 133283.046,
+          "seeks": 296,
+          "domSwaps": 87,
+          "cueBuilds": 175,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 87,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.5166999923531,
+          "wall": 133283.109
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.61719999322668,
+          "wall": 133283.171
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.88470002193935,
+          "wall": 133283.234
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.653700005495921,
+          "wall": 133283.25,
+          "seeks": 299,
+          "domSwaps": 88,
+          "cueBuilds": 176,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 88,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.55019997782074,
+          "wall": 133283.296
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.34860001434572,
+          "wall": 133283.359
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.27559998235665,
+          "wall": 133283.421
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.05900000594556,
+          "wall": 133283.5
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3457000022754073,
+          "wall": 133283.515,
+          "seeks": 303,
+          "domSwaps": 89,
+          "cueBuilds": 179,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 89,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.56420000013895,
+          "wall": 133283.562
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.48050000774674,
+          "wall": 133283.625
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.80669999797828,
+          "wall": 133283.703
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.610299979802221,
+          "wall": 133283.703,
+          "seeks": 306,
+          "domSwaps": 90,
+          "cueBuilds": 181,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 90,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.321100000990555,
+          "wall": 133283.765
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.37670000619255,
+          "wall": 133283.828
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.9756999979727,
+          "wall": 133283.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.62759999744594,
+          "wall": 133283.968
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3879000034648925,
+          "wall": 133283.968,
+          "seeks": 310,
+          "domSwaps": 91,
+          "cueBuilds": 183,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 91,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.40809999103658,
+          "wall": 133284.031
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 72.43169998400845,
+          "wall": 133284.109
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.03140001161955,
+          "wall": 133284.171
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.178500009700656,
+          "wall": 133284.171,
+          "seeks": 313,
+          "domSwaps": 92,
+          "cueBuilds": 185,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 92,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.476600020891055,
+          "wall": 133284.234
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 45.37880001589656,
+          "wall": 133284.281
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.76350001199171,
+          "wall": 133284.343
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.55879998509772,
+          "wall": 133284.39
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.321500021731481,
+          "wall": 133284.406,
+          "seeks": 317,
+          "domSwaps": 93,
+          "cueBuilds": 187,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 93,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.6534999969881,
+          "wall": 133284.468
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.52070001070388,
+          "wall": 133284.531
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.00349999521859,
+          "wall": 133284.593
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.9148999999742955,
+          "wall": 133284.609,
+          "seeks": 320,
+          "domSwaps": 94,
+          "cueBuilds": 189,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 94,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.71640000259504,
+          "wall": 133284.656
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.0170999779366,
+          "wall": 133284.734
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.14619999588467,
+          "wall": 133284.812
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.8110000130254775,
+          "wall": 133284.812,
+          "seeks": 323,
+          "domSwaps": 95,
+          "cueBuilds": 190,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 95,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.15400000172667,
+          "wall": 133284.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.91040000016801,
+          "wall": 133284.953
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.93279998074286,
+          "wall": 133285.015
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.204200002364814,
+          "wall": 133285.078
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1649999942164868,
+          "wall": 133285.078,
+          "seeks": 327,
+          "domSwaps": 96,
+          "cueBuilds": 193,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 96,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.829300007550046,
+          "wall": 133285.14
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.05380001058802,
+          "wall": 133285.203
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.61730000167154,
+          "wall": 133285.265
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.256999996257946,
+          "wall": 133285.265,
+          "seeks": 330,
+          "domSwaps": 97,
+          "cueBuilds": 194,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 97,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 66.78600001032464,
+          "wall": 133285.343
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.96970000280999,
+          "wall": 133285.39
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.356700007105246,
+          "wall": 133285.453
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.14119999902323,
+          "wall": 133285.515
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1805999965872616,
+          "wall": 133285.515,
+          "seeks": 334,
+          "domSwaps": 98,
+          "cueBuilds": 197,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 98,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 75.63889998709783,
+          "wall": 133285.593
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 71.45160000072792,
+          "wall": 133285.671
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.829799997620285,
+          "wall": 133285.734
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.5200000198092312,
+          "wall": 133285.75,
+          "seeks": 337,
+          "domSwaps": 99,
+          "cueBuilds": 198,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 99,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 55.2429000090342,
+          "wall": 133285.796
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.84909999440424,
+          "wall": 133285.859
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.89490000158548,
+          "wall": 133285.921
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.61240001115948,
+          "wall": 133285.937,
+          "seeks": 340,
+          "domSwaps": 100,
+          "cueBuilds": 200,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 100,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.366699980571866,
+          "wall": 133286.0
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.591099995188415,
+          "wall": 133286.062
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.46870000823401,
+          "wall": 133286.125
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.80909999157302,
+          "wall": 133286.187
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.28900000709109,
+          "wall": 133286.187,
+          "seeks": 344,
+          "domSwaps": 101,
+          "cueBuilds": 203,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 101,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.199900017119944,
+          "wall": 133286.25
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.99389998964034,
+          "wall": 133286.312
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 67.85699998727068,
+          "wall": 133286.39
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.266200008103624,
+          "wall": 133286.39,
+          "seeks": 347,
+          "domSwaps": 102,
+          "cueBuilds": 205,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 102,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.424899994861335,
+          "wall": 133286.453
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 46.36529998970218,
+          "wall": 133286.5
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.45120000676252,
+          "wall": 133286.562
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 53.5956000094302,
+          "wall": 133286.609
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4579000126104802,
+          "wall": 133286.609,
+          "seeks": 351,
+          "domSwaps": 103,
+          "cueBuilds": 207,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 103,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.31680000200868,
+          "wall": 133286.671
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.95410002209246,
+          "wall": 133286.75
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 68.79750001826324,
+          "wall": 133286.828
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3668000174220651,
+          "wall": 133286.828,
+          "seeks": 354,
+          "domSwaps": 104,
+          "cueBuilds": 209,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 104,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.69060000684112,
+          "wall": 133286.89
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 62.21380000351928,
+          "wall": 133286.953
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 69.95720000122674,
+          "wall": 133287.031
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 5.834400013554841,
+          "wall": 133287.046,
+          "seeks": 357,
+          "domSwaps": 105,
+          "cueBuilds": 210,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 105,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 63.64539999049157,
+          "wall": 133287.109
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.22870000358671,
+          "wall": 133287.171
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.81420000898652,
+          "wall": 133287.234
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.96510000457056,
+          "wall": 133287.296
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.264999998966232,
+          "wall": 133287.296,
+          "seeks": 361,
+          "domSwaps": 106,
+          "cueBuilds": 213,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 106,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.86550001357682,
+          "wall": 133287.359
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.97870001010597,
+          "wall": 133287.421
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 74.10599998547696,
+          "wall": 133287.5
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4251999964471906,
+          "wall": 133287.5,
+          "seeks": 364,
+          "domSwaps": 107,
+          "cueBuilds": 214,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 107,
+          "domMs": 0.3999999910593033,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 57.027499977266416,
+          "wall": 133287.562
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.110599988140166,
+          "wall": 133287.625
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 59.41119999624789,
+          "wall": 133287.687
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.58429999393411,
+          "wall": 133287.75
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.3419999924954027,
+          "wall": 133287.765,
+          "seeks": 368,
+          "domSwaps": 108,
+          "cueBuilds": 217,
+          "prepareMs": 0,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 108,
+          "domMs": 0.5,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.864999977638945,
+          "wall": 133287.828
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 73.20429998799227,
+          "wall": 133287.906
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.31180000375025,
+          "wall": 133287.968
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.6070000128820539,
+          "wall": 133287.968,
+          "seeks": 371,
+          "domSwaps": 109,
+          "cueBuilds": 219,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 109,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.01980000291951,
+          "wall": 133288.031
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.22549998993054,
+          "wall": 133288.093
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.645699995802715,
+          "wall": 133288.156
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 54.06340002082288,
+          "wall": 133288.203
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1360000062268227,
+          "wall": 133288.218,
+          "seeks": 375,
+          "domSwaps": 110,
+          "cueBuilds": 221,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 110,
+          "domMs": 0.4000000059604645,
+          "animationCount": 18,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.81499999668449,
+          "wall": 133288.265
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.04319999576546,
+          "wall": 133288.328
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 58.86260000988841,
+          "wall": 133288.39
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.6352999955415726,
+          "wall": 133288.406,
+          "seeks": 378,
+          "domSwaps": 111,
+          "cueBuilds": 222,
+          "prepareMs": 0.10000000894069672,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 111,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.10000000894069672
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 85.03849999397062,
+          "wall": 133288.484
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 64.62210000609048,
+          "wall": 133288.546
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 56.14150001201779,
+          "wall": 133288.609
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.13640000927262,
+          "wall": 133288.609,
+          "seeks": 381,
+          "domSwaps": 112,
+          "cueBuilds": 223,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 112,
+          "domMs": 0.29999999701976776,
+          "animationCount": 18,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.91600001673214,
+          "wall": 133288.671
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 60.83020000369288,
+          "wall": 133288.734
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 61.53879998601042,
+          "wall": 133288.796
+        },
+        {
+          "phase": "motion_clock_frame",
+          "duration_ms": 67.5725000037346,
+          "wall": 133288.875
+        }
+      ]
+    }
+  ],
+  "web_worker_alive": true,
+  "web_configuration_generation": 112,
+  "prepared_captions": 224,
+  "_archived_arrays": {
+    "calls": 44944,
+    "frames": 1550,
+    "heartbeat": 4086,
+    "web_metrics": 497
+  },
+  "_raw_record": {
+    "file": "boundary-web-before.raw.json.gz",
+    "sha256": "8313f60436b4c9bd5f58fc140ac2a85ab68a3811c4f5c1b6168483980441fbab",
+    "uncompressed_bytes": 11828501
+  }
+}

@@ -1,0 +1,2236 @@
+{
+  "passed": true,
+  "checks": {
+    "requested_boundaries": true,
+    "bounded_playback_duration": true,
+    "selected_unchanged": true,
+    "no_edit_side_effects": true,
+    "p95_below_16_7": true,
+    "max_below_50": true,
+    "manual_click_edits": true
+  },
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "22dce5c929b4cdc149e33d2c3493c84accc777e7",
+    "git_dirty": true,
+    "build_time": "2026-09-11T19:02:44Z",
+    "build_channel": "cli-playhead-html-20260912-r6",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r6\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "f8eab2f40831e90c2d3e54aa5c7ddd19d8a74222698efe594b8e9844b342e274",
+    "source_file_count": 557,
+    "mode": "packaged"
+  },
+  "legacy_playback_module_replay": false,
+  "panels": {
+    "requested": "both",
+    "list_visible": true,
+    "tools_visible": true
+  },
+  "tracks": 1,
+  "capture_running": true,
+  "geometry": [
+    732,
+    313,
+    600,
+    338
+  ],
+  "window_geometry": [
+    437,
+    157,
+    1320,
+    880
+  ],
+  "playback_seconds": 7.656527799990727,
+  "summary": {
+    "boundary_handler": {
+      "n": 32,
+      "p50_ms": 5.8148,
+      "p95_ms": 7.2434,
+      "p99_ms": 24.1271,
+      "max_ms": 24.1271
+    },
+    "boundary_frame_delta": {
+      "n": 32,
+      "p50_ms": 16.0578,
+      "p95_ms": 17.6841,
+      "p99_ms": 17.7977,
+      "max_ms": 17.7977
+    },
+    "ordinary_frame_delta": {
+      "n": 423,
+      "p50_ms": 16.009,
+      "p95_ms": 26.8685,
+      "p99_ms": 33.6156,
+      "max_ms": 112.7829
+    },
+    "gui_heartbeat": {
+      "n": 1262,
+      "p50_ms": 5.1008,
+      "p95_ms": 11.0674,
+      "p99_ms": 24.3984,
+      "max_ms": 112.1123
+    },
+    "functions": {
+      "studio_playback_flow.py:_position_changed": {
+        "n": 967,
+        "p50_ms": 0.0325,
+        "p95_ms": 3.4661,
+        "p99_ms": 6.4471,
+        "max_ms": 24.1469
+      },
+      "audio_playback_graph.py:configure": {
+        "n": 912,
+        "p50_ms": 0.0042,
+        "p95_ms": 0.0061,
+        "p99_ms": 0.0079,
+        "max_ms": 0.1256
+      },
+      "studio_video_flow.py:raise_": {
+        "n": 792,
+        "p50_ms": 0.0528,
+        "p95_ms": 0.1105,
+        "p99_ms": 0.2024,
+        "max_ms": 0.3547
+      },
+      "studio_video_flow.py:_activate_multitrack_preview": {
+        "n": 456,
+        "p50_ms": 1.4271,
+        "p95_ms": 1.8622,
+        "p99_ms": 2.2595,
+        "max_ms": 18.1738
+      },
+      "studio_runtime_state.py:cues_at": {
+        "n": 1919,
+        "p50_ms": 0.0056,
+        "p95_ms": 0.0105,
+        "p99_ms": 0.0171,
+        "max_ms": 2.1734
+      },
+      "studio_playback_flow.py:_update_active_cues": {
+        "n": 456,
+        "p50_ms": 0.0538,
+        "p95_ms": 0.5317,
+        "p99_ms": 0.6421,
+        "max_ms": 0.7828
+      },
+      "studio_advanced_flow.py:_renderer_cue_at_playhead": {
+        "n": 1429,
+        "p50_ms": 0.024,
+        "p95_ms": 0.0365,
+        "p99_ms": 0.0634,
+        "max_ms": 2.2012
+      },
+      "studio_advanced_flow.py:_activate_selected_advanced_if_needed": {
+        "n": 456,
+        "p50_ms": 0.0829,
+        "p95_ms": 0.8463,
+        "p99_ms": 0.9357,
+        "max_ms": 3.6047
+      },
+      "studio_advanced_flow.py:setVisible": {
+        "n": 912,
+        "p50_ms": 0.0026,
+        "p95_ms": 0.216,
+        "p99_ms": 0.3841,
+        "max_ms": 2.7339
+      },
+      "studio_video_canvas.py:active_compositor_overlay_ids": {
+        "n": 456,
+        "p50_ms": 0.0029,
+        "p95_ms": 0.0045,
+        "p99_ms": 0.0065,
+        "max_ms": 0.0125
+      },
+      "studio_mpv.py:applied_visual_state": {
+        "n": 456,
+        "p50_ms": 0.0085,
+        "p95_ms": 0.0116,
+        "p99_ms": 0.0167,
+        "max_ms": 0.1011
+      },
+      "studio_mpv.py:observed_property": {
+        "n": 456,
+        "p50_ms": 0.0062,
+        "p95_ms": 0.008,
+        "p99_ms": 0.0121,
+        "max_ms": 0.0435
+      },
+      "studio_advanced_flow.py:subtitle_visibility_trace": {
+        "n": 456,
+        "p50_ms": 0.2099,
+        "p95_ms": 0.343,
+        "p99_ms": 0.4562,
+        "max_ms": 1.2014
+      },
+      "studio_advanced_flow.py:ensure_active_subtitle_renderer": {
+        "n": 456,
+        "p50_ms": 0.3914,
+        "p95_ms": 1.055,
+        "p99_ms": 3.103,
+        "max_ms": 4.441
+      },
+      "studio_playback_flow.py:_apply_project_playhead": {
+        "n": 456,
+        "p50_ms": 2.5859,
+        "p95_ms": 4.7841,
+        "p99_ms": 6.9172,
+        "max_ms": 24.1271
+      },
+      "studio_playback_flow.py:_flush_pending_playhead": {
+        "n": 458,
+        "p50_ms": 2.8434,
+        "p95_ms": 5.1593,
+        "p99_ms": 7.2054,
+        "max_ms": 24.3653
+      },
+      "studio_timeline.py:_paint_timeline": {
+        "n": 430,
+        "p50_ms": 0.6682,
+        "p95_ms": 0.9016,
+        "p99_ms": 1.1492,
+        "max_ms": 1.4839
+      },
+      "studio_advanced_flow.py:_ensure_web_live_preview": {
+        "n": 32,
+        "p50_ms": 0.3222,
+        "p95_ms": 0.3746,
+        "p99_ms": 0.3899,
+        "max_ms": 0.3899
+      },
+      "studio_advanced_flow.py:_schedule_advanced_preview": {
+        "n": 32,
+        "p50_ms": 0.6293,
+        "p95_ms": 1.6074,
+        "p99_ms": 2.8007,
+        "max_ms": 2.8007
+      },
+      "style_recipe.py:recipe_payload_for_style": {
+        "n": 868,
+        "p50_ms": 0.0026,
+        "p95_ms": 0.0033,
+        "p99_ms": 0.0047,
+        "max_ms": 0.0205
+      },
+      "studio_advanced_flow.py:raise_": {
+        "n": 336,
+        "p50_ms": 0.002,
+        "p95_ms": 0.0408,
+        "p99_ms": 0.0537,
+        "max_ms": 0.135
+      },
+      "studio_advanced_flow.py:_queue_live_layer_prefetch": {
+        "n": 31,
+        "p50_ms": 0.0324,
+        "p95_ms": 0.065,
+        "p99_ms": 0.1984,
+        "max_ms": 0.1984
+      },
+      "subtitle_raster_publisher.py:revoke": {
+        "n": 95,
+        "p50_ms": 0.011,
+        "p95_ms": 0.0159,
+        "p99_ms": 0.0202,
+        "max_ms": 0.0202
+      },
+      "studio_video_canvas.py:_trace_compositor_event": {
+        "n": 95,
+        "p50_ms": 0.1723,
+        "p95_ms": 0.3075,
+        "p99_ms": 2.4523,
+        "max_ms": 2.4523
+      },
+      "live_web_preview.py:configure_prepared": {
+        "n": 31,
+        "p50_ms": 0.0109,
+        "p95_ms": 0.013,
+        "p99_ms": 0.0171,
+        "max_ms": 0.0171
+      },
+      "studio_video_canvas.py:remove_compositor_overlay": {
+        "n": 32,
+        "p50_ms": 0.2138,
+        "p95_ms": 2.47,
+        "p99_ms": 2.5408,
+        "max_ms": 2.5408
+      },
+      "studio_live_canvas.py:hideEvent": {
+        "n": 32,
+        "p50_ms": 0.2357,
+        "p95_ms": 2.5085,
+        "p99_ms": 2.5647,
+        "max_ms": 2.5647
+      }
+    }
+  },
+  "stage_counts": {
+    "position": 1881,
+    "lookup": 3804,
+    "selection": 0,
+    "inspector": 0,
+    "style": 0,
+    "render": 975,
+    "track": 0,
+    "autosave": 0,
+    "seek": 0,
+    "timeline_paint": 430,
+    "media": 456,
+    "nodes": 975,
+    "revision": 0,
+    "lifecycle": 4986,
+    "qt_selection_scroll": 0,
+    "gui_image_decode": 0
+  },
+  "web_workers": [
+    {
+      "generation": 32,
+      "metrics": [
+        {
+          "phase": "page_load",
+          "duration_ms": 1722.1556000004057,
+          "wall": 144999.921,
+          "seeks": 0,
+          "domSwaps": 1,
+          "cueBuilds": 3,
+          "prepareMs": 0.10000002384185791,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 1,
+          "domMs": 0.5999999940395355
+        },
+        {
+          "phase": "play",
+          "duration_ms": 4.088199988473207,
+          "wall": 145001.437,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.5807999987155199,
+          "wall": 145001.437,
+          "cdp_interval_ms": 0,
+          "cdp_ack_ms": 0.1774000000000342,
+          "latest_age_ms": 3,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927594.867
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 3.545200015651062,
+          "wall": 145001.468,
+          "cdp_interval_ms": 20.91650000000027,
+          "cdp_ack_ms": 0.2468999999996413,
+          "latest_age_ms": 1,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927616.077
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 54.369799996493384,
+          "wall": 145001.562,
+          "cdp_interval_ms": 61.00659999999971,
+          "cdp_ack_ms": 0.1876999999999498,
+          "latest_age_ms": 44,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927677.0989
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 58.767200011061504,
+          "wall": 145001.625,
+          "cdp_interval_ms": 77.3421000000003,
+          "cdp_ack_ms": 0.22359999999980573,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927754.262
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.5061000012792647,
+          "wall": 145001.656,
+          "seeks": 1,
+          "domSwaps": 2,
+          "cueBuilds": 3,
+          "prepareMs": 0.10000002384185791,
+          "cuePoolHits": 1,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 1.699999988079071
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.5866000030655414,
+          "wall": 145001.671,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.32679998548701406,
+          "wall": 145001.671,
+          "cdp_interval_ms": 77.4694999999997,
+          "cdp_ack_ms": 0.18600000000014916,
+          "latest_age_ms": 0,
+          "skipped_sequences": 4,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927832.0178
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.41459998465143144,
+          "wall": 145001.687,
+          "cdp_interval_ms": 15.568900000000212,
+          "cdp_ack_ms": 0.1851000000001477,
+          "latest_age_ms": 2,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927847.334
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 52.57369999890216,
+          "wall": 145001.796,
+          "cdp_interval_ms": 61.15520000000015,
+          "cdp_ack_ms": 0.16849999999976717,
+          "latest_age_ms": 46,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927908.7788
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 57.29820000124164,
+          "wall": 145001.859,
+          "cdp_interval_ms": 77.65209999999979,
+          "cdp_ack_ms": 0.19689999999991414,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153927986.196
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2750999885611236,
+          "wall": 145001.875,
+          "seeks": 2,
+          "domSwaps": 3,
+          "cueBuilds": 4,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 2,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.5
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.1446000135038048,
+          "wall": 145001.875,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.8119999731425196,
+          "wall": 145001.89,
+          "cdp_interval_ms": 51.73649999999998,
+          "cdp_ack_ms": 0.1932000000001608,
+          "latest_age_ms": 1,
+          "skipped_sequences": 8,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928037.926
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.4669999945908785,
+          "wall": 145001.906,
+          "cdp_interval_ms": 11.442000000000007,
+          "cdp_ack_ms": 0.18209999999999127,
+          "latest_age_ms": 15,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928049.54
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 52.1061000181362,
+          "wall": 145002.0,
+          "cdp_interval_ms": 60.86270000000013,
+          "cdp_ack_ms": 0.22399999999970532,
+          "latest_age_ms": 44,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928110.312
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 45.03599999588914,
+          "wall": 145002.062,
+          "cdp_interval_ms": 77.2167999999997,
+          "cdp_ack_ms": 0.1809000000002925,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928187.357
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2190999987069517,
+          "wall": 145002.125,
+          "seeks": 3,
+          "domSwaps": 4,
+          "cueBuilds": 6,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 3,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.5
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.4165999891702086,
+          "wall": 145002.125,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.0910000128205866,
+          "wall": 145002.156,
+          "cdp_interval_ms": 60.84569999999985,
+          "cdp_ack_ms": 0.20470000000022992,
+          "latest_age_ms": 2,
+          "skipped_sequences": 13,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928310.43
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.7577000069431961,
+          "wall": 145002.171,
+          "cdp_interval_ms": 15.603000000000065,
+          "cdp_ack_ms": 0.1671000000001186,
+          "latest_age_ms": 4,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928326.0332
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.118399996776134,
+          "wall": 145002.265,
+          "cdp_interval_ms": 61.789600000000064,
+          "cdp_ack_ms": 0.27999999999974534,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928387.381
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.6052999892272055,
+          "wall": 145002.328,
+          "seeks": 4,
+          "domSwaps": 5,
+          "cueBuilds": 7,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 4,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000002384185791,
+          "animationCount": 0,
+          "seekMs": 0.5
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.057500008959323,
+          "wall": 145002.328,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.433700013672933,
+          "wall": 145002.343,
+          "cdp_interval_ms": 39.3162999999995,
+          "cdp_ack_ms": 0.16370000000006257,
+          "latest_age_ms": 2,
+          "skipped_sequences": 17,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928494.038
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.4675000091083348,
+          "wall": 145002.359,
+          "cdp_interval_ms": 16.70600000000013,
+          "cdp_ack_ms": 0.26820000000043365,
+          "latest_age_ms": 4,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928510.334
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 38.593700010096654,
+          "wall": 145002.453,
+          "cdp_interval_ms": 62.178100000000086,
+          "cdp_ack_ms": 0.23720000000048458,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928572.65
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 38.463300006696954,
+          "wall": 145002.515,
+          "cdp_interval_ms": 61.28780000000006,
+          "cdp_ack_ms": 0.17990000000008877,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928634.13
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.0963000133633614,
+          "wall": 145002.546,
+          "seeks": 5,
+          "domSwaps": 6,
+          "cueBuilds": 7,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 5,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.4000000059604645
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.539000018965453,
+          "wall": 145002.546,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.8188000065274537,
+          "wall": 145002.562,
+          "cdp_interval_ms": 75.92619999999988,
+          "cdp_ack_ms": 0.21280000000024302,
+          "latest_age_ms": 8,
+          "skipped_sequences": 21,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928709.9111
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.87569999252446,
+          "wall": 145002.578,
+          "cdp_interval_ms": 14.965400000000045,
+          "cdp_ack_ms": 0.18630000000030122,
+          "latest_age_ms": 10,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928724.926
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 43.92679999000393,
+          "wall": 145002.656,
+          "cdp_interval_ms": 62.952000000000226,
+          "cdp_ack_ms": 0.23149999999986903,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928787.8462
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 43.26830001082271,
+          "wall": 145002.734,
+          "cdp_interval_ms": 78.1903999999995,
+          "cdp_ack_ms": 0.21010000000023865,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928866.204
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.0203000167384744,
+          "wall": 145002.765,
+          "seeks": 6,
+          "domSwaps": 7,
+          "cueBuilds": 8,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 6,
+          "cuePoolMisses": 1,
+          "domMs": 0.20000001788139343,
+          "animationCount": 0,
+          "seekMs": 0.5
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2071000237483531,
+          "wall": 145002.765,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.43489999370649457,
+          "wall": 145002.781,
+          "cdp_interval_ms": 72.39820000000054,
+          "cdp_ack_ms": 0.21410000000014406,
+          "latest_age_ms": 4,
+          "skipped_sequences": 25,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928937.701
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.38180002593435347,
+          "wall": 145002.796,
+          "cdp_interval_ms": 5.091300000000047,
+          "cdp_ack_ms": 0.16979999999966822,
+          "latest_age_ms": 4,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153928943.82
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 43.90990000683814,
+          "wall": 145002.875,
+          "cdp_interval_ms": 60.945299999999406,
+          "cdp_ack_ms": 0.24279999999998836,
+          "latest_age_ms": 33,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929004.2678
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 44.99009999562986,
+          "wall": 145002.937,
+          "cdp_interval_ms": 64.26510000000053,
+          "cdp_ack_ms": 0.3346000000001368,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929068.922
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1664000048767775,
+          "wall": 145003.015,
+          "seeks": 7,
+          "domSwaps": 8,
+          "cueBuilds": 10,
+          "prepareMs": 0,
+          "cuePoolHits": 7,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.4000000059604645
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.0215999791398644,
+          "wall": 145003.015,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.4104000108782202,
+          "wall": 145003.031,
+          "cdp_interval_ms": 44.923799999999574,
+          "cdp_ack_ms": 0.2058999999999287,
+          "latest_age_ms": 5,
+          "skipped_sequences": 30,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929176.3389
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.8831999730318785,
+          "wall": 145003.031,
+          "cdp_interval_ms": 16.095900000000256,
+          "cdp_ack_ms": 0.20079999999961728,
+          "latest_age_ms": 1,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929192.2878
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.10310001508333,
+          "wall": 145003.125,
+          "cdp_interval_ms": 62.04979999999978,
+          "cdp_ack_ms": 0.2448000000003958,
+          "latest_age_ms": 33,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929254.204
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8084000039380044,
+          "wall": 145003.203,
+          "seeks": 8,
+          "domSwaps": 9,
+          "cueBuilds": 10,
+          "prepareMs": 0,
+          "cuePoolHits": 8,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000002384185791,
+          "animationCount": 0,
+          "seekMs": 0.29999998211860657
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.964900002349168,
+          "wall": 145003.203,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.529799988726154,
+          "wall": 145003.218,
+          "cdp_interval_ms": 53.770300000000134,
+          "cdp_ack_ms": 0.29249999999956344,
+          "latest_age_ms": 2,
+          "skipped_sequences": 34,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929371.33
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.870799984317273,
+          "wall": 145003.234,
+          "cdp_interval_ms": 8.998899999999594,
+          "cdp_ack_ms": 0.2736000000004424,
+          "latest_age_ms": 5,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929380.415
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.774400007445365,
+          "wall": 145003.328,
+          "cdp_interval_ms": 76.85670000000027,
+          "cdp_ack_ms": 0.34429999999974825,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929457.204
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 49.812500015832484,
+          "wall": 145003.421,
+          "cdp_interval_ms": 93.40160000000014,
+          "cdp_ack_ms": 0.292699999999968,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929550.963
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3795999984722584,
+          "wall": 145003.437,
+          "seeks": 9,
+          "domSwaps": 10,
+          "cueBuilds": 11,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 9,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.3999999761581421
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.824999984819442,
+          "wall": 145003.453,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 3.4995999885722995,
+          "wall": 145003.453,
+          "cdp_interval_ms": 54.413800000000265,
+          "cdp_ack_ms": 0.395699999999124,
+          "latest_age_ms": 2,
+          "skipped_sequences": 38,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929605.47
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.7689999765716493,
+          "wall": 145003.484,
+          "cdp_interval_ms": 22.009000000000015,
+          "cdp_ack_ms": 0.2267999999994572,
+          "latest_age_ms": 5,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929627.397
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.26859998703003,
+          "wall": 145003.562,
+          "cdp_interval_ms": 60.740499999999884,
+          "cdp_ack_ms": 0.2782999999999447,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929687.958
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.84750000038184,
+          "wall": 145003.625,
+          "cdp_interval_ms": 61.55289999999968,
+          "cdp_ack_ms": 0.1756999999997788,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929749.781
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 0.9194999875035137,
+          "wall": 145003.687,
+          "seeks": 10,
+          "domSwaps": 11,
+          "cueBuilds": 13,
+          "prepareMs": 0,
+          "cuePoolHits": 10,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.4337000029627234,
+          "wall": 145003.687,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.9864000021480024,
+          "wall": 145003.703,
+          "cdp_interval_ms": 45.93539999999939,
+          "cdp_ack_ms": 0.19820000000072469,
+          "latest_age_ms": 5,
+          "skipped_sequences": 43,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929858.6372
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 43.450299999676645,
+          "wall": 145003.796,
+          "cdp_interval_ms": 63.00390000000061,
+          "cdp_ack_ms": 0.25379999999950087,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929921.33
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 38.92739998991601,
+          "wall": 145003.859,
+          "cdp_interval_ms": 61.51679999999942,
+          "cdp_ack_ms": 0.16380000000026484,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153929983.209
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1733000283129513,
+          "wall": 145003.921,
+          "seeks": 11,
+          "domSwaps": 12,
+          "cueBuilds": 14,
+          "prepareMs": 0.10000002384185791,
+          "cuePoolHits": 11,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.3999999761581421
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.3883000065106899,
+          "wall": 145003.921,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.6245999722741544,
+          "wall": 145003.953,
+          "cdp_interval_ms": 60.55279999999948,
+          "cdp_ack_ms": 0.3838000000005195,
+          "latest_age_ms": 1,
+          "skipped_sequences": 47,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930104.353
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.76750000240281,
+          "wall": 145004.046,
+          "cdp_interval_ms": 61.34490000000005,
+          "cdp_ack_ms": 0.15010000000074797,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930166.2122
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 49.40429999260232,
+          "wall": 145004.109,
+          "cdp_interval_ms": 71.90890000000036,
+          "cdp_ack_ms": 0.2559000000001106,
+          "latest_age_ms": 21,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930237.737
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3239000109024346,
+          "wall": 145004.125,
+          "seeks": 12,
+          "domSwaps": 13,
+          "cueBuilds": 14,
+          "prepareMs": 0.10000002384185791,
+          "cuePoolHits": 12,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.5999999940395355
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.071900002192706,
+          "wall": 145004.125,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.675899995258078,
+          "wall": 145004.156,
+          "cdp_interval_ms": 66.7492000000002,
+          "cdp_ack_ms": 0.23909999999978027,
+          "latest_age_ms": 3,
+          "skipped_sequences": 50,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930304.467
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 2.519500005291775,
+          "wall": 145004.187,
+          "cdp_interval_ms": 16.616100000000188,
+          "cdp_ack_ms": 0.24589999999989232,
+          "latest_age_ms": 21,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930321.01
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.312400018796325,
+          "wall": 145004.265,
+          "cdp_interval_ms": 62.45729999999912,
+          "cdp_ack_ms": 0.18730000000050495,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930383.7769
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.09679999924265,
+          "wall": 145004.312,
+          "cdp_interval_ms": 60.956200000000536,
+          "cdp_ack_ms": 0.1691000000000713,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930444.9219
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1263999913353473,
+          "wall": 145004.359,
+          "seeks": 13,
+          "domSwaps": 14,
+          "cueBuilds": 15,
+          "prepareMs": 0,
+          "cuePoolHits": 13,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.3999999761581421
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.1409000144340098,
+          "wall": 145004.359,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.38670000503771007,
+          "wall": 145004.359,
+          "cdp_interval_ms": 76.46600000000035,
+          "cdp_ack_ms": 0.20949999999993452,
+          "latest_age_ms": 1,
+          "skipped_sequences": 54,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930521.019
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.3392999933566898,
+          "wall": 145004.375,
+          "cdp_interval_ms": 2.546299999999974,
+          "cdp_ack_ms": 0.1493000000000393,
+          "latest_age_ms": 5,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930523.984
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.05370000959374,
+          "wall": 145004.468,
+          "cdp_interval_ms": 62.16309999999976,
+          "cdp_ack_ms": 0.229099999999562,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930586.0022
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.524199994048104,
+          "wall": 145004.531,
+          "cdp_interval_ms": 62.79789999999957,
+          "cdp_ack_ms": 0.3644000000003871,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930648.9128
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1802999943029135,
+          "wall": 145004.609,
+          "seeks": 14,
+          "domSwaps": 15,
+          "cueBuilds": 17,
+          "prepareMs": 0,
+          "cuePoolHits": 14,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.20000001788139343
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.1661000025924295,
+          "wall": 145004.609,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.41310000233352184,
+          "wall": 145004.625,
+          "cdp_interval_ms": 50.570700000000215,
+          "cdp_ack_ms": 0.17729999999937718,
+          "latest_age_ms": 2,
+          "skipped_sequences": 59,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930771.69
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.5783999804407358,
+          "wall": 145004.64,
+          "cdp_interval_ms": 29.665099999999256,
+          "cdp_ack_ms": 0.23730000000068685,
+          "latest_age_ms": 2,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930801.307
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.60780001641251,
+          "wall": 145004.734,
+          "cdp_interval_ms": 60.83140000000003,
+          "cdp_ack_ms": 0.19540000000051805,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930862.229
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2237000046297908,
+          "wall": 145004.828,
+          "seeks": 15,
+          "domSwaps": 16,
+          "cueBuilds": 18,
+          "prepareMs": 0,
+          "cuePoolHits": 15,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.0553000029176474,
+          "wall": 145004.828,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.505700008943677,
+          "wall": 145004.843,
+          "cdp_interval_ms": 63.050500000000284,
+          "cdp_ack_ms": 0.21999999999934516,
+          "latest_age_ms": 10,
+          "skipped_sequences": 63,
+          "frame_source": "screencast",
+          "captured_ms": 1789153930988.6292
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.270500011742115,
+          "wall": 145004.875,
+          "cdp_interval_ms": 29.538700000000063,
+          "cdp_ack_ms": 0.2627999999995154,
+          "latest_age_ms": 12,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931018.163
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 43.401600007200614,
+          "wall": 145004.953,
+          "cdp_interval_ms": 63.737599999999475,
+          "cdp_ack_ms": 0.1507000000001426,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931082.261
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8388000025879592,
+          "wall": 145005.031,
+          "seeks": 16,
+          "domSwaps": 17,
+          "cueBuilds": 19,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 16,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.223200000822544,
+          "wall": 145005.031,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.4389999851118773,
+          "wall": 145005.046,
+          "cdp_interval_ms": 61.161300000000665,
+          "cdp_ack_ms": 0.2561999999998079,
+          "latest_age_ms": 4,
+          "skipped_sequences": 67,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931204.371
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.38120002136565745,
+          "wall": 145005.078,
+          "cdp_interval_ms": 16.377599999999802,
+          "cdp_ack_ms": 0.19729999999981374,
+          "latest_age_ms": 5,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931220.8792
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.746299994178116,
+          "wall": 145005.156,
+          "cdp_interval_ms": 63.140300000000025,
+          "cdp_ack_ms": 0.24749999999949068,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931284.3179
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 37.57749998476356,
+          "wall": 145005.218,
+          "cdp_interval_ms": 70.82089999999971,
+          "cdp_ack_ms": 0.28219999999964784,
+          "latest_age_ms": 21,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931354.307
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.415100006852299,
+          "wall": 145005.25,
+          "seeks": 17,
+          "domSwaps": 18,
+          "cueBuilds": 19,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 17,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2259000213816762,
+          "wall": 145005.25,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.4163999983575195,
+          "wall": 145005.265,
+          "cdp_interval_ms": 66.41489999999976,
+          "cdp_ack_ms": 0.2655000000004293,
+          "latest_age_ms": 4,
+          "skipped_sequences": 71,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931420.9458
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.4940000071655959,
+          "wall": 145005.281,
+          "cdp_interval_ms": 16.925200000000586,
+          "cdp_ack_ms": 0.30099999999947613,
+          "latest_age_ms": 4,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931437.9138
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.761100001167506,
+          "wall": 145005.375,
+          "cdp_interval_ms": 61.23689999999988,
+          "cdp_ack_ms": 0.2238999999999578,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931499.4558
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.6920999889262,
+          "wall": 145005.437,
+          "cdp_interval_ms": 60.98210000000017,
+          "cdp_ack_ms": 0.28029999999944266,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931560.493
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.4090000079013407,
+          "wall": 145005.531,
+          "seeks": 18,
+          "domSwaps": 19,
+          "cueBuilds": 21,
+          "prepareMs": 0,
+          "cuePoolHits": 18,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.5
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.0889000152237713,
+          "wall": 145005.531,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 3.7837999989278615,
+          "wall": 145005.562,
+          "cdp_interval_ms": 79.24250000000029,
+          "cdp_ack_ms": 0.19470000000001164,
+          "latest_age_ms": 11,
+          "skipped_sequences": 76,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931702.761
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 2.2800000151619315,
+          "wall": 145005.578,
+          "cdp_interval_ms": 15.914200000000164,
+          "cdp_ack_ms": 0.20309999999972206,
+          "latest_age_ms": 6,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931718.7468
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 28.824000008171424,
+          "wall": 145005.656,
+          "cdp_interval_ms": 76.55739999999969,
+          "cdp_ack_ms": 0.16849999999976717,
+          "latest_age_ms": 15,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931794.912
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.5419000119436532,
+          "wall": 145005.703,
+          "seeks": 19,
+          "domSwaps": 20,
+          "cueBuilds": 21,
+          "prepareMs": 0,
+          "cuePoolHits": 19,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.266500010387972,
+          "wall": 145005.703,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.526999996509403,
+          "wall": 145005.718,
+          "cdp_interval_ms": 75.98260000000028,
+          "cdp_ack_ms": 0.18890000000010332,
+          "latest_age_ms": 0,
+          "skipped_sequences": 79,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931870.95
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.47050000284798443,
+          "wall": 145005.734,
+          "cdp_interval_ms": 16.28189999999995,
+          "cdp_ack_ms": 0.2326999999995678,
+          "latest_age_ms": 2,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931887.074
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.27190002286807,
+          "wall": 145005.828,
+          "cdp_interval_ms": 60.6871000000001,
+          "cdp_ack_ms": 0.21010000000023865,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153931948.249
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.37790001207031,
+          "wall": 145005.89,
+          "cdp_interval_ms": 61.202800000000025,
+          "cdp_ack_ms": 0.1881999999995969,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932009.429
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.1756000167224556,
+          "wall": 145005.953,
+          "seeks": 20,
+          "domSwaps": 21,
+          "cueBuilds": 23,
+          "prepareMs": 0,
+          "cuePoolHits": 20,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9403000003658235,
+          "wall": 145005.953,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.5850000015925616,
+          "wall": 145005.968,
+          "cdp_interval_ms": 46.52589999999964,
+          "cdp_ack_ms": 0.1297999999997046,
+          "latest_age_ms": 5,
+          "skipped_sequences": 84,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932117.676
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.935900014359504,
+          "wall": 145005.984,
+          "cdp_interval_ms": 15.19589999999971,
+          "cdp_ack_ms": 0.16960000000017317,
+          "latest_age_ms": 1,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932132.719
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 43.47030000644736,
+          "wall": 145006.078,
+          "cdp_interval_ms": 57.1213000000007,
+          "cdp_ack_ms": 0.20609999999942374,
+          "latest_age_ms": 36,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932189.9
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 51.38200000510551,
+          "wall": 145006.14,
+          "cdp_interval_ms": 68.53009999999995,
+          "cdp_ack_ms": 0.18149999999968713,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932258.529
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.675600000657141,
+          "wall": 145006.156,
+          "seeks": 21,
+          "domSwaps": 22,
+          "cueBuilds": 24,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 21,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.29999998211860657
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2931000092066824,
+          "wall": 145006.156,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.44269999489188194,
+          "wall": 145006.171,
+          "cdp_interval_ms": 62.57969999999932,
+          "cdp_ack_ms": 0.18410000000039872,
+          "latest_age_ms": 2,
+          "skipped_sequences": 88,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932320.899
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.6820000126026571,
+          "wall": 145006.187,
+          "cdp_interval_ms": 15.96770000000015,
+          "cdp_ack_ms": 0.19430000000011205,
+          "latest_age_ms": 10,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932336.549
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.020400007255375,
+          "wall": 145006.281,
+          "cdp_interval_ms": 75.66750000000047,
+          "cdp_ack_ms": 0.1756999999997788,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932412.667
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 53.08169999625534,
+          "wall": 145006.359,
+          "cdp_interval_ms": 74.90750000000025,
+          "cdp_ack_ms": 0.2356999999992695,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932487.427
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8981000175699592,
+          "wall": 145006.39,
+          "seeks": 22,
+          "domSwaps": 23,
+          "cueBuilds": 24,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 22,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000002384185791,
+          "animationCount": 0,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9304000122938305,
+          "wall": 145006.39,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.8366999973077327,
+          "wall": 145006.406,
+          "cdp_interval_ms": 62.82459999999992,
+          "cdp_ack_ms": 0.15229999999974098,
+          "latest_age_ms": 6,
+          "skipped_sequences": 92,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932550.559
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.9842999861575663,
+          "wall": 145006.406,
+          "cdp_interval_ms": 15.340499999999338,
+          "cdp_ack_ms": 0.14990000000034343,
+          "latest_age_ms": 4,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932565.764
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.312100008828565,
+          "wall": 145006.5,
+          "cdp_interval_ms": 61.69390000000112,
+          "cdp_ack_ms": 0.1782999999995809,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932627.433
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 56.67399999219924,
+          "wall": 145006.578,
+          "cdp_interval_ms": 63.80659999999989,
+          "cdp_ack_ms": 0.17339999999967404,
+          "latest_age_ms": 46,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932691.166
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2456999975256622,
+          "wall": 145006.656,
+          "seeks": 23,
+          "domSwaps": 24,
+          "cueBuilds": 26,
+          "prepareMs": 0,
+          "cuePoolHits": 23,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9679000067990273,
+          "wall": 145006.656,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.5575999859720469,
+          "wall": 145006.671,
+          "cdp_interval_ms": 46.9992000000002,
+          "cdp_ack_ms": 0.1301999999996042,
+          "latest_age_ms": 6,
+          "skipped_sequences": 97,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932817.28
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.5572999943979084,
+          "wall": 145006.671,
+          "cdp_interval_ms": 15.144199999998818,
+          "cdp_ack_ms": 0.1702000000004773,
+          "latest_age_ms": 3,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932832.3418
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.02439999789931,
+          "wall": 145006.765,
+          "cdp_interval_ms": 63.07060000000092,
+          "cdp_ack_ms": 0.17349999999896681,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153932895.284
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2462000013329089,
+          "wall": 145006.875,
+          "seeks": 24,
+          "domSwaps": 25,
+          "cueBuilds": 27,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 24,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.20000001788139343
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.0067999828606844,
+          "wall": 145006.875,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 2.8239999955985695,
+          "wall": 145006.89,
+          "cdp_interval_ms": 60.57020000000011,
+          "cdp_ack_ms": 0.14359999999942374,
+          "latest_age_ms": 11,
+          "skipped_sequences": 101,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933031.996
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 2.970000001369044,
+          "wall": 145006.906,
+          "cdp_interval_ms": 15.164199999999255,
+          "cdp_ack_ms": 0.16010000000096625,
+          "latest_age_ms": 6,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933047.164
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.675500008044764,
+          "wall": 145006.984,
+          "cdp_interval_ms": 63.3682000000008,
+          "cdp_ack_ms": 0.16449999999895226,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933110.385
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8736000056378543,
+          "wall": 145007.078,
+          "seeks": 25,
+          "domSwaps": 26,
+          "cueBuilds": 27,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 25,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.19999998807907104
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.901899988297373,
+          "wall": 145007.078,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.0207000013906509,
+          "wall": 145007.078,
+          "cdp_interval_ms": 50.09139999999934,
+          "cdp_ack_ms": 0.21050000000104774,
+          "latest_age_ms": 0,
+          "skipped_sequences": 105,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933237.613
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.3774000215344131,
+          "wall": 145007.093,
+          "cdp_interval_ms": 12.075600000000122,
+          "cdp_ack_ms": 0.1679999999996653,
+          "latest_age_ms": 1,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933250.009
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 38.93480001715943,
+          "wall": 145007.187,
+          "cdp_interval_ms": 62.298000000000684,
+          "cdp_ack_ms": 0.19179999999869324,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933312.3428
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 54.75750000914559,
+          "wall": 145007.265,
+          "cdp_interval_ms": 62.56049999999959,
+          "cdp_ack_ms": 0.20019999999931315,
+          "latest_age_ms": 46,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933374.764
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2305999989621341,
+          "wall": 145007.328,
+          "seeks": 26,
+          "domSwaps": 27,
+          "cueBuilds": 29,
+          "prepareMs": 0,
+          "cuePoolHits": 26,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.3811999815516174,
+          "wall": 145007.328,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.4028000112157315,
+          "wall": 145007.343,
+          "cdp_interval_ms": 46.8773999999994,
+          "cdp_ack_ms": 0.15090000000054715,
+          "latest_age_ms": 4,
+          "skipped_sequences": 110,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933498.885
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.6664000102318823,
+          "wall": 145007.359,
+          "cdp_interval_ms": 15.222600000000966,
+          "cdp_ack_ms": 0.26239999999961583,
+          "latest_age_ms": 0,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933513.815
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 54.94569998700172,
+          "wall": 145007.468,
+          "cdp_interval_ms": 59.34519999999975,
+          "cdp_ack_ms": 0.19579999999950815,
+          "latest_age_ms": 48,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933573.215
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 17.34520000172779,
+          "wall": 145007.546,
+          "seeks": 27,
+          "domSwaps": 28,
+          "cueBuilds": 30,
+          "prepareMs": 0.19999998807907104,
+          "cuePoolHits": 27,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000002384185791,
+          "animationCount": 0,
+          "seekMs": 0.30000001192092896
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.4390000142157078,
+          "wall": 145007.562,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.40329998591914773,
+          "wall": 145007.562,
+          "cdp_interval_ms": 19.759299999999712,
+          "cdp_ack_ms": 0.1761000000005879,
+          "latest_age_ms": 2,
+          "skipped_sequences": 115,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933720.695
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.46840000571683,
+          "wall": 145007.656,
+          "cdp_interval_ms": 57.20230000000083,
+          "cdp_ack_ms": 0.16020000000025902,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933778.072
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4813000161666423,
+          "wall": 145007.734,
+          "seeks": 28,
+          "domSwaps": 29,
+          "cueBuilds": 31,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 28,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.3999999761581421
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9491000091657043,
+          "wall": 145007.734,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.45449999743141234,
+          "wall": 145007.765,
+          "cdp_interval_ms": 76.88790000000154,
+          "cdp_ack_ms": 0.2673999999988155,
+          "latest_age_ms": 1,
+          "skipped_sequences": 118,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933917.9138
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.45900000259280205,
+          "wall": 145007.781,
+          "cdp_interval_ms": 15.021499999998923,
+          "cdp_ack_ms": 0.16719999999986612,
+          "latest_age_ms": 3,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153933932.993
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 37.01379999984056,
+          "wall": 145007.875,
+          "cdp_interval_ms": 71.24040000000059,
+          "cdp_ack_ms": 0.18809999999939464,
+          "latest_age_ms": 20,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934004.039
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.513999974122271,
+          "wall": 145007.953,
+          "seeks": 29,
+          "domSwaps": 30,
+          "cueBuilds": 32,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 29,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.29999998211860657
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9717000066302717,
+          "wall": 145007.953,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 2.802900009555742,
+          "wall": 145007.968,
+          "cdp_interval_ms": 44.49079999999958,
+          "cdp_ack_ms": 0.11870000000089931,
+          "latest_age_ms": 5,
+          "skipped_sequences": 122,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934115.323
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 2.1955999836791307,
+          "wall": 145007.984,
+          "cdp_interval_ms": 15.546700000000783,
+          "cdp_ack_ms": 0.18879999999990105,
+          "latest_age_ms": 5,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934130.6611
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 54.26029997761361,
+          "wall": 145008.078,
+          "cdp_interval_ms": 62.594999999999345,
+          "cdp_ack_ms": 0.1838000000007014,
+          "latest_age_ms": 44,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934193.413
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 56.64170000818558,
+          "wall": 145008.14,
+          "cdp_interval_ms": 76.17300000000068,
+          "cdp_ack_ms": 0.2798000000002503,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934269.342
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.6074000052176416,
+          "wall": 145008.171,
+          "sync_reason": "clock_drift",
+          "drift_ms": -232.0875027456459
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 0.6661000079475343,
+          "wall": 145008.171,
+          "seeks": 31,
+          "domSwaps": 31,
+          "cueBuilds": 32,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 30,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9347000159323215,
+          "wall": 145008.171,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 2.9867000121157616,
+          "wall": 145008.203,
+          "cdp_interval_ms": 76.20929999999862,
+          "cdp_ack_ms": 0.1886000000013155,
+          "latest_age_ms": 11,
+          "skipped_sequences": 126,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934345.713
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 48.44589999993332,
+          "wall": 145008.296,
+          "cdp_interval_ms": 75.59450000000106,
+          "cdp_ack_ms": 0.18759999999929278,
+          "latest_age_ms": 33,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934420.757
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 44.275399995967746,
+          "wall": 145008.359,
+          "cdp_interval_ms": 64.69290000000001,
+          "cdp_ack_ms": 0.17950000000018917,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934485.815
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.6450999828521162,
+          "wall": 145008.39,
+          "seeks": 32,
+          "domSwaps": 32,
+          "cueBuilds": 32,
+          "prepareMs": 0.09999999403953552,
+          "cuePoolHits": 31,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.4000000059604645
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9793000062927604,
+          "wall": 145008.39,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.7664000042714179,
+          "wall": 145008.39,
+          "cdp_interval_ms": 61.922199999999066,
+          "cdp_ack_ms": 0.12449999999989814,
+          "latest_age_ms": 0,
+          "skipped_sequences": 129,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934547.916
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.4712999982293695,
+          "wall": 145008.406,
+          "cdp_interval_ms": 15.529900000001362,
+          "cdp_ack_ms": 0.1955999999991036,
+          "latest_age_ms": 5,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934563.576
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 55.18329999176785,
+          "wall": 145008.515,
+          "cdp_interval_ms": 61.026200000000244,
+          "cdp_ack_ms": 0.21669999999903666,
+          "latest_age_ms": 47,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934624.5771
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 59.36600000131875,
+          "wall": 145008.578,
+          "cdp_interval_ms": 79.34339999999975,
+          "cdp_ack_ms": 0.20499999999992724,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789153934703.749
+        }
+      ]
+    }
+  ],
+  "web_worker_alive": true,
+  "web_configuration_generation": 32,
+  "prepared_captions": 32,
+  "_archived_arrays": {
+    "calls": 13507,
+    "frames": 456,
+    "heartbeat": 1262,
+    "web_metrics": 179
+  },
+  "_raw_record": {
+    "file": "frozen-ai-theme.raw.json.gz",
+    "sha256": "da9408019a140b12859615e94464f1c628c7fc835aaeb19ade58024c031b87d9",
+    "uncompressed_bytes": 3608486
+  }
+}

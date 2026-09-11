@@ -1,0 +1,20 @@
+[
+  {
+    "pages": 2,
+    "gpu_mean": 2.0,
+    "gpu_max": 3.0,
+    "vram_peak_mib": 2156.0
+  },
+  {
+    "pages": 3,
+    "gpu_mean": 2.066666666666667,
+    "gpu_max": 3.0,
+    "vram_peak_mib": 2160.0
+  },
+  {
+    "pages": 4,
+    "gpu_mean": 2.1052631578947367,
+    "gpu_max": 4.0,
+    "vram_peak_mib": 2160.0
+  }
+]

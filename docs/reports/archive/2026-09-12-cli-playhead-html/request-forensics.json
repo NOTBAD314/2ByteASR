@@ -1,0 +1,64 @@
+[
+  {
+    "request_id": "369666ee561c4e519c12366767f17d69",
+    "provider": "grok_oauth",
+    "model": "grok-4.6",
+    "events": [
+      {
+        "phase": "PROVIDER",
+        "at": "2026-09-11T23:29:48.075316+08:00"
+      },
+      {
+        "phase": "CANCELLED",
+        "at": "2026-09-11T23:31:17.490292+08:00"
+      }
+    ],
+    "error": "AI CLI 检测已取消。",
+    "category": "cancelled",
+    "saved_phase": "CANCELLED",
+    "historical_traceback": null,
+    "worker_id": null,
+    "token_id": null,
+    "stdout_stderr": null
+  },
+  {
+    "request_id": "7e40c9f057be473684ef0240f2b5c5e9",
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "events": [
+      {
+        "phase": "PROVIDER",
+        "at": "2026-09-11T23:32:25.907022+08:00"
+      },
+      {
+        "phase": "FAILED",
+        "at": "2026-09-11T23:33:34.212022+08:00"
+      },
+      {
+        "phase": "CANCELLED",
+        "at": "2026-09-11T23:40:03.965200+08:00"
+      }
+    ],
+    "error": "dictionary update sequence element #0 has length 1; 2 is required",
+    "category": "provider_error",
+    "saved_phase": "CANCELLED",
+    "historical_traceback": null,
+    "worker_id": null,
+    "token_id": null,
+    "stdout_stderr": null,
+    "input": {
+      "path": "candidates[0].generated_source.appearance",
+      "type": "str",
+      "length": 19,
+      "sha256": "dbdf7783a4685f48b88793ad48d5f428a95c945b6cd7e72f4913a1f2079b4b3b",
+      "syntax": "plain description, not JSON object"
+    },
+    "after_replay_traceback": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\web_theme.py\", line 690, in from_dict\n    payload[field] = object_value(payload[field], 'webTheme.' + field)\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\structured_output.py\", line 13, in object_value\n    raise ValueError(f'{path}: expected JSON object; received str (length={len(value)})') from None\nValueError: webTheme.appearance: expected JSON object; received str (length=19)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"<stdin>\", line 16, in <module>\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\web_theme.py\", line 692, in from_dict\n    raise WebThemeValidationError(str(exc)) from exc\ntwobyteasr.web_theme.WebThemeValidationError: webTheme.appearance: expected JSON object; received str (length=19)\n",
+    "before_trigger": {
+      "file": "twobyteasr/web_theme.py",
+      "commit": "428cd34",
+      "line": 704,
+      "expression": "appearance=dict(payload.get(\"appearance\") or {}),"
+    }
+  }
+]

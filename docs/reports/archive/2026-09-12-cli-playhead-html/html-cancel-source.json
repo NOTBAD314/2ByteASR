@@ -1,0 +1,172 @@
+{
+  "cancel_return_ms": 359.72330000367947,
+  "elapsed": 9.831469299999299,
+  "old_output_preserved": true,
+  "old_sha256": "e7be599120d2a6125fed19775f61a51e0a869b5c3a0c6033379f406aee7b31ea",
+  "owned": [
+    {
+      "pid": 97232,
+      "name": "node.exe",
+      "created": 1789149197.972417
+    },
+    {
+      "pid": 116480,
+      "name": "conhost.exe",
+      "created": 1789149197.9770224
+    },
+    {
+      "pid": 2816,
+      "name": "chrome-headless-shell.exe",
+      "created": 1789149199.983928
+    },
+    {
+      "pid": 3340,
+      "name": "cmd.exe",
+      "created": 1789149200.543686
+    },
+    {
+      "pid": 103980,
+      "name": "conhost.exe",
+      "created": 1789149200.545623
+    },
+    {
+      "pid": 46732,
+      "name": "conhost.exe",
+      "created": 1789149199.994135
+    },
+    {
+      "pid": 121012,
+      "name": "chrome-headless-shell.exe",
+      "created": 1789149200.0532904
+    },
+    {
+      "pid": 95384,
+      "name": "chrome-headless-shell.exe",
+      "created": 1789149200.0601048
+    },
+    {
+      "pid": 45028,
+      "name": "chrome-headless-shell.exe",
+      "created": 1789149200.0666
+    }
+  ],
+  "alive": [],
+  "temporary_render_dirs": [],
+  "events": [
+    {
+      "at": 140269.2209675,
+      "event": "advanced_window",
+      "value": {
+        "start": 0.0,
+        "duration": 57.55,
+        "job_start": 0.0,
+        "job_duration": 57.55
+      }
+    },
+    {
+      "at": 140272.5520107,
+      "event": "html_pixel_preflight",
+      "value": {
+        "cue": "1",
+        "frame": 51,
+        "alpha_bbox": [
+          525,
+          791,
+          1394,
+          1038
+        ]
+      }
+    },
+    {
+      "at": 140272.5569361,
+      "event": "html_pixel_preflight",
+      "value": {
+        "cue": "7",
+        "frame": 939,
+        "alpha_bbox": [
+          292,
+          788,
+          1628,
+          1032
+        ]
+      }
+    },
+    {
+      "at": 140272.9490234,
+      "event": "html_pixel_preflight_seconds",
+      "value": 3.7205327000119723
+    },
+    {
+      "at": 140272.9963744,
+      "event": "advanced_overlay_cache",
+      "value": {
+        "hit": false
+      }
+    },
+    {
+      "at": 140272.9967205,
+      "event": "advanced_overlay_command",
+      "value": [
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\node\\node.exe",
+        "--require",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\process_policy.cjs",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\node_modules\\@remotion\\cli\\remotion-cli.js",
+        "render",
+        "src/index.ts",
+        "SubtitleOverlay",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\cli-playhead-html-20260911\\html-cancel-source\\2byteasr-advanced-cunv2n7o\\subtitle-overlay.mov",
+        "--props=C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\cli-playhead-html-20260911\\html-cancel-source\\2byteasr-advanced-cunv2n7o\\recipe.json",
+        "--codec=prores",
+        "--prores-profile=4444",
+        "--pixel-format=yuva444p10le",
+        "--image-format=png",
+        "--log=verbose",
+        "--concurrency=4",
+        "--browser-executable=C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\node_modules\\.remotion\\chrome-headless-shell\\win64\\chrome-headless-shell-win64\\chrome-headless-shell.exe"
+      ]
+    },
+    {
+      "at": 140273.0046102,
+      "event": "advanced_overlay_parallelism",
+      "value": {
+        "processes": 1,
+        "pages_per_process": 4,
+        "total_pages": 4,
+        "persistent_browser": true
+      }
+    },
+    {
+      "at": 140274.2084339,
+      "event": "html_renderer_stage",
+      "value": {
+        "type": "bundle",
+        "atMs": 895.374
+      }
+    },
+    {
+      "at": 140275.0987394,
+      "event": "html_renderer_stage",
+      "value": {
+        "type": "browser",
+        "atMs": 1785.7929000000001,
+        "genericFonts": {
+          "standard": "Noto Sans SC",
+          "fixed": "NSimSun",
+          "serif": "SimSun",
+          "sansSerif": "Noto Sans SC",
+          "cursive": "KaiTi",
+          "fantasy": "Impact"
+        }
+      }
+    },
+    {
+      "at": 140275.5729934,
+      "event": "html_renderer_stage",
+      "value": {
+        "type": "composition",
+        "atMs": 2260.0828
+      }
+    }
+  ],
+  "passed": true
+}

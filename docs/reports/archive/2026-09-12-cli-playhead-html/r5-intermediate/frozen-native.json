@@ -1,0 +1,699 @@
+{
+  "passed": true,
+  "states": [
+    {
+      "name": "before",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@ 副本\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":15.0,\"blur_radius\":15.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.78,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@ 副本\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":15.0,\"blur_radius\":15.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.78,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\dist\\\\cli-playhead-html-20260912-r5\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "7f3c3feae2149deb279fa1c262810087199947c1e1174f96a8f41743153cf9d5"
+      },
+      "glyph_hash": "6c0027dcacfb3eb32734a3101373f9239656fcabedd97375f9ee983adcd22558"
+    },
+    {
+      "name": "current",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\dist\\\\cli-playhead-html-20260912-r5\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b001dabc5ed9b13dca727a1ce083b66557a452851a1bb61e7a652ab4af8f2b99"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "selected",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\dist\\\\cli-playhead-html-20260912-r5\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b001dabc5ed9b13dca727a1ce083b66557a452851a1bb61e7a652ab4af8f2b99"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "speaker",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\dist\\\\cli-playhead-html-20260912-r5\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b001dabc5ed9b13dca727a1ce083b66557a452851a1bb61e7a652ab4af8f2b99"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "all",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\dist\\\\cli-playhead-html-20260912-r5\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b001dabc5ed9b13dca727a1ce083b66557a452851a1bb61e7a652ab4af8f2b99"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "reopened",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\dist\\\\cli-playhead-html-20260912-r5\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b001dabc5ed9b13dca727a1ce083b66557a452851a1bb61e7a652ab4af8f2b99"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    }
+  ],
+  "scopes": [
+    {
+      "scope": "current",
+      "targets": [
+        "3"
+      ],
+      "idempotent": true
+    },
+    {
+      "scope": "selected",
+      "targets": [
+        "3",
+        "4"
+      ],
+      "idempotent": true
+    },
+    {
+      "scope": "speaker",
+      "targets": [
+        "1",
+        "2",
+        "3",
+        "3-split-0ed6eeff",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8-split-19393b72",
+        "9"
+      ],
+      "idempotent": true
+    },
+    {
+      "scope": "all",
+      "targets": [
+        "1",
+        "2",
+        "3",
+        "3-split-0ed6eeff",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8-split-19393b72",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "17-split-a4d3a050",
+        "cue-ebd88154c7"
+      ],
+      "idempotent": true
+    }
+  ],
+  "saved_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd",
+  "missing_font_warning": "缺失字体：Missing acceptance font；临时使用 Source Han Sans SC Medium，原始选择保留",
+  "export": {
+    "elapsed": 11.525788900005864,
+    "events": [
+      {
+        "at": 2.7612942999985535,
+        "event": "command_created",
+        "value": [
+          "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r5\\2ByteASR\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+          "-hide_banner",
+          "-loglevel",
+          "warning",
+          "-y",
+          "-i",
+          "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "-t",
+          "57.550",
+          "-map",
+          "0:v:0",
+          "-map",
+          "0:a?",
+          "-vf",
+          "ass=filename='C\\:/Users/12/Desktop/2ByteASR/tmp/cli-playhead-html-20260911/frozen-r5-native/reopened.ass':fontsdir='C\\:/Users/12/Desktop/2ByteASR/dist/cli-playhead-html-20260912-r5/2ByteASR/assets/fonts'",
+          "-c:v",
+          "h264_nvenc",
+          "-rc",
+          "vbr",
+          "-cq",
+          "20",
+          "-b:v",
+          "0",
+          "-preset",
+          "p4",
+          "-pix_fmt",
+          "yuv420p",
+          "-r",
+          "60",
+          "-c:a",
+          "copy",
+          "-movflags",
+          "+faststart",
+          "-progress",
+          "pipe:1",
+          "-nostats",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\cli-playhead-html-20260911\\frozen-r5-native\\.verified.b5289247ad2c4291ad7ac9b2bf252591.partial.mp4"
+        ]
+      },
+      {
+        "at": 2.7677235000010114,
+        "event": "process_started",
+        "value": {
+          "pid": 120600
+        }
+      },
+      {
+        "at": 2.9055553000071086,
+        "event": "first_stderr_line",
+        "value": "[Parsed_ass_0 @ 000002314df374c0] Error opening memory font 'Cubic11-OFL.txt'"
+      },
+      {
+        "at": 3.4166559999866877,
+        "event": "progress_received",
+        "value": {
+          "frame": "140",
+          "fps": "0.00",
+          "stream_0_0_q": "16.0",
+          "bitrate": "16732.7kbits/s",
+          "total_size": "6291504",
+          "out_time_us": "3008000",
+          "out_time_ms": "3008000",
+          "out_time": "00:00:03.008000",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "5.67x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 3.929761100007454,
+        "event": "progress_received",
+        "value": {
+          "frame": "415",
+          "fps": "397.77",
+          "stream_0_0_q": "16.0",
+          "bitrate": "15918.6kbits/s",
+          "total_size": "14942256",
+          "out_time_us": "7509333",
+          "out_time_ms": "7509333",
+          "out_time": "00:00:07.509333",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": " 7.2x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 4.439541100000497,
+        "event": "progress_received",
+        "value": {
+          "frame": "701",
+          "fps": "451.33",
+          "stream_0_0_q": "16.0",
+          "bitrate": "14601.3kbits/s",
+          "total_size": "22544432",
+          "out_time_us": "12352000",
+          "out_time_ms": "12352000",
+          "out_time": "00:00:12.352000",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "7.95x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 4.952150800003437,
+        "event": "progress_received",
+        "value": {
+          "frame": "957",
+          "fps": "463.28",
+          "stream_0_0_q": "15.0",
+          "bitrate": "12319.8kbits/s",
+          "total_size": "25428016",
+          "out_time_us": "16512000",
+          "out_time_ms": "16512000",
+          "out_time": "00:00:16.512000",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "7.99x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 5.470257100008894,
+        "event": "progress_received",
+        "value": {
+          "frame": "1233",
+          "fps": "478.42",
+          "stream_0_0_q": "16.0",
+          "bitrate": "10592.7kbits/s",
+          "total_size": "28049456",
+          "out_time_us": "21184000",
+          "out_time_ms": "21184000",
+          "out_time": "00:00:21.184000",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.22x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 5.990244299988262,
+        "event": "progress_received",
+        "value": {
+          "frame": "1501",
+          "fps": "483.59",
+          "stream_0_0_q": "11.0",
+          "bitrate": "10532.6kbits/s",
+          "total_size": "33816624",
+          "out_time_us": "25685333",
+          "out_time_ms": "25685333",
+          "out_time": "00:00:25.685333",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.28x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 6.497761300008278,
+        "event": "progress_received",
+        "value": {
+          "frame": "1760",
+          "fps": "487.37",
+          "stream_0_0_q": "14.0",
+          "bitrate": "10270.6kbits/s",
+          "total_size": "38535216",
+          "out_time_us": "30016000",
+          "out_time_ms": "30016000",
+          "out_time": "00:00:30.016000",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.31x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 7.030478500004392,
+        "event": "progress_received",
+        "value": {
+          "frame": "2055",
+          "fps": "496.42",
+          "stream_0_0_q": "16.0",
+          "bitrate": "11558.1kbits/s",
+          "total_size": "50331696",
+          "out_time_us": "34837333",
+          "out_time_ms": "34837333",
+          "out_time": "00:00:34.837333",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.42x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 7.537331100000301,
+        "event": "progress_received",
+        "value": {
+          "frame": "2346",
+          "fps": "504.42",
+          "stream_0_0_q": "16.0",
+          "bitrate": "11156.6kbits/s",
+          "total_size": "55574576",
+          "out_time_us": "39850667",
+          "out_time_ms": "39850667",
+          "out_time": "00:00:39.850667",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.57x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 8.045680599985644,
+        "event": "progress_received",
+        "value": {
+          "frame": "2633",
+          "fps": "510.35",
+          "stream_0_0_q": "16.0",
+          "bitrate": "11074.5kbits/s",
+          "total_size": "61603888",
+          "out_time_us": "44501333",
+          "out_time_ms": "44501333",
+          "out_time": "00:00:44.501333",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.63x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 8.573288099985803,
+        "event": "progress_received",
+        "value": {
+          "frame": "2928",
+          "fps": "514.89",
+          "stream_0_0_q": "15.0",
+          "bitrate": "11478.0kbits/s",
+          "total_size": "71041072",
+          "out_time_us": "49514667",
+          "out_time_ms": "49514667",
+          "out_time": "00:00:49.514667",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.71x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 9.09789710000041,
+        "event": "progress_received",
+        "value": {
+          "frame": "3221",
+          "fps": "518.55",
+          "stream_0_0_q": "16.0",
+          "bitrate": "11463.0kbits/s",
+          "total_size": "77856816",
+          "out_time_us": "54336000",
+          "out_time_ms": "54336000",
+          "out_time": "00:00:54.336000",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.75x",
+          "progress": "continue",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 9.529662999993889,
+        "event": "progress_received",
+        "value": {
+          "frame": "3453",
+          "fps": "519.77",
+          "stream_0_0_q": "16.0",
+          "bitrate": "11245.0kbits/s",
+          "total_size": "80903943",
+          "out_time_us": "57557333",
+          "out_time_ms": "57557333",
+          "out_time": "00:00:57.557333",
+          "dup_frames": "0",
+          "drop_frames": "0",
+          "speed": "8.66x",
+          "progress": "end",
+          "stage": "encode",
+          "stage_label": "视频编码",
+          "indeterminate": "0",
+          "message": "正在编码视频…"
+        }
+      },
+      {
+        "at": 9.594864599988796,
+        "event": "exit_code",
+        "value": 0
+      },
+      {
+        "at": 11.522718099993654,
+        "event": "validated_output",
+        "value": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "mime_codec_string": "avc1.64002a",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "has_b_frames": 2,
+              "sample_aspect_ratio": "1:1",
+              "display_aspect_ratio": "16:9",
+              "pix_fmt": "yuv420p",
+              "level": 42,
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "60/1",
+              "avg_frame_rate": "60/1",
+              "time_base": "1/15360",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 883968,
+              "duration": "57.550000",
+              "bit_rate": "11044053",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "3453",
+              "extradata_size": 60,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "eng",
+                "handler_name": "\u001fMainconcept Video Media Handler",
+                "encoder": "Lavc63.1.100 h264_nvenc"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "mime_codec_string": "mp4a.40.2",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 2762400,
+              "duration": "57.550000",
+              "bit_rate": "189367",
+              "nb_frames": "2698",
+              "extradata_size": 2,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "eng",
+                "handler_name": "#Mainconcept MP4 Sound Media Handler"
+              }
+            }
+          ],
+          "format": {
+            "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\cli-playhead-html-20260911\\frozen-r5-native\\.verified.b5289247ad2c4291ad7ac9b2bf252591.partial.mp4",
+            "nb_streams": 2,
+            "nb_programs": 0,
+            "nb_stream_groups": 0,
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "format_long_name": "QuickTime / MOV",
+            "start_time": "0.000000",
+            "duration": "57.550000",
+            "size": "80903943",
+            "bit_rate": "11246421",
+            "probe_score": 100,
+            "tags": {
+              "major_brand": "isom",
+              "minor_version": "512",
+              "compatible_brands": "isomiso2avc1mp41",
+              "encoder": "Lavf63.1.100"
+            }
+          }
+        }
+      },
+      {
+        "at": 11.5236881999881,
+        "event": "output_verified",
+        "value": {
+          "exists": true,
+          "size": 80903943
+        }
+      }
+    ]
+  },
+  "export_stages": [
+    "encode",
+    "mux",
+    "prepare_project"
+  ],
+  "completion_gui_ms": 5.908000021008775,
+  "completion_preview": true,
+  "completion_values": {
+    "格式": "H.264",
+    "分辨率": "1920 × 1080",
+    "帧率": "60 fps",
+    "时长": "00:57",
+    "大小": "77.2 MB"
+  }
+}

@@ -1,0 +1,9 @@
+22dce5c fix(renderer): preserve authored cue-tail animation timing
+6fa3f8c fix: await observed seek frame before restoring idle polling
+1c1f0ba fix: preserve completion metadata across prepared export jobs
+c0e5477 fix: forward validated static export completion receipt
+7ebeafc fix: cancel silent HTML encoders and reclaim renderer descendants
+ecb54bc perf: reuse HTML export browser and add verified completion receipts
+cea7c11 perf: bound seek observation latency and measure clock-driven timeline painting
+462a8a8 fix: match CLI callbacks to operations and verify real Codex output
+2ebc77c fix: validate AI theme objects and isolate cancellation from deadlines

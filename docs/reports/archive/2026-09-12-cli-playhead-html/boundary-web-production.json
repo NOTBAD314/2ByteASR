@@ -1,0 +1,188 @@
+{
+  "passed": false,
+  "checks": {
+    "100_boundaries": true,
+    "boundary_p95_under_8": true,
+    "moving_paint_max_under_50": false,
+    "no_200ms_gui_stall": true
+  },
+  "operations": [],
+  "gil_switch_interval": 0.001,
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "2ebc77c2b26a22da05d2b36140db8785cbd978f4",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "2936bbab0f7a3e03d8e42ffaf5ee6891d03d2e07e773845800b819bd371197b3",
+    "source_file_count": 557,
+    "mode": "source"
+  },
+  "boundary_handler": {
+    "n": 112,
+    "p50_ms": 2.4281,
+    "p95_ms": 6.9133,
+    "p99_ms": 8.7822,
+    "max_ms": 9.0308
+  },
+  "heartbeat": {
+    "n": 4466,
+    "p50_ms": 5.0701,
+    "p95_ms": 10.5284,
+    "p99_ms": 21.8591,
+    "max_ms": 58.2923
+  },
+  "stall_counts": {
+    "16": 134,
+    "33": 11,
+    "50": 1,
+    "100": 0,
+    "200": 0
+  },
+  "stages": {
+    "activate_renderer": {
+      "n": 1550,
+      "p50_ms": 0.0325,
+      "p95_ms": 0.4645,
+      "p99_ms": 0.5729,
+      "max_ms": 4.6604
+    },
+    "active_cues": {
+      "n": 1550,
+      "p50_ms": 0.0247,
+      "p95_ms": 0.3838,
+      "p99_ms": 0.5048,
+      "max_ms": 0.9387
+    },
+    "apply_playhead": {
+      "n": 1550,
+      "p50_ms": 1.0751,
+      "p95_ms": 2.3043,
+      "p99_ms": 5.7743,
+      "max_ms": 20.6171
+    },
+    "clock_observe": {
+      "n": 167,
+      "p50_ms": 0.0413,
+      "p95_ms": 0.061,
+      "p99_ms": 0.0673,
+      "max_ms": 0.0737
+    },
+    "clock_sample": {
+      "n": 3109,
+      "p50_ms": 0.0416,
+      "p95_ms": 0.0637,
+      "p99_ms": 0.0822,
+      "max_ms": 0.1479
+    },
+    "ensure_renderer": {
+      "n": 1552,
+      "p50_ms": 0.1192,
+      "p95_ms": 0.4196,
+      "p99_ms": 2.6769,
+      "max_ms": 18.8748
+    },
+    "list_highlight": {
+      "n": 113,
+      "p50_ms": 0.1497,
+      "p95_ms": 0.3002,
+      "p99_ms": 0.4582,
+      "max_ms": 0.6046
+    },
+    "mpv_time_pos": {
+      "n": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "max_ms": null
+    },
+    "playhead_paint": {
+      "n": 1495,
+      "p50_ms": 0.4445,
+      "p95_ms": 0.6213,
+      "p99_ms": 0.7959,
+      "max_ms": 3.8755
+    },
+    "playhead_target": {
+      "n": 1550,
+      "p50_ms": 0.0425,
+      "p95_ms": 0.1786,
+      "p99_ms": 0.2912,
+      "max_ms": 15.3575
+    },
+    "prepare_window": {
+      "n": 115,
+      "p50_ms": 0.0433,
+      "p95_ms": 0.0611,
+      "p99_ms": 0.0849,
+      "max_ms": 0.0959
+    },
+    "qt_position": {
+      "n": 3278,
+      "p50_ms": 0.0133,
+      "p95_ms": 1.5746,
+      "p99_ms": 3.6955,
+      "max_ms": 20.6259
+    },
+    "timeline_activity": {
+      "n": 113,
+      "p50_ms": 0.1287,
+      "p95_ms": 0.2285,
+      "p99_ms": 0.3234,
+      "max_ms": 0.4195
+    }
+  },
+  "arrival_intervals": {
+    "mpv_time_pos": {
+      "n": 3440,
+      "p50_ms": 0.0107,
+      "p95_ms": 51.9405,
+      "p99_ms": 75.1323,
+      "max_ms": 89.2916
+    },
+    "clock_observe": {
+      "n": 166,
+      "p50_ms": 151.9116,
+      "p95_ms": 164.4548,
+      "p99_ms": 168.6096,
+      "max_ms": 174.3528
+    },
+    "clock_sample": {
+      "n": 3108,
+      "p50_ms": 7.1917,
+      "p95_ms": 17.9511,
+      "p99_ms": 27.9308,
+      "max_ms": 55.7069
+    },
+    "playhead_target": {
+      "n": 1549,
+      "p50_ms": 16.0549,
+      "p95_ms": 22.7818,
+      "p99_ms": 37.7458,
+      "max_ms": 59.7586
+    },
+    "playhead_paint": {
+      "n": 1494,
+      "p50_ms": 16.022,
+      "p95_ms": 29.9404,
+      "p99_ms": 45.1148,
+      "max_ms": 74.7054
+    }
+  },
+  "moving_paint_intervals": {
+    "n": 1493,
+    "p50_ms": 16.0193,
+    "p95_ms": 30.0378,
+    "p99_ms": 45.1148,
+    "max_ms": 74.7054
+  },
+  "input_to_paint": {
+    "n": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "p99_ms": null,
+    "max_ms": null
+  }
+}

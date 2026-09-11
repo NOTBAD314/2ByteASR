@@ -1,0 +1,194 @@
+{
+  "passed": false,
+  "checks": {
+    "100_boundaries": true,
+    "boundary_p95_under_8": true,
+    "moving_paint_max_under_50": false,
+    "no_200ms_gui_stall": true
+  },
+  "operations": [],
+  "gil_switch_interval": 0.001,
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "1c1f0ba21f17c556803b90b970d122b21fced253",
+    "git_dirty": true,
+    "build_time": "2026-09-11T18:20:07Z",
+    "build_channel": "cli-playhead-html-20260912-r4",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\cli-playhead-html-20260912-r4\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "194192e719a60e60fc7ef9fb840b279ee5ea7bd564cf86d62a3b4f491fb4d6db",
+    "source_file_count": 557,
+    "mode": "packaged"
+  },
+  "window": {
+    "dpr": 1.75,
+    "width": 1320,
+    "height": 880
+  },
+  "boundary_handler": {
+    "n": 112,
+    "p50_ms": 1.4236,
+    "p95_ms": 2.0155,
+    "p99_ms": 3.1309,
+    "max_ms": 3.2345
+  },
+  "heartbeat": {
+    "n": 4894,
+    "p50_ms": 5.0064,
+    "p95_ms": 7.008,
+    "p99_ms": 18.6706,
+    "max_ms": 35.3341
+  },
+  "stall_counts": {
+    "16": 82,
+    "33": 3,
+    "50": 0,
+    "100": 0,
+    "200": 0
+  },
+  "stages": {
+    "activate_renderer": {
+      "n": 1589,
+      "p50_ms": 0.0588,
+      "p95_ms": 0.0968,
+      "p99_ms": 0.1668,
+      "max_ms": 1.6144
+    },
+    "active_cues": {
+      "n": 1589,
+      "p50_ms": 0.0206,
+      "p95_ms": 0.3128,
+      "p99_ms": 0.3713,
+      "max_ms": 0.5233
+    },
+    "apply_playhead": {
+      "n": 1589,
+      "p50_ms": 1.0384,
+      "p95_ms": 1.4236,
+      "p99_ms": 1.7217,
+      "max_ms": 30.9547
+    },
+    "clock_observe": {
+      "n": 169,
+      "p50_ms": 0.0382,
+      "p95_ms": 0.0533,
+      "p99_ms": 0.0639,
+      "max_ms": 0.066
+    },
+    "clock_sample": {
+      "n": 3180,
+      "p50_ms": 0.037,
+      "p95_ms": 0.0623,
+      "p99_ms": 0.0738,
+      "max_ms": 0.2371
+    },
+    "ensure_renderer": {
+      "n": 1591,
+      "p50_ms": 0.1847,
+      "p95_ms": 0.2962,
+      "p99_ms": 0.3905,
+      "max_ms": 2.0471
+    },
+    "list_highlight": {
+      "n": 113,
+      "p50_ms": 0.1239,
+      "p95_ms": 0.1891,
+      "p99_ms": 0.21,
+      "max_ms": 0.2506
+    },
+    "mpv_time_pos": {
+      "n": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "p99_ms": null,
+      "max_ms": null
+    },
+    "playhead_paint": {
+      "n": 1545,
+      "p50_ms": 0.3882,
+      "p95_ms": 0.4878,
+      "p99_ms": 0.5727,
+      "max_ms": 0.6707
+    },
+    "playhead_target": {
+      "n": 1589,
+      "p50_ms": 0.0386,
+      "p95_ms": 0.1462,
+      "p99_ms": 0.2368,
+      "max_ms": 15.8787
+    },
+    "prepare_window": {
+      "n": 115,
+      "p50_ms": 0.0426,
+      "p95_ms": 0.0624,
+      "p99_ms": 0.0924,
+      "max_ms": 0.101
+    },
+    "qt_position": {
+      "n": 3351,
+      "p50_ms": 0.0133,
+      "p95_ms": 1.3237,
+      "p99_ms": 1.5554,
+      "max_ms": 30.96
+    },
+    "timeline_activity": {
+      "n": 113,
+      "p50_ms": 0.079,
+      "p95_ms": 0.1218,
+      "p99_ms": 0.1656,
+      "max_ms": 0.1686
+    }
+  },
+  "arrival_intervals": {
+    "mpv_time_pos": {
+      "n": 3407,
+      "p50_ms": 0.0078,
+      "p95_ms": 75.4563,
+      "p99_ms": 89.1736,
+      "max_ms": 93.8897
+    },
+    "clock_observe": {
+      "n": 168,
+      "p50_ms": 151.2865,
+      "p95_ms": 158.0086,
+      "p99_ms": 165.8603,
+      "max_ms": 167.0646
+    },
+    "clock_sample": {
+      "n": 3179,
+      "p50_ms": 5.1197,
+      "p95_ms": 16.947,
+      "p99_ms": 21.1702,
+      "max_ms": 37.9938
+    },
+    "playhead_target": {
+      "n": 1588,
+      "p50_ms": 16.0237,
+      "p95_ms": 18.4646,
+      "p99_ms": 28.2807,
+      "max_ms": 45.9143
+    },
+    "playhead_paint": {
+      "n": 1544,
+      "p50_ms": 16.0322,
+      "p95_ms": 20.1211,
+      "p99_ms": 36.7663,
+      "max_ms": 51.5126
+    }
+  },
+  "moving_paint_intervals": {
+    "n": 1544,
+    "p50_ms": 16.0322,
+    "p95_ms": 20.1211,
+    "p99_ms": 36.7663,
+    "max_ms": 51.5126
+  },
+  "input_to_paint": {
+    "n": 0,
+    "p50_ms": null,
+    "p95_ms": null,
+    "p99_ms": null,
+    "max_ms": null
+  },
+  "input_already_displayed": 0
+}

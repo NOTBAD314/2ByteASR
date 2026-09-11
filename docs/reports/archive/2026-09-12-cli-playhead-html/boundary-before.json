@@ -1,0 +1,240 @@
+{
+  "passed": true,
+  "checks": {
+    "requested_boundaries": true,
+    "bounded_playback_duration": true,
+    "selected_unchanged": true,
+    "no_edit_side_effects": true,
+    "p95_below_16_7": true,
+    "max_below_50": true,
+    "manual_click_edits": true
+  },
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "428cd34001a8ed4000f470213bab83a84f6fd6f0",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "8017fbd3a0a36b54e8e15d38c5b068324d1e5b4a51ff4e47f84f35e4a14773b4",
+    "source_file_count": 550,
+    "mode": "source"
+  },
+  "legacy_playback_module_replay": false,
+  "panels": {
+    "requested": "both",
+    "list_visible": true,
+    "tools_visible": true
+  },
+  "tracks": 1,
+  "capture_running": true,
+  "geometry": [
+    732,
+    313,
+    600,
+    338
+  ],
+  "window_geometry": [
+    437,
+    157,
+    1320,
+    880
+  ],
+  "playback_seconds": 25.658145699999295,
+  "summary": {
+    "boundary_handler": {
+      "n": 112,
+      "p50_ms": 2.7511,
+      "p95_ms": 4.4962,
+      "p99_ms": 4.9246,
+      "max_ms": 19.0389
+    },
+    "boundary_frame_delta": {
+      "n": 112,
+      "p50_ms": 16.1039,
+      "p95_ms": 23.8738,
+      "p99_ms": 29.9083,
+      "max_ms": 35.097
+    },
+    "ordinary_frame_delta": {
+      "n": 1473,
+      "p50_ms": 16.0104,
+      "p95_ms": 20.9662,
+      "p99_ms": 29.5755,
+      "max_ms": 38.3655
+    },
+    "gui_heartbeat": {
+      "n": 4780,
+      "p50_ms": 4.9944,
+      "p95_ms": 8.0089,
+      "p99_ms": 19.6037,
+      "max_ms": 38.3659
+    },
+    "functions": {
+      "studio_runtime_state.py:cues_at": {
+        "n": 6568,
+        "p50_ms": 0.0051,
+        "p95_ms": 0.0088,
+        "p99_ms": 0.0113,
+        "max_ms": 0.0411
+      },
+      "studio_advanced_flow.py:_renderer_cue_at_playhead": {
+        "n": 4869,
+        "p50_ms": 0.0219,
+        "p95_ms": 0.03,
+        "p99_ms": 0.0408,
+        "max_ms": 0.1164
+      },
+      "studio_playback_flow.py:_position_changed": {
+        "n": 3346,
+        "p50_ms": 0.031,
+        "p95_ms": 2.3464,
+        "p99_ms": 2.9679,
+        "max_ms": 19.0563
+      },
+      "audio_playback_graph.py:configure": {
+        "n": 3172,
+        "p50_ms": 0.0034,
+        "p95_ms": 0.0051,
+        "p99_ms": 0.0058,
+        "max_ms": 0.0208
+      },
+      "studio_video_flow.py:raise_": {
+        "n": 1586,
+        "p50_ms": 0.0027,
+        "p95_ms": 0.0041,
+        "p99_ms": 0.0067,
+        "max_ms": 0.0367
+      },
+      "studio_video_flow.py:_activate_multitrack_preview": {
+        "n": 1586,
+        "p50_ms": 1.142,
+        "p95_ms": 1.3378,
+        "p99_ms": 1.549,
+        "max_ms": 17.2328
+      },
+      "studio_playback_flow.py:_update_active_cues": {
+        "n": 1586,
+        "p50_ms": 0.0438,
+        "p95_ms": 0.5696,
+        "p99_ms": 0.6879,
+        "max_ms": 0.9989
+      },
+      "studio_advanced_flow.py:_activate_selected_advanced_if_needed": {
+        "n": 1586,
+        "p50_ms": 0.0976,
+        "p95_ms": 0.1155,
+        "p99_ms": 0.1568,
+        "max_ms": 0.2246
+      },
+      "studio_advanced_flow.py:setVisible": {
+        "n": 3172,
+        "p50_ms": 0.0025,
+        "p95_ms": 0.0031,
+        "p99_ms": 0.0043,
+        "max_ms": 0.0669
+      },
+      "studio_video_canvas.py:active_compositor_overlay_ids": {
+        "n": 1586,
+        "p50_ms": 0.0028,
+        "p95_ms": 0.0034,
+        "p99_ms": 0.005,
+        "max_ms": 0.0127
+      },
+      "studio_mpv.py:applied_visual_state": {
+        "n": 1586,
+        "p50_ms": 0.0065,
+        "p95_ms": 0.008,
+        "p99_ms": 0.0117,
+        "max_ms": 0.0402
+      },
+      "studio_mpv.py:observed_property": {
+        "n": 1586,
+        "p50_ms": 0.0055,
+        "p95_ms": 0.0067,
+        "p99_ms": 0.0097,
+        "max_ms": 0.04
+      },
+      "studio_advanced_flow.py:subtitle_visibility_trace": {
+        "n": 1586,
+        "p50_ms": 0.2162,
+        "p95_ms": 0.2716,
+        "p99_ms": 0.3743,
+        "max_ms": 1.9605
+      },
+      "studio_advanced_flow.py:ensure_active_subtitle_renderer": {
+        "n": 1586,
+        "p50_ms": 0.3886,
+        "p95_ms": 0.5502,
+        "p99_ms": 0.6507,
+        "max_ms": 2.3443
+      },
+      "studio_playback_flow.py:_apply_project_playhead": {
+        "n": 1586,
+        "p50_ms": 1.9966,
+        "p95_ms": 2.7022,
+        "p99_ms": 4.2844,
+        "max_ms": 19.0389
+      },
+      "studio_playback_flow.py:_flush_pending_playhead": {
+        "n": 1587,
+        "p50_ms": 2.2282,
+        "p95_ms": 2.9301,
+        "p99_ms": 4.5061,
+        "max_ms": 19.2703
+      },
+      "studio_timeline.py:_paint_timeline": {
+        "n": 1530,
+        "p50_ms": 0.5988,
+        "p95_ms": 0.6888,
+        "p99_ms": 0.7635,
+        "max_ms": 1.1134
+      },
+      "style_recipe.py:recipe_payload_for_style": {
+        "n": 3118,
+        "p50_ms": 0.0032,
+        "p95_ms": 0.0041,
+        "p99_ms": 0.0058,
+        "max_ms": 0.0268
+      },
+      "studio_timeline.py:setVisible": {
+        "n": 20,
+        "p50_ms": 0.0016,
+        "p95_ms": 0.0021,
+        "p99_ms": 0.0021,
+        "max_ms": 0.0021
+      }
+    }
+  },
+  "stage_counts": {
+    "position": 6519,
+    "lookup": 13023,
+    "selection": 0,
+    "inspector": 0,
+    "style": 0,
+    "render": 3172,
+    "track": 0,
+    "autosave": 0,
+    "seek": 0,
+    "timeline_paint": 1530,
+    "media": 1586,
+    "nodes": 3172,
+    "revision": 0,
+    "lifecycle": 14240,
+    "qt_selection_scroll": 0,
+    "gui_image_decode": 0
+  },
+  "web_workers": [],
+  "prepared_captions": 112,
+  "_archived_arrays": {
+    "calls": 43242,
+    "frames": 1586,
+    "heartbeat": 4780
+  },
+  "_raw_record": {
+    "file": "boundary-before.raw.json.gz",
+    "sha256": "7e3ecd32d9d42f14cf130ac2833b062001a19b6f6352e3e4cca12cb77eed877e",
+    "uncompressed_bytes": 11337886
+  }
+}
