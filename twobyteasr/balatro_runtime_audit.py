@@ -11,7 +11,8 @@ def start(window,out):
         while time.perf_counter()<end:QApplication.processEvents();time.sleep(.002)
     def run():
         try:
-            from .processes import run_hidden_subprocess
+            from .processes import run_hidden_subprocess,popen_hidden_subprocess
+            import subprocess
             from .build_identity import load_build_identity
             from .visual_snapshot import build_visual_cue_snapshot
             result['identity']=load_build_identity().to_dict()
@@ -27,18 +28,30 @@ def start(window,out):
                 window.grab().save(str(out/(ident+'-qt.png')))
                 run_hidden_subprocess([Path.cwd()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-y','-f','lavfi','-i',
                     f'gfxcapture=hwnd={int(window.winId())}:max_framerate=30:capture_cursor=0',
-                    '-frames:v','1',out/(ident+'-native.png')],
+                    '-vf','hwdownload,format=bgra','-frames:v','1',out/(ident+'-native.png')],
                     capture_output=True,timeout=10,check=True,purpose='actual paused Studio window pixels')
                 page._seek(0);pump(.2);selected=page.selected_cue_id
+                previous_worker=getattr(page,'_web_live_worker',None)
+                previous_metrics=len(previous_worker.metrics) if previous_worker else 0
+                capture=popen_hidden_subprocess([Path.cwd()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-y','-f','lavfi','-i',
+                    f'gfxcapture=hwnd={int(window.winId())}:max_framerate=30:capture_cursor=0',
+                    '-t','3.5','-c:v','h264_nvenc','-preset','p1','-an',out/(ident+'-studio.mp4')],
+                    stdout=subprocess.PIPE,stderr=subprocess.PIPE,purpose='record actual three-second Studio motion')
+                pump(.25)
                 started=time.perf_counter();page.video.set_paused(False);pump(3.15);page.video.set_paused(True)
                 row['playback_seconds']=time.perf_counter()-started;row['selected_unchanged']=page.selected_cue_id==selected
+                _,capture_error=capture.communicate(timeout=8)
+                row['native_recording_ok']=capture.returncode==0
+                if capture_error:row['capture_diagnostic']=capture_error.decode('utf8',errors='replace')[:1000]
                 row['playing_truth_after']=page.render_truth_probe(force=True)
                 worker=getattr(page,'_web_live_worker',None)
-                row['web_metrics']=list(worker.metrics) if worker else []
+                row['web_metrics']=list(worker.metrics)[previous_metrics if worker is previous_worker else 0:] if worker else []
                 row['web_worker_alive']=bool(worker and worker.running)
-                row['frames_published']=sum(m.get('phase')=='frame_transport' for m in row['web_metrics'])
+                durations=[m['duration_ms'] for m in row['web_metrics'] if m.get('phase') in {'frame_transport','motion_clock_frame'}]
+                row['frames_published']=len(durations)
+                row['live_frame_ms']=dict(mean=sum(durations)/len(durations),maximum=max(durations)) if durations else {}
                 row['passed']=(row['selected_unchanged'] and row['playback_seconds']<=8
-                    and row['frames_published']>0 and (out/(ident+'-native.png')).is_file())
+                    and row['frames_published']>0 and row['native_recording_ok'] and (out/(ident+'-native.png')).is_file())
                 result['candidates'].append(row)
                 page._seek(1.5);pump(.3)
             result['passed']=all(c['passed'] for c in result['candidates']) and len(result['candidates'])==3

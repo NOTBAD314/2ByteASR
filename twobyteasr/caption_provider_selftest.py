@@ -21,6 +21,7 @@ def main(output):
     from .studio_revisions import StudioRevisionStore
     from .ass_compiler import compile_ass,compile_ass_revision
     from .visual_snapshot import build_visual_cue_snapshot
+    from .caption_creative_pipeline import ThemeLedger,digest,PRIORITY
     specs=local_specs();themes=[compile_web_theme(spec) for spec in specs]
     prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
     project=SubtitleProject(media=StudioMedia('selftest.mp4',duration_ms=6000),
@@ -32,6 +33,15 @@ def main(output):
         'source_revision_parity':compile_ass(project)==compile_ass_revision(StudioRevisionStore(project).render),
         'font_loaded':snapshot.resolved_caption.font_loaded,'fitted_single_line':snapshot.resolved_caption.measured_width<=snapshot.resolved_caption.max_width,
         'fragment_consensus':consensus['selected_text']=='哦还有送球的还有送球的'}
+    raw='  Balatro 原始要求\n不能改写 '
+    ledger=ThemeLedger(out/'creative-ledger',raw)
+    checks['raw_prompt_exact']=ledger.value['raw_user_prompt']==raw and ledger.value['raw_prompt_hash']==digest(raw)
+    checks['priority_raw_first']=PRIORITY[0]=='raw_user_prompt' and PRIORITY[-1]=='local_defaults'
+    checks['previous_three_rejected']=len(prefs.get('trial_runs',[]))==3 and all(r.get('user_rating')==3 and r.get('accepted') is False for r in prefs['trial_runs'])
+    checks['accepted_history_separate']=bool(prefs.get('accepted_history')) and not prefs['choices']
+    try:ledger.stage('invalid-contract',{'theme':'Crystal'},require_semantics=True)
+    except ValueError:checks['lost_balatro_stops']=True
+    else:checks['lost_balatro_stops']=False
     result={'passed':all(checks.values()),'checks':checks,'identity':load_build_identity().to_dict(),'requests':0,
         'preferences_choices':len(prefs['choices']),'preferences_trial_runs':len(prefs.get('trial_runs',[]))}
     (out/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf8')
