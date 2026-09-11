@@ -146,6 +146,9 @@ def _write_setup_marker() -> None:
 
 
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == '--caption-cli-audit':
+        from twobyteasr.caption_cli_audit import main as caption_cli_audit
+        return caption_cli_audit(sys.argv[2])
     if len(sys.argv) == 3 and sys.argv[1] == '--caption-provider-self-test':
         from twobyteasr.caption_provider_selftest import main as caption_self_test
         return caption_self_test(sys.argv[2])

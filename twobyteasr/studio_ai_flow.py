@@ -344,7 +344,7 @@ class StudioAIFlowMixin:
                 state="CANCELLED" if event.is_set() else "ERROR"
                 from .provider_diagnostics import redact_diagnostics
                 message=redact_diagnostics(str(exc))
-            self.ai_provider_probe_signal.emit(generation,state,message,())
+            self.ai_provider_probe_signal.emit(generation,state,message,{'request_id':operation.request_id,'models':()})
         threading.Thread(target=work,daemon=True,name="studio-codex-account").start()
 
     def _ai_design_provider_changed(self, _index: int = -1) -> None:
@@ -428,29 +428,33 @@ class StudioAIFlowMixin:
                     timings=dict(getattr(client,"last_timings",{}) or {})
                     if not timings.get("cache_hit") and timings.get("readiness_request_seconds") is not None:
                         message+=f" · 模型响应 {timings['readiness_request_seconds']:.2f}s"
-                if event.is_set():return
+                if event.is_set():
+                    state,message='CANCELLED','当前请求已取消'
             except Exception as exc:
                 from .provider_diagnostics import redact_diagnostics
-                if event.is_set():return
-                state="SESSION READY" if refresh_models and ready else "ERROR"
-                message=redact_diagnostics(str(exc))
-            self.ai_provider_probe_signal.emit(generation,state,message,models)
+                state='CANCELLED' if event.is_set() else "SESSION READY" if refresh_models and ready else "ERROR"
+                message='当前请求已取消' if event.is_set() else redact_diagnostics(str(exc))
+            self.ai_provider_probe_signal.emit(generation,state,message,{'request_id':operation.request_id,'models':models})
         threading.Thread(target=work,daemon=True,name="studio-ai-provider-probe").start()
 
     def _ai_provider_progress(self,generation,message):
-        if generation==self._ai_provider_probe_generation:
+        operation=self._ai_operation_registry().by_generation.get(generation)
+        if operation is not None and not operation.cancel.is_set() and generation==self._ai_provider_probe_generation:
             self.ai_provider_health.setText(str(message))
             self.ai_provider_health.show()
 
     def _ai_provider_probe_finished(self,generation,state,message,discovered=None):
-        operation=self._ai_operation_registry().finish(generation)
-        if generation!=self._ai_provider_probe_generation:return
-        if operation is None or operation.kind != 'account':
-            self._ai_provider_probe_cancel=None
-        if operation is not None and operation.kind == 'account':
+        registry=self._ai_operation_registry()
+        operation=registry.by_generation.get(generation)
+        if operation is None or not isinstance(discovered,dict) or discovered.get('request_id')!=operation.request_id:return
+        registry.finish(generation)
+        discovered=discovered.get('models',())
+        if operation.kind=='account' and registry.current.get('account') is operation:
             self._ai_cli_login_running=False
-        if hasattr(self,"ai_cli_login"):
-            self.ai_cli_login.setText("重新登录或切换账号" if state in ("READY", "SESSION READY") else "打开官方 Codex 登录")
+            if hasattr(self,'ai_cli_login'):self.ai_cli_login.setText('打开官方 Codex 登录' if state not in ('READY','SESSION READY') else '重新登录或切换账号')
+        if generation!=self._ai_provider_probe_generation:return
+        if operation.kind != 'account':
+            self._ai_provider_probe_cancel=None
         self._refresh_ai_design_provider_summary()
         self.ai_test_connection.setText("测试连接")
         self._apply_ai_provider_status(state,message)

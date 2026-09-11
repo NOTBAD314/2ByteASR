@@ -62,7 +62,7 @@ def test_cancelled_probe_does_not_cancel_next_real_process(monkeypatch, tmp_path
     assert result.stdout.strip() == '2'
 
 
-def test_creative_deadline_is_not_cancellation():
+def test_independent_operations_and_late_completion():
     from twobyteasr.request_operations import RequestOperations
     registry = RequestOperations()
     old = registry.begin('detect', 1)
@@ -74,3 +74,13 @@ def test_creative_deadline_is_not_cancellation():
     assert generation.cancel.is_set()
     assert registry.finish(2) is generation
     assert registry.current['generate'] is newer and not newer.cancel.is_set()
+
+
+def test_real_cli_timeout_is_not_user_cancellation(monkeypatch,tmp_path):
+    import sys,subprocess
+    from twobyteasr.ai_providers import CLIProvider,AIProviderError
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    token=threading.Event();provider=CLIProvider(executable=sys.executable)
+    with pytest.raises((subprocess.TimeoutExpired,AIProviderError)) as error:
+        provider._run_cli_command([sys.executable,'-c','import time;time.sleep(5)'],purpose='subtitle generation',timeout=.2,cancel_check=token.is_set)
+    assert not token.is_set() and getattr(error.value,'category',None)!='cancelled'

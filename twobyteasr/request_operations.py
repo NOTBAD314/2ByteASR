@@ -23,7 +23,11 @@ class RequestOperations:
         if old is not None and not old.done:
             old.cancel.set()
         self.by_generation = {key: value for key, value in self.by_generation.items()
-                              if not value.done and not value.cancel.is_set()}
+                              if not value.done}
+        # Keep cancelled identities until their terminal callbacks arrive.
+        # Bound abandoned callbacks without allowing them to own new UI.
+        for key in list(self.by_generation)[:-128]:
+            if self.by_generation[key].cancel.is_set():self.by_generation.pop(key)
         operation = RequestOperation(kind, generation)
         self.current[kind] = operation
         self.by_generation[generation] = operation
