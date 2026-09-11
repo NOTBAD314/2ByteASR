@@ -2342,12 +2342,17 @@ _WEB_THEME_STALL_SECONDS = 120.0
 def request_web_theme_design(project, cue_id, instruction, runtime_settings=None, *,
         deadline_seconds=None, cancel_check=None, stage_callback=None, on_stream_text=None,
         effect_scope='subtitle', request_id='', render_validator=None,
-        stage_event_callback=None, resume_design=None, concepts_only=False, reference_frames=()):
-    if concepts_only and not resume_design and effect_scope == 'subtitle':
-        from .caption_design_trials import request_static_options
+        stage_event_callback=None, resume_design=None, concepts_only=False, reference_frames=(),
+        raw_user_prompt=None,ledger_root=None):
+    if resume_design and any(c.get('creative_version') for c in resume_design.get('concepts',[])):
+        from .caption_creative_pipeline import resume_authored
+        return resume_authored(resume_design,instruction,render_validator=render_validator,raw_user_prompt=raw_user_prompt)
+    if not resume_design:
+        from .caption_creative_pipeline import request_creative_options
         from .provider_registry import GLOBAL_PROVIDER_REGISTRY
-        return request_static_options(project,cue_id,instruction,runtime_settings or GLOBAL_PROVIDER_REGISTRY.settings(),
-            request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,reference_frames=reference_frames)
+        return request_creative_options(project,cue_id,instruction,runtime_settings or GLOBAL_PROVIDER_REGISTRY.settings(),
+            request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,reference_frames=reference_frames,
+            raw_user_prompt=raw_user_prompt,ledger_root=ledger_root)
     from .web_theme_compiler import compile_theme
     return compile_theme(project,cue_id,instruction,runtime_settings,
         deadline_seconds=deadline_seconds,cancel_check=cancel_check,stage_callback=stage_callback,

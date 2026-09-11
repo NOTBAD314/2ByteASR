@@ -43,6 +43,8 @@
 - 定向测试：ownership6、caption7、round22六、round23三、round27十一、手动选择一通过。round14两失败一teardown错误待隔离旧基线与异步预备差异；不宣称全回归通过。
 - 04:08 UTC P0实现阶段收口（53分钟，未耗尽75分钟）。最终8项ownership、caption7、round22六、round23三、round27十一、手动选择一、异步预备一通过；旧round14按钮失败+teardown在HEAD重放一致，保留不扩大修复。最终Web双轨+旧元数据32起点P95 6.9766/max7.1677ms，单页面31/31预建节点命中；0GUI PNG解码。WGC30边界/381普通更新均P95/max16.667ms，未见周期200ms。非边界GUI心跳最大59.50ms，Web抓帧传输约62ms、225ms极短cue首帧仍会晚于起点，不等同视频冻结，未掩盖。
 - P1从04:08 UTC开始，最多至06:08 UTC；总截止06:30 UTC不变。P0旧用户工程复现/冻结回归仍待后续门，尚未构建。
+- 05:02 UTC P1机制源码门：所有新请求转自由HTML/CSS/MotionSpec，ledger绑定raw/ref/source/pixel哈希；旧三稿3/10负例、认可历史参考另存。26项机制/动作/旧恢复测试通过，真实面板两项通过。唯一美术集中修订已完成；另修长句最窄祖先测量和C共面描边3D合成技术缺陷。三稿共享GSAP/Remotion六帧、短cue/长句/逆序可见误差/hard-end均通过；真实3秒ProRes解码六帧MAE均<0.50。没有以静态浏览器替代视频验收。
+- HyperFrames实际CLI lint/runtime/motion通过（3秒、61动作采样），通用layout检查把多层描边/透明梯度字芯判作遮挡或未绘制，原始错误保留，未宣称整套check绿灯。Studio原生截图探针首次参数转义错误；修正后重新运行中。Agy外发图片被自动审批拒绝，未执行；Astra直接读图审核，主题评分8.2/8.8/8.2，非用户评分。图像端点一次404，无伪造插画。
 
 ## Blockers
-PySide6运行权限已批准，使用现有.venv-main；没有为此重建环境。未调用Provider、未正式构建，P1尚未开始计时。
+PySide6运行权限已批准，使用现有.venv-main；没有重建环境。用户原工程路径和theme(2).html未定位；Agy外发审核被自动审批拒绝，采用助手直接看图。新候选尚未用户选择；尚未正式构建，P1截止06:08 UTC。

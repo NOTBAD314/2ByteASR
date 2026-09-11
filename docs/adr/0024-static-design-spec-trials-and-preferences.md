@@ -1,6 +1,6 @@
 # 0024 — 受控静态 DesignSpec 与偏好记录
 
-状态：2026-09-11 接受。
+状态：2026-09-11 被[ADR-0026](0026-authored-caption-source-and-pixel-ledger.md)替代正常生成/本地回退规则。以下保留历史决策证据，不再是当前新请求路径。
 
 字幕静态设计走 caption-design-spec-1：Provider只返回有界JSON，字体/渐变/深内描/浅外描/软阴影/底板/材质/点缀/三段语义/性能/禁用规则/资产需求由本地编译器消费。Provider不能写HTML、运行脚本或改正式工程。纯排版没有image_gen硬门，位图不是本轮必需资产。
 

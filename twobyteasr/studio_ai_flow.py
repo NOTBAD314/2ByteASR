@@ -101,6 +101,7 @@ class StudioAIFlowMixin:
         self._commit_ai_design_provider_selection(persist=True)
         cue_id = self.selected_cue_id
         instruction = self.ai_prompt.toPlainText().strip() or "柔和清晰的对白字幕"
+        raw_user_prompt = self.ai_prompt.toPlainText()
         scope = "fullscreen"
         combo = getattr(self, "ai_effect_scope", None)
         if combo is not None:
@@ -185,6 +186,7 @@ class StudioAIFlowMixin:
                         effect_scope=scope,request_id=draft.request_id,render_validator=validate,
                         concepts_only=True,
                         reference_frames=(reference,) if reference else (),
+                        raw_user_prompt=raw_user_prompt,ledger_root=render_root.parent/'creative',
                         cancel_check=lambda: cancel_event.is_set() or self._close_requested,
                         stage_callback=report_stage,
                         stage_event_callback=lambda event:drafts.compiler_event.emit(provider_operation,event),

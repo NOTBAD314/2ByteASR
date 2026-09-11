@@ -1,0 +1,50 @@
+"""Opt-in normal-entry Studio audit of three authorized short theme fixtures."""
+from pathlib import Path
+import json,os,time,traceback
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+
+def start(window,out):
+    page=window.studio_page;result=dict(passed=False,candidates=[],formal_project_applied=False)
+    def pump(seconds):
+        end=time.perf_counter()+seconds
+        while time.perf_counter()<end:QApplication.processEvents();time.sleep(.002)
+    def run():
+        try:
+            from .processes import run_hidden_subprocess
+            from .build_identity import load_build_identity
+            from .visual_snapshot import build_visual_cue_snapshot
+            result['identity']=load_build_identity().to_dict()
+            window.raise_();window.activateWindow()
+            page.volume_slider.setValue(0);page.video.controller.set_volume(0);page.video.set_paused(True)
+            page._set_review_mode(False);page.select_cue('balatro')
+            root=Path(os.environ['TWOBYTEASR_BALATRO_THEMES'])
+            for ident in 'ABC':
+                theme=json.loads((root/ident/'theme.json').read_text('utf8'))
+                page._apply_web_theme('balatro',theme);page._seek(1.5);pump(2.2)
+                row=dict(id=ident,theme=theme['name'],paused_truth=page.render_truth_probe(force=True),
+                    snapshot=build_visual_cue_snapshot(page.project,'balatro').to_dict())
+                window.grab().save(str(out/(ident+'-qt.png')))
+                run_hidden_subprocess([Path.cwd()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-y','-f','lavfi','-i',
+                    f'gfxcapture=hwnd={int(window.winId())}:max_framerate=30:capture_cursor=0',
+                    '-frames:v','1',out/(ident+'-native.png')],
+                    capture_output=True,timeout=10,check=True,purpose='actual paused Studio window pixels')
+                page._seek(0);pump(.2);selected=page.selected_cue_id
+                started=time.perf_counter();page.video.set_paused(False);pump(3.15);page.video.set_paused(True)
+                row['playback_seconds']=time.perf_counter()-started;row['selected_unchanged']=page.selected_cue_id==selected
+                row['playing_truth_after']=page.render_truth_probe(force=True)
+                worker=getattr(page,'_web_live_worker',None)
+                row['web_metrics']=list(worker.metrics) if worker else []
+                row['web_worker_alive']=bool(worker and worker.running)
+                row['frames_published']=sum(m.get('phase')=='frame_transport' for m in row['web_metrics'])
+                row['passed']=(row['selected_unchanged'] and row['playback_seconds']<=8
+                    and row['frames_published']>0 and (out/(ident+'-native.png')).is_file())
+                result['candidates'].append(row)
+                page._seek(1.5);pump(.3)
+            result['passed']=all(c['passed'] for c in result['candidates']) and len(result['candidates'])==3
+        except Exception:result['error']=traceback.format_exc()
+        finally:
+            page.video.set_paused(True);page.undo_stack.setClean()
+            (out/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2,default=str),encoding='utf8')
+            QTimer.singleShot(150,window.close)
+    QTimer.singleShot(400,run)

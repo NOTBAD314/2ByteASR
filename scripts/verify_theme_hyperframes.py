@@ -14,13 +14,14 @@ def main():
     # Keep the exact production markup/CSS/fonts. The CLI supplies time; the
     # standalone archive transport and its diagnostics are not animation code.
     html=re.sub(r'<script\b[^>]*>[\s\S]*?</script>','',html)
-    html=html.replace('id="wt-frame"','id="wt-frame" data-composition-id="subtitle-theme" data-width="1920" data-height="1080" data-duration="3"')
+    html=html.replace('id="wt-frame"','id="wt-frame" data-composition-id="subtitle-theme" data-start="0" data-width="1920" data-height="1080" data-duration="3"')
     # Placement is the unchanged full-frame host for this transparent sample.
     html=html.replace('</style>','subtitle-placement,.theme-motion{position:absolute;inset:0;display:block}</style>')
     for source,target in [(ROOT/'renderer/node_modules/gsap/dist/gsap.min.js','gsap.min.js'),(ROOT/'renderer/src/webThemeMotion.js','webThemeMotion.js')]:
         shutil.copyfile(source,a.output/target)
     bootstrap='''<script src="./gsap.min.js"></script><script src="./webThemeMotion.js"></script><script>
     const root=document.getElementById('wt-cue');
+    window.__timelines = window.__timelines || {};
     window.__timelines['subtitle-theme']=window.__2byteMountMotion(root,MOTION_SPEC,3000,'subtitle-theme');
     </script>'''.replace('MOTION_SPEC',json.dumps(theme['motionSpec']).replace('</','<\\/'))
     html=html.replace('</body>',bootstrap+'</body>')
@@ -28,7 +29,7 @@ def main():
     (a.output/'index.motion.json').write_text(json.dumps(dict(duration=3,assertions=[
         dict(kind='appearsBy',selector='.lettering',bySec=.5),
         dict(kind='staysInFrame',selector='.lettering'),
-        dict(kind='staysInFrame',selector='.bear') if '.bear' in theme['cueCss'] else dict(kind='staysInFrame',selector='.snow-edge')]),indent=2),encoding='utf8')
+        dict(kind='staysInFrame',selector='.chips-stack' if '.chips-stack' in theme['cueCss'] else '.bear' if '.bear' in theme['cueCss'] else '.snow-edge')]),indent=2),encoding='utf8')
     print(a.output)
 
 

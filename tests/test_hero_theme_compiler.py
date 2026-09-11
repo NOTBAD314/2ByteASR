@@ -49,7 +49,7 @@ def design(selected='b'):
     return old
 
 
-def test_new_request_saves_design_before_each_real_hero_and_stops_for_selection(monkeypatch,tmp_path):
+def test_legacy_compiler_saves_design_before_each_real_hero(monkeypatch,tmp_path):
     d=design('')
     for c in d['concepts']:c.pop('hero_theme')
     responses=[json.dumps({'brief':d['brief']}),json.dumps(d)]
@@ -60,12 +60,13 @@ def test_new_request_saves_design_before_each_real_hero_and_stops_for_selection(
     responses.extend([actual_hero]*3)
     project,settings,calls,traces=setup(monkeypatch,responses)
     monkeypatch.setattr(studio_ai,'_persist_ai_design_trace',lambda t:traces.append(copy.deepcopy(t)) or str(tmp_path/'trace.json'))
-    result=studio_ai.request_web_theme_design(project,'cue','全新字幕',settings,request_id='test')
+    from twobyteasr.web_theme_compiler import compile_theme
+    result=compile_theme(project,'cue','历史编译器兼容',settings,request_id='test')
     assert len(calls)==5 and result.source=='concepts' and not result.theme and not result.selected_concept_id
     assert all(c['hero_theme']['cueHtml'] and c['design_markdown'] for c in result.concepts)
     assert all('rule_score' not in c for c in result.concepts)
     assert 'Smiley Sans' in calls[0][0][1]['content']
-    assert calls[2][1]['timeout']==pytest.approx(900)
+    assert calls[2][1]['timeout']==pytest.approx(90)
 
 
 def test_selected_stage_sends_only_one_hero_and_preserves_full_original(monkeypatch):

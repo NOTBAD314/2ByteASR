@@ -4,6 +4,7 @@ import re
 
 NUMERIC={'opacity':(0,1),'x':(-1920,1920),'y':(-1080,1080),'xPercent':(-100,100),
          'yPercent':(-100,100),'rotation':(-180,180),'scaleX':(0,3),'scaleY':(0,3),
+         'rotationX':(-80,80),'rotationY':(-80,80),
          'strokeDashoffset':(-10000,10000)}
 EASES={'none','power1.in','power1.out','power1.inOut','power2.in','power2.out','power2.inOut',
        'power3.in','power3.out','power3.inOut','sine.in','sine.out','sine.inOut','expo.out','expo.in'}
@@ -50,5 +51,5 @@ def validate_motion_spec(value):
             if any(start<last and end>first for first,last in intervals):raise ValueError('MotionSpec同一属性存在重叠动画')
             intervals.append((start,end))
         result['tracks'].append(dict(selector=selector,phase=phase,start=start,end=end,ease=ease,**{'from':clean[0],'to':clean[1]}))
-    if breathe>1:raise ValueError('阅读阶段最多保留一个有限动作')
+    if breathe>8:raise ValueError('阅读阶段最多八个有界动作；各属性仍需独立且有限')
     return result

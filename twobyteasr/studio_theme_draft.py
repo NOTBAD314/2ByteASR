@@ -87,7 +87,7 @@ class StudioThemeDraftController(QObject):
         from .theme_generation_policy import ThemeGenerationLimits
         self.provider_budget=ThemeGenerationLimits.from_settings(models).theme
         self.apply_targets = None
-        self.auto_apply = True
+        self.auto_apply = False
         self.page._pending_web_theme = None
         self.page._show_studio_hint('')
         self._set_phase('PROVIDER', '等待当前模型输出')
@@ -144,7 +144,7 @@ class StudioThemeDraftController(QObject):
             try:
                 for concept in design['concepts']:
                     if cancel.is_set():return
-                    theme=preview_theme(concept)
+                    theme=concept.get('authored_theme') or preview_theme(concept)
                     html=theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False)
                     (folder/(concept['id']+'.html')).write_text(html,encoding='utf8')
                     service.live_set(html,width=1920,height=1080)
@@ -155,6 +155,20 @@ class StudioThemeDraftController(QObject):
                     detail=folder/(concept['id']+'-detail.png')
                     if bounds:
                         bitmap.crop((max(0,bounds[0]-45),max(0,bounds[1]-35),min(bitmap.width,bounds[2]+45),min(bitmap.height,bounds[3]+35))).save(detail)
+                    if concept.get('creative_version'):
+                        from .caption_creative_pipeline import ThemeLedger
+                        ledger=ThemeLedger.open(concept['ledger_path'])
+                        frames=[]
+                        for suffix,ms in [('entrance',140),('hero',1500),('exit',2850)]:
+                            frame=folder/(concept['id']+'-'+suffix+'.png')
+                            frame.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(frame)
+                        media=next((r['path'] for r in ledger.value['reference_files'] if r['role']=='current-media' and r['exists']),None)
+                        if media:
+                            game=folder/(concept['id']+'-game.png')
+                            background=Image.open(media).convert('RGBA').resize((1920,1080))
+                            Image.alpha_composite(background,Image.open(frames[1]).convert('RGBA')).save(game);frames.append(game)
+                        frames.append(detail if bounds else path)
+                        ledger.record_preview(concept['id'],frames)
                     previews[concept['id']]=str(detail if bounds else path)
                 if not cancel.is_set():self.concepts_rendered.emit(operation,previews)
             except Exception as exc:
@@ -167,6 +181,13 @@ class StudioThemeDraftController(QObject):
         self.concept_previews=dict(previews)
         self.page._ai_request_active=False;self.page._ai_cancel_event=None
         self.page.ai_generate.setText('生成三个方向');self.page._show_ai_progress_bar(False)
+        if any(c.get('creative_version') for c in self.design.get('concepts',[])):
+            from .caption_creative_pipeline import reviewed_concepts
+            try:reviewed_concepts(self.design['concepts'],raw_user_prompt=self.page.ai_prompt.toPlainText())
+            except ValueError as exc:
+                self._set_phase('VISUAL_REVIEW',str(exc));self.page.ai_concept_choice.hide()
+                self.page.ai_suggestion_title.setText('候选已保存 · 等待实际看图审核')
+                return
         self._set_phase('CHOOSING','三个方向已就绪，选择后才生成完整动画')
         self.page.ai_suggestion_card.show();self._refresh_concept_choice()
         from .theme_concept_dialog import ThemeConceptDialog
@@ -189,7 +210,7 @@ class StudioThemeDraftController(QObject):
 
     def retry_theme_code(self):
         if (self.current is None or not (self.design.get('concepts') or self.design.get('brief'))
-                or self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}
+                or self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW','VISUAL_REVIEW'}
                 or self.page.project is not self.project):return
         from .studio_ai import request_web_theme_design
         self.cancel_event.set()
@@ -201,6 +222,7 @@ class StudioThemeDraftController(QObject):
         self.operation = draft.request_id+'/provider/'+uuid.uuid4().hex
         operation = self.operation
         design = copy.deepcopy(self.design)
+        raw_user_prompt=self.page.ai_prompt.toPlainText()
         hero_pending = any(c.get('design') and not c.get('hero_theme') for c in design.get('concepts', []))
         self.active_stage = None
         self.error = self.category = ''
@@ -219,7 +241,7 @@ class StudioThemeDraftController(QObject):
                         progress=lambda text:self.stage.emit(operation,text))
                 result=request_web_theme_design(self.request_project,draft.cue_id,self.instruction,self.settings,
                     effect_scope=draft.scope,request_id=draft.request_id,render_validator=validate,
-                    resume_design=design,cancel_check=cancel.is_set,
+                    resume_design=design,cancel_check=cancel.is_set,raw_user_prompt=raw_user_prompt,
                     concepts_only=not bool(design.get('concepts')) or hero_pending,
                     stage_callback=lambda text:self.stage.emit(operation,text),
                     stage_event_callback=lambda event:self.compiler_event.emit(operation,event),
@@ -238,7 +260,7 @@ class StudioThemeDraftController(QObject):
                 or self.page.project is not self.project or self.cancel_event.is_set()):
             return
         if suggestion.source=='concepts':
-            self.design=dict(schema_version=2,brief=suggestion.brief,concepts=suggestion.concepts,selected_concept_id='')
+            self.design=dict(schema_version=suggestion.quality.get('design_version',2),brief=suggestion.brief,concepts=suggestion.concepts,selected_concept_id='')
             self._save_state();self._render_concepts();return
         if suggestion.source != 'ai':
             self._failed(self.operation, suggestion.message or '模型没有返回有效主题', 'provider_error')
@@ -281,6 +303,7 @@ class StudioThemeDraftController(QObject):
         retry = getattr(self.page,'ai_retry_render_button',None)
         if retry is not None:
             retry.setEnabled(bool(self.current and (self.current.theme_json or self.design.get('concepts'))) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
+            if self.phase=='VISUAL_REVIEW':retry.setText('检查视觉审核结果')
         retry_code = getattr(self.page,'ai_retry_theme_code_button',None)
         if retry_code is not None:
             only_brief=bool(self.design.get('brief')) and not self.design.get('concepts')
@@ -289,6 +312,9 @@ class StudioThemeDraftController(QObject):
             retry_code.setEnabled((only_brief or hero_pending or bool(self.design.get('concepts')) and (self.design.get('schema_version')!=2 or bool(self.design.get('selected_concept_id')))) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         combo=getattr(self.page,'ai_concept_choice',None)
         if combo is not None:combo.setEnabled(self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
+        if self.phase=='VISUAL_REVIEW':
+            if retry_code is not None:retry_code.setEnabled(False)
+            if combo is not None:combo.setEnabled(False)
         local=getattr(self.page,'ai_local_theme_button',None)
         if local is not None:
             from .local_subtitle_theme import supports_local_theme
@@ -333,7 +359,9 @@ class StudioThemeDraftController(QObject):
         self._tick()
 
     def render(self):
-        if self.current is not None and not self.current.theme_json and self.design.get('schema_version')==2:
+        if self.phase=='VISUAL_REVIEW':
+            self._concepts_ready(self.operation,self.concept_previews);return
+        if self.current is not None and not self.current.theme_json and self.design.get('schema_version') in (2,4):
             if any(c.get('design') and not c.get('hero_theme') for c in self.design.get('concepts', [])):
                 self.retry_theme_code();return
             self._render_concepts();return

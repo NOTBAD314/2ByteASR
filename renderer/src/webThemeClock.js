@@ -32,8 +32,13 @@
         const measured=context.measureText(node.textContent).width+Math.max(0,node.textContent.length-1)*spacing;
         // Legacy themes may have a narrower authored text well beside a
         // mascot. Use its real layout width, not the whole video safe width.
-        const parentWidth=node.parentElement?.clientWidth||available;
-        const usable=Math.min(available,parentWidth);
+        // A stroke layer is often a max-content grid item. Its own width
+        // can exceed the authored text well, so include bounded ancestors.
+        let usable=available, parent=node.parentElement;
+        while(parent && parent!==root){
+          if(parent.clientWidth>0)usable=Math.min(usable,parent.clientWidth);
+          parent=parent.parentElement;
+        }
         return {node,family,size,spacing,measured,ratio:Math.min(1,usable/Math.max(1,measured))};
       });
       const ratio=Math.min(1,...records.map(row=>row.ratio));

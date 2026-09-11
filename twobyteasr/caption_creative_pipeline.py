@@ -1,0 +1,247 @@
+"""Authored caption compositions with an inspectable input-to-pixel ledger.
+
+The adapter validates an author's DOM/CSS/motion; it never chooses a layout.
+"""
+from __future__ import annotations
+import base64,copy,hashlib,json,re,time,uuid
+from pathlib import Path
+
+VERSION='caption-creative-source-1'
+PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
+          'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
+BALATRO=('chips-stack','mult-flame','joker-mark','foil-shimmer','card-slider','crt-local')
+FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
+
+def digest(value):
+    return hashlib.sha256(value if isinstance(value,bytes) else value.encode('utf8')).hexdigest()
+
+def canonical(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
+
+def main_theme(prompt):
+    # The Balatro brief explicitly includes Crystal as a counterexample.
+    if re.search(r'Balatro|小丑牌',prompt,re.I):return 'Balatro'
+    if re.search(r'Crystal|水晶',prompt,re.I):return 'Crystal'
+    return 'user-defined'
+
+def reference_record(path,role):
+    p=Path(path).resolve()
+    return {'path':str(p),'role':role,'exists':p.is_file(),
+            'sha256':digest(p.read_bytes()) if p.is_file() else None}
+
+class ThemeLedger:
+    @classmethod
+    def open(cls,path):
+        ledger=cls.__new__(cls);ledger.root=Path(path).parent
+        ledger.value=json.loads(Path(path).read_text('utf8'));return ledger
+
+    def __init__(self,root,prompt,*,references=(),positive=(),negative=()):
+        self.root=Path(root);self.root.mkdir(parents=True,exist_ok=True)
+        refs=[reference_record(path,role) for path,role in references]
+        self.value=dict(version=VERSION,raw_user_prompt=prompt,raw_prompt_hash=digest(prompt),
+            reference_files=refs,accepted_positive_references=copy.deepcopy(list(positive)),
+            negative_references=copy.deepcopy(list(negative)),priority=PRIORITY,
+            theme=main_theme(prompt),stages=[],candidates=[],provider_inputs=[],status='created')
+        self.value['cache_key']=digest(canonical([VERSION,self.value['raw_prompt_hash'],
+            [(r['role'],r['sha256']) for r in refs],positive,negative]))
+        self.save()
+    def save(self):
+        path=self.root/'ledger.json';temp=self.root/'ledger.tmp'
+        temp.write_text(json.dumps(self.value,ensure_ascii=False,indent=2),encoding='utf8');temp.replace(path)
+        return path
+    def stage(self,name,payload,*,candidate_id='',require_semantics=False):
+        if require_semantics and self.value['theme']=='Balatro':
+            text=canonical(payload)
+            missing=[term for term in ('Balatro',*BALATRO) if term not in text]
+            if missing:
+                self.value['status']='rejected';self.value['error']=name+': missing '+','.join(missing);self.save()
+                raise ValueError(self.value['error'])
+        row=dict(stage=name,candidate_id=candidate_id,raw_prompt_hash=self.value['raw_prompt_hash'],
+            reference_hashes=[r['sha256'] for r in self.value['reference_files']],
+            payload_hash=digest(canonical(payload)),theme_preserved=True)
+        self.value['stages'].append(row);self.save();return row
+    def raw_response(self,raw,provider,model):
+        path=self.root/'provider-original.txt';path.write_text(raw,encoding='utf8')
+        self.value['raw_response']={'path':str(path),'sha256':digest(raw),'provider':provider,'model':model}
+        self.save()  # Before parsing, even when JSON is invalid.
+    def record_preview(self,candidate_id,paths,review=None):
+        frames=[reference_record(p,'rendered-preview') for p in paths]
+        if not frames or any(not r['exists'] for r in frames):raise ValueError('真实预览文件缺失')
+        row=next(c for c in self.value['candidates'] if c['id']==candidate_id)
+        previous=row.get('rendered_preview_hash')
+        row['rendered_preview_hash']=digest(canonical([r['sha256'] for r in frames]))
+        if previous!=row['rendered_preview_hash']:row.pop('visual_review',None)
+        row['rendered_previews']=frames
+        if review is not None:
+            scores=review.get('scores',{})
+            if (scores.get('theme',0)<8 or not review.get('pixels_inspected')
+                    or not all(k in scores for k in ('color','material','composition','typography'))):
+                raise ValueError('主题服从低于8或没有实际看图，候选不得展示')
+            row['visual_review']=dict(review,user_approval=False,preview_hash=row['rendered_preview_hash'])
+        self.stage('rendered_preview',{'theme':self.value['theme'],'frames':frames},candidate_id=candidate_id)
+        self.save()
+
+def reviewed_concepts(concepts,*,raw_user_prompt=None):
+    """Never trust a score detached from the files and source actually reviewed."""
+    if len(concepts)!=3:raise ValueError('必须恰好三个通过审核的候选')
+    for concept in concepts:
+        ledger=ThemeLedger.open(concept['ledger_path'])
+        if raw_user_prompt is not None and digest(raw_user_prompt)!=ledger.value['raw_prompt_hash']:
+            raise ValueError('当前原始要求已变更，旧预览不可复用')
+        row=next(c for c in ledger.value['candidates'] if c['id']==concept['id'])
+        if digest(canonical(concept['authored_theme']))!=row['generated_source_hash']:
+            raise ValueError('源码与审核对象不一致')
+        review=row.get('visual_review',{})
+        frames=row.get('rendered_previews',[])
+        if len(frames)<5 or not review.get('pixels_inspected') or review.get('scores',{}).get('theme',0)<8:
+            raise ValueError('预览已保存，尚待实际看图审核；未开放方向选择')
+        hashes=[reference_record(f['path'],'preview')['sha256'] for f in frames]
+        if None in hashes or digest(canonical(hashes))!=review.get('preview_hash'):
+            raise ValueError('预览文件已改变，需要重新审核')
+        if any(reference_record(r['path'],r['role'])['sha256']!=r['sha256'] for r in ledger.value['reference_files']):
+            raise ValueError('参考文件已改变，禁止复用旧brief')
+    return True
+
+def validate_material_contract(contract,theme):
+    if not isinstance(contract,dict):raise ValueError('MaterialContract缺失')
+    material=str(contract.get('material','')).lower()
+    css=theme.get('cueCss','');html=theme.get('cueHtml','')
+    for selector in contract.get('selectors',[]):
+        if selector not in css or selector.lstrip('.') not in html:raise ValueError('材质没有实际图层：'+selector)
+    if material=='crystal':
+        required=('refraction-layer','highlight-facet','dispersion-edge','surface-reflection','crystal-type-core')
+        alphas=[float(m) for m in re.findall(r'rgba\([^)]*,\s*(0?\.\d+)\)',css)]
+        if (any(t not in html or '.'+t not in css for t in required)
+                or not any(.05<=a<=.75 for a in alphas)
+                or not contract.get('background_visible') or not contract.get('cold_white_core')
+                or not any(t.get('selector')=='.surface-reflection' for t in theme.get('motionSpec',{}).get('tracks',[]))):
+            raise ValueError('Crystal需要透底、内部折射、高光切面、色散和随表面反光，不能只换名称')
+
+def adapt_candidate(candidate,ledger):
+    """No layout enumeration or local template. Reject incompatible source."""
+    from .web_theme import WebThemeDocument
+    candidate=copy.deepcopy(candidate);identity=str(candidate['id'])
+    contract=candidate['art_direction_contract'];spec=candidate['design_spec']
+    ledger.stage('art_direction_contract',contract,candidate_id=identity,require_semantics=True)
+    ledger.stage('design_spec',spec,candidate_id=identity,require_semantics=True)
+    family=str(candidate['composition_family'])
+    if ledger.value['theme']=='Balatro' and any(s in family for s in FORBIDDEN):raise ValueError('旧模板族不能替代Balatro构图')
+    original=candidate['generated_source']
+    text=canonical(original)
+    if ledger.value['theme']=='Balatro':
+        if any(s.lower() in text.lower() for s in FORBIDDEN):raise ValueError('生成源码回到了被拒绝的题材/模板')
+        for term in BALATRO:
+            if term not in original.get('cueHtml','') or '.'+term not in original.get('cueCss',''):
+                raise ValueError('Balatro语汇未落到HTML/CSS：'+term)
+    theme=WebThemeDocument.from_dict(original).to_dict()
+    if not theme.get('motionSpec'):raise ValueError('技术适配需要作者的有限MotionSpec，不能代替作者编排动作')
+    for section in ('cueHtml','cueCss','stageHtml','stageCss'):
+        # Whitespace normalization is allowed; lost attributes/markup are not.
+        compact=lambda s:re.sub(r'<(br|hr)\s*/?>',r'<\1/>',re.sub(r'\s+',' ',str(s)).strip().replace("'",'"'))
+        if compact(original.get(section,''))!=compact(theme.get(section,'')):
+            raise ValueError('安全适配改变了作者源码 '+section+'；请修改原稿，不静默重设计')
+    if ledger.value['theme']=='Crystal' and candidate['MaterialContract'].get('material','').lower()!='crystal':
+        raise ValueError('用户指定Crystal，材质契约不得改成不透明塑料')
+    validate_material_contract(candidate['MaterialContract'],theme)
+    roles=candidate['ColorRole'];by_role={r['role']:r for r in roles}
+    if not {'base','primary','contrast','support','highlight','shadow'}<=set(by_role):raise ValueError('ColorRole六个用途不完整')
+    if ledger.value['theme']=='Balatro':
+        for key,low,high in [('base',55,65),('primary',20,25),('contrast',10,15),('highlight',5,5)]:
+            if not low<=by_role[key]['percent']<=high:raise ValueError('ColorRole比例不符合用户要求：'+key)
+    for key in ('entrance','hold','exit'):
+        if not candidate['MotionContract'].get(key):raise ValueError('缺少语义动作：'+key)
+    ledger.stage('generated_source',dict(theme='Balatro' if ledger.value['theme']=='Balatro' else ledger.value['theme'],
+        source=theme),candidate_id=identity,require_semantics=True)
+    row=dict(id=identity,name=candidate['name'],art_direction_contract=contract,design_spec=spec,
+        composition_family=family,ColorRole=roles,MaterialContract=candidate['MaterialContract'],
+        MotionContract=candidate['MotionContract'],generated_source=theme,
+        generated_source_hash=digest(canonical(theme)),rendered_preview_hash=None)
+    ledger.value['candidates'].append(row);ledger.save()
+    return row
+
+def accept_authored_set(payload,ledger,provider,model):
+    from .studio_ai import AIWebThemeSuggestion
+    rows=payload.get('candidates',[])
+    if len(rows)!=3 or len({r['id'] for r in rows})!=3:raise ValueError('需要恰好三个独立候选')
+    concepts=[];structures=set()
+    for candidate in rows:
+        row=adapt_candidate(candidate,ledger);theme=row['generated_source']
+        # Compare DOM hierarchy, not cosmetic class names or declared family.
+        structure=''.join(re.findall(r'</?[a-zA-Z]+',theme['cueHtml']))
+        if structure in structures:raise ValueError('三个候选DOM同构，不能只换色与名称')
+        structures.add(structure)
+        hero=copy.deepcopy(theme);hero.pop('motionSpec',None)
+        spec=row['design_spec'];motion=row['MotionContract']
+        concepts.append(dict(id=row['id'],name=row['name'],subject=spec.get('metaphor',row['name']),
+            composition=row['composition_family'],palette=row['ColorRole'],materials=[row['MaterialContract']['material']],
+            motion=motion,signature_elements=list(BALATRO) if ledger.value['theme']=='Balatro' else ['authored-composition'],
+            risks=['技术检查不能代替实际看图和用户认可'],estimated_performance='medium',design=spec,
+            hero_theme=hero,authored_theme=theme,creative_version=VERSION,raw_prompt_hash=ledger.value['raw_prompt_hash'],
+            ledger_path=str(ledger.root/'ledger.json'),provider=provider))
+    ledger.value['status']='authored-awaiting-pixel-review';ledger.save()
+    return AIWebThemeSuggestion(theme={},source='concepts',message='三份独立创意源码已保存；正在检查实际画面',
+        request_id=ledger.root.name,provider=provider,model=model,brief={'raw_user_prompt':ledger.value['raw_user_prompt'],
+        'raw_prompt_hash':ledger.value['raw_prompt_hash'],'theme':ledger.value['theme'],'priority':PRIORITY},
+        concepts=concepts,selected_concept_id='',quality={'design_version':4,'creative_version':VERSION,'ledger_path':str(ledger.root/'ledger.json')})
+
+def request_creative_options(project,cue_id,instruction,settings,*,reference_frames=(),raw_user_prompt=None,
+        ledger_root=None,request_id='',cancel_check=None,stage_callback=None,**unused):
+    from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from .provider_service import GLOBAL_PROVIDER_SERVICE
+    from .studio_project import studio_data_root
+    from .caption_design_trials import CaptionPreferences
+    from .runtime_paths import detect_install_root
+    from .web_theme_compiler import parse_object
+    selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+    prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
+    raw=instruction if raw_user_prompt is None else raw_user_prompt
+    install=detect_install_root()
+    historical=[(install/p['path'],'accepted-history') for p in prefs.get('accepted_history',[]) if p.get('path')]
+    ledger=ThemeLedger(ledger_root or studio_data_root()/'logs/creative-themes'/(request_id or uuid.uuid4().hex),raw,
+        references=[(p,'current-media') for p in reference_frames]+historical,positive=prefs.get('accepted_history',[]),
+        negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False])
+    cue=next(c for c in project.cues if c.id==cue_id)
+    creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
+        priority=PRIORITY,subtitle_text=cue.text,references=ledger.value['reference_files'],
+        accepted_positive_references=ledger.value['accepted_positive_references'],
+        rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']])
+    # Creativity is authoritative; the following is a separate delivery shape.
+    delivery={'candidates':[{'id':'A/B/C','name':'作者命名','composition_family':'作者自己的构图描述，无模板枚举',
+        'art_direction_contract':'包含主题与每项必需语汇的对象','design_spec':'核心隐喻/轮廓/字体/材质/布局对象',
+        'ColorRole':'六用途数组 role/hex/percent（support/shadow归入base）','MaterialContract':'material/selectors/实际材质层',
+        'MotionContract':'entrance/hold/exit语义对象','generated_source':'完整WebTheme name/concept/appearance/palette/cueHtml/cueCss/stageHtml/stageCss/motionSpec'}]}
+    prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
+    prompt+='\n技术交付附录：透明1920×1080字幕簇；{{text}}、var(--wt-font)；静态CSS，所有图层在cueHtml。MotionSpec version=1/runtime=gsap/buildMs/resolveMs/tracks，track用class selector、phase build/breathe/resolve、start/end 0..1、ease、from/to相同数值属性。可用opacity/x/y/rotation/rotationX/rotationY/scaleX/scaleY；不改宿主。不要脚本或网络链接。'
+    if ledger.value['theme']=='Balatro':prompt+='Balatro源码class保留'+','.join(BALATRO)+'。'
+    references=list(reference_frames)[:3];message=prompt
+    delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
+    client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
+    capabilities=getattr(client,'capabilities',lambda:None)()
+    if references and getattr(capabilities,'vision',False) and selection.provider in {'grok_oauth','openai','openai_compatible'}:
+        message=[{'type':'text','text':prompt}]+[{'type':'image_url','image_url':{'url':'data:image/png;base64,'+base64.b64encode(Path(p).read_bytes()).decode()}} for p in references]
+        delivery_record.update(transport='image_url_base64',pixels_attached=True)
+    ledger.value['provider_inputs'].append(delivery_record);ledger.save()
+    if stage_callback:stage_callback('按原始要求创作三个独立构图 · 最长90秒')
+    started=time.monotonic()
+    try:
+        raw_response=client.complete([{'role':'user','content':message}],timeout=89,max_tokens=14000,
+            cancel_check=lambda:time.monotonic()-started>=89 or bool(cancel_check and cancel_check()))
+        ledger.raw_response(str(raw_response),selection.provider,selection.model)
+        return accept_authored_set(parse_object(raw_response),ledger,selection.provider,selection.model)
+    except Exception as exc:
+        ledger.value.update(status='failed',error=type(exc).__name__+': '+str(exc)[:500]);ledger.save()
+        # No fallback direction, old brief, or different provider.
+        exc.trace_path=str(ledger.root/'ledger.json');raise
+
+def resume_authored(design,instruction,*,render_validator=None,raw_user_prompt=None,**unused):
+    from .studio_ai import AIWebThemeSuggestion
+    selected=next((c for c in design['concepts'] if c['id']==design.get('selected_concept_id')),None)
+    if selected is None:raise ValueError('请先选择一个已看过的方向')
+    raw=design.get('brief',{}).get('raw_user_prompt','')
+    if digest(raw)!=selected['raw_prompt_hash']:raise ValueError('原始要求已改变，禁止复用旧主题brief')
+    reviewed_concepts(design['concepts'],raw_user_prompt=raw if raw_user_prompt is None else raw_user_prompt)
+    theme=copy.deepcopy(selected['authored_theme'])
+    evidence=render_validator(theme,35.) if render_validator else None
+    return AIWebThemeSuggestion(theme=theme,source='ai',message='按已选创意源码生成；没有重新设计',
+        provider=selected.get('provider',''),brief=design['brief'],concepts=design['concepts'],
+        selected_concept_id=selected['id'],quality={'design_version':4,'creative_version':VERSION},render_evidence=evidence,
+        trace_path=selected['ledger_path'])
