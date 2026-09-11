@@ -53,6 +53,8 @@ _RENDERER_SOURCE_FILES = {
     "renderer/package-lock.json",
     "renderer/package.json",
     "renderer/service.mjs",
+    "renderer/render-overlays.mjs",
+    "renderer/export-browser.mjs",
     "renderer/tsconfig.json",
 }
 

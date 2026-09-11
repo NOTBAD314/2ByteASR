@@ -35,6 +35,10 @@ class QueuedRenderJob:
     updated_at: str = field(default_factory=_now)
 
     def to_dict(self) -> dict:
+        # Completion UI receipts are ephemeral, never part of the queue contract.
+        job = asdict(self.job)
+        job.pop('completion_preview_path', None)
+        job.pop('completion_metadata', None)
         return {
             "id": self.id,
             "status": self.status,
@@ -43,7 +47,7 @@ class QueuedRenderJob:
             "created_at": self.created_at,
             "updated_at": self.updated_at,
             "job": {
-                **asdict(self.job),
+                **job,
                 "settings": asdict(self.job.settings),
             },
         }

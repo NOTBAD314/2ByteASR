@@ -7,7 +7,7 @@ from pathlib import Path
 from .processes import popen_hidden_subprocess, run_hidden_subprocess
 
 
-def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None):
+def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, preview_path=''):
     ffmpeg=Path(ffmpeg);path=Path(path)
     result=run_hidden_subprocess([str(ffmpeg.with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')),
         '-v','error','-show_format','-show_streams','-of','json',str(path)],
@@ -22,8 +22,19 @@ def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None):
     log=path.with_suffix(path.suffix+'.validation.log')
     try:
         with log.open('wb') as stderr:
-            child=popen_hidden_subprocess([str(ffmpeg),'-v','error','-xerror','-i',str(path),
-                '-map','0:v:0','-map','0:a?','-f','null','-'],purpose='complete staged export decode',
+            command=[str(ffmpeg),'-v','error','-xerror','-y','-i',str(path),
+                '-map','0:v:0','-map','0:a?','-f','null','-']
+            if preview_path:
+                from fractions import Fraction
+                try:rate=float(Fraction(video.get('avg_frame_rate') or '30'))
+                except (ValueError,ZeroDivisionError):rate=float(fps or 30)
+                if rate<=0:rate=float(fps or 30)
+                try:total_frames=int(video.get('nb_frames'))
+                except (TypeError,ValueError):total_frames=round(float(duration or data['format'].get('duration') or 1)*rate)
+                frame=max(0,min(round(rate),total_frames-1))
+                command += ['-map','0:v:0','-vf',f'select=eq(n\\,{frame}),scale=640:-2',
+                    '-frames:v','1','-c:v','mjpeg','-q:v','3','-update','1',str(preview_path)]
+            child=popen_hidden_subprocess(command,purpose='complete staged export decode',
                 stdout=subprocess.DEVNULL,stderr=stderr)
             try:
                 deadline=time.monotonic()+max(30,float(duration or 0)*2)

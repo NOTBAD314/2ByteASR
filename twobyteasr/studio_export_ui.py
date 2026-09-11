@@ -168,30 +168,39 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
             background: {theme.accent}; border: 1px solid {theme.accent};
             image: url({_EXPORT_DOT_ICON});
         }}
-        QLabel#exportSuccessIcon {{ color: {theme.success}; }}
+        QLabel#exportSuccessIcon {{ color: {theme.success}; background: {theme.surface}; border-radius: 8px; font-size:22px; }}
         QLabel#exportSuccessMeta {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
         QFrame#exportResultCard {{
             background: {theme.surface_elevated}; border: 1px solid {theme.border};
             border-radius: 16px;
         }}
+        QWidget#exportSuccessBody, QWidget#exportSuccessPage QScrollArea {{ background:{theme.app_background}; border:0; }}
         QLabel#exportFailureTitle {{ color: {theme.danger}; }}
-        QLabel#exportSuccessTitle {{ font-family: {TITLE_FONT_STACK}; font-size: 40px; font-weight: {WEIGHT_SCALE['heavy']}; color: {theme.text}; }}
-        QLabel#exportSuccessName {{ font-size: 22px; font-weight: 650; color: {theme.text}; }}
+        QLabel#exportSuccessTitle {{ font-family: {TITLE_FONT_STACK}; font-size: 28px; font-weight: {WEIGHT_SCALE['heavy']}; color: {theme.text}; }}
+        QLabel#exportSuccessName {{ font-size: 16px; font-weight: 650; color: {theme.text}; }}
+        QLabel#exportResultValue {{ font-size:15px; font-weight:600; color:{theme.text}; }}
+        QPushButton#exportResultPreview {{ background:{theme.surface}; border:1px solid {theme.border}; border-radius:8px; }}
         QPushButton#successOpenVideo {{
             background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid {theme.accent_pressed};
-            border-radius: 14px; font-size: 22px; font-weight: 800; min-height: 58px;
+            border-radius: 8px; font-size: 15px; font-weight: 650; padding: 0 22px; min-height: 44px;
         }}
         QPushButton#successOpenVideo:hover {{ background: {theme.accent_hover}; }}
         QPushButton#successOpenFolder {{
             background: {theme.surface_elevated}; color: {theme.text}; border: 1px solid {theme.border_strong};
-            border-radius: 14px; font-size: 22px; font-weight: 800; min-height: 58px;
+            border-radius: 8px; font-size: 15px; font-weight: 600; padding: 0 20px; min-height: 44px;
         }}
         QPushButton#successOpenFolder:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
         QPushButton#exportSuccessTertiary {{
             background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border};
-            border-radius: 12px; font-size: 16px; font-weight: 650;
+            border-radius: 8px; font-size: 13px; font-weight: 500; padding:0 14px;
         }}
         QPushButton#exportSuccessTertiary:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
+        QPushButton#exportSuccessQuiet {{ background:transparent; color:{theme.text_muted}; border:1px solid transparent; font-size:13px; padding:0 12px; }}
+        QPushButton#exportSuccessQuiet:hover {{ color:{theme.text}; background:{theme.selected}; }}
+        QWidget#exportSuccessPage QPushButton:pressed {{ background:{theme.selected}; }}
+        QPushButton#successOpenVideo:pressed {{ background:{theme.accent_pressed}; }}
+        QWidget#exportSuccessPage QPushButton:focus {{ border:1px solid {theme.accent}; }}
+        QWidget#exportSuccessPage QPushButton:disabled {{ color:{theme.text_muted}; background:{theme.surface}; border-color:{theme.border}; }}
     """
 
 
@@ -447,8 +456,9 @@ class StudioExportWorkspace(QWidget):
         )
         self.setObjectName("studioExportWorkspace")
         self._compact_layout = None
-        self._apply_workspace_theme()
         self._build()
+        # Polish the complete subtree once, just like a later palette refresh.
+        self._apply_workspace_theme()
         self._apply_responsive_layout()
         self.render_succeeded.connect(self._show_success)
         self.render_failed.connect(self._show_failure)
@@ -469,7 +479,16 @@ class StudioExportWorkspace(QWidget):
     def _apply_workspace_theme(self) -> None:
         """One token-driven sheet for the whole export surface (never warm)."""
         theme = _workspace_theme()
-        self.setStyleSheet(build_secondary_surface_qss(theme) + _export_workspace_qss(theme))
+        local = build_secondary_surface_qss(theme) + _export_workspace_qss(theme)
+        app = QApplication.instance()
+        # A detached workspace inherits the application root typography on
+        # first Show. Keep that same base when its palette is refreshed.
+        if self.parentWidget() is None and app is not None:
+            self._theme_root_local_sheet = local
+            self._theme_root_sheet = getattr(app, '_theme_window_qss', '') + local
+            self.setStyleSheet(self._theme_root_sheet)
+        else:
+            self.setStyleSheet(local)
 
     def refresh_theme_palette(self) -> None:
         self._apply_workspace_theme()
@@ -529,7 +548,9 @@ class StudioExportWorkspace(QWidget):
     def _build(self) -> None:
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
-        self.pages = QStackedWidget()
+        from .export_success import ExportPages
+        self.pages = ExportPages()
+        self.pages.currentChanged.connect(self.pages.updateGeometry)
         root.addWidget(self.pages)
         self.setup_page = self._setup_page()
         self.exporting_page = self._exporting_page()
@@ -1131,54 +1152,11 @@ class StudioExportWorkspace(QWidget):
         self.running_details_button.setText("▾ 运行详情" if checked else "▸ 运行详情")
 
     def _success_page(self) -> QWidget:
-        page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportSuccessPage")
-        layout.setContentsMargins(36, 28, 36, 28)
-        layout.addStretch(1)
-        card = QFrame(); card.setObjectName("exportResultCard")
-        card.setMinimumWidth(720); card.setMaximumWidth(960)
-        card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(52, 48, 52, 40); card_layout.setSpacing(14)
-        icon = QLabel("✓")
-        icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        icon.setObjectName("exportSuccessIcon")
-        icon.setFixedSize(96, 96)
-        icon.setStyleSheet("font-size:80px;font-weight:850")
-        card_layout.addWidget(icon, 0, Qt.AlignmentFlag.AlignHCenter)
-        title = QLabel("压制完成")
-        title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        title.setObjectName("exportSuccessTitle")
-        card_layout.addWidget(title)
-        self.success_name = QLabel()
-        self.success_name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.success_name.setWordWrap(True)
-        self.success_name.setObjectName("exportSuccessName")
-        card_layout.addWidget(self.success_name)
-        self.success_meta = QLabel()
-        self.success_meta.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.success_meta.setObjectName("exportSuccessMeta")
-        self.success_meta.setStyleSheet("font-size:16px")
-        card_layout.addWidget(self.success_meta)
-        actions = QHBoxLayout(); actions.setSpacing(14)
-        self.open_video_button, self.open_folder_button = QPushButton("▶  打开视频"), QPushButton("打开文件夹")
-        self.open_video_button.setObjectName("successOpenVideo")
-        self.open_folder_button.setObjectName("successOpenFolder")
-        self.open_video_button.clicked.connect(self._open_success_video)
-        self.open_folder_button.clicked.connect(self._open_success_folder)
-        self.open_video_button.setMinimumHeight(58)
-        self.open_folder_button.setMinimumHeight(58)
-        actions.addWidget(self.open_video_button, 1)
-        actions.addWidget(self.open_folder_button, 1)
-        card_layout.addSpacing(10); card_layout.addLayout(actions)
-        tertiary = QHBoxLayout(); tertiary.setSpacing(10)
-        back = QPushButton("← 返回优兔泊"); back.clicked.connect(self._back); back.setMinimumHeight(44)
-        back.setObjectName("exportSuccessTertiary")
-        again = QPushButton("重新导出"); again.clicked.connect(self._return_to_settings); again.setMinimumHeight(44)
-        again.setObjectName("exportSuccessTertiary")
-        tertiary.addWidget(back, 1); tertiary.addWidget(again, 1)
-        card_layout.addLayout(tertiary)
-        layout.addWidget(card, 0, Qt.AlignmentFlag.AlignHCenter)
-        layout.addStretch(1)
-        return page
+        from .export_success import ExportSuccessPanel
+        panel = ExportSuccessPanel(self._open_success_video, self._open_success_folder, self._back, self._return_to_settings)
+        self.success_name, self.success_meta = panel.name, panel.elapsed
+        self.open_video_button, self.open_folder_button = panel.play, panel.reveal
+        return panel
 
     def _failure_page(self) -> QWidget:
         page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportFailurePage"); layout.setContentsMargins(60, 60, 60, 60); layout.addStretch(1)
@@ -1539,10 +1517,15 @@ class StudioExportWorkspace(QWidget):
             start_ms = None if start is None else round(float(start) * 1000)
             duration_ms = None if duration is None else round(float(effective) * 1000)
             slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
+        from .studio_project import studio_data_root
+        import uuid
+        cover_dir = studio_data_root()/'cache/export-completion'
+        cover_dir.mkdir(parents=True, exist_ok=True)
         return RenderJob(
             self.project.media.path, self.ass_path, str(output), self._render_settings(),
             start_seconds=start, duration_seconds=duration, edit_segments=slices,
             video_graph=capture_video_graph(self.project),
+            completion_preview_path=str(cover_dir/(uuid.uuid4().hex+'.jpg')),
         )
 
     def _start(self) -> None:
@@ -1786,22 +1769,50 @@ class StudioExportWorkspace(QWidget):
         except OSError: size = "大小未知"
         resolution = self.resolution.currentData() or (0, 0)
         if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
-        resolution_text = f"{resolution[0]}×{resolution[1]}" if resolution[0] > 0 else "源分辨率"
+        if resolution[0] <= 0: resolution=(self.project.media.width,self.project.media.height)
+        resolution_text = f"{resolution[0]} × {resolution[1]}"
         self.success_name.setText(output.name); self.success_name.setToolTip(str(output))
-        elapsed = _clock(round((time.monotonic()-self._started_at)*1000))
+        elapsed = round(time.monotonic()-self._started_at)
         codec_text = self.codec.currentText()
-        self.success_meta.setText(f"{codec_text}  /  {size}  /  {elapsed}\n{resolution_text}")
+        self.success_meta.setText(f"用时 {elapsed//60}分{elapsed%60}秒" if elapsed>=60 else f"用时 {elapsed}秒")
+        panel=self.success_page
+        panel.path.setText(str(output.parent))
+        job=getattr(self,'_last_job',None)
+        receipt=getattr(job,'completion_metadata',{}) or {}
+        stream=next((s for s in receipt.get('streams',[]) if s.get('codec_type')=='video'),{})
+        if stream.get('width'):resolution_text=f"{stream['width']} × {stream['height']}"
+        fps=stream.get('avg_frame_rate') or str(self._render_settings().fps or getattr(self.project.media,'fps',0) or 0)
+        from fractions import Fraction
+        try: fps_text=f"{float(Fraction(str(fps))):g} fps"
+        except (ValueError,ZeroDivisionError):fps_text='—'
+        duration=float(stream.get('duration') or self._range_seconds()[2])
+        for key,value in {'格式':codec_text,'分辨率':resolution_text,'帧率':fps_text,'时长':_clock(round(duration*1000)),'大小':size}.items():panel.values[key].setText(value)
+        thumbnail=getattr(job,'completion_preview_path','')
+        if thumbnail and Path(thumbnail).is_file():
+            panel.preview.image=QPixmap(thumbnail);panel.preview.update()
+            Path(thumbnail).unlink(missing_ok=True)
+        panel.error.hide()
         self._success_output = output
         self.pages.setCurrentWidget(self.success_page)
+        panel.play.setFocus()
         self._export_trace("success_page_shown", {"output": str(output)})
 
     def _open_success_video(self) -> None:
         output = getattr(self, "_success_output", None)
-        if output is not None: QDesktopServices.openUrl(QUrl.fromLocalFile(str(output)))
+        if output is None or not output.is_file():
+            self.success_page.error.setText('找不到成片文件，可能已被移动或删除。');self.success_page.error.show();return
+        if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(output))):
+            self.success_page.error.setText('无法启动默认播放器，请在文件夹中打开成片。');self.success_page.error.show()
 
     def _open_success_folder(self) -> None:
         output = getattr(self, "_success_output", None)
-        if output is not None: QDesktopServices.openUrl(QUrl.fromLocalFile(str(output.parent)))
+        if output is None or not output.is_file():
+            self.success_page.error.setText('找不到成片文件，可能已被移动或删除。');self.success_page.error.show();return
+        try:
+            from .processes import popen_hidden_subprocess
+            popen_hidden_subprocess(['explorer.exe','/select,',str(output)],purpose='reveal completed export')
+        except OSError:
+            self.success_page.error.setText('无法打开资源管理器；可复制输出位置后手动打开。');self.success_page.error.show()
 
     def _show_failure(self, message: str) -> None:
         self._running, self._last_failure = False, str(message); self._move_preview_to_setup()

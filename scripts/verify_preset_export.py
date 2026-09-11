@@ -17,11 +17,16 @@ def main():
     parser.add_argument('--presets', type=Path, required=True)
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--timeout', type=int, default=600)
-    parser.add_argument('--export-mode', choices=('native','advanced'), default='advanced')
+    parser.add_argument('--export-mode', choices=('native','advanced','html'), default='advanced')
+    parser.add_argument('--html-project', type=Path)
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp'): raise ValueError('isolated tmp output required')
     out.mkdir(parents=True, exist_ok=True)
+    if args.export_mode=='html':
+        if not args.html_project:raise ValueError('--html-project is required for HTML audit')
+        shutil.copyfile(args.html_project,out/'html-fixture.2byteproj')
+        os.environ['TWOBYTEASR_PRESET_AUDIT_HTML_PROJECT']=str(out/'html-fixture.2byteproj')
     os.environ.update(LOCALAPPDATA=str(out/'local'), APPDATA=str(out/'roaming'), QT_QPA_PLATFORM='windows',
         TWOBYTEASR_PRESET_AUDIT_EXPORT_MODE=args.export_mode,
         TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='caption-runtime',

@@ -120,7 +120,18 @@ def start(window, out):
             without_generation = lambda cues: [{k:v for k,v in cue.items() if k!='appearance_generation'} for cue in cues]
             assert without_generation(restored['cues'])==without_generation(authored_before['cues'])
             result['missing_font_warning'] = warning
+            import os
+            if os.environ.get('TWOBYTEASR_PRESET_AUDIT_EXPORT_MODE')=='html':
+                html_path=os.environ['TWOBYTEASR_PRESET_AUDIT_HTML_PROJECT']
+                reopened=load_project(html_path)
+                page.open_project(html_path)
+                deadline=time.monotonic()+15
+                while page._readiness.active and time.monotonic()<deadline:pump(.05)
+                assert not page._readiness.active
+                page._seek(5);pump(.8);window.grab().save(str(out/'html-studio.png'))
             from .studio_export_ui import StudioExportWorkspace
+            from .theme_manager import apply_theme
+            apply_theme('slate',QApplication.instance())
             export_ui = StudioExportWorkspace(reopened, str(out/'reopened.ass'), out/'saved.2byteproj')
             export_ui._advanced_route = True
             export_ui.resize(1600, 950)
@@ -137,8 +148,10 @@ def start(window, out):
                     ffmpeg = Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
                     job = RenderJob(reopened.media.path, str(out/'reopened.ass'), str(out/'verified.mp4'),
                         settings=RenderSettings(encoder='h264_nvenc', preset='p4', quality=20),
-                        duration_seconds=57.55, overwrite_existing=True, video_graph=capture_video_graph(reopened))
+                        duration_seconds=57.55, overwrite_existing=True, video_graph=capture_video_graph(reopened),
+                        completion_preview_path=str(out/'completion.jpg'))
                     export_ui._last_job = job
+                    export_ui._started_at=time.monotonic()
                     started = time.perf_counter()
                     events = []
                     def trace(event, value):
@@ -171,6 +184,11 @@ def start(window, out):
                     export_ui.grab().save(str(out/('export-'+stage+'.png')))
             result['export_stages'] = sorted(seen)
             export_ui._progress_clock.stop()
+            if 'export' in result:
+                shown=time.perf_counter();export_ui._show_success(str(out/'verified.mp4'))
+                result['completion_gui_ms']=(time.perf_counter()-shown)*1000
+                pump(.2);export_ui.grab().save(str(out/'completion.png'))
+                result['completion_preview']=not export_ui.success_page.preview.image.isNull()
             export_ui.close(); export_ui.deleteLater()
             assert 'export' in result, result.get('export_error')
             result['passed'] = True

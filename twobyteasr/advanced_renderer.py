@@ -628,11 +628,27 @@ def _overlay_cache_path(props: Mapping[str, object]) -> Path:
 def _renderer_cache_fingerprint() -> str:
     root = Path(__file__).resolve().parents[1]/'renderer'
     digest = hashlib.sha256()
+    # Browser/driver changes invalidate pixels even when authored props match.
+    digest.update(b'headless-shell-export-v2')
+    for name in ('render-overlays.mjs','export-browser.mjs'):
+        runner=root/name
+        if runner.is_file():digest.update(runner.read_bytes())
+    for browser in sorted({_export_browser(root, web=True),_export_browser(root,web=False)}):
+        if browser.is_file():
+            stat = browser.stat()
+            digest.update(f'{browser.name}:{stat.st_size}:{stat.st_mtime_ns}'.encode())
     for path in sorted([*root.joinpath('src').rglob('*'), *root.joinpath('public/fonts').glob('*')]):
         if path.is_file():
             digest.update(str(path.relative_to(root)).encode())
             digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+def _export_browser(root: Path, *, web: bool) -> Path:
+    if web:
+        bundled = root/'node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe'
+        if bundled.is_file():return bundled
+    return Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
 
 
 def _trim_overlay_cache() -> None:
@@ -642,24 +658,50 @@ def _trim_overlay_cache() -> None:
     for path in files:
         try:
             used += path.stat().st_size
-            if used > 2*1024**3:path.unlink()
+            if used > 2*1024**3:
+                path.unlink()
+                path.with_suffix('.sha256').unlink(missing_ok=True)
         except OSError:
             pass
 
 
 def _restore_overlay_cache(props: Mapping[str, object], overlay: Path) -> bool:
     cached = _overlay_cache_path(props)
-    if not cached.is_file() or cached.stat().st_size <= 0:
-        return False
-    shutil.copy2(cached, overlay)
-    return overlay.is_file() and overlay.stat().st_size > 0
+    return _copy_verified_overlay(cached,overlay)
+
+
+def _overlay_digest(path: Path) -> str:
+    digest=hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda:source.read(1024*1024),b''):digest.update(block)
+    return digest.hexdigest()
+
+
+def _copy_verified_overlay(cached: Path, destination: Path) -> bool:
+    try:
+        expected=cached.with_suffix('.sha256').read_text('ascii').strip()
+        if cached.stat().st_size<=0 or _overlay_digest(cached)!=expected:return False
+        shutil.copy2(cached,destination)
+        return True
+    except (OSError,UnicodeError):return False
+
+
+def _cache_overlay(source: Path, cached: Path) -> None:
+    import uuid
+    staged=cached.with_suffix('.'+uuid.uuid4().hex+'.tmp')
+    try:
+        shutil.copy2(source,staged)
+        checksum=_overlay_digest(staged)
+        os.replace(staged,cached)
+        cached.with_suffix('.sha256').write_text(checksum,encoding='ascii')
+    finally:staged.unlink(missing_ok=True)
 
 
 def _store_overlay_cache(props: Mapping[str, object], overlay: Path) -> None:
     if not overlay.is_file() or overlay.stat().st_size <= 0:
         return
     try:
-        shutil.copy2(overlay, _overlay_cache_path(props))
+        _cache_overlay(overlay, _overlay_cache_path(props))
         _trim_overlay_cache()
     except OSError:
         pass
@@ -677,7 +719,7 @@ def _segment_cache_store(props: Mapping[str, object], frame_start: int, frame_en
     if not segment.is_file() or segment.stat().st_size <= 0:
         return
     try:
-        shutil.copy2(segment, _segment_cache_path(props, frame_start, frame_end))
+        _cache_overlay(segment, _segment_cache_path(props, frame_start, frame_end))
         _trim_overlay_cache()
     except OSError:
         pass
@@ -762,8 +804,7 @@ class AdvancedRendererBackend:
         for index, (a, b) in enumerate(windows):
             seg_path = temp / f"overlay-seg{index}-{a}-{b}.mov"
             cached = _segment_cache_path(props, a, b)
-            if cached.is_file() and cached.stat().st_size > 0:
-                shutil.copy2(cached, seg_path)
+            if _copy_verified_overlay(cached, seg_path):
                 if trace:
                     trace("advanced_overlay_segment_cache", {"start": a, "end": b})
             else:
@@ -774,6 +815,29 @@ class AdvancedRendererBackend:
             if not path.is_file() or path.stat().st_size <= 0
         ]
         if missing:
+            if _web_theme_composition(props) and chrome.name == 'chrome-headless-shell.exe':
+                pages=min(4,max(2,(os.cpu_count() or 4)//2))
+                manifest=temp/'html-segments.json'
+                manifest.write_text(json.dumps({'props':str(props_path),'browser':str(chrome),'referenceBrowser':str(_export_browser(self.root,web=False)),'pages':pages,
+                    'segments':[{'start':a,'end':b,'output':str(path)} for a,b,path in missing]}),encoding='utf8')
+                started=time.perf_counter()
+                if trace:trace('advanced_overlay_parallelism',{'processes':1,'pages_per_process':pages,'total_pages':pages,'persistent_browser':True})
+                def line(value):
+                    try:row=json.loads(value)
+                    except ValueError:return
+                    if not isinstance(row,dict):return
+                    if trace and row.get('type')!='progress':trace('html_renderer_stage',row)
+                    if progress and row.get('total'):
+                        progress(export_progress(STAGE_ADVANCED_RENDER,percent=2+97*row['done']/row['total'],
+                            message=f"渲染 HTML 字幕帧 {row['done']}/{row['total']}",indeterminate=False))
+                code,log=_run_streaming_process(renderer_node_command(self.root,self.root/'render-overlays.mjs',manifest),
+                    cwd=self.root,on_line=line,cancelled=cancelled,stall_timeout=300.)
+                if code:raise RuntimeError('HTML 分段渲染失败：'+log[-2000:])
+                for a,b,path in missing:
+                    if not path.is_file() or path.stat().st_size<=0:raise RuntimeError(f'HTML 字幕分段缺失：{a}-{b}')
+                    _segment_cache_store(props,a,b,path)
+                timings.update(remotion=time.perf_counter()-started,overlay_segments=len(missing),overlay_cache='segments')
+                return sorted(segment_specs,key=lambda item:item[0])
             parallel = min(4, len(missing))
             cpu_count = os.cpu_count() or 8
             per_process = max(2, min(8, cpu_count // max(1, parallel)))
@@ -781,7 +845,8 @@ class AdvancedRendererBackend:
                 # Full-stage HTML/filter/SVG pages have much higher compositor
                 # pressure than text. Bound total pages, including segments.
                 parallel = min(2, len(missing))
-                per_process = max(1, 2 // parallel)
+                page_budget = min(4, max(2, cpu_count//2)) if chrome.name=='chrome-headless-shell.exe' else 2
+                per_process = max(1, page_budget // parallel)
             if trace:
                 trace('advanced_overlay_parallelism', {'processes':parallel,
                     'pages_per_process':per_process,'total_pages':parallel*per_process})
@@ -974,14 +1039,14 @@ class AdvancedRendererBackend:
             if trace:
                 trace("advanced_overlay_cache", {"hit": cache_hit})
             cli = self.root / "node_modules" / ".bin" / ("remotion.cmd" if os.name == "nt" else "remotion")
-            chrome = Path(r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+            chrome = _export_browser(self.root, web=_web_theme_composition(props))
             command = [
                 *renderer_node_command(self.root,self.root/'node_modules/@remotion/cli/remotion-cli.js'), "render", "src/index.ts", "SubtitleOverlay", str(overlay),
                 f"--props={props_path}", "--codec=prores", "--prores-profile=4444",
                 "--pixel-format=yuva444p10le", "--image-format=png", "--log=verbose",
             ]
             if _web_theme_composition(props):
-                command.append('--concurrency=2')
+                command.append('--concurrency='+str(min(4,max(2,(os.cpu_count() or 4)//2)) if chrome.name=='chrome-headless-shell.exe' else 2))
             if chrome.is_file():
                 command.append(f"--browser-executable={chrome}")
             if trace: trace("advanced_overlay_command", command)
@@ -1226,7 +1291,8 @@ class AdvancedRendererBackend:
             if progress:
                 progress(export_progress(STAGE_MUX, message="正在封装文件…"))
             from .export_validation import validate_output
-            metadata = validate_output(ffmpeg_path, partial, duration=duration, fps=fps, cancelled=cancelled)
+            metadata = validate_output(ffmpeg_path, partial, duration=duration, fps=fps, cancelled=cancelled,preview_path=job.completion_preview_path)
+            job.completion_metadata.update(metadata)
             if trace:
                 trace("validated_output", metadata)
             os.replace(partial, output)

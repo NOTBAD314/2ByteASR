@@ -230,6 +230,8 @@ class RenderJob:
     # Immutable job-owned media graph; queued jobs never reread a live editor.
     video_graph: dict | None = None
     composition_resolved: bool = False
+    completion_preview_path: str = ''
+    completion_metadata: dict = field(default_factory=dict, repr=False)
 
 
 def validate_export_config(job: RenderJob) -> None:
@@ -836,7 +838,8 @@ def _run_render_attempt(
         progress(export_progress(STAGE_MUX, message="校验完整视频与音频后发布文件…"))
     try:
         from .export_validation import validate_output
-        metadata = validate_output(ffmpeg_path,temporary,duration=job.duration_seconds,fps=job.settings.fps,cancelled=cancelled)
+        metadata = validate_output(ffmpeg_path,temporary,duration=job.duration_seconds,fps=job.settings.fps,cancelled=cancelled,preview_path=job.completion_preview_path)
+        job.completion_metadata.update(metadata)
         if trace: trace('validated_output',metadata)
         os.replace(temporary, output)
     finally:

@@ -72,8 +72,9 @@
     if (!root || !(durationMs > 0)) return;
     const animations = root.getAnimations({subtree: true});
     const prior = fitted.get(root);
-    if (prior && prior.durationMs === durationMs && prior.count === animations.length) return;
-    fitted.set(root, {durationMs, count:animations.length});
+    if (prior && prior.durationMs === durationMs && prior.animations.length === animations.length
+        && prior.animations.every((animation,index)=>animation===animations[index])) return;
+    fitted.set(root, {durationMs, animations});
     let entryEnd = 0, exitDuration = 0;
     const rows = animations.map(animation => {
       let timing = original.get(animation);
@@ -120,24 +121,34 @@
     if (!root) return 0;
     const motion=runtime.__2byteSeekMotion?.(root,timeMs);
     if(motion!=null)return motion;
-    const animations = root.getAnimations({subtree:true});
-    for (const animation of animations) animation.pause();
     let timer;
     try {
       await Promise.race([
-        Promise.all(animations.map(animation => animation.ready.catch(error => {
-          // CSS re-resolution may replace a pending animation while React
-          // commits tokens. That old animation's cancellation is expected.
-          if (error.name !== 'AbortError') throw error;
-        }))),
+        (async()=>{
+          // Token commits and retiming can replace a CSSAnimation. Wait for
+          // the CURRENT objects to be paused, including replacements; their
+          // pending-pause task must never overwrite the deterministic seek.
+          for(let attempt=0;attempt<8;attempt++){
+            const animations=root.getAnimations({subtree:true});
+            for(const animation of animations)animation.pause();
+            await Promise.all(animations.map(animation=>animation.ready.catch(error=>{
+              if(error.name!=='AbortError')throw error;
+            })));
+            const current=root.getAnimations({subtree:true});
+            if(current.length!==animations.length || current.some((animation,i)=>animation!==animations[i] || animation.pending))continue;
+            if(root.classList.contains('wt-cue')){
+              const raw=getComputedStyle(root).getPropertyValue('--wt-dur').trim();
+              runtime.__2byteFitCueAnimations(root,(parseFloat(raw)||0)*(/ms$/.test(raw)?1:1000));
+            }
+            for(const animation of current)animation.currentTime=Math.max(0,timeMs);
+            return current.length;
+          }
+          throw new Error('CSS animations did not settle after retiming');
+        })(),
         new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('animation pause timeout')), 1000); })
       ]);
     } finally { clearTimeout(timer); }
     const current = root.getAnimations({subtree:true});
-    for (const animation of current) {
-      animation.pause();
-      animation.currentTime = Math.max(0, timeMs);
-    }
     return current.length;
   };
 })(globalThis);
