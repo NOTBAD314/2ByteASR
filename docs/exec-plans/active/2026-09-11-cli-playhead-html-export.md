@@ -58,3 +58,5 @@
 - 静态receipt源码正常入口完整压制、四范围/幂等/保存重开及缩略图硬门通过，completion GUI 5.895ms；receipt/Studio export/静默编码取消三文件定向复测全部通过。代码修复后构建r3，再跑冻结播放/seek/多轨及三路径压制。
 - r3 Build Truth零差异、真实Codex10.928s成功、native11.624s/static30.056s/HTML104.679s全片通过。源码静态完成截图本地复看发现帧率0：prepared_video_job会replace任务，static给completion_metadata重新赋值断开与原任务共享的receipt。改为update与native/HTML一致，新增60fps/1080p显示硬门；补源码全片后须构建r4。r3保留为中间证据，不能称最终完成页验收。
 - 源码source-static-receipt-v2全片29.817s，新增60fps/1080p及封面硬门通过，实际截图再次本地检查。r4只补该receipt共享问题及审计断言，渲染器像素代码不变。
+- r4包内真实CLI11.046s、生成主题32cue实际Studio渲染/编辑门通过；实际鼠标原生一帧反馈门通过，HTML存在>1帧尾样本，112边界两种均P95<8ms但paint>50ms。原生暂停单点发现172.372ms异常（非mode首点）：T4 7.374ms/T6 19.820ms/T5 172.372ms，T6先于目标帧导致sync_timer提前恢复150ms。新增可控mpv事件序列测试先失败（150!=16），修为T5与T6齐备才恢复；该测试与Clock/mpv/scrub共四文件通过。需源码实际鼠标复验后构建r5，保留r4失败样本。
+- 修正T6早于T5的源码真实鼠标复验：native暂停单点P50/P95/P99=20.827/32.416/32.416ms、播放20.726/38.708/38.708；HTML暂停24.340/57.283/57.283、播放35.222/39.404/39.404。各56终态/暂停精度/状态恢复通过，HTML输入反馈max16.910ms稍超一帧（原生8.089ms），严格反馈门继续开放。冻结审计再加入实际observed video PTS的暂停一帧检查，避免只验证Clock目标。

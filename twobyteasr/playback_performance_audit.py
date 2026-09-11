@@ -69,6 +69,7 @@ def start(window,out):
                     row['markers_ms']={k:(v-started)*1000 for k,v in seen.items()}
                     row['video_ms']=row['markers_ms'].get('T5_first_target_frame')
                     row['final_project_ms']=page.video.playback_position_snapshot().presentation_media_ms
+                    row['observed_video_frame_ms']=page.video._last_video_frame_pts_ms
                     row['paused_after']=page.video.playback_position_snapshot().paused
                     row['state_ready_ms']=(time.perf_counter()-started)*1000
                     result['operations'].append(row);pump(.05)
@@ -98,6 +99,7 @@ def start(window,out):
                 result['checks']['all_target_frames']=all(r['video_ms'] is not None for r in result['operations'])
                 result['checks']['paused_state_preserved']=all(r['paused_after']!=r['playing'] for r in result['operations'])
                 result['checks']['paused_final_frame_within_one_frame']=all(abs(r['final_project_ms']-r['target_ms'])<=1000/60+1 for r in result['operations'] if not r['playing'])
+                result['checks']['paused_observed_video_within_one_frame']=all(r['observed_video_frame_ms'] is not None and abs(r['observed_video_frame_ms']-r['target_ms'])<=1000/60+1 for r in result['operations'] if not r['playing'])
                 result['seek_summary']={f'{kind}-{state}':stats([r['video_ms'] for r in result['operations'] if r['kind']==kind and r['playing']==state and r['video_ms'] is not None]) for kind in ('single','rapid','drag') for state in (False,True)}
                 timer.stop();page.video.set_paused(True);rows=probe.take()
             result['heartbeat']=stats([d for _,d in heartbeat])

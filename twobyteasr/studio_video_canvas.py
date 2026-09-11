@@ -1784,8 +1784,17 @@ class MpvCanvas(QFrame):
                 and "T7_sustained_progression"
                 not in active_trace.get("markers", {})
             )
+            # mpv can clear seeking before video-frame-info publishes the new
+            # frame. Keep observing both events; returning to 150ms after T6
+            # alone adds an avoidable full idle interval to a paused seek.
+            needs_target_probe = bool(
+                active_trace is not None
+                and not {"T5_first_target_frame", "T6_seeking_false"}.issubset(
+                    active_trace.get("markers", {})
+                )
+            )
             self._sync_timer.setInterval(
-                16 if self._playback_clock.exact_seek_pending or (active_trace is not None and 'T6_seeking_false' not in active_trace.get('markers',{}))
+                16 if self._playback_clock.exact_seek_pending or needs_target_probe
                 else 40 if needs_progress_probe else 50 if speed >= 4.0 else 75 if speed >= 2.0 else 150
             )
         except (RuntimeError, TypeError, ValueError):
