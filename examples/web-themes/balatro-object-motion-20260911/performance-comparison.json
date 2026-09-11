@@ -1,0 +1,59 @@
+{
+  "A": {
+    "before": {
+      "playback_seconds": 3.1557529999990948,
+      "frames_published": 50,
+      "live_frame_ms": {
+        "mean": 59.35385600023437,
+        "maximum": 84.50620000076015
+      }
+    },
+    "after": {
+      "playback_seconds": 3.1608533000107855,
+      "frames_published": 49,
+      "live_frame_ms": {
+        "mean": 59.156289797250125,
+        "maximum": 89.70919999410398
+      }
+    },
+    "mean_change_percent": -0.3328616138831286
+  },
+  "B": {
+    "before": {
+      "playback_seconds": 3.157767100012279,
+      "frames_published": 52,
+      "live_frame_ms": {
+        "mean": 56.114917309829394,
+        "maximum": 92.02280000317842
+      }
+    },
+    "after": {
+      "playback_seconds": 3.156324299998232,
+      "frames_published": 50,
+      "live_frame_ms": {
+        "mean": 57.4545279997983,
+        "maximum": 80.14089999778662
+      }
+    },
+    "mean_change_percent": 2.387263056225253
+  },
+  "C": {
+    "before": {
+      "playback_seconds": 3.1805428999941796,
+      "frames_published": 49,
+      "live_frame_ms": {
+        "mean": 58.865497959361946,
+        "maximum": 89.98999999312218
+      }
+    },
+    "after": {
+      "playback_seconds": 3.1708815999882063,
+      "frames_published": 52,
+      "live_frame_ms": {
+        "mean": 54.78443846144588,
+        "maximum": 78.8646000000881
+      }
+    },
+    "mean_change_percent": -6.932854795067634
+  }
+}

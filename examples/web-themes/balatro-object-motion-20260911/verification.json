@@ -1,0 +1,189 @@
+{
+  "author_source": "scripts/author_balatro_material.py",
+  "source_origin": "assistant-authored revision",
+  "user_approved": false,
+  "unit_tests": {
+    "passed": 59,
+    "warnings": 2
+  },
+  "remote_provider_requests": 0,
+  "local_files_uploaded": false,
+  "runtime_changed": false,
+  "themes": {
+    "A": {
+      "theme_sha256": "cff5074c91aaecc936f751dd053aa7de4f7330d89ef262cc88c44e7c3c7906ff",
+      "html_sha256": "9990add834e53bc9424ac872612eaf9c9c248db1816ed43ae49cd023c107eed9",
+      "surface_html_sha256": "c29b194b1b9e64970eec80dc4572c9c47744fab9b15c0b022c82c897333f4f11",
+      "checks": 50,
+      "checks_passed": 50,
+      "runtime_checks": 21,
+      "video_max_mae": 0.04365855158246428,
+      "hyperframes_ok": true,
+      "hyperframes_errors": 0,
+      "frozen_passed": true,
+      "tracks": 18
+    },
+    "B": {
+      "theme_sha256": "4e51b15f29e2642b958f0bde7d0e6169b306349d9ff714bb4a1e0149116f8733",
+      "html_sha256": "9af214edc7c3b9b677605b9b1a793a5dac190854304ec4f023ee7f6e22e64da2",
+      "surface_html_sha256": "64cdff6c876e1564374b3d5a800cc8e291fc2a2f84cb313b3bc8b3e7f5f77ad9",
+      "checks": 52,
+      "checks_passed": 52,
+      "runtime_checks": 21,
+      "video_max_mae": 0.41627877657350437,
+      "hyperframes_ok": true,
+      "hyperframes_errors": 0,
+      "frozen_passed": true,
+      "tracks": 22
+    },
+    "C": {
+      "theme_sha256": "fcd79775a9275e794bf284760cc831ab770e1d15ff02e9d7b0213fa6eb362e47",
+      "html_sha256": "863e354db74d910b1b95f4739bdecb3f8095839d54d4db8f3d8f7cb76eb1c43a",
+      "surface_html_sha256": "7d923f76bd43eb5f36ad25718d617e459fa822e027c880183bcb6e77563ca20e",
+      "checks": 50,
+      "checks_passed": 50,
+      "runtime_checks": 21,
+      "video_max_mae": 0.042188093737212884,
+      "hyperframes_ok": true,
+      "hyperframes_errors": 0,
+      "frozen_passed": true,
+      "tracks": 25
+    }
+  },
+  "build": {
+    "exe": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\caption-object-motion-20260911\\2ByteASR\\2ByteASR.exe",
+    "bytes": 12241924,
+    "sha256": "fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60",
+    "metadata": {
+      "schema_version": 1,
+      "app_version": "0.2.0",
+      "git_sha": "99df3e1196fe1d9d37b1336914410e1eaa1ac90a",
+      "git_dirty": true,
+      "build_time": "2026-09-11T08:58:08Z",
+      "build_channel": "stable",
+      "source_sha256": "6300cf30ea5491fd06dc940722bb1c7f617beae7d91a488cefe779b61aa43b6e",
+      "source_file_count": 536
+    },
+    "current_source_sha256": "6300cf30ea5491fd06dc940722bb1c7f617beae7d91a488cefe779b61aa43b6e",
+    "source_file_count": 536,
+    "errors": []
+  },
+  "build_counts": {
+    "raw": 524,
+    "compiled": 269,
+    "build_inputs": 1
+  },
+  "offline_selftest": {
+    "passed": true,
+    "checks": {
+      "three_specs": true,
+      "single_semantic_text": true,
+      "no_script": true,
+      "negative_preferences": true,
+      "source_revision_parity": true,
+      "font_loaded": true,
+      "fitted_single_line": true,
+      "fragment_consensus": true,
+      "raw_prompt_exact": true,
+      "priority_raw_first": true,
+      "previous_three_rejected": true,
+      "accepted_history_separate": true,
+      "lost_balatro_stops": true
+    },
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "99df3e1196fe1d9d37b1336914410e1eaa1ac90a",
+      "git_dirty": true,
+      "build_time": "2026-09-11T08:58:08Z",
+      "build_channel": "stable",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\caption-object-motion-20260911\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "6300cf30ea5491fd06dc940722bb1c7f617beae7d91a488cefe779b61aa43b6e",
+      "source_file_count": 536,
+      "mode": "packaged"
+    },
+    "requests": 0,
+    "preferences_choices": 0,
+    "preferences_trial_runs": 3
+  },
+  "performance": {
+    "A": {
+      "before": {
+        "playback_seconds": 3.1557529999990948,
+        "frames_published": 50,
+        "live_frame_ms": {
+          "mean": 59.35385600023437,
+          "maximum": 84.50620000076015
+        }
+      },
+      "after": {
+        "playback_seconds": 3.1608533000107855,
+        "frames_published": 49,
+        "live_frame_ms": {
+          "mean": 59.156289797250125,
+          "maximum": 89.70919999410398
+        }
+      },
+      "mean_change_percent": -0.3328616138831286
+    },
+    "B": {
+      "before": {
+        "playback_seconds": 3.157767100012279,
+        "frames_published": 52,
+        "live_frame_ms": {
+          "mean": 56.114917309829394,
+          "maximum": 92.02280000317842
+        }
+      },
+      "after": {
+        "playback_seconds": 3.156324299998232,
+        "frames_published": 50,
+        "live_frame_ms": {
+          "mean": 57.4545279997983,
+          "maximum": 80.14089999778662
+        }
+      },
+      "mean_change_percent": 2.387263056225253
+    },
+    "C": {
+      "before": {
+        "playback_seconds": 3.1805428999941796,
+        "frames_published": 49,
+        "live_frame_ms": {
+          "mean": 58.865497959361946,
+          "maximum": 89.98999999312218
+        }
+      },
+      "after": {
+        "playback_seconds": 3.1708815999882063,
+        "frames_published": 52,
+        "live_frame_ms": {
+          "mean": 54.78443846144588,
+          "maximum": 78.8646000000881
+        }
+      },
+      "mean_change_percent": -6.932854795067634
+    }
+  },
+  "gallery": {
+    "url": "http://127.0.0.1:8767/",
+    "observed_ui": [
+      "A initial",
+      "B select and no-text view",
+      "C select and phase view",
+      "C return to video"
+    ],
+    "deliverable_tab": "3"
+  },
+  "open_issues": [
+    "LIVE approximately 16fps; no runtime performance rewrite",
+    "New remote Provider creation was not requested or tested",
+    "B two contrast warnings during final fade; full check succeeds",
+    "Aesthetic acceptance awaits user feedback"
+  ],
+  "unchanged_runtime_sha256": {
+    "renderer/src/webThemeMotion.js": "07183ec8b483adc797f746690def153a220288897267247f9c878049cdc58710",
+    "renderer/src/webThemeClock.js": "2f8c0a89b0743c0126315723de7630da729f99e82c257dd6e8fe3b9dde6a8aae",
+    "twobyteasr/theme_motion.py": "2a1bc5f89a717a771de21da4602d0b29bac089d8b79123ff17d3f4024a1dc842"
+  }
+}

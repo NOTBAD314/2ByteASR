@@ -1,0 +1,17 @@
+{
+  "A": {
+    "max_channel_change": 1,
+    "changed_pixels": 6422,
+    "mean_max_channel_change": 0.07442173086728782
+  },
+  "B": {
+    "max_channel_change": 15,
+    "changed_pixels": 15749,
+    "mean_max_channel_change": 0.7720877949288463
+  },
+  "C": {
+    "max_channel_change": 25,
+    "changed_pixels": 46997,
+    "mean_max_channel_change": 3.396722755295972
+  }
+}

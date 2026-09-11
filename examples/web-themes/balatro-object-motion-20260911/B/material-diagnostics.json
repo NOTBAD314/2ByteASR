@@ -1,0 +1,752 @@
+{
+  "metrics": {
+    "seeks": 6,
+    "domSwaps": 0,
+    "animationCount": 22,
+    "seekMs": 0.3999999910593033
+  },
+  "motion_map": [
+    {
+      "selector": ".b-press",
+      "phase": "build",
+      "start": 0,
+      "end": 0.042,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": true
+    },
+    {
+      "selector": ".b-ram",
+      "phase": "build",
+      "start": 0.24,
+      "end": 0.42,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "y"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-platen",
+      "phase": "build",
+      "start": 0.06,
+      "end": 0.42,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "y"
+      ],
+      "targets": 1,
+      "affects_text": true
+    },
+    {
+      "selector": ".b-coin",
+      "phase": "build",
+      "start": 0,
+      "end": 0.282,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "x",
+        "y",
+        "rotationY",
+        "rotation"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-contact-ring",
+      "phase": "build",
+      "start": 0.258,
+      "end": 0.288,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-contact-ring",
+      "phase": "build",
+      "start": 0.288,
+      "end": 0.42,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-letter-bed",
+      "phase": "build",
+      "start": 0.252,
+      "end": 0.6,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "scaleY",
+        "y"
+      ],
+      "targets": 1,
+      "affects_text": true
+    },
+    {
+      "selector": ".b-gold",
+      "phase": "build",
+      "start": 0.252,
+      "end": 0.6,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": true
+    },
+    {
+      "selector": ".b-relief-shadow",
+      "phase": "build",
+      "start": 0.258,
+      "end": 0.576,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "y",
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-slow-reflection",
+      "phase": "breathe",
+      "start": 0.6396,
+      "end": 2.4018,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "backgroundPositionX"
+      ],
+      "targets": 2,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-letter-sheen-b",
+      "phase": "breathe",
+      "start": 1.2138,
+      "end": 2.58,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "backgroundPositionX"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-rim-specular",
+      "phase": "breathe",
+      "start": 0.6,
+      "end": 2.58,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "rotation",
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".glint-a",
+      "phase": "breathe",
+      "start": 0.9366,
+      "end": 1.0554000000000001,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".glint-a",
+      "phase": "breathe",
+      "start": 1.0554000000000001,
+      "end": 1.2732,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".glint-b",
+      "phase": "breathe",
+      "start": 2.1048,
+      "end": 2.2038,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".glint-b",
+      "phase": "breathe",
+      "start": 2.2038,
+      "end": 2.3424,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-ram",
+      "phase": "resolve",
+      "start": 2.58,
+      "end": 2.748,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "y"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-coin",
+      "phase": "resolve",
+      "start": 2.6934,
+      "end": 3,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "x",
+        "y",
+        "rotationY",
+        "rotation"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-relief-shadow",
+      "phase": "resolve",
+      "start": 2.727,
+      "end": 2.9496,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "y",
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": false
+    },
+    {
+      "selector": ".b-letter-bed",
+      "phase": "resolve",
+      "start": 2.7522,
+      "end": 2.9832,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "y",
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": true
+    },
+    {
+      "selector": ".b-platen",
+      "phase": "resolve",
+      "start": 2.811,
+      "end": 3,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "y"
+      ],
+      "targets": 1,
+      "affects_text": true
+    },
+    {
+      "selector": ".b-press",
+      "phase": "resolve",
+      "start": 2.9454000000000002,
+      "end": 3,
+      "repeat": 0,
+      "yoyo": false,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1,
+      "affects_text": true
+    }
+  ],
+  "timelines": [
+    {
+      "id": "2byte-cue-1",
+      "paused": true,
+      "time": 1.5,
+      "duration": 3
+    }
+  ],
+  "dom_elements": 52,
+  "animations": [],
+  "viewport": [
+    1920,
+    1080
+  ],
+  "cue_text": "啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看\nMINT / JOKERDIE 01\n$$LUCKY\n",
+  "semantic_text_runs": [
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        623.984375,
+        844.046875,
+        858,
+        116
+      ],
+      "opacity": 1,
+      "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "fontSize": "99px"
+    }
+  ],
+  "words": [],
+  "text_runs": [
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        623.984375,
+        846.546875,
+        858,
+        116
+      ],
+      "opacity": 0.9
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        623.984375,
+        844.046875,
+        858,
+        116
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        623.984375,
+        844.046875,
+        858,
+        116
+      ],
+      "opacity": 0.46
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        623.984375,
+        844.046875,
+        858,
+        116
+      ],
+      "opacity": 0.22
+    },
+    {
+      "text": "MINT / JOKER",
+      "rect": [
+        573,
+        803.96875,
+        104.34375,
+        11
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "DIE 01",
+      "rect": [
+        1501.015625,
+        803.96875,
+        48,
+        11
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "$",
+      "rect": [
+        419.875,
+        837.5,
+        61.25,
+        123
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "$",
+      "rect": [
+        419.875,
+        837.5,
+        61.25,
+        123
+      ],
+      "opacity": 0.6
+    },
+    {
+      "text": "LUCKY",
+      "rect": [
+        423.5,
+        958.015625,
+        46.984375,
+        10
+      ],
+      "opacity": 1
+    }
+  ],
+  "missing_svg_ids": [],
+  "roots": [
+    {
+      "selector": "html",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "auto",
+      "bottom": "auto",
+      "left": "auto",
+      "right": "auto",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": "body",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "auto",
+      "bottom": "auto",
+      "left": "auto",
+      "right": "auto",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": ".wt-frame",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": ".wt-stage",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".wt-cue",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".lettering",
+      "rect": [
+        566.984375,
+        844.96875,
+        972.015625,
+        115
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "grid",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".ink",
+      "rect": [
+        623.984375,
+        845.046875,
+        858,
+        114.828125
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "99px",
+      "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".object",
+      "rect": [
+        338,
+        786,
+        1248,
+        229
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "786px",
+      "bottom": "65px",
+      "left": "338px",
+      "right": "334px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".b-dollar",
+      "rect": [
+        419.875,
+        846.5,
+        61.25,
+        105
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "matrix(1, 0, 0, 1, 3.5, 3)",
+      "fontSize": "105px",
+      "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "auto",
+      "bottom": "auto",
+      "left": "auto",
+      "right": "auto",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".b-die",
+      "rect": [
+        356.984375,
+        805.984375,
+        180.03125,
+        180.03125
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "14px",
+      "bottom": "14px",
+      "left": "14px",
+      "right": "14px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".b-coin",
+      "rect": [
+        338,
+        787,
+        218,
+        218
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "1px",
+      "bottom": "10px",
+      "left": "0px",
+      "right": "1030px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    }
+  ],
+  "script_errors": []
+}

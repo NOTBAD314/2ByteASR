@@ -1,0 +1,373 @@
+{
+  "ok": true,
+  "strict": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 2,
+    "findings": [
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.wt-cue` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".wt-cue",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-object-motion-20260911\\C\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.c-glass-raster` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".c-glass-raster",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-object-motion-20260911\\C\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 7,
+    "findings": [
+      {
+        "code": "clipped_text",
+        "severity": "info",
+        "time": 0.06,
+        "selector": "div.c-glass",
+        "message": "Text content is clipped by its own box.",
+        "rect": {
+          "left": 809.33,
+          "top": 896.15,
+          "right": 1002.66,
+          "bottom": 897.86,
+          "width": 193.33,
+          "height": 1.71
+        },
+        "text": "JOKER TV 16 BIT 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 CH 01",
+        "fixHint": "Text is 193px x 2px inside 193px x 2px and overflows by up to 20px; resize the text box to at least ~213px x 22px, or allow wrapping with max-width/fitTextFontSize.",
+        "overflow": {
+          "right": 20,
+          "bottom": 20
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 809.33,
+          "y": 896.15,
+          "width": 193.33,
+          "height": 1.71
+        },
+        "firstSeen": 0.06,
+        "lastSeen": 0.06,
+        "occurrences": 1
+      },
+      {
+        "code": "text_box_overflow",
+        "severity": "info",
+        "time": 0.06,
+        "selector": "div.c-glass",
+        "message": "Text extends outside its nearest visual/container box.",
+        "rect": {
+          "left": 805.73,
+          "top": 895.97,
+          "right": 1006.26,
+          "bottom": 898.04,
+          "width": 200.53,
+          "height": 2.07
+        },
+        "containerSelector": "div.c-glass",
+        "text": "JOKER TV 16 BIT 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 CH 01",
+        "fixHint": "Text is 201px x 2px inside 193px x 2px and overflows by up to 4px; widen the container to at least ~201px or shrink font-size from 16px to ~13px, or allow wrapping with max-width/fitTextFontSize.",
+        "containerRect": {
+          "left": 809.33,
+          "top": 896.15,
+          "right": 1002.66,
+          "bottom": 897.86,
+          "width": 193.33,
+          "height": 1.71
+        },
+        "overflow": {
+          "left": 3.6,
+          "right": 3.6
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 805.73,
+          "y": 895.97,
+          "width": 200.53,
+          "height": 2.07
+        },
+        "firstSeen": 0.06,
+        "lastSeen": 0.06,
+        "occurrences": 1
+      },
+      {
+        "code": "text_occluded",
+        "severity": "info",
+        "time": 0.06,
+        "selector": "div.c-glass",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 805.73,
+          "top": 895.97,
+          "right": 1006.26,
+          "bottom": 898.04,
+          "width": 200.53,
+          "height": 2.07
+        },
+        "containerSelector": "div.c-powerline",
+        "text": "JOKER TV 16 BIT 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 啊感觉他就是你看 CH 01",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 0.67,
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 805.73,
+          "y": 895.97,
+          "width": 200.53,
+          "height": 2.07
+        },
+        "firstSeen": 0.06,
+        "lastSeen": 0.06,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 0.18,
+        "selector": "div.c-rolling-band",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 369.02,
+          "top": 844.77,
+          "right": 1442.96,
+          "bottom": 851.89,
+          "width": 1073.94,
+          "height": 7.12
+        },
+        "containerSelector": "div.c-glass",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 369.02,
+          "top": 851.89,
+          "right": 1442.96,
+          "bottom": 942.13,
+          "width": 1073.94,
+          "height": 90.24
+        },
+        "overflow": {
+          "top": 7.12
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 369.02,
+          "y": 844.77,
+          "width": 1073.94,
+          "height": 7.12
+        },
+        "firstSeen": 0.18,
+        "lastSeen": 0.18,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 0.36,
+        "selector": "div.c-rolling-band",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 368.97,
+          "top": 787.95,
+          "right": 1443.02,
+          "bottom": 802.82,
+          "width": 1074.05,
+          "height": 14.87
+        },
+        "containerSelector": "div.c-glass",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 368.97,
+          "top": 802.82,
+          "right": 1443.02,
+          "bottom": 991.2,
+          "width": 1074.05,
+          "height": 188.38
+        },
+        "overflow": {
+          "top": 14.87
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 368.97,
+          "y": 787.95,
+          "width": 1074.05,
+          "height": 14.87
+        },
+        "firstSeen": 0.36,
+        "lastSeen": 0.36,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 0.6,
+        "selector": "div.c-rolling-band",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 368.97,
+          "top": 787,
+          "right": 1443.02,
+          "bottom": 802,
+          "width": 1074.05,
+          "height": 15
+        },
+        "containerSelector": "div.c-glass",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 368.97,
+          "top": 802,
+          "right": 1443.02,
+          "bottom": 992.02,
+          "width": 1074.05,
+          "height": 190.02
+        },
+        "overflow": {
+          "top": 15
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 368.97,
+          "y": 787,
+          "width": 1074.05,
+          "height": 15
+        },
+        "firstSeen": 0.6,
+        "lastSeen": 0.6,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 2.79,
+        "selector": "div.c-rolling-band",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 368.97,
+          "top": 980.56,
+          "right": 1443.02,
+          "bottom": 991.46,
+          "width": 1074.05,
+          "height": 10.9
+        },
+        "containerSelector": "div.c-glass",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 368.97,
+          "top": 827.98,
+          "right": 1443.02,
+          "bottom": 966.04,
+          "width": 1074.05,
+          "height": 138.07
+        },
+        "overflow": {
+          "bottom": 25.42
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 368.97,
+          "y": 980.56,
+          "width": 1074.05,
+          "height": 10.9
+        },
+        "firstSeen": 2.79,
+        "lastSeen": 2.79,
+        "occurrences": 1
+      }
+    ],
+    "duration": 3,
+    "samples": [
+      0.06,
+      0.18,
+      0.36,
+      0.6,
+      1.5,
+      1.873,
+      2.79,
+      2.967
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 7,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "specPath": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-object-motion-20260911\\C\\hyperframes\\index.motion.json",
+    "samples": 61
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      0.06,
+      0.18,
+      0.6,
+      1.873,
+      2.967
+    ],
+    "checked": 8,
+    "passed": 8
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  },
+  "_meta": {
+    "version": "0.7.57",
+    "latestVersion": "0.8.33",
+    "updateAvailable": true
+  }
+}

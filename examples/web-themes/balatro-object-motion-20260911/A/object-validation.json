@@ -1,0 +1,2253 @@
+{
+  "checks": {
+    "100-reading-budget": true,
+    "100-EOF": true,
+    "100-zero": true,
+    "100-reverse": true,
+    "100-Cubic": true,
+    "100-visible": true,
+    "100-bounded": true,
+    "100-single-clock": true,
+    "300-reading-budget": true,
+    "300-EOF": true,
+    "300-zero": true,
+    "300-reverse": true,
+    "300-Cubic": true,
+    "300-visible": true,
+    "300-bounded": true,
+    "300-single-clock": true,
+    "500-reading-budget": true,
+    "500-EOF": true,
+    "500-zero": true,
+    "500-reverse": true,
+    "500-Cubic": true,
+    "500-visible": true,
+    "500-bounded": true,
+    "500-single-clock": true,
+    "1500-reading-budget": true,
+    "1500-EOF": true,
+    "1500-zero": true,
+    "1500-reverse": true,
+    "1500-Cubic": true,
+    "1500-visible": true,
+    "1500-bounded": true,
+    "1500-single-clock": true,
+    "3000-reading-budget": true,
+    "3000-EOF": true,
+    "3000-zero": true,
+    "3000-reverse": true,
+    "3000-Cubic": true,
+    "3000-visible": true,
+    "3000-bounded": true,
+    "3000-single-clock": true,
+    "6000-reading-budget": true,
+    "6000-EOF": true,
+    "6000-zero": true,
+    "6000-reverse": true,
+    "6000-Cubic": true,
+    "6000-visible": true,
+    "6000-bounded": true,
+    "6000-single-clock": true,
+    "long-text": true,
+    "long-safe": true
+  },
+  "durations": [
+    {
+      "duration_ms": 100,
+      "build_ms": 20.0,
+      "resolve_ms": 15.0,
+      "reading_ms": 65.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 85.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 52.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 20.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 12.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 6.0,
+          "max": 1.8196078431372769,
+          "mean": 6.766814557613169e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 13,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 2.0,
+          "max": 1.3803921568627544,
+          "mean": 4.4174855513192936e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 99.0,
+          "max": 1.5921568627450995,
+          "mean": 8.074145939239892e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 5,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 100,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".a-dealer",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0012000000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "build",
+          "start": 0,
+          "end": 0.012000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0030000000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0.0029000000000000002,
+          "end": 0.0030000000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.0030000000000000005,
+          "end": 0.0031000000000000008,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.0030000000000000005,
+          "end": 0.010000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-impression",
+          "phase": "build",
+          "start": 0.0030000000000000005,
+          "end": 0.020000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-ink",
+          "phase": "build",
+          "start": 0.0030000000000000005,
+          "end": 0.020000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-register-red",
+          "phase": "build",
+          "start": 0.0030000000000000005,
+          "end": 0.019200000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-register-warm",
+          "phase": "build",
+          "start": 0.0030000000000000005,
+          "end": 0.020000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-ink-fibres",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-paper-fibres",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 0.085,
+          "end": 0.09235,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 0.09235,
+          "end": 0.0925,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 0.0925,
+          "end": 0.09265000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 0.0925,
+          "end": 0.09865,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "resolve",
+          "start": 0.0922,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-dealer",
+          "phase": "resolve",
+          "start": 0.09910000000000001,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        531,
+        822.5625,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 300,
+      "build_ms": 60.0,
+      "resolve_ms": 45.0,
+      "reading_ms": 195.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 255.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 157.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 60.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 36.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 18.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 6.0,
+          "max": 1.0,
+          "mean": 4.351908587509078e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 297.0,
+          "max": 1.5921568627450995,
+          "mean": 7.878691600096829e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 4,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 300,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".a-dealer",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0036,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "build",
+          "start": 0,
+          "end": 0.036,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0,
+          "end": 0.009,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0.0087,
+          "end": 0.009,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.009,
+          "end": 0.0093,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.009,
+          "end": 0.03,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-impression",
+          "phase": "build",
+          "start": 0.009,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-ink",
+          "phase": "build",
+          "start": 0.009,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-register-red",
+          "phase": "build",
+          "start": 0.009,
+          "end": 0.0576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-register-warm",
+          "phase": "build",
+          "start": 0.009,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-ink-fibres",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-paper-fibres",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 0.255,
+          "end": 0.27705,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 0.27705,
+          "end": 0.2775,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 0.2775,
+          "end": 0.27795000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 0.2775,
+          "end": 0.29595,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "resolve",
+          "start": 0.2766,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-dealer",
+          "phase": "resolve",
+          "start": 0.2973,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        531,
+        822.5625,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 500,
+      "build_ms": 100.0,
+      "resolve_ms": 75.0,
+      "reading_ms": 325.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 425.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 262.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 100.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 60.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 30.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 10.0,
+          "max": 1.0,
+          "mean": 4.351908587509078e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 495.0,
+          "max": 1.5921568627450995,
+          "mean": 7.878691600096829e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 4,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 500,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".a-dealer",
+          "phase": "build",
+          "start": 0,
+          "end": 0.006,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "build",
+          "start": 0,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0,
+          "end": 0.015,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0.014499999999999999,
+          "end": 0.015,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.015,
+          "end": 0.0155,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.015,
+          "end": 0.05,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-impression",
+          "phase": "build",
+          "start": 0.015,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-ink",
+          "phase": "build",
+          "start": 0.015,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-register-red",
+          "phase": "build",
+          "start": 0.015,
+          "end": 0.096,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-register-warm",
+          "phase": "build",
+          "start": 0.015,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-ink-fibres",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-paper-fibres",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 0.425,
+          "end": 0.46175,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 0.46175,
+          "end": 0.46249999999999997,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 0.46249999999999997,
+          "end": 0.46325,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 0.46249999999999997,
+          "end": 0.49324999999999997,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "resolve",
+          "start": 0.46099999999999997,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-dealer",
+          "phase": "resolve",
+          "start": 0.4955,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        531,
+        822.5625,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 1500,
+      "build_ms": 300.0,
+      "resolve_ms": 225.0,
+      "reading_ms": 975.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 1275.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 787.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 300.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 180.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 90.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 30.0,
+          "max": 1.0,
+          "mean": 4.351908587509078e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 1485.0,
+          "max": 1.5921568627450995,
+          "mean": 7.878691600096829e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 4,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 1500,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".a-dealer",
+          "phase": "build",
+          "start": 0,
+          "end": 0.018000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "build",
+          "start": 0,
+          "end": 0.18000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0,
+          "end": 0.045000000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0.043500000000000004,
+          "end": 0.045000000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.045000000000000005,
+          "end": 0.04650000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.045000000000000005,
+          "end": 0.15000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-impression",
+          "phase": "build",
+          "start": 0.045000000000000005,
+          "end": 0.30000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-ink",
+          "phase": "build",
+          "start": 0.045000000000000005,
+          "end": 0.30000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-register-red",
+          "phase": "build",
+          "start": 0.045000000000000005,
+          "end": 0.28800000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-register-warm",
+          "phase": "build",
+          "start": 0.045000000000000005,
+          "end": 0.30000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-ink-fibres",
+          "phase": "breathe",
+          "start": 0.30000000000000004,
+          "end": 1.275,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-paper-fibres",
+          "phase": "breathe",
+          "start": 0.30000000000000004,
+          "end": 1.275,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 1.275,
+          "end": 1.3852499999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 1.3852499999999999,
+          "end": 1.3875,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 1.3875,
+          "end": 1.3897499999999998,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 1.3875,
+          "end": 1.47975,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "resolve",
+          "start": 1.383,
+          "end": 1.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-dealer",
+          "phase": "resolve",
+          "start": 1.4865,
+          "end": 1.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        531,
+        822.5625,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 3000,
+      "build_ms": 600.0,
+      "resolve_ms": 420.0,
+      "reading_ms": 1980.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 2580.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 1590.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 600.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 360.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 180.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 60.0,
+          "max": 1.0,
+          "mean": 4.351908587509078e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 2970.0,
+          "max": 1.0352941176470623,
+          "mean": 7.485702614379085e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 2,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 3000,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".a-dealer",
+          "phase": "build",
+          "start": 0,
+          "end": 0.036,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "build",
+          "start": 0,
+          "end": 0.36,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0,
+          "end": 0.09,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0.087,
+          "end": 0.09,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.093,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-impression",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-ink",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-register-red",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-register-warm",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-ink-fibres",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-paper-fibres",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 2.58,
+          "end": 2.7858,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 2.7858,
+          "end": 2.79,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 2.79,
+          "end": 2.7942,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 2.79,
+          "end": 2.9622,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "resolve",
+          "start": 2.7816,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-dealer",
+          "phase": "resolve",
+          "start": 2.9748,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        531,
+        822.5625,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 6000,
+      "build_ms": 600.0,
+      "resolve_ms": 420.0,
+      "reading_ms": 4980.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 5580.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 3090.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 600.0,
+          "max": 2.0,
+          "mean": 2.8935185185185184e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 6,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 360.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 180.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 60.0,
+          "max": 1.0,
+          "mean": 4.351908587509078e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 5940.0,
+          "max": 1.13333333333334,
+          "mean": 8.800929708303076e-05,
+          "alpha_max": 1,
+          "pixels_over_one": 3,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 6000,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".a-dealer",
+          "phase": "build",
+          "start": 0,
+          "end": 0.036,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "build",
+          "start": 0,
+          "end": 0.36,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0,
+          "end": 0.09,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "build",
+          "start": 0.087,
+          "end": 0.09,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.093,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-impression",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-ink",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-register-red",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-register-warm",
+          "phase": "build",
+          "start": 0.09,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-ink-fibres",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 5.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-paper-fibres",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 5.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 5.58,
+          "end": 5.7858,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-front",
+          "phase": "resolve",
+          "start": 5.7858,
+          "end": 5.79,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 5.79,
+          "end": 5.7942,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-card-back",
+          "phase": "resolve",
+          "start": 5.79,
+          "end": 5.9622,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotationX",
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".a-carriage",
+          "phase": "resolve",
+          "start": 5.7816,
+          "end": 6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".a-dealer",
+          "phase": "resolve",
+          "start": 5.9748,
+          "end": 6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        531,
+        822.5625,
+        858,
+        114.828125
+      ]
+    }
+  ],
+  "entry_opacity": [
+    {
+      "ms": 90,
+      "opacity": 0,
+      "rect": [
+        507.5455017089844,
+        865.293701171875,
+        859.169189453125,
+        18.48577880859375
+      ]
+    },
+    {
+      "ms": 140,
+      "opacity": 0.098,
+      "rect": [
+        512.4859619140625,
+        845.7041625976562,
+        869.6495361328125,
+        63.0845947265625
+      ]
+    },
+    {
+      "ms": 190,
+      "opacity": 0.1961,
+      "rect": [
+        522.0032958984375,
+        828.1849975585938,
+        864.044921875,
+        100.9598388671875
+      ]
+    },
+    {
+      "ms": 240,
+      "opacity": 0.2941,
+      "rect": [
+        528.3216552734375,
+        823.0152587890625,
+        859.1240234375,
+        113.50830078125
+      ]
+    },
+    {
+      "ms": 290,
+      "opacity": 0.3922,
+      "rect": [
+        530.5765991210938,
+        822.5787353515625,
+        858.0416870117188,
+        115.22998046875
+      ]
+    },
+    {
+      "ms": 340,
+      "opacity": 0.4902,
+      "rect": [
+        530.9901123046875,
+        822.5050659179688,
+        858.0009765625,
+        115.25347900390625
+      ]
+    },
+    {
+      "ms": 390,
+      "opacity": 0.5882,
+      "rect": [
+        531,
+        822.1796875,
+        858,
+        115.5128173828125
+      ]
+    },
+    {
+      "ms": 440,
+      "opacity": 0.6863,
+      "rect": [
+        531,
+        821.9254150390625,
+        858,
+        115.7099609375
+      ]
+    },
+    {
+      "ms": 490,
+      "opacity": 0.7843,
+      "rect": [
+        531,
+        821.7353515625,
+        858,
+        115.86077880859375
+      ]
+    },
+    {
+      "ms": 540,
+      "opacity": 0.8824,
+      "rect": [
+        531,
+        821.6096801757812,
+        858,
+        115.9652099609375
+      ]
+    },
+    {
+      "ms": 600,
+      "opacity": 1,
+      "rect": [
+        531,
+        821.5625,
+        858,
+        116
+      ]
+    }
+  ],
+  "long_text": [
+    {
+      "text": "这一手先结算蓝色筹码再叠红色倍率最后抽到稀有牌稳稳拿下整局",
+      "rect": [
+        439.109375,
+        876.5625,
+        1041.78125,
+        39
+      ],
+      "opacity": 1,
+      "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "fontSize": "33.1671px"
+    }
+  ],
+  "passed": true
+}

@@ -1,0 +1,1799 @@
+{
+  "reverse_differences": [
+    {
+      "ms": 1500,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 200,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 0,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 2970,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 3000,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    }
+  ],
+  "diagnostics": {
+    "version": 1,
+    "type": "result",
+    "request_id": "dda9a322d8c946e5ab21535d9af6d10a",
+    "status": "OK",
+    "diagnostics": {
+      "metrics": {
+        "seeks": 13,
+        "domSwaps": 0,
+        "animationCount": 25,
+        "seekMs": 0.20000000298023224
+      },
+      "motion_map": [
+        {
+          "selector": ".c-tv",
+          "phase": "build",
+          "start": 0,
+          "end": 0.048,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0,
+          "end": 0.054,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.021,
+          "end": 0.168,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.168,
+          "end": 0.318,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.036,
+          "end": 0.174,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleX"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.11399999999999999,
+          "end": 0.39,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-screen-type",
+          "phase": "build",
+          "start": 0.162,
+          "end": 0.588,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-lock-top",
+          "phase": "build",
+          "start": 0.156,
+          "end": 0.44999999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "build",
+          "start": 0.23399999999999999,
+          "end": 0.564,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-bottom",
+          "phase": "build",
+          "start": 0.192,
+          "end": 0.51,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-phosphor-pass",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 1,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-raster",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 2,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-noise",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 2,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX",
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-rolling-band",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 1.7681999999999998,
+          "end": 1.8176999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 1.8176999999999999,
+          "end": 1.887,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "resolve",
+          "start": 2.58,
+          "end": 2.6934,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 2.6136,
+          "end": 2.8488,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 2.8236,
+          "end": 2.8488,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 2.7564,
+          "end": 2.8488,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 2.8488,
+          "end": 2.9538,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 2.9538,
+          "end": 2.9748,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 2.9328,
+          "end": 2.9538,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 2.9538,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-tv",
+          "phase": "resolve",
+          "start": 2.9874,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "timelines": [
+        {
+          "id": "2byte-cue-1",
+          "paused": true,
+          "time": 3,
+          "duration": 3
+        }
+      ],
+      "dom_elements": 55,
+      "animations": [],
+      "viewport": [
+        1920,
+        1080
+      ],
+      "cue_text": "JOKER TV16 BIT啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看CH 01",
+      "semantic_text_runs": [
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            476.984375,
+            896.6235961914062,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+          "fontSize": "99px"
+        }
+      ],
+      "words": [],
+      "text_runs": [
+        {
+          "text": "JOKER TV",
+          "rect": [
+            400.96875,
+            896.3756103515625,
+            79.96875,
+            0.11199951171875
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "16 BIT",
+          "rect": [
+            1355.03125,
+            896.3756103515625,
+            52.984375,
+            0.11199951171875
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            476.984375,
+            896.6236572265625,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            476.984375,
+            896.6236572265625,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            476.984375,
+            896.6236572265625,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            476.984375,
+            896.6236572265625,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            468.984375,
+            896.6236572265625,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            476.984375,
+            896.6236572265625,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            478.984375,
+            896.6236572265625,
+            858,
+            0.927978515625
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "CH 01",
+          "rect": [
+            1374.03125,
+            897.5759887695312,
+            33.984375,
+            0.08001708984375
+          ],
+          "opacity": 0
+        }
+      ],
+      "missing_svg_ids": [],
+      "roots": [
+        {
+          "selector": "html",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": "body",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-frame",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-stage",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".wt-cue",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "0",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".slope",
+          "missing": true
+        },
+        {
+          "selector": ".lettering",
+          "rect": [
+            400.96875,
+            896.631591796875,
+            1010.046875,
+            0.872314453125
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "grid",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".bear",
+          "missing": true
+        },
+        {
+          "selector": ".snow-edge",
+          "missing": true
+        }
+      ],
+      "script_errors": []
+    },
+    "live_generation": 1
+  },
+  "short_cues": [
+    {
+      "ms": 100,
+      "map": [
+        {
+          "selector": ".c-tv",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0016000000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0018000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.0007000000000000002,
+          "end": 0.005600000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.005600000000000002,
+          "end": 0.010600000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.0012000000000000001,
+          "end": 0.0058000000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleX"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.003800000000000001,
+          "end": 0.013000000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-screen-type",
+          "phase": "build",
+          "start": 0.005400000000000001,
+          "end": 0.019600000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-lock-top",
+          "phase": "build",
+          "start": 0.0052000000000000015,
+          "end": 0.015000000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "build",
+          "start": 0.007800000000000001,
+          "end": 0.018800000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-bottom",
+          "phase": "build",
+          "start": 0.006400000000000001,
+          "end": 0.017,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-phosphor-pass",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-raster",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-noise",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX",
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-rolling-band",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 0.058350000000000006,
+          "end": 0.05997500000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 0.05997500000000001,
+          "end": 0.06225000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "resolve",
+          "start": 0.085,
+          "end": 0.08905,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 0.08620000000000001,
+          "end": 0.0946,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 0.0937,
+          "end": 0.0946,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.0913,
+          "end": 0.0946,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.0946,
+          "end": 0.09835,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.09835,
+          "end": 0.09910000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 0.0976,
+          "end": 0.09835,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 0.09835,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-tv",
+          "phase": "resolve",
+          "start": 0.09955,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 300,
+      "map": [
+        {
+          "selector": ".c-tv",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0048,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0,
+          "end": 0.005399999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.0021000000000000003,
+          "end": 0.016800000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.016800000000000002,
+          "end": 0.0318,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.0036,
+          "end": 0.0174,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleX"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.0114,
+          "end": 0.039,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-screen-type",
+          "phase": "build",
+          "start": 0.0162,
+          "end": 0.0588,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-lock-top",
+          "phase": "build",
+          "start": 0.0156,
+          "end": 0.045,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "build",
+          "start": 0.0234,
+          "end": 0.05639999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-bottom",
+          "phase": "build",
+          "start": 0.0192,
+          "end": 0.051,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-phosphor-pass",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-raster",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-noise",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX",
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-rolling-band",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 0.17504999999999998,
+          "end": 0.179925,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 0.179925,
+          "end": 0.18675,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "resolve",
+          "start": 0.255,
+          "end": 0.26715,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 0.2586,
+          "end": 0.2838,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 0.2811,
+          "end": 0.2838,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.27390000000000003,
+          "end": 0.2838,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.2838,
+          "end": 0.29505000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.29505000000000003,
+          "end": 0.2973,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 0.2928,
+          "end": 0.29505000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 0.29505000000000003,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-tv",
+          "phase": "resolve",
+          "start": 0.29864999999999997,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 500,
+      "map": [
+        {
+          "selector": ".c-tv",
+          "phase": "build",
+          "start": 0,
+          "end": 0.008,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0,
+          "end": 0.009,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.0035000000000000005,
+          "end": 0.028000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "build",
+          "start": 0.028000000000000004,
+          "end": 0.053000000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.006,
+          "end": 0.028999999999999998,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleX"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "build",
+          "start": 0.019000000000000003,
+          "end": 0.065,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-screen-type",
+          "phase": "build",
+          "start": 0.027000000000000003,
+          "end": 0.098,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-lock-top",
+          "phase": "build",
+          "start": 0.026000000000000002,
+          "end": 0.07500000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "build",
+          "start": 0.03900000000000001,
+          "end": 0.094,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-bottom",
+          "phase": "build",
+          "start": 0.032,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-phosphor-pass",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 1,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-raster",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 1,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-noise",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 1,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX",
+            "backgroundPositionY"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-rolling-band",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 0.29175,
+          "end": 0.299875,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-interference",
+          "phase": "breathe",
+          "start": 0.299875,
+          "end": 0.31125,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-lock-middle",
+          "phase": "resolve",
+          "start": 0.425,
+          "end": 0.44525,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 0.431,
+          "end": 0.473,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-glass",
+          "phase": "resolve",
+          "start": 0.46849999999999997,
+          "end": 0.473,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.4565,
+          "end": 0.473,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.473,
+          "end": 0.49175,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "clipPath"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-powerline",
+          "phase": "resolve",
+          "start": 0.49175,
+          "end": 0.4955,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 0.488,
+          "end": 0.49175,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-afterglow",
+          "phase": "resolve",
+          "start": 0.49175,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".c-tv",
+          "phase": "resolve",
+          "start": 0.49774999999999997,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "words": []
+    }
+  ],
+  "long_text": {
+    "text": "这一手先结算蓝色筹码再叠红色倍率最后抽到稀有牌稳稳拿下整局",
+    "words": []
+  },
+  "render_status": "OK",
+  "frames": [
+    {
+      "frame": 3,
+      "mae": 0.0
+    },
+    {
+      "frame": 6,
+      "mae": 0.00022772137619853357
+    },
+    {
+      "frame": 15,
+      "mae": 0.0
+    },
+    {
+      "frame": 45,
+      "mae": 0.0
+    },
+    {
+      "frame": 87,
+      "mae": 0.0
+    },
+    {
+      "frame": 89,
+      "mae": 0.0
+    }
+  ],
+  "checks": {
+    "reverse_seek_1500": true,
+    "reverse_seek_200": true,
+    "reverse_seek_0": true,
+    "reverse_seek_2970": true,
+    "reverse_seek_3000": true,
+    "hard_end_clear": true,
+    "visible_hold": true,
+    "single_paused_timeline": true,
+    "no_css_animations": true,
+    "no_script_errors": true,
+    "short_100_reading": true,
+    "short_300_reading": true,
+    "short_500_reading": true,
+    "long_text_intact": true,
+    "long_text_in_frame": true,
+    "export_parity_3": true,
+    "export_parity_6": true,
+    "export_parity_15": true,
+    "export_parity_45": true,
+    "export_parity_87": true,
+    "export_parity_89": true
+  }
+}

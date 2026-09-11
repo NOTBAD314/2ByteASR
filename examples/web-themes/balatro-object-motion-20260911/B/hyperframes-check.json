@@ -1,0 +1,174 @@
+{
+  "ok": true,
+  "strict": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 3,
+    "findings": [
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.wt-cue` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".wt-cue",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-object-motion-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.b-letter-sheen-a,.b-letter-sheen-b` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".b-letter-sheen-a,.b-letter-sheen-b",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-object-motion-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.b-contact-ring` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".b-contact-ring",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-object-motion-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "duration": 3,
+    "samples": [
+      0.06,
+      0.18,
+      0.36,
+      0.6,
+      1.5,
+      1.873,
+      2.79,
+      2.967
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 0,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "specPath": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-object-motion-20260911\\B\\hyperframes\\index.motion.json",
+    "samples": 61
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 2,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 3.14:1; WCAG AA requires 4.5:1.",
+        "text": "MINT / JOKER",
+        "fg": "rgb(177,153,104)",
+        "bg": "rgb(76,76,69)",
+        "ratio": 3.14,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(202,186,153)",
+        "large": false,
+        "selector": "div > subtitle-placement > div > div > div:nth-of-type(2) > div > div:nth-of-type(3) > span:nth-of-type(1)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 573,
+          "y": 777.96875,
+          "width": 104.34375,
+          "height": 11
+        },
+        "time": 2.967
+      },
+      {
+        "code": "contrast_aa_failure",
+        "severity": "warning",
+        "message": "Contrast is 3.14:1; WCAG AA requires 4.5:1.",
+        "text": "DIE 01",
+        "fg": "rgb(177,153,104)",
+        "bg": "rgb(76,76,69)",
+        "ratio": 3.14,
+        "requiredRatio": 4.5,
+        "suggestedColor": "rgb(202,186,153)",
+        "large": false,
+        "selector": "div > subtitle-placement > div > div > div:nth-of-type(2) > div > div:nth-of-type(3) > span:nth-of-type(2)",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1501.015625,
+          "y": 777.96875,
+          "width": 48,
+          "height": 11
+        },
+        "time": 2.967
+      }
+    ],
+    "enabled": true,
+    "samples": [
+      0.06,
+      0.18,
+      0.6,
+      1.873,
+      2.967
+    ],
+    "checked": 23,
+    "passed": 21
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  },
+  "_meta": {
+    "version": "0.7.57",
+    "latestVersion": "0.8.33",
+    "updateAvailable": true
+  }
+}

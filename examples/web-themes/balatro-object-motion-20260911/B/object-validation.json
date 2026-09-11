@@ -1,0 +1,2588 @@
+{
+  "checks": {
+    "100-reading-budget": true,
+    "100-EOF": true,
+    "100-zero": true,
+    "100-reverse": true,
+    "100-Cubic": true,
+    "100-visible": true,
+    "100-bounded": true,
+    "100-single-clock": true,
+    "300-reading-budget": true,
+    "300-EOF": true,
+    "300-zero": true,
+    "300-reverse": true,
+    "300-Cubic": true,
+    "300-visible": true,
+    "300-bounded": true,
+    "300-single-clock": true,
+    "500-reading-budget": true,
+    "500-EOF": true,
+    "500-zero": true,
+    "500-reverse": true,
+    "500-Cubic": true,
+    "500-visible": true,
+    "500-bounded": true,
+    "500-single-clock": true,
+    "1500-reading-budget": true,
+    "1500-EOF": true,
+    "1500-zero": true,
+    "1500-reverse": true,
+    "1500-Cubic": true,
+    "1500-visible": true,
+    "1500-bounded": true,
+    "1500-single-clock": true,
+    "3000-reading-budget": true,
+    "3000-EOF": true,
+    "3000-zero": true,
+    "3000-reverse": true,
+    "3000-Cubic": true,
+    "3000-visible": true,
+    "3000-bounded": true,
+    "3000-single-clock": true,
+    "6000-reading-budget": true,
+    "6000-EOF": true,
+    "6000-zero": true,
+    "6000-reverse": true,
+    "6000-Cubic": true,
+    "6000-visible": true,
+    "6000-bounded": true,
+    "6000-single-clock": true,
+    "long-text": true,
+    "long-safe": true,
+    "dollar-centered": true,
+    "dollar-legend-separated": true
+  },
+  "durations": [
+    {
+      "duration_ms": 100,
+      "build_ms": 20.0,
+      "resolve_ms": 15.0,
+      "reading_ms": 65.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 85.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 52.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 20.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 12.0,
+          "max": 1.0,
+          "mean": 0.00045440297067901234,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 6.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 2.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 99.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 100,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0014000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.008000000000000002,
+          "end": 0.014000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.0020000000000000005,
+          "end": 0.014000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.009400000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.008600000000000002,
+          "end": 0.009600000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.009600000000000001,
+          "end": 0.014000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.008400000000000001,
+          "end": 0.020000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.008400000000000001,
+          "end": 0.020000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.008600000000000002,
+          "end": 0.019200000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.021300000000000003,
+          "end": 0.07915,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 0.040150000000000005,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.031050000000000005,
+          "end": 0.03495000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.03495000000000001,
+          "end": 0.042100000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.0694,
+          "end": 0.07265,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.07265,
+          "end": 0.0772,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 0.085,
+          "end": 0.09100000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 0.08905,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 0.09025000000000001,
+          "end": 0.09820000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 0.09115000000000001,
+          "end": 0.0994,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 0.09325,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 0.09805,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        623.984375,
+        845.046875,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 300,
+      "build_ms": 60.0,
+      "resolve_ms": 45.0,
+      "reading_ms": 195.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 255.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 157.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 60.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 36.0,
+          "max": 1.0,
+          "mean": 0.00045440297067901234,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 18.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 6.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 297.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 300,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.004200000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.024,
+          "end": 0.041999999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.006,
+          "end": 0.041999999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.028199999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.0258,
+          "end": 0.0288,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.0288,
+          "end": 0.041999999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.025199999999999997,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.025199999999999997,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.0258,
+          "end": 0.0576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.0639,
+          "end": 0.23745000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 0.12045,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.09315000000000001,
+          "end": 0.10485,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.10485,
+          "end": 0.12630000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.2082,
+          "end": 0.21795,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.21795,
+          "end": 0.2316,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 0.255,
+          "end": 0.273,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 0.26715,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 0.27075,
+          "end": 0.2946,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 0.27345,
+          "end": 0.2982,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 0.27975,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 0.29415,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        623.984375,
+        845.046875,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 500,
+      "build_ms": 100.0,
+      "resolve_ms": 75.0,
+      "reading_ms": 325.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 425.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 262.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 100.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 60.0,
+          "max": 1.0,
+          "mean": 0.00045440297067901234,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 30.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 10.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 495.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 500,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.007000000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.04000000000000001,
+          "end": 0.06999999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.010000000000000002,
+          "end": 0.06999999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.047,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.043000000000000003,
+          "end": 0.048,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.048,
+          "end": 0.06999999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.042,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.042,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.043000000000000003,
+          "end": 0.096,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.10650000000000001,
+          "end": 0.39575000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 0.20075,
+          "end": 0.42500000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.15525,
+          "end": 0.17475000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.17475000000000002,
+          "end": 0.21050000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.34700000000000003,
+          "end": 0.3632500000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.3632500000000001,
+          "end": 0.386,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 0.425,
+          "end": 0.45499999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 0.44525,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 0.45125,
+          "end": 0.491,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 0.45575,
+          "end": 0.497,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 0.46625,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 0.49024999999999996,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        623.984375,
+        845.046875,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 1500,
+      "build_ms": 300.0,
+      "resolve_ms": 225.0,
+      "reading_ms": 975.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 1275.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 787.5,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 300.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 180.0,
+          "max": 1.0,
+          "mean": 0.00045440297067901234,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 90.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 30.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 1485.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 1500,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.021000000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.12000000000000002,
+          "end": 0.21000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.030000000000000006,
+          "end": 0.21000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.14100000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.129,
+          "end": 0.14400000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.14400000000000002,
+          "end": 0.21000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.126,
+          "end": 0.30000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.126,
+          "end": 0.30000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.129,
+          "end": 0.28800000000000003,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.31950000000000006,
+          "end": 1.1872500000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 0.6022500000000001,
+          "end": 1.275,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.30000000000000004,
+          "end": 1.275,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.46575000000000005,
+          "end": 0.5242500000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.5242500000000001,
+          "end": 0.6315000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 1.041,
+          "end": 1.08975,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 1.08975,
+          "end": 1.158,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 1.275,
+          "end": 1.365,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 1.33575,
+          "end": 1.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 1.3537499999999998,
+          "end": 1.4729999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 1.3672499999999999,
+          "end": 1.4909999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 1.39875,
+          "end": 1.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 1.4707499999999998,
+          "end": 1.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        623.984375,
+        845.046875,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 3000,
+      "build_ms": 600.0,
+      "resolve_ms": 420.0,
+      "reading_ms": 1980.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 2580.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 1590.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 600.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 360.0,
+          "max": 1.0,
+          "mean": 0.00045440297067901234,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 180.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 60.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 2970.0,
+          "max": 1.5921568627450995,
+          "mean": 4.0310684458968804e-05,
+          "alpha_max": 0,
+          "pixels_over_one": 152,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 3000,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.042,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.24,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.06,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.282,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.258,
+          "end": 0.288,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.288,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.252,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.252,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.258,
+          "end": 0.576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.6396,
+          "end": 2.4018,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 1.2138,
+          "end": 2.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.9366,
+          "end": 1.0554000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 1.0554000000000001,
+          "end": 1.2732,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 2.1048,
+          "end": 2.2038,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 2.2038,
+          "end": 2.3424,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 2.58,
+          "end": 2.748,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 2.6934,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 2.727,
+          "end": 2.9496,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 2.7522,
+          "end": 2.9832,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 2.811,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 2.9454000000000002,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        623.984375,
+        845.046875,
+        858,
+        114.828125
+      ]
+    },
+    {
+      "duration_ms": 6000,
+      "build_ms": 600.0,
+      "resolve_ms": 420.0,
+      "reading_ms": 4980.0,
+      "seek": [
+        {
+          "key": "resolve-start",
+          "ms": 5580.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "hold",
+          "ms": 3090.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "build-end",
+          "ms": 600.0,
+          "max": 4.0,
+          "mean": 1.2056327160493827e-06,
+          "alpha_max": 0,
+          "pixels_over_one": 1,
+          "passed": true
+        },
+        {
+          "key": "entry60",
+          "ms": 360.0,
+          "max": 1.0,
+          "mean": 0.00045440297067901234,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry30",
+          "ms": 180.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "entry10",
+          "ms": 60.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "zero",
+          "ms": 0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "near-end",
+          "ms": 5940.0,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        },
+        {
+          "key": "EOF",
+          "ms": 6000,
+          "max": 0.0,
+          "mean": 0.0,
+          "alpha_max": 0,
+          "pixels_over_one": 0,
+          "passed": true
+        }
+      ],
+      "motion_map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.042,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.24,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.06,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.282,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.258,
+          "end": 0.288,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.288,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.252,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.252,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.258,
+          "end": 0.576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.6996,
+          "end": 5.1318,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 2.1438,
+          "end": 5.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 5.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 1.4466,
+          "end": 1.7454,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 1.7454,
+          "end": 2.2932,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 4.3848,
+          "end": 4.6338,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 4.6338,
+          "end": 4.9824,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 5.58,
+          "end": 5.748,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 5.6934000000000005,
+          "end": 6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 5.727,
+          "end": 5.9496,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 5.7522,
+          "end": 5.9832,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 5.811,
+          "end": 6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 5.9454,
+          "end": 6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "font": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "text_rect": [
+        623.984375,
+        845.046875,
+        858,
+        114.828125
+      ]
+    }
+  ],
+  "entry_opacity": [
+    {
+      "ms": 90,
+      "opacity": 0,
+      "rect": [
+        623.984375,
+        857.979248046875,
+        858,
+        113.0999755859375
+      ]
+    },
+    {
+      "ms": 140,
+      "opacity": 0,
+      "rect": [
+        623.984375,
+        854.08251953125,
+        858,
+        113.0999755859375
+      ]
+    },
+    {
+      "ms": 190,
+      "opacity": 0,
+      "rect": [
+        623.984375,
+        851.3561401367188,
+        858,
+        113.0999755859375
+      ]
+    },
+    {
+      "ms": 240,
+      "opacity": 0,
+      "rect": [
+        623.984375,
+        849.5909423828125,
+        858,
+        113.0999755859375
+      ]
+    },
+    {
+      "ms": 290,
+      "opacity": 0.0238,
+      "rect": [
+        623.984375,
+        847.4310302734375,
+        858,
+        113.94677734375
+      ]
+    },
+    {
+      "ms": 340,
+      "opacity": 0.1279,
+      "rect": [
+        623.984375,
+        845.8223876953125,
+        858,
+        114.79364013671875
+      ]
+    },
+    {
+      "ms": 390,
+      "opacity": 0.3145,
+      "rect": [
+        623.984375,
+        844.9159545898438,
+        858,
+        115.36199951171875
+      ]
+    },
+    {
+      "ms": 440,
+      "opacity": 0.5772,
+      "rect": [
+        623.984375,
+        844.4259643554688,
+        858,
+        115.72161865234375
+      ]
+    },
+    {
+      "ms": 490,
+      "opacity": 0.8002,
+      "rect": [
+        623.984375,
+        844.1712646484375,
+        858,
+        115.9072265625
+      ]
+    },
+    {
+      "ms": 540,
+      "opacity": 0.9405,
+      "rect": [
+        623.984375,
+        844.0652465820312,
+        858,
+        115.98834228515625
+      ]
+    },
+    {
+      "ms": 600,
+      "opacity": 1,
+      "rect": [
+        623.984375,
+        844.046875,
+        858,
+        116
+      ]
+    }
+  ],
+  "long_text": [
+    {
+      "text": "这一手先结算蓝色筹码再叠红色倍率最后抽到稀有牌稳稳拿下整局",
+      "rect": [
+        567.125,
+        901.046875,
+        971.71875,
+        36
+      ],
+      "opacity": 1,
+      "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+      "fontSize": "30.939px"
+    }
+  ],
+  "dollar_geometry": {
+    "coin": [
+      338,
+      787,
+      218,
+      218
+    ],
+    "ink_bbox": [
+      419,
+      846,
+      474,
+      946
+    ],
+    "ink_center": [
+      446.5,
+      896.0
+    ],
+    "coin_center": [
+      447.0,
+      896.0
+    ],
+    "offset": [
+      -0.5,
+      0.0
+    ],
+    "legend_ink_bbox": [
+      423,
+      959,
+      466,
+      966
+    ],
+    "legend_gap_px": 13
+  },
+  "passed": true
+}

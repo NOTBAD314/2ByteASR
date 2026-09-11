@@ -1,0 +1,33 @@
+{
+  "passed": true,
+  "checks": {
+    "three_specs": true,
+    "single_semantic_text": true,
+    "no_script": true,
+    "negative_preferences": true,
+    "source_revision_parity": true,
+    "font_loaded": true,
+    "fitted_single_line": true,
+    "fragment_consensus": true,
+    "raw_prompt_exact": true,
+    "priority_raw_first": true,
+    "previous_three_rejected": true,
+    "accepted_history_separate": true,
+    "lost_balatro_stops": true
+  },
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "99df3e1196fe1d9d37b1336914410e1eaa1ac90a",
+    "git_dirty": true,
+    "build_time": "2026-09-11T08:58:08Z",
+    "build_channel": "stable",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\caption-object-motion-20260911\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "6300cf30ea5491fd06dc940722bb1c7f617beae7d91a488cefe779b61aa43b6e",
+    "source_file_count": 536,
+    "mode": "packaged"
+  },
+  "requests": 0,
+  "preferences_choices": 0,
+  "preferences_trial_runs": 3
+}

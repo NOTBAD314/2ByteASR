@@ -1,0 +1,103 @@
+{
+  "checks": {
+    "left-bottom-one-command": true,
+    "left-bottom-data-kept": true,
+    "left-bottom-live-placement": true,
+    "right-bottom-one-command": true,
+    "right-bottom-data-kept": true,
+    "right-bottom-live-placement": true,
+    "middle-one-command": true,
+    "middle-data-kept": true,
+    "middle-live-placement": true,
+    "undo-position": true,
+    "redo-position": true,
+    "saved-position": true,
+    "reopened-position": true,
+    "html-placement": true
+  },
+  "error": "",
+  "telemetry": [],
+  "real_user_click": false,
+  "real_media": false,
+  "theme_setup": "User-selected real Grok 4.6 artifact, loaded for placement regression",
+  "events": [],
+  "thumbnails": "on",
+  "tracks": [
+    {
+      "id": "V1",
+      "clips": [
+        {
+          "position_x": 0.5,
+          "position_y": 0.5,
+          "scale_x": 1.0,
+          "scale_y": 1.0,
+          "rotation": 0.0,
+          "opacity": 1.0,
+          "anchor_x": 0.5,
+          "anchor_y": 0.5,
+          "fit_mode": "contain"
+        }
+      ]
+    },
+    {
+      "id": "V2",
+      "clips": [
+        {
+          "position_x": 0.72,
+          "position_y": 0.3,
+          "scale_x": 0.45,
+          "scale_y": 0.45,
+          "rotation": 0.0,
+          "opacity": 1.0,
+          "anchor_x": 0.5,
+          "anchor_y": 0.5,
+          "fit_mode": "contain"
+        }
+      ]
+    }
+  ],
+  "placement_operations": [
+    {
+      "name": "left-bottom",
+      "placement": {
+        "version": 1,
+        "x": 0.26979166666666665,
+        "y": 0.9,
+        "originX": 0.5,
+        "originY": 0.95,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "rotation": 0.0
+      }
+    },
+    {
+      "name": "right-bottom",
+      "placement": {
+        "version": 1,
+        "x": 0.7302083333333333,
+        "y": 0.9,
+        "originX": 0.5,
+        "originY": 0.95,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "rotation": 0.0
+      }
+    },
+    {
+      "name": "middle",
+      "placement": {
+        "version": 1,
+        "x": 0.5,
+        "y": 0.5592592592592592,
+        "originX": 0.5,
+        "originY": 0.95,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "rotation": 0.0
+      }
+    }
+  ],
+  "saved_project": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\visible-playback-v2\\runs\\20260911-165600-4x-web-none\\fixture.2byteproj",
+  "html_export": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\visible-playback-v2\\runs\\20260911-165600-4x-web-none\\export\\Balatro · 显像管 II.2byte-theme",
+  "elapsed": 23.174875900003826
+}

@@ -1,0 +1,18 @@
+{
+  "duration": 3,
+  "assertions": [
+    {
+      "kind": "appearsBy",
+      "selector": ".lettering",
+      "bySec": 0.5
+    },
+    {
+      "kind": "staysInFrame",
+      "selector": ".lettering"
+    },
+    {
+      "kind": "staysInFrame",
+      "selector": ".object"
+    }
+  ]
+}

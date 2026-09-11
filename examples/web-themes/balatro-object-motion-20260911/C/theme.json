@@ -1,0 +1,375 @@
+{
+  "schema": "2byte.web-visual-theme",
+  "version": 1,
+  "name": "Balatro · 显像管 II",
+  "concept": "用户逐项返修：物件、材质与文字因果；独立作者源，同一paused GSAP。",
+  "palette": {
+    "primary": "#c4df9e",
+    "secondary": "",
+    "background": "",
+    "accent": "",
+    "text": "#c4df9e"
+  },
+  "stageHtml": "",
+  "stageCss": "",
+  "cueHtml": "<div class=\"object c-tv\"><div class=\"c-depth\"></div><div class=\"c-cabinet\"><div class=\"c-bezel\"><div class=\"c-glass\"><div class=\"c-osd micro\"><span>JOKER TV</span><span>16 BIT</span></div><div class=\"c-screen-type\"><div class=\"lettering\"><span class=\"glyph c-phosphor ink\" data-semantic-text=\"true\">{{text}}</span><span class=\"glyph c-raster\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph c-phosphor-pass\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph c-lock-top\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph c-lock-middle\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph c-lock-bottom\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph c-interference\" aria-hidden=\"true\">{{text}}</span></div></div><div class=\"c-noise\"></div><div class=\"c-glass-raster\"></div><div class=\"c-rolling-band\"></div><div class=\"c-reflection\"></div><div class=\"c-signal\"><i></i><span class=\"micro\">CH 01</span></div></div><div class=\"c-powerline\"></div><div class=\"c-afterglow\"></div></div><div class=\"c-controls\"><div class=\"c-knob knob-one\"><i></i></div><div class=\"c-knob knob-two\"><i></i></div><div class=\"c-led\"></div><div class=\"c-vent\"></div></div></div></div>",
+  "cueCss": ".wt-cue{position:absolute;inset:0;pointer-events:none}.object{position:absolute;transform-style:flat}\n.lettering{position:absolute;display:grid;place-items:center;white-space:nowrap;text-align:center}\n.glyph{grid-area:1/1;position:relative;display:block;font:400 var(--wt-size)/1.16 var(--wt-font);font-synthesis:none;white-space:nowrap;letter-spacing:0}\n.micro{font:400 1.111111vh var(--wt-font);letter-spacing:0.277778vh}\n\n.c-tv{left:30.925926vh;top:71.574074vh;width:115.925926vh;height:23.518519vh}\n.c-depth{position:absolute;inset:1.111111vh -0.740741vh -0.925926vh 1.111111vh;background:linear-gradient(90deg,#1c201b,#141915 80%,#30362a);border-radius:4.907407vh 2.592593vh 2.962963vh 4.444444vh;box-shadow:0 0.648148vh 1.388889vh rgba(7,11,8,.4)}\n.c-cabinet{position:absolute;inset:0;background:repeating-linear-gradient(17deg,rgba(141,147,109,.035) 0.000000vh 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(110deg,#65684d,#3c4535 42%,#4d533d 83%,#343e31);border:0.277778vh solid #858a68;border-bottom:0.740741vh solid #202b22;border-right:0.740741vh solid #263024;border-radius:4.259259vh 2.407407vh 2.777778vh 4.259259vh;box-shadow:inset 0 0.185185vh 0 #a0a081,inset 0 -0.277778vh 0 #535c41}\n.c-bezel{position:absolute;left:1.759259vh;right:11.296296vh;top:1.388889vh;bottom:1.481481vh;background:#101b15;border:0.555556vh solid #28352a;border-radius:5.092593vh / 3.518519vh;box-shadow:0 0.185185vh 0 #85866a,inset 0 0.370370vh 0 #090f0b;overflow:hidden}\n.c-glass{position:absolute;inset:0.462963vh 0.648148vh;border-radius:4.444444vh / 2.777778vh;background:radial-gradient(ellipse at 50% 30%,#28352b,#15241c 60%,#0c1811 100%);overflow:hidden;transform-origin:50% 50%;isolation:isolate;will-change:transform}\n.c-osd{position:absolute;left:2.962963vh;right:3.240741vh;top:1.481481vh;color:#7c996e;font-size:1.111111vh;letter-spacing:0.277778vh;display:flex;justify-content:space-between}.c-osd span:last-child{color:#a8af77}\n.c-screen-type{position:absolute;left:2.962963vh;right:2.962963vh;top:4.444444vh;bottom:3.055556vh}.c-screen-type .lettering{inset:0}\n.c-phosphor{z-index:2;color:#c4df9e;text-shadow:0.092593vh 0 0 #babb72,-0.092593vh 0 0 #678e73,0 0 0.185185vh rgba(190,217,141,.3)}\n.c-raster,.c-phosphor-pass{z-index:3;color:transparent;-webkit-text-fill-color:transparent;background-clip:text;-webkit-background-clip:text}\n.c-raster{background-image:repeating-linear-gradient(0deg,transparent 0.000000vh 0.277778vh,rgba(9,33,15,.78) 0.277778vh 0.462963vh),repeating-linear-gradient(90deg,transparent 0.000000vh 0.277778vh,rgba(11,40,17,.3) 0.277778vh 0.370370vh);opacity:.24}\n.c-phosphor-pass{background-image:linear-gradient(0deg,transparent 15%,rgba(236,244,183,.18) 36%,rgba(230,241,175,.8) 49%,rgba(191,221,146,.19) 66%,transparent 81%);background-size:111.111111vh 13.888889vh;background-repeat:no-repeat;opacity:.44}\n.c-lock-top,.c-lock-middle,.c-lock-bottom,.c-interference{z-index:4;opacity:0}\n.c-lock-top{color:#d2e5b1;clip-path:inset(12% 54% 64% 1%)}\n.c-lock-middle{color:#b6b784;clip-path:polygon(36% 37%,93% 37%,93% 49%,62% 49%,62% 57%,36% 57%)}\n.c-lock-bottom{color:#90b9a0;clip-path:inset(73% 18% 10% 17%)}\n.c-interference{color:#94b29f;clip-path:inset(57% 7% 36% 61%);transform:translateX(0.185185vh)}\n.c-noise{position:absolute;inset:-1.851852vh;background-image:radial-gradient(circle at 0.648148vh 0.277778vh,rgba(202,134,124,.7) 0.000000vh 0.092593vh,transparent 0.092593vh),radial-gradient(circle at 1.018519vh 0.833333vh,rgba(150,190,166,.7) 0.000000vh 0.092593vh,transparent 0.092593vh),repeating-conic-gradient(rgba(207,231,167,.34) 0% 25%,transparent 0% 50%);background-size:1.574074vh 1.203704vh,2.129630vh 1.759259vh,0.462963vh 0.277778vh;opacity:.055}\n.c-glass-raster{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0.000000vh 0.277778vh,rgba(8,12,9,.09) 0.277778vh 0.370370vh)}\n.c-rolling-band{position:absolute;left:0;right:0;top:0;height:1.388889vh;background:linear-gradient(transparent,rgba(157,185,135,.075),transparent);opacity:.5}\n.c-reflection{position:absolute;inset:0;background:linear-gradient(164deg,rgba(181,194,144,.12),transparent 24% 72%,rgba(185,201,150,.035) 86%,transparent);border-radius:50%;opacity:.8}\n.c-signal{position:absolute;left:3.333333vh;bottom:0.648148vh;right:3.240741vh;height:1.666667vh;border-bottom:0.185185vh solid #354b31}.c-signal i{position:absolute;left:0;top:0.370370vh;width:0.740741vh;height:0.277778vh;background:#748966}.c-signal span{position:absolute;right:0;top:0.092593vh;font-size:0.833333vh;color:#899a77;letter-spacing:0.185185vh}\n.c-controls{position:absolute;right:1.388889vh;top:2.314815vh;width:7.407407vh;height:18.981481vh}\n.c-knob{position:absolute;left:0.648148vh;width:5.462963vh;height:5.462963vh;border-radius:50%;border:0.370370vh solid #232d21;background:radial-gradient(circle at 35% 28%,#788160,#535f42 49%,#34422f 73%,#1d291d 76%,#75805d 80%,#36432e 89%);box-shadow:0 0.370370vh 0 #1b251b,0 0.462963vh 0 #777c57,inset 0 0 0 0.555556vh #636f4d}\n.c-knob i{position:absolute;left:1.851852vh;top:0.925926vh;width:1.574074vh;height:1.851852vh;background:#b5b992;clip-path:polygon(70% 0%,96% 0%,30% 100%,4% 100%)}.knob-one{top:0}.knob-two{top:7.314815vh}.knob-two i{clip-path:polygon(4% 0%,30% 0%,96% 100%,70% 100%)}\n.c-led{position:absolute;left:0.740741vh;bottom:1.111111vh;width:0.833333vh;height:0.833333vh;background:#d4b36c;border-radius:50%;box-shadow:0 0 0.277778vh rgba(203,179,87,.4)}.c-vent{position:absolute;left:2.500000vh;right:0;bottom:0.370370vh;height:2.592593vh;background:repeating-linear-gradient(0deg,#1e2b20 0.000000vh 0.185185vh,transparent 0.185185vh 0.555556vh)}\n.c-powerline{position:absolute;left:3%;right:3%;top:50%;height:0.277778vh;background:#dce8af;opacity:0;box-shadow:0 0 0.462963vh rgba(193,217,147,.4);will-change:opacity}\n.c-afterglow{position:absolute;left:50%;top:50%;width:0.370370vh;height:0.277778vh;background:#f0eabd;border-radius:50%;opacity:0;box-shadow:0 0 0.370370vh rgba(222,224,150,.5)}",
+  "notes": "",
+  "appearance": {
+    "fontFamily": "Cubic 11, Source Han Sans SC",
+    "fontSize": 99.0,
+    "bold": false
+  },
+  "motionSpec": {
+    "version": 1,
+    "runtime": "gsap",
+    "buildMs": 600.0,
+    "resolveMs": 420.0,
+    "tracks": [
+      {
+        "selector": ".c-tv",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.08,
+        "ease": "power2.out",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".c-powerline",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.09,
+        "ease": "power1.out",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".c-powerline",
+        "phase": "build",
+        "start": 0.035,
+        "end": 0.28,
+        "ease": "power2.out",
+        "from": {
+          "clipPath": "inset(0% 49.8% 0% 49.8%)"
+        },
+        "to": {
+          "clipPath": "inset(0% 0% 0% 0%)"
+        }
+      },
+      {
+        "selector": ".c-powerline",
+        "phase": "build",
+        "start": 0.28,
+        "end": 0.53,
+        "ease": "power1.in",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-glass",
+        "phase": "build",
+        "start": 0.06,
+        "end": 0.29,
+        "ease": "power2.out",
+        "from": {
+          "scaleX": 0.18
+        },
+        "to": {
+          "scaleX": 1.0
+        }
+      },
+      {
+        "selector": ".c-glass",
+        "phase": "build",
+        "start": 0.19,
+        "end": 0.65,
+        "ease": "power2.out",
+        "from": {
+          "scaleY": 0.009
+        },
+        "to": {
+          "scaleY": 1.0
+        }
+      },
+      {
+        "selector": ".c-screen-type",
+        "phase": "build",
+        "start": 0.27,
+        "end": 0.98,
+        "ease": "steps(9)",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".c-lock-top",
+        "phase": "build",
+        "start": 0.26,
+        "end": 0.75,
+        "ease": "steps(7)",
+        "from": {
+          "x": 15.0,
+          "y": -1.0,
+          "opacity": 0.95
+        },
+        "to": {
+          "x": 0.0,
+          "y": 0.0,
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-lock-middle",
+        "phase": "build",
+        "start": 0.39,
+        "end": 0.94,
+        "ease": "steps(6)",
+        "from": {
+          "x": -11.0,
+          "y": 2.0,
+          "opacity": 0.72
+        },
+        "to": {
+          "x": 0.0,
+          "y": 0.0,
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-lock-bottom",
+        "phase": "build",
+        "start": 0.32,
+        "end": 0.85,
+        "ease": "steps(8)",
+        "from": {
+          "x": 8.0,
+          "y": -2.0,
+          "opacity": 0.9
+        },
+        "to": {
+          "x": 0.0,
+          "y": 0.0,
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-phosphor-pass",
+        "phase": "breathe",
+        "start": 0.0,
+        "end": 1.0,
+        "ease": "none",
+        "from": {
+          "backgroundPositionY": -125.0
+        },
+        "to": {
+          "backgroundPositionY": 126.0
+        },
+        "repeat": 1
+      },
+      {
+        "selector": ".c-raster",
+        "phase": "breathe",
+        "start": 0.0,
+        "end": 1.0,
+        "ease": "steps(5)",
+        "from": {
+          "backgroundPositionY": 0.0
+        },
+        "to": {
+          "backgroundPositionY": 5.0
+        },
+        "repeat": 2
+      },
+      {
+        "selector": ".c-noise",
+        "phase": "breathe",
+        "start": 0.0,
+        "end": 1.0,
+        "ease": "steps(16)",
+        "from": {
+          "backgroundPositionX": 0.0,
+          "backgroundPositionY": 0.0
+        },
+        "to": {
+          "backgroundPositionX": 23.0,
+          "backgroundPositionY": 19.0
+        },
+        "repeat": 2
+      },
+      {
+        "selector": ".c-rolling-band",
+        "phase": "breathe",
+        "start": 0.0,
+        "end": 1.0,
+        "ease": "none",
+        "from": {
+          "y": -15.0
+        },
+        "to": {
+          "y": 210.0
+        }
+      },
+      {
+        "selector": ".c-interference",
+        "phase": "breathe",
+        "start": 0.59,
+        "end": 0.615,
+        "ease": "steps(2)",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 0.24
+        }
+      },
+      {
+        "selector": ".c-interference",
+        "phase": "breathe",
+        "start": 0.615,
+        "end": 0.65,
+        "ease": "steps(3)",
+        "from": {
+          "opacity": 0.24
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-lock-middle",
+        "phase": "resolve",
+        "start": 0.0,
+        "end": 0.27,
+        "ease": "steps(3)",
+        "from": {
+          "x": 0.0,
+          "opacity": 0.0
+        },
+        "to": {
+          "x": -8.0,
+          "opacity": 0.34
+        }
+      },
+      {
+        "selector": ".c-glass",
+        "phase": "resolve",
+        "start": 0.08,
+        "end": 0.64,
+        "ease": "power2.in",
+        "from": {
+          "scaleY": 1.0
+        },
+        "to": {
+          "scaleY": 0.008
+        }
+      },
+      {
+        "selector": ".c-glass",
+        "phase": "resolve",
+        "start": 0.58,
+        "end": 0.64,
+        "ease": "none",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-powerline",
+        "phase": "resolve",
+        "start": 0.42,
+        "end": 0.64,
+        "ease": "power1.out",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".c-powerline",
+        "phase": "resolve",
+        "start": 0.64,
+        "end": 0.89,
+        "ease": "power2.in",
+        "from": {
+          "clipPath": "inset(0% 0% 0% 0%)"
+        },
+        "to": {
+          "clipPath": "inset(0% 49.8% 0% 49.8%)"
+        }
+      },
+      {
+        "selector": ".c-powerline",
+        "phase": "resolve",
+        "start": 0.89,
+        "end": 0.94,
+        "ease": "none",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-afterglow",
+        "phase": "resolve",
+        "start": 0.84,
+        "end": 0.89,
+        "ease": "none",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 0.85
+        }
+      },
+      {
+        "selector": ".c-afterglow",
+        "phase": "resolve",
+        "start": 0.89,
+        "end": 1.0,
+        "ease": "power1.out",
+        "from": {
+          "opacity": 0.85
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".c-tv",
+        "phase": "resolve",
+        "start": 0.97,
+        "end": 1.0,
+        "ease": "none",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      }
+    ]
+  }
+}

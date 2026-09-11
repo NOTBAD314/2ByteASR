@@ -1,0 +1,1645 @@
+{
+  "reverse_differences": [
+    {
+      "ms": 1500,
+      "exact": false,
+      "max_channel": 1,
+      "alpha_max": 0,
+      "mean": 1.326195987654321e-06,
+      "visible_max": 1.0,
+      "visible_mean": 1.326195987654321e-06,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 200,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 0,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 2970,
+      "exact": false,
+      "max_channel": 2,
+      "alpha_max": 0,
+      "mean": 5.063657407407407e-05,
+      "visible_max": 1.5921568627450995,
+      "visible_mean": 4.0310684458968804e-05,
+      "pixels_changed_over_one": 152
+    },
+    {
+      "ms": 3000,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    }
+  ],
+  "diagnostics": {
+    "version": 1,
+    "type": "result",
+    "request_id": "f7f57888bdb94dfb9106347e03254f11",
+    "status": "OK",
+    "diagnostics": {
+      "metrics": {
+        "seeks": 13,
+        "domSwaps": 0,
+        "animationCount": 22,
+        "seekMs": 0.30000001192092896
+      },
+      "motion_map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.042,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.24,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.06,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.282,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.258,
+          "end": 0.288,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.288,
+          "end": 0.42,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.252,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.252,
+          "end": 0.6,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.258,
+          "end": 0.576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.6396,
+          "end": 2.4018,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 1.2138,
+          "end": 2.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.6,
+          "end": 2.58,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.9366,
+          "end": 1.0554000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 1.0554000000000001,
+          "end": 1.2732,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 2.1048,
+          "end": 2.2038,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 2.2038,
+          "end": 2.3424,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 2.58,
+          "end": 2.748,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 2.6934,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 2.727,
+          "end": 2.9496,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 2.7522,
+          "end": 2.9832,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 2.811,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 2.9454000000000002,
+          "end": 3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "timelines": [
+        {
+          "id": "2byte-cue-1",
+          "paused": true,
+          "time": 3,
+          "duration": 3
+        }
+      ],
+      "dom_elements": 52,
+      "animations": [],
+      "viewport": [
+        1920,
+        1080
+      ],
+      "cue_text": "啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看\nMINT / JOKERDIE 01\n$$LUCKY\n",
+      "semantic_text_runs": [
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            623.984375,
+            864.046875,
+            858,
+            116
+          ],
+          "opacity": 0,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+          "fontSize": "99px"
+        }
+      ],
+      "words": [],
+      "text_runs": [
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            623.984375,
+            863.4468994140625,
+            858,
+            116
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            623.984375,
+            864.046875,
+            858,
+            116
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            623.984375,
+            864.046875,
+            858,
+            116
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            623.984375,
+            864.046875,
+            858,
+            116
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "MINT / JOKER",
+          "rect": [
+            573,
+            777.96875,
+            104.34375,
+            11
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "DIE 01",
+          "rect": [
+            1501.015625,
+            777.96875,
+            48,
+            11
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "$",
+          "rect": [
+            330.5411376953125,
+            804.0375366210938,
+            111.05819702148438,
+            75.9796142578125
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "$",
+          "rect": [
+            330.5411376953125,
+            804.0375366210938,
+            111.05819702148438,
+            75.9796142578125
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "LUCKY",
+          "rect": [
+            325.3398742675781,
+            800.6940307617188,
+            13.65704345703125,
+            13.58343505859375
+          ],
+          "opacity": 0
+        }
+      ],
+      "missing_svg_ids": [],
+      "roots": [
+        {
+          "selector": "html",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": "body",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-frame",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-stage",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".wt-cue",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "0",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".slope",
+          "missing": true
+        },
+        {
+          "selector": ".lettering",
+          "rect": [
+            566.984375,
+            864.96875,
+            972.015625,
+            115
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "grid",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".bear",
+          "missing": true
+        },
+        {
+          "selector": ".snow-edge",
+          "missing": true
+        }
+      ],
+      "script_errors": []
+    },
+    "live_generation": 1
+  },
+  "short_cues": [
+    {
+      "ms": 100,
+      "map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0014000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.008000000000000002,
+          "end": 0.014000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.0020000000000000005,
+          "end": 0.014000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.009400000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.008600000000000002,
+          "end": 0.009600000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.009600000000000001,
+          "end": 0.014000000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.008400000000000001,
+          "end": 0.020000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.008400000000000001,
+          "end": 0.020000000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.008600000000000002,
+          "end": 0.019200000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.021300000000000003,
+          "end": 0.07915,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 0.040150000000000005,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.085,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.031050000000000005,
+          "end": 0.03495000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.03495000000000001,
+          "end": 0.042100000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.0694,
+          "end": 0.07265,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.07265,
+          "end": 0.0772,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 0.085,
+          "end": 0.09100000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 0.08905,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 0.09025000000000001,
+          "end": 0.09820000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 0.09115000000000001,
+          "end": 0.0994,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 0.09325,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 0.09805,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 300,
+      "map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.004200000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.024,
+          "end": 0.041999999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.006,
+          "end": 0.041999999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.028199999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.0258,
+          "end": 0.0288,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.0288,
+          "end": 0.041999999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.025199999999999997,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.025199999999999997,
+          "end": 0.06,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.0258,
+          "end": 0.0576,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.0639,
+          "end": 0.23745000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 0.12045,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.255,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.09315000000000001,
+          "end": 0.10485,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.10485,
+          "end": 0.12630000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.2082,
+          "end": 0.21795,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.21795,
+          "end": 0.2316,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 0.255,
+          "end": 0.273,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 0.26715,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 0.27075,
+          "end": 0.2946,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 0.27345,
+          "end": 0.2982,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 0.27975,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 0.29415,
+          "end": 0.3,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 500,
+      "map": [
+        {
+          "selector": ".b-press",
+          "phase": "build",
+          "start": 0,
+          "end": 0.007000000000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "build",
+          "start": 0.04000000000000001,
+          "end": 0.06999999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "build",
+          "start": 0.010000000000000002,
+          "end": 0.06999999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "build",
+          "start": 0,
+          "end": 0.047,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.043000000000000003,
+          "end": 0.048,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-contact-ring",
+          "phase": "build",
+          "start": 0.048,
+          "end": 0.06999999999999999,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "build",
+          "start": 0.042,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "scaleY",
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-gold",
+          "phase": "build",
+          "start": 0.042,
+          "end": 0.1,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "build",
+          "start": 0.043000000000000003,
+          "end": 0.096,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-slow-reflection",
+          "phase": "breathe",
+          "start": 0.10650000000000001,
+          "end": 0.39575000000000005,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 2,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-sheen-b",
+          "phase": "breathe",
+          "start": 0.20075,
+          "end": 0.42500000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "backgroundPositionX"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-rim-specular",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.42500000000000004,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "rotation",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.15525,
+          "end": 0.17475000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-a",
+          "phase": "breathe",
+          "start": 0.17475000000000002,
+          "end": 0.21050000000000002,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.34700000000000003,
+          "end": 0.3632500000000001,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".glint-b",
+          "phase": "breathe",
+          "start": 0.3632500000000001,
+          "end": 0.386,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-ram",
+          "phase": "resolve",
+          "start": 0.425,
+          "end": 0.45499999999999996,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-coin",
+          "phase": "resolve",
+          "start": 0.44525,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "x",
+            "y",
+            "rotationY",
+            "rotation"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-relief-shadow",
+          "phase": "resolve",
+          "start": 0.45125,
+          "end": 0.491,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": false
+        },
+        {
+          "selector": ".b-letter-bed",
+          "phase": "resolve",
+          "start": 0.45575,
+          "end": 0.497,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-platen",
+          "phase": "resolve",
+          "start": 0.46625,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "y"
+          ],
+          "targets": 1,
+          "affects_text": true
+        },
+        {
+          "selector": ".b-press",
+          "phase": "resolve",
+          "start": 0.49024999999999996,
+          "end": 0.5,
+          "repeat": 0,
+          "yoyo": false,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1,
+          "affects_text": true
+        }
+      ],
+      "words": []
+    }
+  ],
+  "long_text": {
+    "text": "这一手先结算蓝色筹码再叠红色倍率最后抽到稀有牌稳稳拿下整局",
+    "words": []
+  },
+  "render_status": "OK",
+  "frames": [
+    {
+      "frame": 3,
+      "mae": 0.0
+    },
+    {
+      "frame": 6,
+      "mae": 0.0
+    },
+    {
+      "frame": 15,
+      "mae": 0.0
+    },
+    {
+      "frame": 45,
+      "mae": 0.0
+    },
+    {
+      "frame": 87,
+      "mae": 0.0
+    },
+    {
+      "frame": 89,
+      "mae": 0.0
+    }
+  ],
+  "checks": {
+    "reverse_seek_1500": true,
+    "reverse_seek_200": true,
+    "reverse_seek_0": true,
+    "reverse_seek_2970": true,
+    "reverse_seek_3000": true,
+    "hard_end_clear": true,
+    "visible_hold": true,
+    "single_paused_timeline": true,
+    "no_css_animations": true,
+    "no_script_errors": true,
+    "short_100_reading": true,
+    "short_300_reading": true,
+    "short_500_reading": true,
+    "long_text_intact": true,
+    "long_text_in_frame": true,
+    "export_parity_3": true,
+    "export_parity_6": true,
+    "export_parity_15": true,
+    "export_parity_45": true,
+    "export_parity_87": true,
+    "export_parity_89": true
+  }
+}

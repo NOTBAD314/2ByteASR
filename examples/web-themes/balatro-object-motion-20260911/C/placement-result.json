@@ -1,0 +1,30 @@
+{
+  "saved_project": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\visible-playback-v2\\runs\\20260911-165600-4x-web-none\\fixture.2byteproj",
+  "placement": {
+    "version": 1,
+    "x": 0.5,
+    "y": 0.5592592592592592,
+    "originX": 0.5,
+    "originY": 0.95,
+    "scaleX": 1.0,
+    "scaleY": 1.0,
+    "rotation": 0.0
+  },
+  "seconds": 16.327999999994063,
+  "movie": "tmp\\visible-playback-v2\\runs\\20260911-165600-4x-web-none\\production-export\\placement.mp4",
+  "movie_bytes": 1259841,
+  "live_bbox": [
+    167,
+    176,
+    799,
+    313
+  ],
+  "encoded_overlay_bbox": [
+    167,
+    176,
+    799,
+    313
+  ],
+  "passed": true,
+  "source": "production AdvancedRendererBackend and encoded overlay cache"
+}

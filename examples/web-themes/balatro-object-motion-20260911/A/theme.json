@@ -1,0 +1,291 @@
+{
+  "schema": "2byte.web-visual-theme",
+  "version": 1,
+  "name": "Balatro · 翻牌印字 II",
+  "concept": "用户逐项返修：物件、材质与文字因果；独立作者源，同一paused GSAP。",
+  "palette": {
+    "primary": "#793c35",
+    "secondary": "",
+    "background": "",
+    "accent": "",
+    "text": "#793c35"
+  },
+  "stageHtml": "",
+  "stageCss": "",
+  "cueHtml": "<div class=\"object a-dealer\"><div class=\"a-deck\"><div class=\"a-deck-card a-deck-low\"></div><div class=\"a-deck-card a-deck-top\"></div></div><div class=\"a-carriage\"><div class=\"a-card-back\"><div class=\"a-back-medallion\"><i></i></div></div><div class=\"a-card-front\"><div class=\"a-paper-fibres\"></div><div class=\"a-rule\"></div><div class=\"a-corner\">J<span>♦</span></div><div class=\"a-corner a-corner-end\">J<span>♦</span></div><div class=\"a-impression\"><div class=\"lettering\"><span class=\"glyph a-ink ink\" data-semantic-text=\"true\">{{text}}</span><span class=\"glyph a-register-red\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph a-register-warm\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph a-ink-fibres\" aria-hidden=\"true\">{{text}}</span></div></div><div class=\"a-colophon micro\">LETTERPRESS <span>01 · JOKER</span></div><div class=\"a-registration\"><i></i><i></i><i></i></div></div></div></div>",
+  "cueCss": ".wt-cue{position:absolute;inset:0;pointer-events:none}.object{position:absolute;transform-style:flat}\n.lettering{position:absolute;display:grid;place-items:center;white-space:nowrap;text-align:center}\n.glyph{grid-area:1/1;position:relative;display:block;font:400 var(--wt-size)/1.16 var(--wt-font);font-synthesis:none;white-space:nowrap;letter-spacing:0}\n.micro{font:400 1.111111vh var(--wt-font);letter-spacing:0.277778vh}\n\n.a-dealer{left:31.944444vh;top:73.333333vh;width:113.888889vh;height:20.000000vh}\n.a-deck{position:absolute;left:1.296296vh;top:1.759259vh;right:0;height:17.500000vh}\n.a-deck-card{position:absolute;inset:0;border:0.648148vh solid #dec8a5;border-radius:1.203704vh;background:repeating-linear-gradient(38deg,transparent 0.000000vh 0.740741vh,rgba(219,175,141,.28) 0.740741vh 0.833333vh,transparent 0.833333vh 1.574074vh),#693332;box-shadow:inset 0 0 0 0.185185vh #885044,0 0.370370vh 0 #bba387,0 0.648148vh 0 #654d3d,0 1.111111vh 1.111111vh rgba(31,21,12,.24)}\n.a-deck-low{transform:rotate(1.35deg);left:-1.111111vh;right:0.833333vh;top:0.185185vh}.a-deck-top{transform:rotate(-1.25deg);left:-1.574074vh;right:1.296296vh;top:-0.277778vh}\n.a-carriage{position:absolute;left:0;right:0;top:0;height:17.962963vh;perspective:138.888889vh}\n.a-card-front,.a-card-back{position:absolute;inset:0;border-radius:1.203704vh;transform-origin:50% 48%;will-change:transform,opacity}\n.a-card-front{background:linear-gradient(117deg,#f2e2c2,#e8cfaa 74%,#ddc196);border:0.277778vh solid #cbb193;box-shadow:inset 0 0.092593vh 0 #fff0d4,0 0.277778vh 0 #f4e2bf,0 0.555556vh 0 #c6ab85,0 0.833333vh 0 #69503d,0 1.203704vh 1.666667vh rgba(38,23,13,.24);overflow:hidden}\n.a-paper-fibres{position:absolute;inset:0;background:repeating-linear-gradient(21deg,transparent 0.000000vh 0.277778vh,rgba(99,63,38,.085) 0.277778vh 0.370370vh,transparent 0.370370vh 0.833333vh),repeating-linear-gradient(103deg,transparent 0.000000vh 0.740741vh,rgba(255,250,223,.21) 0.740741vh 0.833333vh,transparent 0.833333vh 1.388889vh);opacity:.48}\n.a-rule{position:absolute;inset:1.111111vh;border:0.092593vh solid #a37259;border-radius:0.648148vh;box-shadow:inset 0 0 0 0.370370vh #ead5b0,inset 0 0 0 0.462963vh #c09171}\n.a-corner{position:absolute;left:2.129630vh;top:2.037037vh;color:#803e36;font:400 2.962963vh/2.777778vh var(--wt-font)}.a-corner span{display:block;font-size:2.407407vh}.a-corner-end{left:auto;top:auto;right:2.129630vh;bottom:1.851852vh;transform:rotate(180deg)}\n.a-impression{position:absolute;left:8.425926vh;right:8.425926vh;top:2.222222vh;height:11.296296vh;transform-origin:50% 63%}.a-impression .lettering{inset:0}\n.a-ink{z-index:2;color:#793c35;text-shadow:0 0.092593vh 0 #eedbb7,0 -0.092593vh 0 #ad7961}\n.a-register-red{z-index:3;color:#9d433c;opacity:0}.a-register-warm{z-index:1;color:#b99566;opacity:0}\n.a-ink-fibres{z-index:4;color:transparent;-webkit-text-fill-color:transparent;background-clip:text;-webkit-background-clip:text;background-image:repeating-linear-gradient(17deg,transparent 0.000000vh 0.740741vh,rgba(240,216,171,.65) 0.740741vh 0.833333vh,transparent 0.833333vh 1.574074vh),repeating-linear-gradient(103deg,transparent 0.000000vh 1.203704vh,rgba(100,47,34,.7) 1.203704vh 1.296296vh);opacity:.14}\n.a-colophon{position:absolute;left:9.444444vh;right:9.537037vh;bottom:1.851852vh;color:#6f4833;font-size:0.925926vh;letter-spacing:0.370370vh}.a-colophon span{float:right;font-size:0.925926vh;letter-spacing:0.185185vh}\n.a-registration{position:absolute;left:50%;bottom:2.037037vh;display:flex;gap:0.462963vh}.a-registration i{width:0.462963vh;height:0.462963vh;background:#9b7252;border-radius:50%;opacity:.65}\n.a-card-back{background:repeating-linear-gradient(38deg,transparent 0.000000vh 0.740741vh,rgba(219,175,141,.3) 0.740741vh 0.833333vh,transparent 0.833333vh 1.574074vh),#713632;border:0.740741vh solid #e3cfac;box-shadow:inset 0 0 0 0.277778vh #a4775b,0 0.370370vh 0 #b99b79,0 0.648148vh 0 #6c4c38;overflow:hidden}\n.a-back-medallion{position:absolute;left:43%;right:43%;top:2.314815vh;bottom:2.314815vh;border:0.092593vh solid #bd9972;transform:rotate(8deg)}.a-back-medallion i{position:absolute;inset:1.111111vh;border:0.092593vh solid #bd9972;transform:rotate(-16deg)}",
+  "notes": "",
+  "appearance": {
+    "fontFamily": "Cubic 11, Source Han Sans SC",
+    "fontSize": 99.0,
+    "bold": false
+  },
+  "motionSpec": {
+    "version": 1,
+    "runtime": "gsap",
+    "buildMs": 600.0,
+    "resolveMs": 420.0,
+    "tracks": [
+      {
+        "selector": ".a-dealer",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.06,
+        "ease": "power2.out",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".a-carriage",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.6,
+        "ease": "power2.out",
+        "from": {
+          "x": -54.0,
+          "y": -25.0,
+          "rotation": -2.8
+        },
+        "to": {
+          "x": 0.0,
+          "y": 0.0,
+          "rotation": 0.0
+        }
+      },
+      {
+        "selector": ".a-card-back",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.15,
+        "ease": "power1.in",
+        "from": {
+          "rotationX": 0.0,
+          "scaleY": 1.0
+        },
+        "to": {
+          "rotationX": 80.0,
+          "scaleY": 0.04
+        }
+      },
+      {
+        "selector": ".a-card-back",
+        "phase": "build",
+        "start": 0.145,
+        "end": 0.15,
+        "ease": "none",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".a-card-front",
+        "phase": "build",
+        "start": 0.15,
+        "end": 0.155,
+        "ease": "none",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".a-card-front",
+        "phase": "build",
+        "start": 0.15,
+        "end": 0.5,
+        "ease": "power2.out",
+        "from": {
+          "rotationX": -80.0,
+          "scaleY": 0.04
+        },
+        "to": {
+          "rotationX": 0.0,
+          "scaleY": 1.0
+        }
+      },
+      {
+        "selector": ".a-impression",
+        "phase": "build",
+        "start": 0.15,
+        "end": 1.0,
+        "ease": "power1.out",
+        "from": {
+          "scaleY": 0.975,
+          "y": 1.8
+        },
+        "to": {
+          "scaleY": 1.0,
+          "y": 0.0
+        }
+      },
+      {
+        "selector": ".a-ink",
+        "phase": "build",
+        "start": 0.15,
+        "end": 1.0,
+        "ease": "none",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".a-register-red",
+        "phase": "build",
+        "start": 0.15,
+        "end": 0.96,
+        "ease": "power1.out",
+        "from": {
+          "x": 1.6,
+          "y": 0.8,
+          "opacity": 0.34
+        },
+        "to": {
+          "x": 0.0,
+          "y": 0.0,
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".a-register-warm",
+        "phase": "build",
+        "start": 0.15,
+        "end": 1.0,
+        "ease": "power1.out",
+        "from": {
+          "x": -1.2,
+          "y": -0.7,
+          "opacity": 0.2
+        },
+        "to": {
+          "x": 0.0,
+          "y": 0.0,
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".a-ink-fibres",
+        "phase": "breathe",
+        "start": 0.0,
+        "end": 1.0,
+        "ease": "sine.inOut",
+        "from": {
+          "backgroundPositionX": 0.0
+        },
+        "to": {
+          "backgroundPositionX": 4.0
+        }
+      },
+      {
+        "selector": ".a-paper-fibres",
+        "phase": "breathe",
+        "start": 0.0,
+        "end": 1.0,
+        "ease": "sine.inOut",
+        "from": {
+          "opacity": 0.48
+        },
+        "to": {
+          "opacity": 0.54
+        }
+      },
+      {
+        "selector": ".a-card-front",
+        "phase": "resolve",
+        "start": 0.0,
+        "end": 0.49,
+        "ease": "power1.in",
+        "from": {
+          "rotationX": 0.0,
+          "scaleY": 1.0
+        },
+        "to": {
+          "rotationX": -80.0,
+          "scaleY": 0.04
+        }
+      },
+      {
+        "selector": ".a-card-front",
+        "phase": "resolve",
+        "start": 0.49,
+        "end": 0.5,
+        "ease": "none",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      },
+      {
+        "selector": ".a-card-back",
+        "phase": "resolve",
+        "start": 0.5,
+        "end": 0.51,
+        "ease": "none",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".a-card-back",
+        "phase": "resolve",
+        "start": 0.5,
+        "end": 0.91,
+        "ease": "power2.out",
+        "from": {
+          "rotationX": 80.0,
+          "scaleY": 0.04
+        },
+        "to": {
+          "rotationX": 0.0,
+          "scaleY": 1.0
+        }
+      },
+      {
+        "selector": ".a-carriage",
+        "phase": "resolve",
+        "start": 0.48,
+        "end": 1.0,
+        "ease": "power2.out",
+        "from": {
+          "x": 0.0,
+          "y": 0.0,
+          "rotation": 0.0
+        },
+        "to": {
+          "x": 14.0,
+          "y": 19.0,
+          "rotation": -1.25
+        }
+      },
+      {
+        "selector": ".a-dealer",
+        "phase": "resolve",
+        "start": 0.94,
+        "end": 1.0,
+        "ease": "none",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      }
+    ]
+  }
+}
