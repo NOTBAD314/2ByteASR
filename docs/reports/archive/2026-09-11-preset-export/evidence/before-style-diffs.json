@@ -1,0 +1,518 @@
+{
+  "preset_to_project": [],
+  "recipe_diff": [
+    {
+      "field": "/outline/shadow/opacity",
+      "before": 0.5,
+      "after": 0.78
+    },
+    {
+      "field": "/outline/shadow/blur_radius",
+      "before": 13.0,
+      "after": 15.0
+    },
+    {
+      "field": "/outline/shadow/blur",
+      "before": 13.0,
+      "after": 15.0
+    },
+    {
+      "field": "/visualGraph/textLayer/shadow/opacity",
+      "before": 0.5,
+      "after": 0.78
+    },
+    {
+      "field": "/visualGraph/textLayer/shadow/blur_radius",
+      "before": 13.0,
+      "after": 15.0
+    },
+    {
+      "field": "/visualGraph/textLayer/shadow/blur",
+      "before": 13.0,
+      "after": 15.0
+    },
+    {
+      "field": "/visualGraph/name",
+      "before": "北极熊正式@",
+      "after": "北极熊正式@ 副本"
+    },
+    {
+      "field": "/name",
+      "before": "北极熊正式@",
+      "after": "北极熊正式@ 副本"
+    }
+  ],
+  "versions": [
+    {
+      "file": "autosave.2byteproj",
+      "cues": [
+        {
+          "id": "1",
+          "text": "到底什么照片啊",
+          "original_text": "到底什么照片啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "2",
+          "text": "这么好看吗",
+          "original_text": "这么好看吗",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "3",
+          "text": "这是怎么做到的",
+          "original_text": "这是怎么做到的还能上传吗",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "3-split-0ed6eeff",
+          "text": "还能上传吗",
+          "original_text": "这是怎么做到的还能上传吗",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "4",
+          "text": "还有这种功能",
+          "original_text": "还有这种功能",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "5",
+          "text": "这是开了吧",
+          "original_text": "这是开了吧",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "6",
+          "text": "这是不是开了",
+          "original_text": "这是不是开了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "7",
+          "text": "这谁把这图片放我放我游戏里了",
+          "original_text": "这谁把这图片放我放我游戏里了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "8-split-19393b72",
+          "text": "我一点都没敢把它设成名片",
+          "original_text": "哈哈我一点都没敢把它设成名片",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "9",
+          "text": "啊我不是我开的 太好玩了",
+          "original_text": "啊我不是我开的哈哈太好玩了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "10",
+          "text": "哎这张我要收藏一下啊",
+          "original_text": "哎这张我要收藏一下啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "11",
+          "text": "这谁放了我谁放到我相册里的",
+          "original_text": "这谁放了我谁放到我相册里的这",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "12",
+          "text": "这怎么还有字幕呀",
+          "original_text": "这怎么还有字幕呀",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "13",
+          "text": "不敢收藏了不敢收藏了啊",
+          "original_text": "不敢收藏了不敢收藏了啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "14",
+          "text": "你这是什么呀",
+          "original_text": "你这是什么呀",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "15",
+          "text": "怎么拍的这个 这怎么拍的",
+          "original_text": "怎么拍的这个这怎么拍的",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "16",
+          "text": "这张图给到一个夯啊",
+          "original_text": "这张图给到一个夯啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "17",
+          "text": "很难忍住不保存啊",
+          "original_text": "很难忍住不保存啊这太不吉利了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "17-split-a4d3a050",
+          "text": "这太不吉利了",
+          "original_text": "很难忍住不保存啊这太不吉利了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "cue-ebd88154c7",
+          "text": "这张这个",
+          "original_text": "这张这个",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        }
+      ]
+    },
+    {
+      "file": "backup.2byteproj",
+      "cues": [
+        {
+          "id": "1",
+          "text": "到底什么照片啊",
+          "original_text": "到底什么照片啊",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "2",
+          "text": "这么好看吗",
+          "original_text": "这么好看吗",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "3",
+          "text": "这是怎么做到的还能上传吗",
+          "original_text": "这是怎么做到的还能上传吗",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "4",
+          "text": "还有这种功能",
+          "original_text": "还有这种功能",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "5",
+          "text": "这是开了吧",
+          "original_text": "这是开了吧",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "6",
+          "text": "这是不是开了",
+          "original_text": "这是不是开了",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "7",
+          "text": "这谁把这图片放我放我游戏里了",
+          "original_text": "这谁把这图片放我放我游戏里了",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "8",
+          "text": "哈哈我一点都没敢把它设成名片",
+          "original_text": "哈哈我一点都没敢把它设成名片",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "9",
+          "text": "啊我不是我开的哈哈太好玩了",
+          "original_text": "啊我不是我开的哈哈太好玩了",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "10",
+          "text": "哎这张我要收藏一下啊",
+          "original_text": "哎这张我要收藏一下啊",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "11",
+          "text": "这谁放了我谁放到我相册里的这",
+          "original_text": "这谁放了我谁放到我相册里的这",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "12",
+          "text": "这怎么还有字幕呀",
+          "original_text": "这怎么还有字幕呀",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "13",
+          "text": "不敢收藏了不敢收藏了啊",
+          "original_text": "不敢收藏了不敢收藏了啊",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "14",
+          "text": "你这是什么呀",
+          "original_text": "你这是什么呀",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "15",
+          "text": "怎么拍的这个这怎么拍的",
+          "original_text": "怎么拍的这个这怎么拍的",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "16",
+          "text": "这张图给到一个夯啊",
+          "original_text": "这张图给到一个夯啊",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        },
+        {
+          "id": "17",
+          "text": "很难忍住不保存啊这太不吉利了",
+          "original_text": "很难忍住不保存啊这太不吉利了",
+          "transform": {},
+          "style_id": "default",
+          "appearance_override": {}
+        }
+      ]
+    },
+    {
+      "file": "project.2byteproj",
+      "cues": [
+        {
+          "id": "1",
+          "text": "到底什么照片啊",
+          "original_text": "到底什么照片啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "2",
+          "text": "这么好看吗",
+          "original_text": "这么好看吗",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "3",
+          "text": "这是怎么做到的",
+          "original_text": "这是怎么做到的还能上传吗",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "3-split-0ed6eeff",
+          "text": "还能上传吗",
+          "original_text": "这是怎么做到的还能上传吗",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "4",
+          "text": "还有这种功能",
+          "original_text": "还有这种功能",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "5",
+          "text": "这是开了吧",
+          "original_text": "这是开了吧",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "6",
+          "text": "这是不是开了",
+          "original_text": "这是不是开了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "7",
+          "text": "这谁把这图片放我放我游戏里了",
+          "original_text": "这谁把这图片放我放我游戏里了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "8-split-19393b72",
+          "text": "我一点都没敢把它设成名片",
+          "original_text": "哈哈我一点都没敢把它设成名片",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "9",
+          "text": "啊我不是我开的 太好玩了",
+          "original_text": "啊我不是我开的哈哈太好玩了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "10",
+          "text": "哎这张我要收藏一下啊",
+          "original_text": "哎这张我要收藏一下啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "11",
+          "text": "这谁放了我谁放到我相册里的",
+          "original_text": "这谁放了我谁放到我相册里的这",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "12",
+          "text": "这怎么还有字幕呀",
+          "original_text": "这怎么还有字幕呀",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "13",
+          "text": "不敢收藏了不敢收藏了啊",
+          "original_text": "不敢收藏了不敢收藏了啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "14",
+          "text": "你这是什么呀",
+          "original_text": "你这是什么呀",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "15",
+          "text": "怎么拍的这个 这怎么拍的",
+          "original_text": "怎么拍的这个这怎么拍的",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "16",
+          "text": "这张图给到一个夯啊",
+          "original_text": "这张图给到一个夯啊",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "17",
+          "text": "很难忍住不保存啊",
+          "original_text": "很难忍住不保存啊这太不吉利了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "17-split-a4d3a050",
+          "text": "这太不吉利了",
+          "original_text": "很难忍住不保存啊这太不吉利了",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        },
+        {
+          "id": "cue-ebd88154c7",
+          "text": "这张这个",
+          "original_text": "这张这个",
+          "transform": {},
+          "style_id": "user-2f4ded66a113",
+          "appearance_override": {}
+        }
+      ]
+    }
+  ]
+}

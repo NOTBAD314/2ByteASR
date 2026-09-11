@@ -1,0 +1,17 @@
+
+=================================== ERRORS ====================================
+_ ERROR collecting tmp/preset-export-20260911/baseline/tests/test_p64_studio_runtime_style.py _
+ImportError while importing test module 'C:\Users\12\Desktop\2ByteASR\tmp\preset-export-20260911\baseline\tests\test_p64_studio_runtime_style.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+C:\Users\12\AppData\Local\Programs\Python\Python310\lib\importlib\__init__.py:126: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+tests\test_p64_studio_runtime_style.py:34: in <module>
+    from twobyteasr.ui import AI_SERVICE_SPECS, EndpointEditor, ProviderConnectionTester
+twobyteasr\ui.py:175: in <module>
+    from subtitle_core import run_llm_json_self_test
+E   ModuleNotFoundError: No module named 'subtitle_core'
+=========================== short test summary info ===========================
+ERROR tests\test_p64_studio_runtime_style.py
+!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 1.84s

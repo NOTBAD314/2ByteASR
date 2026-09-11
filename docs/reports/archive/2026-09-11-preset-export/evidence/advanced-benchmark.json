@@ -1,0 +1,588 @@
+{
+  "mode": "advanced",
+  "elapsed": 28.565955199999735,
+  "events": [
+    {
+      "at": 0.003349200007505715,
+      "event": "progress",
+      "value": {
+        "stage": "prepare_project",
+        "stage_label": "准备工程",
+        "message": "检查媒体实际首尾 PTS 与完整可解码性…",
+        "indeterminate": "1"
+      }
+    },
+    {
+      "at": 2.586344100011047,
+      "event": "progress",
+      "value": {
+        "stage": "prepare_subtitles",
+        "stage_label": "准备字幕",
+        "message": "绘制 20 张静态字幕并复用完整时段…",
+        "indeterminate": "1"
+      }
+    },
+    {
+      "at": 19.805866499998956,
+      "event": "static_caption_command",
+      "value": [
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-y",
+        "-benchmark",
+        "-filter_complex_threads",
+        "2",
+        "-i",
+        "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-0.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-1.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-2.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-3.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-4.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-5.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-6.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-7.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-8.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-9.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-10.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-11.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-12.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-13.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-14.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-15.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-16.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-17.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-18.png",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\caption-19.png",
+        "-t",
+        "57.550000000",
+        "-filter_complex",
+        "[0:v][1:v]overlay=x=621:y=932:eof_action=repeat:format=auto:enable='gte(t,0.283000000)*lt(t,1.433000000)'[s0];[s0][2:v]overlay=x=711:y=928:eof_action=repeat:format=auto:enable='gte(t,1.433000000)*lt(t,2.500000000)'[s1];[s1][3:v]overlay=x=621:y=932:eof_action=repeat:format=auto:enable='gte(t,4.517000000)*lt(t,6.564000000)'[s2];[s2][4:v]overlay=x=711:y=932:eof_action=repeat:format=auto:enable='gte(t,6.564000000)*lt(t,8.233000000)'[s3];[s3][5:v]overlay=x=666:y=932:eof_action=repeat:format=auto:enable='gte(t,8.233000000)*lt(t,9.967000000)'[s4];[s4][6:v]overlay=x=711:y=932:eof_action=repeat:format=auto:enable='gte(t,9.967000000)*lt(t,11.300000000)'[s5];[s5][7:v]overlay=x=666:y=932:eof_action=repeat:format=auto:enable='gte(t,12.733000000)*lt(t,14.100000000)'[s6];[s6][8:v]overlay=x=306:y=932:eof_action=repeat:format=auto:enable='gte(t,14.100000000)*lt(t,17.217000000)'[s7];[s7][9:v]overlay=x=396:y=928:eof_action=repeat:format=auto:enable='gte(t,17.867000000)*lt(t,19.983000000)'[s8];[s8][10:v]overlay=x=430:y=932:eof_action=repeat:format=auto:enable='gte(t,19.983000000)*lt(t,23.333000000)'[s9];[s9][11:v]overlay=x=483:y=932:eof_action=repeat:format=auto:enable='gte(t,23.333000000)*lt(t,25.267000000)'[s10];[s10][12:v]overlay=x=351:y=932:eof_action=repeat:format=auto:enable='gte(t,25.267000000)*lt(t,27.655000000)'[s11];[s11][13:v]overlay=x=576:y=932:eof_action=repeat:format=auto:enable='gte(t,27.655000000)*lt(t,29.267000000)'[s12];[s12][14:v]overlay=x=445:y=932:eof_action=repeat:format=auto:enable='gte(t,29.267000000)*lt(t,31.333000000)'[s13];[s13][15:v]overlay=x=666:y=932:eof_action=repeat:format=auto:enable='gte(t,31.333000000)*lt(t,32.383000000)'[s14];[s14][16:v]overlay=x=434:y=932:eof_action=repeat:format=auto:enable='gte(t,41.017000000)*lt(t,43.450000000)'[s15];[s15][17:v]overlay=x=531:y=932:eof_action=repeat:format=auto:enable='gte(t,43.450000000)*lt(t,45.133000000)'[s16];[s16][18:v]overlay=x=576:y=932:eof_action=repeat:format=auto:enable='gte(t,48.333000000)*lt(t,50.545000000)'[s17];[s17][19:v]overlay=x=666:y=932:eof_action=repeat:format=auto:enable='gte(t,50.545000000)*lt(t,52.133000000)'[s18];[s18][20:v]overlay=x=756:y=932:eof_action=repeat:format=auto:enable='gte(t,53.867000000)*lt(t,55.867000000)'[s19]",
+        "-map",
+        "[s19]",
+        "-map",
+        "0:a?",
+        "-c:v",
+        "h264_nvenc",
+        "-rc",
+        "vbr",
+        "-cq",
+        "20",
+        "-b:v",
+        "0",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        "60",
+        "-preset",
+        "p4",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        "-progress",
+        "pipe:1",
+        "-nostats",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\output.mp4"
+      ]
+    },
+    {
+      "at": 19.805872100012493,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "1",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 20.4595083000022,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "2176000",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 20.98469080000359,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "6848000",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 21.492126100012683,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "11349333",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 22.003512499999488,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "16000000",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 22.537022400007118,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "20352000",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 23.038524600007804,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "24341333",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 23.555996200011577,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "28842667",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 24.067788100001053,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "33173333",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 24.593486300000222,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "38186667",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 25.105480000012903,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "42837333",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 25.61630839999998,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "47680000",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 26.130428300006315,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "52352000",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 26.647347300007823,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "57344000",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 26.764417800004594,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "连续合成字幕与视频并编码…",
+        "indeterminate": "0",
+        "out_time_ms": "57557333",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 26.826770900006522,
+      "event": "progress",
+      "value": {
+        "stage": "mux",
+        "stage_label": "封装文件",
+        "message": "完整解码校验后发布成片…",
+        "indeterminate": "1"
+      }
+    },
+    {
+      "at": 28.56303650001064,
+      "event": "static_caption_timings",
+      "value": {
+        "subtitle_stills": 16.255472900011227,
+        "encode": 7.020889599996735,
+        "validate": 1.7307908000075258,
+        "wall": 26.132308200001717,
+        "static_images": 20,
+        "temporary_png_bytes": 837750,
+        "encoder": "h264_nvenc"
+      }
+    },
+    {
+      "at": 28.56303800000751,
+      "event": "validated_output",
+      "value": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "mime_codec_string": "avc1.64002a",
+            "width": 1920,
+            "height": 1080,
+            "coded_width": 1920,
+            "coded_height": 1080,
+            "has_b_frames": 2,
+            "sample_aspect_ratio": "1:1",
+            "display_aspect_ratio": "16:9",
+            "pix_fmt": "yuv420p",
+            "level": 42,
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "60/1",
+            "avg_frame_rate": "60/1",
+            "time_base": "1/15360",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 883968,
+            "duration": "57.550000",
+            "bit_rate": "11390240",
+            "bits_per_raw_sample": "8",
+            "nb_frames": "3453",
+            "extradata_size": 60,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.1.100 h264_nvenc"
+            }
+          },
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "codec_long_name": "AAC (Advanced Audio Coding)",
+            "profile": "LC",
+            "codec_type": "audio",
+            "codec_tag_string": "mp4a",
+            "codec_tag": "0x6134706d",
+            "mime_codec_string": "mp4a.40.2",
+            "sample_fmt": "fltp",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "bits_per_sample": 0,
+            "initial_padding": 0,
+            "id": "0x2",
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/48000",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 2762400,
+            "duration": "57.550000",
+            "bit_rate": "189367",
+            "nb_frames": "2698",
+            "extradata_size": 2,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "eng",
+              "handler_name": "#Mainconcept MP4 Sound Media Handler"
+            }
+          }
+        ],
+        "format": {
+          "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.static-captions-enkr89ab\\output.mp4",
+          "nb_streams": 2,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.000000",
+          "duration": "57.550000",
+          "size": "83394304",
+          "bit_rate": "11592605",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "isom",
+            "minor_version": "512",
+            "compatible_brands": "isomiso2avc1mp41",
+            "encoder": "Lavf63.1.100"
+          }
+        }
+      }
+    },
+    {
+      "at": 28.56304920000548,
+      "event": "progress",
+      "value": {
+        "stage": "mux",
+        "stage_label": "封装文件",
+        "message": "导出完成",
+        "indeterminate": "0",
+        "percent": "100.000"
+      }
+    }
+  ],
+  "job": {
+    "media_path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+    "ass_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\advanced.ass",
+    "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\advanced.mp4",
+    "settings": "RenderSettings(container='mp4', codec='h264', encoder='h264_nvenc', quality_mode='crf', quality=20, bitrate_kbps=8000, max_bitrate_kbps=12000, width=0, height=0, fps=0.0, audio_codec='copy', audio_bitrate_kbps=192, audio_sample_rate=0, audio_channels=0, preset='p4', profile='', level='', pixel_format='yuv420p', gop=0, b_frames=-1, font_directory='C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts')",
+    "start_seconds": null,
+    "duration_seconds": 57.55,
+    "overwrite_existing": true,
+    "edit_segments": [],
+    "video_graph": {
+      "media_pool": [
+        {
+          "asset_id": "asset-f8563cf186e5",
+          "canonical_source": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "display_name": "录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "fingerprint": "c95d46a72c3cdc1ae07d",
+          "duration_ms": 57550,
+          "video_metadata": {
+            "best_effort_timestamp_ms": 0.0,
+            "codec": "h264",
+            "first_pts_ms": 0.0,
+            "fps": 60.0,
+            "has_video": true,
+            "height": 1080,
+            "rotation": 0,
+            "source_start_ms": 0.0,
+            "start_time_ms": 0.0,
+            "timebase": "1/60000",
+            "width": 1920
+          },
+          "audio_metadata": {
+            "audio_stream_index": 1,
+            "best_effort_timestamp_ms": 0.0,
+            "channels": 2,
+            "codec": "aac",
+            "first_pts_ms": 0.0,
+            "has_audio": true,
+            "sample_rate": 48000,
+            "sample_timeline_origin_ms": 0.0,
+            "source_start_ms": 0.0,
+            "start_time_ms": 0.0,
+            "stream_index": 1,
+            "timebase": "1/48000"
+          },
+          "proxy_identity": "",
+          "offline": false,
+          "relink_state": "relinked"
+        }
+      ],
+      "audio_mix": [
+        {
+          "track_id": "V1",
+          "audio_track_id": "A1",
+          "track_name": "V1",
+          "clip_id": "clip-d796d8569e57",
+          "asset_id": "asset-f8563cf186e5",
+          "source_path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "timeline_in_ms": 0,
+          "timeline_out_ms": 57550,
+          "source_in_ms": 0,
+          "source_out_ms": 57550,
+          "playback_rate": 1.0,
+          "gain_db": 0.0,
+          "audio_enabled": true,
+          "track_muted": false,
+          "audio_only": false,
+          "audio_only_source": false,
+          "primary_media": true
+        }
+      ],
+      "video_tracks": [
+        {
+          "id": "V1",
+          "name": "V1",
+          "clips": [
+            {
+              "id": "clip-d796d8569e57",
+              "asset_id": "asset-f8563cf186e5",
+              "source_in_ms": 0,
+              "source_out_ms": 57550,
+              "timeline_in_ms": 0,
+              "timeline_out_ms": 57550,
+              "playback_rate": 1.0,
+              "enabled": true,
+              "audio_enabled": true,
+              "transform": {
+                "position_x": 0.5,
+                "position_y": 0.5,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "rotation": 0.0,
+                "opacity": 1.0,
+                "anchor_x": 0.5,
+                "anchor_y": 0.5,
+                "fit_mode": "contain"
+              },
+              "effects": {
+                "blendMode": "normal",
+                "chromaKey": {
+                  "enabled": false,
+                  "color": "#00FF00",
+                  "similarity": 0.32,
+                  "smoothness": 0.1,
+                  "spillSuppression": true
+                }
+              }
+            }
+          ],
+          "enabled": true,
+          "muted": false,
+          "soloed": false,
+          "locked": true,
+          "z_index": 0,
+          "kind": "video"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "fps": 60.0,
+      "duration_ms": 57550
+    },
+    "composition_resolved": false
+  }
+}

@@ -1,0 +1,1091 @@
+{
+  "method": "Compare independently decoded source/output bottom 530px. Hold pixels >35 difference, >1000 pixels per cue; entry/exit retained as observations, not forced opaque. This proves burned layers, not text OCR.",
+  "cues": {
+    "release-native": [
+      {
+        "cue": "1",
+        "first": {
+          "frame": 17,
+          "changed_pixels_gt35": 61373,
+          "mae": 12.00507075471698
+        },
+        "hold": {
+          "frame": 51,
+          "changed_pixels_gt35": 61418,
+          "mae": 12.561623427672956
+        },
+        "last": {
+          "frame": 85,
+          "changed_pixels_gt35": 61377,
+          "mae": 12.288236045597484
+        }
+      },
+      {
+        "cue": "2",
+        "first": {
+          "frame": 86,
+          "changed_pixels_gt35": 43225,
+          "mae": 9.123396226415094
+        },
+        "hold": {
+          "frame": 118,
+          "changed_pixels_gt35": 27515,
+          "mae": 5.68357409591195
+        },
+        "last": {
+          "frame": 149,
+          "changed_pixels_gt35": 27236,
+          "mae": 6.309560731132075
+        }
+      },
+      {
+        "cue": "3",
+        "first": {
+          "frame": 272,
+          "changed_pixels_gt35": 84356,
+          "mae": 13.63076552672956
+        },
+        "hold": {
+          "frame": 332,
+          "changed_pixels_gt35": 84132,
+          "mae": 13.737034198113207
+        },
+        "last": {
+          "frame": 393,
+          "changed_pixels_gt35": 84663,
+          "mae": 13.917278891509435
+        }
+      },
+      {
+        "cue": "3-split-0ed6eeff",
+        "first": {
+          "frame": 394,
+          "changed_pixels_gt35": 25732,
+          "mae": 5.875768474842768
+        },
+        "hold": {
+          "frame": 444,
+          "changed_pixels_gt35": 25508,
+          "mae": 5.952642492138365
+        },
+        "last": {
+          "frame": 493,
+          "changed_pixels_gt35": 36994,
+          "mae": 8.16342570754717
+        }
+      },
+      {
+        "cue": "4",
+        "first": {
+          "frame": 494,
+          "changed_pixels_gt35": 48018,
+          "mae": 10.005861831761006
+        },
+        "hold": {
+          "frame": 546,
+          "changed_pixels_gt35": 48549,
+          "mae": 10.224944968553459
+        },
+        "last": {
+          "frame": 598,
+          "changed_pixels_gt35": 40823,
+          "mae": 5.362373231132075
+        }
+      },
+      {
+        "cue": "5",
+        "first": {
+          "frame": 599,
+          "changed_pixels_gt35": 40823,
+          "mae": 5.305310534591195
+        },
+        "hold": {
+          "frame": 638,
+          "changed_pixels_gt35": 40823,
+          "mae": 5.325567020440252
+        },
+        "last": {
+          "frame": 677,
+          "changed_pixels_gt35": 40817,
+          "mae": 5.330070754716981
+        }
+      },
+      {
+        "cue": "6",
+        "first": {
+          "frame": 764,
+          "changed_pixels_gt35": 22871,
+          "mae": 6.250200471698113
+        },
+        "hold": {
+          "frame": 804,
+          "changed_pixels_gt35": 22889,
+          "mae": 6.398393278301887
+        },
+        "last": {
+          "frame": 845,
+          "changed_pixels_gt35": 22874,
+          "mae": 6.456935927672956
+        }
+      },
+      {
+        "cue": "7",
+        "first": {
+          "frame": 846,
+          "changed_pixels_gt35": 61505,
+          "mae": 15.701963443396226
+        },
+        "hold": {
+          "frame": 940,
+          "changed_pixels_gt35": 61530,
+          "mae": 15.819864386792453
+        },
+        "last": {
+          "frame": 1033,
+          "changed_pixels_gt35": 0,
+          "mae": 0.7538315644654088
+        }
+      },
+      {
+        "cue": "8-split-19393b72",
+        "first": {
+          "frame": 1073,
+          "changed_pixels_gt35": 48408,
+          "mae": 12.657405660377359
+        },
+        "hold": {
+          "frame": 1136,
+          "changed_pixels_gt35": 50693,
+          "mae": 12.840881485849057
+        },
+        "last": {
+          "frame": 1198,
+          "changed_pixels_gt35": 49397,
+          "mae": 12.857614976415094
+        }
+      },
+      {
+        "cue": "9",
+        "first": {
+          "frame": 1199,
+          "changed_pixels_gt35": 45558,
+          "mae": 12.021541863207547
+        },
+        "hold": {
+          "frame": 1299,
+          "changed_pixels_gt35": 44589,
+          "mae": 11.697414504716981
+        },
+        "last": {
+          "frame": 1399,
+          "changed_pixels_gt35": 92051,
+          "mae": 13.12069182389937
+        }
+      },
+      {
+        "cue": "10",
+        "first": {
+          "frame": 1400,
+          "changed_pixels_gt35": 81558,
+          "mae": 12.05365664308176
+        },
+        "hold": {
+          "frame": 1458,
+          "changed_pixels_gt35": 46511,
+          "mae": 10.55389838836478
+        },
+        "last": {
+          "frame": 1516,
+          "changed_pixels_gt35": 68805,
+          "mae": 14.802051886792453
+        }
+      },
+      {
+        "cue": "11",
+        "first": {
+          "frame": 1517,
+          "changed_pixels_gt35": 68798,
+          "mae": 14.865386202830189
+        },
+        "hold": {
+          "frame": 1588,
+          "changed_pixels_gt35": 67677,
+          "mae": 14.952956957547169
+        },
+        "last": {
+          "frame": 1659,
+          "changed_pixels_gt35": 36813,
+          "mae": 9.042782036163523
+        }
+      },
+      {
+        "cue": "12",
+        "first": {
+          "frame": 1660,
+          "changed_pixels_gt35": 36813,
+          "mae": 9.015494300314465
+        },
+        "hold": {
+          "frame": 1708,
+          "changed_pixels_gt35": 36790,
+          "mae": 8.95688286163522
+        },
+        "last": {
+          "frame": 1756,
+          "changed_pixels_gt35": 90835,
+          "mae": 13.57737912735849
+        }
+      },
+      {
+        "cue": "13",
+        "first": {
+          "frame": 1757,
+          "changed_pixels_gt35": 90870,
+          "mae": 13.521466194968554
+        },
+        "hold": {
+          "frame": 1818,
+          "changed_pixels_gt35": 89784,
+          "mae": 13.20310141509434
+        },
+        "last": {
+          "frame": 1879,
+          "changed_pixels_gt35": 92050,
+          "mae": 15.158651729559748
+        }
+      },
+      {
+        "cue": "14",
+        "first": {
+          "frame": 1880,
+          "changed_pixels_gt35": 51178,
+          "mae": 9.283116155660377
+        },
+        "hold": {
+          "frame": 1911,
+          "changed_pixels_gt35": 50886,
+          "mae": 8.750603380503145
+        },
+        "last": {
+          "frame": 1942,
+          "changed_pixels_gt35": 29926,
+          "mae": 6.424463443396227
+        }
+      },
+      {
+        "cue": "15",
+        "first": {
+          "frame": 2462,
+          "changed_pixels_gt35": 60712,
+          "mae": 11.748218356918239
+        },
+        "hold": {
+          "frame": 2534,
+          "changed_pixels_gt35": 63231,
+          "mae": 11.964945951257862
+        },
+        "last": {
+          "frame": 2606,
+          "changed_pixels_gt35": 60088,
+          "mae": 11.912311320754718
+        }
+      },
+      {
+        "cue": "16",
+        "first": {
+          "frame": 2607,
+          "changed_pixels_gt35": 47329,
+          "mae": 9.789029088050315
+        },
+        "hold": {
+          "frame": 2657,
+          "changed_pixels_gt35": 47517,
+          "mae": 9.810056014150943
+        },
+        "last": {
+          "frame": 2707,
+          "changed_pixels_gt35": 59859,
+          "mae": 9.358602594339622
+        }
+      },
+      {
+        "cue": "17",
+        "first": {
+          "frame": 2900,
+          "changed_pixels_gt35": 70967,
+          "mae": 13.145797955974842
+        },
+        "hold": {
+          "frame": 2966,
+          "changed_pixels_gt35": 70949,
+          "mae": 13.08897700471698
+        },
+        "last": {
+          "frame": 3032,
+          "changed_pixels_gt35": 34652,
+          "mae": 9.020724253144653
+        }
+      },
+      {
+        "cue": "17-split-a4d3a050",
+        "first": {
+          "frame": 3033,
+          "changed_pixels_gt35": 21500,
+          "mae": 5.964500786163522
+        },
+        "hold": {
+          "frame": 3080,
+          "changed_pixels_gt35": 46848,
+          "mae": 6.597666077044025
+        },
+        "last": {
+          "frame": 3127,
+          "changed_pixels_gt35": 46848,
+          "mae": 6.059295400943396
+        }
+      },
+      {
+        "cue": "cue-ebd88154c7",
+        "first": {
+          "frame": 3233,
+          "changed_pixels_gt35": 14930,
+          "mae": 4.356606721698113
+        },
+        "hold": {
+          "frame": 3292,
+          "changed_pixels_gt35": 14930,
+          "mae": 4.173810927672956
+        },
+        "last": {
+          "frame": 3352,
+          "changed_pixels_gt35": 0,
+          "mae": 1.2146059355345913
+        }
+      }
+    ],
+    "release-original": [
+      {
+        "cue": "1",
+        "first": {
+          "frame": 17,
+          "changed_pixels_gt35": 55956,
+          "mae": 11.255110062893081
+        },
+        "hold": {
+          "frame": 51,
+          "changed_pixels_gt35": 56038,
+          "mae": 11.786217570754717
+        },
+        "last": {
+          "frame": 85,
+          "changed_pixels_gt35": 55540,
+          "mae": 11.539171580188679
+        }
+      },
+      {
+        "cue": "2",
+        "first": {
+          "frame": 86,
+          "changed_pixels_gt35": 39861,
+          "mae": 8.945752751572327
+        },
+        "hold": {
+          "frame": 118,
+          "changed_pixels_gt35": 26904,
+          "mae": 6.615579795597484
+        },
+        "last": {
+          "frame": 149,
+          "changed_pixels_gt35": 26773,
+          "mae": 6.94971108490566
+        }
+      },
+      {
+        "cue": "3",
+        "first": {
+          "frame": 272,
+          "changed_pixels_gt35": 38643,
+          "mae": 8.62270735062893
+        },
+        "hold": {
+          "frame": 332,
+          "changed_pixels_gt35": 38559,
+          "mae": 8.705036360062893
+        },
+        "last": {
+          "frame": 393,
+          "changed_pixels_gt35": 38459,
+          "mae": 8.777779088050314
+        }
+      },
+      {
+        "cue": "3-split-0ed6eeff",
+        "first": {
+          "frame": 394,
+          "changed_pixels_gt35": 24221,
+          "mae": 6.577182586477988
+        },
+        "hold": {
+          "frame": 444,
+          "changed_pixels_gt35": 24067,
+          "mae": 6.5635524764150945
+        },
+        "last": {
+          "frame": 493,
+          "changed_pixels_gt35": 33260,
+          "mae": 7.839344536163522
+        }
+      },
+      {
+        "cue": "4",
+        "first": {
+          "frame": 494,
+          "changed_pixels_gt35": 43970,
+          "mae": 9.643049331761006
+        },
+        "hold": {
+          "frame": 546,
+          "changed_pixels_gt35": 44695,
+          "mae": 9.873272405660378
+        },
+        "last": {
+          "frame": 598,
+          "changed_pixels_gt35": 46038,
+          "mae": 8.250954205974843
+        }
+      },
+      {
+        "cue": "5",
+        "first": {
+          "frame": 599,
+          "changed_pixels_gt35": 34538,
+          "mae": 6.616834709119497
+        },
+        "hold": {
+          "frame": 638,
+          "changed_pixels_gt35": 34534,
+          "mae": 6.182099056603773
+        },
+        "last": {
+          "frame": 677,
+          "changed_pixels_gt35": 34534,
+          "mae": 6.117159001572327
+        }
+      },
+      {
+        "cue": "6",
+        "first": {
+          "frame": 764,
+          "changed_pixels_gt35": 23743,
+          "mae": 7.0701611635220125
+        },
+        "hold": {
+          "frame": 804,
+          "changed_pixels_gt35": 23742,
+          "mae": 7.158409001572327
+        },
+        "last": {
+          "frame": 845,
+          "changed_pixels_gt35": 23743,
+          "mae": 7.206874017295598
+        }
+      },
+      {
+        "cue": "7",
+        "first": {
+          "frame": 846,
+          "changed_pixels_gt35": 65093,
+          "mae": 16.65848073899371
+        },
+        "hold": {
+          "frame": 940,
+          "changed_pixels_gt35": 65093,
+          "mae": 16.715293828616353
+        },
+        "last": {
+          "frame": 1033,
+          "changed_pixels_gt35": 65094,
+          "mae": 16.594284591194967
+        }
+      },
+      {
+        "cue": "8-split-19393b72",
+        "first": {
+          "frame": 1073,
+          "changed_pixels_gt35": 50790,
+          "mae": 13.467981525157233
+        },
+        "hold": {
+          "frame": 1136,
+          "changed_pixels_gt35": 52458,
+          "mae": 13.684095911949685
+        },
+        "last": {
+          "frame": 1198,
+          "changed_pixels_gt35": 51501,
+          "mae": 13.632362421383649
+        }
+      },
+      {
+        "cue": "9",
+        "first": {
+          "frame": 1199,
+          "changed_pixels_gt35": 47513,
+          "mae": 12.768750982704402
+        },
+        "hold": {
+          "frame": 1299,
+          "changed_pixels_gt35": 46933,
+          "mae": 12.522396816037736
+        },
+        "last": {
+          "frame": 1399,
+          "changed_pixels_gt35": 81001,
+          "mae": 13.639657036163522
+        }
+      },
+      {
+        "cue": "10",
+        "first": {
+          "frame": 1400,
+          "changed_pixels_gt35": 72421,
+          "mae": 12.645997444968554
+        },
+        "hold": {
+          "frame": 1458,
+          "changed_pixels_gt35": 47283,
+          "mae": 11.575539504716982
+        },
+        "last": {
+          "frame": 1516,
+          "changed_pixels_gt35": 48625,
+          "mae": 11.698650746855346
+        }
+      },
+      {
+        "cue": "11",
+        "first": {
+          "frame": 1517,
+          "changed_pixels_gt35": 69409,
+          "mae": 15.762508844339623
+        },
+        "hold": {
+          "frame": 1588,
+          "changed_pixels_gt35": 68371,
+          "mae": 15.85068003144654
+        },
+        "last": {
+          "frame": 1659,
+          "changed_pixels_gt35": 68288,
+          "mae": 15.878869889937107
+        }
+      },
+      {
+        "cue": "12",
+        "first": {
+          "frame": 1660,
+          "changed_pixels_gt35": 37224,
+          "mae": 9.812830188679245
+        },
+        "hold": {
+          "frame": 1708,
+          "changed_pixels_gt35": 37197,
+          "mae": 9.719455581761006
+        },
+        "last": {
+          "frame": 1756,
+          "changed_pixels_gt35": 60512,
+          "mae": 10.629162735849057
+        }
+      },
+      {
+        "cue": "13",
+        "first": {
+          "frame": 1757,
+          "changed_pixels_gt35": 79700,
+          "mae": 13.73506977201258
+        },
+        "hold": {
+          "frame": 1818,
+          "changed_pixels_gt35": 79151,
+          "mae": 13.731018081761006
+        },
+        "last": {
+          "frame": 1879,
+          "changed_pixels_gt35": 81769,
+          "mae": 14.450149371069182
+        }
+      },
+      {
+        "cue": "14",
+        "first": {
+          "frame": 1880,
+          "changed_pixels_gt35": 45710,
+          "mae": 9.06843356918239
+        },
+        "hold": {
+          "frame": 1911,
+          "changed_pixels_gt35": 44759,
+          "mae": 8.736137971698113
+        },
+        "last": {
+          "frame": 1942,
+          "changed_pixels_gt35": 28594,
+          "mae": 7.20500393081761
+        }
+      },
+      {
+        "cue": "15",
+        "first": {
+          "frame": 2462,
+          "changed_pixels_gt35": 59626,
+          "mae": 12.410529677672956
+        },
+        "hold": {
+          "frame": 2534,
+          "changed_pixels_gt35": 61783,
+          "mae": 12.539045794025157
+        },
+        "last": {
+          "frame": 2606,
+          "changed_pixels_gt35": 58972,
+          "mae": 12.530192610062892
+        }
+      },
+      {
+        "cue": "16",
+        "first": {
+          "frame": 2607,
+          "changed_pixels_gt35": 45013,
+          "mae": 10.14357016509434
+        },
+        "hold": {
+          "frame": 2657,
+          "changed_pixels_gt35": 45138,
+          "mae": 10.131626375786164
+        },
+        "last": {
+          "frame": 2707,
+          "changed_pixels_gt35": 56663,
+          "mae": 10.38830876572327
+        }
+      },
+      {
+        "cue": "17",
+        "first": {
+          "frame": 2900,
+          "changed_pixels_gt35": 64994,
+          "mae": 12.451215605345912
+        },
+        "hold": {
+          "frame": 2966,
+          "changed_pixels_gt35": 65004,
+          "mae": 12.348034591194969
+        },
+        "last": {
+          "frame": 3032,
+          "changed_pixels_gt35": 36511,
+          "mae": 9.764433962264151
+        }
+      },
+      {
+        "cue": "17-split-a4d3a050",
+        "first": {
+          "frame": 3033,
+          "changed_pixels_gt35": 22406,
+          "mae": 6.617333922955975
+        },
+        "hold": {
+          "frame": 3080,
+          "changed_pixels_gt35": 40435,
+          "mae": 7.269432979559748
+        },
+        "last": {
+          "frame": 3127,
+          "changed_pixels_gt35": 40433,
+          "mae": 6.680795007861636
+        }
+      },
+      {
+        "cue": "cue-ebd88154c7",
+        "first": {
+          "frame": 3233,
+          "changed_pixels_gt35": 15924,
+          "mae": 5.190356721698113
+        },
+        "hold": {
+          "frame": 3292,
+          "changed_pixels_gt35": 15917,
+          "mae": 5.062877358490566
+        },
+        "last": {
+          "frame": 3352,
+          "changed_pixels_gt35": 29621,
+          "mae": 6.01996462264151
+        }
+      }
+    ],
+    "release-html": [
+      {
+        "cue": "1",
+        "first": {
+          "frame": 17,
+          "changed_pixels_gt35": 0,
+          "mae": 1.4110544418238993
+        },
+        "hold": {
+          "frame": 51,
+          "changed_pixels_gt35": 158694,
+          "mae": 23.62048447327044
+        },
+        "last": {
+          "frame": 85,
+          "changed_pixels_gt35": 29829,
+          "mae": 3.7421137971698113
+        }
+      },
+      {
+        "cue": "2",
+        "first": {
+          "frame": 86,
+          "changed_pixels_gt35": 0,
+          "mae": 1.5630915880503145
+        },
+        "hold": {
+          "frame": 118,
+          "changed_pixels_gt35": 132019,
+          "mae": 14.648320558176101
+        },
+        "last": {
+          "frame": 149,
+          "changed_pixels_gt35": 10995,
+          "mae": 2.6393759827044025
+        }
+      },
+      {
+        "cue": "3",
+        "first": {
+          "frame": 272,
+          "changed_pixels_gt35": 71994,
+          "mae": 7.788260613207547
+        },
+        "hold": {
+          "frame": 332,
+          "changed_pixels_gt35": 141602,
+          "mae": 16.498381485849055
+        },
+        "last": {
+          "frame": 393,
+          "changed_pixels_gt35": 7682,
+          "mae": 2.1726041666666664
+        }
+      },
+      {
+        "cue": "3-split-0ed6eeff",
+        "first": {
+          "frame": 394,
+          "changed_pixels_gt35": 0,
+          "mae": 1.3757861635220126
+        },
+        "hold": {
+          "frame": 444,
+          "changed_pixels_gt35": 136991,
+          "mae": 17.842254323899372
+        },
+        "last": {
+          "frame": 493,
+          "changed_pixels_gt35": 8079,
+          "mae": 2.421457350628931
+        }
+      },
+      {
+        "cue": "4",
+        "first": {
+          "frame": 494,
+          "changed_pixels_gt35": 0,
+          "mae": 1.5956623427672956
+        },
+        "hold": {
+          "frame": 546,
+          "changed_pixels_gt35": 151174,
+          "mae": 24.022234669811322
+        },
+        "last": {
+          "frame": 598,
+          "changed_pixels_gt35": 0,
+          "mae": 0.46706073113207547
+        }
+      },
+      {
+        "cue": "5",
+        "first": {
+          "frame": 599,
+          "changed_pixels_gt35": 31633,
+          "mae": 4.5243838443396225
+        },
+        "hold": {
+          "frame": 638,
+          "changed_pixels_gt35": 50956,
+          "mae": 9.022521619496855
+        },
+        "last": {
+          "frame": 677,
+          "changed_pixels_gt35": 6922,
+          "mae": 1.1360927672955974
+        }
+      },
+      {
+        "cue": "6",
+        "first": {
+          "frame": 764,
+          "changed_pixels_gt35": 0,
+          "mae": 0.5726189072327044
+        },
+        "hold": {
+          "frame": 804,
+          "changed_pixels_gt35": 81780,
+          "mae": 12.010008844339623
+        },
+        "last": {
+          "frame": 845,
+          "changed_pixels_gt35": 10324,
+          "mae": 1.826375786163522
+        }
+      },
+      {
+        "cue": "7",
+        "first": {
+          "frame": 846,
+          "changed_pixels_gt35": 0,
+          "mae": 0.8073584905660377
+        },
+        "hold": {
+          "frame": 940,
+          "changed_pixels_gt35": 137805,
+          "mae": 19.48282036163522
+        },
+        "last": {
+          "frame": 1033,
+          "changed_pixels_gt35": 0,
+          "mae": 0.7769477201257862
+        }
+      },
+      {
+        "cue": "8-split-19393b72",
+        "first": {
+          "frame": 1073,
+          "changed_pixels_gt35": 57435,
+          "mae": 7.366931014150944
+        },
+        "hold": {
+          "frame": 1136,
+          "changed_pixels_gt35": 118605,
+          "mae": 16.98468062106918
+        },
+        "last": {
+          "frame": 1198,
+          "changed_pixels_gt35": 11154,
+          "mae": 2.316499606918239
+        }
+      },
+      {
+        "cue": "9",
+        "first": {
+          "frame": 1199,
+          "changed_pixels_gt35": 0,
+          "mae": 1.1568995676100629
+        },
+        "hold": {
+          "frame": 1299,
+          "changed_pixels_gt35": 110244,
+          "mae": 16.270888364779875
+        },
+        "last": {
+          "frame": 1399,
+          "changed_pixels_gt35": 9973,
+          "mae": 2.027443003144654
+        }
+      },
+      {
+        "cue": "10",
+        "first": {
+          "frame": 1400,
+          "changed_pixels_gt35": 0,
+          "mae": 1.2277338836477987
+        },
+        "hold": {
+          "frame": 1458,
+          "changed_pixels_gt35": 93736,
+          "mae": 15.154715998427672
+        },
+        "last": {
+          "frame": 1516,
+          "changed_pixels_gt35": 0,
+          "mae": 0.7563364779874214
+        }
+      },
+      {
+        "cue": "11",
+        "first": {
+          "frame": 1517,
+          "changed_pixels_gt35": 70563,
+          "mae": 7.811961477987421
+        },
+        "hold": {
+          "frame": 1588,
+          "changed_pixels_gt35": 124044,
+          "mae": 18.798448309748427
+        },
+        "last": {
+          "frame": 1659,
+          "changed_pixels_gt35": 0,
+          "mae": 0.9046766902515724
+        }
+      },
+      {
+        "cue": "12",
+        "first": {
+          "frame": 1660,
+          "changed_pixels_gt35": 51504,
+          "mae": 5.9015212264150945
+        },
+        "hold": {
+          "frame": 1708,
+          "changed_pixels_gt35": 83803,
+          "mae": 13.966290290880503
+        },
+        "last": {
+          "frame": 1756,
+          "changed_pixels_gt35": 0,
+          "mae": 0.9725904088050314
+        }
+      },
+      {
+        "cue": "13",
+        "first": {
+          "frame": 1757,
+          "changed_pixels_gt35": 64063,
+          "mae": 6.5428125
+        },
+        "hold": {
+          "frame": 1818,
+          "changed_pixels_gt35": 83365,
+          "mae": 13.28106230345912
+        },
+        "last": {
+          "frame": 1879,
+          "changed_pixels_gt35": 12827,
+          "mae": 2.8740487421383647
+        }
+      },
+      {
+        "cue": "14",
+        "first": {
+          "frame": 1880,
+          "changed_pixels_gt35": 0,
+          "mae": 1.687280856918239
+        },
+        "hold": {
+          "frame": 1911,
+          "changed_pixels_gt35": 146716,
+          "mae": 15.325576847484276
+        },
+        "last": {
+          "frame": 1942,
+          "changed_pixels_gt35": 10325,
+          "mae": 1.9861330581761005
+        }
+      },
+      {
+        "cue": "15",
+        "first": {
+          "frame": 2462,
+          "changed_pixels_gt35": 60579,
+          "mae": 7.895824488993711
+        },
+        "hold": {
+          "frame": 2534,
+          "changed_pixels_gt35": 152882,
+          "mae": 19.2542570754717
+        },
+        "last": {
+          "frame": 2606,
+          "changed_pixels_gt35": 7215,
+          "mae": 2.3105365566037737
+        }
+      },
+      {
+        "cue": "16",
+        "first": {
+          "frame": 2607,
+          "changed_pixels_gt35": 0,
+          "mae": 1.3198624213836478
+        },
+        "hold": {
+          "frame": 2657,
+          "changed_pixels_gt35": 134509,
+          "mae": 17.67363698899371
+        },
+        "last": {
+          "frame": 2707,
+          "changed_pixels_gt35": 5971,
+          "mae": 1.5689072327044025
+        }
+      },
+      {
+        "cue": "17",
+        "first": {
+          "frame": 2900,
+          "changed_pixels_gt35": 0,
+          "mae": 1.5376690251572327
+        },
+        "hold": {
+          "frame": 2966,
+          "changed_pixels_gt35": 170520,
+          "mae": 25.383025746855346
+        },
+        "last": {
+          "frame": 3032,
+          "changed_pixels_gt35": 8205,
+          "mae": 1.5300795990566038
+        }
+      },
+      {
+        "cue": "17-split-a4d3a050",
+        "first": {
+          "frame": 3033,
+          "changed_pixels_gt35": 0,
+          "mae": 0.6238620283018868
+        },
+        "hold": {
+          "frame": 3080,
+          "changed_pixels_gt35": 91481,
+          "mae": 13.278262578616353
+        },
+        "last": {
+          "frame": 3127,
+          "changed_pixels_gt35": 6748,
+          "mae": 1.2038531839622642
+        }
+      },
+      {
+        "cue": "cue-ebd88154c7",
+        "first": {
+          "frame": 3233,
+          "changed_pixels_gt35": 37634,
+          "mae": 4.6739485062893085
+        },
+        "hold": {
+          "frame": 3292,
+          "changed_pixels_gt35": 75984,
+          "mae": 9.98422661163522
+        },
+        "last": {
+          "frame": 3352,
+          "changed_pixels_gt35": 0,
+          "mae": 1.2302427279874213
+        }
+      }
+    ]
+  }
+}

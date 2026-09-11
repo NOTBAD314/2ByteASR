@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+**2026-09-11 预设/导出独立修复包**：`dist/preset-export-release-20260911/2ByteASR/2ByteASR.exe`对应c482ab2，SourceSHA43b30f04bf04782caf81b580c14c30b3765ce6cc44624b10836d8102e0581f80。548构建输入、536原文件、277编译模块与4额外主题资源核对零差异；正常Studio入口真实57.55秒普通/静态高级/HTML全片均通过。字体需同时随Qt和renderer/public/fonts提供，独立FFmpeg显式fontsdir不能依赖Qt注册。根默认包仍99df3e1，完整onedir目录不能只复制EXE。详见[实测交付](../reports/archive/2026-09-11-preset-export/README.md)。
+
 **2026-09-11 当前默认入口**：根目录 `2ByteASR.exe` 是 C# 启动器，优先启动完整 `dist/2ByteASR/2ByteASR.exe`，并将子进程工作目录设为该包目录。用户已明确授权将 `caption-object-motion-20260911` 独立包提升为默认包；当前运行 99df3e1，主 EXE 12,241,924 字节，SHA256=`fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60`，SourceSHA=`6300cf30ea5491fd06dc940722bb1c7f617beae7d91a488cefe779b61aa43b6e`。16,225 文件完整复制及逐文件哈希相同；默认路径 Build Truth、根入口离线 13 门及三稿真实 Studio 导入短播通过。旧默认 8f242df 与根启动器备份在 `tmp/default-exe-20260911/`。启动器不能代替 onedir 资源，移动分发仍需保留完整目录结构。下面有日期的独立包记录为历史交付，不代表当前默认版本。
 
 2026-09-10四回归轮最新独立包为`dist/studio-four-regressions-20260910/2ByteASR/2ByteASR.exe`，运行c082108，12,177,582字节，SHA256=`b3fe309956570d2348f437f94900fe5c4ff1bb61b1760f7d28f7a514ad351bde`，SourceSHA=`eaa7c40211a0762b63ecc9c3b090332736e16e6db3831e60552511c321d2ce2f`。仅一次174.416秒构建，509输入/497原文件/259归档模块一致；包内离线自检0请求，正常入口187门通过，最长场景0.828秒静音，新增7.8秒播放硬保护。当前源码与旧默认dist/2ByteASR的8f242df不可混称；不覆盖旧目录，具体运行身份来自新EXE进程内自检与Build Truth。

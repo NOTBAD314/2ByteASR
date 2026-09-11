@@ -1,0 +1,97 @@
+FF...F........                                                           [100%]
+================================== FAILURES ===================================
+________ test_required_services_protocols_and_endpoint_theme_contract _________
+
+    def test_required_services_protocols_and_endpoint_theme_contract():
+        app = _app()
+        required = {
+            "deepseek", "openai", "gemini", "antigravity",
+            "grok_account", "xai", "custom",
+        }
+        assert required <= set(AI_SERVICE_SPECS)
+        editor = EndpointEditor("AI ����", "#5B8E63", "polish", {"models": {}})
+        assert {editor.service.itemData(i) for i in range(editor.service.count())} >= required
+        assert [editor.protocol.itemData(i) for i in range(editor.protocol.count())] == [
+            "auto", "responses", "chat_completions", "openai_compatible_chat",
+        ]
+        sheets = []
+        for key, theme in THEMES.items():
+            apply_application_theme(app=app, key=key)
+            editor.refresh_theme_palette()
+            sheet = editor.styleSheet()
+            sheets.append(sheet)
+            assert theme.surface in sheet
+            assert theme.surface_input in sheet
+            assert theme.text in sheet
+>       assert len(set(sheets)) == 4
+E       AssertionError: assert 5 == 4
+E        +  where 5 = len({'\n            QFrame#endpointCard { background: #302337; border: 1px solid #503a56; border-radius: 8px; }\n         ...           QFrame#endpointCard QStackedWidget#endpointSettingsStack { background: transparent; border: 0; }\n        '})
+E        +    where {'\n            QFrame#endpointCard { background: #302337; border: 1px solid #503a56; border-radius: 8px; }\n         ...           QFrame#endpointCard QStackedWidget#endpointSettingsStack { background: transparent; border: 0; }\n        '} = set(['\n            QFrame#endpointCard { background: #302337; border: 1px solid #503a56; border-radius: 8px; }\n         ...           QFrame#endpointCard QStackedWidget#endpointSettingsStack { background: transparent; border: 0; }\n        '])
+
+tests\test_p64_studio_runtime_style.py:63: AssertionError
+__ test_cli_detection_syncs_real_models_and_replaces_only_invalid_selection ___
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001FE8E0EBB80>
+
+    def test_cli_detection_syncs_real_models_and_replaces_only_invalid_selection(monkeypatch):
+        _app()
+        editor = EndpointEditor("AI ����", "#5B8E63", "polish", {"models": {}})
+        editor.service.setCurrentIndex(editor.service.findData("antigravity"))
+        editor.model.setCurrentText("gemini-3.7-flash")
+        editor._tester = SimpleNamespace(models=("gemini-2.5-pro", "gemini-2.5-flash"))
+    
+        editor._detect_finished(True, "OAuth Session ����")
+    
+>       assert [editor.model.itemText(i) for i in range(editor.model.count())] == [
+            "gemini-2.5-pro", "gemini-2.5-flash",
+        ]
+E       AssertionError: assert ['gemini-3.7-...ni-2.5-flash'] == ['gemini-2.5-...ni-2.5-flash']
+E         
+E         At index 0 diff: 'gemini-3.7-flash' != 'gemini-2.5-pro'
+E         Left contains one more item: 'gemini-2.5-flash'
+E         Use -v to get more diff
+
+tests\test_p64_studio_runtime_style.py:76: AssertionError
+______ test_clip_assistant_is_compact_and_candidate_actions_are_buttons _______
+
+    def test_clip_assistant_is_compact_and_candidate_actions_are_buttons():
+        app = _app()
+        panel = HighlightAssistantPanel()
+        assert not panel.config_body.isHidden()
+        assert panel.active_stage() == "settings"
+        panel.resize(340, 302)
+        panel.reload_candidates([
+            HighlightCandidate(
+                "p64", "��Ļ����", 10_000, 40_000, 0.91,
+                reason="��Ļ�ܶ��������γ���ȷ��Ӧ",
+            )
+        ])
+        panel.show()
+        app.processEvents()
+        assert panel.active_stage() == "candidates"
+        card = panel.results.itemWidget(panel.results.item(0))
+        buttons = {button.text(): button for button in card.findChildren(QPushButton)}
+        assert {"Ԥ��", "�������", "����", "����"} <= set(buttons)
+        assert buttons["�������"].objectName() == "studioPrimary"
+        assert all(button.cursor().shape() == Qt.CursorShape.PointingHandCursor for button in buttons.values())
+>       assert all(card.rect().contains(button.geometry()) for button in buttons.values())
+E       assert False
+E        +  where False = all(<generator object test_clip_assistant_is_compact_and_candidate_actions_are_buttons.<locals>.<genexpr> at 0x000001FE8F5EB060>)
+
+tests\test_p64_studio_runtime_style.py:167: AssertionError
+============================== warnings summary ===============================
+tests/test_p64_studio_runtime_style.py::test_ass_recipe_rejects_raw_code_and_compiles_safe_override
+tests/test_p64_studio_runtime_style.py::test_recognition_output_updates_the_same_project_without_losing_style
+tests/test_p64_studio_runtime_style.py::test_recognition_output_updates_the_same_project_without_losing_style
+tests/test_p64_studio_runtime_style.py::test_recognition_output_updates_the_same_project_without_losing_style
+tests/test_p64_studio_runtime_style.py::test_recognition_output_updates_the_same_project_without_losing_style
+tests/test_p64_studio_runtime_style.py::test_recognition_output_updates_the_same_project_without_losing_style
+  C:\Users\12\Desktop\2ByteASR\twobyteasr\studio_project.py:242: DeprecationWarning: Function: 'QColor.isValidColor(const QString &name)' is marked as deprecated, please check the documentation for more information.
+    if not QColor.isValidColor(color):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests/test_p64_studio_runtime_style.py::test_required_services_protocols_and_endpoint_theme_contract
+FAILED tests/test_p64_studio_runtime_style.py::test_cli_detection_syncs_real_models_and_replaces_only_invalid_selection
+FAILED tests/test_p64_studio_runtime_style.py::test_clip_assistant_is_compact_and_candidate_actions_are_buttons
+3 failed, 11 passed, 6 warnings in 4.02s

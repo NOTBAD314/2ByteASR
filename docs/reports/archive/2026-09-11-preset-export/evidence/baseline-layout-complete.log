@@ -1,0 +1,72 @@
+FF                                                                       [100%]
+================================== FAILURES ===================================
+__________ test_export_fields_fit_and_stay_stable_on_retheme[size0] ___________
+
+workspace = (<PySide6.QtWidgets.QApplication(0x229fdfa4b40) at 0x00000229FE743700>, <twobyteasr.studio_export_ui.StudioExportWorkspace(0x229fb547b10, name="studioExportWorkspace") at 0x00000229FF149600>)
+size = (1024, 700)
+
+    @pytest.mark.parametrize("size", [(1024, 700), (1280, 800)])
+    def test_export_fields_fit_and_stay_stable_on_retheme(workspace, size):
+        app, window = workspace
+        window.resize(*size)
+        window.subtitle_destination_modes["custom"].setChecked(True)
+        window.advanced_button.setChecked(True)
+        window.expert_button.setChecked(True)
+        app.processEvents()
+        assert window.settings_scroll.horizontalScrollBar().maximum() == 0
+        for button in (window.queue_button, window.export_button):
+            rect = button.rect().translated(button.mapTo(window, QPoint()))
+            assert window.rect().contains(rect)
+            assert not window.preview_scroll.isAncestorOf(button)
+        assert window.preview_scroll.horizontalScrollBar().maximum() == 0
+        assert window.quality_value.width() <= 144
+        assert window.extension.width() <= 240
+        assert window.directory.property("fieldWidth") == "expanding"
+        fields = (window.filename, window.directory, window.extension, window.quality_value, window.encoder)
+        sizes = [(w.width(), w.height()) for w in fields]
+        window.refresh_theme_palette()
+        app.processEvents()
+>       assert [(w.width(), w.height()) for w in fields] == sizes
+E       assert [(366, 30), (...0), (342, 30)] == [(358, 30), (...0), (330, 30)]
+E         
+E         At index 0 diff: (366, 30) != (358, 30)
+E         Use -v to get more diff
+
+tests\test_export_field_layout.py:54: AssertionError
+__________ test_export_fields_fit_and_stay_stable_on_retheme[size1] ___________
+
+workspace = (<PySide6.QtWidgets.QApplication(0x229fdfa4b40) at 0x00000229FE743700>, <twobyteasr.studio_export_ui.StudioExportWorkspace(0x229807c5770, name="studioExportWorkspace") at 0x0000022981050680>)
+size = (1280, 800)
+
+    @pytest.mark.parametrize("size", [(1024, 700), (1280, 800)])
+    def test_export_fields_fit_and_stay_stable_on_retheme(workspace, size):
+        app, window = workspace
+        window.resize(*size)
+        window.subtitle_destination_modes["custom"].setChecked(True)
+        window.advanced_button.setChecked(True)
+        window.expert_button.setChecked(True)
+        app.processEvents()
+        assert window.settings_scroll.horizontalScrollBar().maximum() == 0
+        for button in (window.queue_button, window.export_button):
+            rect = button.rect().translated(button.mapTo(window, QPoint()))
+            assert window.rect().contains(rect)
+            assert not window.preview_scroll.isAncestorOf(button)
+        assert window.preview_scroll.horizontalScrollBar().maximum() == 0
+        assert window.quality_value.width() <= 144
+        assert window.extension.width() <= 240
+        assert window.directory.property("fieldWidth") == "expanding"
+        fields = (window.filename, window.directory, window.extension, window.quality_value, window.encoder)
+        sizes = [(w.width(), w.height()) for w in fields]
+        window.refresh_theme_palette()
+        app.processEvents()
+>       assert [(w.width(), w.height()) for w in fields] == sizes
+E       assert [(386, 30), (...0), (360, 30)] == [(378, 30), (...0), (350, 30)]
+E         
+E         At index 0 diff: (386, 30) != (378, 30)
+E         Use -v to get more diff
+
+tests\test_export_field_layout.py:54: AssertionError
+=========================== short test summary info ===========================
+FAILED tests\test_export_field_layout.py::test_export_fields_fit_and_stay_stable_on_retheme[size0]
+FAILED tests\test_export_field_layout.py::test_export_fields_fit_and_stay_stable_on_retheme[size1]
+2 failed in 2.17s

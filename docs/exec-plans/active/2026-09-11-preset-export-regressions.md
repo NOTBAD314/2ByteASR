@@ -7,16 +7,18 @@
 不修改 ASR schema v7.18、MOSS/FireRed/Qwen、用户原工程/配置；不缩字号、扩框、跳失败帧，不降低画质冒充性能。
 
 ## Acceptance criteria
-- [ ] 保存七个样式边界完整 JSON 和逐字段差异、实际字体 face/weight/metrics。
-- [ ] 四应用范围明确字段覆盖、幂等、保存重开；15 CJK 原字号单行；正常旧项目不变。
+- [x] 保存七个样式边界完整 JSON 和逐字段差异、实际字体 face/weight/metrics。
+- [x] 四应用范围明确字段覆盖、幂等、保存重开；15 CJK 原字号单行；正常旧项目不变。
 - [ ] 首中尾、57517ms 真实 PTS 预检，CFR/分数帧率/VFR/start_time/trim/多轨与 worker 隔离回归。
-- [ ] 真实普通及高级样本成功生产导出、完整解码、帧数/时长/音画同步/首尾像素正确。
-- [ ] 三组同样本 benchmark 和硬件实际探测，明确阶段瓶颈及目标差距。
-- [ ] 持久处理、有界资源、真实进度、失败/取消清理、验证后原子发布。
-- [ ] 独立新 EXE Build Truth 和进程内真实样本复测。
+- [x] 真实普通及高级样本成功生产导出、完整解码、帧数/时长/音画同步/首尾像素正确。
+- [x] 三组同样本 benchmark 和硬件实际探测，明确阶段瓶颈及目标差距。（逐帧P95/独占GPU3D等未测项保留。）
+- [x] 持久处理、有界资源、真实进度、失败/取消清理、验证后原子发布。（backend取消/重试已测，全部UI错误页组合未测。）
+- [x] 独立新 EXE Build Truth 和进程内真实样本复测。
+- [ ] 重现用户七字换行的首个数据变化；不凭现有split ID猜测合并。
+- [ ] 补充真实预览worker重启/迟到专项、严格逐帧P95和GPU/队列遥测、扩展失败套件。
 
 ## Current state
-入口工作区只有既有未跟踪 dist-prev-8f242df-prebuild；当前默认包为 99df3e1。已保存用户工程、backup/autosave 和 style-presets.json 的隔离副本与原始边界。首批实现及定向回归通过，源码真实输出已成功；字体可见像素、七字换行根因、完整 HTML 动效与冻结验证仍待完成，不能宣称整项关闭。
+最终实现c482ab2，独立包dist/preset-export-release-20260911，默认99df3e1保留。原始数据、逐字段diff、126项定向通过与扩展失败证据归档到[实测记录](../../reports/archive/2026-09-11-preset-export/README.md)。最终EXE普通12.121s、原内容静态高级31.373s、HTML228.746s，三份3453帧全部完整解码，20cue保持段均有烧录像素，尾PTS/音频hash正确。七字换行首个坏状态未重现，不宣称整项关闭；计划继续保留。
 
 ## Tasks
 1. 保存源副本/哈希、全链快照、ffprobe/实际 PTS、旧失败证据。
@@ -41,9 +43,10 @@
 先用用户副本证明数据与解码边界；保持 PlaybackClock 和 ClipTimeMapper 不变量。此前 active 计划继续保留各自未决项，本计划不宣称关闭它们。
 
 ## Blockers
-无；真实复现及实际依赖正在核实。
+现有副本不能复现七字自动换行；此前已询问更早失败项目/具体cue时间，未收到补充。HTML未达到一分钟，完整视频仍依赖逐帧浏览器绘制；其余未测遥测与扩展测试项列入未决验收，不冒充通过。
 
 ## Progress
+- 最终c482ab2正常EXE入口三组完成：12.121/31.373/228.746秒；Build Truth548输入/536原文件/277编译模块零差异。每组3453帧完整解码、60fps、57.55s、三尾帧唯一、decoded音频SHA相同，三份各20cue保持段均有烧录像素。126项定向通过；7字根因与其余未测项保留，用户原文/时间/说话人/transform未改。
 - HTML修复后冷全片221.48秒，最终300帧已直接看图确认牌体/正文可见；3453帧完整解码、尾PTS与三帧唯一、音频decoded SHA与源完全相同。7个新增真实LIVE/Remotion像素测试通过（四文本、0/59帧可见、60帧移除、960px预览单次缩放、窄框不缩字、透明层提前失败），TypeScript通过。旧高级编译测试写死无QApplication时的SimHei fallback，改为显式稳定的bundled Heavy输入后核验其900输出。
 - 最终像素门推翻早前 HTML 205.11 秒“成功”的判断：四段 ProRes 的抽样 alpha 全0，最终视频字幕缺失，旧数据保留为无效视觉结果。Remotion 与 standalone 的运行时 .wt-cue 仅position:absolute而无inset，主题子项按零尺寸父容器定位到画面外；恢复舞台坐标后同帧出现完整牌体。另修复HTML预览字号重复缩放，字体准备改为等待真实加载且不自动缩字，Heavy weight贯穿appearance；增加真实LIVE/Remotion像素与透明层生产预检。正重新测试、全片计时与冻结。
 - 字体缺失的完整UI门：右侧状态明确显示请求字体与临时无衬线替代，StylePreview也接入同一face/weight解析（旧控件直接QFont(未知名称)会显示宋体，与画布替代不一致）。AI legacy recipe原始字体不再被推荐字体覆盖。缺失探针redo/undo只递增appearance_generation缓存失效代数，全部作者字段保持；正常入口 warning-source-3 与完整普通生产通过，最终包将重验该提示。

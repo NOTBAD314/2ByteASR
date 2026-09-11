@@ -1,0 +1,62 @@
+[
+  {
+    "mode": "cpu-ass",
+    "unit": "ms per benchmark_all operation, NOT end-to-end frame latency",
+    "stages": {
+      "decode_video": {
+        "count": 6843,
+        "invalid_clock_samples": 0,
+        "mean": 0.004116323250036534,
+        "p95": 0.006,
+        "note": "operation-only"
+      },
+      "encode_video": {
+        "count": 6892,
+        "invalid_clock_samples": 0,
+        "mean": 0.8362312826465467,
+        "p95": 1.724,
+        "note": "operation-only"
+      }
+    }
+  },
+  {
+    "mode": "cuda-ass",
+    "unit": "ms per benchmark_all operation, NOT end-to-end frame latency",
+    "stages": {
+      "decode_video": {
+        "count": 6851,
+        "invalid_clock_samples": 0,
+        "mean": 0.008252809808787039,
+        "p95": 0.008,
+        "note": "operation-only"
+      },
+      "encode_video": {
+        "count": 6891,
+        "invalid_clock_samples": 1,
+        "mean": null,
+        "p95": null,
+        "note": "unsigned clock wrap in FFmpeg benchmark_all; aggregate invalid"
+      }
+    }
+  },
+  {
+    "mode": "cuda-gpu",
+    "unit": "ms per benchmark_all operation, NOT end-to-end frame latency",
+    "stages": {
+      "decode_video": {
+        "count": 5779,
+        "invalid_clock_samples": 0,
+        "mean": 0.008750821941512372,
+        "p95": 0.005,
+        "note": "operation-only"
+      },
+      "encode_video": {
+        "count": 6890,
+        "invalid_clock_samples": 9,
+        "mean": null,
+        "p95": null,
+        "note": "unsigned clock wrap in FFmpeg benchmark_all; aggregate invalid"
+      }
+    }
+  }
+]

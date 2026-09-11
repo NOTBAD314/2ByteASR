@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-11 预设/生产压制真实回归
+
+`scripts/verify_preset_export.py --project <只读来源副本> --presets <原始预设副本> --output <cwd/tmp目录> [--exe <独立包>] [--export-mode native|advanced]`从正常Studio入口走current/selected/speaker/all、重复应用、缺失字体提示/undo、保存重开、真实57.55秒生产输出。审计修改一条为15CJK并引入第二说话人；交付原文另使用同入口且保留原cue内容。不能只读result.passed：必须完整解码音视频、核对尾PTS/音频hash，并检查活动字幕成片像素。旧HTML透明MP4曾通过文件校验，已经撤销成功判定。
+
+`test_web_caption_pixels.py`使用真实LIVE/Remotion浏览器，验证四指定文本、原90px/900、全cue首尾、半尺寸预览单次换算、窄框不缩字、透明层在生产预检失败；`test_ass_font_units.py`使用实际FFmpeg与同份OTF验证字体选择和墨迹。定向126项逐文件通过，扩展失败与基线复验见[本轮证据](reports/archive/2026-09-11-preset-export/README.md)。最终包Build Truth548输入/277编译模块零差异；三份冻结全片各3453帧、20cue保持段有像素，源音频decoded SHA不变。此处不声称复现用户七字换行或覆盖全部预览worker重启情形。
+
 ## 2026-09-11 字幕材质与真实档案导入
 
 `tests/test_material_font_stack.py` 检查数字字体名引用与两份Cubic资源；`test_theme_motion.py` 检查有界repeat/yoyo、steps和纹理位移；`test_material_draft_validation.py` 检查实际正文/装饰副本与GSAP真实目标绑定。运行PySide6回归时同时将LOCALAPPDATA/APPDATA指定到tmp，Qt设offscreen。

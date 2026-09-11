@@ -1,0 +1,225 @@
+{
+  "damaged": {
+    "seconds": 2.6157573999953456,
+    "error": "视频预检/解码失败 [MEDIA_DECODE] clip= frame= source=ms: [Errno 1094995529] Invalid data found when processing input: 'avcodec_receive_frame()'"
+  },
+  "cancelled": {
+    "seconds": 3.43020930000057,
+    "encoder_pids": [
+      105904
+    ],
+    "processes_released": true,
+    "existing_output_preserved": true
+  },
+  "retry": {
+    "seconds": 11.052525600010995,
+    "encoder_pids": [
+      111840
+    ],
+    "validated": true,
+    "events": [
+      {
+        "event": "command_created",
+        "value": [
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+          "-hide_banner",
+          "-loglevel",
+          "warning",
+          "-y",
+          "-i",
+          "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "-t",
+          "57.550",
+          "-map",
+          "0:v:0",
+          "-map",
+          "0:a?",
+          "-vf",
+          "ass=filename='C\\:/Users/12/Desktop/2ByteASR/tmp/preset-export-20260911/retry.ass':fontsdir='C\\:/Users/12/Desktop/2ByteASR/assets/fonts'",
+          "-c:v",
+          "h264_nvenc",
+          "-rc",
+          "vbr",
+          "-cq",
+          "20",
+          "-b:v",
+          "0",
+          "-preset",
+          "p4",
+          "-pix_fmt",
+          "yuv420p",
+          "-r",
+          "60",
+          "-c:a",
+          "copy",
+          "-movflags",
+          "+faststart",
+          "-progress",
+          "pipe:1",
+          "-nostats",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.retry.9e69b7ae4ab54059978381917b41b0aa.partial.mp4"
+        ]
+      },
+      {
+        "event": "process_started",
+        "value": {
+          "pid": 111840
+        }
+      },
+      {
+        "event": "first_stderr_line",
+        "value": "[Parsed_ass_0 @ 0000023b5ff74340] Error opening memory font 'Cubic11-OFL.txt'"
+      },
+      {
+        "event": "exit_code",
+        "value": 0
+      },
+      {
+        "event": "validated_output",
+        "value": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "mime_codec_string": "avc1.64002a",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "has_b_frames": 2,
+              "sample_aspect_ratio": "1:1",
+              "display_aspect_ratio": "16:9",
+              "pix_fmt": "yuv420p",
+              "level": 42,
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "60/1",
+              "avg_frame_rate": "60/1",
+              "time_base": "1/15360",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 883968,
+              "duration": "57.550000",
+              "bit_rate": "11056112",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "3453",
+              "extradata_size": 60,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "eng",
+                "handler_name": "\u001fMainconcept Video Media Handler",
+                "encoder": "Lavc63.1.100 h264_nvenc"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "mime_codec_string": "mp4a.40.2",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 2762400,
+              "duration": "57.550000",
+              "bit_rate": "189367",
+              "nb_frames": "2698",
+              "extradata_size": 2,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "eng",
+                "handler_name": "#Mainconcept MP4 Sound Media Handler"
+              }
+            }
+          ],
+          "format": {
+            "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.retry.9e69b7ae4ab54059978381917b41b0aa.partial.mp4",
+            "nb_streams": 2,
+            "nb_programs": 0,
+            "nb_stream_groups": 0,
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "format_long_name": "QuickTime / MOV",
+            "start_time": "0.000000",
+            "duration": "57.550000",
+            "size": "80990689",
+            "bit_rate": "11258479",
+            "probe_score": 100,
+            "tags": {
+              "major_brand": "isom",
+              "minor_version": "512",
+              "compatible_brands": "isomiso2avc1mp41",
+              "encoder": "Lavf63.1.100"
+            }
+          }
+        }
+      },
+      {
+        "event": "output_verified",
+        "value": {
+          "exists": true,
+          "size": 80990689
+        }
+      }
+    ]
+  }
+}

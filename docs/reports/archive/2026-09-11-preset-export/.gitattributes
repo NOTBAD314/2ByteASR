@@ -1,0 +1,2 @@
+# Preserve forensic bytes (including CRLF) so recorded SHA256 survives checkout.
+evidence/** -text -eol

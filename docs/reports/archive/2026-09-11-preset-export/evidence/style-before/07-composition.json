@@ -1,0 +1,579 @@
+{
+  "schemaVersion": 1,
+  "width": 1920,
+  "height": 1080,
+  "fps": 60.0,
+  "durationInFrames": 180,
+  "cues": [
+    {
+      "id": "1",
+      "text": "一二三四五六七八九十甲乙丙丁戊",
+      "speaker": "S00",
+      "translation": "",
+      "startMs": 283,
+      "endMs": 1433,
+      "styleId": "user-2f4ded66a113",
+      "visual": {
+        "name": "北极熊正式@ 副本",
+        "components": [
+          "AccentLine",
+          "Bounce",
+          "Fade",
+          "Flicker",
+          "Glitch",
+          "GlitchSlice",
+          "GlowLayer",
+          "GradientFill",
+          "HUDFrame",
+          "ParticleLite",
+          "Pop",
+          "Reveal",
+          "Scale",
+          "Scanline",
+          "ShadowLayer",
+          "Slide",
+          "StrokeLayer",
+          "TextLayer",
+          "Tracking"
+        ],
+        "typography": {
+          "fontFamily": "思源黑体 Heavy",
+          "fontSize": 90.0,
+          "bold": false,
+          "italic": false,
+          "spacing": 0.0
+        },
+        "fill": {
+          "type": "solid",
+          "color": "#FFFFFFFF"
+        },
+        "strokes": [
+          {
+            "color": "#FF000000",
+            "width": 6.4,
+            "alignment": "OUTSIDE"
+          }
+        ],
+        "glow": {
+          "color": "#FFFFFF00",
+          "blur": 0.0,
+          "opacity": 0.0
+        },
+        "shadow": {
+          "enabled": true,
+          "color": "#000000FF",
+          "opacity": 0.78,
+          "offsetX": 10.0,
+          "offsetY": 10.0,
+          "blur": 15.0,
+          "spread": 0.0
+        },
+        "background": {
+          "enabled": false,
+          "type": "none",
+          "color": "#000000",
+          "gradient": {
+            "colors": [],
+            "angle": 0.0
+          },
+          "opacity": 1.0,
+          "paddingX": 22.0,
+          "paddingY": 10.0,
+          "radius": 8.0,
+          "border": {
+            "color": "#00000000",
+            "width": 0.0
+          },
+          "shadow": {
+            "color": "#00005500",
+            "offsetX": 0.0,
+            "offsetY": 2.0,
+            "blur": 8.0
+          },
+          "texture": {
+            "type": "none",
+            "opacity": 0.0,
+            "scale": 1.0,
+            "seed": 0
+          },
+          "transform": {
+            "rotation": 0.0,
+            "scale": 1.0,
+            "offsetX": 0.0,
+            "offsetY": 0.0
+          }
+        },
+        "mask": {
+          "type": "none",
+          "softness": 0.0,
+          "direction": "left"
+        },
+        "decorations": [],
+        "motion": {
+          "mode": "none",
+          "origin": "none"
+        },
+        "layout": {
+          "alignment": 2,
+          "positionX": 960.0,
+          "positionY": 1042.0,
+          "playResX": 1920,
+          "playResY": 1080,
+          "anchorX": 0.5,
+          "anchorY": 1.0,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        },
+        "visualGraph": {
+          "schema": "2byte.visual-design-graph",
+          "version": 1,
+          "name": "北极熊正式@ 副本",
+          "seed": 0,
+          "textLayer": {
+            "id": "text",
+            "font": {
+              "family": "思源黑体 Heavy",
+              "size": 90.0,
+              "weight": 500,
+              "italic": false
+            },
+            "fill": {
+              "type": "solid",
+              "color": "#FFFFFFFF"
+            },
+            "strokes": [
+              {
+                "color": "#FF000000",
+                "width": 6.4,
+                "alignment": "OUTSIDE",
+                "opacity": 1.0
+              }
+            ],
+            "shadow": {
+              "enabled": true,
+              "color": "#FF000000",
+              "opacity": 0.78,
+              "offset_x": 10.0,
+              "offset_y": 10.0,
+              "blur_radius": 15.0,
+              "blur": 15.0,
+              "spread": 0.0,
+              "strength": 10.0
+            },
+            "glow": {
+              "enabled": false,
+              "color": "#FFFFFFFF",
+              "opacity": 0.0,
+              "radius": 0.0,
+              "blur": 0.0,
+              "intensity": 1.0,
+              "spread": 0.0,
+              "strength": 0.0
+            },
+            "letterSpacing": 0.0,
+            "lineSpacing": 1.0,
+            "alignment": 2,
+            "emphasis": {}
+          },
+          "panelLayer": {
+            "id": "panel",
+            "primitive": "NONE",
+            "params": {
+              "color": "#000000",
+              "enabled": false
+            }
+          },
+          "decorationLayers": [],
+          "effectLayers": [],
+          "motionGraph": {
+            "durationMs": 1150,
+            "staggerMs": 0,
+            "tracks": []
+          }
+        }
+      },
+      "snapshotHash": "29236611e010d8d530ebd0e59922447fd09628b08fba8734232398fdd2f0da3e",
+      "resolvedStyleHash": "23939a8482b6059c6f53786755a8b928bc9dec660e6bceae3f5a91c0c57f2d26",
+      "lineCount": 1
+    },
+    {
+      "id": "2",
+      "text": "这么好看吗",
+      "speaker": "S00",
+      "translation": "",
+      "startMs": 1433,
+      "endMs": 2500,
+      "styleId": "user-2f4ded66a113",
+      "visual": {
+        "name": "北极熊正式@ 副本",
+        "components": [
+          "AccentLine",
+          "Bounce",
+          "Fade",
+          "Flicker",
+          "Glitch",
+          "GlitchSlice",
+          "GlowLayer",
+          "GradientFill",
+          "HUDFrame",
+          "ParticleLite",
+          "Pop",
+          "Reveal",
+          "Scale",
+          "Scanline",
+          "ShadowLayer",
+          "Slide",
+          "StrokeLayer",
+          "TextLayer",
+          "Tracking"
+        ],
+        "typography": {
+          "fontFamily": "思源黑体 Heavy",
+          "fontSize": 90.0,
+          "bold": false,
+          "italic": false,
+          "spacing": 0.0
+        },
+        "fill": {
+          "type": "solid",
+          "color": "#FFFFFFFF"
+        },
+        "strokes": [
+          {
+            "color": "#FF000000",
+            "width": 6.4,
+            "alignment": "OUTSIDE"
+          }
+        ],
+        "glow": {
+          "color": "#FFFFFF00",
+          "blur": 0.0,
+          "opacity": 0.0
+        },
+        "shadow": {
+          "enabled": true,
+          "color": "#000000FF",
+          "opacity": 0.78,
+          "offsetX": 10.0,
+          "offsetY": 10.0,
+          "blur": 15.0,
+          "spread": 0.0
+        },
+        "background": {
+          "enabled": false,
+          "type": "none",
+          "color": "#000000",
+          "gradient": {
+            "colors": [],
+            "angle": 0.0
+          },
+          "opacity": 1.0,
+          "paddingX": 22.0,
+          "paddingY": 10.0,
+          "radius": 8.0,
+          "border": {
+            "color": "#00000000",
+            "width": 0.0
+          },
+          "shadow": {
+            "color": "#00005500",
+            "offsetX": 0.0,
+            "offsetY": 2.0,
+            "blur": 8.0
+          },
+          "texture": {
+            "type": "none",
+            "opacity": 0.0,
+            "scale": 1.0,
+            "seed": 0
+          },
+          "transform": {
+            "rotation": 0.0,
+            "scale": 1.0,
+            "offsetX": 0.0,
+            "offsetY": 0.0
+          }
+        },
+        "mask": {
+          "type": "none",
+          "softness": 0.0,
+          "direction": "left"
+        },
+        "decorations": [],
+        "motion": {
+          "mode": "none",
+          "origin": "none"
+        },
+        "layout": {
+          "alignment": 2,
+          "positionX": 960.0,
+          "positionY": 1042.0,
+          "playResX": 1920,
+          "playResY": 1080,
+          "anchorX": 0.5,
+          "anchorY": 1.0,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        },
+        "visualGraph": {
+          "schema": "2byte.visual-design-graph",
+          "version": 1,
+          "name": "北极熊正式@ 副本",
+          "seed": 0,
+          "textLayer": {
+            "id": "text",
+            "font": {
+              "family": "思源黑体 Heavy",
+              "size": 90.0,
+              "weight": 500,
+              "italic": false
+            },
+            "fill": {
+              "type": "solid",
+              "color": "#FFFFFFFF"
+            },
+            "strokes": [
+              {
+                "color": "#FF000000",
+                "width": 6.4,
+                "alignment": "OUTSIDE",
+                "opacity": 1.0
+              }
+            ],
+            "shadow": {
+              "enabled": true,
+              "color": "#FF000000",
+              "opacity": 0.78,
+              "offset_x": 10.0,
+              "offset_y": 10.0,
+              "blur_radius": 15.0,
+              "blur": 15.0,
+              "spread": 0.0,
+              "strength": 10.0
+            },
+            "glow": {
+              "enabled": false,
+              "color": "#FFFFFFFF",
+              "opacity": 0.0,
+              "radius": 0.0,
+              "blur": 0.0,
+              "intensity": 1.0,
+              "spread": 0.0,
+              "strength": 0.0
+            },
+            "letterSpacing": 0.0,
+            "lineSpacing": 1.0,
+            "alignment": 2,
+            "emphasis": {}
+          },
+          "panelLayer": {
+            "id": "panel",
+            "primitive": "NONE",
+            "params": {
+              "color": "#000000",
+              "enabled": false
+            }
+          },
+          "decorationLayers": [],
+          "effectLayers": [],
+          "motionGraph": {
+            "durationMs": 1067,
+            "staggerMs": 0,
+            "tracks": []
+          }
+        }
+      },
+      "snapshotHash": "8f0091e9e97800207a5f39a434aa117448187be93006d42ded4f939c49e91fd2",
+      "resolvedStyleHash": "23939a8482b6059c6f53786755a8b928bc9dec660e6bceae3f5a91c0c57f2d26",
+      "lineCount": 1
+    }
+  ],
+  "recipes": {
+    "user-2f4ded66a113": {
+      "name": "北极熊正式@ 副本",
+      "components": [
+        "AccentLine",
+        "Bounce",
+        "Fade",
+        "Flicker",
+        "Glitch",
+        "GlitchSlice",
+        "GlowLayer",
+        "GradientFill",
+        "HUDFrame",
+        "ParticleLite",
+        "Pop",
+        "Reveal",
+        "Scale",
+        "Scanline",
+        "ShadowLayer",
+        "Slide",
+        "StrokeLayer",
+        "TextLayer",
+        "Tracking"
+      ],
+      "typography": {
+        "fontFamily": "思源黑体 Heavy",
+        "fontSize": 90.0,
+        "bold": false,
+        "italic": false,
+        "spacing": 0.0
+      },
+      "fill": {
+        "type": "solid",
+        "color": "#FFFFFFFF"
+      },
+      "strokes": [
+        {
+          "color": "#FF000000",
+          "width": 6.4,
+          "alignment": "OUTSIDE"
+        }
+      ],
+      "glow": {
+        "color": "#FFFFFF00",
+        "blur": 0.0,
+        "opacity": 0.0
+      },
+      "shadow": {
+        "enabled": true,
+        "color": "#000000FF",
+        "opacity": 0.78,
+        "offsetX": 10.0,
+        "offsetY": 10.0,
+        "blur": 15.0,
+        "spread": 0.0
+      },
+      "background": {
+        "enabled": false,
+        "type": "none",
+        "color": "#000000",
+        "gradient": {
+          "colors": [],
+          "angle": 0.0
+        },
+        "opacity": 1.0,
+        "paddingX": 22.0,
+        "paddingY": 10.0,
+        "radius": 8.0,
+        "border": {
+          "color": "#00000000",
+          "width": 0.0
+        },
+        "shadow": {
+          "color": "#00005500",
+          "offsetX": 0.0,
+          "offsetY": 2.0,
+          "blur": 8.0
+        },
+        "texture": {
+          "type": "none",
+          "opacity": 0.0,
+          "scale": 1.0,
+          "seed": 0
+        },
+        "transform": {
+          "rotation": 0.0,
+          "scale": 1.0,
+          "offsetX": 0.0,
+          "offsetY": 0.0
+        }
+      },
+      "mask": {
+        "type": "none",
+        "softness": 0.0,
+        "direction": "left"
+      },
+      "decorations": [],
+      "motion": {
+        "mode": "none",
+        "origin": "none"
+      },
+      "layout": {
+        "alignment": 2,
+        "positionX": 960.0,
+        "positionY": 1042.0,
+        "playResX": 1920,
+        "playResY": 1080,
+        "anchorX": 0.5,
+        "anchorY": 1.0,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "rotation": 0.0
+      },
+      "visualGraph": {
+        "schema": "2byte.visual-design-graph",
+        "version": 1,
+        "name": "北极熊正式@ 副本",
+        "seed": 0,
+        "textLayer": {
+          "id": "text",
+          "font": {
+            "family": "思源黑体 Heavy",
+            "size": 90.0,
+            "weight": 500,
+            "italic": false
+          },
+          "fill": {
+            "type": "solid",
+            "color": "#FFFFFFFF"
+          },
+          "strokes": [
+            {
+              "color": "#FF000000",
+              "width": 6.4,
+              "alignment": "OUTSIDE",
+              "opacity": 1.0
+            }
+          ],
+          "shadow": {
+            "enabled": true,
+            "color": "#FF000000",
+            "opacity": 0.78,
+            "offset_x": 10.0,
+            "offset_y": 10.0,
+            "blur_radius": 15.0,
+            "blur": 15.0,
+            "spread": 0.0,
+            "strength": 10.0
+          },
+          "glow": {
+            "enabled": false,
+            "color": "#FFFFFFFF",
+            "opacity": 0.0,
+            "radius": 0.0,
+            "blur": 0.0,
+            "intensity": 1.0,
+            "spread": 0.0,
+            "strength": 0.0
+          },
+          "letterSpacing": 0.0,
+          "lineSpacing": 1.0,
+          "alignment": 2,
+          "emphasis": {}
+        },
+        "panelLayer": {
+          "id": "panel",
+          "primitive": "NONE",
+          "params": {
+            "color": "#000000",
+            "enabled": false
+          }
+        },
+        "decorationLayers": [],
+        "effectLayers": [],
+        "motionGraph": {
+          "durationMs": 1150,
+          "staggerMs": 0,
+          "tracks": []
+        }
+      }
+    }
+  },
+  "debug": {
+    "projectColorEncoding": "#AARRGGBB",
+    "rendererColorEncoding": "#RRGGBBAA"
+  }
+}

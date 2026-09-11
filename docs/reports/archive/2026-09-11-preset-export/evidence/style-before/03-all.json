@@ -1,0 +1,510 @@
+{
+  "styles": [
+    {
+      "id": "default",
+      "name": "2Byte 默认",
+      "font_family": "SimHei",
+      "font_size": 56.0,
+      "primary_color": "#FFFFFF",
+      "outline_color": "#000000",
+      "outline_width": 4.0,
+      "outline2_color": "",
+      "outline2_width": 0.0,
+      "shadow": 2.0,
+      "bold": true,
+      "italic": false,
+      "underline": false,
+      "back_color": "#000000",
+      "border_style": 1,
+      "spacing": 0.0,
+      "alignment": 2,
+      "margin_l": 40,
+      "margin_r": 40,
+      "margin_v": 54,
+      "position_x": null,
+      "position_y": null,
+      "scale_x": 100.0,
+      "scale_y": 100.0
+    },
+    {
+      "id": "user-2f4ded66a113",
+      "name": "北极熊正式@ 副本",
+      "font_family": "思源黑体 Heavy",
+      "font_size": 90.0,
+      "primary_color": "#FFFFFFFF",
+      "outline_color": "#FF000000",
+      "outline_width": 6.4,
+      "outline2_color": "",
+      "outline2_width": 0.0,
+      "shadow": 10.0,
+      "bold": false,
+      "italic": false,
+      "underline": false,
+      "back_color": "#000000",
+      "border_style": 1,
+      "spacing": 0.0,
+      "alignment": 2,
+      "margin_l": 40,
+      "margin_r": 40,
+      "margin_v": 42,
+      "position_x": 960,
+      "position_y": 1042,
+      "scale_x": 100.0,
+      "scale_y": 100.0
+    }
+  ],
+  "cues": [
+    {
+      "id": "1",
+      "start_ms": 283,
+      "end_ms": 1433,
+      "text": "到底什么照片啊",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "到底什么照片啊",
+      "evidence_refs": [
+        "segment:1"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 2,
+      "transform": {}
+    },
+    {
+      "id": "2",
+      "start_ms": 1433,
+      "end_ms": 2500,
+      "text": "这么好看吗",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这么好看吗",
+      "evidence_refs": [
+        "segment:2"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "3",
+      "start_ms": 4517,
+      "end_ms": 8233,
+      "text": "这是怎么做到的还能上传吗",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这是怎么做到的还能上传吗",
+      "evidence_refs": [
+        "segment:3",
+        "segment:4"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "4",
+      "start_ms": 8233,
+      "end_ms": 9967,
+      "text": "还有这种功能",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "还有这种功能",
+      "evidence_refs": [
+        "segment:5",
+        "segment:6"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "5",
+      "start_ms": 9967,
+      "end_ms": 11300,
+      "text": "这是开了吧",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这是开了吧",
+      "evidence_refs": [
+        "segment:6"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "6",
+      "start_ms": 12733,
+      "end_ms": 14100,
+      "text": "这是不是开了",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这是不是开了",
+      "evidence_refs": [
+        "segment:7"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "7",
+      "start_ms": 14100,
+      "end_ms": 17217,
+      "text": "这谁把这图片放我放我游戏里了",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这谁把这图片放我放我游戏里了",
+      "evidence_refs": [
+        "segment:8",
+        "segment:9"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "8",
+      "start_ms": 17217,
+      "end_ms": 19983,
+      "text": "哈哈我一点都没敢把它设成名片",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "哈哈我一点都没敢把它设成名片",
+      "evidence_refs": [
+        "segment:9"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "9",
+      "start_ms": 19983,
+      "end_ms": 23333,
+      "text": "啊我不是我开的哈哈太好玩了",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "啊我不是我开的哈哈太好玩了",
+      "evidence_refs": [
+        "segment:9"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "10",
+      "start_ms": 23333,
+      "end_ms": 25267,
+      "text": "哎这张我要收藏一下啊",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "哎这张我要收藏一下啊",
+      "evidence_refs": [
+        "segment:10",
+        "segment:11"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "11",
+      "start_ms": 25267,
+      "end_ms": 27783,
+      "text": "这谁放了我谁放到我相册里的这",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这谁放了我谁放到我相册里的这",
+      "evidence_refs": [
+        "segment:11",
+        "segment:12"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "12",
+      "start_ms": 27783,
+      "end_ms": 29267,
+      "text": "这怎么还有字幕呀",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这怎么还有字幕呀",
+      "evidence_refs": [
+        "segment:12",
+        "segment:13"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "13",
+      "start_ms": 29267,
+      "end_ms": 31333,
+      "text": "不敢收藏了不敢收藏了啊",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "不敢收藏了不敢收藏了啊",
+      "evidence_refs": [
+        "segment:13"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "14",
+      "start_ms": 31333,
+      "end_ms": 32383,
+      "text": "你这是什么呀",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "你这是什么呀",
+      "evidence_refs": [
+        "segment:14"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "15",
+      "start_ms": 41017,
+      "end_ms": 43450,
+      "text": "怎么拍的这个这怎么拍的",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "怎么拍的这个这怎么拍的",
+      "evidence_refs": [
+        "segment:15"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "16",
+      "start_ms": 43450,
+      "end_ms": 45133,
+      "text": "这张图给到一个夯啊",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "这张图给到一个夯啊",
+      "evidence_refs": [
+        "segment:16"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    },
+    {
+      "id": "17",
+      "start_ms": 48333,
+      "end_ms": 52133,
+      "text": "很难忍住不保存啊这太不吉利了",
+      "speaker_id": "S00",
+      "style_id": "user-2f4ded66a113",
+      "base_preset_id": "user-2f4ded66a113",
+      "effect_id": "none",
+      "original_text": "很难忍住不保存啊这太不吉利了",
+      "evidence_refs": [
+        "segment:16"
+      ],
+      "raw_ass_override": "",
+      "appearance_override": {},
+      "appearance_generation": 1,
+      "transform": {}
+    }
+  ],
+  "recipes": {
+    "user-2f4ded66a113": {
+      "name": "北极熊正式@ 副本",
+      "engine": "remotion",
+      "typography": {
+        "fontFamily": "思源黑体 Heavy",
+        "fontSize": 90.0,
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "spacing": 0.0,
+        "scaleX": 100.0,
+        "scaleY": 100.0
+      },
+      "layout": {
+        "alignment": 2,
+        "marginL": 40,
+        "marginR": 40,
+        "marginV": 42,
+        "positionX": 960,
+        "positionY": 1042
+      },
+      "colors": {
+        "fill": "#FFFFFFFF",
+        "outline": "#FF000000",
+        "background": "#000000"
+      },
+      "outline": {
+        "color": "#FF000000",
+        "width": 6.4,
+        "shadow": {
+          "enabled": true,
+          "color": "#FF000000",
+          "opacity": 0.78,
+          "offset_x": 10.0,
+          "offset_y": 10.0,
+          "blur_radius": 15.0,
+          "blur": 15.0,
+          "spread": 0.0,
+          "strength": 10.0
+        }
+      },
+      "background": {
+        "enabled": false,
+        "color": "#000000"
+      },
+      "motion": {
+        "mode": "none",
+        "origin": "none"
+      },
+      "wordHighlight": {},
+      "effects": {
+        "glow": {
+          "enabled": false,
+          "color": "#FFFFFFFF",
+          "opacity": 0.0,
+          "radius": 0.0,
+          "blur": 0.0,
+          "intensity": 1.0,
+          "spread": 0.0,
+          "strength": 0.0
+        }
+      },
+      "ass": {
+        "enabled": false,
+        "tags": []
+      },
+      "visualGraph": {
+        "schema": "2byte.visual-design-graph",
+        "version": 1,
+        "name": "北极熊正式@ 副本",
+        "seed": 0,
+        "textLayer": {
+          "id": "text",
+          "font": {
+            "family": "思源黑体 Heavy",
+            "size": 90.0,
+            "weight": 400,
+            "italic": false
+          },
+          "fill": {
+            "type": "solid",
+            "color": "#FFFFFFFF"
+          },
+          "strokes": [
+            {
+              "color": "#FF000000",
+              "width": 6.4,
+              "opacity": 1.0,
+              "alignment": "OUTSIDE"
+            }
+          ],
+          "shadow": {
+            "enabled": true,
+            "color": "#FF000000",
+            "opacity": 0.78,
+            "offset_x": 10.0,
+            "offset_y": 10.0,
+            "blur_radius": 15.0,
+            "blur": 15.0,
+            "spread": 0.0,
+            "strength": 10.0
+          },
+          "glow": {
+            "enabled": false,
+            "color": "#FFFFFFFF",
+            "opacity": 0.0,
+            "radius": 0.0,
+            "blur": 0.0,
+            "intensity": 1.0,
+            "spread": 0.0,
+            "strength": 0.0
+          },
+          "letterSpacing": 0.0,
+          "lineSpacing": 1.0,
+          "alignment": 2,
+          "emphasis": {}
+        },
+        "panelLayer": {
+          "id": "panel",
+          "primitive": "NONE",
+          "params": {
+            "enabled": false,
+            "color": "#000000"
+          }
+        },
+        "decorationLayers": [],
+        "effectLayers": [],
+        "motionGraph": {
+          "durationMs": 2400,
+          "staggerMs": 0,
+          "tracks": []
+        }
+      }
+    }
+  },
+  "inspector": {
+    "family": "思源黑体 Heavy",
+    "size": 90
+  }
+}

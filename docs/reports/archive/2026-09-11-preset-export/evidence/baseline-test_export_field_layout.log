@@ -1,0 +1,356 @@
+EE                                                                       [100%]
+=================================== ERRORS ====================================
+_ ERROR at setup of test_export_fields_fit_and_stay_stable_on_retheme[size0] __
+
+tmp_path = WindowsPath('C:/Users/12/AppData/Local/Temp/pytest-of-12/pytest-843/test_export_fields_fit_and_sta0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001A314D3CD30>
+
+    @pytest.fixture
+    def workspace(tmp_path, monkeypatch):
+        from twobyteasr import studio_export_ui, theme_manager
+        app = QApplication.instance() or QApplication([])
+        ini = lambda *a: QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(studio_export_ui, "QSettings", ini)
+        monkeypatch.setattr(theme_manager, "_settings", ini)
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+        from twobyteasr.typography import application_font
+        app.setFont(application_font())
+        theme_manager.apply_theme("warm", app)
+        project = SubtitleProject(media=StudioMedia(path=str(tmp_path / "video.mp4"), duration_ms=8000))
+>       window = studio_export_ui.StudioExportWorkspace(project, str(tmp_path / "preview.ass"))
+
+tests\test_export_field_layout.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+twobyteasr\studio_export_ui.py:451: in __init__
+    self._build()
+twobyteasr\studio_export_ui.py:534: in _build
+    self.setup_page = self._setup_page()
+twobyteasr\studio_export_ui.py:583: in _setup_page
+    self._video_settings(column)
+twobyteasr\studio_export_ui.py:851: in _video_settings
+    self._reload_preset_combo()
+twobyteasr\studio_export_ui.py:1356: in _reload_preset_combo
+    for item in self._preset_catalog():
+twobyteasr\studio_export_ui.py:1348: in _preset_catalog
+    catalog = visible_product_presets(self.ffmpeg)
+twobyteasr\export_presets.py:137: in visible_product_presets
+    return [dict(item) for item in PRODUCT_PRESETS if preset_available(item, ffmpeg_path)]
+twobyteasr\export_presets.py:137: in <listcomp>
+    return [dict(item) for item in PRODUCT_PRESETS if preset_available(item, ffmpeg_path)]
+twobyteasr\export_presets.py:132: in preset_available
+    return bool(encoder_choices(ffmpeg_path, requires))
+twobyteasr\studio_render.py:282: in encoder_choices
+    available = available_encoders(ffmpeg_path)
+twobyteasr\studio_render.py:251: in available_encoders
+    completed = _run_probe(
+twobyteasr\studio_render.py:144: in _run_probe
+    return run_hidden_subprocess(
+twobyteasr\processes.py:346: in run_hidden_subprocess
+    process = subprocess.Popen(command_list, **kwargs)
+C:\Users\12\AppData\Local\Programs\Python\Python310\lib\subprocess.py:971: in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Popen: returncode: None args: ['C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\pres...>
+args = 'C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\baseline\\tools\\ffmpeg\\bin\\ffmpeg.exe -hide_banner -encoders'
+executable = None, preexec_fn = None, close_fds = False, pass_fds = ()
+cwd = None
+env = {'ALLUSERSPROFILE': 'C:\\ProgramData', 'APPDATA': 'C:\\Users\\12\\AppData\\Roaming', 'CHOCOLATEYINSTALL': 'C:\\ProgramData\\chocolatey', 'CHOCOLATEYLASTPATHUPDATE': '134145250895598686', ...}
+startupinfo = <subprocess.STARTUPINFO object at 0x000001A314B1EBF0>
+creationflags = 134217728, shell = False, p2cread = Handle(968), p2cwrite = -1
+c2pread = 12, c2pwrite = Handle(980), errread = 13, errwrite = Handle(952)
+unused_restore_signals = True, unused_gid = None, unused_gids = None
+unused_uid = None, unused_umask = -1, unused_start_new_session = False
+
+    def _execute_child(self, args, executable, preexec_fn, close_fds,
+                       pass_fds, cwd, env,
+                       startupinfo, creationflags, shell,
+                       p2cread, p2cwrite,
+                       c2pread, c2pwrite,
+                       errread, errwrite,
+                       unused_restore_signals,
+                       unused_gid, unused_gids, unused_uid,
+                       unused_umask,
+                       unused_start_new_session):
+        """Execute program (MS Windows version)"""
+    
+        assert not pass_fds, "pass_fds not supported on Windows."
+    
+        if isinstance(args, str):
+            pass
+        elif isinstance(args, bytes):
+            if shell:
+                raise TypeError('bytes args is not allowed on Windows')
+            args = list2cmdline([args])
+        elif isinstance(args, os.PathLike):
+            if shell:
+                raise TypeError('path-like args is not allowed when '
+                                'shell is true')
+            args = list2cmdline([args])
+        else:
+            args = list2cmdline(args)
+    
+        if executable is not None:
+            executable = os.fsdecode(executable)
+    
+        # Process startup details
+        if startupinfo is None:
+            startupinfo = STARTUPINFO()
+        else:
+            # bpo-34044: Copy STARTUPINFO since it is modified above,
+            # so the caller can reuse it multiple times.
+            startupinfo = startupinfo.copy()
+    
+        use_std_handles = -1 not in (p2cread, c2pwrite, errwrite)
+        if use_std_handles:
+            startupinfo.dwFlags |= _winapi.STARTF_USESTDHANDLES
+            startupinfo.hStdInput = p2cread
+            startupinfo.hStdOutput = c2pwrite
+            startupinfo.hStdError = errwrite
+    
+        attribute_list = startupinfo.lpAttributeList
+        have_handle_list = bool(attribute_list and
+                                "handle_list" in attribute_list and
+                                attribute_list["handle_list"])
+    
+        # If we were given an handle_list or need to create one
+        if have_handle_list or (use_std_handles and close_fds):
+            if attribute_list is None:
+                attribute_list = startupinfo.lpAttributeList = {}
+            handle_list = attribute_list["handle_list"] = \
+                list(attribute_list.get("handle_list", []))
+    
+            if use_std_handles:
+                handle_list += [int(p2cread), int(c2pwrite), int(errwrite)]
+    
+            handle_list[:] = self._filter_handle_list(handle_list)
+    
+            if handle_list:
+                if not close_fds:
+                    warnings.warn("startupinfo.lpAttributeList['handle_list'] "
+                                  "overriding close_fds", RuntimeWarning)
+    
+                # When using the handle_list we always request to inherit
+                # handles but the only handles that will be inherited are
+                # the ones in the handle_list
+                close_fds = False
+    
+        if shell:
+            startupinfo.dwFlags |= _winapi.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = _winapi.SW_HIDE
+            if not executable:
+                # gh-101283: without a fully-qualified path, before Windows
+                # checks the system directories, it first looks in the
+                # application directory, and also the current directory if
+                # NeedCurrentDirectoryForExePathW(ExeName) is true, so try
+                # to avoid executing unqualified "cmd.exe".
+                comspec = os.environ.get('ComSpec')
+                if not comspec:
+                    system_root = os.environ.get('SystemRoot', '')
+                    comspec = os.path.join(system_root, 'System32', 'cmd.exe')
+                    if not os.path.isabs(comspec):
+                        raise FileNotFoundError('shell not found: neither %ComSpec% nor %SystemRoot% is set')
+                if os.path.isabs(comspec):
+                    executable = comspec
+            else:
+                comspec = executable
+    
+            args = '{} /c "{}"'.format (comspec, args)
+    
+        if cwd is not None:
+            cwd = os.fsdecode(cwd)
+    
+        sys.audit("subprocess.Popen", executable, args, cwd, env)
+    
+        # Start the process
+        try:
+>           hp, ht, pid, tid = _winapi.CreateProcess(executable, args,
+                                     # no special security
+                                     None, None,
+                                     int(not close_fds),
+                                     creationflags,
+                                     env,
+                                     cwd,
+                                     startupinfo)
+E                                    FileNotFoundError: [WinError 2] ϵͳ�Ҳ���ָ�����ļ���
+
+C:\Users\12\AppData\Local\Programs\Python\Python310\lib\subprocess.py:1456: FileNotFoundError
+_ ERROR at setup of test_export_fields_fit_and_stay_stable_on_retheme[size1] __
+
+tmp_path = WindowsPath('C:/Users/12/AppData/Local/Temp/pytest-of-12/pytest-843/test_export_fields_fit_and_sta1')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001A316A0A7D0>
+
+    @pytest.fixture
+    def workspace(tmp_path, monkeypatch):
+        from twobyteasr import studio_export_ui, theme_manager
+        app = QApplication.instance() or QApplication([])
+        ini = lambda *a: QSettings(str(tmp_path / "settings.ini"), QSettings.Format.IniFormat)
+        monkeypatch.setattr(studio_export_ui, "QSettings", ini)
+        monkeypatch.setattr(theme_manager, "_settings", ini)
+        monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
+        from twobyteasr.typography import application_font
+        app.setFont(application_font())
+        theme_manager.apply_theme("warm", app)
+        project = SubtitleProject(media=StudioMedia(path=str(tmp_path / "video.mp4"), duration_ms=8000))
+>       window = studio_export_ui.StudioExportWorkspace(project, str(tmp_path / "preview.ass"))
+
+tests\test_export_field_layout.py:25: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+twobyteasr\studio_export_ui.py:451: in __init__
+    self._build()
+twobyteasr\studio_export_ui.py:534: in _build
+    self.setup_page = self._setup_page()
+twobyteasr\studio_export_ui.py:583: in _setup_page
+    self._video_settings(column)
+twobyteasr\studio_export_ui.py:851: in _video_settings
+    self._reload_preset_combo()
+twobyteasr\studio_export_ui.py:1356: in _reload_preset_combo
+    for item in self._preset_catalog():
+twobyteasr\studio_export_ui.py:1348: in _preset_catalog
+    catalog = visible_product_presets(self.ffmpeg)
+twobyteasr\export_presets.py:137: in visible_product_presets
+    return [dict(item) for item in PRODUCT_PRESETS if preset_available(item, ffmpeg_path)]
+twobyteasr\export_presets.py:137: in <listcomp>
+    return [dict(item) for item in PRODUCT_PRESETS if preset_available(item, ffmpeg_path)]
+twobyteasr\export_presets.py:132: in preset_available
+    return bool(encoder_choices(ffmpeg_path, requires))
+twobyteasr\studio_render.py:282: in encoder_choices
+    available = available_encoders(ffmpeg_path)
+twobyteasr\studio_render.py:251: in available_encoders
+    completed = _run_probe(
+twobyteasr\studio_render.py:144: in _run_probe
+    return run_hidden_subprocess(
+twobyteasr\processes.py:346: in run_hidden_subprocess
+    process = subprocess.Popen(command_list, **kwargs)
+C:\Users\12\AppData\Local\Programs\Python\Python310\lib\subprocess.py:971: in __init__
+    self._execute_child(args, executable, preexec_fn, close_fds,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <Popen: returncode: None args: ['C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\pres...>
+args = 'C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\baseline\\tools\\ffmpeg\\bin\\ffmpeg.exe -hide_banner -encoders'
+executable = None, preexec_fn = None, close_fds = False, pass_fds = ()
+cwd = None
+env = {'ALLUSERSPROFILE': 'C:\\ProgramData', 'APPDATA': 'C:\\Users\\12\\AppData\\Roaming', 'CHOCOLATEYINSTALL': 'C:\\ProgramData\\chocolatey', 'CHOCOLATEYLASTPATHUPDATE': '134145250895598686', ...}
+startupinfo = <subprocess.STARTUPINFO object at 0x000001A316A0B130>
+creationflags = 134217728, shell = False, p2cread = Handle(988), p2cwrite = -1
+c2pread = 12, c2pwrite = Handle(1072), errread = 13, errwrite = Handle(1092)
+unused_restore_signals = True, unused_gid = None, unused_gids = None
+unused_uid = None, unused_umask = -1, unused_start_new_session = False
+
+    def _execute_child(self, args, executable, preexec_fn, close_fds,
+                       pass_fds, cwd, env,
+                       startupinfo, creationflags, shell,
+                       p2cread, p2cwrite,
+                       c2pread, c2pwrite,
+                       errread, errwrite,
+                       unused_restore_signals,
+                       unused_gid, unused_gids, unused_uid,
+                       unused_umask,
+                       unused_start_new_session):
+        """Execute program (MS Windows version)"""
+    
+        assert not pass_fds, "pass_fds not supported on Windows."
+    
+        if isinstance(args, str):
+            pass
+        elif isinstance(args, bytes):
+            if shell:
+                raise TypeError('bytes args is not allowed on Windows')
+            args = list2cmdline([args])
+        elif isinstance(args, os.PathLike):
+            if shell:
+                raise TypeError('path-like args is not allowed when '
+                                'shell is true')
+            args = list2cmdline([args])
+        else:
+            args = list2cmdline(args)
+    
+        if executable is not None:
+            executable = os.fsdecode(executable)
+    
+        # Process startup details
+        if startupinfo is None:
+            startupinfo = STARTUPINFO()
+        else:
+            # bpo-34044: Copy STARTUPINFO since it is modified above,
+            # so the caller can reuse it multiple times.
+            startupinfo = startupinfo.copy()
+    
+        use_std_handles = -1 not in (p2cread, c2pwrite, errwrite)
+        if use_std_handles:
+            startupinfo.dwFlags |= _winapi.STARTF_USESTDHANDLES
+            startupinfo.hStdInput = p2cread
+            startupinfo.hStdOutput = c2pwrite
+            startupinfo.hStdError = errwrite
+    
+        attribute_list = startupinfo.lpAttributeList
+        have_handle_list = bool(attribute_list and
+                                "handle_list" in attribute_list and
+                                attribute_list["handle_list"])
+    
+        # If we were given an handle_list or need to create one
+        if have_handle_list or (use_std_handles and close_fds):
+            if attribute_list is None:
+                attribute_list = startupinfo.lpAttributeList = {}
+            handle_list = attribute_list["handle_list"] = \
+                list(attribute_list.get("handle_list", []))
+    
+            if use_std_handles:
+                handle_list += [int(p2cread), int(c2pwrite), int(errwrite)]
+    
+            handle_list[:] = self._filter_handle_list(handle_list)
+    
+            if handle_list:
+                if not close_fds:
+                    warnings.warn("startupinfo.lpAttributeList['handle_list'] "
+                                  "overriding close_fds", RuntimeWarning)
+    
+                # When using the handle_list we always request to inherit
+                # handles but the only handles that will be inherited are
+                # the ones in the handle_list
+                close_fds = False
+    
+        if shell:
+            startupinfo.dwFlags |= _winapi.STARTF_USESHOWWINDOW
+            startupinfo.wShowWindow = _winapi.SW_HIDE
+            if not executable:
+                # gh-101283: without a fully-qualified path, before Windows
+                # checks the system directories, it first looks in the
+                # application directory, and also the current directory if
+                # NeedCurrentDirectoryForExePathW(ExeName) is true, so try
+                # to avoid executing unqualified "cmd.exe".
+                comspec = os.environ.get('ComSpec')
+                if not comspec:
+                    system_root = os.environ.get('SystemRoot', '')
+                    comspec = os.path.join(system_root, 'System32', 'cmd.exe')
+                    if not os.path.isabs(comspec):
+                        raise FileNotFoundError('shell not found: neither %ComSpec% nor %SystemRoot% is set')
+                if os.path.isabs(comspec):
+                    executable = comspec
+            else:
+                comspec = executable
+    
+            args = '{} /c "{}"'.format (comspec, args)
+    
+        if cwd is not None:
+            cwd = os.fsdecode(cwd)
+    
+        sys.audit("subprocess.Popen", executable, args, cwd, env)
+    
+        # Start the process
+        try:
+>           hp, ht, pid, tid = _winapi.CreateProcess(executable, args,
+                                     # no special security
+                                     None, None,
+                                     int(not close_fds),
+                                     creationflags,
+                                     env,
+                                     cwd,
+                                     startupinfo)
+E                                    FileNotFoundError: [WinError 2] ϵͳ�Ҳ���ָ�����ļ���
+
+C:\Users\12\AppData\Local\Programs\Python\Python310\lib\subprocess.py:1456: FileNotFoundError
+=========================== short test summary info ===========================
+ERROR tests\test_export_field_layout.py::test_export_fields_fit_and_stay_stable_on_retheme[size0]
+ERROR tests\test_export_field_layout.py::test_export_fields_fit_and_stay_stable_on_retheme[size1]
+2 errors in 0.89s

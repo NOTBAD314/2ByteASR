@@ -1,0 +1,249 @@
+[
+  {
+    "mode": "bare",
+    "measured_wall": 11.879410199995618,
+    "mean_cpu": 12.2539375,
+    "peak_rss": 679784448,
+    "peak_observed_logical_reads": 291026608,
+    "peak_observed_logical_writes": 79976197,
+    "gpu": {
+      " memory.used [MiB]": {
+        "mean": 6499.379310344828,
+        "peak": 6661.0
+      },
+      " utilization.gpu [%]": {
+        "mean": 10.0,
+        "peak": 18.0
+      },
+      " utilization.encoder [%]": {
+        "mean": 24.82758620689655,
+        "peak": 48.0
+      },
+      " utilization.decoder [%]": {
+        "mean": 0.6206896551724138,
+        "peak": 22.0
+      }
+    },
+    "production_wall": 11.598116699999082,
+    "timings": [
+      {
+        "at": 3.17998849999276,
+        "event": "process_started",
+        "value": {
+          "pid": 22300
+        }
+      },
+      {
+        "at": 9.751951999991434,
+        "event": "exit_code",
+        "value": 0
+      }
+    ],
+    "first_progress": 3.7858896999969147
+  },
+  {
+    "mode": "native",
+    "measured_wall": 11.685184100002516,
+    "mean_cpu": 11.763937499999999,
+    "peak_rss": 691265536,
+    "peak_observed_logical_reads": 1076985208,
+    "peak_observed_logical_writes": 79719251,
+    "gpu": {
+      " memory.used [MiB]": {
+        "mean": 6319.620689655172,
+        "peak": 6473.0
+      },
+      " utilization.gpu [%]": {
+        "mean": 8.931034482758621,
+        "peak": 14.0
+      },
+      " utilization.encoder [%]": {
+        "mean": 26.482758620689655,
+        "peak": 48.0
+      },
+      " utilization.decoder [%]": {
+        "mean": 2.086206896551724,
+        "peak": 4.0
+      }
+    },
+    "production_wall": 11.14415020000888,
+    "timings": [
+      {
+        "at": 2.8799603000079514,
+        "event": "process_started",
+        "value": {
+          "pid": 105852
+        }
+      },
+      {
+        "at": 9.448107700009132,
+        "event": "exit_code",
+        "value": 0
+      }
+    ],
+    "first_progress": 3.49753839999903
+  },
+  {
+    "mode": "advanced",
+    "measured_wall": 29.167210600004182,
+    "mean_cpu": 7.77185,
+    "peak_rss": 1317793792,
+    "peak_observed_logical_reads": 1608917032,
+    "peak_observed_logical_writes": 185934755,
+    "gpu": {
+      " memory.used [MiB]": {
+        "mean": 6326.482269503546,
+        "peak": 6534.0
+      },
+      " utilization.gpu [%]": {
+        "mean": 7.219858156028369,
+        "peak": 15.0
+      },
+      " utilization.encoder [%]": {
+        "mean": 10.418439716312056,
+        "peak": 48.0
+      },
+      " utilization.decoder [%]": {
+        "mean": 1.2695035460992907,
+        "peak": 2.0
+      }
+    },
+    "production_wall": 28.565955199999735,
+    "timings": [
+      {
+        "at": 28.56303650001064,
+        "event": "static_caption_timings",
+        "value": {
+          "subtitle_stills": 16.255472900011227,
+          "encode": 7.020889599996735,
+          "validate": 1.7307908000075258,
+          "wall": 26.132308200001717,
+          "static_images": 20,
+          "temporary_png_bytes": 837750,
+          "encoder": "h264_nvenc"
+        }
+      }
+    ],
+    "first_progress": null
+  },
+  {
+    "mode": "html",
+    "measured_wall": 221.4825836999953,
+    "mean_cpu": 12.583620689655172,
+    "peak_rss": 4086149120,
+    "peak_observed_logical_reads": 2424045499,
+    "peak_observed_logical_writes": 1416665081,
+    "gpu": {
+      " memory.used [MiB]": {
+        "mean": 2180.747906976744,
+        "peak": 2341.0
+      },
+      " utilization.gpu [%]": {
+        "mean": 6.766511627906977,
+        "peak": 13.0
+      },
+      " utilization.encoder [%]": {
+        "mean": 1.4204651162790698,
+        "peak": 48.0
+      },
+      " utilization.decoder [%]": {
+        "mean": 0.0,
+        "peak": 0.0
+      }
+    },
+    "production_wall": 221.47588109999197,
+    "timings": [
+      {
+        "at": 221.47566440000082,
+        "event": "advanced_timings",
+        "value": {
+          "remotion": 202.6314041000005,
+          "overlay_segments": 4,
+          "overlay_cache": "segments",
+          "ffmpeg_composite": 9.03823679999914,
+          "mux": 1.8687088000006042,
+          "wall": 218.088242599988
+        }
+      }
+    ],
+    "first_progress": null
+  },
+  {
+    "mode": "cpu-ass",
+    "measured_wall": 6.603007199999411,
+    "mean_cpu": 8.744977678571429,
+    "peak_rss": 604651520,
+    "peak_observed_logical_reads": 208824593,
+    "peak_observed_logical_writes": 81679220,
+    "gpu": {
+      " memory.used [MiB]": {
+        "mean": 6840.25,
+        "peak": 6978.0
+      },
+      " utilization.gpu [%]": {
+        "mean": 14.90625,
+        "peak": 18.0
+      },
+      " utilization.encoder [%]": {
+        "mean": 42.0,
+        "peak": 48.0
+      },
+      " utilization.decoder [%]": {
+        "mean": 2.65625,
+        "peak": 5.0
+      }
+    }
+  },
+  {
+    "mode": "cuda-ass",
+    "measured_wall": 6.611446499999147,
+    "mean_cpu": 3.565625,
+    "peak_rss": 568139776,
+    "peak_observed_logical_reads": 207418735,
+    "peak_observed_logical_writes": 80348231,
+    "gpu": {
+      " memory.used [MiB]": {
+        "mean": 6836.3125,
+        "peak": 6962.0
+      },
+      " utilization.gpu [%]": {
+        "mean": 22.15625,
+        "peak": 26.0
+      },
+      " utilization.encoder [%]": {
+        "mean": 41.6875,
+        "peak": 48.0
+      },
+      " utilization.decoder [%]": {
+        "mean": 21.6875,
+        "peak": 27.0
+      }
+    }
+  },
+  {
+    "mode": "cuda-gpu",
+    "measured_wall": 6.498205399999279,
+    "mean_cpu": 1.2220982142857144,
+    "peak_rss": 409047040,
+    "peak_observed_logical_reads": 89345570,
+    "peak_observed_logical_writes": 81113287,
+    "gpu": {
+      " memory.used [MiB]": {
+        "mean": 6819.75,
+        "peak": 6953.0
+      },
+      " utilization.gpu [%]": {
+        "mean": 8.96875,
+        "peak": 21.0
+      },
+      " utilization.encoder [%]": {
+        "mean": 43.5,
+        "peak": 48.0
+      },
+      " utilization.decoder [%]": {
+        "mean": 19.375,
+        "peak": 25.0
+      }
+    }
+  }
+]

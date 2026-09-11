@@ -1,0 +1,15 @@
+.....................                                                    [100%]
+============================== warnings summary ===============================
+tests/test_p67_interactive_runtime_style.py::test_interactive_actions_spawn_zero_processes
+tests/test_p67_interactive_runtime_style.py::test_interactive_actions_create_zero_top_level_windows
+tests/test_p67_interactive_runtime_style.py::test_t_creation_hides_transform_until_commit
+  C:\Users\12\Desktop\2ByteASR\twobyteasr\studio_canvas_edit.py:186: DeprecationWarning: Function: 'QApplication.setActiveWindow(QWidget *act)' is marked as deprecated, please check the documentation for more information.
+    QApplication.setActiveWindow(self.window())
+
+tests/test_p67_interactive_runtime_style.py::test_transform_box_moves_actual_subtitle
+tests/test_p67_interactive_runtime_style.py::test_transform_box_moves_actual_subtitle
+  C:\Users\12\Desktop\2ByteASR\twobyteasr\studio_project.py:242: DeprecationWarning: Function: 'QColor.isValidColor(const QString &name)' is marked as deprecated, please check the documentation for more information.
+    if not QColor.isValidColor(color):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+21 passed, 5 warnings in 8.78s

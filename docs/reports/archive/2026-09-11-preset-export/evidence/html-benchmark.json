@@ -1,0 +1,517 @@
+{
+  "elapsed": 221.47588109999197,
+  "events": [
+    {
+      "at": 3.432903199995053,
+      "event": "advanced_window",
+      "value": {
+        "start": 0.0,
+        "duration": 57.55,
+        "job_start": 0.0,
+        "job_duration": 57.55
+      }
+    },
+    {
+      "at": 6.852611499998602,
+      "event": "html_pixel_preflight",
+      "value": {
+        "cue": "1",
+        "frame": 51,
+        "alpha_bbox": [
+          525,
+          789,
+          1394,
+          1032
+        ]
+      }
+    },
+    {
+      "at": 6.857829600005061,
+      "event": "html_pixel_preflight",
+      "value": {
+        "cue": "7",
+        "frame": 939,
+        "alpha_bbox": [
+          292,
+          788,
+          1628,
+          1032
+        ]
+      }
+    },
+    {
+      "at": 7.313254399996367,
+      "event": "html_pixel_preflight_seconds",
+      "value": 3.85603720000654
+    },
+    {
+      "at": 7.358586999995168,
+      "event": "advanced_overlay_cache",
+      "value": {
+        "hit": false
+      }
+    },
+    {
+      "at": 7.3588654000050155,
+      "event": "advanced_overlay_command",
+      "value": [
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\node\\node.exe",
+        "--require",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\process_policy.cjs",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\node_modules\\@remotion\\cli\\remotion-cli.js",
+        "render",
+        "src/index.ts",
+        "SubtitleOverlay",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\subtitle-overlay.mov",
+        "--props=C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\recipe.json",
+        "--codec=prores",
+        "--prores-profile=4444",
+        "--pixel-format=yuva444p10le",
+        "--image-format=png",
+        "--log=verbose",
+        "--concurrency=2",
+        "--browser-executable=C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"
+      ]
+    },
+    {
+      "at": 7.365870099994936,
+      "event": "advanced_overlay_parallelism",
+      "value": {
+        "processes": 2,
+        "pages_per_process": 1,
+        "total_pages": 2
+      }
+    },
+    {
+      "at": 7.366747799998848,
+      "event": "advanced_overlay_segment_command",
+      "value": {
+        "start": 8,
+        "end": 158,
+        "frames": 151,
+        "concurrency": 1
+      }
+    },
+    {
+      "at": 7.366905599992606,
+      "event": "advanced_overlay_segment_command",
+      "value": {
+        "start": 263,
+        "end": 1951,
+        "frames": 1689,
+        "concurrency": 1
+      }
+    },
+    {
+      "at": 13.48597609999706,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 55,
+        "total": 2575,
+        "percent": 4.1,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 21.348509000003105,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 198,
+        "total": 2575,
+        "percent": 9.5,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 28.732976100000087,
+      "event": "advanced_overlay_segment_command",
+      "value": {
+        "start": 2453,
+        "end": 2716,
+        "frames": 264,
+        "concurrency": 1
+      }
+    },
+    {
+      "at": 31.667830699996557,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 341,
+        "total": 2575,
+        "percent": 14.8,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 39.61259259999497,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 484,
+        "total": 2575,
+        "percent": 20.2,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 47.59199380000064,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 627,
+        "total": 2575,
+        "percent": 25.6,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 55.45863819999795,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 770,
+        "total": 2575,
+        "percent": 31.0,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 63.137676099999226,
+      "event": "advanced_overlay_segment_command",
+      "value": {
+        "start": 2891,
+        "end": 3361,
+        "frames": 471,
+        "concurrency": 1
+      }
+    },
+    {
+      "at": 64.24935949999781,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 913,
+        "total": 2575,
+        "percent": 36.4,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 73.00820100000419,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 1056,
+        "total": 2575,
+        "percent": 41.8,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 80.93637339999259,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 1199,
+        "total": 2575,
+        "percent": 47.2,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 88.84403140000359,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 1342,
+        "total": 2575,
+        "percent": 52.6,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 95.90713189999224,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 1485,
+        "total": 2575,
+        "percent": 57.9,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 102.60424210000201,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 1628,
+        "total": 2575,
+        "percent": 63.3,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 110.54929860000266,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 1771,
+        "total": 2575,
+        "percent": 68.7,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 122.77705829999468,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 1914,
+        "total": 2575,
+        "percent": 74.1,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 138.60331510000105,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 2057,
+        "total": 2575,
+        "percent": 79.5,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 154.500870200005,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 2200,
+        "total": 2575,
+        "percent": 84.9,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 170.30475929999375,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 2343,
+        "total": 2575,
+        "percent": 90.3,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 186.27639620000264,
+      "event": "advanced_overlay_progress",
+      "value": {
+        "frame": 2486,
+        "total": 2575,
+        "percent": 95.6,
+        "parallel": 2
+      }
+    },
+    {
+      "at": 210.5193311000039,
+      "event": "advanced_composite_command",
+      "value": [
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-y",
+        "-i",
+        "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\overlay-seg0-8-158.mov",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\overlay-seg1-263-1951.mov",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\overlay-seg2-2453-2716.mov",
+        "-i",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\overlay-seg3-2891-3361.mov",
+        "-t",
+        "57.550",
+        "-filter_complex",
+        "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[base];[1:v]setpts=PTS+0.13333/TB[ov0];[base][ov0]overlay=0:0:format=auto:eof_action=pass:enable='between(t,0.13333,2.65000)'[m0];[2:v]setpts=PTS+4.38333/TB[ov1];[m0][ov1]overlay=0:0:format=auto:eof_action=pass:enable='between(t,4.38333,32.53333)'[m1];[3:v]setpts=PTS+40.88333/TB[ov2];[m1][ov2]overlay=0:0:format=auto:eof_action=pass:enable='between(t,40.88333,45.28333)'[m2];[4:v]setpts=PTS+48.18333/TB[ov3];[m2][ov3]overlay=0:0:format=auto:eof_action=pass:enable='between(t,48.18333,56.03333)'[v]",
+        "-map",
+        "[v]",
+        "-map",
+        "0:a?",
+        "-c:v",
+        "h264_nvenc",
+        "-rc",
+        "vbr",
+        "-cq",
+        "20",
+        "-b:v",
+        "0",
+        "-pix_fmt",
+        "yuv420p",
+        "-preset",
+        "p4",
+        "-r",
+        "60",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        "-progress",
+        "pipe:1",
+        "-nostats",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\output.partial.mp4"
+      ]
+    },
+    {
+      "at": 221.4259646999999,
+      "event": "validated_output",
+      "value": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "mime_codec_string": "avc1.64002a",
+            "width": 1920,
+            "height": 1080,
+            "coded_width": 1920,
+            "coded_height": 1080,
+            "has_b_frames": 2,
+            "sample_aspect_ratio": "1:1",
+            "display_aspect_ratio": "16:9",
+            "pix_fmt": "yuv420p",
+            "level": 42,
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "60/1",
+            "avg_frame_rate": "60/1",
+            "time_base": "1/15360",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 883968,
+            "duration": "57.550000",
+            "bit_rate": "13085278",
+            "bits_per_raw_sample": "8",
+            "nb_frames": "3453",
+            "extradata_size": 60,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.1.100 h264_nvenc"
+            }
+          },
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "codec_long_name": "AAC (Advanced Audio Coding)",
+            "profile": "LC",
+            "codec_type": "audio",
+            "codec_tag_string": "mp4a",
+            "codec_tag": "0x6134706d",
+            "mime_codec_string": "mp4a.40.2",
+            "sample_fmt": "fltp",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "bits_per_sample": 0,
+            "initial_padding": 0,
+            "id": "0x2",
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/48000",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 2762400,
+            "duration": "57.550000",
+            "bit_rate": "189367",
+            "nb_frames": "2698",
+            "extradata_size": 2,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "eng",
+              "handler_name": "#Mainconcept MP4 Sound Media Handler"
+            }
+          }
+        ],
+        "format": {
+          "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\2byteasr-advanced-4ri85069\\output.partial.mp4",
+          "nb_streams": 2,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.000000",
+          "duration": "57.550000",
+          "size": "95587985",
+          "bit_rate": "13287643",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "isom",
+            "minor_version": "512",
+            "compatible_brands": "isomiso2avc1mp41",
+            "encoder": "Lavf63.1.100"
+          }
+        }
+      }
+    },
+    {
+      "at": 221.4756631999917,
+      "event": "advanced_output_verified",
+      "value": {
+        "exists": true,
+        "size": 95587985
+      }
+    },
+    {
+      "at": 221.47566440000082,
+      "event": "advanced_timings",
+      "value": {
+        "remotion": 202.6314041000005,
+        "overlay_segments": 4,
+        "overlay_cache": "segments",
+        "ffmpeg_composite": 9.03823679999914,
+        "mux": 1.8687088000006042,
+        "wall": 218.088242599988
+      }
+    }
+  ]
+}

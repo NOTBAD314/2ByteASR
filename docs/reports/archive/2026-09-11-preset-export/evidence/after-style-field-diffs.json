@@ -1,0 +1,98 @@
+[
+  {
+    "from": "before",
+    "to": "current",
+    "authored_style": [],
+    "resolved_snapshot": [
+      {
+        "field": "/appearance_generation",
+        "before": 1,
+        "after": 2
+      },
+      {
+        "field": "/resolved_caption/recipe_json",
+        "before": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@ 副本\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":15.0,\"blur_radius\":15.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.78,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@ 副本\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":15.0,\"blur_radius\":15.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.78,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "after": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}"
+      },
+      {
+        "field": "/shadow/blur",
+        "before": 15.0,
+        "after": 13.0
+      },
+      {
+        "field": "/shadow/blur_radius",
+        "before": 15.0,
+        "after": 13.0
+      },
+      {
+        "field": "/shadow/opacity",
+        "before": 0.78,
+        "after": 0.5
+      },
+      {
+        "field": "/style_recipe/name",
+        "before": "北极熊正式@ 副本",
+        "after": "北极熊正式@"
+      },
+      {
+        "field": "/style_recipe/outline/shadow/blur",
+        "before": 15.0,
+        "after": 13.0
+      },
+      {
+        "field": "/style_recipe/outline/shadow/blur_radius",
+        "before": 15.0,
+        "after": 13.0
+      },
+      {
+        "field": "/style_recipe/outline/shadow/opacity",
+        "before": 0.78,
+        "after": 0.5
+      },
+      {
+        "field": "/style_recipe/visualGraph/name",
+        "before": "北极熊正式@ 副本",
+        "after": "北极熊正式@"
+      },
+      {
+        "field": "/style_recipe/visualGraph/textLayer/shadow/blur",
+        "before": 15.0,
+        "after": 13.0
+      },
+      {
+        "field": "/style_recipe/visualGraph/textLayer/shadow/blur_radius",
+        "before": 15.0,
+        "after": 13.0
+      },
+      {
+        "field": "/style_recipe/visualGraph/textLayer/shadow/opacity",
+        "before": 0.78,
+        "after": 0.5
+      }
+    ]
+  },
+  {
+    "from": "current",
+    "to": "selected",
+    "authored_style": [],
+    "resolved_snapshot": []
+  },
+  {
+    "from": "selected",
+    "to": "speaker",
+    "authored_style": [],
+    "resolved_snapshot": []
+  },
+  {
+    "from": "speaker",
+    "to": "all",
+    "authored_style": [],
+    "resolved_snapshot": []
+  },
+  {
+    "from": "all",
+    "to": "reopened",
+    "authored_style": [],
+    "resolved_snapshot": []
+  }
+]

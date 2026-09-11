@@ -1,0 +1,971 @@
+{
+  "mode": "native",
+  "elapsed": 11.14415020000888,
+  "events": [
+    {
+      "at": 0.00292470000567846,
+      "event": "progress",
+      "value": {
+        "stage": "prepare_project",
+        "stage_label": "准备工程",
+        "message": "检查媒体实际首尾 PTS 与完整可解码性…",
+        "indeterminate": "1"
+      }
+    },
+    {
+      "at": 2.392370600005961,
+      "event": "progress",
+      "value": {
+        "stage": "prepare_project",
+        "stage_label": "准备工程",
+        "message": "正在解析工程并检查输入文件…",
+        "indeterminate": "1"
+      }
+    },
+    {
+      "at": 2.3926041000086116,
+      "event": "progress",
+      "value": {
+        "stage": "prepare_subtitles",
+        "stage_label": "准备字幕",
+        "message": "正在准备 Native ASS 字幕烧录…",
+        "indeterminate": "1"
+      }
+    },
+    {
+      "at": 2.8753968000091845,
+      "event": "command_created",
+      "value": [
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+        "-hide_banner",
+        "-loglevel",
+        "warning",
+        "-y",
+        "-i",
+        "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+        "-t",
+        "57.550",
+        "-map",
+        "0:v:0",
+        "-map",
+        "0:a?",
+        "-vf",
+        "ass=filename='C\\:/Users/12/Desktop/2ByteASR/tmp/preset-export-20260911/native.ass':fontsdir='C\\:/Users/12/Desktop/2ByteASR/assets/fonts'",
+        "-c:v",
+        "h264_nvenc",
+        "-rc",
+        "vbr",
+        "-cq",
+        "20",
+        "-b:v",
+        "0",
+        "-preset",
+        "p4",
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        "60",
+        "-c:a",
+        "copy",
+        "-movflags",
+        "+faststart",
+        "-progress",
+        "pipe:1",
+        "-nostats",
+        "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.native.57caa0cba671441183b5011a2f2456f4.partial.mp4"
+      ]
+    },
+    {
+      "at": 2.8799603000079514,
+      "event": "process_started",
+      "value": {
+        "pid": 105852
+      }
+    },
+    {
+      "at": 2.8799681999953464,
+      "event": "progress",
+      "value": {
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "message": "正在初始化编码器…",
+        "indeterminate": "1",
+        "duration_seconds": "57.550000"
+      }
+    },
+    {
+      "at": 2.95850259999861,
+      "event": "first_stderr_line",
+      "value": "[Parsed_ass_0 @ 0000016b003e0e00] Error opening memory font 'Cubic11-OFL.txt'"
+    },
+    {
+      "at": 3.4975357000075746,
+      "event": "progress_received",
+      "value": {
+        "frame": "152",
+        "fps": "0.00",
+        "stream_0_0_q": "16.0",
+        "bitrate": "17153.8kbits/s",
+        "total_size": "6815792",
+        "out_time_us": "3178667",
+        "out_time_ms": "3178667",
+        "out_time": "00:00:03.178667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "6.04x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 3.49753839999903,
+      "event": "progress",
+      "value": {
+        "frame": "152",
+        "fps": "0.00",
+        "stream_0_0_q": "16.0",
+        "bitrate": "17153.8kbits/s",
+        "total_size": "6815792",
+        "out_time_us": "3178667",
+        "out_time_ms": "3178667",
+        "out_time": "00:00:03.178667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "6.04x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 4.008581900008721,
+      "event": "progress_received",
+      "value": {
+        "frame": "438",
+        "fps": "422.23",
+        "stream_0_0_q": "16.0",
+        "bitrate": "15728.7kbits/s",
+        "total_size": "15728688",
+        "out_time_us": "8000000",
+        "out_time_ms": "8000000",
+        "out_time": "00:00:08.000000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "7.71x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 4.008584299997892,
+      "event": "progress",
+      "value": {
+        "frame": "438",
+        "fps": "422.23",
+        "stream_0_0_q": "16.0",
+        "bitrate": "15728.7kbits/s",
+        "total_size": "15728688",
+        "out_time_us": "8000000",
+        "out_time_ms": "8000000",
+        "out_time": "00:00:08.000000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "7.71x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 4.5251182000065455,
+      "event": "progress_received",
+      "value": {
+        "frame": "730",
+        "fps": "469.78",
+        "stream_0_0_q": "14.0",
+        "bitrate": "14370.0kbits/s",
+        "total_size": "23068720",
+        "out_time_us": "12842667",
+        "out_time_ms": "12842667",
+        "out_time": "00:00:12.842667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.26x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 4.525120300007984,
+      "event": "progress",
+      "value": {
+        "frame": "730",
+        "fps": "469.78",
+        "stream_0_0_q": "14.0",
+        "bitrate": "14370.0kbits/s",
+        "total_size": "23068720",
+        "out_time_us": "12842667",
+        "out_time_ms": "12842667",
+        "out_time": "00:00:12.842667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.26x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 5.044145100007881,
+      "event": "progress_received",
+      "value": {
+        "frame": "1008",
+        "fps": "486.26",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11970.6kbits/s",
+        "total_size": "25952304",
+        "out_time_us": "17344000",
+        "out_time_ms": "17344000",
+        "out_time": "00:00:17.344000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.37x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 5.0441471000085585,
+      "event": "progress",
+      "value": {
+        "frame": "1008",
+        "fps": "486.26",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11970.6kbits/s",
+        "total_size": "25952304",
+        "out_time_us": "17344000",
+        "out_time_ms": "17344000",
+        "out_time": "00:00:17.344000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.37x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 5.565208500003791,
+      "event": "progress_received",
+      "value": {
+        "frame": "1308",
+        "fps": "505.13",
+        "stream_0_0_q": "13.0",
+        "bitrate": "10342.9kbits/s",
+        "total_size": "29098032",
+        "out_time_us": "22506667",
+        "out_time_ms": "22506667",
+        "out_time": "00:00:22.506667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.69x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 5.565210400003707,
+      "event": "progress",
+      "value": {
+        "frame": "1308",
+        "fps": "505.13",
+        "stream_0_0_q": "13.0",
+        "bitrate": "10342.9kbits/s",
+        "total_size": "29098032",
+        "out_time_us": "22506667",
+        "out_time_ms": "22506667",
+        "out_time": "00:00:22.506667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.69x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 6.067815800008248,
+      "event": "progress_received",
+      "value": {
+        "frame": "1586",
+        "fps": "512.17",
+        "stream_0_0_q": "13.0",
+        "bitrate": "10482.7kbits/s",
+        "total_size": "35389488",
+        "out_time_us": "27008000",
+        "out_time_ms": "27008000",
+        "out_time": "00:00:27.008000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.72x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 6.067818800001987,
+      "event": "progress",
+      "value": {
+        "frame": "1586",
+        "fps": "512.17",
+        "stream_0_0_q": "13.0",
+        "bitrate": "10482.7kbits/s",
+        "total_size": "35389488",
+        "out_time_us": "27008000",
+        "out_time_ms": "27008000",
+        "out_time": "00:00:27.008000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.72x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 6.58417339999869,
+      "event": "progress_received",
+      "value": {
+        "frame": "1880",
+        "fps": "520.35",
+        "stream_0_0_q": "15.0",
+        "bitrate": "11403.3kbits/s",
+        "total_size": "45613104",
+        "out_time_us": "32000000",
+        "out_time_ms": "32000000",
+        "out_time": "00:00:32.000000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.86x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 6.584176200005459,
+      "event": "progress",
+      "value": {
+        "frame": "1880",
+        "fps": "520.35",
+        "stream_0_0_q": "15.0",
+        "bitrate": "11403.3kbits/s",
+        "total_size": "45613104",
+        "out_time_us": "32000000",
+        "out_time_ms": "32000000",
+        "out_time": "00:00:32.000000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.86x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 7.102053499998874,
+      "event": "progress_received",
+      "value": {
+        "frame": "2175",
+        "fps": "526.53",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11327.5kbits/s",
+        "total_size": "52166704",
+        "out_time_us": "36842667",
+        "out_time_ms": "36842667",
+        "out_time": "00:00:36.842667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.92x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 7.102057299998705,
+      "event": "progress",
+      "value": {
+        "frame": "2175",
+        "fps": "526.53",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11327.5kbits/s",
+        "total_size": "52166704",
+        "out_time_us": "36842667",
+        "out_time_ms": "36842667",
+        "out_time": "00:00:36.842667",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.92x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 7.611621000003652,
+      "event": "progress_received",
+      "value": {
+        "frame": "2465",
+        "fps": "531.21",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11218.9kbits/s",
+        "total_size": "58458160",
+        "out_time_us": "41685333",
+        "out_time_ms": "41685333",
+        "out_time": "00:00:41.685333",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.98x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 7.611625200006529,
+      "event": "progress",
+      "value": {
+        "frame": "2465",
+        "fps": "531.21",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11218.9kbits/s",
+        "total_size": "58458160",
+        "out_time_us": "41685333",
+        "out_time_ms": "41685333",
+        "out_time": "00:00:41.685333",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.98x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 8.140455500004464,
+      "event": "progress_received",
+      "value": {
+        "frame": "2764",
+        "fps": "534.71",
+        "stream_0_0_q": "13.0",
+        "bitrate": "11052.5kbits/s",
+        "total_size": "64487472",
+        "out_time_us": "46677333",
+        "out_time_ms": "46677333",
+        "out_time": "00:00:46.677333",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "9.03x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 8.140460800001165,
+      "event": "progress",
+      "value": {
+        "frame": "2764",
+        "fps": "534.71",
+        "stream_0_0_q": "13.0",
+        "bitrate": "11052.5kbits/s",
+        "total_size": "64487472",
+        "out_time_us": "46677333",
+        "out_time_ms": "46677333",
+        "out_time": "00:00:46.677333",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "9.03x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 8.65627000000677,
+      "event": "progress_received",
+      "value": {
+        "frame": "3050",
+        "fps": "536.50",
+        "stream_0_0_q": "13.0",
+        "bitrate": "11560.4kbits/s",
+        "total_size": "74448944",
+        "out_time_us": "51520000",
+        "out_time_ms": "51520000",
+        "out_time": "00:00:51.520000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "9.06x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 8.656274799999665,
+      "event": "progress",
+      "value": {
+        "frame": "3050",
+        "fps": "536.50",
+        "stream_0_0_q": "13.0",
+        "bitrate": "11560.4kbits/s",
+        "total_size": "74448944",
+        "out_time_us": "51520000",
+        "out_time_ms": "51520000",
+        "out_time": "00:00:51.520000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "9.06x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 9.182780000002822,
+      "event": "progress_received",
+      "value": {
+        "frame": "3347",
+        "fps": "538.83",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11207.2kbits/s",
+        "total_size": "79167536",
+        "out_time_us": "56512000",
+        "out_time_ms": "56512000",
+        "out_time": "00:00:56.512000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": " 9.1x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 9.182782200005022,
+      "event": "progress",
+      "value": {
+        "frame": "3347",
+        "fps": "538.83",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11207.2kbits/s",
+        "total_size": "79167536",
+        "out_time_us": "56512000",
+        "out_time_ms": "56512000",
+        "out_time": "00:00:56.512000",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": " 9.1x",
+        "progress": "continue",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 9.390757900007884,
+      "event": "progress_received",
+      "value": {
+        "frame": "3453",
+        "fps": "537.88",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11257.0kbits/s",
+        "total_size": "80990689",
+        "out_time_us": "57557333",
+        "out_time_ms": "57557333",
+        "out_time": "00:00:57.557333",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.97x",
+        "progress": "end",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 9.390760299997055,
+      "event": "progress",
+      "value": {
+        "frame": "3453",
+        "fps": "537.88",
+        "stream_0_0_q": "16.0",
+        "bitrate": "11257.0kbits/s",
+        "total_size": "80990689",
+        "out_time_us": "57557333",
+        "out_time_ms": "57557333",
+        "out_time": "00:00:57.557333",
+        "dup_frames": "0",
+        "drop_frames": "0",
+        "speed": "8.97x",
+        "progress": "end",
+        "stage": "encode",
+        "stage_label": "视频编码",
+        "indeterminate": "0",
+        "message": "正在编码视频…"
+      }
+    },
+    {
+      "at": 9.448107700009132,
+      "event": "exit_code",
+      "value": 0
+    },
+    {
+      "at": 9.448203399995691,
+      "event": "progress",
+      "value": {
+        "stage": "mux",
+        "stage_label": "封装文件",
+        "message": "校验完整视频与音频后发布文件…",
+        "indeterminate": "1"
+      }
+    },
+    {
+      "at": 11.137803600009647,
+      "event": "validated_output",
+      "value": {
+        "streams": [
+          {
+            "index": 0,
+            "codec_name": "h264",
+            "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "profile": "High",
+            "codec_type": "video",
+            "codec_tag_string": "avc1",
+            "codec_tag": "0x31637661",
+            "mime_codec_string": "avc1.64002a",
+            "width": 1920,
+            "height": 1080,
+            "coded_width": 1920,
+            "coded_height": 1080,
+            "has_b_frames": 2,
+            "sample_aspect_ratio": "1:1",
+            "display_aspect_ratio": "16:9",
+            "pix_fmt": "yuv420p",
+            "level": 42,
+            "chroma_location": "left",
+            "field_order": "progressive",
+            "is_avc": "true",
+            "nal_length_size": "4",
+            "id": "0x1",
+            "r_frame_rate": "60/1",
+            "avg_frame_rate": "60/1",
+            "time_base": "1/15360",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 883968,
+            "duration": "57.550000",
+            "bit_rate": "11056112",
+            "bits_per_raw_sample": "8",
+            "nb_frames": "3453",
+            "extradata_size": 60,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "eng",
+              "handler_name": "\u001fMainconcept Video Media Handler",
+              "encoder": "Lavc63.1.100 h264_nvenc"
+            }
+          },
+          {
+            "index": 1,
+            "codec_name": "aac",
+            "codec_long_name": "AAC (Advanced Audio Coding)",
+            "profile": "LC",
+            "codec_type": "audio",
+            "codec_tag_string": "mp4a",
+            "codec_tag": "0x6134706d",
+            "mime_codec_string": "mp4a.40.2",
+            "sample_fmt": "fltp",
+            "sample_rate": "48000",
+            "channels": 2,
+            "channel_layout": "stereo",
+            "bits_per_sample": 0,
+            "initial_padding": 0,
+            "id": "0x2",
+            "r_frame_rate": "0/0",
+            "avg_frame_rate": "0/0",
+            "time_base": "1/48000",
+            "start_pts": 0,
+            "start_time": "0.000000",
+            "duration_ts": 2762400,
+            "duration": "57.550000",
+            "bit_rate": "189367",
+            "nb_frames": "2698",
+            "extradata_size": 2,
+            "disposition": {
+              "default": 1,
+              "dub": 0,
+              "original": 0,
+              "comment": 0,
+              "lyrics": 0,
+              "karaoke": 0,
+              "forced": 0,
+              "hearing_impaired": 0,
+              "visual_impaired": 0,
+              "clean_effects": 0,
+              "attached_pic": 0,
+              "timed_thumbnails": 0,
+              "non_diegetic": 0,
+              "captions": 0,
+              "descriptions": 0,
+              "metadata": 0,
+              "dependent": 0,
+              "still_image": 0,
+              "multilayer": 0
+            },
+            "tags": {
+              "language": "eng",
+              "handler_name": "#Mainconcept MP4 Sound Media Handler"
+            }
+          }
+        ],
+        "format": {
+          "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\.native.57caa0cba671441183b5011a2f2456f4.partial.mp4",
+          "nb_streams": 2,
+          "nb_programs": 0,
+          "nb_stream_groups": 0,
+          "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+          "format_long_name": "QuickTime / MOV",
+          "start_time": "0.000000",
+          "duration": "57.550000",
+          "size": "80990689",
+          "bit_rate": "11258479",
+          "probe_score": 100,
+          "tags": {
+            "major_brand": "isom",
+            "minor_version": "512",
+            "compatible_brands": "isomiso2avc1mp41",
+            "encoder": "Lavf63.1.100"
+          }
+        }
+      }
+    },
+    {
+      "at": 11.14397600000666,
+      "event": "progress",
+      "value": {
+        "stage": "mux",
+        "stage_label": "封装文件",
+        "message": "封装完成",
+        "indeterminate": "0",
+        "percent": "100.000"
+      }
+    },
+    {
+      "at": 11.144033700009459,
+      "event": "output_verified",
+      "value": {
+        "exists": true,
+        "size": 80990689
+      }
+    }
+  ],
+  "job": {
+    "media_path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+    "ass_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\native.ass",
+    "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\native.mp4",
+    "settings": "RenderSettings(container='mp4', codec='h264', encoder='h264_nvenc', quality_mode='crf', quality=20, bitrate_kbps=8000, max_bitrate_kbps=12000, width=0, height=0, fps=0.0, audio_codec='copy', audio_bitrate_kbps=192, audio_sample_rate=0, audio_channels=0, preset='p4', profile='', level='', pixel_format='yuv420p', gop=0, b_frames=-1, font_directory='C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts')",
+    "start_seconds": null,
+    "duration_seconds": 57.55,
+    "overwrite_existing": true,
+    "edit_segments": [],
+    "video_graph": {
+      "media_pool": [
+        {
+          "asset_id": "asset-f8563cf186e5",
+          "canonical_source": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "display_name": "录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "fingerprint": "c95d46a72c3cdc1ae07d",
+          "duration_ms": 57550,
+          "video_metadata": {
+            "best_effort_timestamp_ms": 0.0,
+            "codec": "h264",
+            "first_pts_ms": 0.0,
+            "fps": 60.0,
+            "has_video": true,
+            "height": 1080,
+            "rotation": 0,
+            "source_start_ms": 0.0,
+            "start_time_ms": 0.0,
+            "timebase": "1/60000",
+            "width": 1920
+          },
+          "audio_metadata": {
+            "audio_stream_index": 1,
+            "best_effort_timestamp_ms": 0.0,
+            "channels": 2,
+            "codec": "aac",
+            "first_pts_ms": 0.0,
+            "has_audio": true,
+            "sample_rate": 48000,
+            "sample_timeline_origin_ms": 0.0,
+            "source_start_ms": 0.0,
+            "start_time_ms": 0.0,
+            "stream_index": 1,
+            "timebase": "1/48000"
+          },
+          "proxy_identity": "",
+          "offline": false,
+          "relink_state": "relinked"
+        }
+      ],
+      "audio_mix": [
+        {
+          "track_id": "V1",
+          "audio_track_id": "A1",
+          "track_name": "V1",
+          "clip_id": "clip-d796d8569e57",
+          "asset_id": "asset-f8563cf186e5",
+          "source_path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "timeline_in_ms": 0,
+          "timeline_out_ms": 57550,
+          "source_in_ms": 0,
+          "source_out_ms": 57550,
+          "playback_rate": 1.0,
+          "gain_db": 0.0,
+          "audio_enabled": true,
+          "track_muted": false,
+          "audio_only": false,
+          "audio_only_source": false,
+          "primary_media": true
+        }
+      ],
+      "video_tracks": [
+        {
+          "id": "V1",
+          "name": "V1",
+          "clips": [
+            {
+              "id": "clip-d796d8569e57",
+              "asset_id": "asset-f8563cf186e5",
+              "source_in_ms": 0,
+              "source_out_ms": 57550,
+              "timeline_in_ms": 0,
+              "timeline_out_ms": 57550,
+              "playback_rate": 1.0,
+              "enabled": true,
+              "audio_enabled": true,
+              "transform": {
+                "position_x": 0.5,
+                "position_y": 0.5,
+                "scale_x": 1.0,
+                "scale_y": 1.0,
+                "rotation": 0.0,
+                "opacity": 1.0,
+                "anchor_x": 0.5,
+                "anchor_y": 0.5,
+                "fit_mode": "contain"
+              },
+              "effects": {
+                "blendMode": "normal",
+                "chromaKey": {
+                  "enabled": false,
+                  "color": "#00FF00",
+                  "similarity": 0.32,
+                  "smoothness": 0.1,
+                  "spillSuppression": true
+                }
+              }
+            }
+          ],
+          "enabled": true,
+          "muted": false,
+          "soloed": false,
+          "locked": true,
+          "z_index": 0,
+          "kind": "video"
+        }
+      ],
+      "width": 1920,
+      "height": 1080,
+      "fps": 60.0,
+      "duration_ms": 57550
+    },
+    "composition_resolved": false
+  }
+}

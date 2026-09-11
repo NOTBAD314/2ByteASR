@@ -1,0 +1,88 @@
+{
+  "total": 126,
+  "files": [
+    {
+      "log": "finish-test_ass_font_units.log",
+      "summary": "4 passed, 16 warnings in 0.85s",
+      "passed": 4
+    },
+    {
+      "log": "finish-test_preset_font_contract.log",
+      "summary": "7 passed, 10 warnings in 0.48s",
+      "passed": 7
+    },
+    {
+      "log": "finish-test_caption_runtime_contract.log",
+      "summary": "7 passed, 14 warnings in 0.53s",
+      "passed": 7
+    },
+    {
+      "log": "font-warning-final2-tests.log",
+      "summary": "10 passed in 4.59s",
+      "passed": 10
+    },
+    {
+      "log": "final-test_export_pts_contract.log",
+      "summary": "7 passed in 0.58s",
+      "passed": 7
+    },
+    {
+      "log": "ready-test_video_graph_export.log",
+      "summary": "12 passed, 135 warnings in 5.10s",
+      "passed": 12
+    },
+    {
+      "log": "finish-test_p67_interactive_runtime_style.log",
+      "summary": "21 passed, 5 warnings in 8.78s",
+      "passed": 21
+    },
+    {
+      "log": "finish-test_p74_product_correctness.log",
+      "summary": "7 passed, 10 warnings in 0.51s",
+      "passed": 7
+    },
+    {
+      "log": "verified-stroke-tests.log",
+      "summary": "4 passed, 667 warnings in 13.71s",
+      "passed": 4
+    },
+    {
+      "log": "finish-test_studio_render.log",
+      "summary": "11 passed in 1.23s",
+      "passed": 11
+    },
+    {
+      "log": "web-final-test_advanced_renderer.log",
+      "summary": "4 passed in 0.48s",
+      "passed": 4
+    },
+    {
+      "log": "ready-test_studio_export.log",
+      "summary": "7 passed, 8 warnings in 4.48s",
+      "passed": 7
+    },
+    {
+      "log": "ready-test_studio_fonts.log",
+      "summary": "1 passed in 0.12s",
+      "passed": 1
+    },
+    {
+      "log": "test_material_font_stack.log",
+      "summary": "5 passed in 0.16s",
+      "passed": 5
+    },
+    {
+      "log": "ready-test_p74_workflow_completion.log",
+      "summary": "6 passed, 8 warnings in 0.53s",
+      "passed": 6
+    },
+    {
+      "log": "web-final-test_web_caption_pixels.log",
+      "passed": 7
+    },
+    {
+      "log": "web-final-test_round22_text_swap_gates.log",
+      "passed": 6
+    }
+  ]
+}

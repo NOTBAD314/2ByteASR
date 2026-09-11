@@ -1,0 +1,2856 @@
+{
+  "name": "all",
+  "project": {
+    "media": {
+      "path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+      "display_name": "录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+      "duration_ms": 57550,
+      "fingerprint": "c95d46a72c3cdc1ae07d",
+      "width": 1920,
+      "height": 1080
+    },
+    "media_pool": [
+      {
+        "asset_id": "asset-f8563cf186e5",
+        "canonical_source": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+        "display_name": "录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+        "fingerprint": "c95d46a72c3cdc1ae07d",
+        "duration_ms": 57550,
+        "video_metadata": {
+          "best_effort_timestamp_ms": 0.0,
+          "codec": "h264",
+          "first_pts_ms": 0.0,
+          "fps": 60.0,
+          "has_video": true,
+          "height": 1080,
+          "rotation": 0,
+          "source_start_ms": 0.0,
+          "start_time_ms": 0.0,
+          "timebase": "1/60000",
+          "width": 1920
+        },
+        "audio_metadata": {
+          "audio_stream_index": 1,
+          "best_effort_timestamp_ms": 0.0,
+          "channels": 2,
+          "codec": "aac",
+          "first_pts_ms": 0.0,
+          "has_audio": true,
+          "sample_rate": 48000,
+          "sample_timeline_origin_ms": 0.0,
+          "source_start_ms": 0.0,
+          "start_time_ms": 0.0,
+          "stream_index": 1,
+          "timebase": "1/48000"
+        },
+        "proxy_identity": "",
+        "offline": false,
+        "relink_state": "relinked"
+      }
+    ],
+    "video_tracks": [
+      {
+        "id": "V1",
+        "name": "V1",
+        "clips": [
+          {
+            "id": "clip-d796d8569e57",
+            "asset_id": "asset-f8563cf186e5",
+            "source_in_ms": 0,
+            "source_out_ms": 57550,
+            "timeline_in_ms": 0,
+            "timeline_out_ms": 57550,
+            "playback_rate": 1.0,
+            "enabled": true,
+            "audio_enabled": true,
+            "transform": {
+              "position_x": 0.5,
+              "position_y": 0.5,
+              "scale_x": 1.0,
+              "scale_y": 1.0,
+              "rotation": 0.0,
+              "opacity": 1.0,
+              "anchor_x": 0.5,
+              "anchor_y": 0.5,
+              "fit_mode": "contain"
+            },
+            "effects": {
+              "blendMode": "normal",
+              "chromaKey": {
+                "enabled": false,
+                "color": "#00FF00",
+                "similarity": 0.32,
+                "smoothness": 0.1,
+                "spillSuppression": true
+              }
+            }
+          }
+        ],
+        "enabled": true,
+        "muted": false,
+        "soloed": false,
+        "locked": true,
+        "z_index": 0,
+        "kind": "video"
+      }
+    ],
+    "audio_tracks": [
+      {
+        "id": "A1",
+        "name": "A1",
+        "clips": [
+          {
+            "id": "audio-clip-d796d8569e57",
+            "asset_id": "asset-f8563cf186e5",
+            "source_in_ms": 0,
+            "source_out_ms": 57550,
+            "timeline_in_ms": 0,
+            "timeline_out_ms": 57550,
+            "stream_index": 0,
+            "linked_video_clip_id": "clip-d796d8569e57",
+            "link_group_id": "av-v1-a1",
+            "enabled": true
+          }
+        ],
+        "enabled": true,
+        "muted": false,
+        "soloed": false,
+        "locked": false,
+        "z_index": 0,
+        "linked_video_track_id": "V1",
+        "kind": "audio"
+      }
+    ],
+    "av_track_groups": [
+      {
+        "id": "av-v1-a1",
+        "video_track_id": "V1",
+        "audio_track_id": "A1",
+        "linked": true
+      }
+    ],
+    "cues": [
+      {
+        "id": "1",
+        "start_ms": 283,
+        "end_ms": 1433,
+        "text": "到底什么照片啊",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "到底什么照片啊",
+        "evidence_refs": [
+          "segment:1"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 2,
+        "transform": {}
+      },
+      {
+        "id": "2",
+        "start_ms": 1433,
+        "end_ms": 2500,
+        "text": "这么好看吗",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这么好看吗",
+        "evidence_refs": [
+          "segment:2"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "3",
+        "start_ms": 4517,
+        "end_ms": 6564,
+        "text": "这是怎么做到的",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这是怎么做到的还能上传吗",
+        "evidence_refs": [
+          "segment:3",
+          "segment:4"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 2,
+        "transform": {}
+      },
+      {
+        "id": "3-split-0ed6eeff",
+        "start_ms": 6564,
+        "end_ms": 8233,
+        "text": "还能上传吗",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这是怎么做到的还能上传吗",
+        "evidence_refs": [
+          "segment:3",
+          "segment:4"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "4",
+        "start_ms": 8233,
+        "end_ms": 9967,
+        "text": "还有这种功能",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "还有这种功能",
+        "evidence_refs": [
+          "segment:5",
+          "segment:6"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "5",
+        "start_ms": 9967,
+        "end_ms": 11300,
+        "text": "这是开了吧",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这是开了吧",
+        "evidence_refs": [
+          "segment:6"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "6",
+        "start_ms": 12733,
+        "end_ms": 14100,
+        "text": "这是不是开了",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这是不是开了",
+        "evidence_refs": [
+          "segment:7"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "7",
+        "start_ms": 14100,
+        "end_ms": 17217,
+        "text": "这谁把这图片放我放我游戏里了",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这谁把这图片放我放我游戏里了",
+        "evidence_refs": [
+          "segment:8",
+          "segment:9"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "8-split-19393b72",
+        "start_ms": 17867,
+        "end_ms": 19983,
+        "text": "我一点都没敢把它设成名片",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "哈哈我一点都没敢把它设成名片",
+        "evidence_refs": [
+          "segment:9"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "9",
+        "start_ms": 19983,
+        "end_ms": 23333,
+        "text": "啊我不是我开的 太好玩了",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "啊我不是我开的哈哈太好玩了",
+        "evidence_refs": [
+          "segment:9"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "10",
+        "start_ms": 23333,
+        "end_ms": 25267,
+        "text": "哎这张我要收藏一下啊",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "哎这张我要收藏一下啊",
+        "evidence_refs": [
+          "segment:10",
+          "segment:11"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "11",
+        "start_ms": 25267,
+        "end_ms": 27655,
+        "text": "这谁放了我谁放到我相册里的",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这谁放了我谁放到我相册里的这",
+        "evidence_refs": [
+          "segment:11",
+          "segment:12"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "12",
+        "start_ms": 27655,
+        "end_ms": 29267,
+        "text": "这怎么还有字幕呀",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这怎么还有字幕呀",
+        "evidence_refs": [
+          "segment:12",
+          "segment:13"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "13",
+        "start_ms": 29267,
+        "end_ms": 31333,
+        "text": "不敢收藏了不敢收藏了啊",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "不敢收藏了不敢收藏了啊",
+        "evidence_refs": [
+          "segment:13"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "14",
+        "start_ms": 31333,
+        "end_ms": 32383,
+        "text": "你这是什么呀",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "你这是什么呀",
+        "evidence_refs": [
+          "segment:14"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "15",
+        "start_ms": 41017,
+        "end_ms": 43450,
+        "text": "怎么拍的这个 这怎么拍的",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "怎么拍的这个这怎么拍的",
+        "evidence_refs": [
+          "segment:15"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "16",
+        "start_ms": 43450,
+        "end_ms": 45133,
+        "text": "这张图给到一个夯啊",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这张图给到一个夯啊",
+        "evidence_refs": [
+          "segment:16"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "17",
+        "start_ms": 48333,
+        "end_ms": 50545,
+        "text": "很难忍住不保存啊",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "很难忍住不保存啊这太不吉利了",
+        "evidence_refs": [
+          "segment:16"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "17-split-a4d3a050",
+        "start_ms": 50545,
+        "end_ms": 52133,
+        "text": "这太不吉利了",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "很难忍住不保存啊这太不吉利了",
+        "evidence_refs": [
+          "segment:16"
+        ],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 1,
+        "transform": {}
+      },
+      {
+        "id": "cue-ebd88154c7",
+        "start_ms": 53867,
+        "end_ms": 55867,
+        "text": "这张这个",
+        "speaker_id": "S00",
+        "style_id": "user-2f4ded66a113",
+        "base_preset_id": "user-2f4ded66a113",
+        "effect_id": "none",
+        "original_text": "这张这个",
+        "evidence_refs": [],
+        "raw_ass_override": "",
+        "appearance_override": {},
+        "appearance_generation": 0,
+        "transform": {}
+      }
+    ],
+    "speakers": [
+      {
+        "id": "S00",
+        "name": "S00",
+        "style_id": "default",
+        "color": "",
+        "hidden": false,
+        "is_host": false
+      }
+    ],
+    "styles": [
+      {
+        "id": "default",
+        "name": "2Byte 默认",
+        "font_family": "SimHei",
+        "font_size": 56.0,
+        "primary_color": "#FFFFFF",
+        "outline_color": "#000000",
+        "outline_width": 4.0,
+        "outline2_color": "",
+        "outline2_width": 0.0,
+        "shadow": 2.0,
+        "bold": true,
+        "italic": false,
+        "underline": false,
+        "back_color": "#000000",
+        "border_style": 1,
+        "spacing": 0.0,
+        "alignment": 2,
+        "margin_l": 40,
+        "margin_r": 40,
+        "margin_v": 54,
+        "position_x": null,
+        "position_y": null,
+        "scale_x": 100.0,
+        "scale_y": 100.0,
+        "font_style_name": "",
+        "font_weight": 0,
+        "font_file": "",
+        "font_face_index": 0
+      },
+      {
+        "id": "user-2f4ded66a113",
+        "name": "北极熊正式@ 副本",
+        "font_family": "思源黑体 Heavy",
+        "font_size": 90.0,
+        "primary_color": "#FFFFFFFF",
+        "outline_color": "#FF000000",
+        "outline_width": 6.4,
+        "outline2_color": "",
+        "outline2_width": 0.0,
+        "shadow": 10.0,
+        "bold": false,
+        "italic": false,
+        "underline": false,
+        "back_color": "#000000",
+        "border_style": 1,
+        "spacing": 0.0,
+        "alignment": 2,
+        "margin_l": 40,
+        "margin_r": 40,
+        "margin_v": 42,
+        "position_x": 960,
+        "position_y": 1042,
+        "scale_x": 100.0,
+        "scale_y": 100.0,
+        "font_style_name": "Heavy",
+        "font_weight": 900,
+        "font_file": "",
+        "font_face_index": 0
+      }
+    ],
+    "effects": {
+      "blur_reveal": {
+        "entry": {
+          "accel": 0.72,
+          "blur": 6.0,
+          "delay": 0,
+          "duration": 240,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "blur_reveal"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 140,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      },
+      "bounce_lite": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 280,
+          "easing": "soft",
+          "overshoot": 105,
+          "scale_from": 90,
+          "scale_to": 100,
+          "strength": "medium",
+          "type": "bounce_lite"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 130,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      },
+      "drop_in": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 240,
+          "easing": "soft",
+          "offset_x": 0,
+          "offset_y": -34,
+          "strength": "medium",
+          "type": "drop_in"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 140,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      },
+      "emphasis": {
+        "entry": {
+          "accel": 0.72,
+          "color": "#FFD166",
+          "delay": 0,
+          "duration": 240,
+          "easing": "soft",
+          "overshoot": 112,
+          "scale_from": 100,
+          "scale_to": 100,
+          "strength": "medium",
+          "terms": [],
+          "type": "emphasis"
+        },
+        "exit": {
+          "type": "none"
+        }
+      },
+      "fade": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 180,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "fade"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 150,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "fade"
+        }
+      },
+      "float_up": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 240,
+          "easing": "soft",
+          "offset_x": 0,
+          "offset_y": 28,
+          "strength": "medium",
+          "type": "float_up"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 140,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      },
+      "karaoke_highlight": {
+        "entry": {
+          "accel": 0.72,
+          "color": "#7DD3FC",
+          "delay": 0,
+          "duration": 180,
+          "easing": "soft",
+          "granularity": "word",
+          "strength": "medium",
+          "type": "karaoke_highlight"
+        },
+        "exit": {
+          "type": "none"
+        }
+      },
+      "none": {
+        "entry": {
+          "type": "none"
+        },
+        "exit": {
+          "type": "none"
+        }
+      },
+      "pop": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 180,
+          "easing": "soft",
+          "overshoot": 100,
+          "scale_from": 85,
+          "scale_to": 100,
+          "strength": "medium",
+          "type": "pop"
+        },
+        "exit": {
+          "type": "none"
+        }
+      },
+      "punch": {
+        "entry": {
+          "accel": 0.48,
+          "delay": 0,
+          "duration": 180,
+          "easing": "snappy",
+          "overshoot": 108,
+          "scale_from": 80,
+          "scale_to": 100,
+          "strength": "medium",
+          "type": "punch"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 120,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      },
+      "scale": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 180,
+          "easing": "soft",
+          "overshoot": 100,
+          "scale_from": 92,
+          "scale_to": 100,
+          "strength": "medium",
+          "type": "scale"
+        },
+        "exit": {
+          "type": "none"
+        }
+      },
+      "slide": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 200,
+          "easing": "soft",
+          "offset_x": 0,
+          "offset_y": 70,
+          "strength": "medium",
+          "type": "slide"
+        },
+        "exit": {
+          "type": "none"
+        }
+      },
+      "slide_soft": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 240,
+          "easing": "soft",
+          "offset_x": -52,
+          "offset_y": 0,
+          "strength": "medium",
+          "type": "slide_soft"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 140,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      },
+      "soft_fade": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 180,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        },
+        "exit": {
+          "accel": 1.65,
+          "delay": 0,
+          "duration": 140,
+          "easing": "ease_in",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      },
+      "soft_pop": {
+        "entry": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 220,
+          "easing": "soft",
+          "overshoot": 103,
+          "scale_from": 95,
+          "scale_to": 100,
+          "strength": "medium",
+          "type": "soft_pop"
+        },
+        "exit": {
+          "accel": 0.72,
+          "delay": 0,
+          "duration": 130,
+          "easing": "soft",
+          "strength": "medium",
+          "type": "soft_fade"
+        }
+      }
+    },
+    "style_recipes": {
+      "user-2f4ded66a113": {
+        "name": "北极熊正式@",
+        "engine": "remotion",
+        "typography": {
+          "bold": false,
+          "fontFamily": "思源黑体 Heavy",
+          "fontSize": 90.0,
+          "italic": false,
+          "scaleX": 100.0,
+          "scaleY": 100.0,
+          "spacing": 0.0,
+          "underline": false
+        },
+        "layout": {
+          "alignment": 2,
+          "marginL": 40,
+          "marginR": 40,
+          "marginV": 42,
+          "positionX": 960,
+          "positionY": 1042
+        },
+        "colors": {
+          "background": "#000000",
+          "fill": "#FFFFFFFF",
+          "outline": "#FF000000"
+        },
+        "outline": {
+          "color": "#FF000000",
+          "shadow": {
+            "enabled": true,
+            "color": "#FF000000",
+            "opacity": 0.5,
+            "offset_x": 10.0,
+            "offset_y": 10.0,
+            "blur_radius": 13.0,
+            "blur": 13.0,
+            "spread": 0.0,
+            "strength": 10.0
+          },
+          "width": 6.4
+        },
+        "background": {
+          "color": "#000000",
+          "enabled": false
+        },
+        "motion": {
+          "mode": "none",
+          "origin": "none"
+        },
+        "wordHighlight": {},
+        "effects": {
+          "glow": {
+            "enabled": false,
+            "color": "#FFFFFFFF",
+            "opacity": 0.0,
+            "radius": 0.0,
+            "blur": 0.0,
+            "intensity": 1.0,
+            "spread": 0.0,
+            "strength": 0.0
+          }
+        },
+        "ass": {
+          "enabled": false,
+          "tags": []
+        },
+        "visualGraph": {
+          "schema": "2byte.visual-design-graph",
+          "version": 1,
+          "name": "北极熊正式@",
+          "seed": 0,
+          "textLayer": {
+            "id": "text",
+            "font": {
+              "family": "思源黑体 Heavy",
+              "size": 90.0,
+              "weight": 400,
+              "italic": false
+            },
+            "fill": {
+              "type": "solid",
+              "color": "#FFFFFFFF"
+            },
+            "strokes": [
+              {
+                "color": "#FF000000",
+                "width": 6.4,
+                "opacity": 1.0,
+                "alignment": "OUTSIDE"
+              }
+            ],
+            "shadow": {
+              "blur": 13.0,
+              "blur_radius": 13.0,
+              "color": "#FF000000",
+              "enabled": true,
+              "offset_x": 10.0,
+              "offset_y": 10.0,
+              "opacity": 0.5,
+              "spread": 0.0,
+              "strength": 10.0
+            },
+            "glow": {
+              "blur": 0.0,
+              "color": "#FFFFFFFF",
+              "enabled": false,
+              "intensity": 1.0,
+              "opacity": 0.0,
+              "radius": 0.0,
+              "spread": 0.0,
+              "strength": 0.0
+            },
+            "letterSpacing": 0.0,
+            "lineSpacing": 1.0,
+            "alignment": 2,
+            "emphasis": {}
+          },
+          "panelLayer": {
+            "id": "panel",
+            "primitive": "NONE",
+            "params": {
+              "color": "#000000",
+              "enabled": false
+            }
+          },
+          "decorationLayers": [],
+          "effectLayers": [],
+          "motionGraph": {
+            "durationMs": 2400,
+            "staggerMs": 0,
+            "tracks": []
+          }
+        }
+      }
+    },
+    "generation_metadata": {
+      "analysis_transcript": false,
+      "asr_manifest_key": "",
+      "asr_provisional_cues": [],
+      "created_by": "2ByteASR recognition pipeline",
+      "model_statuses": {
+        "api": {
+          "backend": "api",
+          "completed": true,
+          "environment_ready": true,
+          "failed": false,
+          "failure_reason": "",
+          "model_id": "api",
+          "role": "primary_transcription",
+          "segment_count": 17,
+          "selected": true,
+          "skipped": false,
+          "started": true
+        },
+        "firered": {
+          "backend": "local",
+          "completed": true,
+          "environment_ready": true,
+          "failed": false,
+          "failure_reason": "",
+          "model_id": "firered",
+          "role": "timeline_alignment",
+          "segment_count": 2,
+          "selected": true,
+          "skipped": false,
+          "started": true
+        }
+      },
+      "models": {
+        "ai_design_cli_timeout_seconds": 300,
+        "ai_design_timeout_seconds": 150,
+        "ai_service": "deepseek",
+        "api_transcribe_style": "clean",
+        "firered_asr_backend": "local",
+        "group_base_url": "https://api.deepseek.com/v1",
+        "group_capabilities": [
+          "text",
+          "structured_output"
+        ],
+        "group_model": "deepseek-v4-pro",
+        "group_protocol": "auto",
+        "group_provider": "deepseek",
+        "group_transport": "openai_compatible",
+        "oss_auto_delete": true,
+        "oss_bucket": "2byte",
+        "oss_endpoint": "https://oss-cn-hangzhou.aliyuncs.com",
+        "oss_prefix": "asr-temp/",
+        "oss_region": "cn-hangzhou",
+        "oss_signed_url_ttl": 86400,
+        "polish_base_url": "https://api.deepseek.com/v1",
+        "polish_capabilities": [
+          "text",
+          "structured_output"
+        ],
+        "polish_model": "deepseek-v4-pro",
+        "polish_protocol": "auto",
+        "polish_provider": "deepseek",
+        "polish_transport": "openai_compatible",
+        "primary_asr_backend": "api",
+        "provider_profiles": {
+          "antigravity": {
+            "base_url": "",
+            "model": "gemini-3.8-flash-high",
+            "protocol": "auto"
+          },
+          "custom": {
+            "base_url": "https://lingsuan.org",
+            "model": "gpt-5.6-sol",
+            "protocol": "responses"
+          },
+          "deepseek": {
+            "base_url": "https://api.deepseek.com/v1",
+            "model": "deepseek-v4-pro",
+            "protocol": "auto"
+          },
+          "gemini": {
+            "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+            "model": "gemini-3.7-flash-high",
+            "protocol": ""
+          },
+          "grok_account": {
+            "base_url": "",
+            "model": "grok-4.6",
+            "protocol": "auto"
+          }
+        },
+        "qwen_asr_api_model": "qwen-audio-3.0-asr-flash-filetrans",
+        "qwen_asr_api_protocol": "dashscope_filetrans",
+        "qwen_asr_api_provider": "qwen_filetrans",
+        "qwen_asr_api_url": "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/asr/transcription",
+        "qwen_asr_backend": "off",
+        "qwen_asr_model": "Qwen/Qwen3-ASR-1.7B"
+      },
+      "recognition_purpose": "final",
+      "speaker_recovery": {
+        "confirmed_by": "",
+        "cue_cache": {},
+        "expected_speakers": 0,
+        "needs_confirmation": false,
+        "raw_segments": [
+          {
+            "end": 1.28,
+            "speaker": "S00",
+            "start": 0.28,
+            "text": "到底什么照片啊"
+          },
+          {
+            "end": 2.32,
+            "speaker": "S00",
+            "start": 1.44,
+            "text": "这么好看吗"
+          },
+          {
+            "end": 4.24,
+            "speaker": "S00",
+            "start": 3.4,
+            "text": "我操"
+          },
+          {
+            "end": 6.0,
+            "speaker": "S00",
+            "start": 4.52,
+            "text": "这是怎么做到的"
+          },
+          {
+            "end": 7.8,
+            "speaker": "S00",
+            "start": 6.44,
+            "text": "还能上传吗"
+          },
+          {
+            "end": 9.52,
+            "speaker": "S00",
+            "start": 8.24,
+            "text": "还有这种功能"
+          },
+          {
+            "end": 11.36,
+            "speaker": "S00",
+            "start": 9.96,
+            "text": "这是开了吧"
+          },
+          {
+            "end": 13.82,
+            "speaker": "S00",
+            "start": 12.74,
+            "text": "这是不是开了"
+          },
+          {
+            "end": 16.66,
+            "speaker": "S00",
+            "start": 14.1,
+            "text": "这谁把这图片放我放我游戏里了"
+          },
+          {
+            "end": 23.18,
+            "speaker": "S00",
+            "start": 17.06,
+            "text": "哈哈哈我一点都没敢把它设成名片啊我不是我开的哈哈哈太好玩了"
+          },
+          {
+            "end": 24.7,
+            "speaker": "S00",
+            "start": 23.34,
+            "text": "哎这张我要收藏一下啊"
+          },
+          {
+            "end": 27.78,
+            "speaker": "S00",
+            "start": 25.26,
+            "text": "这谁放了我谁放到我相册里的这"
+          },
+          {
+            "end": 29.06,
+            "speaker": "S00",
+            "start": 27.78,
+            "text": "这怎么还有字幕呀"
+          },
+          {
+            "end": 30.98,
+            "speaker": "S00",
+            "start": 29.26,
+            "text": "不敢收藏了不敢收藏了啊"
+          },
+          {
+            "end": 32.18,
+            "speaker": "S00",
+            "start": 31.34,
+            "text": "你这是什么呀"
+          },
+          {
+            "end": 43.25,
+            "speaker": "S00",
+            "start": 34.65,
+            "text": "哈怎么拍的这个这怎么拍的"
+          },
+          {
+            "end": 51.93,
+            "speaker": "S00",
+            "start": 43.45,
+            "text": "这张图给到一个夯啊很难忍住不保存啊这太不吉利了"
+          }
+        ],
+        "retained_at_recognition": [
+          "S00"
+        ],
+        "roles": {
+          "S00": "main"
+        },
+        "timing_owner": "MOSS_DEGRADED",
+        "version": 1
+      }
+    },
+    "asr_evidence": {
+      "segment:1": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 1280,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 280,
+              "text": "到底什么照片啊"
+            },
+            {
+              "end_ms": 1280,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 280,
+              "text": ""
+            },
+            {
+              "end_ms": 1280,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 280,
+              "text": ""
+            }
+          ],
+          "end_ms": 1280,
+          "reason": "声学证据不足",
+          "selected_text": "到底什么照片啊",
+          "start_ms": 280,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 1280,
+        "final_end": 1.28,
+        "final_start": 0.28,
+        "final_text": "到底什么照片啊",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 1.28,
+        "moss_start": 0.28,
+        "moss_text": "到底什么照片啊",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 280,
+        "text": "到底什么照片啊"
+      },
+      "segment:10": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 24700,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 23340,
+              "text": "哎这张我要收藏一下啊"
+            },
+            {
+              "end_ms": 24700,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 23340,
+              "text": ""
+            },
+            {
+              "end_ms": 24700,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 23340,
+              "text": ""
+            }
+          ],
+          "end_ms": 24700,
+          "reason": "声学证据不足",
+          "selected_text": "哎这张我要收藏一下啊",
+          "start_ms": 23340,
+          "timestamp": "2026-09-11T12:08:45.113500+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 24700,
+        "final_end": 24.7,
+        "final_start": 23.34,
+        "final_text": "哎这张我要收藏一下啊",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 24.7,
+        "moss_start": 23.34,
+        "moss_text": "哎这张我要收藏一下啊",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 23340,
+        "text": "哎这张我要收藏一下啊"
+      },
+      "segment:11": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 27780,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 25260,
+              "text": "这谁放了我谁放到我相册里的这"
+            },
+            {
+              "end_ms": 27780,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 25260,
+              "text": ""
+            },
+            {
+              "end_ms": 27780,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 25260,
+              "text": ""
+            }
+          ],
+          "end_ms": 27780,
+          "reason": "声学证据不足",
+          "selected_text": "这谁放了我谁放到我相册里的这",
+          "start_ms": 25260,
+          "timestamp": "2026-09-11T12:08:45.113500+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 27780,
+        "final_end": 27.78,
+        "final_start": 25.26,
+        "final_text": "这谁放了我谁放到我相册里的这",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 27.78,
+        "moss_start": 25.26,
+        "moss_text": "这谁放了我谁放到我相册里的这",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 25260,
+        "text": "这谁放了我谁放到我相册里的这"
+      },
+      "segment:12": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 29060,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 27780,
+              "text": "这怎么还有字幕呀"
+            },
+            {
+              "end_ms": 29060,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 27780,
+              "text": ""
+            },
+            {
+              "end_ms": 29060,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 27780,
+              "text": ""
+            }
+          ],
+          "end_ms": 29060,
+          "reason": "声学证据不足",
+          "selected_text": "这怎么还有字幕呀",
+          "start_ms": 27780,
+          "timestamp": "2026-09-11T12:08:45.113500+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 29060,
+        "final_end": 29.06,
+        "final_start": 27.78,
+        "final_text": "这怎么还有字幕呀",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 29.06,
+        "moss_start": 27.78,
+        "moss_text": "这怎么还有字幕呀",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 27780,
+        "text": "这怎么还有字幕呀"
+      },
+      "segment:13": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 30980,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 29260,
+              "text": "不敢收藏了不敢收藏了啊"
+            },
+            {
+              "end_ms": 30980,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 29260,
+              "text": ""
+            },
+            {
+              "end_ms": 30980,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 29260,
+              "text": ""
+            }
+          ],
+          "end_ms": 30980,
+          "reason": "声学证据不足",
+          "selected_text": "不敢收藏了不敢收藏了啊",
+          "start_ms": 29260,
+          "timestamp": "2026-09-11T12:08:45.113500+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 30980,
+        "final_end": 30.98,
+        "final_start": 29.26,
+        "final_text": "不敢收藏了不敢收藏了啊",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 30.98,
+        "moss_start": 29.26,
+        "moss_text": "不敢收藏了不敢收藏了啊",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 29260,
+        "text": "不敢收藏了不敢收藏了啊"
+      },
+      "segment:14": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 32180,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 31340,
+              "text": "你这是什么呀"
+            },
+            {
+              "end_ms": 32180,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 31340,
+              "text": ""
+            },
+            {
+              "end_ms": 32180,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 31340,
+              "text": ""
+            }
+          ],
+          "end_ms": 32180,
+          "reason": "声学证据不足",
+          "selected_text": "你这是什么呀",
+          "start_ms": 31340,
+          "timestamp": "2026-09-11T12:08:45.113500+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 32180,
+        "final_end": 32.18,
+        "final_start": 31.34,
+        "final_text": "你这是什么呀",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 32.18,
+        "moss_start": 31.34,
+        "moss_text": "你这是什么呀",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 31340,
+        "text": "你这是什么呀"
+      },
+      "segment:15": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 43250,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 34650,
+              "text": "哈怎么拍的这个这怎么拍的"
+            },
+            {
+              "end_ms": 43250,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 34650,
+              "text": ""
+            },
+            {
+              "end_ms": 43250,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 34650,
+              "text": ""
+            }
+          ],
+          "end_ms": 43250,
+          "reason": "声学证据不足",
+          "selected_text": "哈怎么拍的这个这怎么拍的",
+          "start_ms": 34650,
+          "timestamp": "2026-09-11T12:08:45.113500+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 43250,
+        "final_end": 43.25,
+        "final_start": 34.65,
+        "final_text": "哈怎么拍的这个这怎么拍的",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 43.25,
+        "moss_start": 34.65,
+        "moss_text": "哈怎么拍的这个这怎么拍的",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 34650,
+        "text": "哈怎么拍的这个这怎么拍的"
+      },
+      "segment:16": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 51930,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 43450,
+              "text": "这张图给到一个夯啊很难忍住不保存啊这太不吉利了"
+            },
+            {
+              "end_ms": 51930,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 43450,
+              "text": ""
+            },
+            {
+              "end_ms": 51930,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 43450,
+              "text": ""
+            }
+          ],
+          "end_ms": 51930,
+          "reason": "声学证据不足",
+          "selected_text": "这张图给到一个夯啊很难忍住不保存啊这太不吉利了",
+          "start_ms": 43450,
+          "timestamp": "2026-09-11T12:08:45.113500+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 51930,
+        "final_end": 51.93,
+        "final_start": 43.45,
+        "final_text": "这张图给到一个夯啊很难忍住不保存啊这太不吉利了",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 51.93,
+        "moss_start": 43.45,
+        "moss_text": "这张图给到一个夯啊很难忍住不保存啊这太不吉利了",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 43450,
+        "text": "这张图给到一个夯啊很难忍住不保存啊这太不吉利了"
+      },
+      "segment:2": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 2320,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 1440,
+              "text": "这么好看吗"
+            },
+            {
+              "end_ms": 2320,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 1440,
+              "text": ""
+            },
+            {
+              "end_ms": 2320,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 1440,
+              "text": ""
+            }
+          ],
+          "end_ms": 2320,
+          "reason": "声学证据不足",
+          "selected_text": "这么好看吗",
+          "start_ms": 1440,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 2320,
+        "final_end": 2.32,
+        "final_start": 1.44,
+        "final_text": "这么好看吗",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 2.32,
+        "moss_start": 1.44,
+        "moss_text": "这么好看吗",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 1440,
+        "text": "这么好看吗"
+      },
+      "segment:3": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 6000,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 4520,
+              "text": "这是怎么做到的"
+            },
+            {
+              "end_ms": 6000,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 4520,
+              "text": ""
+            },
+            {
+              "end_ms": 6000,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 4520,
+              "text": ""
+            }
+          ],
+          "end_ms": 6000,
+          "reason": "声学证据不足",
+          "selected_text": "这是怎么做到的",
+          "start_ms": 4520,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 6000,
+        "final_end": 6.0,
+        "final_start": 4.52,
+        "final_text": "这是怎么做到的",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 6.0,
+        "moss_start": 4.52,
+        "moss_text": "这是怎么做到的",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 4520,
+        "text": "这是怎么做到的"
+      },
+      "segment:4": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 7800,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 6440,
+              "text": "还能上传吗"
+            },
+            {
+              "end_ms": 7800,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 6440,
+              "text": ""
+            },
+            {
+              "end_ms": 7800,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 6440,
+              "text": ""
+            }
+          ],
+          "end_ms": 7800,
+          "reason": "声学证据不足",
+          "selected_text": "还能上传吗",
+          "start_ms": 6440,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 7800,
+        "final_end": 7.8,
+        "final_start": 6.44,
+        "final_text": "还能上传吗",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 7.8,
+        "moss_start": 6.44,
+        "moss_text": "还能上传吗",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 6440,
+        "text": "还能上传吗"
+      },
+      "segment:5": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 9520,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 8240,
+              "text": "还有这种功能"
+            },
+            {
+              "end_ms": 9520,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 8240,
+              "text": ""
+            },
+            {
+              "end_ms": 9520,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 8240,
+              "text": ""
+            }
+          ],
+          "end_ms": 9520,
+          "reason": "声学证据不足",
+          "selected_text": "还有这种功能",
+          "start_ms": 8240,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 9520,
+        "final_end": 9.52,
+        "final_start": 8.24,
+        "final_text": "还有这种功能",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 9.52,
+        "moss_start": 8.24,
+        "moss_text": "还有这种功能",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 8240,
+        "text": "还有这种功能"
+      },
+      "segment:6": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 11360,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 9960,
+              "text": "这是开了吧"
+            },
+            {
+              "end_ms": 11360,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 9960,
+              "text": ""
+            },
+            {
+              "end_ms": 11360,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 9960,
+              "text": ""
+            }
+          ],
+          "end_ms": 11360,
+          "reason": "声学证据不足",
+          "selected_text": "这是开了吧",
+          "start_ms": 9960,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 11360,
+        "final_end": 11.36,
+        "final_start": 9.96,
+        "final_text": "这是开了吧",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 11.36,
+        "moss_start": 9.96,
+        "moss_text": "这是开了吧",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 9960,
+        "text": "这是开了吧"
+      },
+      "segment:7": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 13820,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 12740,
+              "text": "这是不是开了"
+            },
+            {
+              "end_ms": 13820,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 12740,
+              "text": ""
+            },
+            {
+              "end_ms": 13820,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 12740,
+              "text": ""
+            }
+          ],
+          "end_ms": 13820,
+          "reason": "声学证据不足",
+          "selected_text": "这是不是开了",
+          "start_ms": 12740,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 13820,
+        "final_end": 13.82,
+        "final_start": 12.74,
+        "final_text": "这是不是开了",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 13.82,
+        "moss_start": 12.74,
+        "moss_text": "这是不是开了",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 12740,
+        "text": "这是不是开了"
+      },
+      "segment:8": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 16660,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 14100,
+              "text": "这谁把这图片放我放我游戏里了"
+            },
+            {
+              "end_ms": 16660,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 14100,
+              "text": ""
+            },
+            {
+              "end_ms": 16660,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 14100,
+              "text": ""
+            }
+          ],
+          "end_ms": 16660,
+          "reason": "声学证据不足",
+          "selected_text": "这谁把这图片放我放我游戏里了",
+          "start_ms": 14100,
+          "timestamp": "2026-09-11T12:08:45.112979+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 16660,
+        "final_end": 16.66,
+        "final_start": 14.1,
+        "final_text": "这谁把这图片放我放我游戏里了",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 16.66,
+        "moss_start": 14.1,
+        "moss_text": "这谁把这图片放我放我游戏里了",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 14100,
+        "text": "这谁把这图片放我放我游戏里了"
+      },
+      "segment:9": {
+        "alternate_text": "",
+        "caption_arbitration": {
+          "accepted_spans": [],
+          "acoustic_verified": false,
+          "alignment": [],
+          "candidates": [
+            {
+              "end_ms": 23180,
+              "model": "MOSS",
+              "provider": "local",
+              "start_ms": 17060,
+              "text": "哈哈哈我一点都没敢把它设成名片啊我不是我开的哈哈哈太好玩了"
+            },
+            {
+              "end_ms": 23180,
+              "model": "FireRed",
+              "provider": "local",
+              "start_ms": 17060,
+              "text": ""
+            },
+            {
+              "end_ms": 23180,
+              "model": "Qwen",
+              "provider": "local",
+              "start_ms": 17060,
+              "text": ""
+            }
+          ],
+          "end_ms": 23180,
+          "reason": "声学证据不足",
+          "selected_text": "哈哈哈我一点都没敢把它设成名片啊我不是我开的哈哈哈太好玩了",
+          "start_ms": 17060,
+          "timestamp": "2026-09-11T12:08:45.113484+00:00",
+          "unresolved_spans": [],
+          "version": "char-evidence-v1"
+        },
+        "confidence": 0.78,
+        "end_ms": 23180,
+        "final_end": 23.18,
+        "final_start": 17.06,
+        "final_text": "哈哈哈我一点都没敢把它设成名片啊我不是我开的哈哈哈太好玩了",
+        "final_text_owner": "MOSS",
+        "final_timing_owner": "MOSS",
+        "firered_alignment_confidence": 0.0,
+        "firered_end": 0.0,
+        "firered_llm_text": "",
+        "firered_start": 0.0,
+        "firered_text": "",
+        "moss_end": 23.18,
+        "moss_start": 17.06,
+        "moss_text": "哈哈哈我一点都没敢把它设成名片啊我不是我开的哈哈哈太好玩了",
+        "primary_source": "api-primary",
+        "qwen_asr_text": "",
+        "qwen_confidence": 0.0,
+        "qwen_text": "",
+        "speaker_id": "S00",
+        "start_ms": 17060,
+        "text": "哈哈我一点都没敢把它设成名片啊我不是我开的哈哈太好玩了"
+      }
+    },
+    "glossary_ids": [],
+    "edit_history": [],
+    "render_settings": {},
+    "report_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\reports\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1_字幕任务报告.json",
+    "original_outputs": {
+      "srt": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1_剪映文稿.srt",
+      "txt": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1_剪映文稿.txt"
+    },
+    "studio_state": {
+      "bilingual_mode": false,
+      "follow_playhead": true,
+      "last_selected_cue": "cue-ebd88154c7",
+      "layout": {
+        "center_sizes": [
+          816
+        ],
+        "context_collapsed": false,
+        "context_tab": 2,
+        "context_visible": true,
+        "cue_list_visible": true,
+        "editor_fields": {
+          "actions": true,
+          "duration": false,
+          "language": false,
+          "speaker": false,
+          "start": false
+        },
+        "editor_visible": false,
+        "upper_sizes": [
+          420,
+          1284,
+          480
+        ],
+        "workspace_sizes": [
+          816,
+          320
+        ]
+      },
+      "manual_caption_text": {
+        "11": "这谁放了我谁放到我相册里的",
+        "15": "怎么拍的这个 这怎么拍的",
+        "9": "啊我不是我开的 太好玩了",
+        "cue-ebd88154c7": "这张这个"
+      },
+      "media_time_mapping": {
+        "audio_start_ms": 0.0,
+        "audio_timebase": "1/48000",
+        "container_start_ms": 0.0,
+        "duration_ms": 57550,
+        "sample_rate": 48000,
+        "sample_timeline_origin_ms": 0.0,
+        "source_start_ms": 0.0,
+        "video_start_ms": 0.0,
+        "video_timebase": "1/60000"
+      },
+      "playhead_ms": 57550,
+      "scroll_ms": 28084,
+      "speaker_track_order": [
+        "S00"
+      ],
+      "timeline_snap_enabled": true,
+      "timeline_tool": "selection",
+      "zoom": 1.9530984863910947
+    },
+    "edit_sequence": {
+      "version": 1,
+      "video_track_locked": true,
+      "source_path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+      "source_duration_ms": 57550,
+      "segments": [
+        {
+          "id": "seg-32b2b85db1",
+          "source_path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "source_in_ms": 0,
+          "source_out_ms": 57550,
+          "timeline_in_ms": 0,
+          "timeline_out_ms": 57550
+        }
+      ],
+      "clip_candidates": [],
+      "markers": [],
+      "in_point_ms": null,
+      "out_point_ms": null,
+      "selected_segment_id": "",
+      "danmaku_path": "",
+      "empty_timeline": false
+    },
+    "project_id": "e2046d1d1b8f4628bfc6e51b3990f16d",
+    "created_at": "2026-09-11T12:08:49+00:00",
+    "updated_at": "2026-09-11T15:05:31+00:00",
+    "schema_version": 1
+  },
+  "authored_style": {
+    "id": "user-2f4ded66a113",
+    "name": "北极熊正式@ 副本",
+    "font_family": "思源黑体 Heavy",
+    "font_size": 90.0,
+    "primary_color": "#FFFFFFFF",
+    "outline_color": "#FF000000",
+    "outline_width": 6.4,
+    "outline2_color": "",
+    "outline2_width": 0.0,
+    "shadow": 10.0,
+    "bold": false,
+    "italic": false,
+    "underline": false,
+    "back_color": "#000000",
+    "border_style": 1,
+    "spacing": 0.0,
+    "alignment": 2,
+    "margin_l": 40,
+    "margin_r": 40,
+    "margin_v": 42,
+    "position_x": 960,
+    "position_y": 1042,
+    "scale_x": 100.0,
+    "scale_y": 100.0,
+    "font_style_name": "Heavy",
+    "font_weight": 900,
+    "font_file": "",
+    "font_face_index": 0
+  },
+  "snapshot": {
+    "cue_id": "3",
+    "text": "这是怎么做到的",
+    "start_ms": 4517,
+    "end_ms": 6564,
+    "font_family": "Source Han Sans SC Heavy",
+    "font_size": 90.0,
+    "font_weight": 900,
+    "italic": false,
+    "letter_spacing": 0.0,
+    "fill": {
+      "type": "solid",
+      "color": "#FFFFFFFF"
+    },
+    "strokes": [
+      {
+        "color": "#FF000000",
+        "width": 6.4,
+        "alignment": "OUTSIDE"
+      }
+    ],
+    "shadow": {
+      "enabled": true,
+      "color": "#FF000000",
+      "opacity": 0.5,
+      "offset_x": 10.0,
+      "offset_y": 10.0,
+      "blur_radius": 13.0,
+      "blur": 13.0,
+      "spread": 0.0,
+      "strength": 10.0
+    },
+    "glow": {
+      "enabled": false,
+      "color": "#FFFFFFFF",
+      "opacity": 0.0,
+      "radius": 0.0,
+      "blur": 0.0,
+      "intensity": 1.0,
+      "spread": 0.0,
+      "strength": 0.0
+    },
+    "playres_x": 1920,
+    "playres_y": 1080,
+    "position_x": 960.0,
+    "position_y": 1042.0,
+    "alignment": 2,
+    "anchor_x": 0.5,
+    "anchor_y": 1.0,
+    "scale_x": 1.0,
+    "scale_y": 1.0,
+    "rotation": 0.0,
+    "style_recipe": {
+      "name": "北极熊正式@",
+      "engine": "remotion",
+      "typography": {
+        "bold": false,
+        "fontFamily": "Source Han Sans SC Heavy",
+        "fontSize": 90.0,
+        "fontStyleName": "Heavy",
+        "fontWeight": 900,
+        "italic": false,
+        "scaleX": 100.0,
+        "scaleY": 100.0,
+        "spacing": 0.0,
+        "underline": false
+      },
+      "layout": {
+        "alignment": 2,
+        "fitLocked": true,
+        "marginL": 40,
+        "marginR": 40,
+        "marginV": 42,
+        "maxWidthPx": 1799.2,
+        "positionX": 960,
+        "positionY": 1042,
+        "singleLine": true
+      },
+      "colors": {
+        "background": "#000000",
+        "fill": "#FFFFFFFF",
+        "outline": "#FF000000"
+      },
+      "outline": {
+        "color": "#FF000000",
+        "layers": [
+          {
+            "color": "#FF000000",
+            "width": 6.4
+          }
+        ],
+        "shadow": {
+          "enabled": true,
+          "color": "#FF000000",
+          "opacity": 0.5,
+          "offset_x": 10.0,
+          "offset_y": 10.0,
+          "blur_radius": 13.0,
+          "blur": 13.0,
+          "spread": 0.0,
+          "strength": 10.0
+        },
+        "width": 6.4
+      },
+      "background": {
+        "color": "#000000",
+        "enabled": false
+      },
+      "motion": {
+        "mode": "none",
+        "origin": "none"
+      },
+      "wordHighlight": {},
+      "effects": {
+        "glow": {
+          "enabled": false,
+          "color": "#FFFFFFFF",
+          "opacity": 0.0,
+          "radius": 0.0,
+          "blur": 0.0,
+          "intensity": 1.0,
+          "spread": 0.0,
+          "strength": 0.0
+        }
+      },
+      "ass": {
+        "enabled": false,
+        "tags": []
+      },
+      "visualGraph": {
+        "schema": "2byte.visual-design-graph",
+        "version": 1,
+        "name": "北极熊正式@",
+        "seed": 0,
+        "textLayer": {
+          "id": "text",
+          "font": {
+            "family": "Source Han Sans SC Heavy",
+            "size": 90.0,
+            "weight": 900,
+            "italic": false
+          },
+          "fill": {
+            "type": "solid",
+            "color": "#FFFFFFFF"
+          },
+          "strokes": [
+            {
+              "alignment": "OUTSIDE",
+              "color": "#FF000000",
+              "opacity": 1.0,
+              "width": 6.4
+            }
+          ],
+          "shadow": {
+            "blur": 13.0,
+            "blur_radius": 13.0,
+            "color": "#FF000000",
+            "enabled": true,
+            "offset_x": 10.0,
+            "offset_y": 10.0,
+            "opacity": 0.5,
+            "spread": 0.0,
+            "strength": 10.0
+          },
+          "glow": {
+            "blur": 0.0,
+            "color": "#FFFFFFFF",
+            "enabled": false,
+            "intensity": 1.0,
+            "opacity": 0.0,
+            "radius": 0.0,
+            "spread": 0.0,
+            "strength": 0.0
+          },
+          "letterSpacing": 0.0,
+          "lineSpacing": 1.0,
+          "alignment": 2,
+          "emphasis": {}
+        },
+        "panelLayer": {
+          "id": "panel",
+          "primitive": "NONE",
+          "params": {
+            "color": "#000000",
+            "enabled": false
+          }
+        },
+        "decorationLayers": [],
+        "effectLayers": [],
+        "motionGraph": {
+          "durationMs": 2400,
+          "staggerMs": 0,
+          "tracks": []
+        }
+      }
+    },
+    "motion_recipe": {
+      "mode": "none",
+      "origin": "none",
+      "entrance": {},
+      "hold": {},
+      "exit": {}
+    },
+    "speaker": "S00",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "fps": 30.0,
+    "appearance_generation": 2,
+    "project_id": "e2046d1d1b8f4628bfc6e51b3990f16d",
+    "translation": "",
+    "resolved_caption": {
+      "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+      "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+      "text": "这是怎么做到的",
+      "max_width": 1799.2,
+      "measured_width": 630.0,
+      "font_loaded": true,
+      "requires_split": false,
+      "line_count": 1,
+      "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\dist\\\\preset-export-release-20260911\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+      "font_warning": ""
+    }
+  },
+  "truth": {
+    "timestamp": 1789139144.752664,
+    "project": {
+      "project_id": "e2046d1d1b8f4628bfc6e51b3990f16d",
+      "selected_cue_id": "3",
+      "cue_start_ms": 4517,
+      "cue_end_ms": 6564,
+      "cue_text": "这是怎么做到的",
+      "cue_style_id": "user-2f4ded66a113",
+      "cue_effect_id": "none",
+      "cue_position": [
+        null,
+        null
+      ],
+      "cue_alignment": 2,
+      "cue_scale": [
+        100.0,
+        100.0
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "media": {
+        "path": "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    "effective_style": {
+      "id": "user-2f4ded66a113",
+      "font": "思源黑体 Heavy",
+      "size": 90.0,
+      "fill": "#FFFFFFFF",
+      "outline": "#FF000000",
+      "outline_width": 6.4,
+      "shadow": 10.0,
+      "alignment": 2,
+      "position": [
+        960,
+        1042
+      ],
+      "scale": [
+        100.0,
+        100.0
+      ],
+      "margin": [
+        40,
+        40,
+        42
+      ]
+    },
+    "ass": {
+      "preview_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\release-original\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\e2046d1d1b8f4628bfc6e51b3990f16d-4.ass",
+      "play_res": [
+        1920,
+        1080
+      ],
+      "dialogue_count": 20,
+      "matching_dialogue_for_cue": [
+        "Dialogue: 0,0:00:04.51,0:00:06.56,resolved-b001dabc5ed9b13dca72,S00,0,0,0,,{\\pos(960,1056.76)\\q2\\b900\\fs130.32}这是怎么做到的"
+      ],
+      "first_few_dialogue": [
+        "Dialogue: 0,0:00:00.28,0:00:01.43,resolved-b001dabc5ed9b13dca72,S00,0,0,0,,{\\pos(960,1056.76)\\q2\\b900\\fs130.32}到底什么照片啊",
+        "Dialogue: 0,0:00:01.43,0:00:02.50,resolved-b001dabc5ed9b13dca72,S00,0,0,0,,{\\pos(960,1056.76)\\q2\\b900\\fs130.32}这么好看吗",
+        "Dialogue: 0,0:00:04.51,0:00:06.56,resolved-b001dabc5ed9b13dca72,S00,0,0,0,,{\\pos(960,1056.76)\\q2\\b900\\fs130.32}这是怎么做到的"
+      ]
+    },
+    "mpv": {
+      "sid": 1,
+      "track-list": [
+        {
+          "id": 1,
+          "type": "video",
+          "src-id": 1,
+          "lang": "eng",
+          "image": false,
+          "albumart": false,
+          "default": true,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": false,
+          "selected": true,
+          "main-selection": 0,
+          "ff-index": 0,
+          "decoder": "h264",
+          "decoder-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "codec": "h264",
+          "codec-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "codec-profile": "Main",
+          "demux-w": 1920,
+          "demux-h": 1080,
+          "demux-fps": 60.0,
+          "demux-bitrate": 10610301,
+          "demux-duration": 57.55,
+          "metadata": {
+            "creation_time": "2026-09-11T12:07:18.000000Z",
+            "language": "eng",
+            "handler_name": "\u001fMainconcept Video Media Handler",
+            "encoder": "AVC Coding"
+          }
+        },
+        {
+          "id": 1,
+          "type": "audio",
+          "src-id": 2,
+          "lang": "eng",
+          "audio-channels": 2,
+          "image": false,
+          "albumart": false,
+          "default": true,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": false,
+          "selected": false,
+          "ff-index": 1,
+          "decoder": "aac",
+          "decoder-desc": "AAC (Advanced Audio Coding)",
+          "codec": "aac",
+          "codec-desc": "AAC (Advanced Audio Coding)",
+          "demux-channel-count": 2,
+          "demux-channels": "stereo",
+          "demux-samplerate": 48000,
+          "demux-bitrate": 189367,
+          "demux-duration": 57.55,
+          "metadata": {
+            "creation_time": "2026-09-11T12:07:18.000000Z",
+            "language": "eng",
+            "handler_name": "#Mainconcept MP4 Sound Media Handler"
+          }
+        },
+        {
+          "id": 1,
+          "type": "sub",
+          "title": "e2046d1d1b8f4628bfc6e51b3990f16d-4.ass",
+          "image": false,
+          "albumart": false,
+          "default": false,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": true,
+          "selected": true,
+          "main-selection": 0,
+          "external-filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\release-original\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\e2046d1d1b8f4628bfc6e51b3990f16d-4.ass",
+          "ff-index": 0,
+          "decoder": "ssa",
+          "decoder-desc": "ASS (Advanced SubStation Alpha) subtitle",
+          "codec": "ass",
+          "codec-desc": "Advanced Sub Station Alpha"
+        }
+      ],
+      "video-out-params": {
+        "pixelformat": "d3d11",
+        "hw-pixelformat": "nv12",
+        "average-bpp": 12,
+        "w": 1920,
+        "h": 1080,
+        "dw": 1920,
+        "dh": 1080,
+        "crop-x": 0,
+        "crop-y": 0,
+        "crop-w": 1920,
+        "crop-h": 1080,
+        "aspect": 1.777778,
+        "aspect-name": "16:9",
+        "par": 1.0,
+        "sar": 1.777778,
+        "sar-name": "16:9",
+        "colormatrix": "bt.709",
+        "colorlevels": "limited",
+        "primaries": "bt.709",
+        "gamma": "bt.1886",
+        "sig-peak": 0.0,
+        "light": "display",
+        "chroma-location": "mpeg2/4/h264",
+        "stereo-in": "mono",
+        "rotate": 0,
+        "alpha": "none"
+      },
+      "panscan": 0.0,
+      "zoom": "error:mpv command failed: property not found",
+      "crop": "error:mpv command failed: property not found",
+      "sub-text": "",
+      "sub-visibility": false,
+      "osd-dimensions": {
+        "w": 718,
+        "h": 910,
+        "par": 1.0,
+        "aspect": 0.789011,
+        "mt": 253,
+        "mb": 254,
+        "ml": 0,
+        "mr": 0
+      },
+      "display-fps": 60.0,
+      "studio_subtitle": {
+        "studio_subtitle_sid": 1,
+        "studio_subtitle_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\release-original\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\e2046d1d1b8f4628bfc6e51b3990f16d-4.ass",
+        "subtitle_visible": false,
+        "sid": 1,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "video",
+            "src-id": 1,
+            "lang": "eng",
+            "image": false,
+            "albumart": false,
+            "default": true,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "h264",
+            "decoder-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec": "h264",
+            "codec-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec-profile": "Main",
+            "demux-w": 1920,
+            "demux-h": 1080,
+            "demux-fps": 60.0,
+            "demux-bitrate": 10610301,
+            "demux-duration": 57.55,
+            "metadata": {
+              "creation_time": "2026-09-11T12:07:18.000000Z",
+              "language": "eng",
+              "handler_name": "\u001fMainconcept Video Media Handler",
+              "encoder": "AVC Coding"
+            }
+          },
+          {
+            "id": 1,
+            "type": "audio",
+            "src-id": 2,
+            "lang": "eng",
+            "audio-channels": 2,
+            "image": false,
+            "albumart": false,
+            "default": true,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": false,
+            "ff-index": 1,
+            "decoder": "aac",
+            "decoder-desc": "AAC (Advanced Audio Coding)",
+            "codec": "aac",
+            "codec-desc": "AAC (Advanced Audio Coding)",
+            "demux-channel-count": 2,
+            "demux-channels": "stereo",
+            "demux-samplerate": 48000,
+            "demux-bitrate": 189367,
+            "demux-duration": 57.55,
+            "metadata": {
+              "creation_time": "2026-09-11T12:07:18.000000Z",
+              "language": "eng",
+              "handler_name": "#Mainconcept MP4 Sound Media Handler"
+            }
+          },
+          {
+            "id": 1,
+            "type": "sub",
+            "title": "e2046d1d1b8f4628bfc6e51b3990f16d-4.ass",
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": true,
+            "selected": true,
+            "main-selection": 0,
+            "external-filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\release-original\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\e2046d1d1b8f4628bfc6e51b3990f16d-4.ass",
+            "ff-index": 0,
+            "decoder": "ssa",
+            "decoder-desc": "ASS (Advanced SubStation Alpha) subtitle",
+            "codec": "ass",
+            "codec-desc": "Advanced Sub Station Alpha"
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "overlay_cue_id": "3",
+      "source_rect": [
+        100.27199999999999,
+        322.50533333333334,
+        209.456,
+        58.256
+      ],
+      "ass_anchor": [
+        960,
+        1042
+      ],
+      "video_content_rect": [
+        0.0,
+        144.6875,
+        410.0,
+        230.625
+      ],
+      "scale_x": 0.21354166666666666,
+      "scale_y": 0.21354166666666666,
+      "offset_from_content": [
+        205.0,
+        77.82291666666666
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "video_size": [
+        960,
+        540
+      ]
+    },
+    "correspondence": {
+      "cue_text_normalized": "这是怎么做到的",
+      "mpv_sub_text": null,
+      "ass_events_containing_text": [
+        "Dialogue: 0,0:00:04.51,0:00:06.56,resolved-b001dabc5ed9b13dca72,S00,0,0,0,,{\\pos(960,1056.76)\\q2\\b900\\fs130.32}这是怎么做到的"
+      ],
+      "warning": null
+    },
+    "project_cue": "3",
+    "selected_cue": "3",
+    "overlay_cue": "3",
+    "ass_event": "Dialogue: 0,0:00:04.51,0:00:06.56,resolved-b001dabc5ed9b13dca72,S00,0,0,0,,{\\pos(960,1056.76)\\q2\\b900\\fs130.32}这是怎么做到的"
+  }
+}

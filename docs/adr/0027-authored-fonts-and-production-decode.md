@@ -13,3 +13,5 @@
 后果：数字 weight 不再被当作视觉字体匹配的证据；需要字体字节、实际渲染和保存重开共同验证。已有项目内手工/自动 split 无可靠来源标记，不按 ID 猜测合并。见当日活动计划与真实证据目录 tmp/preset-export-20260911。
 
 ASS 边界单独做 em → REAL_DIM 转换：读取同一 face 的 unitsPerEm/usWinAscent/usWinDescent，生成 ASS 字高并补偿 line-box 锚点；作者的90px始终保留，不能为对齐而写回130.32。libass Style Bold 仅布尔解释，所以每个事件另发实际 `\b900`。真实15字ASS与CSS白色墨迹宽1345px相同、上下边界差1px，数字相同不代表单位相同。
+
+HTML同一契约：舞台默认是视频全尺寸，作者文字框几何不由运行时擅改；保留1080p作者单位，LIVE vh/Remotion tokenStyle只换算一次，等待字体加载后测量，溢出不缩字。face weight沿既有appearance可选字段传递。生产先渲染首句/最长句并核验alpha，完整输出仍需活动cue的最终像素检查，文件完整可解码不能代替字幕可见。

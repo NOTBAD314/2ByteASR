@@ -1,0 +1,14 @@
+{
+  "cue_count": 20,
+  "unchanged_fields": [
+    "id",
+    "text",
+    "start_ms",
+    "end_ms",
+    "speaker_id",
+    "transform"
+  ],
+  "all_unchanged": true,
+  "source": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\source\\project.2byteproj",
+  "delivered": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\release-original\\saved.2byteproj"
+}

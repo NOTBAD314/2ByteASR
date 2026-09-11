@@ -1,0 +1,178 @@
+[
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\verified-frozen-html\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache\\846f56813dc7bdf29870b177f20f0de30f9aa2d6-seg.mov",
+    "start": 0,
+    "tb": "1/90000",
+    "frames": 1689,
+    "format": "yuva444p12le",
+    "samples": [
+      {
+        "index": 0,
+        "pts": 0,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 10,
+        "pts": 15000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 30,
+        "pts": 45000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 60,
+        "pts": 90000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 100,
+        "pts": 150000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      }
+    ]
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\verified-frozen-html\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache\\a2593c1baea787bc495abe5f95cebdb506d7812f-seg.mov",
+    "start": 0,
+    "tb": "1/90000",
+    "frames": 471,
+    "format": "yuva444p12le",
+    "samples": [
+      {
+        "index": 0,
+        "pts": 0,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 10,
+        "pts": 15000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 30,
+        "pts": 45000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 60,
+        "pts": 90000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 100,
+        "pts": 150000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      }
+    ]
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\verified-frozen-html\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache\\ca4704aedace89ef8a9192f6280d31c44ed7d1c1-seg.mov",
+    "start": 0,
+    "tb": "1/90000",
+    "frames": 151,
+    "format": "yuva444p12le",
+    "samples": [
+      {
+        "index": 0,
+        "pts": 0,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 10,
+        "pts": 15000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 30,
+        "pts": 45000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 60,
+        "pts": 90000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 100,
+        "pts": 150000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      }
+    ]
+  },
+  {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\preset-export-20260911\\verified-frozen-html\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache\\da7cb7bdc7a8dee7ce1ee43ae5e81753f74bd83c-seg.mov",
+    "start": 0,
+    "tb": "1/90000",
+    "frames": 264,
+    "format": "yuva444p12le",
+    "samples": [
+      {
+        "index": 0,
+        "pts": 0,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 10,
+        "pts": 15000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 30,
+        "pts": 45000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 60,
+        "pts": 90000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      },
+      {
+        "index": 100,
+        "pts": 150000,
+        "max_alpha": 0,
+        "visible": 0,
+        "bbox": []
+      }
+    ]
+  }
+]
