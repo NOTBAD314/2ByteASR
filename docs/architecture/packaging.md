@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+**2026-09-11 当前默认入口**：根目录 `2ByteASR.exe` 是 C# 启动器，优先启动完整 `dist/2ByteASR/2ByteASR.exe`，并将子进程工作目录设为该包目录。用户已明确授权将 `caption-object-motion-20260911` 独立包提升为默认包；当前运行 99df3e1，主 EXE 12,241,924 字节，SHA256=`fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60`，SourceSHA=`6300cf30ea5491fd06dc940722bb1c7f617beae7d91a488cefe779b61aa43b6e`。16,225 文件完整复制及逐文件哈希相同；默认路径 Build Truth、根入口离线 13 门及三稿真实 Studio 导入短播通过。旧默认 8f242df 与根启动器备份在 `tmp/default-exe-20260911/`。启动器不能代替 onedir 资源，移动分发仍需保留完整目录结构。下面有日期的独立包记录为历史交付，不代表当前默认版本。
+
 2026-09-10四回归轮最新独立包为`dist/studio-four-regressions-20260910/2ByteASR/2ByteASR.exe`，运行c082108，12,177,582字节，SHA256=`b3fe309956570d2348f437f94900fe5c4ff1bb61b1760f7d28f7a514ad351bde`，SourceSHA=`eaa7c40211a0762b63ecc9c3b090332736e16e6db3831e60552511c321d2ce2f`。仅一次174.416秒构建，509输入/497原文件/259归档模块一致；包内离线自检0请求，正常入口187门通过，最长场景0.828秒静音，新增7.8秒播放硬保护。当前源码与旧默认dist/2ByteASR的8f242df不可混称；不覆盖旧目录，具体运行身份来自新EXE进程内自检与Build Truth。
 
 2026-09-10人工确认追加的唯一独立A验收包为`dist/confirmed-speakers-20260910/2ByteASR/2ByteASR.exe`，运行a037af4，12,158,938字节，SHA256=`23f1f78fd84164f7d66dd42cd790637da3f032ce57d84f43a68fc842d088c21a`。89.839秒构建，505输入/493原始文件/258归档模块与源码一致，包内无网络Stage9自检及正常入口183项通过。此包包含内嵌快捷键与人工S03恢复，后续V3静态设计源码单独提交，不构建第二包。旧包未覆盖。
