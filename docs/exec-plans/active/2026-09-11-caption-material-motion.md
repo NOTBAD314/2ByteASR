@@ -39,5 +39,12 @@
 - 22项字体/动作测试、11项创意流水线测试与tsc通过；A真实runtime21项通过，含六生产帧、长句、三种短cue、逆序与硬结束。初次Qt沙箱DLL拒绝、第二次pytest父目录缺失、一次字体fixture缺palette均保留为无效/失败尝试，修正后复验，不掩盖。
 - 实屏首稿因Cubic声明失效退回Noto，明确作废；修正后A/B/C实际computed font为Cubic 11，99px，稳定正文ROI alpha最低255，字面前后变化23260/12769/12007像素。助手读过三稿无字装置、关键帧与实际1:1字形。Agy本轮外发命令被自动审批拒绝，执行0次，已告知用户，继续助手直接读图。
 
+## 验证里程碑：真实导入与保存导出
+- A/B/C 已完成各 21 项真实浏览器动作检查及 3 秒 ProRes 4444 编码，六个解码帧对照 LIVE；B 最终小字对比度修订重验位于 `tmp/balatro-material/release/B`，A 为 `final/A`，C 为 `runtime-final2/C`。
+- 额外发现 Studio 档案校验仅接受 CSS 动画，并把有意隐藏的残影副本当成正文，导致三稿技术检查通过但真实导入失败。现以实际 GSAP 目标与 semantic_text_runs 判定，同时保留像素变化、正文可见、安全区和旧 CSS 校验。失败原证据 `studio-source` 保留；修复后 `studio-import-final/result.json` 三稿经真实入口 APPLIED，各静音播放 3.157–3.162 秒通过。
+- C 的位置拖动/Undo/Redo/保存重开 14 门通过：`tmp/visible-playback-v2/runs/20260911-152416-4x-web-none`；同工程实际生产导出 3 秒，LIVE 与编码字幕 bbox 均 `[167,176,799,313]`。
+- 25 项材质/动作/校验定向测试与 36 项主题兼容/身份/创意回归通过，tsc 通过。旧 pipeline 测试仍模拟已停用的 provider_for_stage，最初失败；已改为当前 client_for_stage 模拟并将 ledger 显式隔离 tmp 后复验，无真实模型请求。
+- 正在完成最终预览检查与独立冻结包。源码和审美判断不等于已获用户认可。
+
 ## Blockers
 暂无。Agy 如不可用则助手直接读图，不能冒称外部审核；实际看图结果会如实记录。

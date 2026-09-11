@@ -62,6 +62,26 @@ class DraftValidationError(RuntimeError):
         self.category = category
 
 
+def _caption_runs(details, text):
+    if 'semantic_text_runs' in details:
+        return details['semantic_text_runs']
+    # Older service diagnostics and legacy CSS themes remain readable.
+    return details.get('words',[]) or [r for r in details.get('text_runs',[]) if r['text'].strip() in text]
+
+
+def _bound_text_phases(details, gsap):
+    if gsap:
+        bound=[t for t in details.get('motion_map',[]) if t.get('affects_text') and t.get('targets',0)>0]
+        timelines=details.get('timelines',[])
+        active=bool(len(timelines)==1 and timelines[0].get('paused') and not details.get('animations'))
+        entrance=active and any(t['phase']=='build' and 0<t['end']<2 for t in bound)
+        exit=active and any(t['phase']=='resolve' and t['start']>1.5 and 2.5<t['end']<=3.05 for t in bound)
+        return entrance,exit,active and bool(bound)
+    bound=[a for a in details.get('animations',[]) if a.get('cue') and a.get('affects_text') and a.get('iterations') is not None]
+    return (any(0<(a.get('end') or 0)<2000 for a in bound),
+            any(a.get('delay',0)>1500 and 2500<(a.get('end') or 0)<=3050 for a in bound),bool(details.get('animations')))
+
+
 def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Callable[[], bool],
                           progress=lambda stage: None, deadline_seconds=35., service=None,
                           exact_html_path=None,placement=None):
@@ -119,7 +139,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         cue = roots.get('.wt-cue',{})
         if cue.get('missing') or not cue.get('rect'):
             result['errors'].append('字幕根节点不存在')
-        words = middle.get('words',[]) or [r for r in middle.get('text_runs',[]) if r['text'].strip() in draft.text]
+        words = _caption_runs(middle,draft.text)
         if draft.text.replace('\n','').strip() not in middle.get('cue_text','').replace('\n',''):
             result['errors'].append('当前草稿文案未完整进入 DOM')
         if words:
@@ -130,20 +150,20 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
             if clipped: result['errors'].append(f'有{len(clipped)}个字超出安全区')
             if placement is None and min(w['rect'][1] for w in words) < 720*.55:
                 result['errors'].append('主字幕未落在下三分之一安全区')
-        elif not middle.get('cue_text','').strip():
+        elif not words:
             result['errors'].append('字幕文本未进入 DOM')
         result['motion_differences'] = [float(np.abs(b-a).mean()) for a,b in zip(pixels,pixels[1:])]
-        bound = [a for a in middle['animations'] if a.get('cue') and a.get('affects_text') and a.get('iterations') is not None]
-        if not any(0 < (a.get('end') or 0) < 2000 for a in bound):
+        entrance,exit,has_motion=_bound_text_phases(middle,bool(draft.theme.get('motionSpec')))
+        if not entrance:
             result['errors'].append('主字幕没有实际绑定的有限入场动画')
-        if not any(a.get('delay',0)>1500 and 2500<(a.get('end') or 0)<=3050 for a in bound):
+        if not exit:
             result['errors'].append('主字幕没有实际绑定到cue尾部的有限出场动画')
         # A user can place the cue anywhere in the video. Inspect the actual
         # text region across these frames, not a hard-coded bottom stripe.
         text_rects=[]
         for row in result['frames']:
             details=row['diagnostics']
-            runs=details.get('words',[]) or [r for r in details.get('text_runs',[]) if r['text'].strip() in draft.text]
+            runs=_caption_runs(details,draft.text)
             text_rects.extend(r['rect'] for r in runs if r['rect'][2]>0 and r['rect'][3]>0)
         x0=y0=0;x1,y1=1280,720
         if text_rects:
@@ -153,7 +173,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         result['cue_motion_differences'] = [float(np.abs(b[y0:y1,x0:x1]-a[y0:y1,x0:x1]).mean()) if x1>x0 and y1>y0 else 0. for a,b in zip(pixels,pixels[1:])]
         if max(result['cue_motion_differences'][:2],default=0)<.025 or result['cue_motion_differences'][-1]<.025:
             result['errors'].append('字幕入场或退场未检出实际像素变化')
-        if not middle['animations'] or max(result['motion_differences'],default=0) < .025:
+        if not has_motion or max(result['motion_differences'],default=0) < .025:
             result['errors'].append('六帧未检出真实动画变化')
         if middle.get('missing_svg_ids'):
             result['errors'].append('SVG引用缺失：'+', '.join(middle['missing_svg_ids']))
@@ -190,7 +210,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
             png=session.live_pause(cue_ms=duration*.5,stage_ms=duration*.5,timeout=4.)
             path=output/f'text-case-{duration}.png';path.write_bytes(png)
             details=session._live_request({'type':'live_diagnostics','selectors':['.wt-w']},timeout=3.)['diagnostics']
-            runs=details.get('words',[]) or [r for r in details.get('text_runs',[]) if r['text'].strip() in text]
+            runs=_caption_runs(details,text)
             invalid=[r for r in runs if r['opacity']<.5 or r['rect'][2]<=0 or r['rect'][0]<1280*.03
                 or r['rect'][0]+r['rect'][2]>1280*.97 or r['rect'][1]<720*.03 or r['rect'][1]+r['rect'][3]>720*.98]
             passed=bool(runs) and not invalid and text in details.get('cue_text','')

@@ -22,9 +22,22 @@ def start(window,out):
             root=Path(os.environ['TWOBYTEASR_BALATRO_THEMES'])
             for ident in 'ABC':
                 theme=json.loads((root/ident/'theme.json').read_text('utf8'))
-                page._apply_web_theme('balatro',theme);page._seek(1.5);pump(2.2)
+                imported={}
+                if os.environ.get('TWOBYTEASR_BALATRO_IMPORT_FLOW')=='1':
+                    from unittest.mock import patch
+                    from PySide6.QtWidgets import QFileDialog
+                    # Only the chooser response is a fixture; parsing, six-frame
+                    # validation and application use the real user import flow.
+                    with patch.object(QFileDialog,'getOpenFileName',return_value=(str(root/ident/'theme.json'),'')):
+                        page._import_ai_theme_archive()
+                    drafts=page._theme_drafts();deadline=time.perf_counter()+45
+                    while drafts.phase not in {'APPLIED','FAILED','CANCELLED','READY'} and time.perf_counter()<deadline:pump(.04)
+                    imported=dict(phase=drafts.phase,detail=drafts.detail,actual_import_flow=True)
+                    if drafts.phase!='APPLIED':raise RuntimeError('Import did not apply: '+json.dumps(imported,ensure_ascii=False))
+                else:page._apply_web_theme('balatro',theme)
+                page._seek(1.5);pump(2.2)
                 row=dict(id=ident,theme=theme['name'],paused_truth=page.render_truth_probe(force=True),
-                    snapshot=build_visual_cue_snapshot(page.project,'balatro').to_dict())
+                    snapshot=build_visual_cue_snapshot(page.project,'balatro').to_dict(),import_validation=imported)
                 window.grab().save(str(out/(ident+'-qt.png')))
                 run_hidden_subprocess([Path.cwd()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-y','-f','lavfi','-i',
                     f'gfxcapture=hwnd={int(window.winId())}:max_framerate=30:capture_cursor=0',

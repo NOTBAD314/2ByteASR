@@ -688,6 +688,19 @@ const handleMessage = async (message) => {
       }),
       viewport: [innerWidth, innerHeight],
       cue_text: document.querySelector('.wt-cue')?.textContent || '',
+      semantic_text_runs: (() => {
+        const cue=document.querySelector('.wt-cue');if(!cue)return [];
+        const explicit=cue.querySelector('[data-semantic-text="true"]');
+        return Array.from(cue.querySelectorAll('[data-caption-text]'))
+          .filter(n=>!n.closest('[aria-hidden="true"]')&&(!explicit||n.closest('[data-semantic-text="true"]')))
+          .flatMap(n=>n.querySelectorAll('.wt-w').length?Array.from(n.querySelectorAll('.wt-w')):[n])
+          .map(e=>{
+            const r=e.getBoundingClientRect();let opacity=1;
+            for(let p=e;p&&p!==document.body;p=p.parentElement){const c=getComputedStyle(p);opacity*=c.visibility==='hidden'||c.display==='none'?0:Number(c.opacity);}
+            const c=getComputedStyle(e);
+            return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],opacity,fontFamily:c.fontFamily,fontSize:c.fontSize};
+          });
+      })(),
       words: Array.from(document.querySelectorAll('.wt-cue .wt-w')).map(e => {
         const r=e.getBoundingClientRect(); let opacity=1;
         for (let p=e;p && p!==document.body;p=p.parentElement) opacity*=Number(getComputedStyle(p).opacity);

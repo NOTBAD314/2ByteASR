@@ -17,12 +17,14 @@ def main():
     html=html.replace('id="wt-frame"','id="wt-frame" data-composition-id="subtitle-theme" data-start="0" data-width="1920" data-height="1080" data-duration="3"')
     # Placement is the unchanged full-frame host for this transparent sample.
     html=html.replace('</style>','subtitle-placement,.theme-motion{position:absolute;inset:0;display:block}</style>')
-    for source,target in [(ROOT/'renderer/node_modules/gsap/dist/gsap.min.js','gsap.min.js'),(ROOT/'renderer/src/webThemeMotion.js','webThemeMotion.js')]:
+    for source,target in [(ROOT/'renderer/node_modules/gsap/dist/gsap.min.js','gsap.min.js'),(ROOT/'renderer/src/webThemeMotion.js','webThemeMotion.js'),(ROOT/'renderer/src/webThemeClock.js','webThemeClock.js')]:
         shutil.copyfile(source,a.output/target)
-    bootstrap='''<script src="./gsap.min.js"></script><script src="./webThemeMotion.js"></script><script>
+    bootstrap='''<script src="./gsap.min.js"></script><script src="./webThemeMotion.js"></script><script src="./webThemeClock.js"></script><script>
     const root=document.getElementById('wt-cue');
     window.__timelines = window.__timelines || {};
-    window.__timelines['subtitle-theme']=window.__2byteMountMotion(root,MOTION_SPEC,3000,'subtitle-theme');
+    window.__2bytePrepareCaption(root).then(()=>{
+      window.__timelines['subtitle-theme']=window.__2byteMountMotion(root,MOTION_SPEC,3000,'subtitle-theme');
+    });
     </script>'''.replace('MOTION_SPEC',json.dumps(theme['motionSpec']).replace('</','<\\/'))
     html=html.replace('</body>',bootstrap+'</body>')
     (a.output/'index.html').write_text(html,encoding='utf8')

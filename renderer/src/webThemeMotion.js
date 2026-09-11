@@ -50,7 +50,11 @@
           }
         }
         prepared.push({targets,from,to,start,end,ease:track.ease,repeat,yoyo});
-        animationMap.push({selector:track.selector,phase:track.phase,start,end,repeat,yoyo,properties:Object.keys(to),targets:targets.length});
+        const explicit=root.querySelector('[data-semantic-text="true"]');
+        const textNodes=Array.from(root.querySelectorAll('[data-caption-text]')).filter(n=>
+          !n.closest('[aria-hidden="true"]')&&(!explicit||n.closest('[data-semantic-text="true"]')));
+        const affectsText=targets.some(e=>textNodes.some(n=>e.contains(n)||n.contains(e)));
+        animationMap.push({selector:track.selector,phase:track.phase,start,end,repeat,yoyo,properties:Object.keys(to),targets:targets.length,affects_text:affectsText});
       }
       // A delayed entrance must already be in its FROM pose before it starts.
       // Otherwise GSAP restores the static hero on a backwards seek, then

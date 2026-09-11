@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-11 档案校验：`live_diagnostics.semantic_text_runs` 只计实际占位符正文，排除 `aria-hidden=true` 材质/残影副本；作者声明 `data-semantic-text=true` 时优先该正文层。可见度累计全部祖先，不能把隐藏正文当成通过。GSAP 入/出场按共享编译器实际命中正文的 `motion_map.affects_text` 与唯一 paused timeline 校验，CSS 主题仍走既有动画证据；两种路径均需真实六帧像素变化、短/长句与安全区通过，不能只靠动作声明。
+
 2026-09-11 cue边界：active_cue_ids只更新表格专用paint role与时间轴局部矩形，selected_cue_id归人工。selection-only revision共享已冻结内容；当前及后续两cue的样式、路由、hash、Web HTML在PlaybackCaptionCache后台准备。主题页面跨cue保留，六组DOM节点池、时钟暂时越界不退出、温热Web不再重复Qt备用光栅，首帧PNG后台解码。性能/浏览器捕帧/实际WGC三类证据独立，详见ADR-0025。
 
 2026-09-11当前：所有新主题请求由caption_creative_pipeline保存原始prompt/参考hash，接收三份作者自有DOM/CSS/MotionSpec；安全适配不重新设计，无本地结构枚举回退。真实预览进入VISUAL_REVIEW，只有绑定当前源码/参考/图片hash的实际看图审核才能开放三稿选择；默认不自动应用。旧三稿全部用户3/10负例，明确认可的Balatro历史作品单独记录。共享字体布局按真实最窄祖先测量；共面描边先flat合成再投影。详见ADR-0026，旧ADR-0024只保留历史与旧设计恢复兼容。

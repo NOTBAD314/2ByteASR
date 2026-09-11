@@ -384,7 +384,7 @@ def test_request_web_theme_design_contract(monkeypatch, tmp_path):
     assert suggestion.theme['motionSpec'] and provider.calls == 1
 
 
-def test_request_web_theme_invalid_concepts_fail_without_fallback(monkeypatch):
+def test_request_web_theme_invalid_concepts_fail_without_fallback(monkeypatch, tmp_path):
     from twobyteasr import studio_ai
 
     class FakeProvider:
@@ -398,7 +398,9 @@ def test_request_web_theme_invalid_concepts_fail_without_fallback(monkeypatch):
             return "抱歉，我无法完成这个任务。"  # no sections, no JSON
 
     provider = FakeProvider()
-    monkeypatch.setattr(studio_ai, "provider_for_stage", lambda *_a, **_k: provider)
+    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE, "client_for_stage", lambda *_a, **_k: provider)
 
     class FakeSelection:
         credential_ready = True
@@ -416,6 +418,7 @@ def test_request_web_theme_invalid_concepts_fail_without_fallback(monkeypatch):
             return FakeSelection()
 
     monkeypatch.setattr(studio_ai, "GLOBAL_PROVIDER_REGISTRY", FakeRegistry())
+    monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY, "selection", lambda *_a, **_k: FakeSelection())
     monkeypatch.setattr(
         studio_ai, "available_font_shortlist", lambda **_k: {},
     )
@@ -424,5 +427,5 @@ def test_request_web_theme_invalid_concepts_fail_without_fallback(monkeypatch):
     project = SubtitleProject(media=StudioMedia(path="x.mp4"))
     project.cues.append(StudioCue(id="c1", start_ms=0, end_ms=2000, text="测试"))
     with pytest.raises(ValueError):
-        studio_ai.request_web_theme_design(project,'c1','balatro 小丑')
+        studio_ai.request_web_theme_design(project,'c1','balatro 小丑',runtime_settings={'models':{}},ledger_root=tmp_path)
     assert provider.calls == 1

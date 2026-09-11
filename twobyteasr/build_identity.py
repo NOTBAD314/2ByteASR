@@ -30,6 +30,10 @@ _SOURCE_EXTENSIONS = {
 }
 _SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/")
 _SOURCE_FILES = {
+    "assets/fonts/Cubic11.ttf",
+    "assets/fonts/Cubic11-OFL.txt",
+    "renderer/public/fonts/Cubic11.ttf",
+    "renderer/public/fonts/Cubic11-OFL.txt",
     "docs/design/caption-preferences.json",
     "2byteasr_version.json",
     "dependencies.lock.json",
