@@ -397,6 +397,13 @@ class StylePreview(QWidget):
 
     def set_style(self, style) -> None:
         self._style = copy.deepcopy(style) if style is not None else None
+        self._resolved_face = None
+        if style is not None:
+            from .font_metadata import resolve_local_face
+            self._resolved_face, warning = resolve_local_face(style.font_family,
+                style.font_weight, style.font_style_name, style.bold,
+                style.font_file, style.font_face_index)
+            self.setToolTip(warning or f'{self._resolved_face.full_name} / {self._resolved_face.weight}')
         self.update()
 
     def set_gradient(self, gradient: dict | None) -> None:
@@ -492,9 +499,11 @@ class StylePreview(QWidget):
         if self._style is None:
             return
         style = self._style
-        font = QFont(str(style.font_family or "Microsoft YaHei UI"))
+        face = self._resolved_face
+        font = QFont(face.full_name)
+        font.setStyleName(face.style)
         font.setPointSizeF(max(10.0, min(30.0, float(style.font_size) * 0.42)))
-        font.setBold(bool(style.bold))
+        font.setWeight(QFont.Weight(face.weight))
         font.setItalic(bool(style.italic))
         # Chinese-first sample catches the common font fallback issue while
         # retaining Latin and numeric glyphs in the same compact preview.

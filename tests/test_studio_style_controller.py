@@ -349,8 +349,11 @@ def test_multi_scope_and_copy_paste_preserve_non_style_fields(tmp_path, monkeypa
         )
     page.style_scope.setCurrentIndex(page.style_scope.findData("selected"))
     assert set(page._style_target_ids()) == {"a", "b"}
+    # Scope selection applies its current preset as a separate transaction.
+    # Selecting the new preset itself applies it once; do not also simulate an
+    # unrelated manual inspector commit.
+    page.undo_stack.clear()
     page.style_preset.setCurrentIndex(page.style_preset.findData("game"))
-    page._apply_style()
     assert page.undo_stack.count() == 1
     assert all(page.session._cue_lookup[cue_id].style_id.startswith("game") for cue_id in ("a", "b"))
     assert page.session._cue_lookup["c"].style_id == "default"
@@ -375,6 +378,24 @@ def test_multi_scope_and_copy_paste_preserve_non_style_fields(tmp_path, monkeypa
     assert _style_for_cue(page, "a").font_size == _style_for_cue(page, source_before.id).font_size
     page.undo_stack.undo()
     assert page.session._cue_lookup["a"].style_id == target_before.style_id
+    _finish(page)
+
+
+def test_missing_font_warning_is_visible_without_persisting_fallback(tmp_path, monkeypatch):
+    from twobyteasr.preset_application import preset_command
+    app, page = _page(tmp_path, monkeypatch)
+    command = preset_command(page.project, ['a'], {'id':'missing', 'name':'Missing',
+        'font_family':'Missing test face', 'font_weight':900, 'font_style_name':'Heavy'})
+    command.redo(); page._load_style_inspector()
+    assert 'Missing test face' in page.style_font_warning.text()
+    assert not page.style_font_warning.isHidden()
+    assert page.style_font.currentText() == 'Missing test face'
+    assert _style_for_cue(page,'a').font_family == 'Missing test face'
+    assert page.style_preview._resolved_face.family == 'Source Han Sans SC'
+    assert page.style_preview._resolved_face.weight == 500
+    assert page.style_preview._style.font_family == 'Missing test face'
+    command.undo(); page._load_style_inspector()
+    assert 'Missing test face' not in page.style_font.currentText()
     _finish(page)
 
 

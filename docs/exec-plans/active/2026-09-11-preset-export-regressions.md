@@ -44,6 +44,7 @@
 无；真实复现及实际依赖正在核实。
 
 ## Progress
+- 字体缺失的完整UI门：右侧状态明确显示请求字体与临时无衬线替代，StylePreview也接入同一face/weight解析（旧控件直接QFont(未知名称)会显示宋体，与画布替代不一致）。AI legacy recipe原始字体不再被推荐字体覆盖。缺失探针redo/undo只递增appearance_generation缓存失效代数，全部作者字段保持；正常入口 warning-source-3 与完整普通生产通过，最终包将重验该提示。
 - 后续像素门发现 ASS 的 90 被 libass 按 REAL_DIM（Win ascent+descent）解释，与 CSS em90 不等价。Source Han Heavy 字体表为1000/1160/288，增加仅 ASS 输出适配130.32及对应line-box基线；同15字白色字形ASS bbox(288,712,1633,797)，CSS(288,711,1633,797)，宽度一致、y差1px，项目仍90。添加真实FFmpeg字体选择/四测试文本的像素回归。3ab91f6冻结静态四范围+输出已过；完整HTML冻结首次300s验证超时并正确清掉子进程，未算成功，重建后延长审计上限并保留实耗时。
 - 2026-09-11：读取治理/事实源/相关架构及预设、字体、导出入口，定位真实工程。
 - 首轮里程碑：证据保存在 tmp/preset-export-20260911（before-style-diffs、style-before、decoded-pts、decode-before、ffprobe-input 及三次 benchmark JSON）。定向测试 preset/font 6、PTS 7、video graph 12、style controller 9 通过；TS 类型检查通过。扩大回归发现若干旧断言及 Qt 原生退出，逐文件诊断中。

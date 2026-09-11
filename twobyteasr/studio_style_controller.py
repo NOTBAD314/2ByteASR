@@ -510,6 +510,11 @@ class StudioStyleController:
         page.style_font.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         page.style_font.fontPicked.connect(lambda _family, _weight: page._style_control_changed())
         typography_layout.addWidget(page._style_field("字体", page.style_font))
+        page.style_font_warning = QLabel()
+        page.style_font_warning.setWordWrap(True)
+        page.style_font_warning.setObjectName("cardMeta")
+        page.style_font_warning.hide()
+        typography_layout.addWidget(page.style_font_warning)
         text_grid = QGridLayout()
         text_grid.setContentsMargins(0, 0, 0, 0)
         text_grid.setHorizontalSpacing(7)
@@ -2004,13 +2009,17 @@ class StudioStyleController:
             source = copy.deepcopy(page._selected_style_source(use_cue_style=True) or self.session.project.styles[0])
             typography = recipe.typography
             requested_font = str(typography.get("fontFamily", source.font_family))
-            installed = {family.casefold(): family for family in QFontDatabase.families()}
-            if requested_font.casefold() in installed:
-                source.font_family, recommended_installed = installed[requested_font.casefold()], True
-            else:
-                source.font_family, recommended_installed = resolve_style_font(recipe.name, installed.values())
-                if hasattr(page, "advanced_font_status"):
-                    page.advanced_font_status.setText(f"⚠ 字体已替换：{requested_font} → {source.font_family}")
+            source.font_family = requested_font
+            source.font_weight = int(typography.get('fontWeight', 0))
+            source.font_style_name = str(typography.get('fontStyleName', ''))
+            source.font_file = str(typography.get('fontFile', ''))
+            source.font_face_index = int(typography.get('fontFaceIndex', 0))
+            from .font_metadata import resolve_local_face
+            _, warning = resolve_local_face(requested_font, source.font_weight, source.font_style_name,
+                                            bool(typography.get('bold', source.bold)),
+                                            source.font_file, source.font_face_index)
+            if hasattr(page, "advanced_font_status"):
+                page.advanced_font_status.setText(warning or '字体字面已验证，原始选择保留')
             source.font_size = float(typography.get("fontSize", source.font_size))
             source.bold = bool(typography.get("bold", source.bold))
             source.spacing = float(typography.get("spacing", source.spacing))
@@ -2069,8 +2078,7 @@ class StudioStyleController:
                 builtin_effects()["pop" if has_explicit_motion else "none"]
             )
             page.ai_confidence.setText(
-                "复杂视觉方案已保存；推荐字体未安装，已使用安全替代字体。"
-                if not recommended_installed else "复杂视觉方案已保存；正在生成当前字幕的高保真预览。"
+                warning or "复杂视觉方案已保存；正在生成当前字幕的高保真预览。"
             )
             page.ai_preview.appendPlainText("\n当前字幕的预览与最终视频使用同一视觉配方。")
         else:
@@ -2496,6 +2504,13 @@ class StudioStyleController:
             # this machine. setCurrentText() with NoInsert can silently leave
             # the first system font selected instead.
             page.style_font.setEditText(style.font_family)
+            from .font_metadata import resolve_local_face
+            _, warning = resolve_local_face(style.font_family, style.font_weight, style.font_style_name,
+                                            style.bold, style.font_file, style.font_face_index)
+            if hasattr(page, 'style_font_warning'):
+                page.style_font_warning.setText(warning)
+                page.style_font_warning.setVisible(bool(warning))
+            page.style_font.setToolTip(warning or f'{style.font_family} / {style.font_style_name} / {style.font_weight or "自动"}')
             page.style_font_size.setValue(style.font_size)
             page.style_spacing.setValue(style.spacing)
             page.style_bold.setChecked(style.bold)

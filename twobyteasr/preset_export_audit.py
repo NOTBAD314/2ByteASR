@@ -100,6 +100,26 @@ def start(window, out):
             while page._readiness.active and time.monotonic() < deadline: pump(.05)
             assert not page._readiness.active
             page.select_cue('3'); page._seek(5); pump(.8); state('reopened')
+            from .preset_application import preset_command
+            authored_before = deepcopy(page.project.to_dict())
+            missing = preset_command(page.project, ['3'], {'id':'audit-missing','name':'Missing font probe',
+                'font_family':'Missing acceptance font', 'font_weight':900, 'font_style_name':'Heavy'})
+            missing.redo(); page._load_style_inspector(); pump(.1)
+            warning = page.style_font_warning.text()
+            assert 'Missing acceptance font' in warning and not page.style_font_warning.isHidden()
+            assert resolve_cue_visual(page.project,page._cue_lookup['3']).style.font_family=='Missing acceptance font'
+            window.grab().save(str(out/'missing-font-window.png'))
+            missing.undo(); page._load_style_inspector()
+            restored = page.project.to_dict()
+            (out/'missing-font-transaction.json').write_text(json.dumps({'before':authored_before,
+                'after':restored}, ensure_ascii=False, indent=2, default=str),encoding='utf8')
+            for key in ('styles','style_recipes'):
+                assert restored[key]==authored_before[key], key
+            # Appearance generations are monotonic invalidation tokens on
+            # redo/undo. Compare authored values without rolling those back.
+            without_generation = lambda cues: [{k:v for k,v in cue.items() if k!='appearance_generation'} for cue in cues]
+            assert without_generation(restored['cues'])==without_generation(authored_before['cues'])
+            result['missing_font_warning'] = warning
             from .studio_export_ui import StudioExportWorkspace
             export_ui = StudioExportWorkspace(reopened, str(out/'reopened.ass'), out/'saved.2byteproj')
             export_ui._advanced_route = True
