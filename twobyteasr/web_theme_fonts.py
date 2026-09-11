@@ -6,6 +6,9 @@ from .runtime_paths import detect_install_root
 
 FONT_FILES={'Cubic 11':('Cubic11.ttf','truetype'),
             'Source Han Sans SC':('SourceHanSansSC-Medium.woff2','woff2'),
+            'Source Han Sans SC Heavy':('SourceHanSansSC-Heavy.otf','opentype'),
+            '思源黑体 Heavy':('SourceHanSansSC-Heavy.otf','opentype'),
+            'Source Han Sans SC Medium':('SourceHanSansSC-Medium.otf','opentype'),
             'Smiley Sans':('SmileySans-Oblique.woff2','woff2'),
             'ZCOOL KuaiLe':('ZCOOLKuaiLe-Regular.ttf','truetype'),
             'ZCOOL QingKe HuangYou':('ZCOOLQingKeHuangYou-Regular.ttf','truetype')}

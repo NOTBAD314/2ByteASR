@@ -108,6 +108,11 @@ def test_visual_design_graph_survives_into_remotion_composition_props():
         style_recipes={"comic": recipe.to_dict()},
     )
 
+    # Pin an actual bundled face; a headless QFontDatabase fallback is not
+    # the authored input this graph propagation test intends to exercise.
+    project.styles[0].font_family = 'Source Han Sans SC Heavy'
+    project.styles[0].font_weight = 900
+
     payload = compile_composition_data(
         project, width=1920, height=1080, fps=30,
         start_seconds=0, duration_seconds=2.4,
@@ -119,7 +124,8 @@ def test_visual_design_graph_survives_into_remotion_composition_props():
     assert cue_graph == compiled_graph
     assert compiled_graph["panelLayer"] == graph.to_dict()["panelLayer"]
     assert compiled_graph["motionGraph"] == graph.to_dict()["motionGraph"]
-    assert compiled_graph["textLayer"]["font"]["family"] == "SimHei"
+    assert compiled_graph["textLayer"]["font"]["family"] == "Source Han Sans SC Heavy"
+    assert compiled_graph["textLayer"]["font"]["weight"] == 900
     assert compiled_graph["textLayer"]["font"]["size"] == 56
     assert compiled_graph["panelLayer"]["primitive"] == "COMIC_BURST"
     assert {item["primitive"] for item in compiled_graph["decorationLayers"]} >= {

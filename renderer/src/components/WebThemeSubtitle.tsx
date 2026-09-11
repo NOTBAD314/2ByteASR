@@ -33,6 +33,7 @@ declare global {
 export type WebThemeAppearance = {
   fontFamily?: string;
   fontSize?: number;
+  fontWeight?: number;
   bold?: boolean;
   italic?: boolean;
   color?: string;
@@ -209,7 +210,7 @@ const tokenStyle = (
 ): React.CSSProperties => ({
   '--wt-font': fontStackToken(appearance.fontFamily),
   '--wt-size': `${(Number(appearance.fontSize || 58)*height/1080).toFixed(4)}px`,
-  '--wt-weight': appearance.bold === false ? '400' : '700',
+  '--wt-weight': String(appearance.fontWeight ?? (appearance.bold === false ? 400 : 700)),
   '--wt-slant': appearance.italic ? 'italic' : 'normal',
   '--wt-color': String(appearance.color || '#FFFFFF'),
   '--wt-stroke': String(appearance.strokeColor || '#000000'),
@@ -327,7 +328,9 @@ export const WebThemeCue: React.FC<WebThemeCueProps> = ({
     <AbsoluteFill ref={placementRef} className="subtitle-placement">
     <AbsoluteFill className="theme-motion">
     <AbsoluteFill className="wt-scope" style={tokens}>
-      <style>{bundledThemeFontCss(theme.appearance?.fontFamily)+css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
+      {/* The runtime owns a video-sized containing block. Authored theme CSS
+          follows this default, so legacy themes can still style their root. */}
+      <style>{bundledThemeFontCss(theme.appearance?.fontFamily)+'.wt-scope > .wt-cue {position:absolute;inset:0;}\n'+css + '\n.wt-scope, .wt-scope * { animation-play-state: paused !important; }'}</style>
       <div ref={ref} className="wt-cue" style={{position:'absolute'}}
         dangerouslySetInnerHTML={{__html: html}} />
       {debug

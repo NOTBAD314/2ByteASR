@@ -410,18 +410,8 @@ def scale_visual_for_composition(visual: dict[str, object], composition_width: i
         typography["fontSize"] = max(6.0, float(typography["fontSize"]) * scale)
     if "spacing" in typography:
         typography["spacing"] = float(typography["spacing"]) * scale
-    web_theme = scaled.get("webTheme")
-    if isinstance(web_theme, dict):
-        appearance = web_theme.get("appearance")
-        if isinstance(appearance, Mapping):
-            if "fontSize" in appearance:
-                appearance["fontSize"] = max(6.0, float(appearance["fontSize"]) * scale)
-            if "strokeWidth" in appearance:
-                appearance["strokeWidth"] = max(0.0, float(appearance["strokeWidth"]) * scale)
-            if "stroke2Width" in appearance:
-                appearance["stroke2Width"] = max(0.0, float(appearance["stroke2Width"]) * scale)
-            if "letterSpacing" in appearance:
-                appearance["letterSpacing"] = float(appearance["letterSpacing"]) * scale
+    # Web appearance stays in authored 1080p units. tokenStyle()/vh owns
+    # the single conversion at the actual stage height.
     strokes = scaled.get("strokes")
     if isinstance(strokes, list):
         for stroke in strokes:
@@ -976,6 +966,10 @@ class AdvancedRendererBackend:
             overlay = temp / "subtitle-overlay.mov"
             native_ass = temp / "native-subtitles.ass"
             props_path.write_text(json.dumps(props, ensure_ascii=False, indent=2), encoding="utf-8")
+            from .web_caption_preflight import preflight_web_captions
+            if _web_theme_composition(props) and progress:
+                progress(export_progress(STAGE_ADVANCED_RENDER, message="预检 HTML 首句与最长字幕的实际像素…"))
+            preflight_web_captions(props, self.root, temp, cancelled=cancelled, trace=trace)
             cache_hit = _restore_overlay_cache(props, overlay)
             if trace:
                 trace("advanced_overlay_cache", {"hit": cache_hit})

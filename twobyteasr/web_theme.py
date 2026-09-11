@@ -547,6 +547,7 @@ def _clean_appearance(payload: Mapping[str, Any] | None) -> dict[str, Any]:
         appearance["fontFamily"] = family
     for key, low, high in (
         ("fontSize", 16.0, 200.0),
+        ("fontWeight", 1.0, 1000.0),
         ("strokeWidth", 0.0, 30.0),
         ("stroke2Width", 0.0, 30.0),
         ("letterSpacing", -8.0, 40.0),
@@ -587,14 +588,24 @@ def effective_appearance(
     """
     merged: dict[str, Any] = dict(_DEFAULT_APPEARANCE)
     if fallback is not None:
-        for key in _DEFAULT_APPEARANCE:
+        for key in (*_DEFAULT_APPEARANCE, 'fontWeight'):
             if key in fallback and fallback.get(key) not in (None, ""):
                 merged[key] = fallback.get(key)
     own = theme.get("appearance") if isinstance(theme, Mapping) else None
     own = own if isinstance(own, Mapping) else {}
-    for key in _DEFAULT_APPEARANCE:
+    for key in (*_DEFAULT_APPEARANCE, 'fontWeight'):
         if key in own and own.get(key) not in (None, ""):
             merged[key] = own.get(key)
+    if 'fontWeight' not in own and ('fontFamily' in own or 'bold' in own):
+        merged.pop('fontWeight', None)
+    if 'fontWeight' not in merged:
+        # A full face alias (e.g. Heavy) carries weight even with bold=False.
+        family = str(merged['fontFamily']).strip().strip('\"\'')
+        if ',' not in family:
+            from .font_metadata import resolve_local_face
+            face, _warning = resolve_local_face(family, bold=bool(merged['bold']))
+            if face is not None and not _warning:
+                merged['fontWeight'] = face.weight
     return merged
 
 
@@ -1434,13 +1445,13 @@ def theme_archive_html(
   .wt-frame {{ position: relative; width: 100%; height: 100%; overflow: hidden; }}
   .wt-scope {{ position: absolute; inset: 0;
     --wt-font: {css_font_stack(look["fontFamily"])};
-    --wt-size: {float(look["fontSize"])/10.8:.6f}vh; --wt-weight: {"700" if look["bold"] else "400"}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
+    --wt-size: {float(look["fontSize"])/10.8:.6f}vh; --wt-weight: {look.get("fontWeight", 700 if look["bold"] else 400)}; --wt-slant: {"italic" if look["italic"] else "normal"}; --wt-color: {look["color"]};
     --wt-stroke: {look["strokeColor"]}; --wt-stroke-w: {float(look["strokeWidth"])/10.8:.6f}vh; --wt-stroke2: {look["stroke2Color"]}; --wt-stroke2-w: {float(look["stroke2Width"])/10.8:.6f}vh;
     --wt-spacing: {float(look["letterSpacing"])/10.8:.6f}vh; --wt-u: 1.111111vh; --wt-w: 100vw; --wt-h: 100vh; --wt-dur: {duration:.3f}s; --wt-t: 0s; --wt-at: 0s; --wt-p: 0;
     box-sizing: border-box;
   }}
   .wt-stage {{ position: absolute; inset: 0; }}
-  .wt-cue {{ position: absolute; }}
+  .wt-cue {{ position: absolute; inset: 0; }}
 {document.stage_css}
 {document.cue_css}
 </style>

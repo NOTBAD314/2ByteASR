@@ -15,17 +15,18 @@
         const css=getComputedStyle(node);
         return document.fonts.load(`${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`,node.textContent);
       });
-      let timer;
-      const loaded=await Promise.race([Promise.all(fontRequests).then(()=>document.fonts.ready).then(()=>true,()=>false),
-        new Promise(resolve=>{timer=setTimeout(()=>resolve(false),1500);})]);
-      clearTimeout(timer);
+      // Do not measure and cache a temporary face while the real face loads.
+      // The caller owns the bounded render timeout and surfaces load failures.
+      await Promise.all(fontRequests);
+      await document.fonts.ready;
+      const loaded=true;
       if(root.firstElementChild!==first)return null;
       const scope=root.closest('.wt-scope');
       const available=(scope?.clientWidth||1920)*.90;
       const context=document.createElement('canvas').getContext('2d');
       const records=nodes.map(node=>{
         const css=getComputedStyle(node);
-        const family=loaded&&document.fonts.check(`${css.fontSize} ${css.fontFamily}`)?css.fontFamily:'Arial, sans-serif';
+        const family=css.fontFamily;
         const size=parseFloat(css.fontSize)||52;
         context.font=`${css.fontStyle} ${css.fontWeight} ${size}px ${family}`;
         const spacing=parseFloat(css.letterSpacing)||0;
@@ -39,15 +40,15 @@
           if(parent.clientWidth>0)usable=Math.min(usable,parent.clientWidth);
           parent=parent.parentElement;
         }
-        return {node,family,size,spacing,measured,ratio:Math.min(1,usable/Math.max(1,measured))};
+        return {node,family,size,spacing,measured,usable};
       });
-      const ratio=Math.min(1,...records.map(row=>row.ratio));
       for(const row of records){
         for(const [key,value] of Object.entries({whiteSpace:'nowrap',wordBreak:'keep-all',overflowWrap:'normal',
-          fontFamily:row.family,fontSize:`${row.size*ratio}px`,letterSpacing:`${row.spacing}px`})) row.node.style[key]=value;
+          fontFamily:row.family,fontSize:`${row.size}px`,letterSpacing:`${row.spacing}px`})) row.node.style[key]=value;
       }
       const result={fontLoaded:loaded,lineCount:nodes.length?1:0,maxWidth:available,
-        fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size*ratio,width:row.measured*ratio})),locked:true};
+        overflow:records.some(row=>row.measured>row.usable),
+        fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size,width:row.measured})),locked:true};
       root.__captionLayout=result;
       root.style.visibility='';
       return result;
