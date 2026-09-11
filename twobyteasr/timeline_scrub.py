@@ -11,6 +11,7 @@ class TimelineScrub(QObject):
         self.pending = None
         self.inflight = False
         self.active = False
+        self.pressed = False
         self.resume = False
         self.samples = deque(maxlen=2048)
         self.replaced = 0
@@ -24,9 +25,15 @@ class TimelineScrub(QObject):
         if not self.page.timeline._scrub_drag:
             self.page._seek(seconds)
             return
+        if not self.pressed:
+            # Ruler press may still be a click. Do not pause the transport or
+            # issue a coarse decode until the pointer actually moves.
+            self.pressed = True
+            self.resume = (not self.page.video.playback_position_snapshot().paused
+                           or bool(getattr(self.page.video,'_buffered_play_pending',False)))
+            return
         if not self.active:
             self.active = self.page._timeline_scrub_active = True
-            self.resume = not self.page.video.playback_position_snapshot().paused
             if self.resume:
                 self.page.video.set_paused(True)
             warm = getattr(self.page, '_cue_timing_preview', None)
@@ -60,12 +67,13 @@ class TimelineScrub(QObject):
             self.pending_discarded_on_release += 1
         self.pending = None
         self.inflight = False
-        self.active = self.page._timeline_scrub_active = False
+        was_dragging = self.active
+        self.pressed = self.active = self.page._timeline_scrub_active = False
         started = perf_counter()
         self.page._seek(float(seconds), accurate=True)
         self.samples.append({'at':started, 'event':'precise', 'target':seconds,
             'gui_ms':(perf_counter()-started)*1000, 'pointer_replaced_total':self.replaced,
             'pending_discarded_on_release_total':self.pending_discarded_on_release})
-        if self.resume:
+        if was_dragging and self.resume:
             self.page.video.set_paused(False)
         self.resume = False

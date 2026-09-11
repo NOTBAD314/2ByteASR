@@ -38,6 +38,7 @@ def stats(values):
     values = sorted(values)
     return {'n': len(values), 'p50_ms': round(values[len(values)//2], 4) if values else None,
             'p95_ms': round(values[min(len(values)-1, int(len(values)*.95))], 4) if values else None,
+            'p99_ms': round(values[min(len(values)-1, int(len(values)*.99))], 4) if values else None,
             'max_ms': round(max(values), 4) if values else None}
 
 
@@ -50,6 +51,8 @@ def start(window, out):
             QApplication.processEvents()
             time.sleep(.001)
     def run():
+        count = int(os.environ.get('TWOBYTEASR_BOUNDARY_COUNT', '32'))
+        duration = .45 + count * .225
         timer = None
         recorder = capture_log = None
         try:
@@ -83,7 +86,7 @@ def start(window, out):
                 capture_log=(out/'capture.log').open('wb')
                 recorder=popen_hidden_subprocess([str(Path.cwd()/'tools/ffmpeg/bin/ffmpeg.exe'),'-v','warning','-y',
                     '-f','lavfi','-i',f'gfxcapture=hwnd={int(window.winId())}:max_framerate=60:capture_cursor=0',
-                    '-t','12','-fps_mode','vfr','-c:v','h264_nvenc','-preset','p1','-cq','16','-b:v','0',str(out/'screen.mp4')],
+                    '-t',str(duration+5),'-fps_mode','vfr','-c:v','h264_nvenc','-preset','p1','-cq','16','-b:v','0',str(out/'screen.mp4')],
                     purpose='record eight-second dense subtitle playback pixels',stdin=subprocess.PIPE,stdout=capture_log,stderr=capture_log)
                 pump(1.2)
                 result['capture_running']=recorder.poll() is None
@@ -137,7 +140,7 @@ def start(window, out):
             page.video.set_paused(False)
             timer.start()
             sys.setprofile(profile)
-            pump(7.65)
+            pump(duration)
             sys.setprofile(None)
             timer.stop()
             result['playback_seconds'] = time.perf_counter()-now0
@@ -158,8 +161,8 @@ def start(window, out):
             forbidden = {'selection', 'inspector', 'track', 'autosave', 'seek', 'qt_selection_scroll', 'gui_image_decode'}
             counts = collections.Counter(r['stage'] for r in result['calls'])
             checks = result['checks']
-            checks['30_boundaries'] = len(boundary)>=30
-            checks['under_8_seconds'] = result['playback_seconds']<=8
+            checks['requested_boundaries'] = len(boundary)>=count-2
+            checks['bounded_playback_duration'] = result['playback_seconds']<=duration+.5
             checks['selected_unchanged'] = all(r['selected']==selected for r in frames) and page.selected_cue_id==selected
             checks['no_edit_side_effects'] = all(counts[key]==0 for key in forbidden)
             checks['p95_below_16_7'] = bool(boundary) and result['summary']['boundary_handler']['p95_ms']<16.7

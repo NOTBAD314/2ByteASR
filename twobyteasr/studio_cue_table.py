@@ -1,6 +1,7 @@
 """Cue list table: speaker/cue row helpers, table model, and delegates."""
 
 from __future__ import annotations
+from .playback_probe import measured
 
 from collections.abc import Iterable
 
@@ -180,6 +181,7 @@ class CueTableModel(QAbstractTableModel):
         self._rebuild_rows()
         self.endResetModel()
 
+    @measured('list_highlight')
     def set_active_cues(self, cue_ids: Iterable[str]) -> None:
         ids = frozenset(cue_ids)
         changed = ids ^ self.active_cue_ids

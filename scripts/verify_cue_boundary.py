@@ -20,23 +20,28 @@ def main():
     parser.add_argument('--legacy-follow', action='store_true', help='Replay original 1f1410c playback module, all other code current')
     parser.add_argument('--theme', type=Path)
     parser.add_argument('--capture', action='store_true')
+    parser.add_argument('--count', type=int, default=32)
+    parser.add_argument('--audit', choices=('boundary','boundary-light','seek-pointer'), default='boundary')
     args = parser.parse_args()
+    if not 32 <= args.count <= 120: raise ValueError('count must be 32..120 within the 30s fixture')
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp'):
         raise ValueError('output must be inside repository tmp')
     out.mkdir(parents=True, exist_ok=True)
     os.environ.update(LOCALAPPDATA=str(out/'local'), APPDATA=str(out/'roaming'), QT_QPA_PLATFORM='windows',
         TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='caption-runtime',
-        TWOBYTEASR_CAPTION_AUDIT_MODE='boundary', TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'),
+        TWOBYTEASR_CAPTION_AUDIT_MODE=args.audit, TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'),
         TWOBYTEASR_STARTUP_OPEN_STUDIO='1', TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',
         TWOBYTEASR_STARTUP_TRACE=str(out/'startup.jsonl'), TWOBYTEASR_BOUNDARY_PANELS=args.panels,
         TWOBYTEASR_BOUNDARY_BASELINE=str(int(args.baseline)))
     os.environ['TWOBYTEASR_BOUNDARY_CAPTURE']=str(int(args.capture))
+    os.environ['TWOBYTEASR_BOUNDARY_COUNT']=str(args.count)
+    if args.audit!='boundary':os.environ['TWOBYTEASR_PLAYBACK_PROBE']='1'
     from twobyteasr.studio_project import SubtitleProject, StudioMedia, StudioCue, StudioSpeaker, save_project, hydrate_media_contract
     from twobyteasr.studio_helpers import probe_media_identity
     media = root/'tmp/visible-playback-v2/media/subtitle-safe/V1-30s.mp4'
     cues = [StudioCue(f'S{track+1}-{i:02d}', 250+i*225, 475+i*225,
-                     f'第{i+1}条短字幕', f'S0{track+1}') for track in range(args.tracks) for i in range(32)]
+                     f'第{i+1}条短字幕', f'S0{track+1}') for track in range(args.tracks) for i in range(args.count)]
     project = SubtitleProject(media=StudioMedia(str(media), duration_ms=30000, width=1920, height=1080),
         speakers=[StudioSpeaker(f'S0{i+1}') for i in range(args.tracks)], cues=cues)
     if args.metadata_project:

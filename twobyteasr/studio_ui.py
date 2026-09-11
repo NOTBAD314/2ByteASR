@@ -414,6 +414,9 @@ class SubtitleStudioPage(
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        from .gui_thread_handoff import GuiThreadHandoff
+        self._gui_thread_handoff=GuiThreadHandoff()
+        self.destroyed.connect(self._gui_thread_handoff.release)
         self.setObjectName("subtitleStudio")
         self.setStyleSheet(build_studio_qss())
         self.session = StudioSession()
@@ -2497,6 +2500,7 @@ class SubtitleStudioPage(
             self.video.load(path, "")
 
     def hideEvent(self, event) -> None:
+        self._gui_thread_handoff.release()
         hide_started = perf_counter()
 
         def hide_checkpoint(step: str) -> None:
@@ -2553,6 +2557,7 @@ class SubtitleStudioPage(
         self.ensure_active_subtitle_renderer(reason=reason)
 
     def showEvent(self, event) -> None:
+        self._gui_thread_handoff.acquire()
         super().showEvent(event)
         QTimer.singleShot(0,self._reload_ai_provider_selection)
         # Initial project selection often happens before this page is shown;

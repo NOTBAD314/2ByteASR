@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable
 
 from .processes import popen_hidden_subprocess
+from .playback_probe import mark as playback_mark
 
 # mpv bitmap slots compose in ascending order, above native ASS (ADR-0006).
 VIDEO_OVERLAY_ID = 0
@@ -206,6 +207,7 @@ class _MpvCommandActor:
         self._last_exchange_ok_ts = time.monotonic()
         self._source_generation = self.controller.source_epoch
         self._seek_target: float | None = None
+        self._seek_poll_until = 0.0
         self._position_observation: dict[str, Any] = {
             "source": "unobserved",
             "source_generation": 0,
@@ -339,6 +341,7 @@ class _MpvCommandActor:
             self._property_sequence += 1
             self._properties[str(name)] = value
             if str(name) in {"time-pos", "playback-time"} and value is not None:
+                playback_mark("mpv_time_pos", media_ms=float(value)*1000, generation=self._source_generation)
                 self._position_observation = {
                     "source": str(source),
                     "source_generation": max(
@@ -355,6 +358,7 @@ class _MpvCommandActor:
         self.controller._advance_source_epoch(int(generation))
         self._source_generation = self.controller.source_epoch
         self._seek_target = max(0.0, float(target))
+        self._seek_poll_until = time.monotonic()+.35
 
     def _handle_event(self, payload: dict[str, Any]) -> None:
         if payload.get("event") == "property-change" and payload.get("name"):
@@ -559,9 +563,10 @@ class _MpvCommandActor:
                     if request.done is not None:
                         request.done.set()
             now = time.monotonic()
-            if now >= next_heartbeat and not self._stopping:
+            interval=.008 if now<self._seek_poll_until else .075
+            if (now >= next_heartbeat or next_heartbeat-now>interval) and not self._stopping:
                 self._heartbeat()
-                next_heartbeat = now + 0.075
+                next_heartbeat = now + interval
         self._drop_pipe()
 
     def close(self) -> None:

@@ -1785,7 +1785,8 @@ class MpvCanvas(QFrame):
                 not in active_trace.get("markers", {})
             )
             self._sync_timer.setInterval(
-                40 if needs_progress_probe else 50 if speed >= 4.0 else 75 if speed >= 2.0 else 150
+                16 if self._playback_clock.exact_seek_pending or (active_trace is not None and 'T6_seeking_false' not in active_trace.get('markers',{}))
+                else 40 if needs_progress_probe else 50 if speed >= 4.0 else 75 if speed >= 2.0 else 150
             )
         except (RuntimeError, TypeError, ValueError):
             pass
@@ -1818,6 +1819,7 @@ class MpvCanvas(QFrame):
         if self._active_seek_trace is not None:
             self._active_seek_trace["decoder_target_seconds"] = target
         snapshot = self._playback_clock.begin_seek(clock_ms)
+        self._sync_timer.start(16)
         self._eof_reached = False
         self._adopt_playback_snapshot(snapshot)
         self.mark_seek_stage("T2_optimistic_playhead_visible")

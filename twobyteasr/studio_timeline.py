@@ -1,6 +1,7 @@
 """Waveform timeline widget, ruler tick helpers, and inline cue editor."""
 
 from __future__ import annotations
+from .playback_probe import measured
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
@@ -19,6 +20,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPaintEvent,
     QPixmap,
+    QRegion,
     QPolygonF,
     QTransform,
     QPen,
@@ -788,9 +790,14 @@ class WaveformTimeline(QWidget):
         self.waveform_message = str(message or "")
         self.update()
 
+    @measured('playhead_target')
     def set_playhead(self, milliseconds: int) -> None:
         if self._scrub_drag:
             return  # A late decoder observation cannot drag the pointer back.
+        self._paint_playhead_at(milliseconds)
+
+    def _paint_playhead_at(self, milliseconds: int) -> None:
+        """Invalidate only the old and new transport cursor, including drag."""
         previous = self.playhead_ms
         next_value = max(0, int(milliseconds))
         if next_value == previous:
@@ -799,9 +806,17 @@ class WaveformTimeline(QWidget):
         self._thumbnails.note_activity()
         old_x = self._time_to_x(previous)
         new_x = self._time_to_x(self.playhead_ms)
+        region = QRegion()
         for x in {round(old_x), round(new_x)}:
             dirty = QRectF(x - 46, 0, 92, self._canvas_bottom() + 2)
-            super().update(dirty.toAlignedRect())
+            region |= QRegion(dirty.toAlignedRect())
+        if self._scrub_drag and getattr(self, '_static_timeline_cache', None) and not getattr(self, '_static_timeline_dirty', True):
+            # Cursor-only paint is a cached raster blit (<1ms in the audit).
+            # Present pointer feedback before its seek work. Ordinary Clock
+            # ticks remain coalesced by Qt; never rebuild the base here.
+            super().repaint(region)
+        else:
+            super().update(region)
 
     def set_snap_enabled(self, enabled: bool) -> None:
         enabled = bool(enabled)
@@ -830,6 +845,7 @@ class WaveformTimeline(QWidget):
         ]
         self.invalidate_ranges(ranges, changed_ids)
 
+    @measured('timeline_activity')
     def set_active_cues(self, cue_ids: Iterable[str]) -> None:
         """Invalidate old/new playback markers without evicting the base raster."""
         ids = frozenset(cue_ids)
@@ -1560,6 +1576,7 @@ class WaveformTimeline(QWidget):
         self._thumbnails.close()
         super().closeEvent(event)
 
+    @measured('playhead_paint')
     def paintEvent(self, event):
         started = perf_counter()
         self._paint_timeline(event)
@@ -2474,6 +2491,7 @@ class WaveformTimeline(QWidget):
             track,
         )
 
+    @measured('mouse_press')
     def mousePressEvent(self, event: QMouseEvent):
         self._thumbnails.note_activity()
         point = event.position().toPoint()
@@ -2491,9 +2509,8 @@ class WaveformTimeline(QWidget):
             self.interaction_changed.emit(True)
             self.setCursor(Qt.CursorShape.SizeHorCursor)
             milliseconds = self._x_to_time(event.position().x())
-            self.playhead_ms = milliseconds
+            self._paint_playhead_at(milliseconds)
             self.seek_requested.emit(milliseconds / 1000.0)
-            QWidget.update(self)
             event.accept()
             return
         if ruler_pan or middle_pan:
@@ -2893,6 +2910,7 @@ class WaveformTimeline(QWidget):
             editor.hide()
             editor.deleteLater()
 
+    @measured('mouse_move')
     def mouseMoveEvent(self, event: QMouseEvent):
         if self._razor_drag is not None:
             drag = self._razor_drag
@@ -3031,9 +3049,8 @@ class WaveformTimeline(QWidget):
             point = event.position().toPoint()
             if point.x() >= self.TRACK_HEADER_WIDTH:
                 milliseconds = self._x_to_time(event.position().x())
-                self.playhead_ms = milliseconds
+                self._paint_playhead_at(milliseconds)
                 self.seek_requested.emit(milliseconds / 1000.0)
-                QWidget.update(self)
             event.accept()
             return
         if self._pan_drag:
@@ -3222,10 +3239,11 @@ class WaveformTimeline(QWidget):
         self._update_header_hover(previous_hover, None)
         super().leaveEvent(event)
 
+    @measured('mouse_release')
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button() == Qt.MouseButton.LeftButton and self._scrub_drag:
             self._scrub_drag = False
-            self.playhead_ms = self._x_to_time(max(self.TRACK_HEADER_WIDTH, event.position().x()))
+            self._paint_playhead_at(self._x_to_time(max(self.TRACK_HEADER_WIDTH, event.position().x())))
             self.scrub_finished.emit(self.playhead_ms / 1000.0)
             self.interaction_changed.emit(False)
             self.setCursor(Qt.CursorShape.OpenHandCursor)

@@ -3,6 +3,7 @@ publishing, fidelity gates, and subtitle renderer activation for
 Subtitle Studio."""
 
 from __future__ import annotations
+from .playback_probe import measured
 
 import copy
 import os
@@ -47,6 +48,7 @@ class _WebLiveBridge(QObject):
 class StudioAdvancedFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    @measured('prepare_window')
     def _prepare_caption_window(self, milliseconds):
         store = getattr(self, '_revision_store', None)
         runtime = getattr(getattr(self, 'session', None), 'runtime', None)
@@ -65,7 +67,7 @@ class StudioAdvancedFlowMixin:
         # At least two future cues per active speaker; no whole-project scan.
         count = max(2, 2*len(self.project.speakers))
         ids = tuple(dict.fromkeys((*current, *runtime._cue_order[following:following+count])))
-        width,height = self._advanced_preview_size()
+        width,height = getattr(self,'_caption_tick_geometry',None) or self._advanced_preview_size()
         cache.prepare(store.render, ids, width, height)
 
     def _caption_window_ready(self, key, cue_ids):
@@ -98,7 +100,8 @@ class StudioAdvancedFlowMixin:
         cache = getattr(self, '_caption_playback_cache', None)
         store = getattr(self, '_revision_store', None)
         if cache is None or store is None: return None
-        return cache.prepared(store.render,cue_id,*self._advanced_preview_size())
+        geometry=getattr(self,'_caption_tick_geometry',None) or self._advanced_preview_size()
+        return cache.prepared(store.render,cue_id,*geometry)
 
     def _caption_is_advanced(self, cue, payload):
         prepared = self._prepared_caption(cue.id) if cue else None
@@ -1896,6 +1899,7 @@ class StudioAdvancedFlowMixin:
         if hasattr(self, "timeline"):
             self.timeline.update()
 
+    @measured('activate_renderer')
     def _activate_selected_advanced_if_needed(self, *, force: bool = False) -> None:
         cue = self._renderer_cue_at_playhead()
         playhead_ms = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
@@ -2047,6 +2051,7 @@ class StudioAdvancedFlowMixin:
             and (focus is table or table.isAncestorOf(focus))
         )
 
+    @measured('ensure_renderer')
     def ensure_active_subtitle_renderer(self, *, reason: str = "sync") -> dict[str, object]:
         """Commit exactly one foreground owner without creating a new window."""
         timing = getattr(self, "_cue_timing_preview", None)

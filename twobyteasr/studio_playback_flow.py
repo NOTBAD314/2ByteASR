@@ -2,6 +2,7 @@
 and visual route preparation for Subtitle Studio."""
 
 from __future__ import annotations
+from .playback_probe import measured
 
 from collections.abc import Mapping
 from PySide6.QtCore import QTimer, Qt
@@ -15,6 +16,7 @@ from .visual_runtime import VisualOwner
 class StudioPlaybackFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    @measured('qt_position')
     def _position_changed(self, seconds: float, *, defer_follow: bool = False, _bypass_throttle: bool = False) -> None:
         if getattr(self, "_defer_next_video_position_follow", False):
             defer_follow = True
@@ -122,7 +124,19 @@ class StudioPlaybackFlowMixin:
             seconds=clock.sample_presentation(source='ui_flush').presentation_media_ms/1000.
         self._position_changed(seconds, defer_follow=defer_follow, _bypass_throttle=True)
 
+    @measured('apply_playhead')
     def _apply_project_playhead(self, milliseconds: int, *, defer_follow: bool = False) -> None:
+        # Several owner/cache checks share this GUI tick. Read widget/DPI
+        # geometry once, without caching across edits, resizes or queued work.
+        previous=getattr(self,'_caption_tick_geometry',None)
+        size=getattr(self,'_advanced_preview_size',None)
+        self._caption_tick_geometry=size() if callable(size) else None
+        try:
+            self._apply_project_playhead_frame(milliseconds,defer_follow=defer_follow)
+        finally:
+            self._caption_tick_geometry=previous
+
+    def _apply_project_playhead_frame(self, milliseconds: int, *, defer_follow: bool = False) -> None:
         milliseconds = max(0, int(milliseconds))
         preview = self._activate_multitrack_preview(milliseconds)
         if preview is not None:
@@ -209,6 +223,7 @@ class StudioPlaybackFlowMixin:
         """Compatibility entry: passive activity only, including paused seeks."""
         self._update_active_cues(milliseconds)
 
+    @measured('active_cues')
     def _update_active_cues(self, milliseconds: int) -> None:
         from .studio_runtime_state import state_for
         session = self.session
@@ -249,6 +264,7 @@ class StudioPlaybackFlowMixin:
             if duration:
                 self._seek(value * duration / 1_000_000)
 
+    @measured('seek_request')
     def _seek(self, seconds: float, *, accurate: bool = True) -> None:
         self._manual_selection_hold = False
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:

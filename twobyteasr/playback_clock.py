@@ -1,6 +1,7 @@
 """Single presentation-clock authority for Studio playback consumers."""
 
 from __future__ import annotations
+from .playback_probe import measured
 
 from collections import deque
 from dataclasses import asdict, dataclass, replace
@@ -169,6 +170,7 @@ class PlaybackClock:
         effective_rate = max(0.0, self._playback_rate + self._rate_correction)
         return max(0.0, self._presentation_anchor_ms + elapsed * 1000.0 * effective_rate)
 
+    @measured('clock_sample')
     def sample_presentation(
         self,
         *,
@@ -258,6 +260,7 @@ class PlaybackClock:
         self._audit_write("user_project_seek", previous, self._seek_target_ms)
         return self._snapshot
 
+    @measured('clock_observe')
     def observe(
         self,
         observed_media_ms: float,
