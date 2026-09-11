@@ -189,6 +189,7 @@ def start(window, out):
                 result['completion_gui_ms']=(time.perf_counter()-shown)*1000
                 pump(.2);export_ui.grab().save(str(out/'completion.png'))
                 result['completion_preview']=not export_ui.success_page.preview.image.isNull()
+                assert result['completion_preview'], 'validated export must supply its completion thumbnail'
             export_ui.close(); export_ui.deleteLater()
             assert 'export' in result, result.get('export_error')
             result['passed'] = True

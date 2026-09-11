@@ -112,7 +112,8 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         timings['encode']=time.perf_counter()-encode_start
         if code:raise RuntimeError('静态字幕编码失败：'+log[-3000:])
         if progress:progress(export_progress(STAGE_MUX,message='完整解码校验后发布成片…'))
-        validate_start=time.perf_counter();metadata=validate_output(ffmpeg,partial,duration=duration,fps=fps,cancelled=cancelled)
+        validate_start=time.perf_counter();metadata=validate_output(ffmpeg,partial,duration=duration,fps=fps,cancelled=cancelled,preview_path=job.completion_preview_path)
+        job.completion_metadata=metadata
         timings['validate']=time.perf_counter()-validate_start
         os.replace(partial,output)
         timings.update(wall=time.perf_counter()-started,static_images=len(layers),temporary_png_bytes=total_png,encoder=encoder)

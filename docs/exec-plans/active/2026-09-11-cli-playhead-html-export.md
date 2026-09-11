@@ -54,3 +54,5 @@
 - CSS新增animation对象须等待pause完成，拟合缓存改按对象身份失效；修正前CSS正反向可差84.649/255，修正后73帧倒序完全相同。发现中文Chrome默认monospace=NSimSun，Headless Shell=Courier New；用合成中文参考页读通用字体并在各导出context导航前设置CDP字体配置，作者字体栈不改。最终CSS浏览器MAE最大1.060/255、GSAP0.475/255，均无可见/透明空帧状态不符；CSS/GSAP各73倒序像素差0。
 - 完成页独立窗口主题刷新曾丢失应用14px字体基线，已修并通过原有2项布局测试。准确DPR1.25/1.5/2.0的宽/中/710窄窗口、缩略图、完整文件名tooltip、Enter/Esc/复制/启动失败/移动/Explorer选择8项均通过；窄窗口允许纵向滚动到全部操作。最后需Slate真实截图与冻结检查。
 - ecb54bc首包完成557输入/545原文件/284编译模块Build Truth零差异；包内真实Codex10.759s一次请求成功，三条57.55s完整压制和完成页均通过。最终检查发现旧stdout.readline使静默编码期间取消无法及时处理；新增独立50ms取消/watchdog检查并调用现有stop_process_tree。静默孙进程测试先失败再通过；真实HTML渲染取消359.7ms返回、原MP4 SHA不变、所有已记录Node/Chromium子进程退出、临时目录清空。为纳入此必要修复构建r2，首包与证据保留。
+- 冻结r2复核纠正上一条“完成页均通过”的范围：三条完整视频通过，但静态高级的completion_preview=false，完成页展示门不应算通过。原因是static_caption_export未转交校验返回的缩略图及receipt；现补齐，并把真实preset-export审计的缩略图存在性升级为硬断言。需源码静态headed验证后提交、构建r3，r1/r2仅作为中间验证证据。
+- 静态receipt源码正常入口完整压制、四范围/幂等/保存重开及缩略图硬门通过，completion GUI 5.895ms；receipt/Studio export/静默编码取消三文件定向复测全部通过。代码修复后构建r3，再跑冻结播放/seek/多轨及三路径压制。
