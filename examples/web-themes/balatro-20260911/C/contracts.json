@@ -1,0 +1,93 @@
+{
+  "id": "C",
+  "name": "稀有压印",
+  "composition_family": "open_four_jaw_holographic_press",
+  "art_direction_contract": {
+    "theme": "Balatro",
+    "vocabulary": [
+      "chips-stack",
+      "mult-flame",
+      "joker-mark",
+      "foil-shimmer",
+      "card-slider",
+      "crt-local"
+    ],
+    "metaphor": "稀有压印",
+    "foreground": "梯度字芯/深内圈/浅外圈",
+    "midground": "local holographic foil on open card mount",
+    "background": "暗接触阴影；簇外透明",
+    "asset_disclosure": "使用排印JOKER字标；图像端点404，没有生成或伪造Joker插画"
+  },
+  "design_spec": {
+    "theme": "Balatro",
+    "vocabulary": [
+      "chips-stack",
+      "mult-flame",
+      "joker-mark",
+      "foil-shimmer",
+      "card-slider",
+      "crt-local"
+    ],
+    "metaphor": "稀有压印",
+    "font": "ZCOOL KuaiLe, Source Han Sans SC",
+    "composition": "open_four_jaw_holographic_press",
+    "layer_order": [
+      "contact-shadow",
+      "mechanical-or-score-structure",
+      "caption",
+      "scoring-accents",
+      "local-print-texture"
+    ]
+  },
+  "ColorRole": [
+    {
+      "role": "base",
+      "hex": "#131B2C",
+      "percent": 60,
+      "use": "暗牌面/计分结构；含support与shadow"
+    },
+    {
+      "role": "primary",
+      "hex": "#398FEC",
+      "percent": 23,
+      "use": "CHIPS蓝与字芯主色"
+    },
+    {
+      "role": "contrast",
+      "hex": "#D04B5C",
+      "percent": 12,
+      "use": "MULT红与牌角印刷"
+    },
+    {
+      "role": "highlight",
+      "hex": "#E8D9C0",
+      "percent": 5,
+      "use": "外缘/纸纤维/局部foil"
+    },
+    {
+      "role": "support",
+      "hex": "#6E7892",
+      "percent": 0,
+      "use": "归入base的压铸边缘与印刷小字"
+    },
+    {
+      "role": "shadow",
+      "hex": "#080E20",
+      "percent": 0,
+      "use": "归入base；低透明接触阴影"
+    }
+  ],
+  "MaterialContract": {
+    "material": "local holographic foil on open card mount",
+    "selectors": [
+      ".foil-shimmer",
+      ".crt-local"
+    ],
+    "implementation": "纸纤维/金属断面/有限局部foil；所有纹理限在牌面或分数区域"
+  },
+  "MotionContract": {
+    "entrance": "牌面倾斜落入四角压台，侧爪闭合。",
+    "hold": "独立局部foil与倍率火焰；一次有限动作；字形不变形",
+    "exit": "侧爪松开，牌面倾向收纳口，向下机械回收。"
+  }
+}

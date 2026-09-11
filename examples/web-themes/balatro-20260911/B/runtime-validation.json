@@ -1,0 +1,1020 @@
+{
+  "reverse_differences": [
+    {
+      "ms": 1500,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0
+    },
+    {
+      "ms": 200,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0
+    },
+    {
+      "ms": 0,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0
+    },
+    {
+      "ms": 2970,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0
+    },
+    {
+      "ms": 3000,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0
+    }
+  ],
+  "diagnostics": {
+    "version": 1,
+    "type": "result",
+    "request_id": "0d6fac908c24407a9b65ea6a9764422c",
+    "status": "OK",
+    "diagnostics": {
+      "metrics": {
+        "seeks": 13,
+        "domSwaps": 0,
+        "animationCount": 13,
+        "seekMs": 0.20000000298023224
+      },
+      "motion_map": [
+        {
+          "selector": ".b-lane",
+          "phase": "build",
+          "start": 0,
+          "end": 0.189,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0.042,
+          "end": 0.336,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-blue",
+          "phase": "build",
+          "start": 0.063,
+          "end": 0.273,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.084,
+          "end": 0.3444,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-red",
+          "phase": "build",
+          "start": 0.147,
+          "end": 0.357,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-times",
+          "phase": "build",
+          "start": 0.252,
+          "end": 0.357,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "build",
+          "start": 0.3024,
+          "end": 0.42,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.42,
+          "end": 0.7649999999999999,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.5349999999999999,
+          "end": 1.156,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "breathe",
+          "start": 0.42,
+          "end": 0.5579999999999999,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-equation",
+          "phase": "resolve",
+          "start": 2.7199999999999998,
+          "end": 2.9019999999999997,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 2.7899999999999996,
+          "end": 3,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-lane",
+          "phase": "resolve",
+          "start": 2.9019999999999997,
+          "end": 3,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "timelines": [
+        {
+          "id": "2byte-cue-1",
+          "paused": true,
+          "time": 3,
+          "duration": 3
+        }
+      ],
+      "dom_elements": 48,
+      "animations": [],
+      "viewport": [
+        1920,
+        1080
+      ],
+      "cue_text": "HAND SCOREJOKER ×4啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看CHIPS120×MULT4=480HIGH CARD",
+      "words": [],
+      "text_runs": [
+        {
+          "text": "HAND SCORE",
+          "rect": [
+            331,
+            905.984375,
+            68.734375,
+            56
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "JOKER ×4",
+          "rect": [
+            331,
+            1035.015625,
+            74.78125,
+            20
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            394.921875,
+            810.015625,
+            730.171875,
+            118
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            394.921875,
+            810.015625,
+            730.171875,
+            118
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            394.921875,
+            810.015625,
+            730.171875,
+            118
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "CHIPS",
+          "rect": [
+            542,
+            1027.5,
+            77.21875,
+            22
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "120",
+          "rect": [
+            540,
+            1043.515625,
+            70.921875,
+            51
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "×",
+          "rect": [
+            857.984375,
+            1017,
+            35.1875,
+            75
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "MULT",
+          "rect": [
+            929.140625,
+            1026.484375,
+            57.765625,
+            22
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "4",
+          "rect": [
+            1059.3125,
+            1018.5,
+            36.84375,
+            79
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "=",
+          "rect": [
+            1149.140625,
+            1026,
+            21.453125,
+            46
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "480",
+          "rect": [
+            1206.125,
+            1016,
+            85.78125,
+            61
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "HIGH CARD",
+          "rect": [
+            1208.140625,
+            1071.015625,
+            95.34375,
+            14
+          ],
+          "opacity": 0
+        }
+      ],
+      "missing_svg_ids": [],
+      "roots": [
+        {
+          "selector": "html",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": "body",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-frame",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-stage",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".wt-cue",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "0",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".slope",
+          "missing": true
+        },
+        {
+          "selector": ".lettering",
+          "rect": [
+            221,
+            796.015625,
+            1078.015625,
+            135
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "-2px",
+          "bottom": "-0.015625px",
+          "left": "20px",
+          "right": "12px",
+          "animation": "none",
+          "display": "grid",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".bear",
+          "missing": true
+        },
+        {
+          "selector": ".snow-edge",
+          "missing": true
+        }
+      ],
+      "script_errors": []
+    },
+    "live_generation": 1
+  },
+  "short_cues": [
+    {
+      "ms": 100,
+      "map": [
+        {
+          "selector": ".b-lane",
+          "phase": "build",
+          "start": 0,
+          "end": 0.009000000000000003,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0.0020000000000000005,
+          "end": 0.016000000000000004,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-blue",
+          "phase": "build",
+          "start": 0.0030000000000000005,
+          "end": 0.013000000000000003,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.004000000000000001,
+          "end": 0.0164,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-red",
+          "phase": "build",
+          "start": 0.007000000000000001,
+          "end": 0.017,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-times",
+          "phase": "build",
+          "start": 0.012000000000000002,
+          "end": 0.017,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "build",
+          "start": 0.014400000000000003,
+          "end": 0.020000000000000004,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.029750000000000006,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.023250000000000003,
+          "end": 0.0408,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "breathe",
+          "start": 0.020000000000000004,
+          "end": 0.023900000000000005,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-equation",
+          "phase": "resolve",
+          "start": 0.085,
+          "end": 0.09475,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 0.08875000000000001,
+          "end": 0.1,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-lane",
+          "phase": "resolve",
+          "start": 0.09475,
+          "end": 0.1,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 300,
+      "map": [
+        {
+          "selector": ".b-lane",
+          "phase": "build",
+          "start": 0,
+          "end": 0.027,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0.006,
+          "end": 0.048,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-blue",
+          "phase": "build",
+          "start": 0.009,
+          "end": 0.039,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.012,
+          "end": 0.049199999999999994,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-red",
+          "phase": "build",
+          "start": 0.020999999999999998,
+          "end": 0.051,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-times",
+          "phase": "build",
+          "start": 0.036,
+          "end": 0.051,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "build",
+          "start": 0.043199999999999995,
+          "end": 0.06,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.08925,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.06975,
+          "end": 0.12240000000000001,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "breathe",
+          "start": 0.06,
+          "end": 0.0717,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-equation",
+          "phase": "resolve",
+          "start": 0.255,
+          "end": 0.28425,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 0.26625,
+          "end": 0.3,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-lane",
+          "phase": "resolve",
+          "start": 0.28425,
+          "end": 0.3,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 500,
+      "map": [
+        {
+          "selector": ".b-lane",
+          "phase": "build",
+          "start": 0,
+          "end": 0.045000000000000005,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0.010000000000000002,
+          "end": 0.08000000000000002,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-blue",
+          "phase": "build",
+          "start": 0.015,
+          "end": 0.065,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.020000000000000004,
+          "end": 0.082,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-red",
+          "phase": "build",
+          "start": 0.034999999999999996,
+          "end": 0.085,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-times",
+          "phase": "build",
+          "start": 0.06,
+          "end": 0.085,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "build",
+          "start": 0.072,
+          "end": 0.1,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.14875,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.11625,
+          "end": 0.20400000000000001,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-result",
+          "phase": "breathe",
+          "start": 0.1,
+          "end": 0.11950000000000001,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-equation",
+          "phase": "resolve",
+          "start": 0.425,
+          "end": 0.47375,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 0.44375,
+          "end": 0.5,
+          "properties": [
+            "x",
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".b-lane",
+          "phase": "resolve",
+          "start": 0.47375,
+          "end": 0.5,
+          "properties": [
+            "y",
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "words": []
+    }
+  ],
+  "long_text": {
+    "text": "这一手先结算蓝色筹码再叠红色倍率最后抽到稀有牌稳稳拿下整局",
+    "words": []
+  },
+  "render_status": "OK",
+  "frames": [
+    {
+      "frame": 3,
+      "mae": 0.0
+    },
+    {
+      "frame": 6,
+      "mae": 0.0
+    },
+    {
+      "frame": 15,
+      "mae": 0.0010105499043599798
+    },
+    {
+      "frame": 45,
+      "mae": 0.0
+    },
+    {
+      "frame": 87,
+      "mae": 0.0
+    },
+    {
+      "frame": 89,
+      "mae": 0.0
+    }
+  ],
+  "checks": {
+    "reverse_seek_1500": true,
+    "reverse_seek_200": true,
+    "reverse_seek_0": true,
+    "reverse_seek_2970": true,
+    "reverse_seek_3000": true,
+    "hard_end_clear": true,
+    "visible_hold": true,
+    "single_paused_timeline": true,
+    "no_css_animations": true,
+    "no_script_errors": true,
+    "short_100_reading": true,
+    "short_300_reading": true,
+    "short_500_reading": true,
+    "long_text_intact": true,
+    "long_text_in_frame": true,
+    "export_parity_3": true,
+    "export_parity_6": true,
+    "export_parity_15": true,
+    "export_parity_45": true,
+    "export_parity_87": true,
+    "export_parity_89": true
+  }
+}

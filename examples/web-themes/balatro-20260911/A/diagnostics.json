@@ -1,0 +1,591 @@
+{
+  "metrics": {
+    "seeks": 5,
+    "domSwaps": 0,
+    "animationCount": 9,
+    "seekMs": 0.29999999701976776
+  },
+  "motion_map": [
+    {
+      "selector": ".a-machine",
+      "phase": "build",
+      "start": 0,
+      "end": 0.0336,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".card-slider",
+      "phase": "build",
+      "start": 0,
+      "end": 0.3444,
+      "properties": [
+        "x"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".a-claw",
+      "phase": "build",
+      "start": 0.3444,
+      "end": 0.42,
+      "properties": [
+        "x"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".chips-stack",
+      "phase": "build",
+      "start": 0.273,
+      "end": 0.42,
+      "properties": [
+        "y"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".foil-shimmer",
+      "phase": "breathe",
+      "start": 0.5349999999999999,
+      "end": 1.9149999999999998,
+      "properties": [
+        "x"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".mult-flame",
+      "phase": "breathe",
+      "start": 0.46599999999999997,
+      "end": 0.9259999999999999,
+      "properties": [
+        "scaleY"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".a-claw",
+      "phase": "resolve",
+      "start": 2.7199999999999998,
+      "end": 2.776,
+      "properties": [
+        "x"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".card-slider",
+      "phase": "resolve",
+      "start": 2.7619999999999996,
+      "end": 3,
+      "properties": [
+        "x"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".a-machine",
+      "phase": "resolve",
+      "start": 2.972,
+      "end": 3,
+      "properties": [
+        "opacity"
+      ],
+      "targets": 1
+    }
+  ],
+  "timelines": [
+    {
+      "id": "2byte-cue-1",
+      "paused": true,
+      "time": 1.5,
+      "duration": 3
+    }
+  ],
+  "dom_elements": 54,
+  "animations": [],
+  "viewport": [
+    1920,
+    1080
+  ],
+  "cue_text": "DRAW / LOCKJOKERJ♦啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看POLYCHROME / RARE120×4 MULT",
+  "words": [],
+  "text_runs": [
+    {
+      "text": "DRAW / LOCK",
+      "rect": [
+        1515.46875,
+        1003.015625,
+        88.53125,
+        13
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "J",
+      "rect": [
+        331.984375,
+        849.984375,
+        12.453125,
+        22
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "O",
+      "rect": [
+        331.984375,
+        877.984375,
+        12.453125,
+        22
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "K",
+      "rect": [
+        331.984375,
+        905.984375,
+        12.453125,
+        22
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "E",
+      "rect": [
+        331.984375,
+        933.984375,
+        12.453125,
+        22
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "R",
+      "rect": [
+        331.984375,
+        961.984375,
+        12.453125,
+        22
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "J",
+      "rect": [
+        509.984375,
+        834,
+        14.890625,
+        28
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "♦",
+      "rect": [
+        509.984375,
+        858,
+        27,
+        31
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        681.578125,
+        832,
+        724.8125,
+        135
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        681.578125,
+        832,
+        724.8125,
+        135
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        681.578125,
+        832,
+        724.8125,
+        135
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "POLYCHROME / RARE",
+      "rect": [
+        577.984375,
+        955,
+        195.46875,
+        12
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "120",
+      "rect": [
+        1262.859375,
+        967.484375,
+        44.546875,
+        32
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "×",
+      "rect": [
+        1356.28125,
+        970.484375,
+        12.109375,
+        26
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "4 MULT",
+      "rect": [
+        1417.25,
+        969.984375,
+        75.875,
+        27
+      ],
+      "opacity": 1
+    }
+  ],
+  "missing_svg_ids": [],
+  "roots": [
+    {
+      "selector": "html",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "auto",
+      "bottom": "auto",
+      "left": "auto",
+      "right": "auto",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": "body",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "auto",
+      "bottom": "auto",
+      "left": "auto",
+      "right": "auto",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": ".wt-frame",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": ".wt-stage",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".wt-cue",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".lettering",
+      "rect": [
+        561.984375,
+        830,
+        964,
+        126
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "grid",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".chips-stack",
+      "rect": [
+        1164.52001953125,
+        954.5756225585938,
+        48.9599609375,
+        44.8800048828125
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "matrix(0.68, 0, 0, 0.68, 0, 0)",
+      "fontSize": "27px",
+      "fontFamily": "Consolas, monospace",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 0.68,
+        "scaleY": 0.68
+      },
+      "top": "-19px",
+      "bottom": "-6.03125px",
+      "left": "-61px",
+      "right": "317px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".mult-flame",
+      "rect": [
+        1395.015625,
+        938.984375,
+        145,
+        65
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "0.3",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "fontSize": "27px",
+      "fontFamily": "Consolas, monospace",
+      "clipPath": "polygon(0% 100%, 12% 60%, 24% 72%, 33% 14%, 48% 48%, 64% 0%, 73% 51%, 88% 24%, 100% 100%)",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "-24.0156px",
+      "bottom": "0px",
+      "left": "181.016px",
+      "right": "2px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".foil-shimmer",
+      "rect": [
+        1079.25927734375,
+        824,
+        290,
+        157
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "0.28",
+      "transform": "matrix(1, 0, 0, 1, 531.291, 0)",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "polygon(0px 0px, 100% 0px, 87% 9%, 15% 9%, 0px 85%, 50% 85%, 50% 100%, 0px 100%)",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "-9px",
+      "left": "53px",
+      "right": "716.016px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".card-slider",
+      "rect": [
+        485,
+        810,
+        1100,
+        201
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".joker-mark",
+      "rect": [
+        331.984375,
+        846.984375,
+        12.453125,
+        140
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "19px",
+      "fontFamily": "Consolas, monospace",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "13px",
+      "bottom": "21px",
+      "left": "19px",
+      "right": "128.562px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    }
+  ],
+  "script_errors": []
+}

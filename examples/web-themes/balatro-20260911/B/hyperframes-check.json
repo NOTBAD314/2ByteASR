@@ -1,0 +1,257 @@
+{
+  "ok": false,
+  "strict": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 4,
+    "findings": [
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.wt-cue` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".wt-cue",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.foil-shimmer` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".foil-shimmer",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.crt-local` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".crt-local",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "system_font_will_alias",
+        "severity": "info",
+        "message": "Font family will be substituted at render time: 'consolas' → JetBrains Mono. The renderer maps these to bundled fonts for cross-platform consistency. Use the target font name directly for consistent preview and render results.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": false,
+    "errorCount": 4,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.outer > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 665.44,
+          "top": 810.02,
+          "right": 1395.61,
+          "bottom": 928.02,
+          "width": 730.17,
+          "height": 118
+        },
+        "containerSelector": "span.glyph.core",
+        "text": "啊感觉他就是你看",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 665.44,
+          "y": 810.02,
+          "width": 730.17,
+          "height": 118
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.inner > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 665.44,
+          "top": 810.02,
+          "right": 1395.61,
+          "bottom": 928.02,
+          "width": 730.17,
+          "height": 118
+        },
+        "containerSelector": "span.glyph.core",
+        "text": "啊感觉他就是你看",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 665.44,
+          "y": 810.02,
+          "width": 730.17,
+          "height": 118
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "text_not_painted",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.core > span:nth-of-type(1)",
+        "message": "Text paints with an effectively transparent fill (-webkit-text-fill-color / color), so its glyphs are invisible.",
+        "rect": {
+          "left": 665.44,
+          "top": 810.02,
+          "right": 1395.61,
+          "bottom": 928.02,
+          "width": 730.17,
+          "height": 118
+        },
+        "text": "啊感觉他就是你看",
+        "fixHint": "Set an explicit, opaque `color` on the text — and an explicit `-webkit-text-fill-color` if an ancestor makes the fill transparent. If the transparency is intentional gradient text, add `background-clip: text`.",
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 665.44,
+          "y": 810.02,
+          "width": 730.17,
+          "height": 118
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "div.b-blue > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 542,
+          "top": 962.17,
+          "right": 619.22,
+          "bottom": 984.17,
+          "width": 77.22,
+          "height": 22
+        },
+        "containerSelector": "div.b-blue > b:nth-of-type(1)",
+        "text": "CHIPS",
+        "fixHint": "Give each block its own zone, or mark intentional layering with data-layout-allow-overlap.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 542,
+          "y": 962.17,
+          "width": 77.22,
+          "height": 22
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      }
+    ],
+    "duration": 3,
+    "samples": [
+      0.14,
+      1.5,
+      2.85
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 4,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "specPath": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\hyperframes\\index.motion.json",
+    "samples": 61
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": [],
+    "checked": 0,
+    "passed": 0
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  },
+  "_meta": {
+    "version": "0.7.57",
+    "latestVersion": "0.8.33",
+    "updateAvailable": true
+  }
+}

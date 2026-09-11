@@ -1,0 +1,863 @@
+{
+  "reverse_differences": [
+    {
+      "ms": 1500,
+      "exact": false,
+      "max_channel": 1,
+      "alpha_max": 0,
+      "mean": 1.0730131172839506e-05,
+      "visible_max": 1.0,
+      "visible_mean": 1.0730131172839506e-05,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 200,
+      "exact": false,
+      "max_channel": 8,
+      "alpha_max": 0,
+      "mean": 8.921682098765433e-06,
+      "visible_max": 8.0,
+      "visible_mean": 8.921682098765433e-06,
+      "pixels_changed_over_one": 7
+    },
+    {
+      "ms": 0,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    },
+    {
+      "ms": 2970,
+      "exact": false,
+      "max_channel": 10,
+      "alpha_max": 1,
+      "mean": 4.617573302469136e-05,
+      "visible_max": 10.0,
+      "visible_mean": 4.593129690147664e-05,
+      "pixels_changed_over_one": 27
+    },
+    {
+      "ms": 3000,
+      "exact": true,
+      "max_channel": 0,
+      "alpha_max": 0,
+      "mean": 0.0,
+      "visible_max": 0.0,
+      "visible_mean": 0.0,
+      "pixels_changed_over_one": 0
+    }
+  ],
+  "diagnostics": {
+    "version": 1,
+    "type": "result",
+    "request_id": "eedc5337ea1f418c9295c03acf038908",
+    "status": "OK",
+    "diagnostics": {
+      "metrics": {
+        "seeks": 13,
+        "domSwaps": 0,
+        "animationCount": 9,
+        "seekMs": 0.09999999403953552
+      },
+      "motion_map": [
+        {
+          "selector": ".a-machine",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0336,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0,
+          "end": 0.3444,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "build",
+          "start": 0.3444,
+          "end": 0.42,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.273,
+          "end": 0.42,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.5349999999999999,
+          "end": 1.9149999999999998,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.46599999999999997,
+          "end": 0.9259999999999999,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "resolve",
+          "start": 2.7199999999999998,
+          "end": 2.776,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 2.7619999999999996,
+          "end": 3,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-machine",
+          "phase": "resolve",
+          "start": 2.972,
+          "end": 3,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "timelines": [
+        {
+          "id": "2byte-cue-1",
+          "paused": true,
+          "time": 3,
+          "duration": 3
+        }
+      ],
+      "dom_elements": 54,
+      "animations": [],
+      "viewport": [
+        1920,
+        1080
+      ],
+      "cue_text": "DRAW / LOCKJOKERJ♦啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看POLYCHROME / RARE120×4 MULT",
+      "words": [],
+      "text_runs": [
+        {
+          "text": "DRAW / LOCK",
+          "rect": [
+            1515.46875,
+            1003.015625,
+            88.53125,
+            13
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "J",
+          "rect": [
+            331.984375,
+            849.984375,
+            12.453125,
+            22
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "O",
+          "rect": [
+            331.984375,
+            877.984375,
+            12.453125,
+            22
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "K",
+          "rect": [
+            331.984375,
+            905.984375,
+            12.453125,
+            22
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "E",
+          "rect": [
+            331.984375,
+            933.984375,
+            12.453125,
+            22
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "R",
+          "rect": [
+            331.984375,
+            961.984375,
+            12.453125,
+            22
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "J",
+          "rect": [
+            -570.015625,
+            834,
+            14.890625,
+            28
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "♦",
+          "rect": [
+            -570.015625,
+            858,
+            27,
+            31
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            -398.421875,
+            832,
+            724.8125,
+            135
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            -398.421875,
+            832,
+            724.8125,
+            135
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "啊感觉他就是你看",
+          "rect": [
+            -398.421875,
+            832,
+            724.8125,
+            135
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "POLYCHROME / RARE",
+          "rect": [
+            -502.015625,
+            955,
+            195.46875,
+            12
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "120",
+          "rect": [
+            182.859375,
+            967.484375,
+            44.546875,
+            32
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "×",
+          "rect": [
+            276.28125,
+            970.484375,
+            12.109375,
+            26
+          ],
+          "opacity": 0
+        },
+        {
+          "text": "4 MULT",
+          "rect": [
+            337.25,
+            969.984375,
+            75.875,
+            27
+          ],
+          "opacity": 0
+        }
+      ],
+      "missing_svg_ids": [],
+      "roots": [
+        {
+          "selector": "html",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": "body",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "auto",
+          "bottom": "auto",
+          "left": "auto",
+          "right": "auto",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-frame",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "hidden"
+        },
+        {
+          "selector": ".wt-stage",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".wt-cue",
+          "rect": [
+            0,
+            0,
+            1920,
+            1080
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "0",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "block",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".slope",
+          "missing": true
+        },
+        {
+          "selector": ".lettering",
+          "rect": [
+            -518.015625,
+            830,
+            964,
+            126
+          ],
+          "background": "rgba(0, 0, 0, 0)",
+          "opacity": "1",
+          "transform": "none",
+          "fontSize": "16px",
+          "fontFamily": "\"Noto Sans SC\"",
+          "clipPath": "none",
+          "gsap": {
+            "rotation": 0,
+            "xPercent": 0,
+            "yPercent": 0,
+            "scaleX": 1,
+            "scaleY": 1
+          },
+          "top": "0px",
+          "bottom": "0px",
+          "left": "0px",
+          "right": "0px",
+          "animation": "none",
+          "display": "grid",
+          "overflow": "visible"
+        },
+        {
+          "selector": ".bear",
+          "missing": true
+        },
+        {
+          "selector": ".snow-edge",
+          "missing": true
+        }
+      ],
+      "script_errors": []
+    },
+    "live_generation": 1
+  },
+  "short_cues": [
+    {
+      "ms": 100,
+      "map": [
+        {
+          "selector": ".a-machine",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0016000000000000003,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0164,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "build",
+          "start": 0.0164,
+          "end": 0.020000000000000004,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.013000000000000003,
+          "end": 0.020000000000000004,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.023250000000000003,
+          "end": 0.06225000000000001,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.021300000000000003,
+          "end": 0.034300000000000004,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "resolve",
+          "start": 0.085,
+          "end": 0.08800000000000001,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 0.08725000000000001,
+          "end": 0.1,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-machine",
+          "phase": "resolve",
+          "start": 0.0985,
+          "end": 0.1,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 300,
+      "map": [
+        {
+          "selector": ".a-machine",
+          "phase": "build",
+          "start": 0,
+          "end": 0.0048,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0,
+          "end": 0.049199999999999994,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "build",
+          "start": 0.049199999999999994,
+          "end": 0.06,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.039,
+          "end": 0.06,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.06975,
+          "end": 0.18675,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.0639,
+          "end": 0.10289999999999999,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "resolve",
+          "start": 0.255,
+          "end": 0.264,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 0.26175,
+          "end": 0.3,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-machine",
+          "phase": "resolve",
+          "start": 0.2955,
+          "end": 0.3,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "words": []
+    },
+    {
+      "ms": 500,
+      "map": [
+        {
+          "selector": ".a-machine",
+          "phase": "build",
+          "start": 0,
+          "end": 0.008,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "build",
+          "start": 0,
+          "end": 0.082,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "build",
+          "start": 0.082,
+          "end": 0.1,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".chips-stack",
+          "phase": "build",
+          "start": 0.065,
+          "end": 0.1,
+          "properties": [
+            "y"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".foil-shimmer",
+          "phase": "breathe",
+          "start": 0.11625,
+          "end": 0.31125,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".mult-flame",
+          "phase": "breathe",
+          "start": 0.10650000000000001,
+          "end": 0.1715,
+          "properties": [
+            "scaleY"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-claw",
+          "phase": "resolve",
+          "start": 0.425,
+          "end": 0.44,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".card-slider",
+          "phase": "resolve",
+          "start": 0.43624999999999997,
+          "end": 0.5,
+          "properties": [
+            "x"
+          ],
+          "targets": 1
+        },
+        {
+          "selector": ".a-machine",
+          "phase": "resolve",
+          "start": 0.4925,
+          "end": 0.5,
+          "properties": [
+            "opacity"
+          ],
+          "targets": 1
+        }
+      ],
+      "words": []
+    }
+  ],
+  "long_text": {
+    "text": "这一手先结算蓝色筹码再叠红色倍率最后抽到稀有牌稳稳拿下整局",
+    "words": []
+  },
+  "render_status": "OK",
+  "frames": [
+    {
+      "frame": 3,
+      "mae": 6.315142554225758e-05
+    },
+    {
+      "frame": 6,
+      "mae": 9.389955032889589e-05
+    },
+    {
+      "frame": 15,
+      "mae": 0.00015760578792159047
+    },
+    {
+      "frame": 45,
+      "mae": 0.00016035234648371214
+    },
+    {
+      "frame": 87,
+      "mae": 0.0007353192743656753
+    },
+    {
+      "frame": 89,
+      "mae": 0.0018839625402399768
+    }
+  ],
+  "checks": {
+    "reverse_seek_1500": true,
+    "reverse_seek_200": true,
+    "reverse_seek_0": true,
+    "reverse_seek_2970": true,
+    "reverse_seek_3000": true,
+    "hard_end_clear": true,
+    "visible_hold": true,
+    "single_paused_timeline": true,
+    "no_css_animations": true,
+    "no_script_errors": true,
+    "short_100_reading": true,
+    "short_300_reading": true,
+    "short_500_reading": true,
+    "long_text_intact": true,
+    "long_text_in_frame": true,
+    "export_parity_3": true,
+    "export_parity_6": true,
+    "export_parity_15": true,
+    "export_parity_45": true,
+    "export_parity_87": true,
+    "export_parity_89": true
+  }
+}

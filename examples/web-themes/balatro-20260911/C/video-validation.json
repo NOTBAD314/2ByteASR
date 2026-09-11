@@ -1,0 +1,37 @@
+{
+  "render_seconds": 12.652874699997483,
+  "mov_bytes": 54176256,
+  "frames": [
+    {
+      "frame": 3,
+      "mae_visible": 0.3243803677719065,
+      "passed": true
+    },
+    {
+      "frame": 6,
+      "mae_visible": 0.3326814820396663,
+      "passed": true
+    },
+    {
+      "frame": 15,
+      "mae_visible": 0.15658434612106384,
+      "passed": true
+    },
+    {
+      "frame": 45,
+      "mae_visible": 0.1499753079002794,
+      "passed": true
+    },
+    {
+      "frame": 87,
+      "mae_visible": 0.32198850813220514,
+      "passed": true
+    },
+    {
+      "frame": 89,
+      "mae_visible": 0.31217419054412665,
+      "passed": true
+    }
+  ],
+  "passed": true
+}

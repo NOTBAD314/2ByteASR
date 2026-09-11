@@ -1,0 +1,12 @@
+{
+  "id": "A",
+  "passed": true,
+  "playback_seconds": 3.1572272000048542,
+  "selected_unchanged": true,
+  "native_recording_ok": true,
+  "frames_published": 48,
+  "live_frame_ms": {
+    "mean": 61.071543749373326,
+    "maximum": 145.25369998591486
+  }
+}

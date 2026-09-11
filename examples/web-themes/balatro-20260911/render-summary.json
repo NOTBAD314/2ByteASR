@@ -1,0 +1,56 @@
+{
+  "A": {
+    "script_errors": [],
+    "timelines": [
+      {
+        "id": "2byte-cue-1",
+        "paused": true,
+        "time": 1.5,
+        "duration": 3
+      }
+    ],
+    "bounds": [
+      308,
+      821,
+      1622,
+      1042
+    ],
+    "end_clear": true
+  },
+  "B": {
+    "script_errors": [],
+    "timelines": [
+      {
+        "id": "2byte-cue-1",
+        "paused": true,
+        "time": 1.5,
+        "duration": 3
+      }
+    ],
+    "bounds": [
+      310,
+      796,
+      1601,
+      1025
+    ],
+    "end_clear": true
+  },
+  "C": {
+    "script_errors": [],
+    "timelines": [
+      {
+        "id": "2byte-cue-1",
+        "paused": true,
+        "time": 1.5,
+        "duration": 3
+      }
+    ],
+    "bounds": [
+      330,
+      807,
+      1590,
+      1020
+    ],
+    "end_clear": true
+  }
+}

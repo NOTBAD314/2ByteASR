@@ -1,0 +1,539 @@
+{
+  "metrics": {
+    "seeks": 5,
+    "domSwaps": 0,
+    "animationCount": 9,
+    "seekMs": 0.3999999910593033
+  },
+  "motion_map": [
+    {
+      "selector": ".c-brackets",
+      "phase": "build",
+      "start": 0,
+      "end": 0.21,
+      "properties": [
+        "y",
+        "opacity"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".card-slider",
+      "phase": "build",
+      "start": 0,
+      "end": 0.3696,
+      "properties": [
+        "y",
+        "rotationX",
+        "opacity"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".c-lock",
+      "phase": "build",
+      "start": 0.336,
+      "end": 0.42,
+      "properties": [
+        "scaleX",
+        "opacity"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".card-slider",
+      "phase": "breathe",
+      "start": 0.46599999999999997,
+      "end": 2.444,
+      "properties": [
+        "rotationY"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".foil-shimmer",
+      "phase": "breathe",
+      "start": 0.46599999999999997,
+      "end": 2.444,
+      "properties": [
+        "x"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".mult-flame",
+      "phase": "breathe",
+      "start": 0.5349999999999999,
+      "end": 0.9949999999999999,
+      "properties": [
+        "scaleY"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".c-lock",
+      "phase": "resolve",
+      "start": 2.7199999999999998,
+      "end": 2.776,
+      "properties": [
+        "scaleX",
+        "opacity"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".card-slider",
+      "phase": "resolve",
+      "start": 2.776,
+      "end": 3,
+      "properties": [
+        "y",
+        "rotationX",
+        "opacity"
+      ],
+      "targets": 1
+    },
+    {
+      "selector": ".c-brackets",
+      "phase": "resolve",
+      "start": 2.9019999999999997,
+      "end": 3,
+      "properties": [
+        "y",
+        "opacity"
+      ],
+      "targets": 1
+    }
+  ],
+  "timelines": [
+    {
+      "id": "2byte-cue-1",
+      "paused": true,
+      "time": 1.5,
+      "duration": 3
+    }
+  ],
+  "dom_elements": 52,
+  "animations": [],
+  "viewport": [
+    1920,
+    1080
+  ],
+  "cue_text": "JOKERRARE / 003啊感觉他就是你看啊感觉他就是你看啊感觉他就是你看POLYCHROME EDITION120 CHIPS×4 MULT",
+  "words": [],
+  "text_runs": [
+    {
+      "text": "JOKER",
+      "rect": [
+        392.3284912109375,
+        927.47216796875,
+        64.2515869140625,
+        27.50347900390625
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "RARE / 003",
+      "rect": [
+        401.270263671875,
+        950.920166015625,
+        60.716583251953125,
+        17.261962890625
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        633.76416015625,
+        847.8135375976562,
+        787.927490234375,
+        105.271728515625
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        633.76416015625,
+        847.8135375976562,
+        787.927490234375,
+        105.271728515625
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "啊感觉他就是你看",
+      "rect": [
+        633.76416015625,
+        847.8135375976562,
+        787.927490234375,
+        105.271728515625
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "POLYCHROME EDITION",
+      "rect": [
+        545.658447265625,
+        816.6498413085938,
+        226.03662109375,
+        12.19189453125
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "120 CHIPS",
+      "rect": [
+        1165.74951171875,
+        971.864501953125,
+        88.7216796875,
+        22.00494384765625
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "×",
+      "rect": [
+        1344.9158935546875,
+        971.818359375,
+        9.8447265625,
+        21.9373779296875
+      ],
+      "opacity": 1
+    },
+    {
+      "text": "4 MULT",
+      "rect": [
+        1385.54248046875,
+        971.777099609375,
+        58.96044921875,
+        21.952880859375
+      ],
+      "opacity": 1
+    }
+  ],
+  "missing_svg_ids": [],
+  "roots": [
+    {
+      "selector": "html",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "auto",
+      "bottom": "auto",
+      "left": "auto",
+      "right": "auto",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": "body",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "auto",
+      "bottom": "auto",
+      "left": "auto",
+      "right": "auto",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": ".wt-frame",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "hidden"
+    },
+    {
+      "selector": ".wt-stage",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".wt-cue",
+      "rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".lettering",
+      "rect": [
+        523.5105590820312,
+        834.7108154296875,
+        1006.8753051757812,
+        125.4327392578125
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "0px",
+      "bottom": "0px",
+      "left": "0px",
+      "right": "0px",
+      "animation": "none",
+      "display": "grid",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".chips-stack",
+      "rect": [
+        1113.2127685546875,
+        963.7490844726562,
+        37.3365478515625,
+        34.29302978515625
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "matrix(0.52, 0, 0, 0.52, 0, 0)",
+      "fontSize": "18px",
+      "fontFamily": "Consolas, monospace",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 0.52,
+        "scaleY": 0.52
+      },
+      "top": "-16.0156px",
+      "bottom": "-12px",
+      "left": "-32px",
+      "right": "157px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".mult-flame",
+      "rect": [
+        1448.0843505859375,
+        946.853515625,
+        71.4002685546875,
+        54.8057861328125
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "0.27",
+      "transform": "matrix(1, 0, 0, 1, 0, 0)",
+      "fontSize": "18px",
+      "fontFamily": "Consolas, monospace",
+      "clipPath": "polygon(0% 100%, 12% 60%, 24% 72%, 33% 14%, 48% 48%, 64% 0%, 73% 51%, 88% 24%, 100% 100%)",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "-17px",
+      "bottom": "0px",
+      "left": "73px",
+      "right": "0px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".foil-shimmer",
+      "rect": [
+        123.37028503417969,
+        770.0353393554688,
+        1768.5086669921875,
+        261.72540283203125
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "0.95",
+      "transform": "matrix(1, 0, 0, 1, 192.854, 0)",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "polygon(0px 0px, 100% 0px, 100% 18%, 70% 18%, 100% 38%, 100% 42%, 65% 18%, 0px 18%, 0px 84%, 100% 84%, 100% 100%, 0px 100%)",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "-45px",
+      "bottom": "-24px",
+      "left": "-420px",
+      "right": "-142px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".card-slider",
+      "rect": [
+        352.10595703125,
+        814.5069580078125,
+        1209.9818115234375,
+        193.93060302734375
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "matrix3d(0.999962, 0, -0.00872479, 0, 0, 1, 0, 0, 0.00872479, 0, 0.999962, 0, 0, 0, 0, 1)",
+      "fontSize": "16px",
+      "fontFamily": "\"Noto Sans SC\"",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "12px",
+      "bottom": "17.0156px",
+      "left": "25px",
+      "right": "25px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    },
+    {
+      "selector": ".joker-mark",
+      "rect": [
+        392.3284912109375,
+        927.47216796875,
+        64.2515869140625,
+        27.50347900390625
+      ],
+      "background": "rgba(0, 0, 0, 0)",
+      "opacity": "1",
+      "transform": "none",
+      "fontSize": "17px",
+      "fontFamily": "Consolas, monospace",
+      "clipPath": "none",
+      "gsap": {
+        "rotation": 0,
+        "xPercent": 0,
+        "yPercent": 0,
+        "scaleX": 1,
+        "scaleY": 1
+      },
+      "top": "96.0156px",
+      "bottom": "19px",
+      "left": "15px",
+      "right": "54.2656px",
+      "animation": "none",
+      "display": "block",
+      "overflow": "visible"
+    }
+  ],
+  "script_errors": []
+}

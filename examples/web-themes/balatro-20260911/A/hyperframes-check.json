@@ -1,0 +1,413 @@
+{
+  "ok": false,
+  "strict": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 3,
+    "findings": [
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.wt-cue` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".wt-cue",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.foil-shimmer` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".foil-shimmer",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.crt-local` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".crt-local",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": false,
+    "errorCount": 6,
+    "warningCount": 0,
+    "infoCount": 3,
+    "findings": [
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.outer > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 614.23,
+          "top": 832,
+          "right": 1338.98,
+          "bottom": 967,
+          "width": 724.75,
+          "height": 135
+        },
+        "containerSelector": "span.glyph.core",
+        "text": "啊感觉他就是你看",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 614.23,
+          "y": 832,
+          "width": 724.75,
+          "height": 135
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.inner > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 614.23,
+          "top": 832,
+          "right": 1338.98,
+          "bottom": 967,
+          "width": 724.75,
+          "height": 135
+        },
+        "containerSelector": "span.glyph.core",
+        "text": "啊感觉他就是你看",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 614.23,
+          "y": 832,
+          "width": 724.75,
+          "height": 135
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "text_not_painted",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.core > span:nth-of-type(1)",
+        "message": "Text paints with an effectively transparent fill (-webkit-text-fill-color / color), so its glyphs are invisible.",
+        "rect": {
+          "left": 614.23,
+          "top": 832,
+          "right": 1338.98,
+          "bottom": 967,
+          "width": 724.75,
+          "height": 135
+        },
+        "text": "啊感觉他就是你看",
+        "fixHint": "Set an explicit, opaque `color` on the text — and an explicit `-webkit-text-fill-color` if an ancestor makes the fill transparent. If the transparency is intentional gradient text, add `background-clip: text`.",
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 614.23,
+          "y": 832,
+          "width": 724.75,
+          "height": 135
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "text_occluded",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "div.a-edition",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 510.61,
+          "top": 955,
+          "right": 706.08,
+          "bottom": 967,
+          "width": 195.47,
+          "height": 12
+        },
+        "containerSelector": "span.glyph.core",
+        "text": "POLYCHROME / RARE",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 0.44,
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 510.61,
+          "y": 955,
+          "width": 195.47,
+          "height": 12
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.outer > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 614.23,
+          "top": 832,
+          "right": 1338.98,
+          "bottom": 967,
+          "width": 724.75,
+          "height": 135
+        },
+        "containerSelector": "div.a-edition",
+        "text": "啊感觉他就是你看",
+        "fixHint": "Give each block its own zone, or mark intentional layering with data-layout-allow-overlap.",
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 614.23,
+          "y": 832,
+          "width": 724.75,
+          "height": 135
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 0.14,
+        "selector": "span.glyph.inner > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 614.23,
+          "top": 832,
+          "right": 1338.98,
+          "bottom": 967,
+          "width": 724.75,
+          "height": 135
+        },
+        "containerSelector": "div.a-edition",
+        "text": "啊感觉他就是你看",
+        "fixHint": "Give each block its own zone, or mark intentional layering with data-layout-allow-overlap.",
+        "dataAttributes": {
+          "data-caption-text": "true"
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 614.23,
+          "y": 832,
+          "width": 724.75,
+          "height": 135
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 2.85,
+        "occurrences": 3
+      },
+      {
+        "code": "text_occluded",
+        "severity": "info",
+        "time": 0.14,
+        "selector": "div.a-corner > span:nth-of-type(1)",
+        "message": "Text is hidden beneath an opaque element.",
+        "rect": {
+          "left": 442.61,
+          "top": 858,
+          "right": 456.39,
+          "bottom": 889,
+          "width": 13.78,
+          "height": 31
+        },
+        "containerSelector": "div.a-deck > i:nth-of-type(1)",
+        "text": "♦",
+        "fixHint": "Give the text its own zone, raise its stacking order above the covering element, or mark intentional layering with data-layout-allow-occlusion.",
+        "coveredFraction": 1,
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 442.61,
+          "y": 858,
+          "width": 13.78,
+          "height": 31
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 0.14,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 0.14,
+        "selector": "div.card-slider",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 417.62,
+          "top": 810,
+          "right": 1517.62,
+          "bottom": 1011,
+          "width": 1100,
+          "height": 201
+        },
+        "containerSelector": "div.a-window",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 485,
+          "top": 810,
+          "right": 1585,
+          "bottom": 1011,
+          "width": 1100,
+          "height": 201
+        },
+        "overflow": {
+          "left": 67.38
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 417.62,
+          "y": 810,
+          "width": 1100,
+          "height": 201
+        },
+        "firstSeen": 0.14,
+        "lastSeen": 0.14,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 2.85,
+        "selector": "div.card-slider",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 476.28,
+          "top": 810,
+          "right": 1576.28,
+          "bottom": 1011,
+          "width": 1100,
+          "height": 201
+        },
+        "containerSelector": "div.a-window",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 485,
+          "top": 810,
+          "right": 1585,
+          "bottom": 1011,
+          "width": 1100,
+          "height": 201
+        },
+        "overflow": {
+          "left": 8.72
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 476.28,
+          "y": 810,
+          "width": 1100,
+          "height": 201
+        },
+        "firstSeen": 2.85,
+        "lastSeen": 2.85,
+        "occurrences": 1
+      }
+    ],
+    "duration": 3,
+    "samples": [
+      0.14,
+      1.5,
+      2.85
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 9,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "specPath": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\hyperframes\\index.motion.json",
+    "samples": 61
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": [],
+    "checked": 0,
+    "passed": 0
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  },
+  "_meta": {
+    "version": "0.7.57",
+    "latestVersion": "0.8.33",
+    "updateAvailable": true
+  }
+}

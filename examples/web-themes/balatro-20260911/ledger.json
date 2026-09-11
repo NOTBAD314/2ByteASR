@@ -1,0 +1,1293 @@
+{
+  "version": "caption-creative-source-1",
+  "raw_user_prompt": "接手当前2ByteASR。最新报告中的构建为`caption-runtime-20260911`、源码提交`0c71324`，但开始前仍需核对用户实际运行EXE的BuildIdentity和SourceSHA256。\n\n本轮只有两个任务：\n\n1. 修复播放经过每个字幕开头都会卡约200ms的问题。\n2. 彻底纠正AI特效字幕的主题传递与生成架构，重新生成真正符合Balatro要求的三份方案。\n\n不要继续在现有三稿上小修，也不要再次进行无意义的Provider排行榜。当前三稿按用户3/10评分处理，全部作为负面样本，不得进入正面偏好库。\n\n## P0：修复经过cue起点时的200ms卡顿\n\n当前现象是正常播放每经过一个字幕开头，画面都会停顿约200ms。优先验证是否由“播放跟随字幕”触发正式选中造成。\n\n完整记录一次cue边界调用链：\n\n* playback time更新\n* active cue查找\n* `setCurrentIndex`或`setSelected`\n* selectionChanged\n* 字幕列表滚动\n* 时间轴选中\n* 工具面板/样式面板刷新\n* 字体与preset解析\n* ASS或Web字幕轨重建\n* 自动保存\n* 视频seek\n* 缩略图或波形刷新\n* WebView/Remotion/HyperFrames节点创建\n\n在每个步骤加入耗时记录，找出200ms真正阻塞的位置。不能只根据猜测关闭某个功能。\n\n### 必须拆分两种状态\n\n* `activeCueId`：播放头当前经过的字幕，仅用于被动高亮和画面显示。\n* `selectedCueId`：用户主动点击、框选或审核编辑的字幕。\n\n播放跨过cue起点时只能改变`activeCueId`，不得：\n\n* 调用正式列表selection。\n* 触发selectionChanged编辑流程。\n* 自动滚动字幕列表。\n* 刷新完整属性面板。\n* 重算字体、阴影和preset。\n* 重建整条ASS/Web字幕轨。\n* 写入工程或触发自动保存。\n* seek视频。\n* 重绘整个时间轴。\n\n时间轴和字幕列表应通过轻量paint role显示“当前播放字幕”，不能伪装成用户选择。\n\n用户手动点击字幕或进入审核模式时，才允许更新`selectedCueId`并打开编辑属性。\n\n### 播放热路径要求\n\n* 使用按时间排序的cue索引或二分查找，不得每帧扫描全部字幕。\n* cue的ResolvedCaptionStyle在播放前解析并缓存。\n* 提前准备当前cue和后面1–2条cue的文字及主题节点。\n* cue边界只切换已有节点的内容/可见状态，不重新初始化WebView、Remotion或主题HTML。\n* 多轨字幕只增量更新发生变化的轨道。\n* 时间轴被动高亮只invalidate旧cue和新cue所在矩形。\n* 不在GUI线程进行磁盘、JSON、字体载入、HTML编译或图片处理。\n* 暂停时可以补做非紧急面板刷新。\n\n验收使用合成的短cue工程，不播放十分钟素材：\n\n* 在8秒内构造并经过至少30个cue起点。\n* 默认静音。\n* 记录cue边界与普通帧的frame delta及GUI主线程阻塞。\n* cue边界处理P95目标低于16.7ms，最大值不得超过50ms。\n* 不允许出现规律性的约200ms尖峰。\n* 同时覆盖字幕列表打开/关闭、工具面板打开/关闭、单轨/双轨。\n* 播放经过cue时，`selectedCueId`保持不变。\n* 用户主动点击字幕后，编辑功能仍然正常。\n\n## P1：废弃当前“统一票根编译器”主导的AI字幕流程\n\n已证实：\n\n* 三份Provider原稿全部被压成`pressed_ticket`。\n* 当前输出只是固定框体、换颜色和字体。\n* Provider没有真正控制最终构图。\n* Agy没有获得真实图片像素。\n* 用户输入Balatro，结果却出现雪脊、远征、赤岩，主题传递失败。\n* 当前偏好记录中没有任何用户认可的正面样本。\n\n因此不要把问题归因于Provider审美，也不要继续让更多模型输入同一个错误编译器。\n\n### 新的服从优先级\n\n必须固定为：\n\n1. 用户当前原始要求。\n2. 用户本轮提供的正面参考。\n3. 用户明确认可的历史作品，如较满意的`theme(2).html`及旧版Balatro CRT Mult。\n4. 当前素材画面与字幕内容。\n5. Remotion/HyperFrames技术规范。\n6. 通用美学skills和house style。\n7. 本地默认模板。\n\n只要用户指定了明确风格，通用house style不得覆盖用户主题。\n\nRemotion、HyperFrames和美学skills只能作为：\n\n* 实现方法参考。\n* 性能和确定性护栏。\n* 溢出、字体、时间轴与导出检查。\n\n不得把skill里的默认字体、默认布局、默认色板或通用“安全设计”直接当成创作方向。\n\n## 建立主题传递账本\n\n从输入到HTML全程保存：\n\n* `raw_user_prompt`\n* `raw_prompt_hash`\n* `reference_files`\n* `accepted_positive_references`\n* `negative_references`\n* `art_direction_contract`\n* `design_spec`\n* `composition_family`\n* `generated_source`\n* `rendered_preview_hash`\n\n每一阶段检查Balatro核心要求是否仍然存在。只要某阶段丢失关键语义，立即停止该候选，不能回退到旧的冰雪、票根或默认框体。\n\n不得复用上一轮北极熊、Crystal、雪脊等缓存brief。缓存键必须包含原始用户prompt hash、参考文件hash和主题版本。\n\n## 创意与技术分成两次处理\n\n第一遍是创意设计，只讨论：\n\n* 视觉语汇\n* 构图\n* 字体个性\n* 色彩关系\n* 材质\n* 标志性元素\n* 动画语义\n\n不要在创意prompt中塞入几十条性能、schema和代码限制，把模型逼回最保守的矩形框。\n\n第二遍才做技术适配：\n\n* 单行\n* 安全区\n* 透明背景\n* 确定性时间轴\n* Remotion逐帧驱动\n* HyperFrames paused GSAP timeline\n* hard kill\n* 性能预算\n* 预览与导出一致\n\n技术适配不得重新设计或简化已经选定的视觉方向。\n\n## 不再限制成固定模板族\n\nDesignSpec可以继续作为中间记录，但最终创意渲染器必须允许真正不同的DOM层级、布局与材质实现。\n\n禁止把所有方案映射成：\n\n* `pressed_ticket`\n* 普通长矩形\n* 两个端点装饰\n* 换色同构\n* 纯描边文字\n* “背景框＋字”即可通过\n\n允许Provider或Astra生成真正的Remotion React组合、HyperFrames HTML和GSAP时间轴，再由安全适配器检查，而不是由固定模板替它完成设计。\n\n简单HUD线条、边框和计分模块可以使用HTML/CSS；Joker插画等真正图像资产应使用项目已有资产或可用图像生成端点，不能用难以辨认的随手SVG冒充。\n\n## 本轮Balatro艺术契约\n\n用户要求的是《Balatro（小丑牌）》式特效字幕，不是冰雪、远征或赤岩主题。\n\n三份候选都必须属于Balatro语汇，但构图不同：\n\n### 方向A：Joker抽卡砸入\n\n* 字幕作为一张刚从牌组抽出的高阶Joker卡。\n* 卡牌沿机械滑轨进入并重重锁定。\n* 有压铸边缘、纸牌纹理、牌角符号和局部foil。\n* 退场由筹码收纳爪或反向抽卡轨吸回。\n\n### 方向B：红蓝计分HUD\n\n* 蓝色筹码代表chips，红色区域代表mult。\n* 具有Balatro式计分跳动、筹码堆和倍率燃烧。\n* 字幕嵌入计分关系中，而不是放在普通黑色条上。\n* 红蓝必须形成清楚的对比关系，不能混成脏灰色。\n\n### 方向C：全息Joker压印台\n\n* 字幕位于卡牌压印台或稀有卡牌展示槽。\n* 使用局部全息foil、彩虹衍射和CRT网点。\n* 结构更轻，不需要厚重整条底板。\n* 光扫必须随着卡面角度移动，不能只是白色透明条横向经过。\n\n共同必备语汇：\n\n* 红蓝计分关系。\n* chips-stack。\n* mult-flame。\n* joker标记。\n* foil-shimmer。\n* card-slider或卡牌压台。\n* CRT点阵/扫描线只作为局部材质，不能污染全画面。\n* 有明确前景、中景和后层阴影。\n* 字幕簇之外保持透明。\n* 不得出现冰雪、Crystal、极地、远征、赤岩或通用科技框。\n\n### 色彩系统\n\n不得让模型随意堆颜色。每稿先输出ColorRole表：\n\n* 55–65%深色中性底：墨蓝、深紫黑或炭灰。\n* 20–25%主题主色：计分蓝或mult红。\n* 10–15%对比色：与主色形成清晰冷暖/互补关系。\n* 5%高光色：暖白、金色或局部foil彩光。\n\n所有颜色必须标记用途：\n\n* base\n* primary\n* contrast\n* support\n* highlight\n* shadow\n\n文字从内到外：\n\n1. 主题渐变字芯。\n2. 深色内描边。\n3. 浅色或高光外描边。\n4. 低透明深色投影。\n\n不能让描边、底板、装饰和游戏背景同时争抢饱和度。\n\n## 材质语义必须真实落地\n\n未来用户输入不同材质时，不能只换名字和颜色。\n\n例如`Crystal`必须包含：\n\n* 明确半透明度。\n* 内部折射层。\n* 高光切面。\n* 冷白洁净字芯。\n* 受控的彩色边缘色散。\n* 根据材质表面移动的反光扫过。\n* 背景能够透出，而不是实心蓝框。\n* 避免灰脏、厚黑和不透明塑料感。\n\n为材质契约增加自动检查，但本轮只生成Balatro，不得因为这段说明再次输出Crystal稿。\n\n## 动画要求\n\n这次不能停在静态框体。\n\n每份候选先做三个关键帧：\n\n* 入场中段。\n* 保持英雄帧。\n* 出场中段。\n\n通过后再制作2–3秒短动画。\n\n动画必须由内容语义驱动：\n\n* 卡牌滑入与锁定。\n* 筹码落下、计分跳动。\n* foil随卡面角度扫过。\n* mult火焰只在红色倍率区域活动。\n* 出场机械回收。\n\n避免：\n\n* 整体廉价弹跳。\n* 所有元素一起淡入。\n* 随机粒子。\n* 无限循环。\n* 大面积模糊和filter。\n* 动画过程中字体变形或换行。\n\nRemotion使用`useCurrentFrame()`和`interpolate/spring`逐帧驱动；HyperFrames使用同步构建且`paused: true`的GSAP timeline。不得使用普通CSS transition/animation作为最终导出动画。\n\n## 视觉审核门\n\n候选进入用户界面前必须满足：\n\n* 和用户原始Balatro要求逐条对照。\n* 与正面参考同屏比较。\n* 实际游戏背景1920×1080全图。\n* 1:1字幕细节。\n* 入场、保持、出场关键帧。\n* 不能只是矩形框加字。\n* 不能是同构换色。\n* 主题服从评分低于8/10直接内部退回，不展示给用户。\n* 色彩关系、材质、构图、字体完成度分别评分。\n* 自动分数不能代替真人判断。\n\n本轮只允许一次内部集中修订，最后展示恰好三份合格Balatro候选，不自动应用正式工程，等待用户选择。\n\n## Provider使用规则\n\n先修复主题传递和创意渲染器，再决定使用哪个Provider。否则继续比较模型没有意义。\n\n允许使用已配置的Grok、Agy、DeepSeek和Codex CLI，但：\n\n* 确认模型是否实际获得图片像素；只收到路径或文字说明的不得标记为视觉模型试稿。\n* 每个Provider最多一次主设计请求。\n* 最大并发2。\n* 单次总超时90秒。\n* 失败最多一次重试。\n* 保存原始响应后再解析，不能再次丢失DeepSeek原稿。\n* 不泄露API Key或登录信息。\n* 稳定性和审美评分分开。\n* 不能让多个Provider最后都落入同一个固定模板。\n\n## 时间限制\n\n* 时间轴卡顿定位和修复：最多75分钟。\n* AI字幕机制修复与三份短候选：最多120分钟。\n* 总硬上限195分钟。\n* 自动播放测试每次不超过8秒且静音。\n* 不运行完整ASR。\n* 不长时间连续播放。\n* 不重复构建；源码门通过后最多一次正式构建。\n* 到达上限立即停止并报告，不继续自主循环数小时。\n\n## 最终报告\n\n必须提供：\n\n1. cue边界200ms阻塞的真实调用链及各阶段耗时。\n2. `activeCueId`与`selectedCueId`拆分后的测试结果。\n3. 修复前后cue边界frame delta、P95和最大阻塞。\n4. Balatro原始prompt在每个阶段的hash及主题字段保留情况。\n5. 为什么旧三稿全部落入pressed_ticket。\n6. 三份新候选的HTML/Remotion/HyperFrames源码、全图、1:1和三个动画关键帧。\n7. 三稿ColorRole、MaterialContract和MotionContract。\n8. 哪些Provider真正看到了图片，哪些只收到文字。\n9. 未通过项目，不得把静态HTML可打开冒充Studio播放和最终导出均成功。\n",
+  "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+  "reference_files": [
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\assets\\theme-references\\balatro-crt-mult.html",
+      "role": "accepted-history-source",
+      "exists": true,
+      "sha256": "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\assets\\theme-references\\balatro-crt-mult.png",
+      "role": "accepted-history-pixels",
+      "exists": true,
+      "sha256": "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\caption-audit-20260910\\visual\\game.png",
+      "role": "current-media",
+      "exists": true,
+      "sha256": "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2"
+    },
+    {
+      "path": "C:\\Users\\12\\AppData\\Local\\Temp\\codex-clipboard-54aa4385-8708-45d3-8a95-43f63dad25dd.png",
+      "role": "current-negative-pixels",
+      "exists": true,
+      "sha256": "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027"
+    },
+    {
+      "path": "C:\\Users\\12\\AppData\\Local\\Temp\\codex-clipboard-99c0056d-fd5e-4807-b207-44c11f117eff.png",
+      "role": "current-negative-pixels",
+      "exists": true,
+      "sha256": "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+    }
+  ],
+  "accepted_positive_references": [
+    {
+      "name": "旧版 Balatro CRT Mult",
+      "acceptance": "用户在本轮明确列作较满意的历史参考",
+      "path": "assets/theme-references/balatro-crt-mult.html",
+      "sha256": "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9"
+    }
+  ],
+  "negative_references": [
+    {
+      "name": "琥珀舷刃",
+      "user_rating": 3,
+      "accepted": false
+    },
+    {
+      "name": "潮汐压印舷签",
+      "user_rating": 3,
+      "accepted": false
+    },
+    {
+      "name": "压印票根-温玉琥珀",
+      "user_rating": 3,
+      "accepted": false
+    }
+  ],
+  "priority": [
+    "raw_user_prompt",
+    "current_positive_references",
+    "accepted_history",
+    "media_and_caption",
+    "technical_contract",
+    "aesthetic_skills",
+    "local_defaults"
+  ],
+  "theme": "Balatro",
+  "stages": [
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "A",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "26ff8c7707b5f574b692a67eccb585a19913be22b0b1163cd79c3135e9b2344a",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "A",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "dbc381797d759bc2a59feead15ae6323c2bbc56306afb175c73ea67b0a7ea324",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "A",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "c6b852f6f820fb44fc526b8db788004e1d8e090d30671dd3ebd3f5a2a649c8d7",
+      "theme_preserved": true
+    },
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "B",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "bd63b6afc6ccfac459f4ef41b00e04d26541a5d896b5d9d6a46dce9bea1bbb65",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "B",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "36e0b892babeb7dc1287b3e727b6af06f230d792aecedc60951bd5ec2c16a791",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "B",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "c0ba3b54a3dcc5f3ce9584c5ae48550bba4eaa419ba0358ef1220df4a02aacf1",
+      "theme_preserved": true
+    },
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "C",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "0fcd246a1b12b6107e7fed892982b33b6449bb630d64bccfae8e5e898624da6d",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "C",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "76d491fd0475ec7972e7adaf7759f5195f85fafcf5b29a7d3ed7bb32969371f6",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "C",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "cc38c24f1b3fc3d25875081e09209ab78ed0a16ad7a6cbe37f05ab0f8456df4b",
+      "theme_preserved": true
+    },
+    {
+      "stage": "rendered_preview",
+      "candidate_id": "A",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "ed176a6371fc9a87cd876f4c3af486fa05273acc845708b9dff41ec4c9b33d0c",
+      "theme_preserved": true
+    },
+    {
+      "stage": "rendered_preview",
+      "candidate_id": "B",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "5fa79d50d96f619ff1d2cd970a6b62ebb18e5df54bf00d40f98f289fcef00898",
+      "theme_preserved": true
+    },
+    {
+      "stage": "rendered_preview",
+      "candidate_id": "C",
+      "raw_prompt_hash": "34a8040937bab67ada5587d110fc95f205373bdc0990a77d8baa1c79e1fbf993",
+      "reference_hashes": [
+        "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9",
+        "a86323f6bf2f03c246f9425156b7a870bb3a3b2937f1a9719ab1caf8f92067d3",
+        "dffc03050904cb47c34b094bee73a22989bac14579f1ea190d6a0f1e2b657ab2",
+        "7cb434f8949b0b0ebd204df7ecc7783ef1d5d741f3682a5536ad05fbd681e027",
+        "41fd893ba06b357ab7f598c4597adca7fcb7d80e3fad6a4fb37fd6373a21a9f7"
+      ],
+      "payload_hash": "463eadeb8a526b6c72dc8932b2ff0a70c12f960bf7da025a8e97b5e0edde43f9",
+      "theme_preserved": true
+    }
+  ],
+  "candidates": [
+    {
+      "id": "A",
+      "name": "抽卡锁轨",
+      "art_direction_contract": {
+        "theme": "Balatro",
+        "vocabulary": [
+          "chips-stack",
+          "mult-flame",
+          "joker-mark",
+          "foil-shimmer",
+          "card-slider",
+          "crt-local"
+        ],
+        "metaphor": "抽卡锁轨",
+        "foreground": "梯度字芯/深内圈/浅外圈",
+        "midground": "diecast and printed card stock",
+        "background": "暗接触阴影；簇外透明",
+        "asset_disclosure": "使用排印JOKER字标；图像端点404，没有生成或伪造Joker插画"
+      },
+      "design_spec": {
+        "theme": "Balatro",
+        "vocabulary": [
+          "chips-stack",
+          "mult-flame",
+          "joker-mark",
+          "foil-shimmer",
+          "card-slider",
+          "crt-local"
+        ],
+        "metaphor": "抽卡锁轨",
+        "font": "Smiley Sans, Source Han Sans SC",
+        "composition": "diecast_drawer_with_oversized_joker",
+        "layer_order": [
+          "contact-shadow",
+          "mechanical-or-score-structure",
+          "caption",
+          "scoring-accents",
+          "local-print-texture"
+        ]
+      },
+      "composition_family": "diecast_drawer_with_oversized_joker",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#131B2C",
+          "percent": 60,
+          "use": "暗牌面/计分结构；含support与shadow"
+        },
+        {
+          "role": "primary",
+          "hex": "#398FEC",
+          "percent": 23,
+          "use": "CHIPS蓝与字芯主色"
+        },
+        {
+          "role": "contrast",
+          "hex": "#D04B5C",
+          "percent": 12,
+          "use": "MULT红与牌角印刷"
+        },
+        {
+          "role": "highlight",
+          "hex": "#E8D9C0",
+          "percent": 5,
+          "use": "外缘/纸纤维/局部foil"
+        },
+        {
+          "role": "support",
+          "hex": "#6E7892",
+          "percent": 0,
+          "use": "归入base的压铸边缘与印刷小字"
+        },
+        {
+          "role": "shadow",
+          "hex": "#080E20",
+          "percent": 0,
+          "use": "归入base；低透明接触阴影"
+        }
+      ],
+      "MaterialContract": {
+        "material": "diecast and printed card stock",
+        "selectors": [
+          ".foil-shimmer",
+          ".crt-local"
+        ],
+        "implementation": "纸纤维/金属断面/有限局部foil；所有纹理限在牌面或分数区域"
+      },
+      "MotionContract": {
+        "entrance": "从牌组沿滑轨抽出，末段金属爪锁住牌边。",
+        "hold": "独立局部foil与倍率火焰；一次有限动作；字形不变形",
+        "exit": "反向抽卡，爪先解锁，纸牌回收到牌组。"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "Balatro / 抽卡锁轨",
+        "concept": "Balatro：作者独立构图，红蓝计分、印刷牌面和有限机械动作。",
+        "palette": {
+          "primary": "#398fec",
+          "secondary": "",
+          "background": "",
+          "accent": "",
+          "text": "#9ccefb"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"a-machine\"><div class=\"a-rail\"><i></i><b>DRAW / LOCK</b></div><div class=\"a-deck\"><div class=\"joker-mark\">J<br/>O<br/>K<br/>E<br/>R</div><i></i></div><div class=\"a-window\"><div class=\"card-slider\"><div class=\"a-paper\"><div class=\"a-corner\">J<span>♦</span></div><div class=\"a-caption\"><div class=\"lettering\"><span class=\"glyph outer\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph inner\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph core\" data-semantic-text=\"true\">{{text}}</span></div></div><div class=\"foil-shimmer\"></div><div class=\"a-edition\">POLYCHROME / RARE</div><div class=\"crt-local\"></div></div><div class=\"a-score\"><div class=\"chips-stack\"><i></i><i></i><i></i></div><b>120</b><span>×</span><strong>4 MULT</strong><div class=\"mult-flame\"></div></div></div></div><div class=\"a-claw\"><i></i><b></b></div></div>",
+        "cueCss": ".wt-cue{position:absolute;inset:0;pointer-events:none}\n.lettering{position:absolute;display:grid;align-items:center;justify-items:center;white-space:nowrap;text-align:center;z-index:5}\n.glyph{grid-area:1/1;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;line-height:1.25;letter-spacing:0.092593vh;white-space:nowrap}\n.outer{color:#f5e6c4;-webkit-text-stroke:0.740741vh #f5e6c4;text-shadow:0 0.740741vh 0.740741vh rgba(7,8,20,.3)}\n.inner{color:#10152a;-webkit-text-stroke:0.370370vh #10152a}\n.core{color:transparent;-webkit-text-fill-color:transparent;background:linear-gradient(180deg,#b8e3ff 8%,#51aaf0 43%,#337bd4 49%,#6fbbf7 88%);background-clip:text;-webkit-background-clip:text}\n.chips-stack{position:absolute;width:6.666667vh;height:6.111111vh;z-index:6}\n.chips-stack i{position:absolute;left:0;width:6.296296vh;height:2.037037vh;border-radius:50%;border:0.277778vh solid #accdf0;background:repeating-linear-gradient(90deg,#1364c0 0 1.203704vh,#cbdcee 1.203704vh 1.666667vh);box-shadow:0 0.462963vh 0 #173b73,inset 0 0 0 0.370370vh #1b5595}\n.chips-stack i:nth-child(1){bottom:0}.chips-stack i:nth-child(2){bottom:1.388889vh;left:0.370370vh}.chips-stack i:nth-child(3){bottom:2.777778vh;left:-0.277778vh}\n.mult-flame{position:absolute;width:10.185185vh;height:8.703704vh;background:linear-gradient(0deg,#e23e48 5%,#ee654c 55%,#f5d78a 96%);clip-path:polygon(0% 100%,12% 60%,24% 72%,33% 14%,48% 48%,64% 0%,73% 51%,88% 24%,100% 100%);transform-origin:50% 100%;z-index:1}\n.foil-shimmer{position:absolute;pointer-events:none;background:repeating-linear-gradient(118deg,rgba(235,142,165,.08) 0%,rgba(121,182,227,.75) 12%,rgba(179,139,217,.62) 22%,rgba(210,216,156,.75) 31%,rgba(127,208,209,.4) 40%,rgba(235,142,165,.08) 50%)}\n.crt-local{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 0.277778vh,rgba(3,7,19,.2) 0.277778vh 0.370370vh);z-index:7}\n.joker-mark{font:900 2.129630vh Consolas,monospace;letter-spacing:0.185185vh}\n\n.a-machine{position:absolute;left:28.703704vh;top:75.000000vh;width:120.370370vh;height:20.000000vh}\n.a-rail{position:absolute;left:0.925926vh;right:0;bottom:0.370370vh;height:3.333333vh;background:linear-gradient(#2d3447 0 12%,#090f21 15% 65%,#63708a 67% 75%,#151d30 78%);border-radius:0.370370vh;box-shadow:0 0.740741vh 0.925926vh rgba(8,10,21,.35)}\n.a-rail i{position:absolute;left:14.814815vh;right:10.185185vh;top:0.833333vh;height:0.555556vh;background:repeating-linear-gradient(90deg,#303e57 0 0.833333vh,#101625 0.925926vh 2.037037vh)}.a-rail b{position:absolute;right:0.555556vh;bottom:0.555556vh;color:#8191a8;font:1.018519vh Consolas,monospace;letter-spacing:0.185185vh}\n.a-deck{position:absolute;left:0;top:1.944444vh;width:15.370370vh;height:16.666667vh;background:repeating-linear-gradient(90deg,#273c5c 0 0.277778vh,#14233b 0.277778vh 0.648148vh);border:0.370370vh solid #122037;border-radius:1.111111vh 0.462963vh 0.462963vh 1.111111vh;box-shadow:0.277778vh 0.277778vh 0 #a8a7a1,0.648148vh 0.462963vh 0 #263e60,1.018519vh 0.740741vh 0 #949997,1.388889vh 1.018519vh 0 #172942}\n.a-deck .joker-mark{position:absolute;left:1.759259vh;top:1.203704vh;color:#c8d0cb;line-height:2.592593vh;font-size:1.759259vh}.a-deck i{position:absolute;left:6.018519vh;top:2.407407vh;width:6.851852vh;height:11.111111vh;border:0.185185vh solid #647383;transform:rotate(6deg);background:repeating-linear-gradient(45deg,transparent 0 0.740741vh,#405777 0.833333vh 1.018519vh,transparent 1.111111vh 1.851852vh)}\n.a-window{position:absolute;left:16.203704vh;top:0;width:101.851852vh;height:18.611111vh;overflow:hidden}.card-slider{position:absolute;inset:0}\n.a-paper{position:absolute;left:0.648148vh;top:1.018519vh;width:98.611111vh;height:14.537037vh;border:0.370370vh solid #738899;border-bottom:0.648148vh solid #0a1225;border-radius:1.018519vh;background:repeating-linear-gradient(13deg,rgba(217,205,179,.045) 0 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(150deg,#26344e,#14243e 55%,#11172b);box-shadow:inset 0 0 0 0.277778vh #101726,inset 0 0 0 0.462963vh #9a9583,0 0.740741vh 0 #080f1d;overflow:hidden}\n.a-corner{position:absolute;left:1.388889vh;top:0.925926vh;font:900 2.314815vh Georgia,serif;color:#dc545a}.a-corner span{display:block;font-size:2.500000vh;line-height:2.222222vh}.a-caption{position:absolute;left:6.203704vh;right:2.592593vh;top:0.555556vh;height:11.666667vh}.a-caption .lettering{inset:0}\n.a-paper .foil-shimmer{left:4.907407vh;top:0;width:26.851852vh;height:14.537037vh;opacity:.28;clip-path:polygon(0 0,100% 0,87% 9%,15% 9%,0 85%,50% 85%,50% 100%,0 100%)}\n.a-edition{position:absolute;left:7.685185vh;bottom:0.462963vh;font:0.925926vh Consolas,monospace;letter-spacing:0.555556vh;color:#778397}\n.a-score{position:absolute;right:3.888889vh;top:14.074074vh;width:23.611111vh;height:3.981481vh;background:#101526;z-index:9;border:0.185185vh solid #6e6671;border-radius:0.370370vh;box-shadow:0 0.370370vh 0 #080d17;color:#94c5ee;font:900 2.500000vh Consolas,monospace;display:flex;align-items:center;justify-content:space-evenly}\n.a-score .chips-stack{left:-5.648148vh;top:-1.759259vh;transform:scale(.68)}.a-score span{font-size:2.037037vh;color:#e1d5bc}.a-score strong{color:#f27d80;font-size:2.129630vh}.a-score .mult-flame{right:0.185185vh;bottom:0;opacity:.2;height:6.018519vh;width:9.074074vh;z-index:-1}\n.a-claw{position:absolute;right:0.555556vh;top:2.407407vh;width:3.518519vh;height:13.796296vh;z-index:10;border-right:0.925926vh solid #8f938f;border-top:0.740741vh solid #b9b7a3;border-bottom:0.740741vh solid #3b4b60;background:linear-gradient(90deg,transparent 58%,#273147 60%);box-shadow:0.370370vh 0.277778vh 0 #101c31}.a-claw i,.a-claw b{position:absolute;right:0.185185vh;width:2.129630vh;height:1.018519vh;background:#bd5154}.a-claw i{top:0.648148vh}.a-claw b{bottom:0.648148vh}\n.a-deck{background:repeating-linear-gradient(90deg,rgba(221,150,153,.12) 0 0.185185vh,transparent 0.185185vh 0.555556vh),linear-gradient(100deg,#72333f 0 34%,#162941 34%);border-color:#231d32}.a-deck .joker-mark{color:#ecbab7}.a-score{width:30.555556vh;background:linear-gradient(90deg,#153b67 0 47%,#712b3f 47% 100%);border-color:#736875}.a-score strong{color:#edb4b1}.a-score .mult-flame{opacity:.3;width:13.425926vh}.a-paper .crt-local{opacity:.38}.a-paper{background:repeating-linear-gradient(13deg,rgba(217,205,179,.075) 0 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(150deg,#26344e,#14243e 55%,#11172b)}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "Smiley Sans, Source Han Sans SC",
+          "fontSize": 112.0,
+          "bold": true
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 420.0,
+          "resolveMs": 280.0,
+          "tracks": [
+            {
+              "selector": ".a-machine",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.08,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0
+              },
+              "to": {
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".card-slider",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.82,
+              "ease": "expo.out",
+              "from": {
+                "x": -1080.0
+              },
+              "to": {
+                "x": 0.0
+              }
+            },
+            {
+              "selector": ".a-claw",
+              "phase": "build",
+              "start": 0.82,
+              "end": 1.0,
+              "ease": "power3.in",
+              "from": {
+                "x": 26.0
+              },
+              "to": {
+                "x": 0.0
+              }
+            },
+            {
+              "selector": ".chips-stack",
+              "phase": "build",
+              "start": 0.65,
+              "end": 1.0,
+              "ease": "power3.in",
+              "from": {
+                "y": -35.0
+              },
+              "to": {
+                "y": 0.0
+              }
+            },
+            {
+              "selector": ".foil-shimmer",
+              "phase": "breathe",
+              "start": 0.05,
+              "end": 0.65,
+              "ease": "sine.inOut",
+              "from": {
+                "x": 0.0
+              },
+              "to": {
+                "x": 670.0
+              }
+            },
+            {
+              "selector": ".mult-flame",
+              "phase": "breathe",
+              "start": 0.02,
+              "end": 0.22,
+              "ease": "power2.out",
+              "from": {
+                "scaleY": 0.7
+              },
+              "to": {
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".a-claw",
+              "phase": "resolve",
+              "start": 0.0,
+              "end": 0.2,
+              "ease": "power2.out",
+              "from": {
+                "x": 0.0
+              },
+              "to": {
+                "x": 26.0
+              }
+            },
+            {
+              "selector": ".card-slider",
+              "phase": "resolve",
+              "start": 0.15,
+              "end": 1.0,
+              "ease": "power3.in",
+              "from": {
+                "x": 0.0
+              },
+              "to": {
+                "x": -1080.0
+              }
+            },
+            {
+              "selector": ".a-machine",
+              "phase": "resolve",
+              "start": 0.9,
+              "end": 1.0,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "8d694b3a3b1f7c02b840d18ac5b9fab8f653df685d5f39754b8518720c79d843",
+      "rendered_preview_hash": "38de765beab126067e5857d4bc82bb9becf556585908d7c3396f614972a30e56",
+      "rendered_previews": [
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\entrance.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "b63d9c320ae29c951de7f107d4608714558649009e65f8116052b8ea6a17deb9"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\hero.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "b3e1fc8f748a112f0ed86e394ffbb10375cc6bfce7678a9a0fb64075974a4a7c"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\exit.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "ed15e9103a343d000c3194f1f1eb726e454e0f5d84eacc0eb65b7a9fd701cfa1"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\hero-game.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "33e6221d0a9e692333f369d27f73b592ca41500c7d63a907bdf9b0021a2e9746"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\detail-1to1.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "c63f95bca841233f3ef5973fe9df4a7935a6fb285fc1bc9ad7c0954bedc4f867"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\positive-comparison.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "201647f8728ec44829e879942334963e6de958adc4ab984cb813b068267a71a1"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\A\\keyframes-1to1.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "30dd0c973871424d021c1ae005f787080388c6207091fcec01f1e1b1d7c9e87d"
+        }
+      ],
+      "visual_review": {
+        "reviewer": "Astra / current root assistant",
+        "pixels_inspected": true,
+        "scores": {
+          "theme": 8.2,
+          "color": 8.0,
+          "material": 7.8,
+          "composition": 8.2,
+          "typography": 8.2
+        },
+        "observation": "竖置红蓝牌组、J与方块牌角、滑轨齿和侧爪、蓝筹码乘红倍率；纸纤维与压铸边缘可见。横牌仍偏宽，排印JOKER没有角色插画。",
+        "method": "实际1920×1080游戏图、1:1三帧与历史正例同屏对照；当前助手主观评分，非自动评分或用户评分",
+        "limitations": [
+          "JOKER是可辨排印标记，不是插画",
+          "ColorRole为设计目标，未宣称像素面积精确达标"
+        ],
+        "user_approval": false,
+        "preview_hash": "38de765beab126067e5857d4bc82bb9becf556585908d7c3396f614972a30e56"
+      }
+    },
+    {
+      "id": "B",
+      "name": "红蓝结算",
+      "art_direction_contract": {
+        "theme": "Balatro",
+        "vocabulary": [
+          "chips-stack",
+          "mult-flame",
+          "joker-mark",
+          "foil-shimmer",
+          "card-slider",
+          "crt-local"
+        ],
+        "metaphor": "红蓝结算",
+        "foreground": "梯度字芯/深内圈/浅外圈",
+        "midground": "screen printed scoring modules",
+        "background": "暗接触阴影；簇外透明",
+        "asset_disclosure": "使用排印JOKER字标；图像端点404，没有生成或伪造Joker插画"
+      },
+      "design_spec": {
+        "theme": "Balatro",
+        "vocabulary": [
+          "chips-stack",
+          "mult-flame",
+          "joker-mark",
+          "foil-shimmer",
+          "card-slider",
+          "crt-local"
+        ],
+        "metaphor": "红蓝结算",
+        "font": "ZCOOL QingKe HuangYou, Source Han Sans SC",
+        "composition": "vertical_hand_label_over_score_equation",
+        "layer_order": [
+          "contact-shadow",
+          "mechanical-or-score-structure",
+          "caption",
+          "scoring-accents",
+          "local-print-texture"
+        ]
+      },
+      "composition_family": "vertical_hand_label_over_score_equation",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#131B2C",
+          "percent": 60,
+          "use": "暗牌面/计分结构；含support与shadow"
+        },
+        {
+          "role": "primary",
+          "hex": "#398FEC",
+          "percent": 23,
+          "use": "CHIPS蓝与字芯主色"
+        },
+        {
+          "role": "contrast",
+          "hex": "#D04B5C",
+          "percent": 12,
+          "use": "MULT红与牌角印刷"
+        },
+        {
+          "role": "highlight",
+          "hex": "#E8D9C0",
+          "percent": 5,
+          "use": "外缘/纸纤维/局部foil"
+        },
+        {
+          "role": "support",
+          "hex": "#6E7892",
+          "percent": 0,
+          "use": "归入base的压铸边缘与印刷小字"
+        },
+        {
+          "role": "shadow",
+          "hex": "#080E20",
+          "percent": 0,
+          "use": "归入base；低透明接触阴影"
+        }
+      ],
+      "MaterialContract": {
+        "material": "screen printed scoring modules",
+        "selectors": [
+          ".foil-shimmer",
+          ".crt-local"
+        ],
+        "implementation": "纸纤维/金属断面/有限局部foil；所有纹理限在牌面或分数区域"
+      },
+      "MotionContract": {
+        "entrance": "蓝筹码先落定，红倍率入位，最后结果计数锁定。",
+        "hold": "独立局部foil与倍率火焰；一次有限动作；字形不变形",
+        "exit": "计分模块依次落入收纳槽，字幕向左抽回。"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "Balatro / 红蓝结算",
+        "concept": "Balatro：作者独立构图，红蓝计分、印刷牌面和有限机械动作。",
+        "palette": {
+          "primary": "#398fec",
+          "secondary": "",
+          "background": "",
+          "accent": "",
+          "text": "#9ccefb"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"b-scoring\"><div class=\"b-lane\"><i></i><b>HAND SCORE</b><div class=\"joker-mark\">JOKER ×4</div></div><div class=\"card-slider\"><div class=\"b-print\"><div class=\"foil-shimmer\"></div><div class=\"crt-local\"></div></div><div class=\"lettering\"><span class=\"glyph outer\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph inner\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph core\" data-semantic-text=\"true\">{{text}}</span></div></div><div class=\"b-equation\"><div class=\"b-blue\"><span>CHIPS</span><b>120</b><div class=\"chips-stack\"><i></i><i></i><i></i></div></div><div class=\"b-times\">×</div><div class=\"b-red\"><div class=\"mult-flame\"></div><span>MULT</span><strong>4</strong></div><div class=\"b-result\"><span>=</span><b>480</b><i>HIGH CARD</i></div></div></div>",
+        "cueCss": ".wt-cue{position:absolute;inset:0;pointer-events:none}\n.lettering{position:absolute;display:grid;align-items:center;justify-items:center;white-space:nowrap;text-align:center;z-index:5}\n.glyph{grid-area:1/1;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;line-height:1.25;letter-spacing:0.092593vh;white-space:nowrap}\n.outer{color:#f5e6c4;-webkit-text-stroke:0.740741vh #f5e6c4;text-shadow:0 0.740741vh 0.740741vh rgba(7,8,20,.3)}\n.inner{color:#10152a;-webkit-text-stroke:0.370370vh #10152a}\n.core{color:transparent;-webkit-text-fill-color:transparent;background:linear-gradient(180deg,#b8e3ff 8%,#51aaf0 43%,#337bd4 49%,#6fbbf7 88%);background-clip:text;-webkit-background-clip:text}\n.chips-stack{position:absolute;width:6.666667vh;height:6.111111vh;z-index:6}\n.chips-stack i{position:absolute;left:0;width:6.296296vh;height:2.037037vh;border-radius:50%;border:0.277778vh solid #accdf0;background:repeating-linear-gradient(90deg,#1364c0 0 1.203704vh,#cbdcee 1.203704vh 1.666667vh);box-shadow:0 0.462963vh 0 #173b73,inset 0 0 0 0.370370vh #1b5595}\n.chips-stack i:nth-child(1){bottom:0}.chips-stack i:nth-child(2){bottom:1.388889vh;left:0.370370vh}.chips-stack i:nth-child(3){bottom:2.777778vh;left:-0.277778vh}\n.mult-flame{position:absolute;width:10.185185vh;height:8.703704vh;background:linear-gradient(0deg,#e23e48 5%,#ee654c 55%,#f5d78a 96%);clip-path:polygon(0% 100%,12% 60%,24% 72%,33% 14%,48% 48%,64% 0%,73% 51%,88% 24%,100% 100%);transform-origin:50% 100%;z-index:1}\n.foil-shimmer{position:absolute;pointer-events:none;background:repeating-linear-gradient(118deg,rgba(235,142,165,.08) 0%,rgba(121,182,227,.75) 12%,rgba(179,139,217,.62) 22%,rgba(210,216,156,.75) 31%,rgba(127,208,209,.4) 40%,rgba(235,142,165,.08) 50%)}\n.crt-local{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 0.277778vh,rgba(3,7,19,.2) 0.277778vh 0.370370vh);z-index:7}\n.joker-mark{font:900 2.129630vh Consolas,monospace;letter-spacing:0.185185vh}\n\n.b-scoring{position:absolute;left:28.240741vh;top:73.611111vh;width:121.296296vh;height:22.129630vh}\n.b-lane{position:absolute;left:0.462963vh;top:0.092593vh;width:18.055556vh;height:19.907407vh;background:linear-gradient(100deg,#192138,#0d172b);clip-path:polygon(0 0,82% 0,100% 18%,100% 100%,0 100%);border-left:0.555556vh solid #3d94f5;box-shadow:0 0.833333vh 0 #080b14}.b-lane i{position:absolute;left:1.111111vh;top:1.111111vh;width:4.166667vh;height:1.851852vh;background:repeating-linear-gradient(90deg,#7182a4 0 0.462963vh,transparent 0.462963vh 0.833333vh)}.b-lane b{position:absolute;left:1.388889vh;top:4.722222vh;font:900 2.314815vh Consolas,monospace;color:#a6adba;max-width:11.574074vh;line-height:2.500000vh}.b-lane .joker-mark{position:absolute;bottom:1.481481vh;left:1.388889vh;color:#ef606b;font-size:1.574074vh;letter-spacing:0}\n.b-scoring .card-slider{position:absolute;left:18.148148vh;top:0.277778vh;width:102.777778vh;height:12.314815vh}.b-print{position:absolute;left:0;top:0.740741vh;width:101.851852vh;height:11.111111vh;background:linear-gradient(168deg,#162540 0 70%,transparent 71%);clip-path:polygon(0 0,97% 0,100% 21%,100% 71%,91% 100%,0 100%);overflow:hidden}.b-print .foil-shimmer{left:0;top:0;width:100%;height:0.648148vh;opacity:.7}.b-print .crt-local{opacity:.7}\n.b-scoring .lettering{left:1.851852vh;right:1.111111vh;top:-0.185185vh;height:12.500000vh}.b-scoring .core{background:linear-gradient(180deg,#a7d7ff 5%,#4298ed 38%,#397dc7 48%,#80bef3 90%);background-clip:text;-webkit-background-clip:text}.b-scoring .outer{-webkit-text-stroke:0.648148vh #d7deeb;color:#d7deeb}\n.b-equation{position:absolute;left:19.814815vh;top:12.407407vh;width:98.148148vh;height:8.518519vh;display:flex;gap:1.296296vh;align-items:center;color:#e3e3d8;font-family:Consolas,monospace}\n.b-blue{position:relative;width:30.092593vh;height:8.055556vh;background:linear-gradient(0deg,#1d5091,#277ccb);border:0.370370vh solid #112743;border-radius:0.648148vh;box-shadow:0 0.555556vh 0 #101c30,inset 0 0.277778vh 0 #8daacc}.b-blue span{position:absolute;left:1.851852vh;top:1.203704vh;font-size:1.759259vh;letter-spacing:0.462963vh;color:#bdd4ee}.b-blue b{position:absolute;left:1.666667vh;bottom:0.185185vh;font-size:3.981481vh;line-height:4.444444vh}.b-blue .chips-stack{right:2.777778vh;bottom:1.296296vh}\n.b-times{font-size:5.925926vh;color:#e8d8be;text-shadow:0.277778vh 0.277778vh 0 #16213b;line-height:1}\n.b-red{position:relative;width:19.907407vh;height:8.055556vh;background:linear-gradient(#ca4656,#a92e43);border:0.370370vh solid #301527;border-radius:0.648148vh;box-shadow:0 0.555556vh 0 #26121e,inset 0 0.277778vh 0 #df9a9d}.b-red span{position:absolute;left:1.759259vh;top:1.111111vh;font-size:1.759259vh;letter-spacing:0.370370vh}.b-red strong{position:absolute;right:2.129630vh;bottom:0;font-size:6.203704vh;line-height:6.944444vh;z-index:3}.b-red .mult-flame{right:0.370370vh;bottom:0;opacity:.58}\n.b-result{position:relative;height:7.222222vh;flex:1;background:#131b2c;clip-path:polygon(0 0,100% 0,100% 77%,94% 100%,0 100%);border-bottom:0.462963vh solid #7285a5}.b-result span{position:absolute;left:1.203704vh;top:0.925926vh;font-size:3.611111vh;color:#7f8ba4}.b-result b{position:absolute;left:6.481481vh;top:0;font-size:4.814815vh;color:#ded6b6}.b-result i{position:absolute;left:6.666667vh;bottom:0.370370vh;font-size:1.111111vh;font-style:normal;letter-spacing:0.370370vh;color:#8693a8}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "ZCOOL QingKe HuangYou, Source Han Sans SC",
+          "fontSize": 118.0,
+          "bold": true
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 420.0,
+          "resolveMs": 280.0,
+          "tracks": [
+            {
+              "selector": ".b-lane",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.45,
+              "ease": "power2.out",
+              "from": {
+                "y": 55.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".card-slider",
+              "phase": "build",
+              "start": 0.1,
+              "end": 0.8,
+              "ease": "power2.out",
+              "from": {
+                "x": -90.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "x": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".b-blue",
+              "phase": "build",
+              "start": 0.15,
+              "end": 0.65,
+              "ease": "power3.out",
+              "from": {
+                "y": 75.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".chips-stack",
+              "phase": "build",
+              "start": 0.2,
+              "end": 0.82,
+              "ease": "power3.in",
+              "from": {
+                "y": -90.0
+              },
+              "to": {
+                "y": 0.0
+              }
+            },
+            {
+              "selector": ".b-red",
+              "phase": "build",
+              "start": 0.35,
+              "end": 0.85,
+              "ease": "power2.out",
+              "from": {
+                "y": 75.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".b-times",
+              "phase": "build",
+              "start": 0.6,
+              "end": 0.85,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0
+              },
+              "to": {
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".b-result",
+              "phase": "build",
+              "start": 0.72,
+              "end": 1.0,
+              "ease": "power2.out",
+              "from": {
+                "y": 38.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".mult-flame",
+              "phase": "breathe",
+              "start": 0.0,
+              "end": 0.15,
+              "ease": "power2.out",
+              "from": {
+                "scaleY": 0.55
+              },
+              "to": {
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".foil-shimmer",
+              "phase": "breathe",
+              "start": 0.05,
+              "end": 0.32,
+              "ease": "power2.out",
+              "from": {
+                "x": -190.0
+              },
+              "to": {
+                "x": 100.0
+              }
+            },
+            {
+              "selector": ".b-result",
+              "phase": "breathe",
+              "start": 0.0,
+              "end": 0.06,
+              "ease": "power2.out",
+              "from": {
+                "y": 4.0
+              },
+              "to": {
+                "y": 0.0
+              }
+            },
+            {
+              "selector": ".b-equation",
+              "phase": "resolve",
+              "start": 0.0,
+              "end": 0.65,
+              "ease": "power3.in",
+              "from": {
+                "y": 0.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "y": 80.0,
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".card-slider",
+              "phase": "resolve",
+              "start": 0.25,
+              "end": 1.0,
+              "ease": "power3.in",
+              "from": {
+                "x": 0.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "x": -300.0,
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".b-lane",
+              "phase": "resolve",
+              "start": 0.65,
+              "end": 1.0,
+              "ease": "power2.out",
+              "from": {
+                "y": 0.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "y": 60.0,
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "bbcf018c5c990edd3c049f21b400bff25f50de8a534b3cd0845e9c25a8aaa216",
+      "rendered_preview_hash": "d2bc7c09b566558496fd4890a16f70eba7b28e686444558fddb3eea1009761d3",
+      "rendered_previews": [
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\entrance.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "442acad5beef8016a92a38a720a03c995fa45a6187e8129ac03530c7c0f47fd9"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\hero.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "0c6a7c2b2c3dc0e4b8e42ce3e105a3b1e7640fec76efca6fad8a7f17f1829199"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\exit.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "99d6c467902dfebdab34c84d1967b256cc383618356cb51d6b5c82d065d03b3e"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\hero-game.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "4962b12af78f1f8d113ca4815bbeb58db99930e5bbe191b84649c4fc85689d3d"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\detail-1to1.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "de472f9b97672102fa41f407a74b5b965ed02629c3ba16fd09793c029b231e2c"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\positive-comparison.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "31289192d2b8c19d5786172893f05f02f18bab8c50e3abcc888e7769d8bc908d"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\B\\keyframes-1to1.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "845bd248177faa6c04d68cca07066e8c7ecde3ac9ff87e3c3241139d74c0c51f"
+        }
+      ],
+      "visual_review": {
+        "reviewer": "Astra / current root assistant",
+        "pixels_inspected": true,
+        "scores": {
+          "theme": 8.8,
+          "color": 8.6,
+          "material": 7.8,
+          "composition": 8.8,
+          "typography": 8.6
+        },
+        "observation": "字幕上层接入CHIPS120×MULT4=480，蓝筹码与红倍率分区明确；火焰限制在红色模块；入场依次结算。材质更像印刷计分屏，非真实旧CRT像素复刻。",
+        "method": "实际1920×1080游戏图、1:1三帧与历史正例同屏对照；当前助手主观评分，非自动评分或用户评分",
+        "limitations": [
+          "JOKER是可辨排印标记，不是插画",
+          "ColorRole为设计目标，未宣称像素面积精确达标"
+        ],
+        "user_approval": false,
+        "preview_hash": "d2bc7c09b566558496fd4890a16f70eba7b28e686444558fddb3eea1009761d3"
+      }
+    },
+    {
+      "id": "C",
+      "name": "稀有压印",
+      "art_direction_contract": {
+        "theme": "Balatro",
+        "vocabulary": [
+          "chips-stack",
+          "mult-flame",
+          "joker-mark",
+          "foil-shimmer",
+          "card-slider",
+          "crt-local"
+        ],
+        "metaphor": "稀有压印",
+        "foreground": "梯度字芯/深内圈/浅外圈",
+        "midground": "local holographic foil on open card mount",
+        "background": "暗接触阴影；簇外透明",
+        "asset_disclosure": "使用排印JOKER字标；图像端点404，没有生成或伪造Joker插画"
+      },
+      "design_spec": {
+        "theme": "Balatro",
+        "vocabulary": [
+          "chips-stack",
+          "mult-flame",
+          "joker-mark",
+          "foil-shimmer",
+          "card-slider",
+          "crt-local"
+        ],
+        "metaphor": "稀有压印",
+        "font": "ZCOOL KuaiLe, Source Han Sans SC",
+        "composition": "open_four_jaw_holographic_press",
+        "layer_order": [
+          "contact-shadow",
+          "mechanical-or-score-structure",
+          "caption",
+          "scoring-accents",
+          "local-print-texture"
+        ]
+      },
+      "composition_family": "open_four_jaw_holographic_press",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#131B2C",
+          "percent": 60,
+          "use": "暗牌面/计分结构；含support与shadow"
+        },
+        {
+          "role": "primary",
+          "hex": "#398FEC",
+          "percent": 23,
+          "use": "CHIPS蓝与字芯主色"
+        },
+        {
+          "role": "contrast",
+          "hex": "#D04B5C",
+          "percent": 12,
+          "use": "MULT红与牌角印刷"
+        },
+        {
+          "role": "highlight",
+          "hex": "#E8D9C0",
+          "percent": 5,
+          "use": "外缘/纸纤维/局部foil"
+        },
+        {
+          "role": "support",
+          "hex": "#6E7892",
+          "percent": 0,
+          "use": "归入base的压铸边缘与印刷小字"
+        },
+        {
+          "role": "shadow",
+          "hex": "#080E20",
+          "percent": 0,
+          "use": "归入base；低透明接触阴影"
+        }
+      ],
+      "MaterialContract": {
+        "material": "local holographic foil on open card mount",
+        "selectors": [
+          ".foil-shimmer",
+          ".crt-local"
+        ],
+        "implementation": "纸纤维/金属断面/有限局部foil；所有纹理限在牌面或分数区域"
+      },
+      "MotionContract": {
+        "entrance": "牌面倾斜落入四角压台，侧爪闭合。",
+        "hold": "独立局部foil与倍率火焰；一次有限动作；字形不变形",
+        "exit": "侧爪松开，牌面倾向收纳口，向下机械回收。"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "Balatro / 稀有压印",
+        "concept": "Balatro：作者独立构图，红蓝计分、印刷牌面和有限机械动作。",
+        "palette": {
+          "primary": "#398fec",
+          "secondary": "",
+          "background": "",
+          "accent": "",
+          "text": "#9ccefb"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"c-press\"><div class=\"c-shadow\"></div><div class=\"c-brackets\"><i></i><i></i><i></i><i></i></div><div class=\"card-slider\"><div class=\"c-border\"><div class=\"foil-shimmer\"></div><div class=\"crt-local\"></div></div><div class=\"c-joker\"><div class=\"joker-mark\">JOKER</div><b>RARE / 003</b></div><div class=\"c-type\"><div class=\"lettering\"><span class=\"glyph outer\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph inner\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph core\" data-semantic-text=\"true\">{{text}}</span></div></div><div class=\"c-serial\">POLYCHROME EDITION</div><div class=\"c-lower\"><div class=\"c-chips\"><div class=\"chips-stack\"><i></i><i></i><i></i></div><b>120 CHIPS</b></div><span>×</span><div class=\"c-mult\"><div class=\"mult-flame\"></div><b>4 MULT</b></div></div></div><div class=\"c-lock\"><i></i><i></i></div></div>",
+        "cueCss": ".wt-cue{position:absolute;inset:0;pointer-events:none}\n.lettering{position:absolute;display:grid;align-items:center;justify-items:center;white-space:nowrap;text-align:center;z-index:5}\n.glyph{grid-area:1/1;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;line-height:1.25;letter-spacing:0.092593vh;white-space:nowrap}\n.outer{color:#f5e6c4;-webkit-text-stroke:0.740741vh #f5e6c4;text-shadow:0 0.740741vh 0.740741vh rgba(7,8,20,.3)}\n.inner{color:#10152a;-webkit-text-stroke:0.370370vh #10152a}\n.core{color:transparent;-webkit-text-fill-color:transparent;background:linear-gradient(180deg,#b8e3ff 8%,#51aaf0 43%,#337bd4 49%,#6fbbf7 88%);background-clip:text;-webkit-background-clip:text}\n.chips-stack{position:absolute;width:6.666667vh;height:6.111111vh;z-index:6}\n.chips-stack i{position:absolute;left:0;width:6.296296vh;height:2.037037vh;border-radius:50%;border:0.277778vh solid #accdf0;background:repeating-linear-gradient(90deg,#1364c0 0 1.203704vh,#cbdcee 1.203704vh 1.666667vh);box-shadow:0 0.462963vh 0 #173b73,inset 0 0 0 0.370370vh #1b5595}\n.chips-stack i:nth-child(1){bottom:0}.chips-stack i:nth-child(2){bottom:1.388889vh;left:0.370370vh}.chips-stack i:nth-child(3){bottom:2.777778vh;left:-0.277778vh}\n.mult-flame{position:absolute;width:10.185185vh;height:8.703704vh;background:linear-gradient(0deg,#e23e48 5%,#ee654c 55%,#f5d78a 96%);clip-path:polygon(0% 100%,12% 60%,24% 72%,33% 14%,48% 48%,64% 0%,73% 51%,88% 24%,100% 100%);transform-origin:50% 100%;z-index:1}\n.foil-shimmer{position:absolute;pointer-events:none;background:repeating-linear-gradient(118deg,rgba(235,142,165,.08) 0%,rgba(121,182,227,.75) 12%,rgba(179,139,217,.62) 22%,rgba(210,216,156,.75) 31%,rgba(127,208,209,.4) 40%,rgba(235,142,165,.08) 50%)}\n.crt-local{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 0.277778vh,rgba(3,7,19,.2) 0.277778vh 0.370370vh);z-index:7}\n.joker-mark{font:900 2.129630vh Consolas,monospace;letter-spacing:0.185185vh}\n\n.c-press{position:absolute;left:30.555556vh;top:74.351852vh;width:116.666667vh;height:20.555556vh;perspective:101.851852vh}\n.c-shadow{position:absolute;left:5.092593vh;right:5.092593vh;bottom:0.462963vh;height:2.222222vh;background:linear-gradient(90deg,transparent,rgba(14,11,30,.38) 15% 85%,transparent);border-radius:50%}\n.c-brackets{position:absolute;inset:0.370370vh 0 0.740741vh}.c-brackets i{position:absolute;width:13.425926vh;height:6.018519vh;border-color:#767180;border-style:solid;border-width:0;background:linear-gradient(140deg,rgba(24,23,40,.94),rgba(30,24,40,.65));box-shadow:0 0.462963vh 0 rgba(6,10,22,.5)}.c-brackets i:nth-child(1){left:0;top:0;border-left-width:0.555556vh;border-top-width:0.370370vh;clip-path:polygon(0 0,100% 0,100% 21%,17% 21%,17% 100%,0 100%)}.c-brackets i:nth-child(2){right:0;top:0;border-right-width:0.555556vh;border-top-width:0.370370vh;clip-path:polygon(0 0,100% 0,100% 100%,83% 100%,83% 21%,0 21%)}.c-brackets i:nth-child(3){left:0;bottom:0;border-left-width:0.555556vh;border-bottom-width:0.370370vh;clip-path:polygon(0 0,17% 0,17% 79%,100% 79%,100% 100%,0 100%)}.c-brackets i:nth-child(4){right:0;bottom:0;border-right-width:0.555556vh;border-bottom-width:0.370370vh;clip-path:polygon(83% 0,100% 0,100% 100%,0 100%,0 79%,83% 79%)}\n.c-press .card-slider{position:absolute;left:2.314815vh;right:2.314815vh;top:1.111111vh;height:17.870370vh;transform-style:flat}\n.c-border{position:absolute;inset:0;border:0.185185vh solid #777f9d;border-radius:0.925926vh;background:linear-gradient(165deg,rgba(23,25,45,.9) 0 17%,rgba(22,24,43,.12) 17.2% 82%,rgba(16,24,43,.9) 82.2%);overflow:hidden}\n.c-border .foil-shimmer{left:-38.888889vh;top:-4.166667vh;width:163.888889vh;height:24.074074vh;opacity:.7;clip-path:polygon(0 0,100% 0,100% 18%,0 18%,0 84%,100% 84%,100% 100%,0 100%)}.c-border .crt-local{clip-path:polygon(0 0,100% 0,100% 15%,0 15%,0 88%,100% 88%,100% 100%,0 100%);opacity:.7}\n.c-joker{position:absolute;left:1.851852vh;top:1.574074vh;width:12.314815vh;height:12.685185vh;background:linear-gradient(155deg,#23243d,#101c32);border:0.185185vh solid #777088;border-radius:0.462963vh;transform:rotate(-7deg);box-shadow:0 0.370370vh 0 #090e20;overflow:hidden}.c-joker::before{content:\"J\";position:absolute;left:3.425926vh;top:1.111111vh;font:italic 900 6.851852vh Georgia,serif;color:#808cc4;-webkit-text-stroke:0.092593vh #cdb4cf}.c-joker .joker-mark{position:absolute;bottom:1.759259vh;left:1.388889vh;font-size:1.574074vh;letter-spacing:0.277778vh;color:#c9bed9}.c-joker b{position:absolute;bottom:0.462963vh;left:1.944444vh;font:0.833333vh Consolas,monospace;color:#727caa;letter-spacing:0.092593vh}\n.c-type{position:absolute;left:15.740741vh;right:2.962963vh;top:1.851852vh;height:11.574074vh}.c-type .lettering{inset:0}.c-press .glyph{letter-spacing:0.185185vh}.c-press .outer{color:#d4ccdc;-webkit-text-stroke:0.648148vh #d4ccdc}.c-press .inner{color:#1b1736;-webkit-text-stroke:0.370370vh #1b1736}.c-press .core{background:linear-gradient(115deg,#87bee8 0%,#b0a3d4 24%,#71a9e0 42%,#dfadca 59%,#8bbedc 74%,#9daddd 100%);background-clip:text;-webkit-background-clip:text}\n.c-serial{position:absolute;left:17.777778vh;top:0.185185vh;font:0.925926vh Consolas,monospace;letter-spacing:0.648148vh;color:#918fa9}\n.c-lower{position:absolute;left:48.148148vh;right:3.703704vh;bottom:0.370370vh;height:3.888889vh;display:flex;justify-content:flex-end;gap:1.944444vh;align-items:center;color:#bfb9cb;font:900 1.666667vh Consolas,monospace}.c-chips{position:relative;width:18.518519vh;background:#173a68;padding:0.740741vh 1.111111vh 0.740741vh 2.407407vh;border-left:0.277778vh solid #669ccb}.c-chips .chips-stack{left:-2.962963vh;bottom:-1.111111vh;transform:scale(.52)}.c-chips b{padding-left:1.111111vh;color:#97bfe2}.c-mult{position:relative;width:13.703704vh;background:#692d43;border-right:0.277778vh solid #be7281;padding:0.740741vh 0.925926vh;overflow:hidden}.c-mult .mult-flame{right:0;bottom:0;height:5.092593vh;width:6.666667vh;opacity:.27}.c-mult b{position:relative;z-index:3;color:#e3a1ae}\n.c-lock{position:absolute;inset:0;pointer-events:none}.c-lock i{position:absolute;top:8.240741vh;width:1.851852vh;height:4.537037vh;background:linear-gradient(90deg,#1a2135,#838492 45%,#2c3046);border:0.185185vh solid #0e1528}.c-lock i:nth-child(1){left:0.648148vh}.c-lock i:nth-child(2){right:0.648148vh}\n.c-border .foil-shimmer{opacity:.95;clip-path:polygon(0 0,100% 0,100% 18%,70% 18%,100% 38%,100% 42%,65% 18%,0 18%,0 84%,100% 84%,100% 100%,0 100%);background:repeating-linear-gradient(118deg,#834669 0%,#78b9d3 7%,#7376b5 14%,#b5b484 21%,#5088ae 28%,#834669 35%)}.c-border{border-color:#9d8aab}.c-joker{background:repeating-linear-gradient(120deg,rgba(149,168,189,.13) 0 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(145deg,#443046,#121d35 63%)}.c-mult{background:#8a344c}.c-chips{background:#225189}.c-press .core{background:linear-gradient(115deg,#8bc7f3 0%,#a5ace7 22%,#66a8e4 41%,#d895b7 59%,#79b2d9 78%,#b09cd3 100%);background-clip:text;-webkit-background-clip:text}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "ZCOOL KuaiLe, Source Han Sans SC",
+          "fontSize": 105.0,
+          "bold": true
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 420.0,
+          "resolveMs": 280.0,
+          "tracks": [
+            {
+              "selector": ".c-brackets",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.5,
+              "ease": "power2.out",
+              "from": {
+                "y": 34.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".card-slider",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.88,
+              "ease": "power3.out",
+              "from": {
+                "y": -90.0,
+                "rotationX": 18.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "rotationX": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".c-lock",
+              "phase": "build",
+              "start": 0.8,
+              "end": 1.0,
+              "ease": "power3.in",
+              "from": {
+                "scaleX": 1.08,
+                "opacity": 0.0
+              },
+              "to": {
+                "scaleX": 1.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".card-slider",
+              "phase": "breathe",
+              "start": 0.02,
+              "end": 0.88,
+              "ease": "sine.inOut",
+              "from": {
+                "rotationY": -7.0
+              },
+              "to": {
+                "rotationY": 7.0
+              }
+            },
+            {
+              "selector": ".foil-shimmer",
+              "phase": "breathe",
+              "start": 0.02,
+              "end": 0.88,
+              "ease": "sine.inOut",
+              "from": {
+                "x": 0.0
+              },
+              "to": {
+                "x": 360.0
+              }
+            },
+            {
+              "selector": ".mult-flame",
+              "phase": "breathe",
+              "start": 0.05,
+              "end": 0.25,
+              "ease": "power2.out",
+              "from": {
+                "scaleY": 0.65
+              },
+              "to": {
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".c-lock",
+              "phase": "resolve",
+              "start": 0.0,
+              "end": 0.2,
+              "ease": "power2.out",
+              "from": {
+                "scaleX": 1.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "scaleX": 1.08,
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".card-slider",
+              "phase": "resolve",
+              "start": 0.2,
+              "end": 1.0,
+              "ease": "power3.in",
+              "from": {
+                "y": 0.0,
+                "rotationX": 0.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "y": 100.0,
+                "rotationX": -16.0,
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".c-brackets",
+              "phase": "resolve",
+              "start": 0.65,
+              "end": 1.0,
+              "ease": "power2.out",
+              "from": {
+                "y": 0.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "y": 30.0,
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "6aa70fc5aeb0cc01eac85b47d36f0eb5727ce36d734a73a9255f6e4a061e307a",
+      "rendered_preview_hash": "49e763419bbccb282ff9921576cbb6c07ccce5cb63352549ce2ded92f5ae625f",
+      "rendered_previews": [
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\C\\entrance.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "eb4054ed7d38ba33154624f05751a187711c1e0905cfd199992c2c415766f7a7"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\C\\hero.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "e2d5dbf05e089f8d346e628a6b1472144f6385b778d9610d13865f029a309015"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\C\\exit.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "e1c3f894eb719244116d203fb4abae4a27ab2836c4b22e21b040b501b8920733"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\C\\hero-game.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "18c01c33af26e7c3986cfece46e1b1840cab0c414896f372b4fe3ca242dac005"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\C\\detail-1to1.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "9852e33cf42919d7c67e699d506d1e21e3e0226093d00f81bbc7a4e62349c89f"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\C\\positive-comparison.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "0e9c8b33e0f28ec1ab116d3dedf060db0684db29053926938a31ba521a0cd770"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\C\\keyframes-1to1.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "2d5b5164069553ae950dd67741c6152e317aa079335d4f66d0d5845bea73c078"
+        }
+      ],
+      "visual_review": {
+        "reviewer": "Astra / current root assistant",
+        "pixels_inspected": true,
+        "scores": {
+          "theme": 8.2,
+          "color": 8.0,
+          "material": 8.0,
+          "composition": 8.4,
+          "typography": 8.1
+        },
+        "observation": "四角压台开放、游戏透出、JOKER副牌、上下局部彩色衍射带；牌面角度与foil同一有限阶段联动。色彩较克制，未作全屏闪光。",
+        "method": "实际1920×1080游戏图、1:1三帧与历史正例同屏对照；当前助手主观评分，非自动评分或用户评分",
+        "limitations": [
+          "JOKER是可辨排印标记，不是插画",
+          "ColorRole为设计目标，未宣称像素面积精确达标"
+        ],
+        "user_approval": false,
+        "preview_hash": "49e763419bbccb282ff9921576cbb6c07ccce5cb63352549ce2ded92f5ae625f"
+      }
+    }
+  ],
+  "provider_inputs": [
+    {
+      "provider": "Astra",
+      "mode": "current assistant authors source",
+      "pixels_inspected": [
+        "用户两张负面截图",
+        "旧版A-game-1500.png"
+      ],
+      "main_design_requests": 0
+    },
+    {
+      "provider": "imagegen",
+      "purpose": "Joker插画资产",
+      "attempts": 1,
+      "result": "HTTP404; no generated asset"
+    },
+    {
+      "provider": "Agy",
+      "attempts": 0,
+      "pixels_attached": false,
+      "pixels_seen_confirmed": false,
+      "result": "Automatic approval review rejected external image transmission; no request executed"
+    }
+  ],
+  "status": "three-candidates-reviewed-awaiting-user-choice",
+  "cache_key": "84c616883bf3ea3a9b93fe01bcd8efb1fb0df7a41a59857dec975e0ad24a91ea",
+  "unresolved_references": [
+    {
+      "name": "theme(2).html",
+      "reason": "未定位到可核验原文件，不以其他近名文件冒充"
+    }
+  ],
+  "revision": {
+    "count": 1,
+    "limit": 1,
+    "changes": [
+      "A红色印刷牌组与红蓝倍率模块",
+      "C局部衍射层与牌角印刷材质"
+    ],
+    "original": "tmp/balatro-initial-review"
+  },
+  "raw_response": {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-20260911\\provider-original.txt",
+    "sha256": "2dd51db857652b8d692bd0ea176a3dcbb10f4d36eefb1e21f57b177a5c53762e",
+    "provider": "Astra",
+    "model": "current assistant"
+  }
+}

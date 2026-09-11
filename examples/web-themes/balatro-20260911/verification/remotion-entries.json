@@ -1,0 +1,23 @@
+[
+  {
+    "id": "A",
+    "frame": 45,
+    "milliseconds": 1500,
+    "visible_mae": 0.052648837486383424,
+    "passed": true
+  },
+  {
+    "id": "B",
+    "frame": 45,
+    "milliseconds": 1500,
+    "visible_mae": 0.029428596284192685,
+    "passed": true
+  },
+  {
+    "id": "C",
+    "frame": 45,
+    "milliseconds": 1500,
+    "visible_mae": 0.08378855518866495,
+    "passed": true
+  }
+]

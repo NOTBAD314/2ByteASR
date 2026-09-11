@@ -1,0 +1,148 @@
+{
+  "schema": "2byte.web-visual-theme",
+  "version": 1,
+  "name": "Balatro / 抽卡锁轨",
+  "concept": "Balatro：作者独立构图，红蓝计分、印刷牌面和有限机械动作。",
+  "palette": {
+    "primary": "#398fec",
+    "secondary": "",
+    "background": "",
+    "accent": "",
+    "text": "#9ccefb"
+  },
+  "stageHtml": "",
+  "stageCss": "",
+  "cueHtml": "<div class=\"a-machine\"><div class=\"a-rail\"><i></i><b>DRAW / LOCK</b></div><div class=\"a-deck\"><div class=\"joker-mark\">J<br/>O<br/>K<br/>E<br/>R</div><i></i></div><div class=\"a-window\"><div class=\"card-slider\"><div class=\"a-paper\"><div class=\"a-corner\">J<span>♦</span></div><div class=\"a-caption\"><div class=\"lettering\"><span class=\"glyph outer\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph inner\" aria-hidden=\"true\">{{text}}</span><span class=\"glyph core\" data-semantic-text=\"true\">{{text}}</span></div></div><div class=\"foil-shimmer\"></div><div class=\"a-edition\">POLYCHROME / RARE</div><div class=\"crt-local\"></div></div><div class=\"a-score\"><div class=\"chips-stack\"><i></i><i></i><i></i></div><b>120</b><span>×</span><strong>4 MULT</strong><div class=\"mult-flame\"></div></div></div></div><div class=\"a-claw\"><i></i><b></b></div></div>",
+  "cueCss": ".wt-cue{position:absolute;inset:0;pointer-events:none}\n.lettering{position:absolute;display:grid;align-items:center;justify-items:center;white-space:nowrap;text-align:center;z-index:5}\n.glyph{grid-area:1/1;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;line-height:1.25;letter-spacing:0.092593vh;white-space:nowrap}\n.outer{color:#f5e6c4;-webkit-text-stroke:0.740741vh #f5e6c4;text-shadow:0 0.740741vh 0.740741vh rgba(7,8,20,.3)}\n.inner{color:#10152a;-webkit-text-stroke:0.370370vh #10152a}\n.core{color:transparent;-webkit-text-fill-color:transparent;background:linear-gradient(180deg,#b8e3ff 8%,#51aaf0 43%,#337bd4 49%,#6fbbf7 88%);background-clip:text;-webkit-background-clip:text}\n.chips-stack{position:absolute;width:6.666667vh;height:6.111111vh;z-index:6}\n.chips-stack i{position:absolute;left:0;width:6.296296vh;height:2.037037vh;border-radius:50%;border:0.277778vh solid #accdf0;background:repeating-linear-gradient(90deg,#1364c0 0 1.203704vh,#cbdcee 1.203704vh 1.666667vh);box-shadow:0 0.462963vh 0 #173b73,inset 0 0 0 0.370370vh #1b5595}\n.chips-stack i:nth-child(1){bottom:0}.chips-stack i:nth-child(2){bottom:1.388889vh;left:0.370370vh}.chips-stack i:nth-child(3){bottom:2.777778vh;left:-0.277778vh}\n.mult-flame{position:absolute;width:10.185185vh;height:8.703704vh;background:linear-gradient(0deg,#e23e48 5%,#ee654c 55%,#f5d78a 96%);clip-path:polygon(0% 100%,12% 60%,24% 72%,33% 14%,48% 48%,64% 0%,73% 51%,88% 24%,100% 100%);transform-origin:50% 100%;z-index:1}\n.foil-shimmer{position:absolute;pointer-events:none;background:repeating-linear-gradient(118deg,rgba(235,142,165,.08) 0%,rgba(121,182,227,.75) 12%,rgba(179,139,217,.62) 22%,rgba(210,216,156,.75) 31%,rgba(127,208,209,.4) 40%,rgba(235,142,165,.08) 50%)}\n.crt-local{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0 0.277778vh,rgba(3,7,19,.2) 0.277778vh 0.370370vh);z-index:7}\n.joker-mark{font:900 2.129630vh Consolas,monospace;letter-spacing:0.185185vh}\n\n.a-machine{position:absolute;left:28.703704vh;top:75.000000vh;width:120.370370vh;height:20.000000vh}\n.a-rail{position:absolute;left:0.925926vh;right:0;bottom:0.370370vh;height:3.333333vh;background:linear-gradient(#2d3447 0 12%,#090f21 15% 65%,#63708a 67% 75%,#151d30 78%);border-radius:0.370370vh;box-shadow:0 0.740741vh 0.925926vh rgba(8,10,21,.35)}\n.a-rail i{position:absolute;left:14.814815vh;right:10.185185vh;top:0.833333vh;height:0.555556vh;background:repeating-linear-gradient(90deg,#303e57 0 0.833333vh,#101625 0.925926vh 2.037037vh)}.a-rail b{position:absolute;right:0.555556vh;bottom:0.555556vh;color:#8191a8;font:1.018519vh Consolas,monospace;letter-spacing:0.185185vh}\n.a-deck{position:absolute;left:0;top:1.944444vh;width:15.370370vh;height:16.666667vh;background:repeating-linear-gradient(90deg,#273c5c 0 0.277778vh,#14233b 0.277778vh 0.648148vh);border:0.370370vh solid #122037;border-radius:1.111111vh 0.462963vh 0.462963vh 1.111111vh;box-shadow:0.277778vh 0.277778vh 0 #a8a7a1,0.648148vh 0.462963vh 0 #263e60,1.018519vh 0.740741vh 0 #949997,1.388889vh 1.018519vh 0 #172942}\n.a-deck .joker-mark{position:absolute;left:1.759259vh;top:1.203704vh;color:#c8d0cb;line-height:2.592593vh;font-size:1.759259vh}.a-deck i{position:absolute;left:6.018519vh;top:2.407407vh;width:6.851852vh;height:11.111111vh;border:0.185185vh solid #647383;transform:rotate(6deg);background:repeating-linear-gradient(45deg,transparent 0 0.740741vh,#405777 0.833333vh 1.018519vh,transparent 1.111111vh 1.851852vh)}\n.a-window{position:absolute;left:16.203704vh;top:0;width:101.851852vh;height:18.611111vh;overflow:hidden}.card-slider{position:absolute;inset:0}\n.a-paper{position:absolute;left:0.648148vh;top:1.018519vh;width:98.611111vh;height:14.537037vh;border:0.370370vh solid #738899;border-bottom:0.648148vh solid #0a1225;border-radius:1.018519vh;background:repeating-linear-gradient(13deg,rgba(217,205,179,.045) 0 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(150deg,#26344e,#14243e 55%,#11172b);box-shadow:inset 0 0 0 0.277778vh #101726,inset 0 0 0 0.462963vh #9a9583,0 0.740741vh 0 #080f1d;overflow:hidden}\n.a-corner{position:absolute;left:1.388889vh;top:0.925926vh;font:900 2.314815vh Georgia,serif;color:#dc545a}.a-corner span{display:block;font-size:2.500000vh;line-height:2.222222vh}.a-caption{position:absolute;left:6.203704vh;right:2.592593vh;top:0.555556vh;height:11.666667vh}.a-caption .lettering{inset:0}\n.a-paper .foil-shimmer{left:4.907407vh;top:0;width:26.851852vh;height:14.537037vh;opacity:.28;clip-path:polygon(0 0,100% 0,87% 9%,15% 9%,0 85%,50% 85%,50% 100%,0 100%)}\n.a-edition{position:absolute;left:7.685185vh;bottom:0.462963vh;font:0.925926vh Consolas,monospace;letter-spacing:0.555556vh;color:#778397}\n.a-score{position:absolute;right:3.888889vh;top:14.074074vh;width:23.611111vh;height:3.981481vh;background:#101526;z-index:9;border:0.185185vh solid #6e6671;border-radius:0.370370vh;box-shadow:0 0.370370vh 0 #080d17;color:#94c5ee;font:900 2.500000vh Consolas,monospace;display:flex;align-items:center;justify-content:space-evenly}\n.a-score .chips-stack{left:-5.648148vh;top:-1.759259vh;transform:scale(.68)}.a-score span{font-size:2.037037vh;color:#e1d5bc}.a-score strong{color:#f27d80;font-size:2.129630vh}.a-score .mult-flame{right:0.185185vh;bottom:0;opacity:.2;height:6.018519vh;width:9.074074vh;z-index:-1}\n.a-claw{position:absolute;right:0.555556vh;top:2.407407vh;width:3.518519vh;height:13.796296vh;z-index:10;border-right:0.925926vh solid #8f938f;border-top:0.740741vh solid #b9b7a3;border-bottom:0.740741vh solid #3b4b60;background:linear-gradient(90deg,transparent 58%,#273147 60%);box-shadow:0.370370vh 0.277778vh 0 #101c31}.a-claw i,.a-claw b{position:absolute;right:0.185185vh;width:2.129630vh;height:1.018519vh;background:#bd5154}.a-claw i{top:0.648148vh}.a-claw b{bottom:0.648148vh}\n.a-deck{background:repeating-linear-gradient(90deg,rgba(221,150,153,.12) 0 0.185185vh,transparent 0.185185vh 0.555556vh),linear-gradient(100deg,#72333f 0 34%,#162941 34%);border-color:#231d32}.a-deck .joker-mark{color:#ecbab7}.a-score{width:30.555556vh;background:linear-gradient(90deg,#153b67 0 47%,#712b3f 47% 100%);border-color:#736875}.a-score strong{color:#edb4b1}.a-score .mult-flame{opacity:.3;width:13.425926vh}.a-paper .crt-local{opacity:.38}.a-paper{background:repeating-linear-gradient(13deg,rgba(217,205,179,.075) 0 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(150deg,#26344e,#14243e 55%,#11172b)}",
+  "notes": "",
+  "appearance": {
+    "fontFamily": "Smiley Sans, Source Han Sans SC",
+    "fontSize": 112.0,
+    "bold": true
+  },
+  "motionSpec": {
+    "version": 1,
+    "runtime": "gsap",
+    "buildMs": 420.0,
+    "resolveMs": 280.0,
+    "tracks": [
+      {
+        "selector": ".a-machine",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.08,
+        "ease": "power2.out",
+        "from": {
+          "opacity": 0.0
+        },
+        "to": {
+          "opacity": 1.0
+        }
+      },
+      {
+        "selector": ".card-slider",
+        "phase": "build",
+        "start": 0.0,
+        "end": 0.82,
+        "ease": "expo.out",
+        "from": {
+          "x": -1080.0
+        },
+        "to": {
+          "x": 0.0
+        }
+      },
+      {
+        "selector": ".a-claw",
+        "phase": "build",
+        "start": 0.82,
+        "end": 1.0,
+        "ease": "power3.in",
+        "from": {
+          "x": 26.0
+        },
+        "to": {
+          "x": 0.0
+        }
+      },
+      {
+        "selector": ".chips-stack",
+        "phase": "build",
+        "start": 0.65,
+        "end": 1.0,
+        "ease": "power3.in",
+        "from": {
+          "y": -35.0
+        },
+        "to": {
+          "y": 0.0
+        }
+      },
+      {
+        "selector": ".foil-shimmer",
+        "phase": "breathe",
+        "start": 0.05,
+        "end": 0.65,
+        "ease": "sine.inOut",
+        "from": {
+          "x": 0.0
+        },
+        "to": {
+          "x": 670.0
+        }
+      },
+      {
+        "selector": ".mult-flame",
+        "phase": "breathe",
+        "start": 0.02,
+        "end": 0.22,
+        "ease": "power2.out",
+        "from": {
+          "scaleY": 0.7
+        },
+        "to": {
+          "scaleY": 1.0
+        }
+      },
+      {
+        "selector": ".a-claw",
+        "phase": "resolve",
+        "start": 0.0,
+        "end": 0.2,
+        "ease": "power2.out",
+        "from": {
+          "x": 0.0
+        },
+        "to": {
+          "x": 26.0
+        }
+      },
+      {
+        "selector": ".card-slider",
+        "phase": "resolve",
+        "start": 0.15,
+        "end": 1.0,
+        "ease": "power3.in",
+        "from": {
+          "x": 0.0
+        },
+        "to": {
+          "x": -1080.0
+        }
+      },
+      {
+        "selector": ".a-machine",
+        "phase": "resolve",
+        "start": 0.9,
+        "end": 1.0,
+        "ease": "power2.out",
+        "from": {
+          "opacity": 1.0
+        },
+        "to": {
+          "opacity": 0.0
+        }
+      }
+    ]
+  }
+}
