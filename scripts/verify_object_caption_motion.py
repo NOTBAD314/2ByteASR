@@ -28,14 +28,14 @@ def main():
                 service.live_set(theme_archive_html(theme,sample_text=text,duration_seconds=duration/1000,auto_replay=False),width=1920,height=1080)
                 build=min(theme['motionSpec']['buildMs'],duration*.2);resolve=min(theme['motionSpec']['resolveMs'],duration*.15)
                 keys={'zero':0,'entry10':build*.1,'entry30':build*.3,'entry60':build*.6,'build-end':build,
-                      'hold':(build+duration-resolve)/2,'resolve-start':duration-resolve,'exit-mid':duration-resolve/2,'EOF':duration}
+                      'hold':(build+duration-resolve)/2,'resolve-start':duration-resolve,'exit-mid':duration-resolve/2,'near-end':duration*.99,'EOF':duration}
                 samples={name:frame(ms) for name,ms in keys.items()}
                 d=diag(('.ink','.lettering','.object'));main_runs=d['semantic_text_runs']
                 details={'duration_ms':duration,'build_ms':build,'resolve_ms':resolve,'reading_ms':duration-build-resolve,'seek':[]}
                 checks[f'{duration}-reading-budget']=duration-build-resolve>=duration*.65-.0001
                 checks[f'{duration}-EOF']=not bool(np.array(samples['EOF'])[:,:,3].any())
                 checks[f'{duration}-zero']=not bool(np.array(samples['zero'])[:,:,3].any())
-                for name in ('resolve-start','hold','build-end','entry60','entry30','entry10','zero','EOF'):
+                for name in ('resolve-start','hold','build-end','entry60','entry30','entry10','zero','near-end','EOF'):
                     actual=frame(keys[name]);old=premult(samples[name]);diff=np.abs(old-premult(actual))
                     alpha_max=int(diff[:,:,3].max());changed=int(np.count_nonzero(diff.max(axis=2)>1))
                     passed=float(diff.max())<=16 and float(diff.mean())<.001 and alpha_max<=1 and changed<1920*1080*.001

@@ -194,3 +194,13 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 `verify_theme_hyperframes.py <theme.json> <tmp目录>`导出相同编译器的CLI宿主；`hyperframes check <目录> --at '0.02,0.1,0.2,0.5,1.5,2.9,3' --snapshots --json`。PowerShell逗号参数必须加引号。0.8.20静态keyframes解析不能展开外部通用MotionSpec编译器；透明主题contrast可能checked=0，须保留限制并查看生产runtime MotionMap/实采关键帧与浅深背景，不得把零检查称通过。
 
 实际交互使用`verify_visible_playback.py --mode placement --real-project <隔离副本> --theme <主题> --seconds 20`，再以`verify_saved_placement_export.py <该run目录>`走生产导出后端。测试音频保持静音；素材包含原始游戏画面不能用ACK数代替可见FPS。
+
+## 2026-09-11 物件字幕验证
+
+`verify_object_caption_motion.py --themes examples/web-themes/balatro-object-motion-20260911 --output tmp/balatro-object-motion/object-check-final`：1920×1080、100/300/500/1500/3000/6000ms；精确0/入场10%、30%、60%/入场结束/保持/退场开始/99%近EOF/EOF双向像素对照、单时钟、Cubic实载、长句安全区。B额外用隐藏美元/隐藏LUCKY的差分像素量出字面中心与间距；不能仅测CSS盒子。无字动效与三种时长的六格图同步保存。
+
+`review_balatro_material.py --themes <目录>`生成无字、游戏/浅/深底、1:1与保持细节。A纸墨只允许低幅度变化，不用“超过4/255的变化像素数”作为三种材质共用审美门。
+
+完整HyperFrames保留主字幕和微文案的对比度/布局检查；桥接器只将已有aria-hidden副本映射为装饰。Cubic美元Range空白导致盒重叠由实际字面间隔≥8px验证互补；币缘圆弧有意裁切单独标记。不得关闭整个contrast/layout模块换取通过。C关机还需实际30fps最后一帧解码见余辉，随后EOF完全透明。
+
+生产端继续使用`verify_motion_spec.py`和`verify_motion_video.py`；原生导入与性能用`verify_balatro_studio.py --themes <旧或新目录> --import-flow --output <隔离tmp>`串行运行，其他渲染/构建任务不可与性能测量重叠。各3.157秒静音，原生帧数和LIVE推帧耗时分别报告，不将30fps成片冒充LIVE帧率。完整命令与本轮结果见示例README。

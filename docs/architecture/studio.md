@@ -367,3 +367,9 @@ ArtDirectionSpec→三份DESIGN先落盘→模型分别编写三个静态英雄�
 Grok CLI采用仓库外补全cwd和禁止工具策略，避免把仓库开发指令带入主题生成。文本分节兼容标题同一行；工具请求/过程说明不作final。截图用ACP image块，压缩后严格限制Windows命令行长度，诊断日志隐藏提示词。阶段A只发送必要帧，失败渲染保存的像素亦可作为定向修复输入。
 
 主题创作校验默认要求字幕位于下部；导出显式用户placement时按实际文字跨帧包围框取动效ROI，不再强制底部或只采下部条带。全画布可读性、透明度与有限入/出场动画门仍保留，避免用户移到中部后被导出校验误拒。
+
+### 物件材质与动作归属（2026-09-11）
+
+`caption_creative_pipeline`的source3记录以明确的主题声明、作者材质选择器和实际像素证据验证Balatro；不再要求每稿同时包含chips/mult/joker/foil/card-slider/crt六种视觉类。用户已授权三稿全部动画时直接进入动作制作；默认静态选稿流程不变。source版本分离新缓存，旧主题数据与读取兼容，见[ADR-0026补充](../adr/0026-authored-caption-source-and-pixel-ledger.md)。
+
+作者源`author_balatro_material.py`分别拥有paper/mint/television构图和轨道，公共CSS只负责字体/语义布局。纸墨、金属、CRT纹理不跨物件套用。当前A用现有600ms上限的90–600ms完成印墨；B只用不重复的渐变反光与错时亮点；C在显式关机亮线接管时关闭玻璃层，防止压缩纹理残留及GPU历史差异。`webThemeMotion.js`/`webThemeClock.js`和Python MotionSpec协议本轮未改；所有消费者沿用同一暂停时间轴。

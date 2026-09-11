@@ -29,6 +29,8 @@ def test_crt_keeps_text_stationary_and_closes_to_center():
     assert not any(set(t['to']) & {'x','xPercent','clipPath'} for t in main)
     collapse=next(t for t in tracks if t['phase']=='resolve' and t['selector']=='.c-powerline' and 'clipPath' in t['to'])
     assert collapse['to']['clipPath']=='inset(0% 49.8% 0% 49.8%)'
+    screen_off=next(t for t in tracks if t['phase']=='resolve' and t['selector']=='.c-glass' and t['to'].get('opacity')==0)
+    assert screen_off['end']<=collapse['start']
     assert theme['cueHtml'].count('data-semantic-text="true"')==1
 
 

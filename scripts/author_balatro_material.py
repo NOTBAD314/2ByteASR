@@ -198,6 +198,10 @@ def television():
         tr('.c-interference','breathe',{'opacity':.24},{'opacity':0},.615,.65,'steps(3)'),
         tr('.c-lock-middle','resolve',{'x':0,'opacity':0},{'x':-8,'opacity':.34},0,.27,'steps(3)'),
         tr('.c-glass','resolve',{'scaleY':1},{'scaleY':.008},.08,.64,'power2.in'),
+        # Once the explicit shutdown line takes over, stop painting the
+        # compressed screen. A 1.5px textured strip rasterizes differently
+        # after a reverse seek and otherwise survives behind the final dot.
+        tr('.c-glass','resolve',{'opacity':1},{'opacity':0},.58,.64,'none'),
         tr('.c-powerline','resolve',{'opacity':0},{'opacity':1},.42,.64,'power1.out'),
         tr('.c-powerline','resolve',{'clipPath':'inset(0% 0% 0% 0%)'},{'clipPath':'inset(0% 49.8% 0% 49.8%)'},.64,.89,'power2.in'),
         tr('.c-powerline','resolve',{'opacity':1},{'opacity':0},.89,.94,'none'),
