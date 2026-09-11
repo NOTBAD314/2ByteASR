@@ -56,3 +56,5 @@
 - ecb54bc首包完成557输入/545原文件/284编译模块Build Truth零差异；包内真实Codex10.759s一次请求成功，三条57.55s完整压制和完成页均通过。最终检查发现旧stdout.readline使静默编码期间取消无法及时处理；新增独立50ms取消/watchdog检查并调用现有stop_process_tree。静默孙进程测试先失败再通过；真实HTML渲染取消359.7ms返回、原MP4 SHA不变、所有已记录Node/Chromium子进程退出、临时目录清空。为纳入此必要修复构建r2，首包与证据保留。
 - 冻结r2复核纠正上一条“完成页均通过”的范围：三条完整视频通过，但静态高级的completion_preview=false，完成页展示门不应算通过。原因是static_caption_export未转交校验返回的缩略图及receipt；现补齐，并把真实preset-export审计的缩略图存在性升级为硬断言。需源码静态headed验证后提交、构建r3，r1/r2仅作为中间验证证据。
 - 静态receipt源码正常入口完整压制、四范围/幂等/保存重开及缩略图硬门通过，completion GUI 5.895ms；receipt/Studio export/静默编码取消三文件定向复测全部通过。代码修复后构建r3，再跑冻结播放/seek/多轨及三路径压制。
+- r3 Build Truth零差异、真实Codex10.928s成功、native11.624s/static30.056s/HTML104.679s全片通过。源码静态完成截图本地复看发现帧率0：prepared_video_job会replace任务，static给completion_metadata重新赋值断开与原任务共享的receipt。改为update与native/HTML一致，新增60fps/1080p显示硬门；补源码全片后须构建r4。r3保留为中间证据，不能称最终完成页验收。
+- 源码source-static-receipt-v2全片29.817s，新增60fps/1080p及封面硬门通过，实际截图再次本地检查。r4只补该receipt共享问题及审计断言，渲染器像素代码不变。
