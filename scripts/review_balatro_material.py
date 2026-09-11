@@ -1,12 +1,15 @@
 """Actual browser pixels: surfaces, backgrounds, type material, and font proof."""
 from pathlib import Path
-import copy,json,os,sys
+import argparse,copy,json,os,sys
 ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
-OUT=ROOT/'examples/web-themes/balatro-material-20260911'
-TMP=ROOT/'tmp/balatro-material';TMP.mkdir(parents=True,exist_ok=True)
+OUT=ROOT/'examples/web-themes/balatro-object-motion-20260911'
+TMP=ROOT/'tmp/balatro-object-motion';TMP.mkdir(parents=True,exist_ok=True)
 os.environ.update(LOCALAPPDATA=str(TMP/'local'),APPDATA=str(TMP/'roaming'))
 
 def main():
+    global OUT
+    parser=argparse.ArgumentParser();parser.add_argument('--themes',type=Path,default=OUT)
+    OUT=parser.parse_args().themes.resolve()
     from twobyteasr.renderer_service import RendererService
     from twobyteasr.web_theme import theme_archive_html
     from PIL import Image
@@ -39,7 +42,7 @@ def main():
                 sheet.paste(piece,((i%2)*960,(i//2)*350+20))
             sheet.save(folder/'review-sheet.png')
             service.live_pause(cue_ms=1500,stage_ms=1500)
-            d=service._live_request({'type':'live_diagnostics','selectors':['.lettering','.ink','.type-scan','.type-grain','.object']},timeout=8)['diagnostics']
+            d=service._live_request({'type':'live_diagnostics','selectors':['.lettering','.ink','.object','.b-dollar','.b-die','.b-coin']},timeout=8)['diagnostics']
             (folder/'material-diagnostics.json').write_text(json.dumps(d,ensure_ascii=False,indent=2),encoding='utf8')
             row=next(r for r in d['roots'] if r['selector']=='.ink');rect=row['rect'];x,y,w,h=rect
             assert 'Cubic 11' in row['fontFamily'],row

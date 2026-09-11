@@ -15,6 +15,16 @@ def main():
     # standalone archive transport and its diagnostics are not animation code.
     html=re.sub(r'<script\b[^>]*>[\s\S]*?</script>','',html)
     html=html.replace('id="wt-frame"','id="wt-frame" data-composition-id="subtitle-theme" data-start="0" data-width="1920" data-height="1080" data-duration="3"')
+    # The CLI doesn't inherit aria-hidden when evaluating descendant glyphs.
+    # Map explicit decorative duplicates only; primary text and microcopy retain
+    # the full contrast/layout audit. This adds metadata, never changes pixels.
+    html=html.replace('aria-hidden="true"','aria-hidden="true" data-layout-ignore')
+    # A rotating circular specular arc is deliberately clipped to its coin rim.
+    html=html.replace('class="b-rim-specular"','class="b-rim-specular" data-layout-allow-overflow')
+    # Cubic's dollar range includes unpainted font metrics; its rotated AABB
+    # overlaps LUCKY. The object verifier measures both actual ink masks and
+    # enforces their separation. Exempt this pair's box test, not contrast.
+    html=html.replace('class="b-dollar"','class="b-dollar" data-layout-allow-overlap')
     # Placement is the unchanged full-frame host for this transparent sample.
     html=html.replace('</style>','subtitle-placement,.theme-motion{position:absolute;inset:0;display:block}</style>')
     for source,target in [(ROOT/'renderer/node_modules/gsap/dist/gsap.min.js','gsap.min.js'),(ROOT/'renderer/src/webThemeMotion.js','webThemeMotion.js'),(ROOT/'renderer/src/webThemeClock.js','webThemeClock.js')]:
@@ -31,7 +41,7 @@ def main():
     (a.output/'index.motion.json').write_text(json.dumps(dict(duration=3,assertions=[
         dict(kind='appearsBy',selector='.lettering',bySec=.5),
         dict(kind='staysInFrame',selector='.lettering'),
-        dict(kind='staysInFrame',selector='.chips-stack' if '.chips-stack' in theme['cueCss'] else '.bear' if '.bear' in theme['cueCss'] else '.snow-edge')]),indent=2),encoding='utf8')
+        dict(kind='staysInFrame',selector='.object' if '.object' in theme['cueHtml'] or 'class="object ' in theme['cueHtml'] else '.chips-stack' if '.chips-stack' in theme['cueCss'] else '.bear' if '.bear' in theme['cueCss'] else '.snow-edge')]),indent=2),encoding='utf8')
     print(a.output)
 
 

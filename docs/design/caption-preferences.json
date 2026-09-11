@@ -339,6 +339,14 @@
   "revision_feedback": [
     {
       "date": "2026-09-11",
+      "samples": "balatro-material-20260911/A,B,C",
+      "accepted": false,
+      "user_rating_approx": 7.5,
+      "source": "用户物件动作重制全文；不是对本轮新稿的评分",
+      "feedback": "先无字HTML装置。A抽牌翻面后油墨落版450–580ms、套色归位、安静纸纹、翻回收牌；禁止横擦文字和纸面金属光扫。B实测美元字面居中、金币落槽后冲压浮雕、慢速分层不等间隔反光、松模旋币弹出；禁止CRT纹与周期相同高光。C保留实体橄榄CRT，亮线开机、局部不对称切片锁定、玻璃内低强度扫描噪声、压线收点余辉。三稿不统一clipPath/repeat/yoyo/bounce，不增加运行时网络。"
+    },
+    {
+      "date": "2026-09-11",
       "samples": "balatro-20260911/A,B,C",
       "accepted": false,
       "source": "用户本轮三张截图与直接反馈",

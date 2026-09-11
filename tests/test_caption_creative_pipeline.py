@@ -37,7 +37,7 @@ def test_cache_key_covers_prompt_reference_bytes_and_version(tmp_path):
 def test_lost_theme_or_actual_material_layer_stops_candidate(tmp_path,stage):
     rows=candidates()
     if stage=='generated_source':rows[0][stage]['cueHtml']=rows[0][stage]['cueHtml'].replace('foil-shimmer','absent-foil')
-    else:rows[0][stage]['vocabulary'].remove('mult-flame')
+    else:rows[0][stage]['theme']='Crystal'
     with pytest.raises(ValueError):accept_authored_set({'candidates':rows},ThemeLedger(tmp_path,'Balatro'),'test','test')
 
 def test_score_cannot_bypass_unseen_or_changed_pixels(tmp_path):

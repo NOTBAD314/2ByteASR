@@ -2,6 +2,8 @@
 
 状态：2026-09-11 接受。替代 ADR-0024 的正常生成路径与本地对照回退规则。
 
+2026-09-11物件返修修订：保留契约/规格的明确主题身份与作者所声明材质selector必须落入实际HTML/CSS的门；删除“所有Balatro必须同时包含chips-stack/mult-flame/joker-mark/foil-shimmer/card-slider/crt-local”的隐式六件套。该约束会强迫纸面金属光扫、金币CRT纹，违背最新用户要求。signature_elements来自作者各稿vocabulary；实际主题表现仍由绑定源码的像素审查判定，不把类名存在当成审美合格。新请求版本source-3隔离旧缓存，既有主题和账本可继续读取；MotionSpec/runtime协议不变。
+
 用户明确指定 Balatro 后，旧链路仍用只有六个结构枚举的 DesignSpec，把创意约束在统一 HTML 骨架内；正常入口还在一份 Provider 规格后补雪脊、远征、赤岩两份本地对照。原稿的主体关系不能控制最终 DOM，错误不能归结为模型审美。旧三份用户评分统一为3/10、accepted=false。
 
 所有新请求走 caption_creative_pipeline：冻结未经strip/scope追加的raw_user_prompt；优先级固定为当前原始要求、当前正例、明确认可历史、素材字幕、技术约束、通用美学、默认。一次创作回应先保存原文，再读取三份艺术契约、独立设计和作者自有HTML/CSS/MotionSpec。第二步安全适配只验证并规范化空白/HTML空元素，不重新选择结构、材质或布局，不静默删减。旧编译器仅用于已存在的旧设计恢复。

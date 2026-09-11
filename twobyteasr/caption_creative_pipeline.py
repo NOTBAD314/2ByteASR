@@ -6,10 +6,9 @@ from __future__ import annotations
 import base64,copy,hashlib,json,re,time,uuid
 from pathlib import Path
 
-VERSION='caption-creative-source-2'
+VERSION='caption-creative-source-3'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
-BALATRO=('chips-stack','mult-flame','joker-mark','foil-shimmer','card-slider','crt-local')
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
 
 def digest(value):
@@ -50,10 +49,10 @@ class ThemeLedger:
         return path
     def stage(self,name,payload,*,candidate_id='',require_semantics=False):
         if require_semantics and self.value['theme']=='Balatro':
-            text=canonical(payload)
-            missing=[term for term in ('Balatro',*BALATRO) if term not in text]
-            if missing:
-                self.value['status']='rejected';self.value['error']=name+': missing '+','.join(missing);self.save()
+            # Preserve the requested subject without making every material
+            # carry a CRT, foil, chips and flame. Pixel review judges fidelity.
+            if payload.get('theme') not in ('Balatro','小丑牌'):
+                self.value['status']='rejected';self.value['error']=name+': missing Balatro theme';self.save()
                 raise ValueError(self.value['error'])
         row=dict(stage=name,candidate_id=candidate_id,raw_prompt_hash=self.value['raw_prompt_hash'],
             reference_hashes=[r['sha256'] for r in self.value['reference_files']],
@@ -129,9 +128,6 @@ def adapt_candidate(candidate,ledger):
     text=canonical(original)
     if ledger.value['theme']=='Balatro':
         if any(s.lower() in text.lower() for s in FORBIDDEN):raise ValueError('生成源码回到了被拒绝的题材/模板')
-        for term in BALATRO:
-            if term not in original.get('cueHtml','') or '.'+term not in original.get('cueCss',''):
-                raise ValueError('Balatro语汇未落到HTML/CSS：'+term)
     theme=WebThemeDocument.from_dict(original).to_dict()
     if not theme.get('motionSpec'):raise ValueError('技术适配需要作者的有限MotionSpec，不能代替作者编排动作')
     for section in ('cueHtml','cueCss','stageHtml','stageCss'):
@@ -174,7 +170,7 @@ def accept_authored_set(payload,ledger,provider,model):
         spec=row['design_spec'];motion=row['MotionContract']
         concepts.append(dict(id=row['id'],name=row['name'],subject=spec.get('metaphor',row['name']),
             composition=row['composition_family'],palette=row['ColorRole'],materials=[row['MaterialContract']['material']],
-            motion=motion,signature_elements=list(BALATRO) if ledger.value['theme']=='Balatro' else ['authored-composition'],
+            motion=motion,signature_elements=list(row['art_direction_contract'].get('vocabulary',[])) or ['authored-composition'],
             risks=['技术检查不能代替实际看图和用户认可'],estimated_performance='medium',design=spec,
             hero_theme=hero,authored_theme=theme,creative_version=VERSION,raw_prompt_hash=ledger.value['raw_prompt_hash'],
             ledger_path=str(ledger.root/'ledger.json'),provider=provider))
@@ -220,7 +216,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         'MotionContract':'entrance/hold/exit语义对象','generated_source':'完整WebTheme name/concept/appearance/palette/cueHtml/cueCss/stageHtml/stageCss/motionSpec'}]}
     prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
-    if ledger.value['theme']=='Balatro':prompt+='Balatro源码class保留'+','.join(BALATRO)+'。'
+    if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
