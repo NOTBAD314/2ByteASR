@@ -565,15 +565,17 @@ const handleLivePause = async (message) => {
 const handleLiveText = async (message) => {
   const started = performance.now();
   if (!liveState().page) throw new Error('live page not configured (live_set first)');
-  await liveState().page.evaluate((text, speaker, duration, placement) => {
+  const metrics = await liveState().page.evaluate((text, speaker, duration, placement, prepared) => {
     const fn = window.__2byteSetCue;
     if (typeof fn !== 'function') throw new Error('set-cue driver missing');
     if (!fn(text, speaker, duration)) throw new Error('cue template missing');
     if (typeof window.__2byteSetPlacement === 'function') window.__2byteSetPlacement(placement);
-  }, String(message.text || ''), String(message.speaker || ''), Number(message.duration_ms || 2400), message.placement || {});
+    for(const cue of prepared.slice(0,4)) window.__2bytePrepareCue?.(cue.text, cue.speaker);
+    return {...window.__2byteMetrics};
+  }, String(message.text || ''), String(message.speaker || ''), Number(message.duration_ms || 2400), message.placement || {}, message.prepared_cues || []);
   liveState().latest = null;
   record('live_text', {total_ms: elapsed(started)});
-  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started)});
+  send({type: 'result', request_id: message.request_id, status: 'OK', total_ms: elapsed(started), metrics});
 };
 
 const handleLiveLatest = async (message) => {

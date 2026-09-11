@@ -99,6 +99,14 @@ def test_schedule_advanced_preview_survives_web_theme(tmp_path):
     # Before the fix this raised UnboundLocalError (relative_ms used before
     # assignment) and silently killed LIVE publication for the cue.
     page._schedule_advanced_preview(payload, queue_fidelity=False)
+    # Playback snapshots are prepared off the GUI thread; the cold request
+    # intentionally returns before a renderer identity can be published.
+    from PySide6.QtTest import QTest
+    import time
+    deadline=time.monotonic()+3
+    while page._advanced_preview_state.identity is None and time.monotonic()<deadline:
+        QTest.qWait(10)
+        page._schedule_advanced_preview(payload, queue_fidelity=False)
     assert page._advanced_preview_state.identity is not None
 
 

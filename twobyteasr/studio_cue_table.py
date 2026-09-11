@@ -86,6 +86,7 @@ def _cue_explicitly_confirmed(project: SubtitleProject | None, cue: StudioCue) -
 
 class CueTableModel(QAbstractTableModel):
     text_edit_requested = Signal(str, str)
+    ActiveCueRole = int(Qt.ItemDataRole.UserRole) + 1
     HEADERS = ("#", "开始时间", "说话人", "文本", "状态")
 
     def __init__(self, project: SubtitleProject | None = None, parent=None):
@@ -96,6 +97,7 @@ class CueTableModel(QAbstractTableModel):
         self._rows: list[int] = []
         self._cue_row_lookup: dict[str, int] = {}
         self.scope_ids: tuple[str, ...] | None = None
+        self.active_cue_ids: frozenset[str] = frozenset()
         self._rebuild_rows()
 
     def _rebuild_rows(self) -> None:
@@ -174,8 +176,21 @@ class CueTableModel(QAbstractTableModel):
     def set_project(self, project: SubtitleProject | None) -> None:
         self.beginResetModel()
         self.project = project
+        self.active_cue_ids = frozenset()
         self._rebuild_rows()
         self.endResetModel()
+
+    def set_active_cues(self, cue_ids: Iterable[str]) -> None:
+        ids = frozenset(cue_ids)
+        changed = ids ^ self.active_cue_ids
+        self.active_cue_ids = ids
+        for cue_id in changed:
+            row = self.row_for_cue_id(cue_id)
+            if row >= 0:
+                # Only the number-cell playback marker; no row selection,
+                # scrolling, reset, status/QC calculation or editor signal.
+                index = self.index(row, 0)
+                self.dataChanged.emit(index, index, [self.ActiveCueRole])
 
     def refresh(self) -> None:
         self.beginResetModel()
@@ -210,6 +225,8 @@ class CueTableModel(QAbstractTableModel):
         if not index.isValid() or not self.project:
             return None
         cue = self.cue_at(index.row())
+        if role == self.ActiveCueRole:
+            return cue.id in self.active_cue_ids
         status = _cue_status(self.project, cue)
         if role == Qt.ItemDataRole.UserRole:
             return cue.id
@@ -333,6 +350,12 @@ class CueIndexDelegate(QStyledItemDelegate):
 
     def paint(self, painter, option, index) -> None:
         super().paint(painter, option, index)
+        if index.data(CueTableModel.ActiveCueRole):
+            painter.save()
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(timeline_palette().playhead))
+            painter.drawEllipse(QRectF(option.rect.right()-9, option.rect.center().y()-3, 6, 6))
+            painter.restore()
         if option.state & QStyle.StateFlag.State_Selected:
             painter.save()
             painter.fillRect(option.rect.left(), option.rect.top(), 3, option.rect.height(), QColor(GREEN))

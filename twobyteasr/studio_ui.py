@@ -276,6 +276,12 @@ class SubtitleStudioPage(
         if previous is not None:
             previous.unsubscribe(self._consume_state_delta)
         self.session.project = value
+        cache = getattr(self, '_caption_playback_cache', None)
+        if cache is not None:
+            cache.close()
+            self._caption_playback_cache = None
+        self.session.active_cue_id = ""
+        self.session.active_cue_ids = frozenset()
         self._active_video_preview_key = ""
         self._active_video_preview_track_id = ""
         self._active_video_preview_clip_id = ""
@@ -377,6 +383,14 @@ class SubtitleStudioPage(
     @property
     def selected_cue_id(self) -> str:
         return self.session.selected_cue_id
+
+    @property
+    def active_cue_id(self) -> str:
+        return self.session.active_cue_id
+
+    @property
+    def active_cue_ids(self) -> frozenset[str]:
+        return self.session.active_cue_ids
 
     @selected_cue_id.setter
     def selected_cue_id(self, value: str) -> None:
@@ -2571,6 +2585,8 @@ class SubtitleStudioPage(
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
+        caption_cache=getattr(self,'_caption_playback_cache',None)
+        if caption_cache is not None:caption_cache.close()
         runner=getattr(self,'_live_raster_runner',None)
         if runner is not None:runner.close()
         thumbnails=getattr(getattr(self,'timeline',None),'_thumbnails',None)

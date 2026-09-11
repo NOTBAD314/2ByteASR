@@ -11,6 +11,9 @@ from PySide6.QtWidgets import QApplication
 
 
 def start(window, out):
+    if os.environ.get('TWOBYTEASR_CAPTION_AUDIT_MODE') == 'boundary':
+        from .cue_boundary_audit import start as start_boundary
+        return start_boundary(window, out)
     page = window.studio_page
     result = {'passed': False, 'states': [], 'enter': [], 'playback_seconds': [], 'checks': []}
     def pump(seconds):

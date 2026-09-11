@@ -1311,16 +1311,17 @@ window.__2bytePlay = async function (cueMs, stageMs, rate) {
 // DOM（Python 侧 substitute_placeholders 的 JS 镜像）；重建后由调用方重新
 // __2bytePlay/__2byteSeek 同步动画（新 DOM = 新动画实例）。换页 1-2s vs 换字
 // ~50ms——cue 切换不再丢入场首帧。
-window.__2byteSetCue = function (text, speaker, durationMs) {
+var preparedCues = new Map();
+function cuePoolKey(text,speaker) { return JSON.stringify([String(text||''),String(speaker||'')]); }
+window.__2bytePrepareCue = function (text, speaker) {
   var started = performance.now();
-  var cue = document.getElementById('wt-cue');
   var template = window.__2byteCueTemplate;
-  if (!cue || typeof template !== 'string') return false;
+  if (typeof template !== 'string') return false;
+  var key=cuePoolKey(text,speaker);
+  if(preparedCues.has(key)) return true;
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
-  var scope = document.querySelector('.wt-scope');
-  if (scope && Number.isFinite(durationMs)) scope.style.setProperty('--wt-dur', Math.max(50,durationMs)+'ms');
   var s = String(text == null ? '' : text);
   s=s.replace(/[\\r\\n]+/g,' ');
   var escaped = '<span data-caption-text="true">'+esc(s)+'</span>';
@@ -1336,9 +1337,30 @@ window.__2byteSetCue = function (text, speaker, durationMs) {
     .replace(/\\{\\{\\s*words\\s*\\}\\}/g, words)
     .replace(/\\{\\{\\s*speaker\\s*\\}\\}/g, esc(String(speaker || '')))
     .replace(/\\{\\{\\s*translation\\s*\\}\\}/g, '');
+  var holder=document.createElement('template');
+  holder.innerHTML=html;
+  preparedCues.set(key,Array.from(holder.content.childNodes));
+  while(preparedCues.size>6) preparedCues.delete(preparedCues.keys().next().value);
+  var metrics=window.__2byteMetrics || (window.__2byteMetrics={seeks:0,domSwaps:0});
+  metrics.cueBuilds=(metrics.cueBuilds||0)+1;
+  metrics.prepareMs=performance.now()-started;
+  return true;
+};
+window.__2byteSetCue = function(text,speaker,durationMs) {
+  var started=performance.now(), cue=document.getElementById('wt-cue');
+  if(!cue) return false;
+  var key=cuePoolKey(text,speaker), hit=preparedCues.has(key);
+  if(!hit && !window.__2bytePrepareCue(text,speaker)) return false;
+  var nodes=preparedCues.get(key);
+  // Retain node identity, including on revisits; only the active cue is attached.
+  preparedCues.delete(key); preparedCues.set(key,nodes);
+  var scope=document.querySelector('.wt-scope');
+  if(scope && Number.isFinite(durationMs)) scope.style.setProperty('--wt-dur',Math.max(50,durationMs)+'ms');
   if(window.__2byteUnmountMotion)window.__2byteUnmountMotion(cue);
-  cue.innerHTML = html;
+  cue.replaceChildren(...nodes);
   var metrics = window.__2byteMetrics || (window.__2byteMetrics = {seeks:0,domSwaps:0});
+  metrics.cuePoolHits=(metrics.cuePoolHits||0)+(hit?1:0);
+  metrics.cuePoolMisses=(metrics.cuePoolMisses||0)+(hit?0:1);
   metrics.domSwaps++; metrics.domMs=performance.now()-started;
   return true;
 };

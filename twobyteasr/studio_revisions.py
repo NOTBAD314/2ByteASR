@@ -366,6 +366,11 @@ class StudioRevisionStore:
     def consume(self, delta: StateDelta) -> None:
         project = self.project
         dirty = delta.dirty
+        if not dirty & (_VISUAL_DIRTY | _MAPPING_DIRTY | _STYLE_DIRTY | DirtyDomain.AUTOSAVE):
+            # Selection/paint/QC is not a render revision. Re-freezing all ASR
+            # metadata here made selection cost grow with the entire project.
+            self.render = replace(self.render, revision_id=delta.revision)
+            return
         if dirty & _CUE_DIRTY:
             current = {cue.id: cue for cue in project.cues}
             if dirty & DirtyDomain.CUE_MODEL or not delta.affected_cue_ids:

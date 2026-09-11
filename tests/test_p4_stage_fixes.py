@@ -246,9 +246,10 @@ def test_p4_manual_selection_lock_blocks_follow_steal(tmp_path):
     assert page.selected_cue_id == "c2"
     page._position_changed(0.5)  # playhead inside c0
     assert page.selected_cue_id == "c2", "follow must not steal manual selection"
-    page._position_changed(6.5)  # playhead enters the selected cue → re-aligned
-    page._position_changed(9.5)  # follow resumes afterwards
-    assert page.selected_cue_id == "c3"
+    page._position_changed(6.5)
+    page._position_changed(9.5)
+    assert page.selected_cue_id == "c2"
+    assert page.active_cue_id == "c3"
     page.close_page()
     page.deleteLater()
     app.processEvents()

@@ -147,6 +147,7 @@ class StudioPlaybackFlowMixin:
         if timecode_input is not None and not timecode_input.hasFocus():
             timecode_input.setText(format_timeline_timecode(milliseconds))
         self.timeline.set_playhead(milliseconds)
+        self._update_active_cues(milliseconds)
         deferred_follow = bool(
             defer_follow
             and self.project
@@ -169,19 +170,8 @@ class StudioPlaybackFlowMixin:
         self._sync_timeline_duration_label(duration)
         if duration and not self.position_slider.isSliderDown():
             self.position_slider.setValue(round(milliseconds * 1000 / duration))
-        if (
-            self.project
-            and not self._review_mode
-            and self.follow_playhead_toggle.isChecked()
-            and not self._editing_has_focus()
-        ):
-            if deferred_follow:
-                QTimer.singleShot(
-                    16,
-                    lambda value=milliseconds: self._finish_deferred_seek_feedback(value),
-                )
-            else:
-                self._follow_playhead_selection(milliseconds)
+        # Playback never enters the formal editor selection/transaction path.
+        # Follow affects the timeline viewport only, never cue-list scrolling.
 
     def _sync_timeline_duration_label(self, duration_ms: int) -> None:
         """播放头 tick 上的廉价同步：文本变化才 setText。
@@ -211,58 +201,38 @@ class StudioPlaybackFlowMixin:
         if (getattr(self, '_timeline_scrub_active', False)
                 or abs(milliseconds - self.timeline.playhead_ms) > 1):
             return
-        previous = self.selected_cue_id
-        self._follow_playhead_selection(milliseconds)
-        # A changed selection already performs both calls through the cue
-        # controller. Preserve renderer repair when the cue stayed selected.
-        if self.selected_cue_id == previous:
-            self._activate_selected_advanced_if_needed()
-            self.ensure_active_subtitle_renderer(reason="deferred_seek")
+        self._update_active_cues(milliseconds)
+        self._activate_selected_advanced_if_needed()
+        self.ensure_active_subtitle_renderer(reason="deferred_seek")
 
     def _follow_playhead_selection(self, milliseconds: int) -> None:
-        if not self.project or self._review_mode or not self.follow_playhead_toggle.isChecked():
-            return
-        if getattr(self.timeline, "selected_video_clip_id", ""):
-            # Playback follow may move the playhead after a video-lane click,
-            # but it must not steal the active selection domain from V2/V3.
-            return
-        runtime = self.session.runtime
-        candidates = list(runtime.cues_at(milliseconds)) if runtime else [
-            cue for cue in self.project.cues
-            if cue.start_ms <= milliseconds < cue.end_ms
-        ]
+        """Compatibility entry: passive activity only, including paused seeks."""
+        self._update_active_cues(milliseconds)
+
+    def _update_active_cues(self, milliseconds: int) -> None:
+        from .studio_runtime_state import state_for
+        session = self.session
+        runtime = session.runtime
+        if self.project is not None and runtime is None:
+            runtime = session.runtime = state_for(self.project)
+        candidates = runtime.cues_at(milliseconds) if runtime is not None else ()
         candidates = [
             cue for cue in candidates
             if self._subtitle_track_visibility.get(cue.speaker_id, True)
             and cue.speaker_id not in getattr(self.timeline, "hidden_speakers", set())
         ]
-        # Manual-selection lock: after the user clicks another cue, playback
-        # follow must not steal the selection back. The lock clears when the
-        # selected cue is under the playhead again, the user re-enables the
-        # follow toggle, or an explicit seek happens.
-        if getattr(self, "_manual_selection_hold", False):
-            if any(cue.id == self.selected_cue_id for cue in candidates):
-                self._manual_selection_hold = False
-            else:
-                return
-        active = None
-        current = next((cue for cue in candidates if cue.id == self.selected_cue_id), None)
-        if current:
-            active = current
-        elif self.selected_cue_id:
-            previous = self._cue_lookup.get(self.selected_cue_id)
-            if previous:
-                active = next((cue for cue in candidates if cue.speaker_id == previous.speaker_id), None)
-        if active is None and candidates:
-            active = min(
-                candidates,
-                key=lambda cue: (
-                    abs(cue.start_ms - milliseconds), cue.end_ms - cue.start_ms,
-                ),
-            )
-        if active and active.id != self.selected_cue_id:
-            playing = not bool(getattr(self.video, "_paused", True)) or getattr(self, '_timeline_scrub_active', False)
-            self.select_cue(active.id, hydrate=not playing)
+        ids = frozenset(cue.id for cue in candidates)
+        previous = self._cue_lookup.get(session.active_cue_id)
+        active = next((cue for cue in candidates if previous and cue.speaker_id == previous.speaker_id), None)
+        active = active or next(iter(candidates), None)
+        session.active_cue_id = active.id if active else ""
+        if ids == session.active_cue_ids:
+            return
+        session.active_cue_ids = ids
+        self.cue_model.set_active_cues(ids)
+        self.timeline.set_active_cues(ids)
+        prepare = getattr(self, '_prepare_caption_window', None)
+        if callable(prepare): prepare(milliseconds)
 
     def _timeline_cue_clicked(self, cue_id: str) -> None:
         """Manual cue click: lock follow-out until re-aligned with playback."""
@@ -544,14 +514,14 @@ class StudioPlaybackFlowMixin:
         return True
 
     def _playback_state_changed(self, paused: bool) -> None:
+        self._prepare_caption_window(int(getattr(self.timeline, 'playhead_ms', 0)))
         thumbnails = getattr(getattr(self, 'timeline', None), '_thumbnails', None)
         if callable(getattr(thumbnails, 'set_paused', None)):
             thumbnails.set_paused(not paused)
         self._sync_play_button(paused)
         self._resource_governor.set_playback(not paused)
-        if paused and self.selected_cue_id:
-            # Playback-follow selections run hydration-free; restore the full
-            # editor/inspector state for the cue under the playhead on pause.
+        if paused and self.selected_cue_id and getattr(self, '_selection_needs_hydration', False):
+            # Explicit fast review selections may defer their own inspector.
             self.select_cue(self.selected_cue_id)
         if self.project and hasattr(self, "timeline"):
             self._sync_video_compositor(int(self.timeline.playhead_ms))

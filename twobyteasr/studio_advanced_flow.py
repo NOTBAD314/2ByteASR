@@ -47,6 +47,75 @@ class _WebLiveBridge(QObject):
 class StudioAdvancedFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _prepare_caption_window(self, milliseconds):
+        store = getattr(self, '_revision_store', None)
+        runtime = getattr(getattr(self, 'session', None), 'runtime', None)
+        if store is None or runtime is None or not self.project:
+            return
+        from bisect import bisect_right
+        from .caption_playback_cache import PlaybackCaptionCache
+        cache = getattr(self, '_caption_playback_cache', None)
+        if cache is None:
+            cache = PlaybackCaptionCache(self)
+            cache.ready.connect(self._caption_window_ready)
+            cache.failed.connect(lambda error: self._studio_trace('CAPTION_PREPARE_FAILED', error=error))
+            self._caption_playback_cache = cache
+        current = [cue.id for cue in runtime.cues_at(milliseconds)]
+        following = bisect_right(runtime._cue_starts, int(milliseconds))
+        # At least two future cues per active speaker; no whole-project scan.
+        count = max(2, 2*len(self.project.speakers))
+        ids = tuple(dict.fromkeys((*current, *runtime._cue_order[following:following+count])))
+        width,height = self._advanced_preview_size()
+        cache.prepare(store.render, ids, width, height)
+
+    def _caption_window_ready(self, key, cue_ids):
+        store = getattr(self, '_revision_store', None)
+        if store is None or getattr(self, '_close_requested', False): return
+        from .caption_playback_cache import revision_key
+        if key != revision_key(store.render, *self._advanced_preview_size()): return
+        worker = getattr(self, '_web_live_worker', None)
+        if worker is not None:
+            for cue_id in cue_ids:
+                prepared = self._prepared_caption(cue_id)
+                if prepared is not None and prepared.web is not None:
+                    worker.warm_prepared(prepared.web)
+        cue = self._renderer_cue_at_playhead()
+        if cue is not None and cue.id in cue_ids:
+            self._activate_selected_advanced_if_needed(force=True)
+
+    def _prepared_caption_snapshot(self, cue_id, width, height):
+        store = getattr(self, '_revision_store', None)
+        cache = getattr(self, '_caption_playback_cache', None)
+        if store is None:
+            # Lightweight controller fixtures without a canonical revision.
+            return build_visual_cue_snapshot(self.project,cue_id,width=width,height=height,fps=30.)
+        snapshot = cache.snapshot(store.render,cue_id,width,height) if cache is not None else None
+        if snapshot is None:
+            self._prepare_caption_window(int(self.timeline.playhead_ms))
+        return snapshot
+
+    def _prepared_caption(self, cue_id):
+        cache = getattr(self, '_caption_playback_cache', None)
+        store = getattr(self, '_revision_store', None)
+        if cache is None or store is None: return None
+        return cache.prepared(store.render,cue_id,*self._advanced_preview_size())
+
+    def _caption_is_advanced(self, cue, payload):
+        prepared = self._prepared_caption(cue.id) if cue else None
+        if prepared is not None: return prepared.route.engine == 'remotion'
+        if not payload: return False
+        if payload.get('webTheme') or payload.get('visualGraph') or payload.get('engine')=='remotion': return True
+        return route_recipe(payload).engine=='remotion'
+
+    def _caption_snapshot_hash(self, snapshot):
+        prepared = self._prepared_caption(snapshot.cue_id)
+        if prepared is not None and prepared.snapshot is snapshot: return prepared.snapshot_hash
+        return snapshot.stable_hash()
+
+    def _caption_binding_options(self, snapshot):
+        prepared=self._prepared_caption(snapshot.cue_id)
+        return {'known_snapshot_hash':prepared.snapshot_hash} if prepared is not None and prepared.snapshot is snapshot else {}
+
     # ------------------------------------------------------------------
     # Live web preview（十九轮：视频层真身实时渲染）
     # ------------------------------------------------------------------
@@ -121,7 +190,7 @@ class StudioAdvancedFlowMixin:
         # （探针实测 wt3 入场 175ms 内 3 次 SLOW_PUBLISH+2 次 set_visual）。
         # 内容没变就只保活，不重配。
         config_key = (
-            f"{cue.id}:{getattr(snapshot, 'stable_hash', lambda: id(snapshot))()}"
+            f"{cue.id}:{self._caption_snapshot_hash(snapshot)}"
             f":{duration_seconds:.3f}:{speaker}:{viewport}"
         )
         existing = getattr(self, "_web_live_worker", None)
@@ -155,18 +224,28 @@ class StudioAdvancedFlowMixin:
             self._web_live_bridge = bridge
             self._web_live_worker = worker
         self._web_live_snapshot = snapshot
+        if getattr(self, '_web_frame_decode_runner', None) is None:
+            from .latest_work import LatestWork
+            self._web_frame_decode_runner=LatestWork('web-first-frame-decode')
         self._web_live_cue_id = str(cue.id)
         self._web_live_config_key = config_key
         self._web_live_last_frame_at = float(
             getattr(self, "_web_live_last_frame_at", 0.0) or 0.0
         )
-        worker.configure(
-            theme=theme,
-            text=snapshot.text,
-            speaker=speaker,
-            duration_seconds=duration_seconds,
-            placement=snapshot.style_recipe.get('layout', {}).get('webPlacement'),
-        )
+        prepared = self._prepared_caption(cue.id)
+        if prepared is not None and prepared.snapshot is snapshot and prepared.web is not None:
+            worker.configure_prepared(prepared.web)
+        else:
+            worker.configure(theme=theme,text=snapshot.text,speaker=speaker,duration_seconds=duration_seconds,
+                placement=snapshot.style_recipe.get('layout', {}).get('webPlacement'))
+        runtime = getattr(getattr(self, 'session', None), 'runtime', None)
+        if runtime is not None:
+            from bisect import bisect_right
+            following=bisect_right(runtime._cue_starts, int(cue.start_ms))
+            for cue_id in runtime._cue_order[following:following+max(2,2*len(self.project.speakers))]:
+                upcoming=self._prepared_caption(cue_id)
+                if upcoming is not None and upcoming.web is not None:
+                    worker.warm_prepared(upcoming.web)
         worker.start()
         self._ensure_web_live_watchdog()
         return True
@@ -369,6 +448,17 @@ class StudioAdvancedFlowMixin:
     def _on_web_live_frame(self, png: bytes, cue_ms: float, stage_ms: float) -> None:
         if not self._web_frame_is_current(png):
             return
+        if hasattr(png, 'clock_generation'):
+            identity=(png.worker_id,png.content_key,png.generation,png.clock_generation)
+            if identity != getattr(self,'_web_live_published_identity',None) and not hasattr(png,'decoded_image'):
+                runner=getattr(self,'_web_frame_decode_runner',None)
+                bridge=getattr(self,'_web_live_bridge',None)
+                if runner is not None and bridge is not None:
+                    def decode_first():
+                        png.decoded_image=QImage.fromData(bytes(png))
+                        bridge.frame.emit(png,cue_ms,stage_ms)
+                    runner.submit(decode_first)
+                    return
         snapshot = getattr(self, "_web_live_snapshot", None)
         cue = (getattr(self, '_cue_lookup', None) or {}).get(str(getattr(snapshot,'cue_id','')))
         if cue is not None:
@@ -452,7 +542,7 @@ class StudioAdvancedFlowMixin:
         # snapshot/可见性；稳态帧走快速通道（旧路径每帧 ~6 次全画布拷贝+
         # 3.7MB 同步写盘 ≈30-60ms，用户实测视频层 ~10fps 一卡一卡）。
         payload = data if isinstance(data, (bytes, bytearray)) else None
-        image = None
+        image = getattr(data, 'decoded_image', None)
         if payload is None:
             # 兼容 QImage/tuple 旧形态（测试桩）。
             if isinstance(data, tuple):
@@ -497,7 +587,7 @@ class StudioAdvancedFlowMixin:
             self._advanced_cue_pixmap = QPixmap(pixmap)
             self._web_live_mirror_at = now
             try:
-                overlay.set_visual(pixmap, snapshot, animate_graph=False)
+                overlay.set_visual(pixmap, snapshot, animate_graph=False, **self._caption_binding_options(snapshot))
             except Exception:
                 return
             self._web_live_published_cue = str(getattr(self, "_web_live_cue_id", "") or "")
@@ -542,6 +632,7 @@ class StudioAdvancedFlowMixin:
                 try:
                     overlay.set_visual(
                         QPixmap.fromImage(target_image), snapshot, animate_graph=False,
+                        **self._caption_binding_options(snapshot),
                     )
                 except Exception:
                     return
@@ -610,6 +701,10 @@ class StudioAdvancedFlowMixin:
         self.ensure_active_subtitle_renderer(reason="web_live_exited")
 
     def _stop_web_live_preview(self, reason: str = "") -> None:
+        decoder=getattr(self,'_web_frame_decode_runner',None)
+        if decoder is not None:
+            decoder.close()
+            self._web_frame_decode_runner=None
         worker = getattr(self, "_web_live_worker", None)
         if worker is not None:
             worker.stop()
@@ -787,7 +882,7 @@ class StudioAdvancedFlowMixin:
         active_snapshot = (getattr(self, "_web_live_snapshot", None)
             if self._web_live_preview_enabled() and getattr(self, "_web_live_worker", None)
             else getattr(self, "_advanced_preview_snapshot", None))
-        if active_snapshot is not None and active_snapshot.stable_hash() != snapshot.stable_hash():
+        if active_snapshot is not None and self._caption_snapshot_hash(active_snapshot) != self._caption_snapshot_hash(snapshot):
             return elapsed_ms
         cue = self._cue_lookup.get(snapshot.cue_id)
         payload = recipe_payload_for_style(self.project.style_recipes, cue.style_id) if self.project and cue else {}
@@ -886,9 +981,9 @@ class StudioAdvancedFlowMixin:
         if cue is None:
             return
         preview_width, preview_height = self._advanced_preview_size()
-        snapshot = build_visual_cue_snapshot(
-            self.project, cue.id, width=preview_width, height=preview_height, fps=30.0,
-        )
+        snapshot = self._prepared_caption_snapshot(cue.id, preview_width, preview_height)
+        if snapshot is None:
+            return
         text_override = self._live_edit_text_overrides.get(cue.id)
         if text_override is not None and text_override != snapshot.text:
             snapshot = replace(snapshot, text=str(text_override))
@@ -953,6 +1048,7 @@ class StudioAdvancedFlowMixin:
 
                     if (
                         not _strip_store.is_complete(worker.strip_key)
+                        and not self._web_live_is_fresh()
                         and getattr(self, "_web_live_mirror_key", "") != worker.strip_key
                     ):
                         self._web_live_mirror_key = worker.strip_key
@@ -1203,12 +1299,15 @@ class StudioAdvancedFlowMixin:
         """Remotion cues that playback is likely to reach next."""
         if not self.project:
             return []
-        cues = self.project.cues
-        index = next((i for i, cue in enumerate(cues) if cue.id == cue_id), -1)
-        if index < 0:
+        runtime = self.session.runtime
+        cue = self._cue_lookup.get(cue_id)
+        if runtime is None or cue is None:
             return []
+        from bisect import bisect_right
+        index = bisect_right(runtime._cue_starts, cue.start_ms)
         upcoming: list[str] = []
-        for cue in cues[index + 1:index + 1 + lookahead]:
+        for item in runtime._cue_order[index:index+lookahead]:
+            cue = runtime.cue_by_id[item]
             payload = self.project.style_recipes.get(cue.style_id)
             if payload and route_recipe(payload).engine == "remotion":
                 upcoming.append(cue.id)
@@ -1230,9 +1329,8 @@ class StudioAdvancedFlowMixin:
             payload = project.style_recipes.get(cue.style_id) if cue else None
             if not (cue and payload and route_recipe(payload).engine == "remotion"):
                 continue
-            snapshot = build_visual_cue_snapshot(
-                project, cue.id, width=width, height=height, fps=30.0,
-            )
+            snapshot = self._prepared_caption_snapshot(cue.id,width,height)
+            if snapshot is None: continue
             web_theme = (
                 payload.get("webTheme")
                 if isinstance(payload, Mapping)
@@ -1419,7 +1517,7 @@ class StudioAdvancedFlowMixin:
             == str(getattr(getattr(self, "project", None), "project_id", ""))
             and getattr(identity, "project_id", "")
             == str(getattr(current_snapshot, "project_id", ""))
-            and identity.snapshot_hash == current_identity.snapshot_hash == current_snapshot.stable_hash()
+            and identity.snapshot_hash == current_identity.snapshot_hash == self._caption_snapshot_hash(current_snapshot)
             and getattr(identity, "graph_hash", "") == getattr(current_identity, "graph_hash", "")
             and identity.request_key == current_identity.request_key
             and identity_generation == current_identity_generation == int(
@@ -1469,7 +1567,7 @@ class StudioAdvancedFlowMixin:
         if (
             hasattr(self, "advanced_cue_overlay") and snapshot is not None
             and snapshot.cue_id == getattr(self._renderer_cue_at_playhead(), "id", "")
-            and snapshot.stable_hash() == identity.snapshot_hash
+            and self._caption_snapshot_hash(snapshot) == identity.snapshot_hash
         ):
             recipe_payload = (
                 snapshot.style_recipe
@@ -1808,7 +1906,7 @@ class StudioAdvancedFlowMixin:
         canonical_advanced = bool(
             isinstance(payload, Mapping)
             and payload
-            and route_recipe(payload).engine == "remotion"
+            and self._caption_is_advanced(cue, payload)
         )
         compositor_promotion = bool(
             cue
@@ -1885,9 +1983,8 @@ class StudioAdvancedFlowMixin:
                 continue
             if not (cue and payload and route_recipe(payload).engine == "remotion"):
                 continue
-            snapshot = build_visual_cue_snapshot(
-                project, cue.id, width=width, height=height, fps=30.0,
-            )
+            snapshot = self._prepared_caption_snapshot(cue.id,width,height)
+            if snapshot is None: continue
             key = live_layer_cache_key(
                 snapshot, width=width, height=height, device_pixel_ratio=dpr,
             )
@@ -1963,7 +2060,7 @@ class StudioAdvancedFlowMixin:
         advanced = bool(
             isinstance(payload, Mapping)
             and payload
-            and route_recipe(payload).engine == "remotion"
+            and self._caption_is_advanced(cue, payload)
         )
         cue_inside = self._selected_cue_is_at_playhead(cue)
         playhead_ms = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
@@ -2005,7 +2102,7 @@ class StudioAdvancedFlowMixin:
         live_snapshot = getattr(canvas, "_snapshot", None) if canvas is not None else None
         # Resolve once for this tick. Nested recipes are mutable, so a cache
         # retained across ticks could conceal an appearance edit.
-        live_snapshot_hash = live_snapshot.stable_hash() if live_snapshot is not None else ""
+        live_snapshot_hash = self._caption_snapshot_hash(live_snapshot) if live_snapshot is not None else ""
         source = getattr(canvas, "_source", QPixmap()) if canvas is not None else QPixmap()
         identity = self._advanced_preview_state.identity
         # 2026-09-02（十六轮）：已发布的 fidelity 帧通过了 generation 校验，
@@ -2186,7 +2283,7 @@ class StudioAdvancedFlowMixin:
         )
         route = "native"
         if isinstance(payload, Mapping) and payload:
-            route = route_recipe(payload).engine
+            route = 'remotion' if self._caption_is_advanced(cue, payload) else 'native'
         audio_cue_inside = bool(
             cue is not None and int(cue.start_ms) <= playhead < int(cue.end_ms)
         )

@@ -5,6 +5,7 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 
 | # | 标题 | 状态 | 一句话 |
 |---|---|---|---|
+| [0025](0025-passive-cue-and-prepared-playback.md) | 被动cue与预备呈现 | Accepted | active与人工selected分离，后台快照/节点缓存，页面生命周期不跟随瞬时越界 |
 | [0001](0001-service-layer-single-interface.md) | 服务层单一接口 | Accepted | UI 与字幕核心之间只经 `service.run_media_queue` 通信 |
 | [0002](0002-playback-single-truth-source.md) | Studio 播放单一真相源 | Accepted | `playback_clock` 是唯一呈现时钟权威，transport 同源派生 |
 | [0003](0003-dual-renderer-live-fidelity.md) | 双渲染器视觉管线 | Accepted | LIVE Qt 近似无条件立即发布，Remotion Fidelity 后台接管；近似 > 缺失 |

@@ -830,6 +830,30 @@ class WaveformTimeline(QWidget):
         ]
         self.invalidate_ranges(ranges, changed_ids)
 
+    def set_active_cues(self, cue_ids: Iterable[str]) -> None:
+        """Invalidate old/new playback markers without evicting the base raster."""
+        ids = frozenset(cue_ids)
+        changed = ids ^ getattr(self, 'active_cue_ids', frozenset())
+        self.active_cue_ids = ids
+        for cue_id in changed:
+            rect = self._active_cue_rect(cue_id)
+            if not rect.isEmpty():
+                super().update(rect.adjusted(-3, -3, 3, 3).toAlignedRect())
+
+    def _active_cue_rect(self, cue_id: str) -> QRectF:
+        cue = self._timeline_cue_by_id.get(cue_id)
+        if cue is None or cue.speaker_id in self.hidden_speakers:
+            return QRectF()
+        tracks, _, _ = self._track_layout()
+        track = tracks.get(cue.speaker_id)
+        if track is None:
+            return QRectF()
+        left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(cue.start_ms))
+        right = min(self._content_right(), self._time_to_x(cue.end_ms))
+        if right < left:
+            return QRectF()
+        return QRectF(left, track.top()+7, max(3., right-left), track.height()-14).intersected(self._track_viewport())
+
     def set_selected_ids(self, cue_ids: Iterable[str], active_id: str = "") -> None:
         self.selected_ids = {str(item) for item in cue_ids if str(item)}
         self.selected_id = str(active_id or (next(iter(self.selected_ids), "")))
@@ -1585,9 +1609,20 @@ class WaveformTimeline(QWidget):
                 painter.restore()
             self._paint_timing_guides(painter,palette)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        self._paint_active_cues(painter, palette)
         self._paint_transport_cursor(painter, palette)
         self._paint_edge_feedback(painter, palette)
         painter.end()
+
+    def _paint_active_cues(self, painter, palette):
+        painter.save()
+        painter.setClipRect(self._track_viewport())
+        painter.setPen(QPen(QColor(palette.playhead), 3))
+        for cue_id in getattr(self, 'active_cue_ids', ()):
+            rect = self._active_cue_rect(cue_id)
+            if not rect.isEmpty():
+                painter.drawLine(rect.bottomLeft(), rect.bottomRight())
+        painter.restore()
 
     def _paint_edge_feedback(self, painter, palette):
         speaker_rects, _translation, _waveform = self._track_layout()

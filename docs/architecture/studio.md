@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-11 cue边界：active_cue_ids只更新表格专用paint role与时间轴局部矩形，selected_cue_id归人工。selection-only revision共享已冻结内容；当前及后续两cue的样式、路由、hash、Web HTML在PlaybackCaptionCache后台准备。主题页面跨cue保留，六组DOM节点池、时钟暂时越界不退出、温热Web不再重复Qt备用光栅，首帧PNG后台解码。性能/浏览器捕帧/实际WGC三类证据独立，详见ADR-0025。
+
 2026-09-11：静态生成入口改为有界DesignSpec→本地确定性WebTheme；已选服务一稿与两个标注的本地对照，Provider失败仍可继续本地排版。显式多Provider试稿脚本独立运行、并发2/89秒，不自动跨服务。docs/design/caption-preferences.json持久化禁用规则与候选证据；未评分/拒绝稿不作为正例；与SOURCE SHA一起随包校验。完整契约见ADR-0024。
 
 2026-09-10追加：RenderCueDTO/持久化保留base_preset_id与appearance_generation；ASS与VisualCueSnapshot共用ResolvedCaptionStyle和缓存字体测量。VisualGraph使用max-content/nowrap，Web显式fonts.load→测量锁定→显现。审核Enter先提交并切行，seek/检查器按generation延后，人工文本独立持久保护。边界见ADR-0023。

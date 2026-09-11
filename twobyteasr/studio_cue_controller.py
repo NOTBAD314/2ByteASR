@@ -313,6 +313,7 @@ class StudioCueController:
                 )
         mark("selection_scope_timeline")
         playing_follow = not hydrate or getattr(page,'_review_fast_select',False)
+        page._selection_needs_hydration = playing_follow
         cursor_position = page.cue_text.textCursor().position() if not playing_follow else 0
         editor_had_focus = page.cue_text.hasFocus() if not playing_follow else False
         page._updating_editor = True

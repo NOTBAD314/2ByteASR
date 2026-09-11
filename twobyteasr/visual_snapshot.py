@@ -293,7 +293,10 @@ def build_visual_cue_snapshot(
     height: int | None = None,
     fps: float = 30.0,
 ) -> VisualCueSnapshot:
-    cue = next(item for item in project.cues if item.id == cue_id)
+    runtime = getattr(project, '_studio_state_runtime', None)
+    cue = runtime.cue_by_id.get(cue_id) if runtime is not None else None
+    if cue is None:
+        cue = next(item for item in project.cues if item.id == cue_id)
     resolved = resolve_cue_visual(project, cue)
     style = resolved.style
     from .resolved_caption_style import resolve_caption_style

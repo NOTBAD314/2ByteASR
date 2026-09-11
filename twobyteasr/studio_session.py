@@ -20,6 +20,9 @@ class StudioSession:
     project: SubtitleProject | None = None
     project_path: Path | None = None
     selected_cue_id: str = ""
+    # Transient presentation state, never serialized or used as an edit scope.
+    active_cue_id: str = ""
+    active_cue_ids: frozenset[str] = field(default_factory=frozenset)
     _cue_lookup: dict[str, StudioCue] = field(default_factory=dict)
     undo_stack: QUndoStack | None = None
     runtime: ProjectStateRuntime | None = None
@@ -33,6 +36,8 @@ class StudioSession:
         self.project = None
         self.project_path = None
         self.selected_cue_id = ""
+        self.active_cue_id = ""
+        self.active_cue_ids = frozenset()
         self._cue_lookup.clear()
         self.runtime = None
         if self.undo_stack is not None:

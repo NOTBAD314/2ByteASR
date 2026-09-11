@@ -1,0 +1,130 @@
+"""Prepare immutable caption snapshots off the GUI thread for cue transitions."""
+from __future__ import annotations
+from collections import OrderedDict
+from dataclasses import asdict, dataclass
+import threading
+from PySide6.QtCore import QObject, Signal
+
+
+def revision_key(revision, width, height):
+    return (revision.project_id, revision.mapping_revision, revision.visual_revision, int(width), int(height))
+
+
+@dataclass(frozen=True)
+class PreparedCaption:
+    snapshot: object
+    snapshot_hash: str
+    route: object
+    web: object = None
+
+
+def materialize_caption_project(revision):
+    """Called on a worker; JSON, font and recipe work never runs in playback GUI."""
+    from .studio_project import SubtitleProject, StudioCue, SubtitleStyle, StudioSpeaker, StudioMedia
+    from .studio_revisions import thaw_json
+    from .studio_runtime_state import state_for
+    project = SubtitleProject(project_id=revision.project_id,
+        media=StudioMedia('', width=revision.play_res_x, height=revision.play_res_y),
+        cues=[StudioCue(**cue.to_dict()) for cue in revision.cues],
+        styles=[SubtitleStyle(**asdict(style)) for style in revision.styles],
+        speakers=[StudioSpeaker(**speaker.to_dict()) for speaker in revision.speakers],
+        effects=thaw_json(revision.effects), style_recipes=thaw_json(revision.style_recipes),
+        generation_metadata=thaw_json(revision.generation_metadata) or {},
+        studio_state=thaw_json(revision.studio_state) or {},
+        render_settings={'play_res_x':revision.play_res_x, 'play_res_y':revision.play_res_y})
+    state_for(project)
+    return project
+
+
+class PlaybackCaptionCache(QObject):
+    ready = Signal(object, object)
+    failed = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._lock = threading.Lock()
+        self._frames = OrderedDict()
+        self._pending = None
+        self._running = False
+        self._closed = False
+        self._wake = threading.Event()
+        self.prepared_count = 0
+        self._materialized = None
+        self._materialized_key = None
+
+    def snapshot(self, revision, cue_id, width, height):
+        prepared = self.prepared(revision,cue_id,width,height)
+        return prepared.snapshot if prepared else None
+
+    def prepared(self, revision, cue_id, width, height):
+        key = (*revision_key(revision,width,height), cue_id)
+        with self._lock:
+            return self._frames.get(key)
+
+    def prepare(self, revision, cue_ids, width, height):
+        group = revision_key(revision,width,height)
+        with self._lock:
+            if self._closed: return
+            missing = tuple(cue_id for cue_id in cue_ids if (*group,cue_id) not in self._frames)
+            if not missing: return
+            self._pending = (revision, missing, width, height)
+            self._wake.set()
+            if self._running: return
+            self._running = True
+        threading.Thread(target=self._work, name='caption-prepare', daemon=True).start()
+
+    def _work(self):
+        project = self._materialized
+        current = self._materialized_key
+        while True:
+            self._wake.wait()
+            with self._lock:
+                task = self._pending
+                self._pending = None
+                self._wake.clear()
+                if self._closed:
+                    self._running = False
+                    return
+                if task is None: continue
+            revision, ids, width, height = task
+            key = revision_key(revision,width,height)
+            ready_ids = []
+            try:
+                if current != key:
+                    project = materialize_caption_project(revision)
+                    current = key
+                    self._materialized, self._materialized_key = project, key
+                from .visual_snapshot import build_visual_cue_snapshot
+                for cue_id in ids:
+                    with self._lock:
+                        if self._closed: break
+                        if (*key,cue_id) in self._frames: continue
+                    snapshot = build_visual_cue_snapshot(project, cue_id, width=width, height=height, fps=30.)
+                    from .style_recipe import route_recipe
+                    route = route_recipe(snapshot.style_recipe)
+                    web = None
+                    theme = snapshot.style_recipe.get('webTheme')
+                    if theme:
+                        from .live_web_preview import prepare_web_configuration
+                        cue = project._studio_state_runtime.cue_by_id[cue_id]
+                        speaker = next((item.name or '' for item in project.speakers if item.id==cue.speaker_id), '')
+                        web = prepare_web_configuration(theme,snapshot.text,speaker,(cue.end_ms-cue.start_ms)/1000.,
+                            snapshot.style_recipe.get('layout',{}).get('webPlacement'))
+                    prepared = PreparedCaption(snapshot,snapshot.stable_hash(),route,web)
+                    with self._lock:
+                        if self._closed: break
+                        self._frames[(*key,cue_id)] = prepared
+                        self.prepared_count += 1
+                        while len(self._frames)>96: self._frames.popitem(last=False)
+                    ready_ids.append(cue_id)
+                if ready_ids and not self._closed: self.ready.emit(key, tuple(ready_ids))
+            except Exception as exc:
+                try: self.failed.emit(f'{type(exc).__name__}: {exc}')
+                except RuntimeError: pass
+
+    def close(self):
+        with self._lock:
+            self._closed=True
+            self._pending=None
+            self._frames.clear()
+            self._wake.set()

@@ -192,10 +192,9 @@ class AdvancedLiveCanvas(QLabel):
             "opacity": float(self._display_opacity), "scene_id": graph_hash, "visualGraph_hash": graph_hash,
         }
 
-    def set_visual(self, pixmap: QPixmap, snapshot, *, animate_graph: bool = True, prepared_scene=_UNPREPARED_SCENE) -> None:
+    def set_visual(self, pixmap: QPixmap, snapshot, *, animate_graph: bool = True, prepared_scene=_UNPREPARED_SCENE, known_snapshot_hash=None) -> None:
         self._publication_revoked = False
-        snapshot_hash = snapshot.stable_hash() if snapshot is not None else ""
-        current_hash = self._snapshot.stable_hash() if self._snapshot is not None else ""
+        snapshot_hash = known_snapshot_hash if known_snapshot_hash is not None else snapshot.stable_hash() if snapshot is not None else ""
         binding = (pixmap.cacheKey(), snapshot_hash, bool(animate_graph))
         if (
             not self._source.isNull()

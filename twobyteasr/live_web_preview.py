@@ -15,6 +15,8 @@ import os
 import threading
 import time
 from collections import OrderedDict
+from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any, Callable, Mapping
 
 from PySide6.QtCore import QObject, Signal
@@ -25,6 +27,39 @@ _RECORD_POLL_SECONDS = 0.010   # 录制期推帧采样节奏（screencast 60fps�
 _TAIL_MS = 400.0               # 出场尾巴（与 provider 的出界窗口一致）
 _MAX_CONSECUTIVE_FAILURES = 3
 _WARM_QUEUE_CAP = 8
+
+
+@dataclass(frozen=True)
+class WebPreviewConfiguration:
+    html: str
+    theme_key: str
+    strip_key: str
+    text: str
+    speaker: str
+    duration: float
+    placement: dict
+    explicit_motion: bool
+
+
+@lru_cache(maxsize=8)
+def _compiled_theme_page(serialized_theme):
+    from .web_theme import theme_archive_html
+    return theme_archive_html(json.loads(serialized_theme), sample_text='字幕预览',
+        speaker='', duration_seconds=3., auto_replay=False)
+
+
+def prepare_web_configuration(theme, text, speaker='', duration_seconds=3., placement=None):
+    """Compile once per theme on the caption preparation worker."""
+    from .web_placement import normalize_placement
+    text = str(text or '字幕预览ABC123')
+    speaker = str(speaker or '')
+    duration = max(.05, float(duration_seconds))
+    placement = normalize_placement(placement)
+    serialized = json.dumps(document_theme_digest(theme), ensure_ascii=False, sort_keys=True)
+    theme_key = hashlib.sha1(serialized.encode('utf8')).hexdigest()[:16]
+    strip_key = _strip_key_for(theme_key, json.dumps([text,speaker,round(duration,3),placement], ensure_ascii=False, sort_keys=True))
+    return WebPreviewConfiguration(_compiled_theme_page(serialized),theme_key,strip_key,text,speaker,duration,
+        placement,bool(theme.get('motionSpec')))
 
 
 def document_theme_digest(theme: Mapping[str, Any]) -> dict[str, Any]:
@@ -315,36 +350,15 @@ class LiveWebPreviewWorker(QObject):
         duration_seconds: float | None = None,
         placement: Mapping[str, Any] | None = None,
     ) -> str:
-        """(Re)build the preview page HTML; returns the theme (html) key."""
-        from .web_theme import theme_archive_html
+        """Compatibility for editors; playback submits an already prepared object."""
+        return self.configure_prepared(prepare_web_configuration(theme,text,speaker,
+            duration_seconds if duration_seconds is not None else (self._loop_seconds or 2.4),placement))
 
-        duration = float(
-            duration_seconds if duration_seconds is not None
-            else (self._loop_seconds or 2.4)
-        )
-        text = str(text or "字幕预览ABC123")
-        speaker = str(speaker or "")
-        from .web_placement import normalize_placement
-        placement = normalize_placement(placement)
-        html = theme_archive_html(
-            dict(theme),
-            sample_text=text,
-            speaker=speaker,
-            duration_seconds=duration,
-            auto_replay=False,
-            placement=placement,
-        )
-        # 二十二轮契约保留：主题键与文案分离（同主题换文案不整页重载）。
-        theme_key = hashlib.sha1(
-            json.dumps(
-                [document_theme_digest(dict(theme))],
-                ensure_ascii=False, sort_keys=True,
-            ).encode("utf-8")
-        ).hexdigest()[:16]
-        # 二十四轮：条带身份 = 主题键 + 文案（换文案=新条带）。
-        strip_key = _strip_key_for(theme_key, json.dumps([text, speaker, round(duration, 3), placement], ensure_ascii=False, sort_keys=True))
+    def configure_prepared(self, prepared: WebPreviewConfiguration) -> str:
+        html,theme_key,strip_key = prepared.html,prepared.theme_key,prepared.strip_key
+        text,speaker,duration,placement = prepared.text,prepared.speaker,prepared.duration,prepared.placement
         with self._html_lock:
-            self._explicit_motion_clock = bool(theme.get('motionSpec'))
+            self._explicit_motion_clock = prepared.explicit_motion
             if self._strip_key != strip_key:
                 self._configuration_generation += 1
             self._html = html
@@ -368,6 +382,13 @@ class LiveWebPreviewWorker(QObject):
         # Browser/font warmup is shared. Never navigate the active consumer's
         # page to an upcoming cue or record whole strips behind a page lock.
         return
+
+    def warm_prepared(self, prepared) -> None:
+        with self._html_lock:
+            if prepared.theme_key != self._theme_key: return
+            self._warm_queue = [item for item in self._warm_queue if item['text'] != prepared.text]
+            self._warm_queue.append({'text':prepared.text,'speaker':prepared.speaker})
+            self._warm_queue = self._warm_queue[-4:]
 
     def mark_dirty(self) -> None:
         """Recovery path: drop the active strip and force a page reload."""
@@ -431,8 +452,11 @@ class LiveWebPreviewWorker(QObject):
                 if info_clock_generation != generation_of_clock():
                     continue
                 if info is None:
-                    self.exited.emit()
-                    return
+                    # At a cue boundary the clock can outrun the GUI binding
+                    # by one tick. An inactive cue is not a dead browser lease.
+                    # Explicit stop/project close still retires this worker.
+                    self._stop.wait(.005)
+                    continue
                 with self._html_lock:
                     generation = self._configuration_generation
                     theme_key, content_key = self._theme_key, self._strip_key
@@ -446,13 +470,19 @@ class LiveWebPreviewWorker(QObject):
                 try:
                     if loaded_content != content_key or dirty:
                         t0 = time.perf_counter()
+                        with self._html_lock:
+                            upcoming, self._warm_queue = self._warm_queue, []
                         if loaded_theme != theme_key or dirty:
                             service.live_set(html, width=self._width, height=self._height)
+                            # Theme HTML is shared across cues; bind the first
+                            # caption before publishing any generic seed pixels.
+                            service.live_text(text=text, speaker=speaker, duration_ms=span, placement=placement, prepared_cues=upcoming)
                             phase = "page_load"
                         else:
-                            service.live_text(text=text, speaker=speaker, duration_ms=span, placement=placement)
+                            service.live_text(text=text, speaker=speaker, duration_ms=span, placement=placement, prepared_cues=upcoming)
                             phase = "cue_dom"
                         self._metric(phase, t0)
+                        self.metrics[-1].update(getattr(service,'last_live_text_metrics',{}))
                         loaded_theme, loaded_content = theme_key, content_key
                         with self._html_lock:
                             if generation == self._configuration_generation:
@@ -579,7 +609,7 @@ class LiveWebPreviewWorker(QObject):
     # ------------------------------------------------------------------
 
     def _resolve_time(self, started: float):
-        """None (exit) | (cue_ms, stage_ms, playing, rate)."""
+        """None (temporarily inactive) | (cue_ms, stage_ms, playing, rate)."""
         if self._time_provider is not None:
             value = self._time_provider()
             if value is None:
