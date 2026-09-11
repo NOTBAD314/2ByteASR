@@ -1,0 +1,140 @@
+{
+  "ok": true,
+  "strict": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 4,
+    "findings": [
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.wt-cue` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".wt-cue",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\A\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.type-grain,.type-scan` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".type-grain,.type-scan",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\A\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.foil-shimmer` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".foil-shimmer",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\A\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.crt-local` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".crt-local",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\A\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "duration": 3,
+    "samples": [
+      0.18,
+      1.5,
+      1.873,
+      2.84
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 0,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "specPath": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\A\\hyperframes\\index.motion.json",
+    "samples": 61
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      0.18,
+      1.5,
+      1.873,
+      2.84
+    ],
+    "checked": 6,
+    "passed": 6
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  },
+  "_meta": {
+    "version": "0.7.57",
+    "latestVersion": "0.8.33",
+    "updateAvailable": true
+  }
+}

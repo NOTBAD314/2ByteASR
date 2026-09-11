@@ -1,0 +1,295 @@
+{
+  "ok": true,
+  "strict": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 4,
+    "findings": [
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.wt-cue` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".wt-cue",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.type-grain,.type-scan` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".type-grain,.type-scan",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.foil-shimmer` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".foil-shimmer",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      },
+      {
+        "code": "pointer_events_none",
+        "severity": "info",
+        "message": "`.crt-local` sets `pointer-events: none`. Elements matching this selector are harder to select in the Studio preview.",
+        "selector": ".crt-local",
+        "dataAttributes": {},
+        "sourceFile": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\B\\hyperframes\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "If these elements should be selectable in the Studio, remove `pointer-events: none` or move it to a wrapper that doesn't contain editable content."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 4,
+    "findings": [
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 0.18,
+        "selector": "div.foil-shimmer",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 262.67,
+          "top": 799.16,
+          "right": 404.17,
+          "bottom": 1001.4,
+          "width": 141.5,
+          "height": 202.24
+        },
+        "containerSelector": "div.b-rim",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 345.62,
+          "top": 794.28,
+          "right": 557.38,
+          "bottom": 1006.29,
+          "width": 211.76,
+          "height": 212.01
+        },
+        "overflow": {
+          "left": 82.95
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 262.67,
+          "y": 799.16,
+          "width": 141.5,
+          "height": 202.24
+        },
+        "firstSeen": 0.18,
+        "lastSeen": 0.18,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 1.5,
+        "selector": "div.foil-shimmer",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 489.43,
+          "top": 799.02,
+          "right": 634.43,
+          "bottom": 1006.02,
+          "width": 145,
+          "height": 207
+        },
+        "containerSelector": "div.b-rim",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 343,
+          "top": 794.02,
+          "right": 560,
+          "bottom": 1011.02,
+          "width": 217,
+          "height": 217
+        },
+        "overflow": {
+          "right": 74.43
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 489.43,
+          "y": 799.02,
+          "width": 145,
+          "height": 207
+        },
+        "firstSeen": 1.5,
+        "lastSeen": 1.5,
+        "occurrences": 1
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 2.84,
+        "selector": "div.foil-shimmer",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": 527.5,
+          "top": 799.93,
+          "right": 671.54,
+          "bottom": 1005.59,
+          "width": 144.05,
+          "height": 205.65
+        },
+        "containerSelector": "div.b-rim",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 343.71,
+          "top": 794.96,
+          "right": 559.29,
+          "bottom": 1010.55,
+          "width": 215.57,
+          "height": 215.59
+        },
+        "overflow": {
+          "right": 112.25
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 527.5,
+          "y": 799.93,
+          "width": 144.05,
+          "height": 205.65
+        },
+        "firstSeen": 2.84,
+        "lastSeen": 2.84,
+        "occurrences": 1
+      },
+      {
+        "code": "escaped_container",
+        "severity": "info",
+        "time": 2.84,
+        "selector": "div.foil-shimmer",
+        "message": "Positioned element renders far outside its offset parent — its coordinates were likely computed in a different frame (canvas/viewport pixels).",
+        "rect": {
+          "left": 527.5,
+          "top": 799.93,
+          "right": 671.54,
+          "bottom": 1005.59,
+          "width": 144.05,
+          "height": 205.65
+        },
+        "containerSelector": "div.b-rim",
+        "text": "",
+        "fixHint": "Compute left/top in the offset parent's frame (subtract its rect), or mark intentional placement with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 343.71,
+          "top": 794.96,
+          "right": 559.29,
+          "bottom": 1010.55,
+          "width": 215.57,
+          "height": 215.59
+        },
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 527.5,
+          "y": 799.93,
+          "width": 144.05,
+          "height": 205.65
+        },
+        "firstSeen": 2.84,
+        "lastSeen": 2.84,
+        "occurrences": 1
+      }
+    ],
+    "duration": 3,
+    "samples": [
+      0.18,
+      1.5,
+      1.873,
+      2.84
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 4,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "specPath": "C:\\Users\\12\\Desktop\\2ByteASR\\examples\\web-themes\\balatro-material-20260911\\B\\hyperframes\\index.motion.json",
+    "samples": 61
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      0.18,
+      1.5,
+      1.873,
+      2.84
+    ],
+    "checked": 8,
+    "passed": 8
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  },
+  "_meta": {
+    "version": "0.7.57",
+    "latestVersion": "0.8.33",
+    "updateAvailable": true
+  }
+}

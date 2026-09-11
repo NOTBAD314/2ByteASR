@@ -1,0 +1,1343 @@
+{
+  "id": "B",
+  "theme": "Balatro · 金币压印",
+  "paused_truth": {
+    "timestamp": 1789111244.6578896,
+    "project": {
+      "project_id": "ea4cd054a0214ef5b051c482778d4fc4",
+      "selected_cue_id": "balatro",
+      "cue_start_ms": 0,
+      "cue_end_ms": 3000,
+      "cue_text": "啊感觉他就是你看",
+      "cue_style_id": "ai-recipe-5372add6f54f-style",
+      "cue_effect_id": "ai-recipe-5372add6f54f-motion",
+      "cue_position": [
+        null,
+        null
+      ],
+      "cue_alignment": 2,
+      "cue_scale": [
+        100.0,
+        100.0
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "media": {
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\visible-playback-v2\\media\\subtitle-safe\\V1-30s.mp4",
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    "effective_style": {
+      "id": "ai-recipe-5372add6f54f-style",
+      "font": "Cubic 11",
+      "size": 99.0,
+      "fill": "#ffe5ba6b",
+      "outline": "#e5ba6b",
+      "outline_width": 3.0,
+      "shadow": 2.0,
+      "alignment": 2,
+      "position": [
+        null,
+        null
+      ],
+      "scale": [
+        100.0,
+        100.0
+      ],
+      "margin": [
+        40,
+        40,
+        54
+      ]
+    },
+    "ass": {
+      "preview_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+      "play_res": [
+        1920,
+        1080
+      ],
+      "dialogue_count": 1,
+      "matching_dialogue_for_cue": [
+        "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+      ],
+      "first_few_dialogue": [
+        "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+      ]
+    },
+    "mpv": {
+      "sid": 1,
+      "track-list": [
+        {
+          "id": 1,
+          "type": "video",
+          "src-id": 1,
+          "image": false,
+          "albumart": false,
+          "default": true,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": false,
+          "selected": true,
+          "main-selection": 0,
+          "ff-index": 0,
+          "decoder": "h264",
+          "decoder-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "codec": "h264",
+          "codec-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "codec-profile": "Constrained Baseline",
+          "demux-w": 1920,
+          "demux-h": 1080,
+          "demux-fps": 60.0,
+          "demux-bitrate": 20780365,
+          "demux-par": 1.0,
+          "demux-duration": 30.0,
+          "metadata": {
+            "language": "und",
+            "handler_name": "VideoHandler",
+            "encoder": "Lavc63.1.100 libx264"
+          }
+        },
+        {
+          "id": 1,
+          "type": "audio",
+          "src-id": 2,
+          "audio-channels": 2,
+          "image": false,
+          "albumart": false,
+          "default": true,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": false,
+          "selected": false,
+          "ff-index": 1,
+          "decoder": "aac",
+          "decoder-desc": "AAC (Advanced Audio Coding)",
+          "codec": "aac",
+          "codec-desc": "AAC (Advanced Audio Coding)",
+          "demux-channel-count": 2,
+          "demux-channels": "stereo",
+          "demux-samplerate": 48000,
+          "demux-bitrate": 2275,
+          "demux-duration": 30.0,
+          "metadata": {
+            "language": "und",
+            "handler_name": "SoundHandler"
+          }
+        },
+        {
+          "id": 1,
+          "type": "sub",
+          "title": "ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+          "image": false,
+          "albumart": false,
+          "default": false,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": true,
+          "selected": true,
+          "main-selection": 0,
+          "external-filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+          "ff-index": 0,
+          "decoder": "ssa",
+          "decoder-desc": "ASS (Advanced SubStation Alpha) subtitle",
+          "codec": "ass",
+          "codec-desc": "Advanced Sub Station Alpha"
+        }
+      ],
+      "video-out-params": {
+        "pixelformat": "d3d11",
+        "hw-pixelformat": "nv12",
+        "average-bpp": 12,
+        "w": 1920,
+        "h": 1080,
+        "dw": 1920,
+        "dh": 1080,
+        "crop-x": 0,
+        "crop-y": 0,
+        "crop-w": 1920,
+        "crop-h": 1080,
+        "aspect": 1.777778,
+        "aspect-name": "16:9",
+        "par": 1.0,
+        "sar": 1.777778,
+        "sar-name": "16:9",
+        "colormatrix": "bt.709",
+        "colorlevels": "limited",
+        "primaries": "bt.709",
+        "gamma": "bt.1886",
+        "sig-peak": 0.0,
+        "light": "display",
+        "chroma-location": "mpeg2/4/h264",
+        "stereo-in": "mono",
+        "rotate": 0,
+        "alpha": "none"
+      },
+      "panscan": 0.0,
+      "zoom": "error:mpv command failed: property not found",
+      "crop": "error:mpv command failed: property not found",
+      "sub-text": "",
+      "sub-visibility": false,
+      "osd-dimensions": {
+        "w": 1050,
+        "h": 805,
+        "par": 1.0,
+        "aspect": 1.304348,
+        "mt": 107,
+        "mb": 108,
+        "ml": 0,
+        "mr": 0
+      },
+      "display-fps": 60.0,
+      "studio_subtitle": {
+        "studio_subtitle_sid": 1,
+        "studio_subtitle_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+        "subtitle_visible": false,
+        "sid": 1,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "video",
+            "src-id": 1,
+            "image": false,
+            "albumart": false,
+            "default": true,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "h264",
+            "decoder-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec": "h264",
+            "codec-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec-profile": "Constrained Baseline",
+            "demux-w": 1920,
+            "demux-h": 1080,
+            "demux-fps": 60.0,
+            "demux-bitrate": 20780365,
+            "demux-par": 1.0,
+            "demux-duration": 30.0,
+            "metadata": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.1.100 libx264"
+            }
+          },
+          {
+            "id": 1,
+            "type": "audio",
+            "src-id": 2,
+            "audio-channels": 2,
+            "image": false,
+            "albumart": false,
+            "default": true,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": false,
+            "ff-index": 1,
+            "decoder": "aac",
+            "decoder-desc": "AAC (Advanced Audio Coding)",
+            "codec": "aac",
+            "codec-desc": "AAC (Advanced Audio Coding)",
+            "demux-channel-count": 2,
+            "demux-channels": "stereo",
+            "demux-samplerate": 48000,
+            "demux-bitrate": 2275,
+            "demux-duration": 30.0,
+            "metadata": {
+              "language": "und",
+              "handler_name": "SoundHandler"
+            }
+          },
+          {
+            "id": 1,
+            "type": "sub",
+            "title": "ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": true,
+            "selected": true,
+            "main-selection": 0,
+            "external-filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+            "ff-index": 0,
+            "decoder": "ssa",
+            "decoder-desc": "ASS (Advanced SubStation Alpha) subtitle",
+            "codec": "ass",
+            "codec-desc": "Advanced Sub Station Alpha"
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "overlay_cue_id": "balatro",
+      "source_rect": [
+        155.25,
+        336.125,
+        289.5,
+        52.875
+      ],
+      "ass_anchor": [
+        960,
+        1026
+      ],
+      "video_content_rect": [
+        0.0,
+        61.25,
+        600.0,
+        337.5
+      ],
+      "scale_x": 0.3125,
+      "scale_y": 0.3125,
+      "offset_from_content": [
+        300.0,
+        259.375
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "video_size": [
+        960,
+        540
+      ]
+    },
+    "correspondence": {
+      "cue_text_normalized": "啊感觉他就是你看",
+      "mpv_sub_text": null,
+      "ass_events_containing_text": [
+        "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+      ],
+      "warning": null
+    },
+    "project_cue": "balatro",
+    "selected_cue": "balatro",
+    "overlay_cue": "balatro",
+    "ass_event": "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+  },
+  "snapshot": {
+    "cue_id": "balatro",
+    "text": "啊感觉他就是你看",
+    "start_ms": 0,
+    "end_ms": 3000,
+    "font_family": "Source Han Sans SC",
+    "font_size": 99.0,
+    "font_weight": 800,
+    "italic": false,
+    "letter_spacing": 0.0,
+    "fill": {
+      "type": "solid",
+      "color": "#ffe5ba6b"
+    },
+    "strokes": [
+      {
+        "color": "#e5ba6b",
+        "width": 3.0,
+        "alignment": "OUTSIDE"
+      },
+      {
+        "color": "#000000",
+        "width": 1.0,
+        "alignment": "OUTSIDE"
+      }
+    ],
+    "shadow": {
+      "enabled": true,
+      "color": "#FF000000",
+      "opacity": 0.48,
+      "offset_x": 2.0,
+      "offset_y": 2.0,
+      "blur_radius": 3.0,
+      "blur": 3.0,
+      "spread": 0.0,
+      "strength": 2.0
+    },
+    "glow": {
+      "enabled": false,
+      "color": "#FFFFFFFF",
+      "opacity": 0.0,
+      "radius": 0.0,
+      "blur": 0.0,
+      "intensity": 1.0,
+      "spread": 0.0,
+      "strength": 0.0
+    },
+    "playres_x": 1920,
+    "playres_y": 1080,
+    "position_x": 960.0,
+    "position_y": 1026.0,
+    "alignment": 2,
+    "anchor_x": 0.5,
+    "anchor_y": 1.0,
+    "scale_x": 1.0,
+    "scale_y": 1.0,
+    "rotation": 0.0,
+    "style_recipe": {
+      "name": "Balatro · 金币压印",
+      "engine": "remotion",
+      "typography": {
+        "bold": true,
+        "fontFamily": "Source Han Sans SC",
+        "fontSize": 99.0,
+        "italic": false,
+        "scaleX": 100.0,
+        "scaleY": 100.0,
+        "spacing": 0.0
+      },
+      "layout": {
+        "alignment": 2,
+        "fitLocked": true,
+        "marginL": 40,
+        "marginR": 40,
+        "marginV": 54,
+        "maxWidthPx": 1822.0,
+        "positionX": null,
+        "positionY": null,
+        "singleLine": true,
+        "webPlacement": {
+          "version": 1,
+          "x": 0.5,
+          "y": 0.95,
+          "originX": 0.5,
+          "originY": 0.95,
+          "scaleX": 1.0,
+          "scaleY": 1.0,
+          "rotation": 0.0
+        }
+      },
+      "colors": {
+        "background": "#000000",
+        "fill": "#ffe5ba6b",
+        "outline": "#e5ba6b"
+      },
+      "outline": {
+        "color": "#e5ba6b",
+        "layers": [
+          {
+            "color": "#e5ba6b",
+            "width": 3.0
+          },
+          {
+            "color": "#000000",
+            "width": 1.0
+          }
+        ],
+        "shadow": {
+          "enabled": true,
+          "color": "#FF000000",
+          "opacity": 0.48,
+          "offset_x": 2.0,
+          "offset_y": 2.0,
+          "blur_radius": 3.0,
+          "blur": 3.0,
+          "spread": 0.0,
+          "strength": 2.0
+        },
+        "width": 3.0
+      },
+      "background": {
+        "color": "#000000",
+        "enabled": false
+      },
+      "motion": {
+        "mode": "none",
+        "origin": "none"
+      },
+      "wordHighlight": {},
+      "effects": {},
+      "ass": {
+        "enabled": false,
+        "tags": []
+      },
+      "webTheme": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "Balatro · 金币压印",
+        "concept": "用户负评返修；实体材质与字面交互，非本地默认生成稿。",
+        "palette": {
+          "primary": "#e5ba6b",
+          "secondary": "",
+          "background": "",
+          "accent": "",
+          "text": "#e5ba6b"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"object b-mint\"><div class=\"b-case card-slider\"><div class=\"b-edge\"></div><div class=\"b-band micro\"><span class=\"joker-mark\">JOKER</span><span>GOLD EDITION</span><div class=\"chips-stack\"><i></i><i></i></div><i class=\"mult-flame\"></i></div><div class=\"b-imprint\"><div class=\"lettering\"><span class=\"ink\" data-semantic-text=\"true\">{{text}}</span><span class=\"type-grain\" aria-hidden=\"true\">{{text}}</span><span class=\"type-scan\" aria-hidden=\"true\">{{text}}</span></div></div><div class=\"crt-local\"></div><div class=\"b-stud stud-one\"></div><div class=\"b-stud stud-two\"></div></div><div class=\"b-coin\"><div class=\"b-rim\"><div class=\"b-die\"><b>$</b><span class=\"micro\">LUCKY</span></div><div class=\"foil-shimmer\"></div><i class=\"b-shine\"></i></div></div><div class=\"b-strike\"></div></div>",
+        "cueCss": ".wt-cue{position:absolute;inset:0;pointer-events:none}\n.object{position:absolute;transform-style:flat}\n.lettering{position:absolute;display:grid;place-items:center;white-space:nowrap;text-align:center}\n.lettering span{grid-area:1/1;font-family:var(--wt-font);font-size:var(--wt-size);line-height:1.16;font-weight:400;font-synthesis:none;letter-spacing:0;white-space:nowrap;display:block}\n.ink{position:relative;z-index:2;color:#eeddba}\n.type-grain,.type-scan{position:relative;z-index:3;color:transparent;-webkit-text-fill-color:transparent;background-clip:text;-webkit-background-clip:text;pointer-events:none}\n.type-grain{background-image:repeating-linear-gradient(0deg,transparent 0.000000vh 0.277778vh,rgba(24,16,8,.8) 0.277778vh 0.370370vh);opacity:.16}\n.type-scan{background-color:#fff1c5;clip-path:inset(38% 0% 48% 0%);opacity:.55}\n.micro{font:400 1.388889vh var(--wt-font);letter-spacing:0.185185vh}\n.chips-stack{position:absolute;width:3.333333vh;height:2.314815vh}\n.chips-stack i{position:absolute;left:0;width:2.685185vh;height:0.833333vh;border-radius:50%;border:0.185185vh solid #91a9ab;background:#365a68;box-shadow:0 0.277778vh 0 #233d47}\n.chips-stack i:first-child{top:0.925926vh}.chips-stack i:last-child{top:0;left:0.277778vh}\n.mult-flame{display:inline-block;width:1.296296vh;height:1.574074vh;background:#a14742;clip-path:polygon(0% 100%,10% 40%,35% 65%,50% 0%,65% 50%,86% 27%,100% 100%)}\n.foil-shimmer{position:absolute;pointer-events:none;background:linear-gradient(110deg,transparent 15%,rgba(255,238,173,.35) 40%,rgba(215,154,163,.28) 52%,rgba(155,191,167,.25) 61%,transparent 84%)}\n.crt-local{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0.000000vh 0.277778vh,rgba(8,12,9,.16) 0.277778vh 0.370370vh)}\n\n.b-mint{left:30.833333vh;top:74.629630vh;width:116.111111vh;height:19.722222vh;perspective:111.111111vh}\n.b-case{position:absolute;left:10.925926vh;right:0;top:0.925926vh;height:16.666667vh;background:repeating-linear-gradient(0deg,rgba(166,115,56,.08) 0.000000vh 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(100deg,#34281c,#241f17 65%,#38281b);border:0.277778vh solid #917343;border-radius:1.851852vh 0.925926vh 0.925926vh 1.851852vh;box-shadow:inset 0 0 0 0.370370vh #17150f,inset 0 0 0 0.462963vh #795931,0 0.555556vh 0 #17140e,0 0.925926vh 0 #5c4126,0 1.481481vh 1.481481vh rgba(14,11,6,.34);overflow:hidden}\n.b-edge{position:absolute;top:0.740741vh;left:0.925926vh;right:0.925926vh;height:0.277778vh;background:linear-gradient(90deg,#635032,#be9960,#5a4529);opacity:.7}\n.b-band{position:absolute;left:11.574074vh;right:2.314815vh;top:1.296296vh;height:2.222222vh;color:#9b8158;font-size:1.203704vh;letter-spacing:0.370370vh;display:flex;gap:2.222222vh}.b-band span:nth-child(2){margin-left:auto;font-size:1.018519vh;letter-spacing:0.185185vh}.b-band .chips-stack{position:relative;transform:scale(.52);width:2.314815vh;top:-0.185185vh}.b-band .mult-flame{position:relative;top:0.000000vh;width:0.925926vh;height:1.388889vh}\n.b-imprint{position:absolute;left:11.574074vh;right:3.703704vh;top:3.981481vh;height:10.648148vh}.b-imprint .lettering{inset:0}.b-imprint .ink{color:#e5ba6b;text-shadow:0 0.277778vh 0 #81522c,0.092593vh 0.370370vh 0 #0c0b08}.b-imprint .type-grain{background-image:repeating-linear-gradient(0deg,transparent 0.000000vh 0.185185vh,rgba(53,31,9,.95) 0.185185vh 0.370370vh,transparent 0.370370vh 0.648148vh);opacity:.2}.b-imprint .type-scan{background-color:#fff0ba;opacity:.72}\n.b-case .crt-local{opacity:.3}.b-stud{position:absolute;right:1.666667vh;width:0.555556vh;height:0.555556vh;background:#997646;box-shadow:0 0.185185vh 0 #0a0906;border-radius:50%}.stud-one{top:1.481481vh}.stud-two{bottom:1.296296vh}\n.b-coin{position:absolute;left:0.925926vh;top:-1.111111vh;width:20.092593vh;height:20.092593vh;perspective:74.074074vh;transform-origin:50% 50%}\n.b-rim{position:absolute;inset:0;border-radius:50%;border:0.462963vh solid #ae8040;background:repeating-conic-gradient(#a97935 0deg 5deg,#e0b965 5deg 10deg);box-shadow:0 0.462963vh 0 #6b4827,0 0.833333vh 0 #33281a,0 1.203704vh 1.666667vh rgba(14,10,5,.40);overflow:hidden}\n.b-die{position:absolute;inset:1.203704vh;border-radius:50%;border:0.370370vh solid #edcc81;background:radial-gradient(ellipse at 35% 20%,#e2c37b,#bd8d48 65%,#9f7137);box-shadow:inset 0 0 0 0.370370vh #986932,inset 0 0 0 0.555556vh #d9ad5d,inset 0 0.648148vh 1.111111vh rgba(51,29,6,.23)}\n.b-die b{position:absolute;inset:1.018519vh 0 0;display:flex;justify-content:center;font:400 10.648148vh var(--wt-font);color:#604624;text-shadow:0.092593vh 0.185185vh 0 #e6ca8a}.b-die span{position:absolute;bottom:1.944444vh;left:0;right:0;text-align:center;color:#79552d;font-size:1.203704vh;letter-spacing:0.462963vh}\n.b-rim .foil-shimmer{left:-8.333333vh;top:0;width:13.425926vh;height:100%;opacity:.75}.b-shine{position:absolute;right:3.240741vh;top:1.851852vh;width:2.129630vh;height:2.129630vh;background:#fff0bf;clip-path:polygon(43% 0%,57% 0%,57% 40%,100% 40%,100% 60%,57% 60%,57% 100%,43% 100%,43% 60%,0% 60%,0% 40%,43% 40%);opacity:.85}\n.b-strike{position:absolute;left:18.333333vh;top:1.574074vh;width:0.555556vh;height:15.277778vh;background:linear-gradient(transparent,#ffe5a3 28% 65%,transparent);opacity:0}\n .b-mint,.b-coin{perspective:none}.b-coin{will-change:transform} .b-die b{inset:0.555556vh 0 auto;height:10.185185vh;font-size:9.166667vh;line-height:1}.b-die span{bottom:1.388889vh;color:#392814}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "Cubic 11, Source Han Sans SC",
+          "fontSize": 99.0,
+          "bold": false
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 460.0,
+          "resolveMs": 300.0,
+          "tracks": [
+            {
+              "selector": ".b-case",
+              "phase": "build",
+              "start": 0.2,
+              "end": 0.94,
+              "ease": "power2.out",
+              "from": {
+                "clipPath": "inset(0% 100% 0% 0%)"
+              },
+              "to": {
+                "clipPath": "inset(0% 0% 0% 0%)"
+              }
+            },
+            {
+              "selector": ".b-coin",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.64,
+              "ease": "power3.out",
+              "from": {
+                "rotationY": -78.0,
+                "scaleX": 0.35,
+                "scaleY": 0.35,
+                "y": -63.0
+              },
+              "to": {
+                "rotationY": 0.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0,
+                "y": 0.0
+              }
+            },
+            {
+              "selector": ".b-imprint",
+              "phase": "build",
+              "start": 0.32,
+              "end": 1.0,
+              "ease": "steps(12)",
+              "from": {
+                "clipPath": "inset(0% 100% 0% 0%)"
+              },
+              "to": {
+                "clipPath": "inset(0% 0% 0% 0%)"
+              }
+            },
+            {
+              "selector": ".b-strike",
+              "phase": "build",
+              "start": 0.3,
+              "end": 1.0,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 1.0,
+                "x": 0.0
+              },
+              "to": {
+                "opacity": 0.0,
+                "x": 975.0
+              }
+            },
+            {
+              "selector": ".type-scan",
+              "phase": "breathe",
+              "start": 0.0,
+              "end": 1.0,
+              "ease": "none",
+              "from": {
+                "clipPath": "inset(0% 0% 84% 0%)"
+              },
+              "to": {
+                "clipPath": "inset(84% 0% 0% 0%)"
+              },
+              "repeat": 3
+            },
+            {
+              "selector": ".type-grain",
+              "phase": "breathe",
+              "start": 0.0,
+              "end": 1.0,
+              "ease": "steps(7)",
+              "from": {
+                "backgroundPositionY": 0.0
+              },
+              "to": {
+                "backgroundPositionY": 14.0
+              },
+              "repeat": 4
+            },
+            {
+              "selector": ".foil-shimmer",
+              "phase": "breathe",
+              "start": 0.0,
+              "end": 1.0,
+              "ease": "none",
+              "from": {
+                "x": 0.0
+              },
+              "to": {
+                "x": 270.0
+              },
+              "repeat": 3
+            },
+            {
+              "selector": ".b-shine",
+              "phase": "breathe",
+              "start": 0.0,
+              "end": 1.0,
+              "ease": "sine.inOut",
+              "from": {
+                "opacity": 0.18,
+                "scaleX": 0.7,
+                "scaleY": 0.7
+              },
+              "to": {
+                "opacity": 0.88,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              },
+              "repeat": 5,
+              "yoyo": true
+            },
+            {
+              "selector": ".b-imprint",
+              "phase": "resolve",
+              "start": 0.0,
+              "end": 0.76,
+              "ease": "steps(10)",
+              "from": {
+                "clipPath": "inset(0% 0% 0% 0%)"
+              },
+              "to": {
+                "clipPath": "inset(0% 100% 0% 0%)"
+              }
+            },
+            {
+              "selector": ".b-case",
+              "phase": "resolve",
+              "start": 0.14,
+              "end": 0.9,
+              "ease": "power2.in",
+              "from": {
+                "clipPath": "inset(0% 0% 0% 0%)"
+              },
+              "to": {
+                "clipPath": "inset(0% 100% 0% 0%)"
+              }
+            },
+            {
+              "selector": ".b-coin",
+              "phase": "resolve",
+              "start": 0.2,
+              "end": 1.0,
+              "ease": "power3.in",
+              "from": {
+                "rotationY": 0.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0,
+                "y": 0.0
+              },
+              "to": {
+                "rotationY": 78.0,
+                "scaleX": 0.25,
+                "scaleY": 0.25,
+                "y": 28.0
+              }
+            },
+            {
+              "selector": ".b-mint",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 1.0,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      }
+    },
+    "motion_recipe": {
+      "mode": "none",
+      "origin": "none",
+      "entrance": {},
+      "hold": {},
+      "exit": {}
+    },
+    "speaker": "S00",
+    "resolution": [
+      1920,
+      1080
+    ],
+    "fps": 30.0,
+    "appearance_generation": 2,
+    "project_id": "ea4cd054a0214ef5b051c482778d4fc4",
+    "translation": "",
+    "resolved_caption": {
+      "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":true,\"border_style\":1,\"font_family\":\"Source Han Sans SC\",\"font_size\":99.0,\"id\":\"ai-recipe-5372add6f54f-style\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":54,\"name\":\"Balatro · 金币压印\",\"outline2_color\":\"#000000\",\"outline2_width\":1.0,\"outline_color\":\"#e5ba6b\",\"outline_width\":3.0,\"position_x\":null,\"position_y\":null,\"primary_color\":\"#ffe5ba6b\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":2.0,\"spacing\":0.0,\"underline\":false}",
+      "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#ffe5ba6b\",\"outline\":\"#e5ba6b\"},\"effects\":{},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"marginL\":40,\"marginR\":40,\"marginV\":54,\"maxWidthPx\":1822.0,\"positionX\":null,\"positionY\":null,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"Balatro · 金币压印\",\"outline\":{\"color\":\"#e5ba6b\",\"layers\":[{\"color\":\"#e5ba6b\",\"width\":3.0},{\"color\":\"#000000\",\"width\":1.0}],\"shadow\":{\"blur\":3.0,\"blur_radius\":3.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":2.0,\"offset_y\":2.0,\"opacity\":0.48,\"spread\":0.0,\"strength\":2.0},\"width\":3.0},\"typography\":{\"bold\":true,\"fontFamily\":\"Source Han Sans SC\",\"fontSize\":99.0,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0},\"webTheme\":{\"appearance\":{\"bold\":false,\"fontFamily\":\"Cubic 11, Source Han Sans SC\",\"fontSize\":99.0},\"concept\":\"用户负评返修；实体材质与字面交互，非本地默认生成稿。\",\"cueCss\":\".wt-cue{position:absolute;inset:0;pointer-events:none}\\n.object{position:absolute;transform-style:flat}\\n.lettering{position:absolute;display:grid;place-items:center;white-space:nowrap;text-align:center}\\n.lettering span{grid-area:1/1;font-family:var(--wt-font);font-size:var(--wt-size);line-height:1.16;font-weight:400;font-synthesis:none;letter-spacing:0;white-space:nowrap;display:block}\\n.ink{position:relative;z-index:2;color:#eeddba}\\n.type-grain,.type-scan{position:relative;z-index:3;color:transparent;-webkit-text-fill-color:transparent;background-clip:text;-webkit-background-clip:text;pointer-events:none}\\n.type-grain{background-image:repeating-linear-gradient(0deg,transparent 0.000000vh 0.277778vh,rgba(24,16,8,.8) 0.277778vh 0.370370vh);opacity:.16}\\n.type-scan{background-color:#fff1c5;clip-path:inset(38% 0% 48% 0%);opacity:.55}\\n.micro{font:400 1.388889vh var(--wt-font);letter-spacing:0.185185vh}\\n.chips-stack{position:absolute;width:3.333333vh;height:2.314815vh}\\n.chips-stack i{position:absolute;left:0;width:2.685185vh;height:0.833333vh;border-radius:50%;border:0.185185vh solid #91a9ab;background:#365a68;box-shadow:0 0.277778vh 0 #233d47}\\n.chips-stack i:first-child{top:0.925926vh}.chips-stack i:last-child{top:0;left:0.277778vh}\\n.mult-flame{display:inline-block;width:1.296296vh;height:1.574074vh;background:#a14742;clip-path:polygon(0% 100%,10% 40%,35% 65%,50% 0%,65% 50%,86% 27%,100% 100%)}\\n.foil-shimmer{position:absolute;pointer-events:none;background:linear-gradient(110deg,transparent 15%,rgba(255,238,173,.35) 40%,rgba(215,154,163,.28) 52%,rgba(155,191,167,.25) 61%,transparent 84%)}\\n.crt-local{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(0deg,transparent 0.000000vh 0.277778vh,rgba(8,12,9,.16) 0.277778vh 0.370370vh)}\\n\\n.b-mint{left:30.833333vh;top:74.629630vh;width:116.111111vh;height:19.722222vh;perspective:111.111111vh}\\n.b-case{position:absolute;left:10.925926vh;right:0;top:0.925926vh;height:16.666667vh;background:repeating-linear-gradient(0deg,rgba(166,115,56,.08) 0.000000vh 0.092593vh,transparent 0.092593vh 0.370370vh),linear-gradient(100deg,#34281c,#241f17 65%,#38281b);border:0.277778vh solid #917343;border-radius:1.851852vh 0.925926vh 0.925926vh 1.851852vh;box-shadow:inset 0 0 0 0.370370vh #17150f,inset 0 0 0 0.462963vh #795931,0 0.555556vh 0 #17140e,0 0.925926vh 0 #5c4126,0 1.481481vh 1.481481vh rgba(14,11,6,.34);overflow:hidden}\\n.b-edge{position:absolute;top:0.740741vh;left:0.925926vh;right:0.925926vh;height:0.277778vh;background:linear-gradient(90deg,#635032,#be9960,#5a4529);opacity:.7}\\n.b-band{position:absolute;left:11.574074vh;right:2.314815vh;top:1.296296vh;height:2.222222vh;color:#9b8158;font-size:1.203704vh;letter-spacing:0.370370vh;display:flex;gap:2.222222vh}.b-band span:nth-child(2){margin-left:auto;font-size:1.018519vh;letter-spacing:0.185185vh}.b-band .chips-stack{position:relative;transform:scale(.52);width:2.314815vh;top:-0.185185vh}.b-band .mult-flame{position:relative;top:0.000000vh;width:0.925926vh;height:1.388889vh}\\n.b-imprint{position:absolute;left:11.574074vh;right:3.703704vh;top:3.981481vh;height:10.648148vh}.b-imprint .lettering{inset:0}.b-imprint .ink{color:#e5ba6b;text-shadow:0 0.277778vh 0 #81522c,0.092593vh 0.370370vh 0 #0c0b08}.b-imprint .type-grain{background-image:repeating-linear-gradient(0deg,transparent 0.000000vh 0.185185vh,rgba(53,31,9,.95) 0.185185vh 0.370370vh,transparent 0.370370vh 0.648148vh);opacity:.2}.b-imprint .type-scan{background-color:#fff0ba;opacity:.72}\\n.b-case .crt-local{opacity:.3}.b-stud{position:absolute;right:1.666667vh;width:0.555556vh;height:0.555556vh;background:#997646;box-shadow:0 0.185185vh 0 #0a0906;border-radius:50%}.stud-one{top:1.481481vh}.stud-two{bottom:1.296296vh}\\n.b-coin{position:absolute;left:0.925926vh;top:-1.111111vh;width:20.092593vh;height:20.092593vh;perspective:74.074074vh;transform-origin:50% 50%}\\n.b-rim{position:absolute;inset:0;border-radius:50%;border:0.462963vh solid #ae8040;background:repeating-conic-gradient(#a97935 0deg 5deg,#e0b965 5deg 10deg);box-shadow:0 0.462963vh 0 #6b4827,0 0.833333vh 0 #33281a,0 1.203704vh 1.666667vh rgba(14,10,5,.40);overflow:hidden}\\n.b-die{position:absolute;inset:1.203704vh;border-radius:50%;border:0.370370vh solid #edcc81;background:radial-gradient(ellipse at 35% 20%,#e2c37b,#bd8d48 65%,#9f7137);box-shadow:inset 0 0 0 0.370370vh #986932,inset 0 0 0 0.555556vh #d9ad5d,inset 0 0.648148vh 1.111111vh rgba(51,29,6,.23)}\\n.b-die b{position:absolute;inset:1.018519vh 0 0;display:flex;justify-content:center;font:400 10.648148vh var(--wt-font);color:#604624;text-shadow:0.092593vh 0.185185vh 0 #e6ca8a}.b-die span{position:absolute;bottom:1.944444vh;left:0;right:0;text-align:center;color:#79552d;font-size:1.203704vh;letter-spacing:0.462963vh}\\n.b-rim .foil-shimmer{left:-8.333333vh;top:0;width:13.425926vh;height:100%;opacity:.75}.b-shine{position:absolute;right:3.240741vh;top:1.851852vh;width:2.129630vh;height:2.129630vh;background:#fff0bf;clip-path:polygon(43% 0%,57% 0%,57% 40%,100% 40%,100% 60%,57% 60%,57% 100%,43% 100%,43% 60%,0% 60%,0% 40%,43% 40%);opacity:.85}\\n.b-strike{position:absolute;left:18.333333vh;top:1.574074vh;width:0.555556vh;height:15.277778vh;background:linear-gradient(transparent,#ffe5a3 28% 65%,transparent);opacity:0}\\n .b-mint,.b-coin{perspective:none}.b-coin{will-change:transform} .b-die b{inset:0.555556vh 0 auto;height:10.185185vh;font-size:9.166667vh;line-height:1}.b-die span{bottom:1.388889vh;color:#392814}\",\"cueHtml\":\"<div class=\\\"object b-mint\\\"><div class=\\\"b-case card-slider\\\"><div class=\\\"b-edge\\\"></div><div class=\\\"b-band micro\\\"><span class=\\\"joker-mark\\\">JOKER</span><span>GOLD EDITION</span><div class=\\\"chips-stack\\\"><i></i><i></i></div><i class=\\\"mult-flame\\\"></i></div><div class=\\\"b-imprint\\\"><div class=\\\"lettering\\\"><span class=\\\"ink\\\" data-semantic-text=\\\"true\\\">{{text}}</span><span class=\\\"type-grain\\\" aria-hidden=\\\"true\\\">{{text}}</span><span class=\\\"type-scan\\\" aria-hidden=\\\"true\\\">{{text}}</span></div></div><div class=\\\"crt-local\\\"></div><div class=\\\"b-stud stud-one\\\"></div><div class=\\\"b-stud stud-two\\\"></div></div><div class=\\\"b-coin\\\"><div class=\\\"b-rim\\\"><div class=\\\"b-die\\\"><b>$</b><span class=\\\"micro\\\">LUCKY</span></div><div class=\\\"foil-shimmer\\\"></div><i class=\\\"b-shine\\\"></i></div></div><div class=\\\"b-strike\\\"></div></div>\",\"motionSpec\":{\"buildMs\":460.0,\"resolveMs\":300.0,\"runtime\":\"gsap\",\"tracks\":[{\"ease\":\"power2.out\",\"end\":0.94,\"from\":{\"clipPath\":\"inset(0% 100% 0% 0%)\"},\"phase\":\"build\",\"selector\":\".b-case\",\"start\":0.2,\"to\":{\"clipPath\":\"inset(0% 0% 0% 0%)\"}},{\"ease\":\"power3.out\",\"end\":0.64,\"from\":{\"rotationY\":-78.0,\"scaleX\":0.35,\"scaleY\":0.35,\"y\":-63.0},\"phase\":\"build\",\"selector\":\".b-coin\",\"start\":0.0,\"to\":{\"rotationY\":0.0,\"scaleX\":1.0,\"scaleY\":1.0,\"y\":0.0}},{\"ease\":\"steps(12)\",\"end\":1.0,\"from\":{\"clipPath\":\"inset(0% 100% 0% 0%)\"},\"phase\":\"build\",\"selector\":\".b-imprint\",\"start\":0.32,\"to\":{\"clipPath\":\"inset(0% 0% 0% 0%)\"}},{\"ease\":\"power2.out\",\"end\":1.0,\"from\":{\"opacity\":1.0,\"x\":0.0},\"phase\":\"build\",\"selector\":\".b-strike\",\"start\":0.3,\"to\":{\"opacity\":0.0,\"x\":975.0}},{\"ease\":\"none\",\"end\":1.0,\"from\":{\"clipPath\":\"inset(0% 0% 84% 0%)\"},\"phase\":\"breathe\",\"repeat\":3,\"selector\":\".type-scan\",\"start\":0.0,\"to\":{\"clipPath\":\"inset(84% 0% 0% 0%)\"}},{\"ease\":\"steps(7)\",\"end\":1.0,\"from\":{\"backgroundPositionY\":0.0},\"phase\":\"breathe\",\"repeat\":4,\"selector\":\".type-grain\",\"start\":0.0,\"to\":{\"backgroundPositionY\":14.0}},{\"ease\":\"none\",\"end\":1.0,\"from\":{\"x\":0.0},\"phase\":\"breathe\",\"repeat\":3,\"selector\":\".foil-shimmer\",\"start\":0.0,\"to\":{\"x\":270.0}},{\"ease\":\"sine.inOut\",\"end\":1.0,\"from\":{\"opacity\":0.18,\"scaleX\":0.7,\"scaleY\":0.7},\"phase\":\"breathe\",\"repeat\":5,\"selector\":\".b-shine\",\"start\":0.0,\"to\":{\"opacity\":0.88,\"scaleX\":1.0,\"scaleY\":1.0},\"yoyo\":true},{\"ease\":\"steps(10)\",\"end\":0.76,\"from\":{\"clipPath\":\"inset(0% 0% 0% 0%)\"},\"phase\":\"resolve\",\"selector\":\".b-imprint\",\"start\":0.0,\"to\":{\"clipPath\":\"inset(0% 100% 0% 0%)\"}},{\"ease\":\"power2.in\",\"end\":0.9,\"from\":{\"clipPath\":\"inset(0% 0% 0% 0%)\"},\"phase\":\"resolve\",\"selector\":\".b-case\",\"start\":0.14,\"to\":{\"clipPath\":\"inset(0% 100% 0% 0%)\"}},{\"ease\":\"power3.in\",\"end\":1.0,\"from\":{\"rotationY\":0.0,\"scaleX\":1.0,\"scaleY\":1.0,\"y\":0.0},\"phase\":\"resolve\",\"selector\":\".b-coin\",\"start\":0.2,\"to\":{\"rotationY\":78.0,\"scaleX\":0.25,\"scaleY\":0.25,\"y\":28.0}},{\"ease\":\"power2.out\",\"end\":1.0,\"from\":{\"opacity\":1.0},\"phase\":\"resolve\",\"selector\":\".b-mint\",\"start\":0.8,\"to\":{\"opacity\":0.0}}],\"version\":1},\"name\":\"Balatro · 金币压印\",\"notes\":\"\",\"palette\":{\"accent\":\"\",\"background\":\"\",\"primary\":\"#e5ba6b\",\"secondary\":\"\",\"text\":\"#e5ba6b\"},\"schema\":\"2byte.web-visual-theme\",\"stageCss\":\"\",\"stageHtml\":\"\",\"version\":1},\"wordHighlight\":{}}",
+      "text": "啊感觉他就是你看",
+      "max_width": 1822.0,
+      "measured_width": 792.0,
+      "font_loaded": false,
+      "requires_split": false,
+      "line_count": 1
+    }
+  },
+  "import_validation": {
+    "phase": "APPLIED",
+    "detail": "当前主题已验证并应用 · 未进行视觉模型复核",
+    "actual_import_flow": true
+  },
+  "playback_seconds": 3.161801499998546,
+  "selected_unchanged": true,
+  "native_recording_ok": true,
+  "playing_truth_after": {
+    "timestamp": 1789111249.134198,
+    "project": {
+      "project_id": "ea4cd054a0214ef5b051c482778d4fc4",
+      "selected_cue_id": "balatro",
+      "cue_start_ms": 0,
+      "cue_end_ms": 3000,
+      "cue_text": "啊感觉他就是你看",
+      "cue_style_id": "ai-recipe-5372add6f54f-style",
+      "cue_effect_id": "ai-recipe-5372add6f54f-motion",
+      "cue_position": [
+        null,
+        null
+      ],
+      "cue_alignment": 2,
+      "cue_scale": [
+        100.0,
+        100.0
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "media": {
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\visible-playback-v2\\media\\subtitle-safe\\V1-30s.mp4",
+        "width": 1920,
+        "height": 1080
+      }
+    },
+    "effective_style": {
+      "id": "ai-recipe-5372add6f54f-style",
+      "font": "Cubic 11",
+      "size": 99.0,
+      "fill": "#ffe5ba6b",
+      "outline": "#e5ba6b",
+      "outline_width": 3.0,
+      "shadow": 2.0,
+      "alignment": 2,
+      "position": [
+        null,
+        null
+      ],
+      "scale": [
+        100.0,
+        100.0
+      ],
+      "margin": [
+        40,
+        40,
+        54
+      ]
+    },
+    "ass": {
+      "preview_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+      "play_res": [
+        1920,
+        1080
+      ],
+      "dialogue_count": 1,
+      "matching_dialogue_for_cue": [
+        "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+      ],
+      "first_few_dialogue": [
+        "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+      ]
+    },
+    "mpv": {
+      "sid": 1,
+      "track-list": [
+        {
+          "id": 1,
+          "type": "video",
+          "src-id": 1,
+          "image": false,
+          "albumart": false,
+          "default": true,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": false,
+          "selected": true,
+          "main-selection": 0,
+          "ff-index": 0,
+          "decoder": "h264",
+          "decoder-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "codec": "h264",
+          "codec-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "codec-profile": "Constrained Baseline",
+          "demux-w": 1920,
+          "demux-h": 1080,
+          "demux-fps": 60.0,
+          "demux-bitrate": 20780365,
+          "demux-par": 1.0,
+          "demux-duration": 30.0,
+          "metadata": {
+            "language": "und",
+            "handler_name": "VideoHandler",
+            "encoder": "Lavc63.1.100 libx264"
+          }
+        },
+        {
+          "id": 1,
+          "type": "audio",
+          "src-id": 2,
+          "audio-channels": 2,
+          "image": false,
+          "albumart": false,
+          "default": true,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": false,
+          "selected": false,
+          "ff-index": 1,
+          "decoder": "aac",
+          "decoder-desc": "AAC (Advanced Audio Coding)",
+          "codec": "aac",
+          "codec-desc": "AAC (Advanced Audio Coding)",
+          "demux-channel-count": 2,
+          "demux-channels": "stereo",
+          "demux-samplerate": 48000,
+          "demux-bitrate": 2275,
+          "demux-duration": 30.0,
+          "metadata": {
+            "language": "und",
+            "handler_name": "SoundHandler"
+          }
+        },
+        {
+          "id": 1,
+          "type": "sub",
+          "title": "ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+          "image": false,
+          "albumart": false,
+          "default": false,
+          "forced": false,
+          "dependent": false,
+          "visual-impaired": false,
+          "hearing-impaired": false,
+          "original": false,
+          "commentary": false,
+          "external": true,
+          "selected": true,
+          "main-selection": 0,
+          "external-filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+          "ff-index": 0,
+          "decoder": "ssa",
+          "decoder-desc": "ASS (Advanced SubStation Alpha) subtitle",
+          "codec": "ass",
+          "codec-desc": "Advanced Sub Station Alpha"
+        }
+      ],
+      "video-out-params": {
+        "pixelformat": "d3d11",
+        "hw-pixelformat": "nv12",
+        "average-bpp": 12,
+        "w": 1920,
+        "h": 1080,
+        "dw": 1920,
+        "dh": 1080,
+        "crop-x": 0,
+        "crop-y": 0,
+        "crop-w": 1920,
+        "crop-h": 1080,
+        "aspect": 1.777778,
+        "aspect-name": "16:9",
+        "par": 1.0,
+        "sar": 1.777778,
+        "sar-name": "16:9",
+        "colormatrix": "bt.709",
+        "colorlevels": "limited",
+        "primaries": "bt.709",
+        "gamma": "bt.1886",
+        "sig-peak": 0.0,
+        "light": "display",
+        "chroma-location": "mpeg2/4/h264",
+        "stereo-in": "mono",
+        "rotate": 0,
+        "alpha": "none"
+      },
+      "panscan": 0.0,
+      "zoom": "error:mpv command failed: property not found",
+      "crop": "error:mpv command failed: property not found",
+      "sub-text": "",
+      "sub-visibility": false,
+      "osd-dimensions": {
+        "w": 1050,
+        "h": 805,
+        "par": 1.0,
+        "aspect": 1.304348,
+        "mt": 107,
+        "mb": 108,
+        "ml": 0,
+        "mr": 0
+      },
+      "display-fps": 60.0,
+      "studio_subtitle": {
+        "studio_subtitle_sid": 1,
+        "studio_subtitle_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+        "subtitle_visible": false,
+        "sid": 1,
+        "track-list": [
+          {
+            "id": 1,
+            "type": "video",
+            "src-id": 1,
+            "image": false,
+            "albumart": false,
+            "default": true,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": true,
+            "main-selection": 0,
+            "ff-index": 0,
+            "decoder": "h264",
+            "decoder-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec": "h264",
+            "codec-desc": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+            "codec-profile": "Constrained Baseline",
+            "demux-w": 1920,
+            "demux-h": 1080,
+            "demux-fps": 60.0,
+            "demux-bitrate": 20780365,
+            "demux-par": 1.0,
+            "demux-duration": 30.0,
+            "metadata": {
+              "language": "und",
+              "handler_name": "VideoHandler",
+              "encoder": "Lavc63.1.100 libx264"
+            }
+          },
+          {
+            "id": 1,
+            "type": "audio",
+            "src-id": 2,
+            "audio-channels": 2,
+            "image": false,
+            "albumart": false,
+            "default": true,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": false,
+            "selected": false,
+            "ff-index": 1,
+            "decoder": "aac",
+            "decoder-desc": "AAC (Advanced Audio Coding)",
+            "codec": "aac",
+            "codec-desc": "AAC (Advanced Audio Coding)",
+            "demux-channel-count": 2,
+            "demux-channels": "stereo",
+            "demux-samplerate": 48000,
+            "demux-bitrate": 2275,
+            "demux-duration": 30.0,
+            "metadata": {
+              "language": "und",
+              "handler_name": "SoundHandler"
+            }
+          },
+          {
+            "id": 1,
+            "type": "sub",
+            "title": "ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+            "image": false,
+            "albumart": false,
+            "default": false,
+            "forced": false,
+            "dependent": false,
+            "visual-impaired": false,
+            "hearing-impaired": false,
+            "original": false,
+            "commentary": false,
+            "external": true,
+            "selected": true,
+            "main-selection": 0,
+            "external-filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\balatro-material\\studio-import-final\\local\\2ByteASR\\SubtitleStudioPreview\\preview\\ea4cd054a0214ef5b051c482778d4fc4-5.ass",
+            "ff-index": 0,
+            "decoder": "ssa",
+            "decoder-desc": "ASS (Advanced SubStation Alpha) subtitle",
+            "codec": "ass",
+            "codec-desc": "Advanced Sub Station Alpha"
+          }
+        ]
+      }
+    },
+    "overlay": {
+      "overlay_cue_id": "balatro",
+      "source_rect": [
+        155.25,
+        336.125,
+        289.5,
+        52.875
+      ],
+      "ass_anchor": [
+        960,
+        1026
+      ],
+      "video_content_rect": [
+        0.0,
+        61.25,
+        600.0,
+        337.5
+      ],
+      "scale_x": 0.3125,
+      "scale_y": 0.3125,
+      "offset_from_content": [
+        300.0,
+        259.375
+      ],
+      "play_res": [
+        1920,
+        1080
+      ],
+      "video_size": [
+        960,
+        540
+      ]
+    },
+    "correspondence": {
+      "cue_text_normalized": "啊感觉他就是你看",
+      "mpv_sub_text": null,
+      "ass_events_containing_text": [
+        "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+      ],
+      "warning": null
+    },
+    "project_cue": "balatro",
+    "selected_cue": "balatro",
+    "overlay_cue": "balatro",
+    "ass_event": "Dialogue: 0,0:00:00.00,0:00:03.00,resolved-f20acabeea3d7c0eda7e,S00,0,0,0,,{\\q2\\fs99}啊感觉他就是你看"
+  },
+  "web_metrics": [
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 50.855900000897236,
+      "wall": 102319.515
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 53.63759999454487,
+      "wall": 102319.562
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 59.24240000604186,
+      "wall": 102319.625
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 58.821200000238605,
+      "wall": 102319.687
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 61.67480000294745,
+      "wall": 102319.75
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 75.98920000600629,
+      "wall": 102319.843
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 77.83090000157245,
+      "wall": 102319.921
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 44.105900000431575,
+      "wall": 102319.968
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 55.20849999447819,
+      "wall": 102320.031
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 45.187600000645034,
+      "wall": 102320.078
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 49.02140000194777,
+      "wall": 102320.125
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 48.148500005481765,
+      "wall": 102320.171
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 48.06440000538714,
+      "wall": 102320.218
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 48.56440000003204,
+      "wall": 102320.265
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 59.79259999003261,
+      "wall": 102320.328
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 59.230200000456534,
+      "wall": 102320.39
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 49.861000006785616,
+      "wall": 102320.437
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 71.1654000042472,
+      "wall": 102320.515
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 55.69609999656677,
+      "wall": 102320.578
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 48.90530000557192,
+      "wall": 102320.625
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 60.37169999035541,
+      "wall": 102320.687
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 60.6056999968132,
+      "wall": 102320.75
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 61.446000006981194,
+      "wall": 102320.812
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 49.496699997689575,
+      "wall": 102320.859
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 56.64769999566488,
+      "wall": 102320.921
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 53.25029999949038,
+      "wall": 102320.968
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 66.10789999831468,
+      "wall": 102321.031
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 63.0243000050541,
+      "wall": 102321.093
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 59.0822000085609,
+      "wall": 102321.156
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 57.12640000274405,
+      "wall": 102321.218
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 52.41219999152236,
+      "wall": 102321.281
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 61.19809999654535,
+      "wall": 102321.343
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 48.502599995117635,
+      "wall": 102321.39
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 48.33240000880323,
+      "wall": 102321.437
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 52.87719999614637,
+      "wall": 102321.484
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 46.203799996874295,
+      "wall": 102321.531
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 48.35159999493044,
+      "wall": 102321.593
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 49.902700004167855,
+      "wall": 102321.64
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 47.53359999449458,
+      "wall": 102321.687
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 47.28699999395758,
+      "wall": 102321.734
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 62.9276999970898,
+      "wall": 102321.796
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 54.108399999677204,
+      "wall": 102321.859
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 47.08200000459328,
+      "wall": 102321.906
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 63.9153000083752,
+      "wall": 102321.968
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 57.86200000147801,
+      "wall": 102322.031
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 58.66799999785144,
+      "wall": 102322.093
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 62.07739999808837,
+      "wall": 102322.156
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 58.3450999984052,
+      "wall": 102322.218
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 57.34850000590086,
+      "wall": 102322.265
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 47.82629999681376,
+      "wall": 102322.328
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 57.374299998627976,
+      "wall": 102322.375
+    },
+    {
+      "phase": "motion_clock_frame",
+      "duration_ms": 52.676800012704916,
+      "wall": 102322.437
+    }
+  ],
+  "web_worker_alive": true,
+  "frames_published": 52,
+  "live_frame_ms": {
+    "mean": 55.595676923425906,
+    "maximum": 77.83090000157245
+  },
+  "passed": true
+}

@@ -1,0 +1,264 @@
+{
+  "author": "current assistant; directly authored from user revision",
+  "user_approved": false,
+  "external_visual_review": {
+    "executed": false,
+    "reason": "automatic approval denied transfer to Agy/Gemini; assistant inspected local pixels"
+  },
+  "candidates": {
+    "A": {
+      "theme_sha256": "beb7bb0de44bbaf1113a1e10cd7e5b7fddbc4c50a0f8bd0a5138ef9d532c1cea",
+      "html_sha256": "8759ede025ff909ace3b04558587ebe73987fd82c7a43c4d837286337f00e3ee",
+      "preview_sha256": "f3efcdcc2d4e8b75a9a50aaa48c9a8232b905665f71cffb2855e4b15ca0c1bdb",
+      "review_sheet_sha256": "2dcb6b9e91188ca2afa4d8641f58b8eaf8b6f6260907734c2612b56f02bb451b",
+      "actual_video_source": "tmp\\balatro-material\\final\\A",
+      "runtime_check_count": 21,
+      "six_decoded_video_frames": {
+        "render_seconds": 13.471545499996864,
+        "mov_bytes": 37802272,
+        "frames": [
+          {
+            "frame": 3,
+            "mae_visible": 0.113684732947379,
+            "passed": true
+          },
+          {
+            "frame": 6,
+            "mae_visible": 0.030815713308843407,
+            "passed": true
+          },
+          {
+            "frame": 15,
+            "mae_visible": 0.03972826950887647,
+            "passed": true
+          },
+          {
+            "frame": 45,
+            "mae_visible": 0.03976666592813611,
+            "passed": true
+          },
+          {
+            "frame": 87,
+            "mae_visible": 0.03216327976516581,
+            "passed": true
+          },
+          {
+            "frame": 89,
+            "mae_visible": 0.004120555325955507,
+            "passed": true
+          }
+        ],
+        "passed": true
+      },
+      "hyperframes_full_check": true,
+      "source_studio_import_playback": true,
+      "pixel_review": "local direct image review; no numerical taste score",
+      "frozen_import_playback": {
+        "passed": true,
+        "seconds": 3.1566928000102052,
+        "frames_published": 50,
+        "recording_sha256": "4228676240a89ec3c60e12919fde8d0289816587f9b900a89a1d2a7755914cd5"
+      }
+    },
+    "B": {
+      "theme_sha256": "7f739ce66224aa79733d3bc0466b30a0167722bdbabf6f00875483a22bded5c3",
+      "html_sha256": "e2506c6ced9775f73c77e9eb6d91467dc264a61bc41e366f21b8215b2b107698",
+      "preview_sha256": "653d12e4b1264005242c78d4034fe1351cab70da515eaa17ad8a6e83b5d1109e",
+      "review_sheet_sha256": "f426ba11527a9940b69a6e4f5bb5c42df68af07555076971f445c23b39b9c2b5",
+      "actual_video_source": "tmp\\balatro-material\\release\\B",
+      "runtime_check_count": 21,
+      "six_decoded_video_frames": {
+        "render_seconds": 13.298578000001726,
+        "mov_bytes": 31063382,
+        "frames": [
+          {
+            "frame": 3,
+            "mae_visible": 0.05347603598839258,
+            "passed": true
+          },
+          {
+            "frame": 6,
+            "mae_visible": 0.034674349070670435,
+            "passed": true
+          },
+          {
+            "frame": 15,
+            "mae_visible": 0.0355152533025418,
+            "passed": true
+          },
+          {
+            "frame": 45,
+            "mae_visible": 0.03584862284721061,
+            "passed": true
+          },
+          {
+            "frame": 87,
+            "mae_visible": 0.03389481772751867,
+            "passed": true
+          },
+          {
+            "frame": 89,
+            "mae_visible": 0.009649152878897588,
+            "passed": true
+          }
+        ],
+        "passed": true
+      },
+      "hyperframes_full_check": true,
+      "source_studio_import_playback": true,
+      "pixel_review": "local direct image review; no numerical taste score",
+      "frozen_import_playback": {
+        "passed": true,
+        "seconds": 3.1569630000012694,
+        "frames_published": 49,
+        "recording_sha256": "679d1881618fc95a45432357c2342726b38bafbb28c0088075eca2389afd480d"
+      }
+    },
+    "C": {
+      "theme_sha256": "1099236a0fb808fbd8278b3de983a4099d05e9ae76c1ad9b9defe5ccc7bb6e53",
+      "html_sha256": "ee50d1fe8c5edeb7150e27b7e86728feb02759260d0c783cdb4ed59acc0cdf24",
+      "preview_sha256": "efed51eb81658e3ad0361133d73adcc577db56864c95f5e689e7946a72e6579f",
+      "review_sheet_sha256": "7483c807734e451c124df6f0e917eaca8adc7fd542816490ce0313467cba90fe",
+      "actual_video_source": "tmp\\balatro-material\\runtime-final2\\C",
+      "runtime_check_count": 21,
+      "six_decoded_video_frames": {
+        "render_seconds": 12.658342199996696,
+        "mov_bytes": 43831106,
+        "frames": [
+          {
+            "frame": 3,
+            "mae_visible": 0.027343903099875038,
+            "passed": true
+          },
+          {
+            "frame": 6,
+            "mae_visible": 0.040735048051933696,
+            "passed": true
+          },
+          {
+            "frame": 15,
+            "mae_visible": 0.04043259458323657,
+            "passed": true
+          },
+          {
+            "frame": 45,
+            "mae_visible": 0.040413559050241646,
+            "passed": true
+          },
+          {
+            "frame": 87,
+            "mae_visible": 0.1384895601782733,
+            "passed": true
+          },
+          {
+            "frame": 89,
+            "mae_visible": 0.014229362677827321,
+            "passed": true
+          }
+        ],
+        "passed": true
+      },
+      "hyperframes_full_check": true,
+      "source_studio_import_playback": true,
+      "pixel_review": "local direct image review; no numerical taste score",
+      "frozen_import_playback": {
+        "passed": true,
+        "seconds": 3.157486299998709,
+        "frames_published": 49,
+        "recording_sha256": "2783f216d59b7398d2066b0b51bad4245e8e673351d92c80f371222bb1cc34eb"
+      }
+    }
+  },
+  "runtime_sha256": "07183ec8b483adc797f746690def153a220288897267247f9c878049cdc58710",
+  "cubic_sha256": "a0a497da038cf228eed911cc43738b1e35ebb69ab24c125623eca5087da66c80",
+  "saved_placement_export": {
+    "saved_project": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\visible-playback-v2\\runs\\20260911-152416-4x-web-none\\fixture.2byteproj",
+    "placement": {
+      "version": 1,
+      "x": 0.5,
+      "y": 0.5592592592592592,
+      "originX": 0.5,
+      "originY": 0.95,
+      "scaleX": 1.0,
+      "scaleY": 1.0,
+      "rotation": 0.0
+    },
+    "seconds": 16.093999999997322,
+    "movie": "tmp\\visible-playback-v2\\runs\\20260911-152416-4x-web-none\\production-export\\placement.mp4",
+    "movie_bytes": 1304971,
+    "live_bbox": [
+      167,
+      176,
+      799,
+      313
+    ],
+    "encoded_overlay_bbox": [
+      167,
+      176,
+      799,
+      313
+    ],
+    "passed": true,
+    "source": "production AdvancedRendererBackend and encoded overlay cache"
+  },
+  "build": {
+    "exe": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\caption-material-20260911\\2ByteASR\\2ByteASR.exe",
+    "bytes": 12241506,
+    "sha256": "34b443c1f71b5f7a851b0b682d04d1c314253b5372d0919b04972a563f80a71f",
+    "current_source_sha256": "0a665e3632ba74db3f86f269629c0bcb128a89e02cf64c946b1d5fdea5cf884e",
+    "source_file_count": 535,
+    "errors": [],
+    "git_sha": "bf6173fdca8d36d02bc7a545d30d1fd1281f3c27",
+    "raw_count": 523,
+    "compiled_count": 269
+  },
+  "offline_selftest": {
+    "passed": true,
+    "checks": {
+      "three_specs": true,
+      "single_semantic_text": true,
+      "no_script": true,
+      "negative_preferences": true,
+      "source_revision_parity": true,
+      "font_loaded": true,
+      "fitted_single_line": true,
+      "fragment_consensus": true,
+      "raw_prompt_exact": true,
+      "priority_raw_first": true,
+      "previous_three_rejected": true,
+      "accepted_history_separate": true,
+      "lost_balatro_stops": true
+    },
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "bf6173fdca8d36d02bc7a545d30d1fd1281f3c27",
+      "git_dirty": true,
+      "build_time": "2026-09-11T07:31:16Z",
+      "build_channel": "stable",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\caption-material-20260911\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0a665e3632ba74db3f86f269629c0bcb128a89e02cf64c946b1d5fdea5cf884e",
+      "source_file_count": 535,
+      "mode": "packaged"
+    },
+    "requests": 0,
+    "preferences_choices": 0,
+    "preferences_trial_runs": 3
+  },
+  "limits": [
+    "User visual approval pending; no external taste score",
+    "New provider creative generation not requested; prompt context covered by regression tests",
+    "Studio LIVE approximately 16fps; 30fps is verified for actual encoded output",
+    "Orange selection handles are editor controls and absent from exported video"
+  ],
+  "gallery_ui": {
+    "browser": "Codex in-app browser",
+    "tested": [
+      "A/B/C switch and current theme links",
+      "three-second video playback",
+      "no-text surface and light-background view",
+      "selected-view button contrast"
+    ],
+    "passed": true
+  }
+}

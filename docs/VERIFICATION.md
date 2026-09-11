@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-09-11 字幕材质与真实档案导入
+
+`tests/test_material_font_stack.py` 检查数字字体名引用与两份Cubic资源；`test_theme_motion.py` 检查有界repeat/yoyo、steps和纹理位移；`test_material_draft_validation.py` 检查实际正文/装饰副本与GSAP真实目标绑定。运行PySide6回归时同时将LOCALAPPDATA/APPDATA指定到tmp，Qt设offscreen。
+
+`scripts/review_balatro_material.py` 输出无字、多背景、保持前后字面像素与computed font；`verify_motion_spec.py --theme <theme.json> --output <tmp目录>` 验证短句/反向seek/六生产帧；`verify_motion_video.py <目录> --background <本地背景> --name <名称>` 实际编码并解码六帧比较。HyperFrames由`verify_theme_hyperframes.py`装入同一GSAP/字体屏障，完整check须保留layout及contrast。
+
+`verify_balatro_studio.py --themes <A/B/C根目录> --import-flow --output <tmp目录>` 必须走“导入档案”并等待APPLIED，再静音短播/原生录制；加`--exe <独立包>`验证冻结入口，不能用直接_apply主题代替导入。`verify_visible_playback.py --mode placement --theme <theme.json> --seconds 3 --captions web`及`verify_saved_placement_export.py <前一run目录>`验证位置、保存重开与生产导出。字体二进制及许可加入Build Truth源码清单，避免只验Python/JS而遗漏实际字体。
+
 ## 2026-09-11 字幕静态规格与短运行
 
 `verify_caption_runtime.py --mode style|review|review-edit`在tmp隔离正常Studio入口；style固定长句180px、5预设各5秒静音、暂停/首帧/1s/3s/seek/replay/真实重开，检查真实前景Alpha高度，不能以计划中的line_count=1代替实际像素。review-edit真实编辑器Enter30次，普通Enter必须提交并前进；切行统计与视频seek完成分开。`verify_caption_export.py`输出3秒生产成片与hash；`verify_saved_placement_export.py`另验证Web真实保存位置。

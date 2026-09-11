@@ -14,7 +14,7 @@
 - 正常 AI 请求接收字体候选及本轮反馈，不再依赖蓝字、红蓝大面板、无关计分等本地默认约束。
 - 同源 HTML、Studio 静音短播/拖动/seek/保存重开与实际编码视频验证；修订源码定向回归与独立冻结包核对。
 
-## Current state
+## 入口状态（历史记录）
 入口 git 工作区仅既存未跟踪 dist-prev；前轮 A/B/C 的内部高分不能覆盖本次用户负评。原提示词有蓝筹码/红倍率，但生成稿把符号颜色扩大成正文与整块背景；C 主体中段 alpha=.12；当前 MotionSpec 不支持有限重复、阶梯采样、字面纹理平移。新请求未提供本地字体目录，附录只提到部分安全属性。
 
 ## Tasks
@@ -48,3 +48,21 @@
 
 ## Blockers
 暂无。Agy 如不可用则助手直接读图，不能冒称外部审核；实际看图结果会如实记录。
+
+
+## 完成状态与验收对照
+本轮代码、样稿与独立包已完成；用户未给新稿审美评分。未调用新模型创作请求，不把本地作者稿冒充Provider端到端结果。
+
+| 验收项 | 最终证据 |
+| --- | --- |
+| 三种语义入出场、持续字面材质 | examples/web-themes/balatro-material-20260911：A翻牌、B金币压印、C开关机，真实编码关键帧和直接读图 |
+| 无字装置、三背景、实体C | 各surface-game、hero-game/light/dark、review-sheet；正文ROI最低alpha255 |
+| Cubic覆盖与两渲染路径 | 实测Cubic 11/99px；字体栈修复、同字节字体和官方许可；535输入包内核对含字体 |
+| 短句/反向seek/硬结束/导出 | A/B/C各21门；各3秒90帧ProRes，六帧最大可见MAE 0.114/0.054/0.139；100/300/500ms阅读窗口≥65% |
+| 生成上下文 | 新request含revision_feedback、bundled_fonts、系统字体、MATERIAL_DIRECTION，11创意测试与冻结13门0请求；未对真实Provider追加创作 |
+| Studio/保存导出/冻结 | studio-import-final、studio-frozen三稿实际档案APPLIED及3.157秒静音短播；C位置14门与实际生产导出bbox相同 |
+| 实际视觉/布局 | 三稿完整HyperFrames check均ok（含contrast，无禁用检测）；助手直接读最终多背景/长句/原生截图；预览页实际浏览器切换与播放通过 |
+
+冻结唯一新EXE为 `dist/caption-material-20260911/2ByteASR/2ByteASR.exe`，12,241,506字节，SHA256 `34b443c1f71b5f7a851b0b682d04d1c314253b5372d0919b04972a563f80a71f`；bf6173f，SourceSHA `0a665e3632ba74db3f86f269629c0bcb128a89e02cf64c946b1d5fdea5cf884e`。Build Truth 535输入/523原文件/269编译模块一致。构建后只更新交付示例与文档。
+
+保留边界：Studio LIVE本次约16fps，不称30fps；编辑框为原生选中控件，实际导出不含该框。旧cue-boundary计划性能项独立开放。Agy发送被自动审批拒绝，未执行外部审核；助手直接读图为本次视觉验收来源，不声称用户认可。
