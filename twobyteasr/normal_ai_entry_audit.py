@@ -1,0 +1,237 @@
+"""Opt-in real design/choose/apply/save UI flow, with externally inspected pixels."""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+from pathlib import Path
+import threading
+import time
+import traceback
+
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QPushButton
+
+
+def start(window, out):
+    page = window.studio_page
+    phase = os.environ.get('TWOBYTEASR_NORMAL_AI_PHASE', 'generate')
+    config = json.loads((out/'run-config.json').read_text('utf8'))
+    result = dict(passed=False, phase=phase, real_user_click=False, user_verified=False,
+                  checks=[], actual_buttons=[], states=[])
+    started = time.monotonic()
+
+    def write(name, value):
+        path = out/name
+        temporary = path.with_suffix(path.suffix+'.tmp')
+        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2, default=str), encoding='utf8')
+        temporary.replace(path)
+
+    def pump(seconds):
+        until = time.monotonic()+seconds
+        while time.monotonic()<until:
+            QApplication.processEvents()
+            time.sleep(.005)
+
+    def wait(predicate, timeout, label):
+        until = time.monotonic()+timeout
+        while not predicate() and time.monotonic()<until:
+            pump(.05)
+        if not predicate():
+            raise AssertionError('Timed out: '+label)
+
+    def check(name, value):
+        result['checks'].append(dict(name=name, passed=bool(value)))
+        if not value:
+            raise AssertionError(name)
+
+    def click(button, name, *, panel=True):
+        if panel:
+            page._show_context_panel()
+            page._scroll_ai_panel_into_view(button)
+        pump(.12)
+        check(name+' visible and enabled', button.isVisible() and button.isEnabled())
+        QTest.mouseClick(button, Qt.MouseButton.LeftButton)
+        result['actual_buttons'].append(name)
+        pump(.08)
+
+    def theme_in_project():
+        cue = next(c for c in page.project.cues if c.id=='audit-ai')
+        return page.project.style_recipes.get(cue.style_id, {}).get('webTheme', {})
+
+    def theme_hash(theme):
+        if not theme:
+            return ''
+        from .theme_draft import canonical_theme
+        return hashlib.sha256(canonical_theme(theme).encode('utf8')).hexdigest()
+
+    def state(label):
+        draft = getattr(page, '_theme_draft_coordinator', None)
+        result['states'].append(dict(label=label, elapsed_seconds=round(time.monotonic()-started, 3),
+            phase=draft.phase if draft else '', request_id=draft.current.request_id if draft and draft.current else '',
+            generation=page._ai_request_generation, project_theme_hash=theme_hash(theme_in_project()),
+            draft_theme_hash=draft.current.content_hash if draft and draft.current else ''))
+        window.grab().save(str(out/(label+'-qt.png')))
+        write(phase+'-result.json', result)
+
+    def native_frame(label):
+        # The native mpv pixels and Qt UI screenshot are distinct evidence.
+        page.video.controller.screenshot_to_file(out/(label+'-native.png'))
+
+    def library_themes():
+        from .style_presets import StylePresetStore
+        return {key: value.get('webTheme', {}) for key, value in StylePresetStore().load_recipes().items()
+                if value.get('webTheme')}
+
+    def run():
+        try:
+            from .build_identity import load_build_identity
+            from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+            result['identity'] = load_build_identity().to_dict()
+            selection = GLOBAL_PROVIDER_REGISTRY.selection(GLOBAL_PROVIDER_REGISTRY.settings(), stage='polish')
+            from urllib.parse import urlsplit
+            result['provider'] = dict(service=selection.service, provider=selection.provider, model=selection.model,
+                transport=selection.transport, endpoint_host=urlsplit(selection.base_url).hostname)
+            wait(lambda: page.project is not None and page.video.controller is not None and page.video.controller.running,
+                 20, 'real Studio media readiness')
+            window.raise_()
+            window.activateWindow()
+            page.volume_slider.setValue(0)
+            page.video.set_paused(True)
+            page._set_review_mode(False)
+            page.select_cue('audit-ai')
+            page._seek(1.5)
+            pump(.5)
+            if phase=='reopen':
+                expected = json.loads((out/'expected-theme.json').read_text('utf8'))
+                check('new process has exact saved project theme', theme_hash(theme_in_project())==expected['theme_hash'])
+                matches = [k for k, t in library_themes().items() if theme_hash(t)==expected['theme_hash']]
+                check('new process loads exact saved library theme', matches==expected['library_ids'])
+                check('new process keeps nonempty theme name', theme_in_project().get('name')==expected['name'])
+                check('new process keeps stable theme id', theme_in_project().get('id')==expected['id'])
+                pump(2)
+                native_frame('reopened')
+                state('reopened')
+                result['passed'] = True
+                return
+
+            check('configured model retained by actual provider registry', selection.model==config['model'])
+            check('configured service retained by actual provider registry', selection.service==config['service'])
+            page._show_context_panel()
+            page.context_drawer.setCurrentIndex(0)
+            page.ai_prompt.setPlainText(config['prompt'])
+            click(page.ai_generate, 'generate three directions')
+            drafts = page._theme_drafts()
+            check('ordinary generation created real provider worker', page._ai_request_active and drafts.phase=='PROVIDER')
+            result['request_id'] = drafts.current.request_id
+            state('generating')
+            wait(lambda: drafts.phase in {'VISUAL_REVIEW', 'CHOOSING', 'FAILED', 'CANCELLED'},
+                 config['review_timeout_seconds'], 'real provider and candidate previews')
+            if drafts.phase in {'FAILED', 'CANCELLED'}:
+                raise AssertionError('Real provider flow failed: '+drafts.category+' '+drafts.error)
+            wait(lambda: not any(t.name=='theme-direction-previews' and t.is_alive()
+                                 for t in threading.enumerate()), 15, 'candidate renderer shutdown')
+            check('candidate preview worker completed renderer shutdown', True)
+            concepts = drafts.design.get('concepts', [])
+            check('exactly three authored provider candidates', len(concepts)==3 and all(c.get('creative_version') for c in concepts))
+            check('three candidates keep distinct stable ids', len({c.get('id') for c in concepts})==3)
+            from .caption_creative_pipeline import ThemeLedger, digest, canonical
+            manifest = dict(request_id=drafts.current.request_id, provider=result['provider'], candidates=[])
+            for concept in concepts:
+                ledger = ThemeLedger.open(concept['ledger_path'])
+                row = next(c for c in ledger.value['candidates'] if c['id']==concept['id'])
+                frames = row.get('rendered_previews', [])
+                check('candidate '+concept['id']+' has five real preview files', len(frames)>=5 and all(
+                    Path(f['path']).is_file() and digest(Path(f['path']).read_bytes())==f['sha256'] for f in frames))
+                check('candidate '+concept['id']+' has nonempty name', bool(concept['name'].strip()))
+                original = ledger.value.get('raw_response', {})
+                check('candidate '+concept['id']+' has actual provider response provenance',
+                      bool(original.get('sha256') and original.get('provider') and Path(original.get('path', '')).is_file()))
+                check('candidate '+concept['id']+' response bytes match recorded provenance',
+                      digest(Path(original['path']).read_bytes())==original['sha256'])
+                check('candidate '+concept['id']+' preserves requested provider and model',
+                      original.get('provider')==selection.provider and original.get('model')==selection.model)
+                manifest['candidates'].append(dict(id=concept['id'], name=concept['name'], ledger_path=concept['ledger_path'],
+                    source_hash=row['generated_source_hash'], preview_hash=row['rendered_preview_hash'], frames=frames,
+                    response_provider=original.get('provider'), response_model=original.get('model')))
+            manifest['manifest_hash'] = digest(canonical(manifest))
+            manifest['review_instructions'] = ('Inspect every candidate image before writing review.json with manifest_hash, selected_id, '
+                'and candidates: [{id, pixels_inspected: true, reviewer, notes, scores: {theme,color,material,composition,typography}}]. '
+                'Record actual observations and scores; a rejected candidate must not be marked passed.')
+            write('review-needed.json', manifest)
+            state('awaiting-actual-visual-review')
+            wait(lambda: (out/'review.json').is_file(), config['review_timeout_seconds'], 'actual visual review file')
+            review = json.loads((out/'review.json').read_text('utf8'))
+            check('review binds this exact preview manifest', review.get('manifest_hash')==manifest['manifest_hash'])
+            check('review selects one actual candidate', review.get('selected_id') in {c['id'] for c in concepts})
+            rows = review.get('candidates', [])
+            check('review covers each candidate exactly once', len(rows)==3 and {r.get('id') for r in rows}=={c['id'] for c in concepts})
+            for evidence in manifest['candidates']:
+                inspected = next(r for r in rows if r['id']==evidence['id'])
+                check('review has named reviewer and observations '+evidence['id'],
+                      inspected.get('pixels_inspected') is True and bool(str(inspected.get('reviewer', '')).strip())
+                      and bool(str(inspected.get('notes', '')).strip()))
+                ledger = ThemeLedger.open(evidence['ledger_path'])
+                ledger.record_preview(evidence['id'], [f['path'] for f in evidence['frames']], review=inspected)
+            if drafts.phase=='VISUAL_REVIEW':
+                click(page.ai_retry_render_button, 'check actual visual review')
+            wait(lambda: getattr(drafts, '_concept_dialog', None) is not None and drafts._concept_dialog.isVisible(),
+                 5, 'ordinary three-direction dialog')
+            dialog = drafts._concept_dialog
+            state('three-directions')
+            chosen_index = next(i for i, c in enumerate(concepts) if c['id']==review['selected_id'])
+            choose_buttons = [b for b in dialog.findChildren(QPushButton) if b.text()=='采用这个方向']
+            check('ordinary dialog has three choose buttons', len(choose_buttons)==3)
+            click(choose_buttons[chosen_index], 'choose reviewed direction', panel=False)
+            wait(lambda: drafts.phase in {'READY', 'APPLIED', 'FAILED', 'CANCELLED'},
+                 config['review_timeout_seconds'], 'selected source renders via ordinary worker')
+            if drafts.phase not in {'READY', 'APPLIED'}:
+                raise AssertionError('Selected-theme flow failed: '+drafts.category+' '+drafts.error)
+            check('selected theme is actual AI source', drafts.output_source=='ai')
+            check('current immutable theme has real render evidence', drafts.is_valid())
+            check('selected id survived completion', drafts.design.get('selected_concept_id')==review['selected_id'])
+            chosen = drafts.current.theme
+            check('completed theme has nonempty name and id', bool(chosen.get('name')) and bool(chosen.get('id')))
+            state('ready')
+            click(page.ai_apply_button, 'apply reviewed theme')
+            check('ordinary apply button stores exact validated theme', theme_hash(theme_in_project())==theme_hash(chosen))
+            page._seek(1.5)
+            pump(2)
+            native_frame('applied')
+            state('applied')
+            click(page.ai_save_style_button, 'save theme to library')
+            matches = [k for k, t in library_themes().items() if theme_hash(t)==theme_hash(chosen)]
+            check('ordinary save style button stores exact theme', len(matches)==1)
+            click(page.save_button, 'save project', panel=False)
+            wait(lambda: page.undo_stack.isClean(), 15, 'ordinary project save')
+            from .studio_project import load_project
+            saved = load_project(out/'fixture.2byteproj')
+            cue = next(c for c in saved.cues if c.id=='audit-ai')
+            check('saved project bytes contain exact chosen theme', theme_hash(saved.style_recipes[cue.style_id]['webTheme'])==theme_hash(chosen))
+            write('expected-theme.json', dict(theme_hash=theme_hash(chosen), name=chosen['name'], id=chosen['id'],
+                selected_id=review['selected_id'], library_ids=matches, request_id=drafts.current.request_id))
+            state('saved-before-close')
+            result['passed'] = True
+        except Exception:
+            result['error'] = traceback.format_exc()
+            draft = getattr(page, '_theme_draft_coordinator', None)
+            if draft is not None:
+                result['failure'] = dict(category=draft.category, error=draft.error,
+                    phase=draft.phase, request_id=draft.current.request_id if draft.current else '')
+            try:
+                page._scroll_ai_panel_into_view(page.ai_preview)
+                pump(.15)
+                state('failed')
+            except Exception:
+                result['failure_capture_error'] = traceback.format_exc()
+        finally:
+            result['elapsed_seconds'] = round(time.monotonic()-started, 3)
+            write(phase+'-result.json', result)
+            if page.video.controller:
+                page.video.set_paused(True)
+            page.undo_stack.setClean()
+            # MainWindow's existing close_ready chain owns media, renderer and
+            # application shutdown. Never quit QApplication ahead of it.
+            QTimer.singleShot(150, window.close)
+    QTimer.singleShot(400, run)
