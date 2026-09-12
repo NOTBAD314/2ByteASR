@@ -69,12 +69,14 @@ class StudioAdvancedFlowMixin:
         ids = tuple(dict.fromkeys((*current, *runtime._cue_order[following:following+count])))
         width,height = getattr(self,'_caption_tick_geometry',None) or self._advanced_preview_size()
         cache.prepare(store.render, ids, width, height)
+        self._prepare_caption_pixels(ids)
 
     def _caption_window_ready(self, key, cue_ids):
         store = getattr(self, '_revision_store', None)
         if store is None or getattr(self, '_close_requested', False): return
         from .caption_playback_cache import revision_key
         if key != revision_key(store.render, *self._advanced_preview_size()): return
+        self._prepare_caption_pixels(cue_ids)
         worker = getattr(self, '_web_live_worker', None)
         if worker is not None:
             for cue_id in cue_ids:
@@ -84,6 +86,51 @@ class StudioAdvancedFlowMixin:
         cue = self._renderer_cue_at_playhead()
         if cue is not None and cue.id in cue_ids:
             self._activate_selected_advanced_if_needed(force=True)
+
+    def _caption_pixel_target(self, prepared):
+        content=self.position_overlay._content_rect()
+        if prepared.web is not None:
+            dpr=max(1.,float(self.video.devicePixelRatioF()))
+            width,height=max(1,round(content.width()*dpr)),max(1,round(content.height()*dpr))
+            factor=min(1.,(960*540/(width*height))**.5)
+            return max(1,round(width*factor)),max(1,round(height*factor)),1.
+        dpr=float(self.advanced_cue_overlay.devicePixelRatioF() or 1.)
+        rect=content.toRect()
+        width,height=(rect.width(),rect.height()) if not rect.isEmpty() else self._advanced_preview_size()
+        factor=min(1.,(1_200_000/(width*height*max(1.,dpr)**2))**.5)
+        return max(1,round(width*factor)),max(1,round(height*factor)),dpr
+
+    def _caption_pixel_key(self, prepared):
+        store=getattr(self,'_revision_store',None)
+        revision=store.render if store is not None else None
+        return (getattr(revision,'project_id',''),getattr(revision,'mapping_revision',0),
+                getattr(revision,'visual_revision',0),prepared.snapshot_hash,*self._caption_pixel_target(prepared))
+
+    def _prepare_caption_pixels(self, cue_ids):
+        prepared_cues=[self._prepared_caption(cue_id) for cue_id in cue_ids]
+        prepared_cues=[item for item in prepared_cues if item is not None and item.route.engine=='remotion']
+        if not prepared_cues:return
+        cache=getattr(self,'_caption_pixel_cache',None)
+        if cache is None:
+            from .caption_pixel_cache import CaptionPixelCache
+            cache=self._caption_pixel_cache=CaptionPixelCache(self)
+            cache.ready.connect(self._caption_pixels_ready)
+            cache.failed.connect(lambda key,error:self._studio_trace('CAPTION_PIXELS_FAILED',key=str(key),error=error))
+        for prepared in prepared_cues:
+            cache.request(self._caption_pixel_key(prepared),prepared.snapshot,prepared.web,*self._caption_pixel_target(prepared))
+
+    def _caption_pixels_ready(self, key):
+        if getattr(self,'_close_requested',False):return
+        cue=self._renderer_cue_at_playhead()
+        prepared=self._prepared_caption(cue.id) if cue is not None else None
+        if prepared is not None and key==self._caption_pixel_key(prepared):
+            self._activate_selected_advanced_if_needed(force=True)
+
+    def _prepared_caption_pixels(self, snapshot):
+        cache=getattr(self,'_caption_pixel_cache',None)
+        prepared=self._prepared_caption(snapshot.cue_id)
+        if cache is None or prepared is None or prepared.snapshot_hash!=self._caption_snapshot_hash(snapshot):return None
+        return cache.get(self._caption_pixel_key(prepared))
 
     def _prepared_caption_snapshot(self, cue_id, width, height):
         store = getattr(self, '_revision_store', None)
@@ -202,6 +249,7 @@ class StudioAdvancedFlowMixin:
             and str(getattr(self, "_web_live_cue_id", "")) == str(cue.id)
             and getattr(self, "_web_live_config_key", "") == config_key
         ):
+            self._publish_prepared_web_caption(cue,snapshot,existing)
             self._ensure_web_live_watchdog()
             return True
         worker = getattr(self, "_web_live_worker", None)
@@ -250,8 +298,28 @@ class StudioAdvancedFlowMixin:
                 if upcoming is not None and upcoming.web is not None:
                     worker.warm_prepared(upcoming.web)
         worker.start()
+        self._prepare_caption_pixels([cue.id,*runtime._cue_order[following:following+2]] if runtime is not None else [cue.id])
+        self._publish_prepared_web_caption(cue,snapshot,worker)
         self._ensure_web_live_watchdog()
         return True
+
+    def _publish_prepared_web_caption(self, cue, snapshot, worker):
+        if (getattr(getattr(self.advanced_cue_overlay,'_snapshot',None),'cue_id','')==cue.id
+                and getattr(self,'_web_live_published_cue','')==cue.id):return
+        pixels=self._prepared_caption_pixels(snapshot)
+        if pixels is None or pixels.png is None:return
+        now_ms=float(self.timeline.playhead_ms)
+        theme=snapshot.style_recipe.get('webTheme',{})
+        animated=bool(theme.get('motionSpec') or 'animation' in str(theme.get('cueCss','')).lower()
+                      or 'animation' in str(theme.get('stageCss','')).lower())
+        if not cue.start_ms<=now_ms<cue.end_ms:return
+        if animated and now_ms-cue.start_ms>1000/60:return
+        from .live_web_preview import WebFrame
+        frame=WebFrame(pixels.png,id(worker),worker.strip_key,worker._configuration_generation,
+                       self.video.playback_position_snapshot().playback_generation)
+        frame.decoded_image=pixels.image
+        self._publish_web_live_frame(frame,now_ms-cue.start_ms,now_ms,snapshot,self.advanced_cue_overlay)
+        self._studio_trace('CAPTION_PIXELS_HANDOFF',cue_id=cue.id,prepared_at=pixels.finished,stage_ms=now_ms)
 
     def _ensure_web_live_watchdog(self) -> None:
         """二十五轮：水平触发看门狗——调度是边沿触发（cue 变化才发生），
@@ -809,6 +877,13 @@ class StudioAdvancedFlowMixin:
             device_pixel_ratio=dpr,
         )
         pixmap = self._advanced_live_memory.get(live_key)
+        if pixmap is None:
+            prepared_pixels=self._prepared_caption_pixels(snapshot)
+            if prepared_pixels is not None and prepared_pixels.png is None:
+                pixmap=QPixmap.fromImage(prepared_pixels.image)
+                self._advanced_live_memory[live_key]=pixmap
+                self._studio_trace('CAPTION_PIXELS_HANDOFF',cue_id=snapshot.cue_id,prepared_at=prepared_pixels.finished,
+                                   stage_ms=self.timeline.playhead_ms)
         memory_hit = pixmap is not None and not pixmap.isNull()
         if not memory_hit:
             # 2026-09-02 修复（倍速卡顿）：LIVE 光栅化曾在 GUI 线程同步执行，
@@ -2123,6 +2198,9 @@ class StudioAdvancedFlowMixin:
             and (
                 identity is None
                 or fidelity_on_canvas
+                or (getattr(self,'_advanced_canvas_source_kind','')=='web_live'
+                    and live_snapshot is getattr(self,'_web_live_snapshot',None)
+                    and getattr(self,'_web_live_published_cue','')==getattr(cue,'id',None))
                 or live_snapshot_hash == identity.snapshot_hash
             )
         )

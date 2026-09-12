@@ -5,6 +5,7 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 
 | # | 标题 | 状态 | 一句话 |
 |---|---|---|---|
+| [0030](0030-caption-pixels-and-timely-observations.md) | 预备字幕像素与及时媒体观察 | Implemented | 32MiB真实像素预取、原子身份、非阻塞媒体观察与同Clock边界deadline |
 | [0029](0029-numeric-patch-and-rendered-selection.md) | 数值patch与渲染选框所有权 | Implemented | validator白名单一次同Provider修复，完整重验；正式选框依据当前渲染主体alpha与单一坐标链 |
 | [0028](0028-theme-metadata-input-and-publication.md) | 主题元数据输入与发布 | Accepted | 独占包装和名称别名单一迁移、严格id/name、一次仅元数据修复与原子保存重验 |
 | [0027](0027-authored-fonts-and-production-decode.md) | 原始字体与生产解码所有权 | Accepted | 字体字节证明身份，明确字段预设覆盖，生产顺序解码退出预览邮箱，成片验证后发布 |

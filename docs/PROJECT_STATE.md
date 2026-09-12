@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-12 · 相邻字幕源码首个里程碑通过，扩展矩阵继续**：无动画60fps WGC复现HTML第62/63帧空白及60/61旧A；根因是先撤销A再等待B像素，以及75ms管道事件滞留/150ms同步/重复16ms排队。已加32MiB真实首帧预取、原子Web身份、及时非阻塞观察/同Clock边界deadline。新三路native/static/HTML第54–59帧A、第60–66帧B，39帧正确，内嵌实际媒体帧号解码100%，本人看图；42局部回归通过。尚未声称其他帧率/间隔/长工程/导出/性能/冻结通过；预算和AI闭环继续，真实Provider仍0次、未构建。详见[边界原始与修后证据](reports/archive/2026-09-12-storage-boundary-cli/README.md)和活动计划。
+
 **2026-09-12 · 存储/相邻字幕/CLI续接进行中，清理里程碑完成**：在根tmp逐文件独占检查、SHA256记录、拒绝reparse后删除131,226文件，释放77,967,066,552bytes实际分配空间（逻辑77,840,252,495bytes）；tmp实际占用103,551,725,944→25,774,365,632bytes，后者含本轮新增证据。1,464个占用字体跳过、507个链接未触碰，源码/Git/权重/venv/现有dist/用户修改保留。三个指定请求已先提炼；df50为Grok4.6首次三稿，Windows转义后argv44,358 UTF16单位超限，模型未调用。清理明细及保留原因见[紧凑取证](reports/archive/2026-09-12-storage-boundary-cli/README.md)。[本轮计划](exec-plans/active/2026-09-12-storage-cue-boundary-cli-budget.md)继续执行字幕边界、预算与真实AI闭环等；尚未修改生产代码、未新调用Provider、未构建。
 
 **2026-09-12 · MotionSpec修复/真实选框独立包已交付，AI闭环仍开放**：新完整包 `dist/motion-selection-20260912-r1/2ByteASR/2ByteASR.exe`，构建6333101 / SourceSHA `0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae`。575输入/563原文件/296编译模块/4资源Build Truth零差异，完整16,270文件/1,769,279,149bytes；根默认启动器、旧包及用户README修改SHA保持，不push。

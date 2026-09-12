@@ -275,6 +275,7 @@ class PlaybackClock:
         discontinuity: bool = False,
         now: float | None = None,
         presentation_media_ms: float | None = None,
+        align_forward: bool = False,
     ) -> tuple[PlaybackPositionSnapshot, bool, str]:
         current_ts = time.monotonic() if now is None else float(now)
         previous_snapshot_ms = self._snapshot.presentation_media_ms
@@ -384,7 +385,11 @@ class PlaybackClock:
                     reason = "paused_anchor"
                 self._rate_correction = 0.0
             else:
-                anchor = current_position
+                # A fresh frame observation must not leave captions behind an
+                # already presented video frame. Late/backward observations
+                # still use the existing monotone drift correction.
+                frame_now=observed+max(0.,current_ts-float(observed_monotonic_ts))*1000*self._playback_rate
+                anchor = max(current_position, frame_now) if align_forward else current_position
                 settle_horizon_s = max(0.35, self._last_source_interval_ms * 4.0 / 1000.0)
                 desired_correction = drift_ms / 1000.0 / settle_horizon_s
                 correction_limit = self._playback_rate * self.MAX_RATE_CORRECTION_RATIO
@@ -397,6 +402,9 @@ class PlaybackClock:
                     if drift_ms < -self.SEEK_ACK_TOLERANCE_MS
                     else "drift_absorbed"
                 )
+                if align_forward and frame_now > current_position:
+                    self._rate_correction = 0.0
+                    reason = 'forward_frame_anchor'
 
         if pause_acknowledged:
             reason = "pause_acknowledged"

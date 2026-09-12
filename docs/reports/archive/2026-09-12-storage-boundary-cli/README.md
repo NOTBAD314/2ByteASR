@@ -2,6 +2,12 @@
 
 本目录保存续接任务的不可替代取证；当前实施状态见PROJECT_STATE及活动计划。清理完成不代表字幕、AI或冻结验收完成。
 
+字幕边界首个里程碑：真实WGC录制合成视频，解码画面内嵌帧号，按60fps有理时间得到实际媒体PTS；字幕正文像素和稳定暂停A/B参考作身份匹配。修前HTML第60/61帧旧A，第62/63帧正文像素为0，第64帧B；事件同时证明A画布REMOVE和前景NONE。修后三路native/static/HTML各第54–59帧A、第60–66帧B，39帧正确、帧号解码100%；已直接读图确认。42局部回归通过，其他矩阵/导出/性能/冻结仍未完成。
+
+- [修前HTML逐帧与计数](evidence/boundary/boundary-html-before-r2/boundary-pixels.json) / [修前contact sheet](evidence/boundary/boundary-html-before-r2/html-boundary-contact.jpg)
+- [修后三路逐帧](evidence/boundary/boundary-three-r1/boundary-pixels.json) / [HTML首个媒体帧B](evidence/boundary/boundary-three-r1/html-boundary-contact.jpg) / [静态](evidence/boundary/boundary-three-r1/static-boundary-contact.jpg) / [普通](evidence/boundary/boundary-three-r1/native-boundary-contact.jpg)
+- 以上子目录含压缩事件、Clock/controller/published身份采样、worker开始/结束数据和原始录屏SHA；[42项JUnit](evidence/boundary/unit-r4.xml)。WGC捕获时钟与perf起点未精密同步，媒体PTS仅来自画面帧号，不拿Clock值代替。
+
 清理前根tmp：238,468文件，逻辑103,240,340,943bytes，实际103,551,725,944bytes。只删除审核集合中的普通文件，逐批检查路径与进程，独占同一文件句柄完成SHA和删除，拒绝reparse。共删除131,226文件、逻辑77,840,252,495bytes、实际77,967,066,552bytes；卷可用空间净增77,869,457,408bytes（还受用户其他工作影响）。
 
 复查107,438文件、逻辑25,584,574,803bytes、实际25,774,365,632bytes；after包含本轮新增压缩证据和日志，仅排除正在写入的inventory输出。1,464个字体文件因Windows占用跳过，未强删或终止用户进程；507个reparse保留。保留模型权重8.886GB、旧包备份/来源未证实媒体5.707GB、小型日志/JSON3.433GB、审计/作者源码3.152GB、代表/失败图2.758GB，以及Git/虚拟环境等。大型日志175份先无损压缩并验证SHA后清理原件，压缩副本留在tmp/storage-boundary-cli-20260912/preserved-large-evidence，映射见清单。

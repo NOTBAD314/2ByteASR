@@ -22,7 +22,12 @@ def test_duration_and_speaker_changes_keep_page_but_invalidate_frame():
 def test_production_contains_no_demo_and_no_per_animation_await():
     html=theme_archive_html(builtin_web_themes()['balatro-joker'].to_dict(),auto_replay=False)
     assert 'cloneNode' not in html and 'setInterval' not in html and 'replay' not in html
-    assert 'await capped' not in html and '.ready' not in html
+    # Geometry awaits fonts; deterministic CSS pause awaits all animations
+    # concurrently behind its existing timeout. A serial per-animation wait
+    # would reintroduce the old latency proportional to character count.
+    assert 'await capped' not in html
+    assert 'await animation.ready' not in html
+    assert 'await Promise.all(animations.map(animation=>animation.ready.catch' in html
     assert '.wt-cue { position: absolute; inset: 0; }' in html
 
 

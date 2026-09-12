@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-12续接：`CaptionPixelCache`在快照缓存之外预取真实QImage/HTML首帧（独立页租约、待办8、32MiB LRU），按项目/revision/viewport/hash提交，Web有效像素身份参加前景所有权。actor非阻塞排空已到达的媒体事件，visual tick及时消费内存观察而非等待150ms生命周期同步；同Clock重新采样一次边界deadline，去除第二个16ms排队，不延长cue。单一Clock保留全部epoch/seek/pause守卫，观察年龄推进及前向对齐不接受反向跳。源码60fps三路39帧正确，完整矩阵/性能/冻结仍待验证，见[ADR-0030](../adr/0030-caption-pixels-and-timely-observations.md)。
+
 2026-09-12：MotionSpec 有限数值越界增加一次同 Provider 白名单 patch，typed validator error 为允许路径唯一来源；patch 后保留完整作者/HTML/CSS/DOM/身份验证及operation/generation/cancel守卫。新的实际请求持久化有效prompt/hash/schema/client类型，历史没有保存的HTTP正文不回填。
 
 编辑选框由 `selection_geometry` 消费当前实际渲染主体：libass 同字体光栅、高级最终显示光栅、HTML同worker字体ready和布局稳定后的语义主体/局部装饰alpha。暂停选中时事件驱动合并失效，播放/无选择隐藏；光栅viewport→contentRect→DPR单链路，4逻辑像素padding。mpv显式加载随包字体，避免Qt测量Heavy而mpv回退雅黑。详见[ADR-0029](../adr/0029-numeric-patch-and-rendered-selection.md)，验收限制以当前状态为准。

@@ -35,11 +35,15 @@
 
 ## Findings
 根路径C:/Users/12/Desktop/2ByteASR及其tmp都为普通目录，无入口reparse。当前发现用户其他工具ffmpeg工作，与仓库/tmp无关，不干预；未见本仓库测试/渲染/Provider/PyInstaller进程。
+- 新无动画60fps WGC实屏复现HTML：第54–59帧A，60/61帧仍A，62/63帧0正文像素，64帧B；真实内嵌帧号解码100%，不以Clock冒充视频PTS。日志同时有A画布hide/REMOVE与owner NONE，B像素晚约35ms才提交。普通native同场第60帧B，13边界帧通过。静态也观察到晚B，分类器最初误用了seek换图瞬间污染的参考帧，已改为稳定暂停20帧的参考，旧错误统计不作为结论。
+- 正在实施：32MiB真实首帧缓存/独立预取浏览器租约，按项目/映射/样式/viewport/hash匹配；Web绑定纳入所有权身份；及时消费actor缓存/取消重复16ms排队/同Clock边界deadline。初步预取关闭空白，但仍晚B1–3帧，未宣称首帧通过。后发现75ms心跳才排空已到达mpv事件，现非阻塞事件排空+观察年龄补偿正在实屏复验。
 
 ## Progress
 - 已读取完整续接请求、AGENTS、架构总览、对应正式交接，确认入口HEAD和用户修改。开始存储清单与df50提炼；未删除、未请求API、未构建。
 - 清理里程碑：131,226文件/77,967,066,552bytes实际释放，tmp实际103,551,725,944→25,774,365,632bytes。1,464占用字体跳过，507reparse未触碰。175大型日志/JSON先无损压缩并核验SHA；删除清单逐文件SHA归档。保留8.886GB权重、5.707GB旧包/来源未证实媒体、原稿/唯一失败证据/Git/venv；新审计含于after。证据docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup。
 - df50首轮三稿未启动模型：旧适配器把prompt与base64截图和重复schema塞进argv，Windows实际转义长度44,358 UTF16，应用低估为39,686，超过31,500内部门。原图1920×1080/311,221bytes被缩到256×144/6,001bytes仍失败；不是局部修复也不是模型上下文拒绝。原稿来源及摘要SHA保留，待预算改造后安全重放。
+- 新测试缓存后台像素/字节上限/项目版本隔离/关闭丢弃/1ms真实空隙，与既有Clock和被动cue19通过。扩大至Web身份21通过1失败，旧断言禁止任何.ready误伤既有暂停字体几何等待；已收窄为禁止动画逐项await，保留document.fonts.ready契约，待复测。本轮真实Provider调用仍0，未构建。
+- 首个边界实现里程碑：boundary-observed-r1 HTML13帧通过；独立boundary-three-r1 native/static/HTML各13帧（54–66）全部正确，首个1000ms媒体帧60均为B，没有NONE或旧A。直接读图确认。42局部回归通过；旧.ready断言最终按现有带timeout的Promise.all并发pause与字体等待契约修正，仍禁止串行await animation.ready。现扩展完整矩阵，不把短场景通过扩张为全部P0通过。
 
 ## Blockers
 暂无。未提供独立README(5)文件，以本轮明确续接的正式交接内容工作，不因此停工。

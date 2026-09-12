@@ -32,6 +32,9 @@ class StudioPlaybackFlowMixin:
             and clock is not None
             and not getattr(clock, "exact_seek_pending", False)
             and not bool(getattr(self.video, "_paused", True))
+            # The visual tick is already paced at 16 ms. Passing it through a
+            # second independent 16 ms timer delayed cue identity one frame.
+            and getattr(getattr(clock,'snapshot',lambda:None)(),'source','')!='visual_tick'
         ):
             self._playhead_ui_pending = (seconds, defer_follow)
             timer = self._ensure_playhead_flush_timer()
@@ -55,7 +58,7 @@ class StudioPlaybackFlowMixin:
                         display_ms = pending_map.timeline_ms
                 self._apply_project_playhead(display_ms, defer_follow=defer_follow)
                 return
-        milliseconds = round(float(seconds) * 1000)
+        milliseconds = int(float(seconds) * 1000)
         if playback_mode == "mapped" and self.project:
             sequence = sequence_of(self.project)
             mapped = source_to_timeline(sequence, milliseconds)
@@ -145,6 +148,8 @@ class StudioPlaybackFlowMixin:
         # Queue the cursor's minimal damage before caption/list work. This
         # remains a consumer of PlaybackClock, with no presentation timer.
         self.timeline.set_playhead(milliseconds)
+        arm=getattr(self,'_arm_caption_boundary',None)
+        if callable(arm):arm(milliseconds)
         preview = self._activate_multitrack_preview(milliseconds)
         if preview is not None:
             target, switched = preview
@@ -192,6 +197,47 @@ class StudioPlaybackFlowMixin:
             self.position_slider.setValue(round(milliseconds * 1000 / duration))
         # Playback never enters the formal editor selection/transaction path.
         # Follow affects the timeline viewport only, never cue-list scrolling.
+
+    def _arm_caption_boundary(self, milliseconds):
+        """One boundary deadline samples the same Clock, never extends a cue.
+
+        A 16 ms UI cadence can straddle a cue start even with ready pixels.
+        The deadline carries no independent advancing position and is checked
+        again after seeks, pauses, project replacement and clock corrections.
+        """
+        clock=getattr(self.video,'_playback_clock',None)
+        runtime=getattr(getattr(self,'session',None),'runtime',None)
+        if clock is None or runtime is None or self.video._paused:return
+        from bisect import bisect_right
+        next_index=bisect_right(runtime._cue_starts,milliseconds)
+        times=[cue.end_ms for cue in runtime.cues_at(milliseconds) if cue.end_ms>milliseconds]
+        if next_index<len(runtime._cue_starts):times.append(runtime._cue_starts[next_index])
+        if not times:return
+        boundary=min(times)
+        key=(id(self.project),clock.generation,boundary,float(self.video._playback_rate))
+        timer=getattr(self,'_caption_boundary_timer',None)
+        if timer is None:
+            timer=self._caption_boundary_timer=QTimer(self)
+            timer.setSingleShot(True);timer.setTimerType(Qt.PreciseTimer)
+            timer.timeout.connect(self._caption_boundary_due)
+        import math
+        delay=max(1,math.ceil((boundary-milliseconds)/max(.1,self.video._playback_rate)))
+        if (key==getattr(self,'_caption_boundary_deadline',None) and timer.isActive()
+                and timer.remainingTime()<=delay+1):return
+        self._caption_boundary_deadline=key
+        timer.start(delay)
+
+    def _caption_boundary_due(self):
+        key=getattr(self,'_caption_boundary_deadline',None)
+        self._caption_boundary_deadline=None
+        clock=getattr(self.video,'_playback_clock',None)
+        if (key is None or clock is None or self.video._paused or id(self.project)!=key[0]
+                or clock.generation!=key[1]):return
+        self.video._observe_cached_video_clock()
+        elapsed=getattr(self.video,'_clock',None)
+        seconds=clock.sample_presentation(source='caption_boundary',
+            elapsed_ms=elapsed.nsecsElapsed()/1_000_000 if elapsed is not None else None).presentation_media_ms/1000.
+        self._position_changed(seconds,_bypass_throttle=True)
 
     def _sync_timeline_duration_label(self, duration_ms: int) -> None:
         """播放头 tick 上的廉价同步：文本变化才 setText。

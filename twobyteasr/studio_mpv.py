@@ -356,6 +356,9 @@ class _MpvCommandActor:
                     "observed_monotonic_ts": time.monotonic(),
                     "position": value,
                     "seek_target": self._seek_target,
+                    "paused": bool(self._properties.get('pause', True)),
+                    "playback_rate": float(self._properties.get('speed') or 1.),
+                    "seeking": bool(self._properties.get('seeking', False)),
                 }
 
     def begin_seek(self, generation: int, target: float) -> None:
@@ -534,6 +537,29 @@ class _MpvCommandActor:
         except (OSError, RuntimeError, ValueError, json.JSONDecodeError):
             pass
 
+    def _drain_property_events(self) -> None:
+        """Read already available events without a request or a blocking read.
+
+        Previously an idle command queue held frame observations in the pipe
+        until the next 75 ms heartbeat, dating old events as if they were new.
+        """
+        if self._pipe is None:return
+        try:
+            descriptor=self._pipe.fileno()
+            if os.name=='nt':
+                import msvcrt
+                available=ctypes.c_ulong()
+                if not ctypes.windll.kernel32.PeekNamedPipe(ctypes.c_void_p(msvcrt.get_osfhandle(descriptor)),
+                    None,0,None,ctypes.byref(available),None):return
+                if available.value:self._read_buffer+=os.read(descriptor,int(available.value))
+            elif select.select([descriptor],[],[],0)[0]:
+                self._read_buffer+=os.read(descriptor,65536)
+            while b'\n' in self._read_buffer:
+                line,self._read_buffer=self._read_buffer.split(b'\n',1)
+                if line:self._handle_event(json.loads(line.decode('utf8')))
+        except (OSError,ValueError,AttributeError):
+            return  # The existing heartbeat performs transport recovery.
+
     def _run(self) -> None:
         # Python 3.10's Windows sleep(1ms) otherwise measured ~15.2ms.
         # Scope the matching request/release to the live IPC actor; this also
@@ -554,7 +580,8 @@ class _MpvCommandActor:
             with self._condition:
                 timeout = max(0.0, next_heartbeat - time.monotonic())
                 if not self._requests and not self._stopping:
-                    self._condition.wait(min(0.075, timeout) if timeout else 0.0)
+                    event_interval=.004 if self._pipe is not None and not self.property('pause',True) else .075
+                    self._condition.wait(min(event_interval, timeout) if timeout else 0.0)
                 if self._requests:
                     request = self._requests.popleft()
                 elif self._stopping:
@@ -568,6 +595,7 @@ class _MpvCommandActor:
                     if request.done is not None:
                         request.done.set()
             now = time.monotonic()
+            self._drain_property_events()
             interval=.008 if now<self._seek_poll_until else .075
             if (now >= next_heartbeat or next_heartbeat-now>interval) and not self._stopping:
                 self._heartbeat()

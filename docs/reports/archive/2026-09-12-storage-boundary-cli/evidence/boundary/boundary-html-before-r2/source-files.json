@@ -1,0 +1,82 @@
+[
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\boundary-pixels.json",
+    "bytes": 7432,
+    "sha256": "e33ee13cf6dc227e5721946a1d10b06279fb1b9d0c6237b658fa07505891f77f"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\events.json",
+    "bytes": 89129,
+    "sha256": "10fc0fce1e76b5abcb2b3d8b2384b4ee94dc83c43796833c2378a1c479434eac"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\fixture.2byteproj",
+    "bytes": 14349,
+    "sha256": "ad230dc0cd38572754e9db3964d133c7eaeaf84f9b3e73a3aac9e7a5f32a722a"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\html-boundary-contact.jpg",
+    "bytes": 137618,
+    "sha256": "09f363f2091dfa9f294059a7c6a08123e9e547fb1e3c85602e15f937ebeb1d94"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\html-capture.log",
+    "bytes": 191,
+    "sha256": "82c546275b76576832f3aa36ee51ee5dd72fed8e6887b9e1b307c3738db9bb4e"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\html-frames.json",
+    "bytes": 119101,
+    "sha256": "909d8fae465b8f9a9bd836179aed4a7a82197efd16399fdc0b12472993daa4a4"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\html-screen.mp4",
+    "bytes": 2906902,
+    "sha256": "5ef79cdd115b644997b6bd52a905f5f5e989c7e837107ee692a28ac25db85521"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\html-seek1000.png",
+    "bytes": 69703,
+    "sha256": "c4ec1904728c9e31d3f1fd3e6449391b3818deced983b9b10a8fe9d693bf8ceb"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\html.2byteproj",
+    "bytes": 14349,
+    "sha256": "ad230dc0cd38572754e9db3964d133c7eaeaf84f9b3e73a3aac9e7a5f32a722a"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\matrix.json",
+    "bytes": 110,
+    "sha256": "7f6cab5aec6caf72f871589712d672a77938750803e4a87a7f6da7d3f226e833"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\process.log",
+    "bytes": 299,
+    "sha256": "0a6172388deb617cd9eef889705edbcb7d8eba7d6dc82d183c7b63d149b99db9"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\qt.ini",
+    "bytes": 43,
+    "sha256": "bd1062c55b2768d3ec508b5858f675f09de53e4c940256fa587d5f0c0791ae27"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\result.json",
+    "bytes": 15103,
+    "sha256": "9a2e0dac55114807697e1b818af54a571f989306323988e7ef1662a3cbb3282e"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\studio-settings.json",
+    "bytes": 1550,
+    "sha256": "f9cd2249d4e73e25a0df2febad5842fbc933763e56efd2b5c4dff988e4e586f1"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\synthetic.mp4",
+    "bytes": 42886,
+    "sha256": "02cc7b5f4f92ce69b830e9dedb50499fdcd421cd97c340d4d126f87802f85e45"
+  },
+  {
+    "source": "tmp\\storage-boundary-cli-20260912\\boundary-html-before-r2\\telemetry.json",
+    "bytes": 313689,
+    "sha256": "de899db10a7410ea9d09f3145520cb30577ac2b59dadf89c58eefb30081acdb9"
+  }
+]

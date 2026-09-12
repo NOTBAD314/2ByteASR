@@ -1509,6 +1509,7 @@ class MpvCanvas(QFrame):
             self._dropped_visual_frames += max(0, round(interval / 16.667) - 1)
         self._last_visual_tick_ns = now_ns
         self._observe_external_clock()
+        self._observe_cached_video_clock()
         if self._paused:
             return
         snapshot = self._playback_clock.sample_presentation(
@@ -1520,6 +1521,32 @@ class MpvCanvas(QFrame):
             self._set_eof(True)
             return
         self.position_changed.emit(seconds)
+
+    def _observe_cached_video_clock(self) -> None:
+        """Consume the actor's immutable sample, without IPC or a second clock.
+
+        Waiting for the 150 ms lifecycle reconcile left the interpolation
+        behind media frames even after their observations were in memory.
+        """
+        if self._paused or self._external_clock_active() or not self.controller:return
+        get_observation=getattr(self.controller,'observed_position',None)
+        if not callable(get_observation):return
+        observation=get_observation()
+        if observation.get('position') is None:return
+        previous=self._playback_clock.snapshot()
+        sequence=int(observation.get('actor_sequence',0))
+        generation=int(observation.get('source_generation',0))
+        if generation==previous.source_generation and sequence<=previous.actor_sequence:return
+        snapshot,accepted,_=self._playback_clock.observe(
+            self._source_position_to_project_ms(float(observation['position'])),
+            source_generation=generation,actor_sequence=sequence,
+            observed_monotonic_ts=float(observation['observed_monotonic_ts']),
+            playback_rate=float(observation.get('playback_rate',self._playback_rate)),
+            paused=bool(observation.get('paused',self._paused)),seeking=bool(observation.get('seeking',False)),
+            source='cached_video_frame',presentation_media_ms=self.visual_position()*1000.,align_forward=True)
+        if accepted:
+            self._last_mpv_time_pos_ms=float(observation['position'])*1000.
+            self._adopt_playback_snapshot(snapshot,emit=False)
 
     def _reconcile_position(self) -> None:
         # Audio-only projects have no meaningful mpv frame clock. Keep mpv's
