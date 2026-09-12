@@ -237,6 +237,11 @@ class AdvancedLiveCanvas(QLabel):
         if (
             snapshot is None
             or self._compiled_scene is None
+            # Pure static scenes already have their full composite. Effect
+            # layers still need their compositor post-processing even when
+            # there are no explicit motion tracks (e.g. GLITCH/RGB_SPLIT).
+            or (not self._compiled_scene.tracks
+                and not self._compiled_scene.graph.effect_layers)
             or self._layer_images
             or self._layer_pipeline_started_for == self._layer_generation
         ):
