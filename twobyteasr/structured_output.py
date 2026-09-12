@@ -50,6 +50,10 @@ def response_object(raw, path='$'):
             elif kind == 'item.completed' and isinstance(packet.get('item'), Mapping):
                 if packet['item'].get('type') == 'agent_message':
                     finals.append(packet['item'].get('text'))
+            elif kind is None and index == len(lines)-1:
+                # Some text transports emit progress JSONL followed by the
+                # unwrapped final theme object. Only the last line qualifies.
+                finals.append(packet)
             else:
                 raise ValueError(f'{path}.jsonl[{index}]: unsupported message type') from None
         if len(finals) != 1:

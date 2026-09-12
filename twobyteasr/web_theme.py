@@ -623,11 +623,16 @@ class WebThemeDocument:
     notes: str = ""
     appearance: dict[str, Any] = field(default_factory=dict)
     motion_spec: dict[str, Any] = field(default_factory=dict)
+    id: str = ""
 
     def validate(self) -> "WebThemeDocument":
-        self.name = str(self.name or "").strip()[:80]
-        if not self.name:
-            raise WebThemeValidationError("主题缺少 name")
+        from .theme_metadata import validate_name, validate_id, stable_theme_id
+        try:
+            self.name = validate_name(self.name)
+            if self.id:
+                self.id = validate_id(self.id)
+        except ValueError as exc:
+            raise WebThemeValidationError(str(exc)) from exc
         self.concept = str(self.concept or "").strip()[:600]
         self.notes = str(self.notes or "").strip()[:600]
         self.palette = _clean_palette(self.palette)
@@ -657,6 +662,8 @@ class WebThemeDocument:
                 raise WebThemeValidationError(
                     f"cue_css 必须通过 {token}…) 消费字体 token（颜色 token 可选：主题可自带配色）"
                 )
+        if not self.id:
+            self.id = stable_theme_id(self.to_dict())
         return self
 
     def to_dict(self) -> dict[str, Any]:
@@ -664,6 +671,7 @@ class WebThemeDocument:
             "schema": WEB_THEME_SCHEMA,
             "version": WEB_THEME_VERSION,
             "name": self.name,
+            "id": self.id,
             "concept": self.concept,
             "palette": dict(self.palette),
             "stageHtml": self.stage_html,
@@ -675,14 +683,22 @@ class WebThemeDocument:
         if self.appearance:
             payload["appearance"] = dict(self.appearance)
         if self.motion_spec:payload['motionSpec']=self.motion_spec
+        if not self.id:
+            from .theme_metadata import stable_theme_id
+            self.id = stable_theme_id(payload)
+            payload['id'] = self.id
         return payload
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "WebThemeDocument":
         from .structured_output import object_value
+        from .theme_metadata import normalize_theme_input
         if not isinstance(payload, Mapping):
             raise WebThemeValidationError("web theme 根必须是对象")
-        payload = dict(payload)
+        try:
+            payload = normalize_theme_input(payload)
+        except ValueError as exc:
+            raise WebThemeValidationError(str(exc)) from exc
         for field in ('palette', 'appearance', 'motionSpec'):
             if field not in payload or payload[field] is None:
                 continue
@@ -702,7 +718,8 @@ class WebThemeDocument:
             try:validate_motion_spec(payload['motionSpec'])
             except ValueError as exc:raise WebThemeValidationError(str(exc)) from exc
         return cls(
-            name=str(payload.get("name") or ""),
+            name=payload.get("name", ""),
+            id=payload.get("id", ""),
             concept=str(payload.get("concept") or ""),
             palette=dict(payload.get("palette") or {}),
             stage_html=str(payload.get("stageHtml") or payload.get("stage_html") or ""),
@@ -1506,7 +1523,8 @@ def export_theme_archive(
     import tempfile
     import shutil
     import uuid
-    document = WebThemeDocument.from_dict(dict(theme))
+    from .theme_metadata import validate_theme_before_save
+    document = WebThemeDocument.from_dict(validate_theme_before_save(theme))
     safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', document.name).strip(' ._')[:90] or 'theme'
     destination = Path(dest_dir).resolve()
     destination.mkdir(parents=True, exist_ok=True)
@@ -1528,6 +1546,8 @@ def export_theme_archive(
         if validate_before_publish is not None: validate_before_publish(staging)
         if cancel_check is not None and cancel_check():
             raise WebThemeValidationError('档案导出已取消')
+        if import_theme_archive(staging/'theme.json') != payload or import_theme_archive(staging/'theme.html') != payload:
+            raise WebThemeValidationError('档案发布前 schema/内容重验不一致；原档案已保留，请重试导出。')
         staging.rename(folder)
         return folder
     finally:

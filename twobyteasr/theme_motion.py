@@ -15,15 +15,15 @@ SELECTOR=re.compile(r'^\.[A-Za-z][\w-]*(?:(?:\s+|\s*>\s*)\.[A-Za-z][\w-]*)*(?::(
 def validate_motion_spec(value):
     if not isinstance(value,dict) or value.get('version')!=1 or value.get('runtime')!='gsap':
         raise ValueError('motionSpec 必须为 version=1、runtime=gsap 的对象')
-    def number(v,low,high):
+    def number(v,low,high,path='motionSpec'):
         if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not low<=v<=high:
-            raise ValueError(f'MotionSpec 数值必须介于 {low} 与 {high}')
+            raise ValueError(f'{path}: MotionSpec 数值必须介于 {low} 与 {high}；请只修正该字段后重试。')
         return float(v)
     result=dict(version=1,runtime='gsap',buildMs=number(value.get('buildMs',320),0,800),resolveMs=number(value.get('resolveMs',180),0,500),tracks=[])
     tracks=value.get('tracks')
     if not isinstance(tracks,list) or not 1<=len(tracks)<=32:raise ValueError('MotionSpec 需要1–32条有限动作')
     ownership={};breathe=0
-    for row in tracks:
+    for track_index,row in enumerate(tracks):
         if not isinstance(row,dict):raise ValueError('MotionSpec track必须是对象')
         selector=str(row.get('selector',''))
         if not SELECTOR.fullmatch(selector) or any(s in selector for s in ('.wt-cue','.wt-stage','.wt-scope','.subtitle-placement','.theme-motion')):
@@ -45,10 +45,10 @@ def validate_motion_spec(value):
         if not isinstance(before,dict) or not before or not isinstance(after,dict) or before.keys()!=after.keys():
             raise ValueError('MotionSpec from/to必须显式指定同一组属性')
         clean=[]
-        for state in (before,after):
+        for state_name,state in (('from',before),('to',after)):
             item={}
             for prop,v in state.items():
-                if prop in NUMERIC:item[prop]=number(v,*NUMERIC[prop])
+                if prop in NUMERIC:item[prop]=number(v,*NUMERIC[prop],path=f'motionSpec.tracks[{track_index}].{state_name}.{prop}')
                 elif prop=='clipPath' and isinstance(v,str) and len(v)<=180 and re.fullmatch(r'(?:inset|polygon)\([\d.%,\s-]+\)',v):item[prop]=v
                 elif prop=='transformOrigin' and isinstance(v,str) and re.fullmatch(r'[\d.]+% [\d.]+%',v):item[prop]=v
                 else:raise ValueError(f'MotionSpec不支持属性/值：{prop}')

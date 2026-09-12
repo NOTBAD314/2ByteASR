@@ -5,6 +5,7 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 
 | # | 标题 | 状态 | 一句话 |
 |---|---|---|---|
+| [0028](0028-theme-metadata-input-and-publication.md) | 主题元数据输入与发布 | Accepted | 独占包装和名称别名单一迁移、严格id/name、一次仅元数据修复与原子保存重验 |
 | [0027](0027-authored-fonts-and-production-decode.md) | 原始字体与生产解码所有权 | Accepted | 字体字节证明身份，明确字段预设覆盖，生产顺序解码退出预览邮箱，成片验证后发布 |
 | [0025](0025-passive-cue-and-prepared-playback.md) | 被动cue与预备呈现 | Accepted | active与人工selected分离，后台快照/节点缓存，页面生命周期不跟随瞬时越界 |
 | [0001](0001-service-layer-single-interface.md) | 服务层单一接口 | Accepted | UI 与字幕核心之间只经 `service.run_media_queue` 通信 |

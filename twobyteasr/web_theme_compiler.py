@@ -88,8 +88,10 @@ def choose_concept(payload, scope):
     return brief,concepts,concepts[0] if all('design' in c for c in concepts) else max(concepts,key=lambda c:c.get('rule_score',0))
 
 
-def code_gate(raw, instruction, scope, design_version=1):
-    parsed = parse_object(raw) if str(raw).lstrip().startswith('{') else parse_web_theme_sections(raw)
+def code_gate(raw, instruction, scope, design_version=1, *, request_id='', metadata_repair=None, cancel_check=None, metadata_event=None):
+    from .theme_metadata import parse_theme_input, recover_generated_names
+    parsed = recover_generated_names({'webTheme':parse_theme_input(raw)},
+        request_id=request_id or 'legacy',repair=metadata_repair,cancel_check=cancel_check,event=metadata_event)['webTheme']
     doc = WebThemeDocument.from_dict(parsed)
     validate_generated_theme(doc,instruction=instruction,design_version=design_version)
     normalized = doc.to_dict()
@@ -164,6 +166,7 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
         web_theme_source='failed',repair_count=0,phases=[])
     beat=time.monotonic()
     active_phase=None
+    metadata_attempted=False
     def progress(value):
         if stage_callback: stage_callback(value)
     def publish_phase(**fields):
@@ -342,7 +345,14 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
         for attempt in range(4):
             try:
                 begin_phase('validation','解析与安全校验',10.)
-                theme,quality=code_gate(raw,instruction,effect_scope,design_version)
+                def repair_metadata(fields):
+                    nonlocal metadata_attempted
+                    if metadata_attempted:return {'names':[]}
+                    metadata_attempted=True
+                    return call('修复主题名称','只补全name元数据，输出JSON {"names":[{"path":"原path","name":"短名称"}]}。禁止输出或修改视觉内容。',json.dumps(fields,ensure_ascii=False),600)
+                theme,quality=code_gate(raw,instruction,effect_scope,design_version,
+                    request_id=request_id,metadata_repair=repair_metadata,cancel_check=cancelled,
+                    metadata_event=lambda event,fields:trace.setdefault('metadata_events',[]).append(dict(event=event,**fields)))
                 if chosen.get('design') and not theme.get('motionSpec'):
                     raise ValueError('新英雄帧必须使用同一GSAP MotionSpec编排动作')
                 quality['design_version']=design_version

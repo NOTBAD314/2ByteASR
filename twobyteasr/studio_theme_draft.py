@@ -70,6 +70,7 @@ class StudioThemeDraftController(QObject):
         self.project = self.page.project
         self.root = studio_data_root()/'logs/theme-drafts'/self.current.request_id
         self.operation = self.current.request_id+'/provider'
+        self.provider_operation = self.operation
         self.phase = 'PROVIDER'
         self.evidence = None
         self.error = self.category = ''
@@ -222,6 +223,7 @@ class StudioThemeDraftController(QObject):
         self.current = replace(self.current,generation=self.page._ai_request_generation)
         draft = self.current
         self.operation = draft.request_id+'/provider/'+uuid.uuid4().hex
+        self.provider_operation = self.operation
         operation = self.operation
         design = copy.deepcopy(self.design)
         raw_user_prompt=self.page.ai_prompt.toPlainText()
@@ -291,7 +293,8 @@ class StudioThemeDraftController(QObject):
         self.phase, self.detail = phase, detail
         self.started = time.monotonic()
         self.last_output = self.started
-        self.events.append(dict(phase=phase,at=time.time(),detail=detail))
+        self.events.append(dict(phase=phase,at=time.time(),detail=detail,
+            operation_id=self.operation,generation=self.current.generation if self.current else None))
         self._actions()
         self.timer.start() if phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} else self.timer.stop()
         self._tick()
@@ -394,7 +397,7 @@ class StudioThemeDraftController(QObject):
         threading.Thread(target=work,daemon=True,name='theme-draft-validation').start()
 
     def _ready(self, operation, evidence):
-        if (operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False) or self.page.project is not self.project
+        if (self.phase not in {'PROVIDER','RENDERING'} or operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False) or self.page.project is not self.project
                 or evidence['content_hash']!=self.current.content_hash): return
         from .style_recipe import StyleRecipe
         draft = self.current
@@ -589,7 +592,7 @@ class StudioThemeDraftController(QObject):
         threading.Thread(target=work,daemon=True,name='theme-draft-export').start()
 
     def _exported(self, operation, folder):
-        if operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False): return
+        if self.phase!='EXPORTING' or operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False): return
         self._set_phase('EXPORTED','当前档案已重读并通过独立渲染')
         self.page._show_studio_hint(f'档案已导出：{folder} · 请求 {self.current.request_id[:8]}')
         self.last_export = folder
@@ -603,6 +606,7 @@ class StudioThemeDraftController(QObject):
             animation_error=self.animation_error,animation_metrics=self.animation_metrics,
             design=self.design,compiler_phases=list(self.compiler_phases.values()),
             operation_id=self.operation,started_monotonic=self.started,last_output_monotonic=self.last_output,
+            provider_operation_id=getattr(self,'provider_operation',''),
             output_source=self.output_source,cue_id=self.current.cue_id if self.current else '',
             trace_path=self.current.trace_path if self.current else '',
             generation=self.current.generation if self.current else None,

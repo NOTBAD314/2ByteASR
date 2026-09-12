@@ -2482,16 +2482,8 @@ def refine_web_theme_design(
             return False
 
         def parse_theme_payload(text: str) -> dict[str, Any]:
-            stripped = str(text or "").strip()
-            if stripped.startswith("{"):
-                try:
-                    return dict(json.loads(stripped))
-                except json.JSONDecodeError:
-                    pass
-            sections = parse_web_theme_sections(stripped)
-            if sections:
-                return sections
-            raise WebThemeValidationError("输出既不是分节格式也不是 JSON 对象。")
+            from .theme_metadata import parse_theme_input
+            return parse_theme_input(text)
 
         attempt_prompt = user_prompt
         last_error = ""
@@ -2573,7 +2565,17 @@ def refine_web_theme_design(
             trace["raw_provider_responses"].append({"response_text": str(response_text)})
             progress("VALIDATING")
             try:
-                _document = WebThemeDocument.from_dict(parse_theme_payload(response_text))
+                from .theme_metadata import recover_generated_names
+                from .caption_creative_pipeline import METADATA_REPAIR_SCHEMA
+                def repair_metadata(fields):
+                    return provider.complete([{'role':'user','content':'只补全主题名称，输出 {"names":[{"path":"原path","name":"简短名称"}]}。禁止修改任何视觉内容。'+json.dumps(fields,ensure_ascii=False)}],
+                        max_tokens=600,timeout=min(25.,max(.1,budget-(time.monotonic()-started))),
+                        json_schema=METADATA_REPAIR_SCHEMA,cancel_check=guarded_cancel,stage='studio_web_theme_name_repair')
+                parsed=recover_generated_names({'webTheme':parse_theme_payload(response_text)},
+                    request_id=original['id'],repair=repair_metadata,cancel_check=guarded_cancel,
+                    event=lambda event,fields:trace.setdefault('metadata_events',[]).append(dict(event=event,**fields)))['webTheme']
+                parsed['id']=original['id']
+                _document = WebThemeDocument.from_dict(parsed)
                 if original.get('motionSpec') and not _document.motion_spec:
                     raise WebThemeValidationError('修改不得丢失原GSAP MotionSpec')
                 from .web_theme import validate_generated_theme

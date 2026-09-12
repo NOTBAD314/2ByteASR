@@ -26,6 +26,17 @@ BUILTIN_PRESETS = {
 }
 
 
+def _validated_stored_recipe(recipe, style_id):
+    recipe = dict(recipe)
+    if 'webTheme' in recipe:
+        from .theme_metadata import validate_theme_before_save
+        from .style_recipe import StyleRecipe
+        recipe['webTheme'] = validate_theme_before_save(
+            recipe['webTheme'], path=f'presets[{style_id}].recipe.webTheme')
+        recipe = StyleRecipe.from_dict(recipe).to_dict()
+    return recipe
+
+
 class StylePresetStore:
     def __init__(self, base: str | os.PathLike[str] | None = None) -> None:
         self.path = studio_data_root(base) / "style-presets.json"
@@ -140,7 +151,7 @@ class StylePresetStore:
                 raise ValueError("built-in style presets are read-only")
             item = self._stored_style_fields(style)
             if style.id in recipes:
-                item["recipe"] = recipes[style.id]
+                item["recipe"] = _validated_stored_recipe(recipes[style.id], style.id)
             item.update(metadata.get(style.id, {}))
             clean.append(item)
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -264,18 +275,18 @@ class StylePresetStore:
         styles = self.load_user()
         recipes = self.load_recipes()
         metadata = self.load_metadata()
+        rows = []
+        for style in styles.values():
+            item = self._stored_style_fields(style)
+            if style.id in recipes:
+                item["recipe"] = _validated_stored_recipe(recipes[style.id], style.id)
+            item.update(metadata.get(style.id, {}))
+            rows.append(item)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = tempfile.mkstemp(
             prefix=".style-presets.", suffix=".tmp", dir=str(self.path.parent)
         )
         try:
-            rows = []
-            for style in styles.values():
-                item = self._stored_style_fields(style)
-                if style.id in recipes:
-                    item["recipe"] = recipes[style.id]
-                item.update(metadata.get(style.id, {}))
-                rows.append(item)
             with os.fdopen(descriptor, "w", encoding="utf-8", newline="\n") as stream:
                 json.dump({
                     "schema_version": 3,
@@ -331,8 +342,17 @@ class StylePresetStore:
         clean = str(name or "").strip()
         if not clean:
             raise ValueError("preset name must not be empty")
+        recipes=self.load_recipes()
+        recipe=recipes.get(str(style_id),{})
+        if recipe.get('webTheme'):
+            from .theme_metadata import validate_name, validate_theme_before_save
+            clean=validate_name(name)
+            theme=validate_theme_before_save(recipe['webTheme'])
+            theme['name']=clean
+            recipe=dict(recipe,name=clean,webTheme=theme)
+            recipes[str(style_id)]=recipe
         style.name = clean[:120]
-        self.save_user(styles.values(), self.load_recipes(), self.load_metadata())
+        self.save_user(styles.values(), recipes, self.load_metadata())
 
     def export_file(
         self,

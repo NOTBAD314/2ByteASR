@@ -5,11 +5,33 @@ The adapter validates an author's DOM/CSS/motion; it never chooses a layout.
 from __future__ import annotations
 import base64,copy,hashlib,json,re,time,uuid
 from pathlib import Path
+from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recover_generated_names, validate_name, validate_id
 
 VERSION='caption-creative-source-3'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
+
+# Send the actual object shape to every provider. The previous prose value
+# "完整WebTheme name/..." encouraged a spurious {"WebTheme": {...}} envelope.
+WEB_THEME_OUTPUT_SCHEMA={'type':'object','required':['name','palette','cueHtml','cueCss','stageHtml','stageCss','motionSpec'],
+    'properties':{'name':NAME_SCHEMA,'id':ID_SCHEMA,'palette':{'type':'object'},'appearance':{'type':'object'},
+        'concept':{'type':'string'},'notes':{'type':'string'},'cueHtml':{'type':'string'},'cueCss':{'type':'string'},
+        'stageHtml':{'type':'string'},'stageCss':{'type':'string'},'motionSpec':{'type':'object'}}}
+AUTHORED_OUTPUT_SCHEMA={'type':'object','required':['candidates'],'properties':{'candidates':{'type':'array',
+    'minItems':3,'maxItems':3,'items':{'type':'object','required':['id','name','composition_family',
+        'art_direction_contract','design_spec','ColorRole','MaterialContract','MotionContract','generated_source'],
+        'properties':{'id':ID_SCHEMA,'name':NAME_SCHEMA,'composition_family':{'type':'string'},
+            'art_direction_contract':{'type':'object'},'design_spec':{'type':'object'},
+            'ColorRole':{'type':'array','items':{'type':'object','required':['role','percent'],
+                'properties':{'role':{'type':'string'},'percent':{'type':'number','minimum':0,'maximum':100}}}},
+            'MaterialContract':{'type':'object','required':['material','selectors'],
+                'properties':{'material':{'type':'string'},'selectors':{'type':'array','items':{'type':'string'}}}},
+            'MotionContract':{'type':'object','required':['entrance','hold','exit']},
+            'generated_source':WEB_THEME_OUTPUT_SCHEMA}}}}}
+METADATA_REPAIR_SCHEMA={'type':'object','additionalProperties':False,'required':['names'],'properties':{'names':{
+    'type':'array','items':{'type':'object','additionalProperties':False,'required':['path','name'],
+        'properties':{'path':{'type':'string'},'name':NAME_SCHEMA}}}}}
 
 def digest(value):
     return hashlib.sha256(value if isinstance(value,bytes) else value.encode('utf8')).hexdigest()
@@ -59,7 +81,7 @@ class ThemeLedger:
             payload_hash=digest(canonical(payload)),theme_preserved=True)
         self.value['stages'].append(row);self.save();return row
     def raw_response(self,raw,provider,model):
-        path=self.root/'provider-original.txt';path.write_text(raw,encoding='utf8')
+        path=self.root/'provider-original.txt';path.write_bytes(raw.encode('utf8'))
         self.value['raw_response']={'path':str(path),'sha256':digest(raw),'provider':provider,'model':model}
         self.save()  # Before parsing, even when JSON is invalid.
     def record_preview(self,candidate_id,paths,review=None):
@@ -118,13 +140,14 @@ def validate_material_contract(contract,theme):
 def adapt_candidate(candidate,ledger):
     """No layout enumeration or local template. Reject incompatible source."""
     from .web_theme import WebThemeDocument
-    candidate=copy.deepcopy(candidate);identity=str(candidate['id'])
+    candidate=copy.deepcopy(candidate);identity=validate_id(candidate.get('id'),'candidate.id')
+    candidate['name']=validate_name(candidate.get('name'),'candidate.name')
     contract=candidate['art_direction_contract'];spec=candidate['design_spec']
     ledger.stage('art_direction_contract',contract,candidate_id=identity,require_semantics=True)
     ledger.stage('design_spec',spec,candidate_id=identity,require_semantics=True)
     family=str(candidate['composition_family'])
     if ledger.value['theme']=='Balatro' and any(s in family for s in FORBIDDEN):raise ValueError('旧模板族不能替代Balatro构图')
-    original=candidate['generated_source']
+    original=normalize_theme_input(candidate['generated_source'],path=f'candidates[{identity}].generated_source')
     text=canonical(original)
     if ledger.value['theme']=='Balatro':
         if any(s.lower() in text.lower() for s in FORBIDDEN):raise ValueError('生成源码回到了被拒绝的题材/模板')
@@ -155,10 +178,30 @@ def adapt_candidate(candidate,ledger):
     ledger.value['candidates'].append(row);ledger.save()
     return row
 
-def accept_authored_set(payload,ledger,provider,model):
+def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,cancel_check=None,request_id=''):
     from .studio_ai import AIWebThemeSuggestion
-    rows=payload.get('candidates',[])
-    if len(rows)!=3 or len({r['id'] for r in rows})!=3:raise ValueError('需要恰好三个独立候选')
+    if not isinstance(payload,dict) or not isinstance(payload.get('candidates'),list) or len(payload['candidates'])!=3:
+        raise ValueError('$.candidates: 需要恰好三个独立候选；请按交付结构重试。')
+    rows=[normalize_theme_input(row,path=f'candidates[{i}]') for i,row in enumerate(copy.deepcopy(payload['candidates']))]
+    for i,row in enumerate(rows):validate_id(row.get('id'),f'candidates[{i}].id')
+    if len({r['id'] for r in rows})!=3:raise ValueError('$.candidates.id: 三个候选标识必须不同；请修正重复标识后重试。')
+    def metadata_event(event,fields):
+        ledger.value.setdefault('metadata_events',[]).append(dict(event=event,**fields));ledger.save()
+    sources={f'candidates[{i}].generated_source':row.get('generated_source') for i,row in enumerate(rows)}
+    sources=recover_generated_names(sources,request_id=request_id or ledger.root.name,
+        repair=metadata_repair,cancel_check=cancel_check,event=metadata_event)
+    for i,row in enumerate(rows):
+        row['generated_source']=sources[f'candidates[{i}].generated_source']
+        if not row.get('name','').strip():row['name']=row['generated_source']['name']
+    # Transport JSON mode alone does not enforce a schema. Validate the
+    # normalized/repaired result locally, then retain the visual code gates.
+    import jsonschema
+    try:jsonschema.validate({'candidates':rows},AUTHORED_OUTPUT_SCHEMA)
+    except jsonschema.ValidationError as exc:
+        path='$'+''.join(f'[{part}]' if isinstance(part,int) else '.'+part for part in exc.absolute_path)
+        # ValidationError.__str__ includes the entire failing instance.
+        # Keep provider/user content out of UI messages and traceback tails.
+        raise ValueError(f'{path}: 主题结构不符合 {exc.validator} 约束；请只修正该字段后重试。') from None
     concepts=[];structures=set()
     for candidate in rows:
         row=adapt_candidate(candidate,ledger);theme=row['generated_source']
@@ -210,13 +253,16 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         material_direction=MATERIAL_DIRECTION)
     ledger.value['creative_context']=creative;ledger.save()
     # Creativity is authoritative; the following is a separate delivery shape.
-    delivery={'candidates':[{'id':'A/B/C','name':'作者命名','composition_family':'作者自己的构图描述，无模板枚举',
+    delivery={'candidates':[{'id':'A','name':'作者命名','composition_family':'作者自己的构图描述，无模板枚举',
         'art_direction_contract':'包含主题与每项必需语汇的对象','design_spec':'核心隐喻/轮廓/字体/材质/布局对象',
         'ColorRole':'六用途数组 role/hex/percent（support/shadow归入base）','MaterialContract':'material/selectors/实际材质层',
-        'MotionContract':'entrance/hold/exit语义对象','generated_source':'完整WebTheme name/concept/appearance/palette/cueHtml/cueCss/stageHtml/stageCss/motionSpec'}]}
+        'MotionContract':'entrance/hold/exit语义对象','generated_source':{'name':'必填，1–80字单行显示名',
+            'concept':'作者概念','appearance':{},'palette':{'primary':'#334455','text':'#FFFFFF'},
+            'cueHtml':'完整作者HTML','cueCss':'完整作者CSS','stageHtml':'','stageCss':'','motionSpec':{}}}]}
     prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
+    prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -229,13 +275,32 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     if stage_callback:stage_callback('按原始要求创作三个独立构图 · 最长90秒')
     started=time.monotonic()
     try:
-        raw_response=client.complete([{'role':'user','content':message}],timeout=89,max_tokens=14000,
+        raw_response=client.complete([{'role':'user','content':message}],timeout=89,max_tokens=14000,json_schema=AUTHORED_OUTPUT_SCHEMA,
             cancel_check=cancel_check)
         if cancel_check and cancel_check():
             from .ai_providers import AIProviderError
             raise AIProviderError('字幕生成已取消。', category='cancelled')
-        ledger.raw_response(str(raw_response),selection.provider,selection.model)
-        return accept_authored_set(parse_object(raw_response),ledger,selection.provider,selection.model)
+        ledger.raw_response(raw_response if isinstance(raw_response,str) else canonical(raw_response),selection.provider,selection.model)
+        parsed=parse_object(raw_response)
+        if not isinstance(raw_response,str):parse_path='object'
+        elif raw_response.lstrip().startswith('```'):parse_path='fenced_json'
+        else:
+            try:json.loads(raw_response);parse_path='json'
+            except (ValueError,TypeError):parse_path='jsonl'
+        ledger.value['response_shape']={'raw_type':type(raw_response).__name__,'top_level_keys':sorted(parsed),
+            'parse_path':parse_path,
+            'candidate_sources':[{'index':i,'type':type(row.get('generated_source')).__name__,
+                'keys':sorted(row['generated_source']) if isinstance(row.get('generated_source'),dict) else []}
+                for i,row in enumerate(parsed.get('candidates',[])) if isinstance(row,dict)]}
+        ledger.save()
+        def repair_names(fields):
+            if stage_callback:stage_callback('补全主题名称 · 保留全部视觉内容')
+            # This synchronous worker call has one result; duplicates and late
+            # responses are rejected by the common metadata boundary.
+            return client.complete([{'role':'user','content':'只补全下面字段的简短中文主题名称。仅输出 {"names":[{"path":"原path","name":"1–80字单行名称"}]}。不得输出或修改视觉内容。字段：'+canonical(fields)}],
+                timeout=25,max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check)
+        return accept_authored_set(parsed,ledger,selection.provider,selection.model,
+            metadata_repair=repair_names,cancel_check=cancel_check,request_id=request_id)
     except Exception as exc:
         import threading, traceback
         from .provider_diagnostics import redact_diagnostics
@@ -246,6 +311,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
             'exception_type': type(exc).__name__,
             'stack': [{'file': Path(f.filename).name, 'line': f.lineno, 'function': f.name}
                       for f in traceback.extract_tb(exc.__traceback__)],
+            'traceback': traceback.format_exc(),
         })
         ledger.value.update(status='failed',error=type(exc).__name__+': '+str(exc)[:500]);ledger.save()
         # No fallback direction, old brief, or different provider.
