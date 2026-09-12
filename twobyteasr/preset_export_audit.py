@@ -11,6 +11,11 @@ from PySide6.QtWidgets import QApplication
 
 
 def start(window, out):
+    import os
+    if os.environ.get('TWOBYTEASR_EXPORT_CANCEL_AUDIT') == '1':
+        from .export_cancel_audit import start as start_cancel
+        start_cancel(window, out)
+        return
     page = window.studio_page
     result = {'passed': False, 'states': [], 'scopes': []}
 
