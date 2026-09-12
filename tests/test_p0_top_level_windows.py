@@ -30,11 +30,12 @@ from twobyteasr.window_audit import TopLevelWindowAudit
 
 
 @pytest.fixture
-def hub_project_dir():
-    base = (Path(__file__).parents[1] / ".phase-4b-test-state").resolve()
-    root = (base / uuid.uuid4().hex).resolve()
+def hub_project_dir(tmp_path,monkeypatch):
+    base = tmp_path.resolve()
+    root = (base / "projects").resolve()
     assert root.parent == base
     root.mkdir(parents=True)
+    monkeypatch.setattr("twobyteasr.studio_hub.project_library_root",lambda:root)
     try:
         yield root
     finally:

@@ -1,0 +1,132 @@
+{
+  "purpose": "Previously delivered public example clips linked by their READMEs; immutable exact hashes. Other media remains forbidden.",
+  "max_file_bytes": 2097152,
+  "max_total_bytes": 33554432,
+  "files": [
+    {
+      "path": "examples/web-themes/balatro-20260911/A/preview.mp4",
+      "bytes": 465467,
+      "sha256": "18b7ca1e732dcc48cd65ead5a7d6e808519d3b33240fd1c3162346b157fa773c"
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/studio-preview.mp4",
+      "bytes": 1248298,
+      "sha256": "7d9f62bb9aec7dd59915828979126600572bd6fece57e570316df5b4e08ea175"
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/preview.mp4",
+      "bytes": 503405,
+      "sha256": "f788694985b288b3d4732f1ceb97c4243ebd5c9ce8fca1380df6ed37ee3caa14"
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/studio-preview.mp4",
+      "bytes": 1282203,
+      "sha256": "aaeb14e1ce5affd941498850b81bacf7bf1c34be60102da33e6d928714423b6d"
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/preview.mp4",
+      "bytes": 799778,
+      "sha256": "1a7e3f7589968661eea8e8971fed8410f07998d2f1c519aee1353a6398649311"
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/studio-preview.mp4",
+      "bytes": 1252523,
+      "sha256": "10466e1bb37b6b48b58be668e70c18bcd87e7c07ee51a6f73d7eeaaff442a4dd"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/preview.mp4",
+      "bytes": 647764,
+      "sha256": "f3efcdcc2d4e8b75a9a50aaa48c9a8232b905665f71cffb2855e4b15ca0c1bdb"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/studio-frozen.mp4",
+      "bytes": 1315772,
+      "sha256": "4228676240a89ec3c60e12919fde8d0289816587f9b900a89a1d2a7755914cd5"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/studio-source.mp4",
+      "bytes": 1332096,
+      "sha256": "315c20c2b29f059214a484710bd7aa79a396a7cf611bc1e32f510a53e8da808b"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/preview.mp4",
+      "bytes": 516300,
+      "sha256": "653d12e4b1264005242c78d4034fe1351cab70da515eaa17ad8a6e83b5d1109e"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/studio-frozen.mp4",
+      "bytes": 1311171,
+      "sha256": "679d1881618fc95a45432357c2342726b38bafbb28c0088075eca2389afd480d"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/studio-source.mp4",
+      "bytes": 1329469,
+      "sha256": "0b7f693e3a17d7d843adb9f0459dcd8603bb4bd5895d39a18dc07b518e95a0c7"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/preview.mp4",
+      "bytes": 554324,
+      "sha256": "efed51eb81658e3ad0361133d73adcc577db56864c95f5e689e7946a72e6579f"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/studio-frozen.mp4",
+      "bytes": 1246889,
+      "sha256": "2783f216d59b7398d2066b0b51bad4245e8e673351d92c80f371222bb1cc34eb"
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/studio-source.mp4",
+      "bytes": 1226572,
+      "sha256": "4fe142a2bc41d21a20db6a302b8826a9d4c714eeb1df210372be4c9c1f6a6355"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/preview.mp4",
+      "bytes": 542869,
+      "sha256": "bfad40d95d9b9324751ae34ca89ba7edf98206f227f2da3a0b7472313fb34e7c"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-frozen.mp4",
+      "bytes": 1291371,
+      "sha256": "96cf0cbae00aa7a857394b6fcafd4a8caa59aab4a6bd37e70f63affd7956f09c"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-source.mp4",
+      "bytes": 1271911,
+      "sha256": "9f85f5ab5e058f6b5026b87632e1eff40705409e82011e07880f8269285767af"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/preview.mp4",
+      "bytes": 461788,
+      "sha256": "faa83ef457d6f55f867c358bd2017702f262785be6d18450d7aa84f528b3998b"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-frozen.mp4",
+      "bytes": 1282449,
+      "sha256": "c38d1fafa42408c235e465346d39d89d2871bbab846cd17dc4f2e24bc9a5d706"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-source.mp4",
+      "bytes": 1275662,
+      "sha256": "886fb5810a3063c1d5cfd81b95eacf5447603328293eef370092a8252c16fd74"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/placement-export.mp4",
+      "bytes": 1259841,
+      "sha256": "f6e53144b0878ae507210111f44bbbea2fdc1e3dd5047a512cfdacb7cfc60316"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/preview.mp4",
+      "bytes": 435453,
+      "sha256": "473f9710982f760d620d2271d23168701e712926c07fd7fe10a0961ece2cd638"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-frozen.mp4",
+      "bytes": 1234293,
+      "sha256": "b55a21f27d11efad3f02f7bd3dca40cd8480a09e9f9dfbed2733861ddfb314c8"
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-source.mp4",
+      "bytes": 1219273,
+      "sha256": "31a3eeddaae0f4fe0db37b9bc71b9d1365dd00c9b14b4d07633657af674a5994"
+    }
+  ]
+}

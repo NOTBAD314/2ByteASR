@@ -32,7 +32,7 @@ PROJECT_WRAPPERS = {
     "_ensure_project_cover": "_ensure_project_cover",
     "_relink_media": "_relink_media",
     "_open_or_create_media_project": "_open_or_create_media_project",
-    "open_project": "open_project",
+    "open_project": "open_project_entry",
     "_recovery_choice": "_recovery_choice",
     "_resolve_project_recovery": "_resolve_project_recovery",
     "_populate_speakers": "_populate_speakers",

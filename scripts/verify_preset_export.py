@@ -24,6 +24,7 @@ def main():
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp'): raise ValueError('isolated tmp output required')
     out.mkdir(parents=True, exist_ok=True)
+    (out/'temp').mkdir(exist_ok=True)
     if args.completion_dpr:
         os.environ.update(TWOBYTEASR_COMPLETION_AUDIT='1',TWOBYTEASR_COMPLETION_DPR=str(args.completion_dpr),
                           QT_SCALE_FACTOR=str(args.completion_dpr/1.75),QT_SCALE_FACTOR_ROUNDING_POLICY='PassThrough')
@@ -32,6 +33,7 @@ def main():
         shutil.copyfile(args.html_project,out/'html-fixture.2byteproj')
         os.environ['TWOBYTEASR_PRESET_AUDIT_HTML_PROJECT']=str(out/'html-fixture.2byteproj')
     os.environ.update(LOCALAPPDATA=str(out/'local'), APPDATA=str(out/'roaming'), QT_QPA_PLATFORM='windows',
+        TEMP=str(out/'temp'),TMP=str(out/'temp'),
         TWOBYTEASR_PRESET_AUDIT_EXPORT_MODE=args.export_mode,
         TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='caption-runtime',
         TWOBYTEASR_CAPTION_AUDIT_MODE='preset-export', TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'),

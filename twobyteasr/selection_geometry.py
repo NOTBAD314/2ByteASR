@@ -116,8 +116,10 @@ class SelectionGeometryController(QObject):
         content=self.overlay._content_rect();dpr=p.video.devicePixelRatioF()
         width=max(2,round(content.width()*dpr));height=max(2,round(content.height()*dpr))
         def work():
-            try:self.completed.emit(key,measure_native(project,cue_id,width,height))
-            except Exception as exc:self.completed.emit(key,dict(error=str(exc),renderer='libass'))
+            try:data=measure_native(project,cue_id,width,height)
+            except Exception as exc:data=dict(error=str(exc),renderer="libass")
+            try:self.completed.emit(key,data)
+            except RuntimeError:pass  # The owning page may close during libass measurement.
         threading.Thread(target=work,daemon=True,name='selection-geometry').start()
 
     def _web_ready(self,key,data):

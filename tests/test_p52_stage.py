@@ -34,7 +34,7 @@ def test_library_copy_and_library_button(tmp_path, monkeypatch):
     page.show()
     page.show_project_hub()
     assert page.project_library_title.text() == "继续字幕编辑"
-    assert page.project_library_brand.text() == "优兔泊"
+    assert page.project_library_brand.text() == "工程库"
     assert page.filename.text() == "优兔泊"
     assert hasattr(page, "studio_library_button")
     assert page.studio_library_button.isVisible()
@@ -43,10 +43,10 @@ def test_library_copy_and_library_button(tmp_path, monkeypatch):
     page.deleteLater()
 
 
-def test_fill_editor_is_narrower_than_p51():
+def test_fill_editor_fits_current_full_color_controls():
     _app()
     dialog = FillEditorDialog("#FFFF4DA3")
-    assert dialog.minimumWidth() <= 500
+    assert dialog.minimumWidth() == 620
     assert dialog.picker.fields_host().width() <= 210
     dialog.deleteLater()
 

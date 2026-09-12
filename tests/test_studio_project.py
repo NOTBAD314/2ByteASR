@@ -163,7 +163,8 @@ def test_ass_compiler_is_deterministic_sorted_and_escapes_override_injection():
     assert style.outline_width == 4.0
     assert style.shadow == 2.0
     assert style.bold
-    assert ",Default,S" in first
+    declared={line.split(",",1)[0].removeprefix("Style: ") for line in first.splitlines() if line.startswith("Style: ")}
+    assert all(line.split(",",4)[3] in declared for line in first.splitlines() if line.startswith("Dialogue: "))
     assert compile_txt(project) == "第一句\n文本{\\pos(1,1)} 下一行\n"
 
 
@@ -202,7 +203,9 @@ def test_style_position_round_trip_emits_ass_override(tmp_path):
 
     loaded = load_project(save_project(project, tmp_path / "positioned.2byteproj"))
     assert (loaded.styles[0].position_x, loaded.styles[0].position_y) == (731, 882)
-    assert r"{\pos(731,882)}" in compile_ass(loaded)
+    from twobyteasr.ass_font_units import ass_font_style
+    native=ass_font_style(loaded.styles[0],1920,1080)
+    assert f"\\pos({round(native.position_x,2):g},{round(native.position_y,2):g})" in compile_ass(loaded)
 
 
 def test_live_preview_payload_contains_editable_style_values():
@@ -221,7 +224,9 @@ def test_live_preview_payload_contains_editable_style_values():
         f"Default,{style.font_family},130,&H000000FF,&H000000FF,&H00000000"
         in ass
     )
-    assert r"{\pos(960,900)}" in ass
+    from twobyteasr.ass_font_units import ass_font_style
+    native=ass_font_style(style,1920,1080)
+    assert f"\\pos({round(native.position_x,2):g},{round(native.position_y,2):g})" in ass
     assert "Dialogue: 0,0:00:00.10" in ass
 
 

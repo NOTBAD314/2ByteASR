@@ -47,56 +47,18 @@ def _project(tmp_path: Path) -> SubtitleProject:
 # 1) AI completion slot must not NameError and must update the card
 # ---------------------------------------------------------------------------
 
-def test_web_theme_ready_updates_card_and_applies_theme(tmp_path):
-    _app()
+def test_web_theme_ready_routes_current_generation_to_validating_controller(tmp_path):
     from twobyteasr.studio_ai_flow import StudioAIFlowMixin
-
-    holder = SimpleNamespace()
-    for name in (
-        "_finish_ai_progress_bar", "_set_ai_input_sections_visible",
-        "_ai_web_theme_ready", "_start_web_theme_storyboard",
-    ):
-        setattr(holder, name, getattr(StudioAIFlowMixin, name).__get__(holder))
-    holder.ai_web_theme_storyboard_labels = None
-    holder.ai_web_theme_storyboard_wrap = None
-    holder.ai_progress_bar = QProgressBar()
-    holder.ai_progress_bar.setVisible(True)  # the buggy branch needs a visible bar
-    holder.ai_generate = QPushButton("取消生成")
-    holder.ai_confidence = QPushButton("conf")
-    holder.ai_suggestion_title = QPushButton("title")
-    from PySide6.QtWidgets import QTextEdit
-
-    holder.ai_preview = QTextEdit()
-    holder.ai_use_local_fallback = QPushButton("fallback")
-    holder.ai_suggestion_card = QPushButton("card")
-    holder._ai_request_active = True
-    holder._ai_cancel_event = object()
-    holder._ai_request_generation = 7
-    holder._ai_generation_window = None
-    holder.project = _project(tmp_path)
-    traces: list[tuple] = []
-    holder._studio_trace = lambda event, **fields: traces.append((event, fields))
-    applied: list[tuple] = []
-    holder._apply_web_theme = lambda cue_id, theme: applied.append((cue_id, theme)) or True
-
-    suggestion = SimpleNamespace(
-        source="ai",
-        message="已生成",
-        elapsed_seconds=49.1,
-        provider="grok_oauth",
-        theme={"name": "Joker Slot", "concept": "小丑牌", "notes": "像素老虎机"},
-        trace_path="",
-    )
-    holder._ai_web_theme_ready(7, "c1", suggestion)
-
-    # Before the fix this raised NameError(generation) and every assertion
-    # below failed: the card stayed on "正在生成网页视觉主题...".
-    assert holder.ai_generate.text() == "重新生成"
-    assert "Joker Slot" in holder.ai_suggestion_title.text()
-    assert "49s" in holder.ai_confidence.text()
-    assert "小丑牌" in holder.ai_preview.toPlainText()
-    assert applied and applied[0][0] == "c1"
-    assert holder._ai_request_active is False
+    received=[]
+    holder=SimpleNamespace(_ai_request_generation=7,_ai_request_active=True,
+        _theme_drafts=lambda:SimpleNamespace(receive=lambda *args:received.append(args)))
+    suggestion=SimpleNamespace(source='ai',theme={'name':'fixture'})
+    StudioAIFlowMixin._ai_web_theme_ready(holder,6,'c1',suggestion)
+    assert received==[]
+    StudioAIFlowMixin._ai_web_theme_ready(holder,7,'c1',suggestion)
+    assert received==[(7,'c1',suggestion)]
+    # Ready UI and application belong to the controller's render gate.
+    assert holder._ai_request_active is True
 
 
 def test_stage_changed_records_design_stage_trace(tmp_path):
@@ -157,7 +119,8 @@ def test_true_gap_still_suspends(tmp_path):
     v2.write_bytes(b"v2")
     asset = add_media_asset(project, v2, fingerprint="v2", duration_ms=100_000)
     # Hole: V1 [0, 300s) ... V-clip [500s, 600s); playhead 450s is a real gap.
-    project.video_tracks[0].clips[0].timeline_out_ms = 300_000
+    from twobyteasr.studio_media_pool import trim_video_clip_edges
+    trim_video_clip_edges(project,"V1",project.video_tracks[0].clips[0].id,timeline_out_ms=300_000)
     from twobyteasr.studio_media_pool import create_video_track
 
     track = create_video_track(project)
@@ -210,25 +173,26 @@ def test_position_changed_uses_persistent_flush_timer(tmp_path):
 
     page._position_changed(1.0)
     timer = getattr(page, "_playhead_flush_timer", None)
-    assert timer is not None and timer.isActive() and timer.interval() == 20
+    assert timer is not None and timer.isActive() and timer.interval() == 16
     assert applied == []  # throttled: queued, not applied synchronously
     assert page._playhead_ui_pending == (1.0, False)
 
     page._position_changed(1.5)  # newer sample replaces the queued one
     assert page._playhead_ui_pending == (1.5, False)
 
+    page.video._playback_clock.sample_presentation=lambda **_:SimpleNamespace(presentation_media_ms=1600)
     page._flush_pending_playhead()
-    assert applied == [1_500]
+    assert applied == [1_600]
     assert page._playhead_ui_pending is None
 
     page._flush_pending_playhead()  # nothing new → disarm
     assert not timer.isActive()
-    assert applied == [1_500]
+    assert applied == [1_600]
 
     # Paused updates bypass the throttle entirely and cancel stale pending.
     page.video._paused = True
     page._position_changed(2.0)
-    assert applied == [1_500, 2_000]
+    assert applied == [1_600, 2_000]
     assert page._playhead_ui_pending is None
 
 

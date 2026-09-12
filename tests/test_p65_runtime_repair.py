@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import copy
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -64,7 +65,7 @@ def test_cli_status_cache_skips_repeated_version_and_models(monkeypatch):
 
     monkeypatch.setattr(provider, "_run_cli_command", fake_run)
     first = provider.validate(use_cache=False)
-    assert first.authenticated and len(calls) == 3
+    assert first.authenticated and len(calls) == 2  # version + actual session probe; models are lazy
 
     cached = AntigravityCLIProvider(executable=r"C:\tools\agy.exe")
     monkeypatch.setattr(cached, "_run_cli_command", lambda *_a, **_k: (_ for _ in ()).throw(AssertionError("cache miss")))
@@ -172,15 +173,10 @@ def test_style_property_uses_square_swatch_and_row_tint():
 
 
 def test_real_provider_payload_keeps_three_distinct_animated_variants(monkeypatch):
-    prompt = "黑白复古动画风格"
-    primary = style_recipe_for_prompt(prompt)
-    recipes = [item.to_style_recipe().to_dict() for item in visual_design_variants(prompt)]
-    payload = {
-        "design_intent": "以三种旧时代媒介语言重做动态字幕",
-        "visual_changes": ["字体", "暖白色", "双层描边", "复古运动"],
-        "motion_reason": "动画与复古方向需要持续的胶片抖动和可见入场",
-        "variants": recipes,
-    }
+    # Use the archived, contract-valid response; old local recipe variants
+    # now correctly fail CHEAP_MOTION and cannot stand in for valid output.
+    trace=json.loads((Path(__file__).parent/'data/p9a_r2_deepseek_raw_responses.json').read_text('utf8'))
+    prompt=trace['instruction'];payload=copy.deepcopy(trace['raw_provider_responses'][0])
 
     class FakeProvider:
         provider_id = "google_antigravity"
@@ -193,7 +189,7 @@ def test_real_provider_payload_keeps_three_distinct_animated_variants(monkeypatc
         "twobyteasr.studio_ai.available_font_shortlist",
         lambda **_kwargs: {
             "chinese_display": ["KaiTi"],
-            "chinese_sans": ["Microsoft YaHei UI"],
+            "chinese_sans": ["Source Han Sans CN"],
             "serif": ["SimSun"],
             "handwriting": ["KaiTi"],
             "pixel_game": ["Microsoft YaHei UI"],
@@ -217,6 +213,6 @@ def test_real_provider_payload_keeps_three_distinct_animated_variants(monkeypatc
         for item in suggestion.variants
     }
     assert len(signatures) == 3
-    assert all(item.motion.to_dict()["entrance"] or item.ass.enabled for item in suggestion.variants)
-    allowed_fonts = {"KaiTi", "Microsoft YaHei UI", "SimSun"}
+    assert all(item.visual_graph.get('motionGraph',{}).get('tracks') for item in suggestion.variants)
+    allowed_fonts = {"KaiTi", "Microsoft YaHei UI", "SimSun", "Source Han Sans CN"}
     assert all(item.typography.get("fontFamily") in allowed_fonts for item in suggestion.variants)

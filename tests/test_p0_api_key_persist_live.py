@@ -82,5 +82,12 @@ def main():
     print("API_KEY_PERSIST_LIVE_TEST: PASS")
 
 
+def test_api_key_persistence(monkeypatch):
+    # No tests were previously collected: the checks only ran as a script.
+    # A provider ENV fixture must not masquerade as cross-scope secret leakage.
+    monkeypatch.delenv('DASHSCOPE_API_KEY',raising=False)
+    main()
+
+
 if __name__ == "__main__":
     main()

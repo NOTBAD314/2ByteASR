@@ -234,6 +234,13 @@ class StudioCueController:
     def select_cue(
         self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
     ) -> None:
+        self._select_cue_transaction(cue_id,refresh_advanced=refresh_advanced,hydrate=hydrate)
+        updater=getattr(self.page,'_update_web_adjust_visibility',None)
+        if callable(updater):updater()
+
+    def _select_cue_transaction(
+        self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
+    ) -> None:
         project = self.session.project
         cue_id = str(cue_id or "")
         previous_id = self.session.selected_cue_id

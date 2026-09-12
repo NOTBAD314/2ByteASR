@@ -193,6 +193,7 @@ def test_publish_gap_phase_cannot_remove_mid_cue(monkeypatch):
 
     video = MpvCanvas()
     video.controller = Controller()
+    video._media_attached = True  # explicit live-media precondition
     from PySide6.QtCore import QRect
     from PySide6.QtGui import QImage
 

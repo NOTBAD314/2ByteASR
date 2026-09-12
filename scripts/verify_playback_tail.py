@@ -16,6 +16,7 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--project', type=Path)
+    parser.add_argument('--media',type=Path,help='Explicit synthetic media for a fresh numbered-cue fixture')
     parser.add_argument('--cue-corpus', type=Path, help='Use distinct existing cue entries once each for the dense run')
     parser.add_argument('--count', type=int, default=112)
     parser.add_argument('--actual', action='store_true', help='Keep source project times/content unchanged')
@@ -34,7 +35,9 @@ def main():
     if not out.is_relative_to(root/'tmp'): raise ValueError('Output must be inside repository tmp')
     if (out/'result.json').exists(): raise ValueError('Refusing to overwrite existing evidence')
     out.mkdir(parents=True, exist_ok=True)
+    (out/'temp').mkdir(exist_ok=True)
     os.environ.update(LOCALAPPDATA=str(out/'local'), APPDATA=str(out/'roaming'), QT_QPA_PLATFORM='windows',
+        TEMP=str(out/'temp'),TMP=str(out/'temp'),
         QT_SCALE_FACTOR=str(args.dpi/1.75), TWOBYTEASR_ACCEPTANCE_DIR=str(out),
         TWOBYTEASR_ACCEPTANCE_SCENARIO='caption-runtime', TWOBYTEASR_CAPTION_AUDIT_MODE='boundary-tail',
         TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'), TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
@@ -95,8 +98,8 @@ def main():
     else:
         if not 32 <= args.count <= 1200: raise ValueError('count must be 32..1200')
         count = args.count; seconds = .45+count*.225
-        media = Path(source.media.path) if source else root/'tmp/visible-playback-v2/media/subtitle-safe/V1-30s.mp4'
-        duration = source.media.duration_ms if source else 30000
+        media = Path(source.media.path) if source else args.media or root/'tmp/visible-playback-v2/media/subtitle-safe/V1-30s.mp4'
+        duration = source.media.duration_ms if source else int(probe_media_identity(str(media)).get('duration_ms') or 30000)
         if seconds*1000 > duration:
             loop = out.parent/f'looped-{hashlib.sha256(str(media).encode()).hexdigest()[:8]}-{count}.mp4'
             if not loop.exists():

@@ -370,7 +370,9 @@ def _fake_legacy(primary_backend):
     """服务层 guard 测试共享的 FakeLegacy（覆盖 queue 全路径所需属性）。"""
 
     class FakeLegacy:
-        RUNTIME_SETTINGS = {"models": {"primary_asr_backend": primary_backend}}
+        # The current queue freezes an explicitly selected provider first.
+        # This fake pipeline never invokes it; it only exercises env guards.
+        RUNTIME_SETTINGS = {"models": {"primary_asr_backend": primary_backend,"ai_service":"grok_account"}}
         HF_TOKEN = ""
 
         @staticmethod

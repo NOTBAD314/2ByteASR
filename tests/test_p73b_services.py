@@ -68,6 +68,7 @@ def test_provider_service_fail_fast_known_unauthenticated(monkeypatch):
     adapter = _FakeAdapter(authenticated=False)
     service = _service_with(monkeypatch, adapter)
     client = service.client_for_stage(_settings(), "polish")
+    client.validate(timeout=2.0)  # Establish known auth failure; no implicit CLI probe.
     started = time.monotonic()
     with pytest.raises(AIProviderError, match="登录") as raised:
         client.complete([{"role": "user", "content": "secret"}], timeout=2.0)

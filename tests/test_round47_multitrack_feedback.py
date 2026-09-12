@@ -399,7 +399,7 @@ def _asset(path: str, codec: str) -> MediaAsset:
     )
 
 
-def test_overlay_path_hevc_mov_requires_proxy(monkeypatch):
+def test_overlay_path_hevc_mov_uses_ffmpeg_source(monkeypatch):
     from twobyteasr import media_service
     from twobyteasr.studio_video_flow import StudioVideoFlowMixin
 
@@ -408,7 +408,8 @@ def test_overlay_path_hevc_mov_requires_proxy(monkeypatch):
     monkeypatch.setattr(media_service, "GLOBAL_MEDIA_SERVICE", fake)
     flow = _flow()
     resolved = flow._overlay_playback_path("D:/img.MOV", asset=_asset("D:/img.MOV", "hevc"))
-    assert resolved == "C:/cache/img-proxy.mp4"
+    assert resolved == "D:/img.MOV"
+    assert not fake.started
 
 
 def test_overlay_path_h264_mp4_passthrough(monkeypatch):
@@ -424,9 +425,8 @@ def test_overlay_path_h264_mp4_passthrough(monkeypatch):
     assert fake.started == []
 
 
-def test_overlay_path_same_source_as_mpv_forced_into_proxy(monkeypatch):
-    """V1/V2 同一文件时 V2 必须走代理路径——compositor 把 source==mpv 的层
-    当"mpv 已服务"跳过，同源叠加层直接不渲染。"""
+def test_overlay_path_same_source_uses_independent_ffmpeg_decoder(monkeypatch):
+    """Each overlay has its own ffmpeg decoder, including a shared source."""
 
     from twobyteasr import media_service
 
@@ -437,10 +437,11 @@ def test_overlay_path_same_source_as_mpv_forced_into_proxy(monkeypatch):
     resolved = flow._overlay_playback_path(
         "D:/same.mp4", asset=_asset("D:/same.mp4", "h264"), force=True
     )
-    assert resolved == "C:/cache/same-proxy.mp4"
+    assert resolved == "D:/same.mp4"
+    assert not fake.started
 
 
-def test_overlay_path_unsupported_codec_without_manifest_starts_proxy(monkeypatch):
+def test_overlay_path_av1_does_not_create_a_wmf_proxy(monkeypatch):
     from twobyteasr import media_service
 
     fake = _FakeMediaService()
@@ -449,6 +450,6 @@ def test_overlay_path_unsupported_codec_without_manifest_starts_proxy(monkeypatc
     resolved = flow._overlay_playback_path(
         "D:/av1.mkv", asset=_asset("D:/av1.mkv", "av1")
     )
-    # 代理生成期间先回退原路径，但必须已发起生成。
+    # ffmpeg/PyAV decode AV1 directly; obsolete WMF proxy work must stay idle.
     assert resolved == "D:/av1.mkv"
-    assert "D:/av1.mkv" in fake.started
+    assert not fake.started

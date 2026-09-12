@@ -30,6 +30,9 @@ def test_studio_context_banner_shows_once_and_returns_after_reset(tmp_path, monk
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     app = QApplication.instance() or QApplication([])
     page = SubtitleStudioPage()
+    from twobyteasr.studio_project import SubtitleProject, StudioMedia
+    page.project=SubtitleProject(media=StudioMedia(path="fixture.mp4"))
+    page._refresh_studio_empty_state(rescan=False)
     page.show()
     page._show_teach_hint("studio")
     app.processEvents()

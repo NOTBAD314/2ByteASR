@@ -80,9 +80,14 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
         except BaseException as exc:
             state["error"] = exc
         finally:
-            if response is not None:
-                response.close()
-            done.set()
+            try:
+                if response is not None:response.close()
+            except Exception as exc:
+                # Cleanup must never suppress completion or replace the
+                # original transport error/complete response body.
+                diag['transport_cleanup_error']=type(exc).__name__
+            finally:
+                done.set()
 
     worker=threading.Thread(target=read_response, name="asr-http-request", daemon=True)
     worker.start()
@@ -128,7 +133,12 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
         else:
             choice=payload["choices"][0]
             if choice.get("finish_reason")=="length":
-                raise LLMRequestError("HTTP正文因长度限制被截断。", category="format_mismatch")
+                diag['finish_reason']='length'
+                before_answer=not str(choice.get('message',{}).get('content') or '').strip()
+                category='structured_output_truncated_before_answer' if before_answer else 'structured_output_truncated'
+                # Preserve the actionable error so the caller's bounded
+                # batch splitter can run; the transport itself never retries.
+                raise LLMRequestError("HTTP正文因长度限制被截断。",category=category)
             content=extract_chat_message_text(choice["message"], prefer_structured=True)
     except (KeyError, IndexError, TypeError) as exc:
         raise LLMRequestError("HTTP响应缺少正文结构。", category="format_mismatch") from exc

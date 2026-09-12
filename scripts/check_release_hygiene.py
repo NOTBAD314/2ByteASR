@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import re
+import json
+import hashlib
 import subprocess
 import sys
 from pathlib import Path
@@ -103,8 +105,30 @@ def public_files() -> list[Path]:
     ]
 
 
+def approved_example_media(errors):
+    """Exact, bounded public demos, already linked by the example READMEs."""
+    manifest=ROOT/'examples/web-themes/release-media.json'
+    if not manifest.exists():return set()
+    approved=set();total=0
+    try:
+        entries=json.loads(manifest.read_text('utf8'))['files']
+        for entry in entries:
+            relative=entry['path'];path=(ROOT/relative).resolve()
+            if not relative.startswith('examples/web-themes/') or '..' in Path(relative).parts or not path.is_relative_to(ROOT/'examples/web-themes') or path.suffix!='.mp4':
+                raise ValueError('invalid example media path')
+            size=path.stat().st_size;total+=size
+            if size!=entry['bytes'] or size>2*1024*1024 or hashlib.sha256(path.read_bytes()).hexdigest()!=entry['sha256']:
+                raise ValueError('example media size/hash mismatch: '+relative)
+            approved.add(relative)
+        if total>32*1024*1024:raise ValueError('public demo media exceeds 32 MiB')
+    except (ValueError,KeyError,TypeError,OSError) as exc:
+        errors.append('示例媒体 manifest 无效：'+str(exc));return set()
+    return approved
+
+
 def main() -> int:
     errors: list[str] = []
+    approved_media=approved_example_media(errors)
     files = public_files()
     if not (ROOT / "LICENSE").is_file():
         errors.append("缺少 LICENSE")
@@ -122,7 +146,7 @@ def main() -> int:
             errors.append(f"不应发布的密钥文件：{relative}")
         if relative.startswith(FORBIDDEN_PREFIXES):
             errors.append(f"不应发布的路径：{relative}")
-        if path.suffix.lower() in FORBIDDEN_SUFFIXES:
+        if path.suffix.lower() in FORBIDDEN_SUFFIXES and relative not in approved_media:
             errors.append(f"不应发布的大文件类型：{relative}")
         if path.suffix.lower() not in TEXT_SUFFIXES and path.name not in TEXT_NAMES:
             continue

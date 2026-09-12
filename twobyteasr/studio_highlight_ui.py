@@ -137,18 +137,20 @@ class HighlightCandidateCard(QFrame):
         details.setObjectName("highlightDetails")
         details.setWordWrap(True)
         details.hide()
-        actions = QHBoxLayout()
+        actions = QGridLayout()
         actions.setSpacing(5)
         preview = QPushButton("预览")
         accept = QPushButton("加入剪辑")
         ignore = QPushButton("忽略")
         detail = QPushButton("详情")
-        for button in (preview, accept, ignore, detail):
+        self._action_buttons=(preview,accept,ignore,detail)
+        self._action_grid=actions
+        self._action_columns=0
+        for button in self._action_buttons:
             button.setObjectName("studioPrimary" if button is accept else "studioButton")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.setMinimumWidth(0)
-            actions.addWidget(button, 1)
         preview.clicked.connect(lambda: self.preview_requested.emit(self.candidate_id))
         accept.clicked.connect(lambda: self.accept_requested.emit(self.candidate_id))
         ignore.clicked.connect(lambda: self.ignore_requested.emit(self.candidate_id))
@@ -158,6 +160,32 @@ class HighlightCandidateCard(QFrame):
         layout.addWidget(evidence)
         layout.addWidget(details)
         layout.addLayout(actions)
+        self._reflow_actions()
+
+    def _reflow_actions(self):
+        columns=4 if self.width()>=420 else 2
+        if columns==self._action_columns:return False
+        self._action_columns=columns
+        while self._action_grid.count():self._action_grid.takeAt(0)
+        for index,button in enumerate(self._action_buttons):
+            self._action_grid.addWidget(button,index//columns,index%columns)
+        for column in range(4):self._action_grid.setColumnStretch(column,1 if column<columns else 0)
+        self.updateGeometry()
+        return True
+
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if not hasattr(self,'_action_grid'):return
+        self._reflow_actions()
+        self.layout().activate()
+        owner=self._owner_list
+        if isinstance(owner,QListWidget):
+            for index in range(owner.count()):
+                item=owner.item(index)
+                if owner.itemWidget(item) is self:
+                    size=QSize(0,self.sizeHint().height())
+                    if item.sizeHint()!=size:item.setSizeHint(size)
+                    break
 
     def _toggle_details(self, details: QLabel) -> None:
         visible = not details.isVisible()
@@ -187,6 +215,8 @@ class HighlightCandidateCard(QFrame):
             available = owner.viewport().width()
             if available > 0:
                 hint.setWidth(min(hint.width(), available))
+                wrapped=self.layout().totalHeightForWidth(available)
+                if wrapped>0:hint.setHeight(max(hint.height(),wrapped))
         return hint
 
 

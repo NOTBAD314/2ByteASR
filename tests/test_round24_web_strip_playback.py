@@ -104,7 +104,7 @@ class _FakeRendererService:
         self._check()
         self.calls.append(("live_set", None))
 
-    def live_text(self, *, text, speaker="") -> None:
+    def live_text(self, *, text, speaker="", **kwargs) -> None:
         self._check()
         self.calls.append(("live_text", text))
 
@@ -112,7 +112,7 @@ class _FakeRendererService:
         self._check()
         self.calls.append(("live_play", kw.get("rate")))
 
-    def live_pause(self, *, cue_ms=0.0, stage_ms=0.0) -> bytes:
+    def live_pause(self, *, cue_ms=0.0, stage_ms=0.0, **kwargs) -> bytes:
         self._check()
         self.seq += 1
         self.calls.append(("live_pause", cue_ms))
@@ -122,6 +122,11 @@ class _FakeRendererService:
         self._check()
         self.seq += 1
         return self.seq, _TINY_PNG
+
+    def live_frame(self, *, cue_ms=0., stage_ms=0., **kwargs):
+        self._check();self.calls.append(('live_frame',cue_ms));return _TINY_PNG
+
+    def close(self):self.closed=True
 
     def count(self, name: str) -> int:
         return sum(1 for call, _ in self.calls if call == name)
@@ -137,6 +142,7 @@ def strip_env(monkeypatch):
     monkeypatch.setenv("TWOBYTEASR_FORCE_WEB_LIVE", "1")
     service = _FakeRendererService()
     monkeypatch.setattr(renderer_service, "GLOBAL_RENDERER_SERVICE", service)
+    monkeypatch.setattr(renderer_service,"LiveRendererSession",lambda *_:service)
     store = lwp.WebStripStore(budget_bytes=64 * 1024 * 1024)
     monkeypatch.setattr(lwp, "GLOBAL_WEB_STRIP_STORE", store)
     lwp.reset_page_state()
@@ -175,110 +181,63 @@ class _Clock:
         return 0.0, 8000.0, False, 1.0
 
 
-def test_worker_records_once_then_replays_deterministically(strip_env):
-    service, store, lwp = strip_env
-    clock = _Clock(span_ms=1000.0)
-
-    frames: list = []
-    worker = lwp.LiveWebPreviewWorker(time_provider=clock.provide)
-    worker.frame_ready.connect(lambda img, c, s: frames.append(img), Qt.DirectConnection)
-    key_theme = worker.configure(theme=_balatro(), text="条带测试", duration_seconds=0.6)
-    strip_key = worker.strip_key
-    worker.start()
-    assert _wait_for(lambda: store.is_complete(strip_key)), "strip should record"
-    assert len(frames) > 3  # 播放中录制流跟随播头上屏（QImage）
-    assert service.count("live_set") == 1
-    assert service.count("live_play") == 1
-    # 录制用加速率（rate=1 → 2.5x），0.6s+0.4s 尾 ≈ 0.4s 墙钟完成。
-    assert service.calls[-1][0] in ("live_play", "live_latest") or True
-
-    # 回放：切到暂停位 → 至多一帧（落位帧），随后同帧不重发。
-    clock.freeze(300.0, playing=False)
-    frames.clear()
-    time.sleep(0.4)
-    assert len(frames) <= 1
-    frames.clear()
-    time.sleep(0.35)
-    assert frames == []  # 暂停 = 精确冻结
-    # 录制完成后回放期零页调用。
-    page_calls_before = len(service.calls)
-    clock.freeze(450.0, playing=False)  # seek 前进 → 恰好一帧
-    assert _wait_for(lambda: len(frames) >= 1)
-    time.sleep(0.2)
-    assert len(service.calls) == page_calls_before  # 回放不碰页
-    first = frames[0]
-    # seek 回退 → 同一时间点取到同一帧（确定性）。二十七轮终版：worker 发
-    # 原始 PNG bytes（解码在发布线程），可与条带字节直接比对。
-    clock.freeze(300.0, playing=False)
-    assert _wait_for(lambda: len(frames) >= 2)
-    assert isinstance(frames[1], (bytes, bytearray))
-    assert bytes(frames[1]) == store.frame(strip_key, 300.0)[0]
-    _ = first
-    worker.stop()
+def test_worker_streams_exact_paused_times_without_recording_strips(strip_env):
+    service,store,lwp=strip_env;clock=_Clock();clock.freeze(200)
+    frames=[];worker=lwp.LiveWebPreviewWorker(time_provider=clock.provide)
+    worker.frame_ready.connect(lambda frame,*_:frames.append(frame),Qt.DirectConnection)
+    worker.configure(theme=_balatro(),text='时钟测试',duration_seconds=.6);worker.start()
+    try:
+        assert _wait_for(lambda:len(frames)==1)
+        assert store.peek(worker.strip_key) is None and service.count('live_set')==1
+        time.sleep(.1);assert len(frames)==1
+        clock.freeze(450);assert _wait_for(lambda:len(frames)==2)
+        clock.freeze(200);assert _wait_for(lambda:len(frames)==3)
+        assert bytes(frames[0])==bytes(frames[2])
+        assert [value for name,value in service.calls if name=='live_pause']==[200,450,200]
+    finally:worker.stop();worker._thread.join(1)
 
 
-def test_worker_replay_survives_node_death(strip_env):
-    service, store, lwp = strip_env
-    clock = _Clock(span_ms=900.0)
-
-    frames: list = []
-    worker = lwp.LiveWebPreviewWorker(time_provider=clock.provide)
-    worker.frame_ready.connect(lambda img, c, s: frames.append(img), Qt.DirectConnection)
-    worker.configure(theme=_balatro(), text="崩溃免疫", duration_seconds=0.5)
-    strip_key = worker.strip_key
-    worker.start()
-    assert _wait_for(lambda: store.is_complete(strip_key))
-    # node 崩溃：服务一切调用都抛错——已录条带的回放完全不受影响。
-    service.fail = True
-    frames.clear()
-    clock.freeze(250.0, playing=False)
-    assert _wait_for(lambda: len(frames) >= 1, timeout=3.0), "replay needs no service"
-    clock.freeze(400.0, playing=False)
-    assert _wait_for(lambda: len(frames) >= 2, timeout=3.0)
-    worker.stop()
+def test_worker_reports_node_failure_without_stale_strip_replay(strip_env):
+    service,store,lwp=strip_env;clock=_Clock();clock.freeze(100)
+    frames=[];errors=[];worker=lwp.LiveWebPreviewWorker(time_provider=clock.provide)
+    worker.frame_ready.connect(lambda frame,*_:frames.append(frame),Qt.DirectConnection)
+    worker.failed.connect(errors.append,Qt.DirectConnection)
+    worker.configure(theme=_balatro(),text='失败可见',duration_seconds=.5);worker.start()
+    try:
+        assert _wait_for(lambda:len(frames)==1)
+        service.fail=True;clock.freeze(250)
+        assert _wait_for(lambda:bool(errors),3)
+        assert 'node is gone' in errors[-1] and len(frames)==1
+        assert store.peek(worker.strip_key) is None
+    finally:worker.stop();worker._thread.join(1)
 
 
-def test_worker_warm_uses_text_fast_path(strip_env):
-    service, store, lwp = strip_env
-    clock = _Clock(span_ms=900.0)
-    worker = lwp.LiveWebPreviewWorker(time_provider=clock.provide)
-    worker.configure(theme=_balatro(), text="当前句", duration_seconds=0.5)
-    active_key = worker.strip_key
-    worker.start()
-    assert _wait_for(lambda: store.is_complete(active_key))
-    # 预热同主题下一条（不同文案/时长→新 strip）：页面同主题 → live_text 快路径。
-    worker.warm(theme=_balatro(), text="下一句", duration_seconds=0.5)
-    warm_key = lwp._strip_key_for(
-        __import__("hashlib").sha1(
-            __import__("json").dumps(
-                [lwp.document_theme_digest(_balatro()), "", 0.5],
-                ensure_ascii=False, sort_keys=True,
-            ).encode("utf-8")
-        ).hexdigest()[:16], "下一句",
-    )
-    assert _wait_for(lambda: store.is_complete(warm_key), timeout=15.0)
-    assert service.count("live_text") >= 1, [c for c in service.calls if c[0] != "live_latest"]
-    assert service.count("live_set") == 1, [c for c in service.calls if c[0] != "live_latest"]  # 没有整页重载
-    worker.stop()
+def test_worker_warm_reuses_page_when_next_content_activates(strip_env):
+    service,store,lwp=strip_env;clock=_Clock();clock.freeze(100)
+    frames=[];worker=lwp.LiveWebPreviewWorker(time_provider=clock.provide)
+    worker.frame_ready.connect(lambda frame,*_:frames.append(frame),Qt.DirectConnection)
+    worker.configure(theme=_balatro(),text='当前句',duration_seconds=.5);worker.start()
+    try:
+        assert _wait_for(lambda:bool(frames))
+        worker.warm(theme=_balatro(),text='下一句',duration_seconds=.5)
+        worker.configure(theme=_balatro(),text='下一句',duration_seconds=.5)
+        assert _wait_for(lambda:any(name=='live_text' and value=='下一句' for name,value in service.calls))
+        assert service.count('live_set')==1
+    finally:worker.stop();worker._thread.join(1)
 
 
-def test_worker_exits_when_provider_leaves_cue(strip_env):
-    service, store, lwp = strip_env
-    alive = {"alive": True}
-
-    def provide():
-        return (100.0, 8100.0, True, 1.0) if alive["alive"] else None
-
-    exited: list[bool] = []
-    worker = lwp.LiveWebPreviewWorker(time_provider=provide)
-    worker.exited.connect(lambda: exited.append(True), Qt.DirectConnection)
-    worker.configure(theme=_balatro(), text="出界", duration_seconds=0.4)
-    strip_key = worker.strip_key
-    worker.start()
-    assert _wait_for(lambda: store.is_complete(strip_key))
-    alive["alive"] = False
-    assert _wait_for(lambda: exited), "provider None → exited 信号"
-    worker.stop()
+def test_worker_stays_idle_through_gap_until_explicit_stop(strip_env):
+    service,store,lwp=strip_env;alive={'value':True};frames=[];exited=[]
+    worker=lwp.LiveWebPreviewWorker(time_provider=lambda:(100,8100,True,1) if alive['value'] else None)
+    worker.frame_ready.connect(lambda frame,*_:frames.append(frame),Qt.DirectConnection)
+    worker.exited.connect(lambda:exited.append(True),Qt.DirectConnection)
+    worker.configure(theme=_balatro(),text='间隙',duration_seconds=.4);worker.start()
+    try:
+        assert _wait_for(lambda:bool(frames))
+        alive['value']=False;time.sleep(.1);count=len(frames);time.sleep(.1)
+        assert worker.running and not exited and len(frames)==count
+    finally:worker.stop();worker._thread.join(1)
+    assert not worker.running and service.closed
 
 
 # ---------------------------------------------------------------------------
@@ -400,4 +359,4 @@ def test_scope_apply_queues_strip_warm():
     assert len(warmed) == 1
     assert warmed[0]["text"] == "甲"
     assert warmed[0]["duration_seconds"] == pytest.approx(1.2)
-    assert warmed[0]["theme"]["name"] == "Balatro Joker"
+    assert warmed[0]["theme"]["name"] == builtin_web_themes()["balatro-joker"].name

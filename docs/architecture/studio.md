@@ -405,3 +405,7 @@ Grok CLI采用仓库外补全cwd和禁止工具策略，避免把仓库开发指
 `caption_creative_pipeline`的source3记录以明确的主题声明、作者材质选择器和实际像素证据验证Balatro；不再要求每稿同时包含chips/mult/joker/foil/card-slider/crt六种视觉类。用户已授权三稿全部动画时直接进入动作制作；默认静态选稿流程不变。source版本分离新缓存，旧主题数据与读取兼容，见[ADR-0026补充](../adr/0026-authored-caption-source-and-pixel-ledger.md)。
 
 作者源`author_balatro_material.py`分别拥有paper/mint/television构图和轨道，公共CSS只负责字体/语义布局。纸墨、金属、CRT纹理不跨物件套用。当前A用现有600ms上限的90–600ms完成印墨；B只用不重复的渐变反光与错时亮点；C在显式关机亮线接管时关闭玻璃层，防止压缩纹理残留及GPU历史差异。`webThemeMotion.js`/`webThemeClock.js`和Python MotionSpec协议本轮未改；所有消费者沿用同一暂停时间轴。
+
+### 2026-09-12 回归边界
+
+MainWindow延迟回调用QObject上下文绑定生命期；关闭页面后仍在libass工作的几何任务允许完成计算，但丢弃失去接收者的结果。StudioCueController持有选择事务，Page仅转发并由controller更新Web调整可见性；StudioProjectController的open_project_entry负责可见窗口Readiness，低层open_project仍独立以免递归。SubtitleProject.validate必须包含recipe校验，不能落在visible_cues的return后；无效recipe保存不能触碰原文件。候选卡的两/四列按钮与列表项高度共同依赖可用宽度及布局换行高度。

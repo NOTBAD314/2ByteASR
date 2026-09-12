@@ -43,7 +43,8 @@ def test_video_track_sits_above_waveform(tmp_path, monkeypatch):
     timeline.show()
     QTest.qWait(20)
     video = timeline._video_track_rect()
-    speakers, _translation, waveform = timeline._track_layout()
+    speakers, _translation, _legacy_waveform = timeline._track_layout()
+    waveform=timeline._audio_track_rects()["A1"]
     speaker_rects = list(speakers.values())
     assert speaker_rects, "expected subtitle tracks"
     assert max(rect.bottom() for rect in speaker_rects) <= video.top() + 2

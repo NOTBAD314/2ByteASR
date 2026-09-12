@@ -345,6 +345,7 @@ def test_overlay_lifecycle_traces_create_update_and_rejects_active_remove(tmp_pa
     page = Page()
     canvas = MpvCanvas(page)
     canvas.controller = Controller()
+    canvas._media_attached = True  # explicit live-media precondition
     canvas._compositor_overlay_dir = tmp_path / "overlays"
     image = QImage(16, 8, QImage.Format.Format_ARGB32)
     image.fill(QColor("#FFFFFFFF"))
@@ -458,6 +459,7 @@ def test_media_startup_waits_for_clock_and_frame_then_releases_playback():
     controller.frame = {"pts": 0.04, "picture-type": "I"}
     canvas._reconcile_position()
     assert canvas.startup_state_snapshot()["state"] == "READY"
+    _app().processEvents()  # Startup posts the ordinary PCM/frame readiness gate.
     assert controller.pause_requests == [False]
     assert canvas._paused is False
     assert canvas._last_hwdec_snapshot == {
@@ -496,6 +498,10 @@ def test_generate_failure_category_is_exact(category, expected):
 def test_antigravity_process_trace_records_execution_contract(monkeypatch):
     class Process:
         returncode = 0
+        def __init__(self):
+            from io import StringIO
+            self.stdout=StringIO('{"response":"2ByteASR_OK"}\n')
+            self.stderr=StringIO('')
 
         @staticmethod
         def poll():

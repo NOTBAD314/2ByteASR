@@ -19,3 +19,11 @@ def test_full_stage_effect_is_excluded_from_subject_geometry():
     out=io.BytesIO();im.save(out,format='PNG')
     assert alpha_bounds(out.getvalue(),[90,120,140,40])==[100,130,121,21]
     assert alpha_bounds(out.getvalue())==[0,0,320,151]
+
+
+def test_missing_measured_pixels_have_no_invisible_resize_hit_target():
+    from PySide6.QtCore import QPoint,QRectF
+    from types import SimpleNamespace
+    from twobyteasr.studio_position_overlay import SubtitlePositionOverlay
+    owner=SimpleNamespace(_subtitle_rect=lambda:QRectF())
+    assert SubtitlePositionOverlay._handle_at(owner,QPoint(0,0))==''

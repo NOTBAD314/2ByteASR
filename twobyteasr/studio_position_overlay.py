@@ -452,6 +452,7 @@ class SubtitlePositionOverlay(QWidget):
 
     def _handle_at(self, point: QPoint) -> str:
         rect = self._subtitle_rect()
+        if rect.isEmpty():return ""
         half = self.HANDLE_HIT_SIZE / 2.0
         for name, center in self._handle_centers(rect).items():
             if QRectF(center.x() - half, center.y() - half, half * 2, half * 2).contains(point):

@@ -145,6 +145,7 @@ def test_page_language_walk_runs_once_per_page_and_language(monkeypatch):
     monkeypatch.setattr(ui, "apply_ui_language", lambda page, language: calls.append((page, language)))
     owner = SimpleNamespace(
         app_header=SimpleNamespace(setVisible=lambda _visible: None),
+        content_layout=SimpleNamespace(setContentsMargins=lambda *_:None,setSpacing=lambda *_:None),
         studio_page=QWidget(),
         subtitle_studio_button=QPushButton(),
         pages=pages,

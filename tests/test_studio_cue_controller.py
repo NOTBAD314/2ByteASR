@@ -249,7 +249,7 @@ def test_10k_ctrl_a_and_bulk_delete_are_one_transaction(tmp_path, monkeypatch):
     markers = latency["markers_ms"]
     assert "T6_event_loop_settled" in markers
 
-    assert select_all_ms < 100.0
+    assert select_all_ms < 100.0, (select_all_ms, markers)
     assert len(page.cue_table.selectionModel().selectedRows()) == 10_000
     assert page.timeline.selection_scope.mode.value == "ALL"
     assert page.timeline.selection_scope.count() == 10_000
@@ -379,7 +379,9 @@ def test_nudge_split_merge_delete_and_add_keep_one_undo_each(tmp_path, monkeypat
 
 
 def test_ordinary_inline_commit_routes_through_canonical_text_api():
-    source = inspect.getsource(SubtitleStudioPage._commit_canvas_inline_edit)
+    wrapper=inspect.getsource(SubtitleStudioPage._commit_canvas_inline_edit)
+    assert "self._commit_canvas_inline_edit_impl(" in wrapper
+    source = inspect.getsource(SubtitleStudioPage._commit_canvas_inline_edit_impl)
     assert "self.cue_controller.set_text(" in source
     assert "SetCueFieldsCommand(" not in source
 

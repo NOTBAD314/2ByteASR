@@ -260,6 +260,9 @@ def test_transform_mouse_drag_moves_subtitle(monkeypatch, tmp_path):
     page._empty_playback_state = False
     page.ensure_active_subtitle_renderer(reason="test_mouse_drag")
     overlay = page.position_overlay
+    from PySide6.QtCore import QRectF
+    # This command test supplies a measured-box fixture; headed tests verify real glyph bounds.
+    overlay.set_measured_bounds(QRectF(120,80,220,70))
     rect = overlay._subtitle_rect()
     start = rect.center().toPoint()
     before = (overlay.position_x, overlay.position_y)

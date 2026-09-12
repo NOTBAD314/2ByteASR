@@ -67,7 +67,7 @@ def _theme() -> dict:
 # 1) web-theme fidelity bypasses geometry parity
 # ---------------------------------------------------------------------------
 
-def test_web_theme_fidelity_bypasses_parity_gates(tmp_path):
+def test_web_theme_live_page_retains_foreground_ownership(tmp_path):
     """The web branch must not consult stroke/geometry parity at all."""
     _app()
     page = _page(tmp_path)
@@ -76,7 +76,7 @@ def test_web_theme_fidelity_bypasses_parity_gates(tmp_path):
         style_recipe={"webTheme": {"name": "x"}, "motion": {}},
         motion_recipe={},
     )
-    assert page._fidelity_can_replace_live(snapshot) is True
+    assert page._fidelity_can_replace_live(snapshot) is False
 
     # The call-site composition for web themes only consults
     # _fidelity_can_replace_live — guard the source so the parity gates can
@@ -103,7 +103,7 @@ def test_demo_band_settings_and_widget(tmp_path):
     _app()
     page = _page(tmp_path)
     assert not hasattr(page, "ai_route"), "route combo removed in round 16"
-    assert page._STORYBOARD_DEMO_SECONDS >= 2.0
+    assert page._STORYBOARD_LOOP_SECONDS == 3.0
     assert page.ai_web_theme_demo_label.minimumHeight() >= 120
 
 
@@ -173,39 +173,19 @@ def test_apply_web_theme_to_scope_all(tmp_path):
     assert themed == 4
 
 
-def test_web_adjust_ready_applies_to_targets(tmp_path):
-    _app()
-    page = _page(tmp_path)
-    page.select_cue("c0")
-    original = page._apply_web_theme("c0", _theme())
-    assert original
-    refined = dict(_theme(), name="Balatro 红字版")
-    page._web_adjust_ready(
-        0,
-        SimpleNamespace(
-            source="refined", theme=refined, message="ok",
-            elapsed_seconds=2.0, trace_path="", provider="fake",
-        ),
-        ["c0"],
-    )
-    cue = page._cue_lookup.get("c0")
-    payload = page.project.style_recipes.get(cue.style_id, {})
-    assert payload.get("webTheme", {}).get("name") == "Balatro 红字版"
-    # failure keeps the theme untouched
-    page._web_adjust_ready(
-        0,
-        SimpleNamespace(
-            source="refine_failed", theme=refined, message="AI 修改失败，已保留原主题",
-            elapsed_seconds=1.0, trace_path="", provider="fake",
-        ),
-        ["c0"],
-    )
-    assert page.project.style_recipes.get(cue.style_id, {}).get("webTheme", {}).get("name") == "Balatro 红字版"
+def test_web_adjust_ready_validates_before_applying_targets(tmp_path,monkeypatch):
+    _app();page=_page(tmp_path);page.select_cue('c0')
+    assert page._apply_web_theme('c0',_theme())
+    drafts=page._theme_drafts();calls=[]
+    monkeypatch.setattr(drafts,'adopt',lambda theme,cue_id,**kw:calls.append((theme,cue_id,kw)))
+    refined=dict(_theme(),name='Balatro 红字版')
+    page._web_adjust_ready(page._ai_request_generation,SimpleNamespace(source='refined',theme=refined),['c0'])
+    assert calls[0][0]==refined and calls[0][1]=='c0' and drafts.apply_targets==['c0']
+    cue=page._cue_lookup['c0']
+    assert page.project.style_recipes[cue.style_id]['webTheme']['name']==_theme()['name']
+    page._web_adjust_ready(page._ai_request_generation,SimpleNamespace(source='refine_failed',theme=refined),['c0'])
+    assert len(calls)==1
 
-
-# ---------------------------------------------------------------------------
-# 4) default service + prompt box
-# ---------------------------------------------------------------------------
 
 def test_default_service_is_grok_account():
     from twobyteasr.llm_config import get_active_service

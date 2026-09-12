@@ -589,9 +589,15 @@ class StudioHubMixin:
         recent = self.recent_project_records()
         merged: list[dict[str, object]] = []
         seen: set[str] = set()
+        library_root = project_library_root().resolve()
 
         def internal_snapshot(path: Path) -> bool:
-            lowered_parts = {part.lower() for part in path.parts}
+            # An explicitly configured library may itself live under a temp
+            # parent (portable runs/tests). Filter its internal subfolders,
+            # not the caller's choice of ancestor directory.
+            resolved = path.resolve()
+            parts = resolved.relative_to(library_root).parts if resolved.is_relative_to(library_root) else path.parts
+            lowered_parts = {part.lower() for part in parts}
             name = path.name.lower()
             internal_dirs = {
                 "autosave", "autosaves", "backup", "backups", "recovery",

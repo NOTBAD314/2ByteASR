@@ -1,4 +1,5 @@
 import copy
+import time
 import os
 from pathlib import Path
 from types import SimpleNamespace
@@ -104,12 +105,20 @@ def test_memory_frame_reentry_preserves_fidelity_cache_path(tmp_path, monkeypatc
         assert frame.save(str(cached_path), "PNG")
         page._advanced_frame_memory[identity.request_key] = QPixmap(frame)
 
+        # This test owns a ready immutable frame; worker preparation is covered separately.
+        monkeypatch.setattr(page, "_prepared_caption_snapshot", lambda *_:snapshot)
         page._schedule_advanced_preview(
             page.project.style_recipes[cue.style_id], queue_fidelity=True,
         )
 
-        assert page._advanced_preview_state.identity == identity
-        assert page._advanced_canvas_source_kind == "live"
+        assert page._advanced_preview_state.identity.request_key == identity.request_key
+        assert page._advanced_preview_state.identity.snapshot_hash == identity.snapshot_hash
+        # LIVE rasterization is asynchronous; a validated memory frame may
+        # win first. The cache path and visible pixels must survive either.
+        deadline=time.monotonic()+2
+        while (page._advanced_preview_state.frame_path!=str(cached_path) or page._advanced_canvas_source_kind=='none') and time.monotonic()<deadline:
+            QTest.qWait(10)
+        assert page._advanced_canvas_source_kind in {'live','fidelity'}
         live = page.advanced_cue_overlay._source_image.convertToFormat(
             QImage.Format.Format_RGBA8888
         )
@@ -377,7 +386,7 @@ def test_motion_browser_cards_are_live(tmp_path, monkeypatch):
     app, page = _page(tmp_path, monkeypatch)
     dialog = MotionBrowserDialog(page.project.styles[-1], page)
     dialog.show(); app.processEvents()
-    cards = dialog.findChildren(__import__("twobyteasr.studio_ui", fromlist=["MotionCard"]).MotionCard)
+    cards = dialog.findChildren(__import__("twobyteasr.studio_motion_browser", fromlist=["MotionCard"]).MotionCard)
     assert len(cards) >= 12
     assert all(not card.preview._motion_timer.isActive() for card in cards)
     cards[0].start_preview()

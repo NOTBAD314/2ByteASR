@@ -1022,18 +1022,6 @@ class SubtitleProject:
         if "default" not in seen_styles:
             self.styles.insert(0, default_style())
 
-    def hidden_speaker_ids(self) -> frozenset[str]:
-        """被使用者隐藏的说话人（成片/导出/高保真预览排除；编辑器保留）。"""
-        return frozenset(
-            speaker.id for speaker in self.speakers if speaker.hidden
-        )
-
-    def visible_cues(self) -> list["StudioCue"]:
-        hidden = self.hidden_speaker_ids()
-        if not hidden:
-            return list(self.cues)
-        return [cue for cue in self.cues if cue.speaker_id not in hidden]
-
         # Recipes remain a renderer-neutral, JSON-only boundary. Validate on
         # every load/save so generated code can never enter the project core.
         if self.style_recipes:
@@ -1047,6 +1035,18 @@ class SubtitleProject:
                 except StyleRecipeValidationError as exc:
                     raise ProjectValidationError(f"invalid style recipe {clean_id}: {exc}") from exc
             self.style_recipes = normalized_recipes
+
+    def hidden_speaker_ids(self) -> frozenset[str]:
+        """被使用者隐藏的说话人（成片/导出/高保真预览排除；编辑器保留）。"""
+        return frozenset(
+            speaker.id for speaker in self.speakers if speaker.hidden
+        )
+
+    def visible_cues(self) -> list["StudioCue"]:
+        hidden = self.hidden_speaker_ids()
+        if not hidden:
+            return list(self.cues)
+        return [cue for cue in self.cues if cue.speaker_id not in hidden]
 
     def to_dict(self) -> dict[str, Any]:
         from .studio_edit_sequence import persist_sequence

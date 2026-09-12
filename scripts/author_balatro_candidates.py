@@ -102,12 +102,17 @@ def candidates():
     return rows
 
 def main():
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument('--prompt',type=Path,default=OUT/'raw-user-prompt.txt')
+    parser.add_argument('--negative-image',type=Path,action='append',default=[])
+    args=parser.parse_args()
     from twobyteasr.caption_creative_pipeline import ThemeLedger,accept_authored_set,digest
     from twobyteasr.web_theme import theme_archive_html
-    raw_path=Path(r'C:\Users\12\.codex\attachments\9d9dba47-68ac-4a27-be45-567f4cc8ff83\pasted-text.txt')
+    raw_path=args.prompt
     raw=raw_path.read_text('utf8');write(OUT/'raw-user-prompt.txt',raw)
     refs=[(ROOT/'assets/theme-references/balatro-crt-mult.html','accepted-history-source'),(ROOT/'assets/theme-references/balatro-crt-mult.png','accepted-history-pixels'),(ROOT/'tmp/caption-audit-20260910/visual/game.png','current-media')]
-    refs.extend((Path(p),'current-negative-pixels') for p in [r'C:\Users\12\AppData\Local\Temp\codex-clipboard-54aa4385-8708-45d3-8a95-43f63dad25dd.png',r'C:\Users\12\AppData\Local\Temp\codex-clipboard-99c0056d-fd5e-4807-b207-44c11f117eff.png'])
+    refs.extend((path,'current-negative-pixels') for path in args.negative_image)
     positives=[dict(name='旧版 Balatro CRT Mult',acceptance='用户在本轮明确列作较满意的历史参考',path='assets/theme-references/balatro-crt-mult.html',sha256=digest(refs[0][0].read_bytes()))]
     negative=[dict(name=x,user_rating=3,accepted=False) for x in ['琥珀舷刃','潮汐压印舷签','压印票根-温玉琥珀']]
     ledger=ThemeLedger(OUT,raw,references=refs,positive=positives,negative=negative)

@@ -65,6 +65,7 @@ def test_stage_timeouts_are_distinct_and_keep_design(monkeypatch,elapsed,categor
         raise AssertionError('deadline did not fire')
     design=make_design('b')
     project,settings,calls,traces=setup(monkeypatch,[stalled])
+    settings.setdefault("models",{})["ai_design_cli_timeout_seconds"]=900
     with pytest.raises(AIProviderError) as failed:
         studio_ai.request_web_theme_design(project,'cue','北极熊',settings,resume_design=design)
     assert failed.value.category==category
@@ -76,6 +77,7 @@ def test_subtitle_prompt_keeps_one_concept_and_has_fresh_long_stage(monkeypatch)
     from twobyteasr import studio_ai
     design=make_design('b')
     p,settings,calls,traces=setup(monkeypatch,[json.dumps(hero(True))])
+    settings.setdefault("models",{})["ai_design_cli_timeout_seconds"]=900
     studio_ai.request_web_theme_design(p,'cue','北极熊',settings,resume_design=design)
     assert len(calls)==1 and calls[0][1]['timeout']==900
     prompt=json.loads(calls[0][0][1]['content'])

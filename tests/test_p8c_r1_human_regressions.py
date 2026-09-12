@@ -195,7 +195,8 @@ def test_antigravity_successful_models_stdout_wins_over_stale_auth_log(monkeypat
     monkeypatch.setattr(provider, "_run_cli_command", run)
     status = provider.validate(use_cache=False)
     assert status.authenticated
-    assert status.models == ("gemini-3.7-flash-high",)
+    assert status.models == ()  # status probing does not enumerate models
+    assert provider.discover_models(refresh=True) == ("gemini-3.7-flash-high",)
 
 
 def test_cli_adapter_exposes_shared_detect_auth_model_invoke_cancel_surface():

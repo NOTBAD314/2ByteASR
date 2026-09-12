@@ -54,7 +54,8 @@ def test_workspace_builder_retains_page_fields_and_qt_parent_hierarchy():
     assert isinstance(page.position_overlay, SubtitlePositionOverlay)
     assert "position_overlay_visual" not in page.__dict__
 
-    assert page.workspace_splitter.parentWidget() is page
+    assert page.workspace_splitter.parentWidget() is page.workspace_host
+    assert page.workspace_host.parentWidget() is page
     assert page.workspace_splitter.widget(0) is page.upper_splitter
     assert page.upper_splitter.parentWidget() is page.workspace_splitter
     assert [

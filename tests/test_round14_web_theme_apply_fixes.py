@@ -119,6 +119,8 @@ def test_web_theme_buttons_apply_to_current_selection(tmp_path):
     page = _web_theme_page(tmp_path)
     page.select_cue("c1")
     assert page._apply_web_theme("c1", _theme_payload())
+    from tests.theme_fixture import bind_ready_draft
+    bind_ready_draft(page,_theme_payload(),'c1')
 
     pending = getattr(page, "_pending_web_theme", None)
     assert pending is not None and pending.name

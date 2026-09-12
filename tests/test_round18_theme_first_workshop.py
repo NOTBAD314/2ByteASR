@@ -149,7 +149,14 @@ class _FakeSession:
 class _FakePage:
     def __init__(self, project: SubtitleProject) -> None:
         self.session = _FakeSession(project)
+        self.project=project
+        from types import SimpleNamespace
+        self.adopted=[]
+        self.drafts=SimpleNamespace(current=None,apply_targets=[],cancel=lambda:None,
+            adopt=lambda theme,cue_id,**kwargs:self.adopted.append((dict(theme),cue_id,kwargs)) or 'unit-request')
         self.applied: list[str] = []
+
+    def _theme_drafts(self):return self.drafts
 
     def _apply_web_theme(self, cue_id: str, theme: dict) -> bool:
         project = self.session.project
@@ -192,10 +199,10 @@ def test_workshop_dialog_controls_and_scope(monkeypatch):
         assert dialog._target_cue_ids() == ["w1", "w2"]
         # 套用到范围 + 恢复原始主题都走 page._apply_web_theme。
         dialog._apply_current_to_scope()
-        assert page.applied == ["w1", "w2"]
-        page.applied.clear()
+        assert len(page.adopted)==1 and page.drafts.apply_targets==["w1","w2"]
+        assert page.applied==[]  # application waits for render validation
         dialog._restore_original()
-        assert page.applied == ["w1", "w2"]
+        assert len(page.adopted)==2 and page.drafts.apply_targets==["w1","w2"]
         # 对话记录：欢迎语在，快捷意见填充即用户消息前置。
         assert "AI 字幕工坊" in dialog._chat.toPlainText()
         app.processEvents()

@@ -9,7 +9,8 @@ from tests.test_studio_style_controller import _page,_finish
 def test_brief_retry_and_concept_preview_cancel_are_actionable(tmp_path,monkeypatch):
     app,page=_page(tmp_path,monkeypatch)
     try:
-        controller=page._theme_drafts();controller.begin(1,'a','subtitle','fixture','fixture')
+        controller=page._theme_drafts();page._ai_request_generation+=1
+        controller.begin(page._ai_request_generation,'a','subtitle','fixture','fixture')
         controller.design={'schema_version':2,'brief':{'style':'snow'},'concepts':[],'selected_concept_id':''}
         controller._failed(controller.operation,'fixture concepts failure','concepts_error')
         assert page.ai_retry_theme_code_button.isEnabled()

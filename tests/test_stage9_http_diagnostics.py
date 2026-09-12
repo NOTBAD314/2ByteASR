@@ -80,6 +80,39 @@ def test_connect_timeout_is_distinct(monkeypatch):
     assert error.value.category=='connect_timeout'
 
 
+def test_response_close_error_cannot_leave_completion_waiting(monkeypatch):
+    import requests
+    class Response:
+        status_code=200
+        headers={}
+        def iter_content(self,chunk_size):
+            yield b'{"choices":[{"message":{"content":"ok"},"finish_reason":"stop"}]}'
+        def close(self):raise OSError('fixture close failed')
+    monkeypatch.setattr(requests,'post',lambda *a,**k:Response())
+    started=time.monotonic();diag={}
+    assert complete([],model='fixture',api_key='fixture',url='http://127.0.0.1:1',max_tokens=10,
+        timeout=2,request_diagnostics=diag)=='ok'
+    assert time.monotonic()-started<.5
+    assert diag['transport_cleanup_error']=='OSError'
+
+
+@pytest.mark.parametrize('content,category',[('', 'structured_output_truncated_before_answer'),('{}','structured_output_truncated')])
+def test_truncation_keeps_batch_split_category_without_transport_retry(monkeypatch,content,category):
+    import requests
+    calls=[]
+    class Response:
+        status_code=200
+        headers={}
+        def iter_content(self,chunk_size):
+            yield json.dumps({'choices':[{'message':{'content':content},'finish_reason':'length'}]}).encode()
+        def close(self):pass
+    def post(*a,**k):calls.append(k);return Response()
+    monkeypatch.setattr(requests,'post',post)
+    with pytest.raises(LLMRequestError) as error:
+        complete([],model='fixture',api_key='fixture',url='http://127.0.0.1:1',max_tokens=10,request_diagnostics={})
+    assert error.value.category==category and len(calls)==1
+
+
 def test_cli_exit_diagnostic_uses_owned_process_without_launch(monkeypatch):
     import io
     from types import SimpleNamespace

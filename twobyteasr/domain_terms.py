@@ -1,4 +1,4 @@
-﻿"""Game/domain terminology discovery, source verification, and mapping application."""
+"""Game/domain terminology discovery, source verification, and mapping application."""
 
 import ipaddress
 import json
@@ -8,9 +8,6 @@ import urllib
 from collections import Counter
 from difflib import SequenceMatcher
 
-from subtitle_core import *  # noqa: F401,F403
-from twobyteasr.correction import parse_qwen_object
-from twobyteasr.correction_safety import build_asr_difference_hints
 from twobyteasr.runtime import get_runtime_context
 from twobyteasr.term_constants import *  # noqa: F401,F403
 from twobyteasr.text_similarity import levenshtein, phonetic_text
@@ -833,3 +830,10 @@ def apply_global_domain_term_mappings(segments, mappings):
     else:
         print("   [联网全局术语] 未发现达到自动写入门槛的新映射。")
     return segments
+
+
+# Definitions must exist before the compatibility facade re-exports them.
+# This supports both facade-first and direct leaf-module imports.
+from subtitle_core import *  # noqa: F401,F403
+from twobyteasr.correction import parse_qwen_object
+from twobyteasr.correction_safety import build_asr_difference_hints

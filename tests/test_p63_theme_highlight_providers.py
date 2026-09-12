@@ -51,7 +51,7 @@ def test_theme_contract_and_dynamic_secondary_qss():
         assert theme.text in workshop
         assert theme.accent in workshop
         assert theme.surface_muted in build_term_library_page_qss(theme)
-    assert len(set(workshop_sheets)) == 4
+    assert len(set(workshop_sheets)) == len(THEMES)
 
 
 def test_danmaku_uses_nearby_baseline_and_reaction_evidence(tmp_path):
@@ -149,7 +149,7 @@ def test_candidate_actions_fit_narrow_clip_assistant():
     panel.deleteLater()
 
 
-def test_studio_global_clip_assistant_only_visible_in_hub(monkeypatch, tmp_path):
+def test_studio_global_clip_assistant_belongs_to_editor_or_overflow(monkeypatch, tmp_path):
     from twobyteasr.studio_ui import SubtitleStudioPage
 
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
@@ -157,16 +157,16 @@ def test_studio_global_clip_assistant_only_visible_in_hub(monkeypatch, tmp_path)
     page = SubtitleStudioPage()
     assert page.highlight_panel.styleSheet() == ""
     page.show_project_hub()
-    assert page.studio_clip_assistant_button.isVisibleTo(page)
+    assert not page.studio_clip_assistant_button.isVisibleTo(page)
     page._create_blank_studio()
-    assert not page.studio_clip_assistant_button.isVisible()
+    assert page.studio_clip_assistant_button.isVisibleTo(page) or page.studio_clip_assistant_button in getattr(page, "_studio_toolbar_overflow_widgets", ())
     page.close_page()
     page.deleteLater()
 
 
 def test_provider_factory_keeps_transports_distinct(monkeypatch):
     api_settings = {"models": {
-        "polish_transport": AITransport.OPENAI_COMPATIBLE.value,
+        "ai_service": "custom", "polish_transport": AITransport.OPENAI_COMPATIBLE.value,
         "polish_provider": "custom",
         "polish_model": "fixture",
         "polish_base_url": "https://example.test/v1",
@@ -176,15 +176,15 @@ def test_provider_factory_keeps_transports_distinct(monkeypatch):
         "url": "https://example.test/v1/chat/completions", "api_key": "fixture",
     })
     api_client = provider_for_stage(api_settings, "polish")
-    antigravity_client = provider_for_stage({"models": {"polish_transport": "antigravity_cli"}}, "polish")
-    grok_client = provider_for_stage({"models": {"polish_transport": "grok_cli"}}, "polish")
+    antigravity_client = provider_for_stage({"models": {"ai_service": "antigravity", "polish_transport": "antigravity_cli"}}, "polish")
+    grok_client = provider_for_stage({"models": {"ai_service": "grok_account", "polish_transport": "grok_cli"}}, "polish")
     assert all(isinstance(client, AIClient) for client in (api_client, antigravity_client, grok_client))
     assert api_client.transport is AITransport.OPENAI_COMPATIBLE
     assert antigravity_client.transport is AITransport.ANTIGRAVITY_CLI
     assert grok_client.transport is AITransport.GROK_CLI
     assert isinstance(adapter_for_stage(api_settings, "polish"), OpenAICompatibleProvider)
-    assert isinstance(adapter_for_stage({"models": {"polish_transport": "antigravity_cli"}}, "polish"), AntigravityCLIProvider)
-    assert isinstance(adapter_for_stage({"models": {"polish_transport": "grok_cli"}}, "polish"), GrokCLIProvider)
+    assert isinstance(adapter_for_stage({"models": {"ai_service": "antigravity", "polish_transport": "antigravity_cli"}}, "polish"), AntigravityCLIProvider)
+    assert isinstance(adapter_for_stage({"models": {"ai_service": "grok_account", "polish_transport": "grok_cli"}}, "polish"), GrokCLIProvider)
 
 
 def test_grok_cli_request_uses_direct_completion_contract():
@@ -196,7 +196,7 @@ def test_grok_cli_request_uses_direct_completion_contract():
     command = provider._request_command("Return JSON", None)
 
     assert command[command.index("--max-turns") + 1] == "2"
-    assert command[command.index("--reasoning-effort") + 1] == "low"
+    assert command[command.index("--reasoning-effort") + 1] == "high"
     assert "--no-subagents" in command
     assert "--disable-web-search" in command
     assert "--no-plan" in command

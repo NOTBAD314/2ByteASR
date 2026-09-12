@@ -216,6 +216,7 @@ def test_audio_only_preview_target_uses_standalone_audio_layer(tmp_path):
     project = SubtitleProject(media=StudioMedia(path=str(source), duration_ms=1_200_000))
     project.validate()
     project.video_tracks[0].enabled = False
+    project.video_tracks[0].clips[0].audio_enabled=False  # canonical linked A/V audio flag
     asset = project.media_pool[0]
     project.audio_tracks.append(AudioTrack(
         id="A2",
@@ -223,12 +224,14 @@ def test_audio_only_preview_target_uses_standalone_audio_layer(tmp_path):
         clips=[AudioClip("audio-only", asset.asset_id, source_out_ms=1_200_000, timeline_out_ms=1_200_000)],
     ))
     project.validate()
+    from twobyteasr.studio_media_pool import set_audio_master_mode
+    set_audio_master_mode(project,"mix_all")
     page = studio_ui.SubtitleStudioPage()
     page.project = project
     target = page._multitrack_preview_target(300_000)
     assert target is not None
     assert target["mode"] == "audio_only"
-    assert target["track_id"] == "A2"
+    assert target["track_id"] == "A2", (target,page._multitrack_audio_layers(300_000),[(x.id,x.enabled) for x in project.audio_tracks])
     assert target["source_ms"] == 300_000
     page.close_page()
     page.deleteLater()
@@ -288,7 +291,7 @@ def test_provider_probe_updates_health_without_formal_generation_request(monkeyp
     page._ai_provider_probe_generation = 0
     class FakeProvider:
         def validate(self, **_kwargs):
-            return SimpleNamespace(available=True, authenticated=True, message="fixture ready")
+            return SimpleNamespace(available=True, authenticated=True, message="fixture ready",models=())
     monkeypatch.setattr(studio_ai_flow, "provider_for_stage", lambda *_args, **_kwargs: FakeProvider())
     class InlineThread:
         def __init__(self, *, target, **_kwargs):
@@ -299,7 +302,7 @@ def test_provider_probe_updates_health_without_formal_generation_request(monkeyp
     monkeypatch.setattr(studio_ui.threading, "Thread", InlineThread)
     page._start_ai_provider_probe("deepseek")
     _app().processEvents()
-    assert "READY" in page.ai_provider_health.text()
+    assert page.ai_provider_health.text()=="fixture ready"
     monkeypatch.setattr(studio_ui.threading, "Thread", real_thread)
     page.close_page()
     page.deleteLater()

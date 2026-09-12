@@ -20,6 +20,8 @@ def main():
     if not output.is_relative_to(root/'tmp') or output.exists():
         raise ValueError('A fresh repository tmp output is required')
     output.mkdir(parents=True)
+    (output/'temp').mkdir()
+    os.environ.update(LOCALAPPDATA=str(output/'local'),APPDATA=str(output/'roaming'),TEMP=str(output/'temp'),TMP=str(output/'temp'))
     from twobyteasr.studio_project import load_project, save_project, SubtitleProject, StudioMedia
     project = load_project(args.project)
     shutil.copyfile(project.media.path, output/'ingest-source.mp4')
@@ -27,6 +29,7 @@ def main():
     save_project(SubtitleProject(media=StudioMedia(path='')), output/'fixture.2byteproj')
     env = os.environ.copy()
     env.update(LOCALAPPDATA=str(output/'local'), APPDATA=str(output/'roaming'), QT_QPA_PLATFORM='windows',
+        TEMP=str(output/'temp'),TMP=str(output/'temp'),
         TWOBYTEASR_ACCEPTANCE_DIR=str(output), TWOBYTEASR_ACCEPTANCE_SCENARIO='p62-regression',
         TWOBYTEASR_STARTUP_PROJECT=str(output/'fixture.2byteproj'), TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', TWOBYTEASR_STARTUP_TRACE=str(output/'startup.jsonl'))

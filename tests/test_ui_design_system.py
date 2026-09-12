@@ -52,10 +52,13 @@ def test_main_shell_fits_compact_desktop_density():
 def test_workshop_wide_density_uses_reference_proportions():
     _app()
     page = ModelWorkshopPage(ROOT, {"models": {}})
-    page.apply_density(True)
-    assert page.sidebar.width() == 280
-    assert 340 <= page.detail.width() <= 380
-    assert all(card.minimumHeight() == 202 for card in page._cards.values())
+    page.resize(1440,900);page.show();_app().processEvents()
+    widths=(page.sidebar.width(),page.detail.width())
+    page.apply_density(True);_app().processEvents()
+    assert (page.sidebar.width(),page.detail.width()) == widths
+    assert all(card.minimumHeight() == 176 for card in page._cards.values())
+    assert page.sidebar.minimumWidth() < page.sidebar.maximumWidth()
+    assert page.detail.minimumWidth() < page.detail.maximumWidth()
     page.deleteLater()
 
 

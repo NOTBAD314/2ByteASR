@@ -13,6 +13,7 @@ from twobyteasr.studio_ui import SubtitleStudioPage
 
 
 REVIEW_METHODS = (
+    "_select_review_cue_immediately",
     # P25.3 review-convergence round additions
     "_adopt_model_text",
     "_adopt_review_candidate",
@@ -57,6 +58,15 @@ HUB_METHODS = (
 )
 
 STUDIO_SIGNALS = {
+    'ai_refine_signal',
+    'ai_stream_line_signal',
+    'ai_web_adjust_signal',
+    'ai_web_theme_signal',
+    'library_records_ready_signal',
+    'recognition_cancel_requested',
+    'recognition_detail_requested',
+
+    "ai_provider_progress_signal",
     "return_requested",
     "recognition_requested",
     "cover_ready_signal",

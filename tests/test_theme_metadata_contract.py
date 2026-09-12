@@ -197,7 +197,12 @@ def test_normal_provider_route_repairs_names_once_and_keeps_authored_source(tmp_
     from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
     from twobyteasr.caption_creative_pipeline import request_creative_options
     from scripts.author_balatro_candidates import candidates
-    rows=candidates();visuals=[row['generated_source']['cueCss'] for row in rows]
+    rows=candidates()
+    # Name repair tests keep the first caption frame readable, an independent gate.
+    for row in rows:
+        for track in row['generated_source']['motionSpec']['tracks']:
+            if track['phase']=='build' and 'opacity' in track['from']:track['from']['opacity']=1
+    visuals=[row['generated_source']['cueCss'] for row in rows]
     for row in rows:row['generated_source'].pop('name')
     calls=[]
     class Client:
@@ -205,7 +210,7 @@ def test_normal_provider_route_repairs_names_once_and_keeps_authored_source(tmp_
         def complete(self,messages,**kwargs):
             calls.append((messages,kwargs))
             if len(calls)==1:return json.dumps({'candidates':rows})
-            return json.dumps({'names':[{'path':f'candidates[{i}].generated_source','name':f'补全名称-{i}'} for i in range(3)]})
+            return json.dumps({'patches':[{'candidate_index':i,'path':f'candidates[{i}].generated_source.name','value':f'补全名称-{i}'} for i in range(3)]})
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='fake'))
     monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
     result=request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x',text='合成字幕')]),

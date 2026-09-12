@@ -160,9 +160,11 @@ def test_p252_project_round_trip_preserves_validated_recipes(tmp_path):
     loaded = load_project(path)
     assert loaded.style_recipes["future-tech"]["motion"]["preset"] == "soft_pop"
 
+    before = path.read_bytes()
     loaded.style_recipes["unsafe"] = {"name": "unsafe", "engine": "native", "effects": {"raw_ass": "{\\p1}"}}
     with pytest.raises(ProjectValidationError, match="invalid style recipe unsafe"):
         save_project(loaded, path)
+    assert path.read_bytes() == before
 
 
 def test_p2513_visual_recipe_validates_and_converts_without_code():

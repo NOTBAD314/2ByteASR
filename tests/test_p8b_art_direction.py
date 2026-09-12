@@ -275,7 +275,7 @@ def test_provider_contract_returns_directions_before_corresponding_graphs(monkey
     suggestion = studio_ai.request_style_design(
         project,
         "cue",
-        "三套游戏字幕方向",
+        "三套具有独立图层动作的字幕方向",
         {"models": {"ai_design_timeout_seconds": 5}},
     )
     assert suggestion.provider_succeeded
@@ -333,7 +333,7 @@ def test_provider_quality_repair_is_bounded_to_one_retry(monkeypatch):
     )
     stages = []
     suggestion = studio_ai.request_style_design(
-        project, "cue", "三套游戏字幕方向",
+        project, "cue", "三套具有独立图层动作的字幕方向",
         {"models": {"ai_design_timeout_seconds": 5}},
         stage_callback=stages.append,
     )

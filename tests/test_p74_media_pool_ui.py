@@ -14,6 +14,7 @@ from PySide6.QtWidgets import QApplication
 
 from twobyteasr.studio_media_commands import media_graph_command
 from twobyteasr.studio_media_pool import (
+    audio_master_track_id,
     add_media_asset,
     add_video_clip,
     create_video_track,
@@ -415,7 +416,9 @@ def test_source_transitions_use_one_actor_load_and_restore_muted_volume(tmp_path
     page._activate_multitrack_preview(2_500)
     set_video_track_state(project, track.id, muted=False)
     page._activate_multitrack_preview(2_500)
-    assert controller.volumes[-2:] == [0.0, 73.0]
+    assert controller.volumes and all(value==0 for value in controller.volumes)  # mpv never owns audible playback
+    assert page.volume_slider.value()==73
+    assert audio_master_track_id(project)==track.id
 
     set_video_track_state(project, track.id, enabled=False)
     page._sync_multitrack_preview_at(2_500)

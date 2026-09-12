@@ -328,6 +328,8 @@ def _fidelity_page(snapshot, *, paused):
         _renderer_cue_at_playhead=lambda: SimpleNamespace(id=snapshot.cue_id),
         _studio_trace=lambda *_args, **_kwargs: None,
         _sync_advanced_cue_overlay=lambda: None,
+        _web_live_is_fresh=lambda:False,
+        _caption_snapshot_hash=lambda snapshot:snapshot.stable_hash(),
         _fidelity_stroke_parity_ok=lambda *_args: True,
         _fidelity_geometry_ok=lambda *_args: True,
         video=SimpleNamespace(
@@ -392,10 +394,9 @@ def test_paused_or_static_visual_can_switch_to_fidelity(paused, static):
         assert len(overlay.calls) == 1
         assert overlay.calls[0][2] is False
     else:
-        # Paused Graph Motion may use Fidelity sampled at cue-local time.
-        assert page._advanced_canvas_source_kind == "fidelity"
-        assert len(overlay.calls) == 1
-        assert overlay.calls[0][2] is False
+        # The current Graph Motion contract has one LIVE owner, even paused.
+        assert page._advanced_canvas_source_kind == "live"
+        assert overlay.calls == []
 
 
 def test_ai_style_v4_requests_graphs_and_sends_complete_product_context(monkeypatch):
@@ -435,7 +436,7 @@ def test_ai_style_v4_requests_graphs_and_sends_complete_product_context(monkeypa
         media=StudioMedia(path="D:/graph.mp4", duration_ms=2_400, width=1920, height=1080),
         cues=[StudioCue("graph-cue", 0, 2_400, "空中打拳", speaker_id="host")],
     )
-    suggestion = request_style_design(project, "graph-cue", "美漫爆裂", {"models": {}})
+    suggestion = request_style_design(project, "graph-cue", "三份具有独立图层动作的字幕方向", {"models": {}})
     request = json.loads(captured["messages"][1]["content"])
 
     assert suggestion.provider_succeeded

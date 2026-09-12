@@ -161,7 +161,7 @@ class _RecognitionLaunchCue(QWidget):
 
 
 def recognition_launch_cue(widget: QWidget) -> None:
-    if reduced_motion() or not widget.isVisible():
+    if widget is None or reduced_motion() or not widget.isVisible():
         return
     cue = _RecognitionLaunchCue(widget)
     cue.show(); cue.raise_(); cue.animation.start()

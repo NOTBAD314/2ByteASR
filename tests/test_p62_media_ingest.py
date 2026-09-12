@@ -66,6 +66,9 @@ def test_child_process_instrumentation_records_hidden_duration(monkeypatch, tmp_
         runner=lambda *_args, **_kwargs: Completed(),
     )
 
+    import time
+    deadline=time.monotonic()+2
+    while (not log.exists() or not log.stat().st_size) and time.monotonic()<deadline:time.sleep(.01)
     payload = json.loads(log.read_text(encoding="utf-8").strip())
     assert payload["binary"] == "ffmpeg.exe"
     assert payload["purpose"] == "ffmpeg contract test"
@@ -267,7 +270,7 @@ def test_begin_ingest_returns_in_loading_state_before_worker(monkeypatch, tmp_pa
     scheduled = []
     monkeypatch.setattr(
         "twobyteasr.studio_ui.QTimer.singleShot",
-        lambda delay, callback: scheduled.append((delay, callback)),
+        lambda delay, *callbacks: scheduled.append((delay, callbacks[-1])),
     )
 
     page._begin_media_ingest(media)

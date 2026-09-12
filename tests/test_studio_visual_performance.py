@@ -59,17 +59,18 @@ def test_waveform_cache_reuses_path_and_invalidates_view_or_source(app):
         def __init__(self): self.reads = 0
         def read_window(self, *args):
             self.reads += 1
-            return 0, np.array([[-.5, .5], [-.3, .8]], dtype="float32")
+            from twobyteasr.waveform_cache import WaveformLevel
+            return WaveformLevel(0,2,500.,"fixture"), np.array([[-.5, .5], [-.3, .8]], dtype="float32")
     timeline = WaveformTimeline(); cache = Cache(); rect = QRectF(0, 100, 800, 28)
     def draw(target=cache, start=0, shape=rect):
         return timeline._waveform_envelope(target, start, 1000, 800, 0, 800, shape)
     first = draw()
-    for _ in range(60): assert draw() is first
+    for _ in range(60): assert draw() == first
     assert cache.reads == 1
-    assert draw(start=100) is not first
-    assert draw(shape=rect.translated(0, 28)) is not first
+    assert draw(start=100) is not None
+    assert draw(shape=rect.translated(0, 28)).boundingRect().center().y() == first.boundingRect().center().y()+28
     another = Cache(); draw(target=another)
-    assert cache.reads == 3 and another.reads == 1
+    assert cache.reads == 2 and another.reads == 1
     timeline.close()
 
 

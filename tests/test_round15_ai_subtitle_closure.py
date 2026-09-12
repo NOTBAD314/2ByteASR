@@ -18,6 +18,7 @@ import os
 import sys
 import time
 from types import SimpleNamespace
+from pathlib import Path
 
 import pytest
 
@@ -122,39 +123,38 @@ class _StallProvider:
         raise AssertionError("stall watchdog never fired within test budget")
 
 
-def test_stall_watchdog_falls_back_not_cancelled(monkeypatch, tmp_path):
-    studio_ai = _install_fake_provider(monkeypatch, _StallProvider())
-    monkeypatch.setattr(studio_ai, "_WEB_THEME_STALL_SECONDS", 1.0)
-    traces: list[dict] = []
-    monkeypatch.setattr(studio_ai, "_persist_ai_design_trace", lambda t: traces.append(t) or "")
-    suggestion = studio_ai.request_web_theme_design(
-        _project(), "c0", "测试",
-        deadline_seconds=8.0,
-    )
-    assert suggestion.source == "fallback"
-    assert "已自动中止" in suggestion.message, suggestion.message
-    assert "疑似挂起" in suggestion.message
-    assert traces and traces[-1]["web_theme_source"] == "fallback"
+def _authored_provider(monkeypatch, provider):
+    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**kw:provider)
+    monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**kw:SimpleNamespace(provider='fixture',model='fixture'))
+
+
+def test_stall_watchdog_reports_timeout_without_authored_fallback(monkeypatch, tmp_path):
+    import json
+    from twobyteasr import studio_ai
+    from twobyteasr.ai_providers import AIProviderError
+    from twobyteasr.theme_generation_policy import ThemeGenerationLimits
+    _authored_provider(monkeypatch,_StallProvider())
+    monkeypatch.setattr(ThemeGenerationLimits,'from_settings',lambda *a,**kw:ThemeGenerationLimits(8,8,.2))
+    with pytest.raises(AIProviderError) as failure:
+        studio_ai.request_web_theme_design(_project(),'c0','测试',{'models':{}},ledger_root=tmp_path)
+    assert failure.value.category=='provider_inactivity_timeout'
+    ledger=json.loads(Path(failure.value.trace_path).read_text('utf8'))
+    assert ledger['status']=='failed' and ledger['provider_phase']['error_category']=='provider_inactivity_timeout'
+    assert not ledger.get('concepts')
 
 
 def test_user_cancel_persists_trace_and_raises(monkeypatch, tmp_path):
+    import json
+    from twobyteasr import studio_ai
     from twobyteasr.ai_providers import AIProviderError
-
-    class CancelProvider(_StallProvider):
-        provider_id = "fake_cancel"
-
-        def complete(self, _messages, *, cancel_check=None, **_k):
-            raise AIProviderError("AI 请求已取消。", category="cancelled")
-
-    studio_ai = _install_fake_provider(monkeypatch, CancelProvider())
-    monkeypatch.setattr(studio_ai, "_WEB_THEME_STALL_SECONDS", 1.0)
-    traces: list[dict] = []
-    monkeypatch.setattr(studio_ai, "_persist_ai_design_trace", lambda t: traces.append(t) or "")
-    with pytest.raises(AIProviderError):
-        studio_ai.request_web_theme_design(
-            _project(), "c0", "测试", cancel_check=lambda: True,
-        )
-    assert traces and traces[-1]["web_theme_source"] == "cancelled"
+    _authored_provider(monkeypatch,_StallProvider())
+    with pytest.raises(AIProviderError) as failure:
+        studio_ai.request_web_theme_design(_project(),'c0','测试',{'models':{}},ledger_root=tmp_path,cancel_check=lambda:True)
+    assert failure.value.category=='cancelled'
+    ledger=json.loads(Path(failure.value.trace_path).read_text('utf8'))
+    assert ledger['status']=='failed' and ledger['failure_diagnostics']['cancellation_requested']
 
 
 def test_cli_stderr_surfaces_as_stream_event():
@@ -215,10 +215,10 @@ def test_refine_roundtrip_applies_requested_change(monkeypatch, tmp_path):
 
     original = builtin_web_themes()["balatro-joker"].to_dict()
     # 二十一生成闸门：CONCEPT 需类名承诺清单。
-    original = dict(original, concept="花色地毯 .felt-pattern 小丑帽 .joker-hat 灯珠跑马 .suit-marquee 徽章 .joker-badge")
+    # Retain the current author DOM/concept and explicit GSAP contract.
     modified = dict(original, name="Balatro 改色版", palette=dict(original["palette"], text="#FF3355"))
     studio_ai = _install_fake_provider(
-        monkeypatch, _PayloadProvider([_to_sections(modified)]),
+        monkeypatch, _PayloadProvider([__import__('json').dumps(modified,ensure_ascii=False)]),
     )
     monkeypatch.setattr(studio_ai, "_WEB_THEME_STALL_SECONDS", 1.0)
     monkeypatch.setattr(studio_ai, "_persist_ai_design_trace", lambda _t: "")
@@ -260,7 +260,7 @@ def test_theme_archive_export_import_roundtrip(tmp_path):
     folder = export_theme_archive(theme, tmp_path, sample_text="归档测试字幕")
     assert folder.name.endswith(".2byte-theme")
     html = (folder / "theme.html").read_text(encoding="utf-8")
-    assert "wt-theme-data" in html and "setInterval" in html
+    assert "wt-theme-data" in html and "setTimeout(replay" in html
     # Roundtrip normalizes via validate(); compare equally-normalized forms
     # (the archive side re-validates once more than the in-memory theme).
     back = import_theme_archive(folder)
@@ -405,6 +405,8 @@ def test_apply_scope_all_web_themes_every_cue(tmp_path):
         cue_id="c0", theme=dict(theme), name=theme["name"], recipe=None,
     )
     page.select_cue("c0")
+    from tests.theme_fixture import bind_ready_draft
+    bind_ready_draft(page,theme,'c0')
     page.ai_apply_scope.setCurrentIndex(page.ai_apply_scope.findData("all"))
     page._apply_ai_preview()
     assert _web_theme_cue_count(page) == 4, "scope=all must web-theme every cue"
@@ -419,6 +421,8 @@ def test_apply_scope_speaker_targets_same_speaker(tmp_path):
     )
     # select the S02 cue: speaker scope must touch only that one cue
     page.select_cue("c3")
+    from tests.theme_fixture import bind_ready_draft
+    bind_ready_draft(page,theme,'c3')
     page.ai_apply_scope.setCurrentIndex(page.ai_apply_scope.findData("speaker"))
     page._apply_ai_preview()
     assert _web_theme_cue_count(page) == 1
@@ -437,11 +441,10 @@ def test_storyboard_timeline_drives_continuous_animation(tmp_path):
     _app()
     page = _page(tmp_path)
     # 十七轮：30fps × 2.4s = 72 帧循环（0.1s 步长曾让演示一卡一卡）。
-    assert page._STORYBOARD_DEMO_SECONDS == pytest.approx(2.4)
-    assert page._STORYBOARD_DEMO_FPS == pytest.approx(30.0)
-    assert 0.5 <= page._STORYBOARD_BAND_KEEP <= 0.8
-    steps = int(round(page._STORYBOARD_DEMO_SECONDS * page._STORYBOARD_DEMO_FPS))
-    assert steps >= 60
+    assert page._STORYBOARD_LOOP_SECONDS == pytest.approx(3.0)
+    assert page._STORYBOARD_BAND_KEEP == 1.0
+    # Actual frames now arrive from a LIVE browser worker, not a still timer.
+    assert not hasattr(page,'_STORYBOARD_DEMO_FPS')
     # widget contract (round 16): single demo band, hidden initially
     assert page.ai_web_theme_demo_label is not None
     assert len(page.ai_web_theme_storyboard_labels) == 1
@@ -453,4 +456,4 @@ def test_storyboard_timeline_drives_continuous_animation(tmp_path):
     assert getattr(page, "web_adjust_host", None) is not None
     # cycling with empty frame sets must be a safe no-op
     page._stop_storyboard_animation()
-    page._advance_storyboard_animation()
+    assert getattr(page,"_storyboard_live_worker",None) is None

@@ -232,7 +232,12 @@ def test_publish_first_frame_binds_snapshot_then_fast_path():
     harness._publish_web_live_frame(_TINY_PNG, 133.0, 1033.0,
                                      harness._web_live_snapshot, overlay)
     assert len(overlay.set_visual_calls) == 1, "steady frames must bypass set_visual"
-    assert overlay.fast_calls and overlay.fast_calls[0] == _TINY_PNG
+    assert overlay.fast_calls==[]  # identical pixels do not consume IPC
+    from PIL import Image
+    from io import BytesIO
+    changed=BytesIO();Image.new('RGBA',(2,2),'white').save(changed,format='PNG')
+    harness._publish_web_live_frame(changed.getvalue(),166,1066,harness._web_live_snapshot,overlay)
+    assert overlay.fast_calls==[changed.getvalue()]
     # 换 cue：下一帧重新走 set_visual（新 snapshot 绑定）。
     harness._web_live_cue_id = "cue-2"
     harness._publish_web_live_frame(_TINY_PNG, 10.0, 2000.0,
@@ -271,6 +276,7 @@ def test_same_cue_new_clock_or_content_binds_and_stale_frames_stay_rejected():
     publish = lambda data: harness._publish_web_live_frame(data,100,600,harness._web_live_snapshot,overlay)
     assert publish(frame)
     overlay.publish_web_frame = lambda data: False
+    harness.video._web_live_epoch+=1  # actual removal invalidates the native session
     assert not publish(frame)  # a late same-identity frame cannot reopen removal
     assert len(sessions) == 1
     clock.playback_generation = 2

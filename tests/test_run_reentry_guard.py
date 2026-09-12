@@ -167,6 +167,11 @@ def window(monkeypatch):
     )
     # 骨架未调用 QWidget.__init__，UI 语言刷新（findChildren）不在 guard 测试范围
     monkeypatch.setattr("twobyteasr.ui.apply_ui_language", lambda *a, **k: None)
+    # This fixture intentionally has no native QWidget. Keep deferred timing
+    # without passing that incomplete skeleton as a QObject timer context.
+    from twobyteasr.ui import QTimer
+    single_shot=QTimer.singleShot
+    monkeypatch.setattr(QTimer,'singleShot',lambda delay,*callbacks:single_shot(delay,lambda:callbacks[-1]()))
 
     real_start = PipelineWorker.start
 

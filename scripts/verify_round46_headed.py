@@ -10,7 +10,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-SRC = Path(r"C:\Users\12\AppData\Local\2ByteASR\Projects\未命名工程 24\autosave\768fdc94f6a2cc9b5ac86788.2byteproj")
 WORK = ROOT / "tmp" / "round46" / "verifyproj.2byteproj"
 SHOTS = ROOT / "tmp" / "shots-round46"
 
@@ -48,9 +47,12 @@ def wait_until(predicate, timeout=8.0, app=None):
 
 
 def main() -> int:
+    import argparse
+    parser=argparse.ArgumentParser();parser.add_argument('--project',type=Path,required=True)
+    args=parser.parse_args()
     app = QApplication.instance() or QApplication([])
     WORK.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SRC, WORK)
+    shutil.copy2(args.project, WORK)
     page = SubtitleStudioPage()
     page.resize(1560, 940)
     page.show()

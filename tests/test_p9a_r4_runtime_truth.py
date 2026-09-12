@@ -57,6 +57,7 @@ def test_transparent_compositor_frame_retains_overlay_until_after_cue(tmp_path, 
 
     canvas = MpvCanvas()
     canvas.controller = Controller()
+    canvas._media_attached = True  # explicit live-media precondition
     opaque = QImage(8, 8, QImage.Format.Format_ARGB32)
     opaque.fill(QColor("#FFFF0000"))
     transparent = QImage(8, 8, QImage.Format.Format_ARGB32)
@@ -148,10 +149,10 @@ def test_legacy_project_probe_runs_after_open_on_worker_thread(tmp_path, monkeyp
             "audio_stream_index": 1, "fingerprint": "legacy-r4",
         }
 
-    monkeypatch.setattr("twobyteasr.studio_ui.probe_media_identity", fake_probe)
+    monkeypatch.setattr("twobyteasr.studio_media_flow.probe_media_identity", fake_probe)
     page._schedule_project_media_probe(project, str(project_path))
     deadline = time.monotonic() + 2.0
-    while time.monotonic() < deadline and not project.media_pool:
+    while time.monotonic() < deadline and (not project.media_pool or not project.media_pool[0].audio_metadata.get("sample_rate")):
         _app().processEvents()
         time.sleep(0.01)
     assert seen and seen[0] != "MainThread"

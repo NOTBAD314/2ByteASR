@@ -153,7 +153,7 @@ def test_workshop_browser_role_survives_fifty_role_model_updates(monkeypatch):
         assert checked is not None
         assert checked.property("role") == role
         for model_key, card in page._cards.items():
-            expected = role in workshop._model_roles(card.model)
+            expected = role in workshop._browser_groups(card.model)
             assert card.isHidden() is not expected, (index, role, model_key)
 
     page._set_role("primary")

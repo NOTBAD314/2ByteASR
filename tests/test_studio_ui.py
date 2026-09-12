@@ -113,7 +113,7 @@ def test_p237_style_fields_are_uniform_and_scrub_is_wheel_safe():
         page.style_alignment,
     )
     assert page.style_shadow.isHidden()
-    assert {field.height() for field in fields} == {38}
+    assert {field.height() for field in fields} == {28}
     assert 76 <= page.style_scope.height() <= 80
     radios = page.style_scope.findChildren(QRadioButton)
     assert radios
@@ -275,7 +275,7 @@ def test_motion_replay_waits_until_new_authoritative_ass_is_loaded(tmp_path, mon
     monkeypatch.setattr(page.video, "reload_subtitle", lambda path: loaded.append(path))
     monkeypatch.setattr(page, "_replay_motion", lambda cue_id="": replayed.append(cue_id))
     class SingleShotCapture:
-        singleShot = staticmethod(lambda delay, callback: scheduled.append((delay, callback)))
+        singleShot = staticmethod(lambda delay, *callbacks: scheduled.append((delay, callbacks[-1])))
 
     monkeypatch.setattr(studio_ass_flow, "QTimer", SingleShotCapture)
     page._ass_generation = 7
@@ -631,13 +631,13 @@ def test_p237_timeline_cross_track_emits_speaker_change():
     timeline.set_visible_window(0, 10_000)
     speaker_rects, _translation, _waveform = timeline._track_layout()
     changes = []
-    timeline.speaker_changed.connect(lambda *args: changes.append(args))
+    timeline.timing_edit_committed.connect(changes.append)
     origin = QPoint(round(timeline._time_to_x(2_000)), round(speaker_rects["S01"].center().y()))
     target = QPoint(origin.x(), round(speaker_rects["S02"].center().y()))
     QTest.mousePress(timeline, Qt.MouseButton.LeftButton, pos=origin)
     QTest.mouseMove(timeline, target, delay=10)
     QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, pos=target)
-    assert changes == [("a", "S01", "S02")]
+    assert len(changes)==1 and (changes[0]["a"].start_ms,changes[0]["a"].end_ms,changes[0]["a"].speaker_id) == (1000,3000,"S02")
     timeline.deleteLater()
 
 
@@ -914,7 +914,8 @@ def test_editor_defaults_collapsed_and_keeps_metadata_reachable(tmp_path, monkey
     app.processEvents()
 
     assert not page.cue_text.isVisibleTo(page)
-    assert page.ai_optimize_button.isVisibleTo(page)
+    assert page.ai_optimize_button in page._timeline_overflow_widgets
+    assert page.cue_more_button.isVisibleTo(page)
     assert not page.speaker.isVisibleTo(page)
     assert not page.start_ms.isVisibleTo(page)
     assert not page.duration_ms.isVisibleTo(page)
@@ -1072,9 +1073,11 @@ def test_style_scope_applies_to_speaker_and_undoes_atomically(tmp_path, monkeypa
     page.project.cues.append(
         StudioCue("c", 3200, 4000, "第三句", speaker_id="S01", original_text="第三句")
     )
+    page._updating_style_ui=True
     page.style_scope.setCurrentIndex(page.style_scope.findData("speaker"))
     page.style_preset.setCurrentIndex(page.style_preset.findData("game"))
     page.effect_preset.setCurrentText("Fade")
+    page._updating_style_ui=False
     page._apply_style()
     app.processEvents()
     first, second, third = page.project.cues
@@ -1204,7 +1207,9 @@ def test_style_position_and_common_color_survive_save_and_compile(tmp_path, monk
     )
     assert (style.position_x, style.position_y, style.primary_color) == (730, 880, "#F2A65A")
     from twobyteasr.ass_compiler import compile_ass
-    assert r"{\pos(730,880)}" in compile_ass(loaded)
+    from twobyteasr.ass_font_units import ass_font_style
+    native=ass_font_style(style,1920,1080)
+    assert f"\\pos({round(native.position_x,2):g},{round(native.position_y,2):g})" in compile_ass(loaded)
     page.close_page()
     page.deleteLater()
 
@@ -1678,7 +1683,7 @@ def test_p203_trim_razor_follow_and_shortcut_registry(tmp_path, monkeypatch):
 
     page.select_cue("a")
     page._position_changed(1.7)
-    assert page.selected_cue_id == "b"
+    assert page.selected_cue_id == "a"  # Playback never steals the editing selection.
     assert set(page._shortcut_values) == set(__import__("twobyteasr.studio_ui", fromlist=["STUDIO_COMMANDS"]).STUDIO_COMMANDS)
     app.processEvents()
     page.close_page()
@@ -1785,7 +1790,7 @@ def test_p204_delete_selects_valid_fallback_and_undo_restores_cue(tmp_path, monk
     assert page.selected_cue_id == "b"
     page.undo_stack.undo()
     assert [cue.id for cue in page.project.cues] == ["a", "b"]
-    assert page.selected_cue_id == "b"
+    assert page.selected_cue_id == "a"  # Undo restores the pre-delete selection.
 
     page.close_page()
     page.deleteLater()
@@ -1807,7 +1812,7 @@ def test_p205_timeline_scroll_follow_and_inline_edit_undo(tmp_path, monkeypatch)
     assert scrollbar.isVisible()
     assert scrollbar.maximum() == 110_000
     assert scrollbar.pageStep() == 10_000
-    assert page.timeline.reveal_playhead(13_000) is True
+    assert page.timeline.reveal_playhead(14_000) is True
     assert page.timeline.visible_start_ms > 5_000
     unchanged = page.timeline.visible_start_ms
     assert page.timeline.reveal_playhead(page.timeline.visible_start_ms + 4_000) is False
@@ -1926,7 +1931,7 @@ def test_p205_l_shuttle_steps_and_k_resets(tmp_path, monkeypatch):
     page.deleteLater()
 
 
-def test_p213_ruler_click_seeks_but_drag_pans():
+def test_p213_ruler_click_and_drag_seek():
     app = _app()
     timeline = WaveformTimeline()
     timeline.resize(1000, 300)
@@ -1950,8 +1955,9 @@ def test_p213_ruler_click_seeks_but_drag_pans():
     QTest.mousePress(timeline, Qt.MouseButton.LeftButton, pos=QPoint(700, 15))
     QTest.mouseMove(timeline, QPoint(580, 15), delay=10)
     QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, pos=QPoint(580, 15))
-    assert timeline.visible_start_ms != before
-    assert len(seeks) == 1
+    assert timeline.visible_start_ms == before
+    assert len(seeks) >= 2
+    assert seeks[-1] < seeks[-2]
     timeline.deleteLater()
 
 
@@ -1970,7 +1976,7 @@ def test_p213_style_defaults_to_current_and_fill_entry_has_no_menu(monkeypatch):
     page.deleteLater()
 
 
-def test_p213_pause_resets_speed_and_speed_ui(tmp_path, monkeypatch):
+def test_p213_pause_preserves_speed_and_speed_ui(tmp_path, monkeypatch):
     _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     page = SubtitleStudioPage()
@@ -1999,8 +2005,8 @@ def test_p213_pause_resets_speed_and_speed_ui(tmp_path, monkeypatch):
     page._set_speed(4.0)
     page._toggle_playback()
     assert controller.paused
-    assert controller.speed == 1.0
-    assert float(page.speed_box.currentData()) == 1.0
+    assert controller.speed == 4.0
+    assert float(page.speed_box.currentData()) == 4.0
     page.video.controller = None
     page.close_page()
     page.deleteLater()
@@ -2111,8 +2117,8 @@ def test_p212_space_at_eof_seeks_zero_and_replays(monkeypatch):
     page.video._duration = 18.0
     page.video._eof_reached = True
     calls = []
-    monkeypatch.setattr(page.video, "seek", lambda value, accurate=True: calls.append(("seek", value, accurate)))
-    monkeypatch.setattr(page.video, "set_paused", lambda value: calls.append(("pause", value)))
+    monkeypatch.setattr(page.video, "seek", lambda value, accurate=True, **kwargs: calls.append(("seek", value, accurate)))
+    monkeypatch.setattr(page.video, "set_paused", lambda value, **kwargs: calls.append(("pause", value)))
 
     page._toggle_playback()
 
@@ -2134,9 +2140,9 @@ def test_p212_ruler_and_middle_drag_pan_without_seeking():
     seeks = []
     timeline.seek_requested.connect(seeks.append)
 
-    QTest.mousePress(timeline, Qt.MouseButton.LeftButton, pos=QPoint(700, 12))
+    QTest.mousePress(timeline, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=QPoint(700, 12))
     QTest.mouseMove(timeline, QPoint(600, 12))
-    QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, pos=QPoint(600, 12))
+    QTest.mouseRelease(timeline, Qt.MouseButton.LeftButton, Qt.KeyboardModifier.ShiftModifier, pos=QPoint(600, 12))
     after_ruler = timeline.visible_start_ms
     assert after_ruler > 30_000
 

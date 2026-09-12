@@ -34,6 +34,7 @@ HUB_METHODS = (
 )
 
 STUDIO_SIGNALS = {
+    "ai_provider_progress_signal",
     "library_records_ready_signal",
     "recognition_cancel_requested",
     "recognition_detail_requested",
@@ -100,9 +101,9 @@ def _patch_hub_settings(monkeypatch, settings):
 
 
 @pytest.fixture
-def hub_project_dir():
-    base = (Path(__file__).parents[1] / ".phase-4b-test-state").resolve()
-    root = (base / uuid.uuid4().hex).resolve()
+def hub_project_dir(tmp_path):
+    base = tmp_path.resolve()
+    root = (base / "projects").resolve()
     assert root.parent == base
     root.mkdir(parents=True)
     try:

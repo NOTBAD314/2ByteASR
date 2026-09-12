@@ -62,6 +62,13 @@ def test_same_cue_seek_during_capture_discards_old_pixels(monkeypatch):
     provide.discontinuity_generation = lambda: state['generation']
     class Session:
         def live_set(self, *args, **kwargs): pass
+        def live_text(self, *args, **kwargs): pass
+        def live_frame(self, **kwargs):
+            state["calls"] += 1
+            if state["calls"] == 1:
+                state.update(cue=2600.,generation=1)
+                return b"old-before-seek"
+            return b"current"
         def live_play(self, **kwargs): pass
         def close(self): pass
         def live_latest(self, **kwargs):

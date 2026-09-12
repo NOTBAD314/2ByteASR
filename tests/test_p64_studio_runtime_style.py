@@ -60,11 +60,11 @@ def test_required_services_protocols_and_endpoint_theme_contract():
         assert theme.surface in sheet
         assert theme.surface_input in sheet
         assert theme.text in sheet
-    assert len(set(sheets)) == 4
+    assert len(set(sheets)) == len(THEMES)
     editor.deleteLater()
 
 
-def test_cli_detection_syncs_real_models_and_replaces_only_invalid_selection(monkeypatch):
+def test_cli_detection_merges_models_and_preserves_explicit_selection(monkeypatch):
     _app()
     editor = EndpointEditor("AI 服务", "#5B8E63", "polish", {"models": {}})
     editor.service.setCurrentIndex(editor.service.findData("antigravity"))
@@ -74,9 +74,9 @@ def test_cli_detection_syncs_real_models_and_replaces_only_invalid_selection(mon
     editor._detect_finished(True, "OAuth Session 可用")
 
     assert [editor.model.itemText(i) for i in range(editor.model.count())] == [
-        "gemini-2.5-pro", "gemini-2.5-flash",
+        "gemini-3.7-flash", "gemini-2.5-pro", "gemini-2.5-flash",
     ]
-    assert editor.model.currentText() == "gemini-2.5-pro"
+    assert editor.model.currentText() == "gemini-3.7-flash"
 
     editor.model.setCurrentText("gemini-2.5-flash")
     editor._detect_finished(True, "OAuth Session 可用")

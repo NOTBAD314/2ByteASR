@@ -97,6 +97,9 @@ def test_lone_secondary_layer_in_primary_gap_still_requires_subtitle_promotion(m
         frame_updated = Signal()
         state = SourceState.IDLE
 
+        def set_preview_size(self, *args):
+            pass
+
         def prepare(self, path):
             self._pending_path = path
 

@@ -109,8 +109,9 @@ def test_text_rules_are_published_through_compatibility_core():
 def test_compatibility_facades_do_not_regrow_implementation_blocks():
     maximum_lines = {
         "twobyteasr/correction.py": 300,
-        # 1876: 词中切点挪移门解耦 + 回退舒适长度 DP 罚项（2026-09-03 断句质量轮）。
-        "twobyteasr/segmentation.py": 1878,
+        # e2ce52c: four forwarding lines for provider_snapshot/max_workers;
+        # implementation remains in grouping.py, not this compatibility entry.
+        "twobyteasr/segmentation.py": 1882,
         "subtitle_core.py": 2500,
     }
     for relative_path, maximum in maximum_lines.items():

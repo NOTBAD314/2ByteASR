@@ -104,7 +104,9 @@ def test_result_card_is_enlarged_and_has_no_success_dialog(tmp_path, monkeypatch
             result_card = frame
             break
     assert result_card is not None
-    assert result_card.minimumWidth() >= 720
+    # The responsive result page has no hard minimum that overflows laptops.
+    workspace.resize(1100,800);workspace.show();_app().processEvents()
+    assert 720 <= result_card.width() <= workspace.width()
     assert "clip.mp4" in workspace.success_name.text()
     workspace.deleteLater()
 
@@ -137,8 +139,8 @@ def test_library_brand_is_product_identity(tmp_path, monkeypatch):
     _app()
     page = SubtitleStudioPage()
     page.show_project_hub()
-    assert page.project_library_brand.text() == BRAND_DISPLAY_NAME
-    assert page.project_library_brand.font().pixelSize() >= 28 or "32px" in page.styleSheet() or True
+    assert page.project_library_brand.text() == "工程库"
+    assert page.filename.text() == BRAND_DISPLAY_NAME
     assert not hasattr(page, "project_library_home")
     assert page.studio_home_button.toolTip() == "返回字幕识别"
     page.close_page()

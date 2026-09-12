@@ -3535,7 +3535,7 @@ class MainWindow(QWidget):
         self.pages.currentChanged.connect(self._page_changed)
         self.pages.currentChanged.connect(self._update_bottom_bar_visibility)
         # Apply sane default geometry once (after construction) to avoid tiny/offscreen windows.
-        QTimer.singleShot(0, self._apply_sane_initial_geometry)
+        QTimer.singleShot(0, self, self._apply_sane_initial_geometry)
         self.drop_overlay = DropOverlay(self)
         self.drop_overlay.setGeometry(self.rect().adjusted(16, 16, -16, -16))
         self.drop_overlay.hide()
@@ -3560,8 +3560,8 @@ class MainWindow(QWidget):
         self._startup_background_ready_thread = None
         # P0: background preload of model install status + term index after first paint.
         # Never on click path; cheap FS/metadata only. No spinners.
-        QTimer.singleShot(0, self._background_preload)
-        QTimer.singleShot(0, self._restore_last_project_profile)
+        QTimer.singleShot(0, self, self._background_preload)
+        QTimer.singleShot(0, self, self._restore_last_project_profile)
 
     def _on_modal_closed(self):
         # Lightweight hook for global post-close housekeeping if needed.
@@ -3615,7 +3615,7 @@ class MainWindow(QWidget):
         if hasattr(self, "settings_page_layout"):
             self.settings_page_layout.setContentsMargins(0, 0, 0, 40 if expanded else 0)
         if expanded:
-            QTimer.singleShot(0, self._ensure_ai_panel_visible)
+            QTimer.singleShot(0, self, self._ensure_ai_panel_visible)
             duration = getattr(getattr(self, "ai_panel", None), "animation", None)
             QTimer.singleShot(
                 (duration.duration() if duration is not None else 180) + 20,
@@ -4884,9 +4884,9 @@ class MainWindow(QWidget):
         self._apply_asr_backend_mode()
         self._refresh_asr_summary()
         # Best-effort: prefill combo from cache on first paint if we have a base URL
-        QTimer.singleShot(0, self._try_restore_asr_models_from_cache)
+        QTimer.singleShot(0, self, self._try_restore_asr_models_from_cache)
         # 四十轮：每日一次的 OSS 临时对象过期清理（>48h），后台线程不阻塞启动。
-        QTimer.singleShot(20000, self._oss_startup_cleanup)
+        QTimer.singleShot(20000, self, self._oss_startup_cleanup)
         # 识别增强入口已删除（批准图）：模型选择集中到识别方案角色卡；
         # 表单对象保留（逻辑引用），不再渲染到首页。
         self.asr_panel.hide()
@@ -5564,7 +5564,7 @@ class MainWindow(QWidget):
         self._switch_page(0)
         self._refresh_media_summary()
         # 已完成阶段会命中阶段缓存，重试只重跑失败部分
-        QTimer.singleShot(0, self._start_run)
+        QTimer.singleShot(0, self, self._start_run)
 
     @staticmethod
     def _supported_paths(paths):
@@ -6463,7 +6463,7 @@ class MainWindow(QWidget):
         self._apply_asr_preset_fields(provider)
         self._mark_asr_configuration_dirty()
         # After preset change, try to show cached models for the new base if available.
-        QTimer.singleShot(0, self._try_restore_asr_models_from_cache)
+        QTimer.singleShot(0, self, self._try_restore_asr_models_from_cache)
 
     # ------------------------------------------------------------------
     # P0-4: Auto-fetch models from OpenAI-compatible /v1/models
@@ -7381,7 +7381,7 @@ class MainWindow(QWidget):
         self._popup_first_paint_title = "本批字幕使用的词库"
         picker = GlossaryPickerDialog(self, self._modal_host.body)
         # Populate on next tick
-        QTimer.singleShot(0, picker._populate)
+        QTimer.singleShot(0, picker, picker._populate)
 
         def _after_close():
             chosen = picker.take_result() or []
@@ -7615,7 +7615,7 @@ class MainWindow(QWidget):
         # Full CRUD is a resident page. The lightweight per-batch selector
         # remains in _pick_glossaries().
         self._switch_page(self.term_library_page)
-        QTimer.singleShot(0, self.term_library_page.prepare_for_show)
+        QTimer.singleShot(0, self.term_library_page, self.term_library_page.prepare_for_show)
 
     def _ensure_runtime_environment(self):
         """Offer Repair Mode when preflight fails.  Versions stay in details."""
@@ -8364,11 +8364,11 @@ class MainWindow(QWidget):
             self._worker_close_terminated = True
             worker.requestInterruption()
             worker.terminate()
-            QTimer.singleShot(100, self._force_close_worker)
+            QTimer.singleShot(100, self, self._force_close_worker)
             return
         deadline = float(getattr(self, "_worker_close_hard_deadline", 0.0) or 0.0)
         if deadline and time.monotonic() < deadline:
-            QTimer.singleShot(100, self._force_close_worker)
+            QTimer.singleShot(100, self, self._force_close_worker)
             return
         self.last_worker_close_status = "hard_termination_timeout"
         self._worker_close_cleanup_done = True
@@ -8385,7 +8385,7 @@ class MainWindow(QWidget):
         ):
             return
         self._studio_close_finalizing = True
-        QTimer.singleShot(0, self.close)
+        QTimer.singleShot(0, self, self.close)
 
     def closeEvent(self, event):
         if getattr(self, "_studio_close_pending", False) and not getattr(
@@ -8411,7 +8411,7 @@ class MainWindow(QWidget):
             self._worker_close_terminated = False
             self._worker_close_hard_deadline = time.monotonic() + 7.0
             self.worker.finished.connect(self._worker_close_finished)
-            QTimer.singleShot(5_000, self._force_close_worker)
+            QTimer.singleShot(5_000, self, self._force_close_worker)
         else:
             self._worker_close_cleanup_done = True
         studio = getattr(self, "studio_page", None)

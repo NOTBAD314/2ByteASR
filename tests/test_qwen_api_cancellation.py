@@ -25,8 +25,11 @@ class _FakeResponse:
         self.status_code = status_code
         self._payload = payload or {}
         self.reason = "OK" if status_code == 200 else "Error"
+        self.headers={}
 
     def json(self):
+        if self.status_code==200 and 'text' in self._payload:
+            return {'output':{'choices':[{'message':{'content':[{'text':self._payload['text']}]}}]}}
         return self._payload
 
 
@@ -81,10 +84,15 @@ def _run_transcribe(audio_path, chunks, token, outcome):
             outcome["exc"] = exc
 
 
-@pytest.fixture
+@pytest.fixture(autouse=True)
 def api_env(monkeypatch):
     """1 worker（控制并发）+ 固定上下文。"""
     monkeypatch.setattr(asr_mod, "CLOUD_BATCH_WORKERS", 1)
+    monkeypatch.setattr(asr_mod,'_ASR_API_THROTTLE',asr_mod._AsrApiThrottle())
+    monkeypatch.setattr(subtitle_core,'RUNTIME_SETTINGS',{'models':{
+        'qwen_asr_api_provider':'dashscope','qwen_asr_api_protocol':'dashscope_multimodal',
+        'qwen_asr_api_model':'qwen3-asr-flash','qwen_asr_api_url':'https://example.test/asr'}})
+    monkeypatch.setattr('twobyteasr.llm_config.read_asr_api_key',lambda *_:('fixture','test fixture'))
 
 
 # ---------------------------------------------------------------- Case A：正常完成
@@ -209,9 +217,11 @@ def test_case_f_no_retry_after_cancel(api_env, monkeypatch):
 def test_case_h_retry_behavior_unchanged(monkeypatch):
     """Case H：正常请求失败（500×2）→ retry → 成功，行为与旧实现一致。"""
     calls = {"n": 0}
+    attempts=[]
 
     def flaky_post(*args, **kwargs):
         calls["n"] += 1
+        attempts.append(__import__("traceback").format_stack(limit=5))
         if calls["n"] <= 2:
             return _FakeResponse(500, {"code": "x", "message": "boom"})
         return _FakeResponse(200, {"text": "重试成功"})
@@ -221,7 +231,7 @@ def test_case_h_retry_behavior_unchanged(monkeypatch):
     outcome = {}
     _run_transcribe("x.mp4", chunks, None, outcome)
     assert outcome["result"][0]["text"] == "重试成功"
-    assert calls["n"] == 3, "500 应重试两次后成功"
+    assert calls["n"] == 3, attempts
 
 
 # ---------------------------------------------------------------- Case I：两轮任务隔离

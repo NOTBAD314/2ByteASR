@@ -274,7 +274,7 @@ def test_preset_activation_cancels_stale_style_debounce(tmp_path, monkeypatch):
     page._preset_activated(index)
     assert not page._style_debounce_timer.isActive()
     cue = page._cue_lookup["cue"]
-    assert cue.style_id == "game"
+    assert cue.base_preset_id == "game"
     assert cue.appearance_generation == 1
     page.close_page()
 
@@ -315,6 +315,8 @@ def test_audio_sink_uses_preferred_float_format_and_pcm_signal_starts_sink(monke
     preferred.setSampleFormat(QAudioFormat.SampleFormat.Float)
 
     class Output:
+        def id(self):return b"fixture-float-device"
+
         def isNull(self):
             return False
 

@@ -356,6 +356,7 @@ def test_model_workshop_temp_cleanup_never_scans_on_gui_thread(monkeypatch, tmp_
     )
     owner = SimpleNamespace(
         root=tmp_path,
+        isVisible=lambda:True,
         _download_dialogs=[],
         _temp_cleanup_lock=threading.Lock(),
         _temp_cleanup_running=False,

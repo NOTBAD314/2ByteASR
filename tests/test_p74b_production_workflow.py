@@ -180,6 +180,7 @@ def test_video_transform_audio_master_undo_redo_and_save_reopen(tmp_path):
     stack.redo()
     assert project.video_tracks[1].clips[0].transform.fit_mode == "cover"
 
+    set_audio_master_track(project,"V1")
     stack.push(AudioMasterCommand(project, track.id))
     assert audio_master_track_id(project) == track.id
     stack.undo()
@@ -212,7 +213,7 @@ def test_video_lanes_are_pinned_below_subtitle_lanes(tmp_path):
     )
     assert set(video_rects) == {"V1", "V2"}
     assert subtitle_bottom <= min(rect.top() for rect in video_rects.values())
-    assert video_rects["V1"].bottom() <= video_rects["V2"].top()
+    assert video_rects["V2"].bottom() <= video_rects["V1"].top()  # higher z-order is the upper lane
     assert timeline.minimumHeight() == 278  # V1/A1 and V2/A2 compact linked groups
     timeline.deleteLater()
 
@@ -381,6 +382,9 @@ def test_user_preset_popup_drag_undo_redo_and_save_reopen(tmp_path, monkeypatch)
     QTest.mouseClick(page.position_edit_button, Qt.MouseButton.LeftButton)
     APP.processEvents()
     overlay = page.position_overlay
+    from PySide6.QtCore import QRectF
+    # This command test supplies a measured-box fixture; headed tests verify real glyph bounds.
+    overlay.set_measured_bounds(QRectF(120,80,220,70))
     overlay.show()
     overlay.repaint()
     APP.processEvents()

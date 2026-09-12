@@ -205,7 +205,7 @@ def test_success_actions(tmp_path, monkeypatch):
     workspace._show_success(str(output))
     workspace._settings.setValue("render/last_export_directory", previous_dir)
     assert workspace.pages.currentWidget() is workspace.success_page
-    assert "打开视频" in workspace.open_video_button.text()
+    assert "播放成片" in workspace.open_video_button.text()
     workspace.deleteLater()
     app.processEvents()
 

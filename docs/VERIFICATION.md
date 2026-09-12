@@ -210,3 +210,7 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 完整HyperFrames保留主字幕和微文案的对比度/布局检查；桥接器只将已有aria-hidden副本映射为装饰。Cubic美元Range空白导致盒重叠由实际字面间隔≥8px验证互补；币缘圆弧有意裁切单独标记。不得关闭整个contrast/layout模块换取通过。C关机还需实际30fps最后一帧解码见余辉，随后EOF完全透明。
 
 生产端继续使用`verify_motion_spec.py`和`verify_motion_video.py`；原生导入与性能用`verify_balatro_studio.py --themes <旧或新目录> --import-flow --output <隔离tmp>`串行运行，其他渲染/构建任务不可与性能测量重叠。各3.157秒静音，原生帧数和LIVE推帧耗时分别报告，不将30fps成片冒充LIVE帧率。完整命令与本轮结果见示例README。
+
+## 2026-09-12 完整离线回归执行器
+
+`run_tests.bat` 调用 `scripts/run_test_suite.py`，逐文件进程隔离，不设maxfail；每文件JUnit、完整stdout和总result写入新tmp目录。`--files`支持定点selector；目录后缀以hash代替长函数名，避免Windows DLL路径上限。QSettings用独立INI目录，外部socket及真实账号CLI在isolated_pytest中拒绝，显式fake与loopback渲染服务可用。移除继承PSMODULEPATH，让PS5重建系统模块路径。PySide6/NumPy加载应在可访问运行库的权限下执行。performance与实屏验收不得和回归/编码并跑。完整suite与定点retest分别计数，不把增量累计数当完整一轮。

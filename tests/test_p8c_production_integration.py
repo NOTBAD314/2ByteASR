@@ -221,7 +221,7 @@ def test_ai_design_provider_popup_updates_shared_settings_with_real_qt_events(mo
 
     assert harness.ai_provider.currentData() == "gemini"
     assert harness.ai_model.currentText() == "gemini-3.7-flash-high"
-    assert "Vision ✓" in harness.ai_provider_capabilities.text()
+    assert "支持图片" in harness.ai_provider_capabilities.text()
     assert saved
     models = harness.runtime_settings["models"]
     assert models["polish_provider"] == "gemini"

@@ -110,7 +110,8 @@ def test_export_pipeline_stage_state(tmp_path):
         STAGE_ENCODE, out_time_us="10000000", fps="30", speed="2.0x", indeterminate=False,
     ))
     assert workspace._pipeline_stage_states[0] == ("complete", "complete", "running", "waiting")
-    assert workspace.render_stage_labels[3].property("stageState") == "running"
+    encode_label=next(widget for widget,(key,_name) in zip(workspace.render_stage_labels,workspace._stage_specs) if key==STAGE_ENCODE)
+    assert encode_label.property("stageState") == "running" and not encode_label.isHidden()
     assert "视频编码" in workspace.current_stage_title.text()
     workspace.deleteLater()
 
@@ -124,8 +125,8 @@ def test_export_success_actions_differ(tmp_path):
     workspace._show_success(str(output))
     workspace._settings.setValue("render/last_export_directory", previous_dir)
     assert workspace.pages.currentWidget() is workspace.success_page
-    assert "打开视频" in workspace.open_video_button.text()
-    assert "打开文件夹" in workspace.open_folder_button.text()
+    assert "播放成片" in workspace.open_video_button.text()
+    assert "在文件夹中显示" in workspace.open_folder_button.text()
     workspace.deleteLater()
 
 
@@ -136,9 +137,10 @@ def test_project_card_visual_no_geometry_change(tmp_path, monkeypatch):
                 "duration_ms": 10_000, "cover_path": ""} for i in range(8)]
     monkeypatch.setattr(page, "_project_library_records", lambda: records)
     page.resize(1600, 1000); page.show(); page._refresh_studio_empty_state(); app.processEvents()
-    before = [(card.size(), page.all_projects_layout.getItemPosition(index)) for index, card in enumerate(page._hub_card_widgets)]
+    QTest.qWait(100);app.processEvents()
+    before = [(card.size(), card.parentWidget().layout().indexOf(card)) for card in page._hub_card_widgets]
     QTest.mouseMove(page._hub_card_widgets[0]); app.processEvents()
-    after = [(card.size(), page.all_projects_layout.getItemPosition(index)) for index, card in enumerate(page._hub_card_widgets)]
+    after = [(card.size(), card.parentWidget().layout().indexOf(card)) for card in page._hub_card_widgets]
     assert len(before) == 8 and before == after
     page.deleteLater()
 

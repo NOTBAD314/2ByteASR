@@ -111,6 +111,7 @@ renderer/tmp/
 build/
 dist-r7/
 dist-r7b/
+dist-prev-*/
 screenshots/
 .phase-4b-test-state/
 .venv-firered-llm/

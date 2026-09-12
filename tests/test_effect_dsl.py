@@ -40,7 +40,9 @@ def test_ass_compiler_applies_effect_without_polluting_cue_text():
         cues=[StudioCue("a", 0, 1000, "原文", effect_id="pop", original_text="原文")],
     )
     rendered = compile_ass(project)
-    assert "{\\fscx85\\fscy85\\t(0,180,\\fscx100\\fscy100)}原文" in rendered
+    # Geometry/font-unit overrides now share this ASS override block.
+    assert "\\fscx85\\fscy85\\t(0,180,\\fscx100\\fscy100)}原文" in rendered
+    assert rendered.count('\\t(0,180,')==1
     assert project.cues[0].text == "原文"
 
 

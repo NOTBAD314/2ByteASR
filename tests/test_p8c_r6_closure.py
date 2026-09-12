@@ -43,6 +43,8 @@ def test_shared_provider_catalog_heals_cross_provider_model():
     assert "deepseek-v4-flash" in service_model_catalog(settings, "deepseek")
     assert not any(item.startswith("gemini-") for item in service_model_catalog(settings, "deepseek"))
     activate_ai_service(settings, "antigravity")
+    assert active_service_values(settings)["model"] == ""  # CLI default is not guessed
+    settings["models"]["provider_profiles"]["antigravity"]={"model":"gemini-3.7-flash-high"}
     assert active_service_values(settings)["model"] == "gemini-3.7-flash-high"
 
 
@@ -196,6 +198,8 @@ def test_identical_pixels_do_not_suppress_next_cue_activation(tmp_path, monkeypa
     page.project = project
     active = [project.cues[0]]
     published = []
+    from twobyteasr.visual_snapshot import build_visual_cue_snapshot
+    monkeypatch.setattr(page,"_prepared_caption_snapshot",lambda cue_id,width,height:build_visual_cue_snapshot(project,cue_id,width=width,height=height,fps=30))
     monkeypatch.setattr(page, "_renderer_cue_at_playhead", lambda: active[0])
     monkeypatch.setattr(
         page,

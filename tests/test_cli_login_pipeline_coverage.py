@@ -216,6 +216,7 @@ def test_grouping_validate_grok_cli_moves_boundary_via_broker(monkeypatch):
 
 
 def test_grouping_validate_http_unchanged(monkeypatch):
+    monkeypatch.setattr('twobyteasr.llm_config.read_scoped_api_key',lambda *_:('fixture','test fixture'))
     monkeypatch.setattr(subtitle_core, "RUNTIME_SETTINGS", {
         "models": {
             "ai_service": "deepseek",

@@ -16,6 +16,18 @@ from twobyteasr.models import SpeechSegment, SubtitleCue
 from twobyteasr.llm_config import chat_completion_url, models_url, normalize_base_url
 
 
+def _current_snapshot_fixture(monkeypatch):
+    # These tests exercise prompt/retry behavior. The queue now supplies an
+    # immutable endpoint snapshot instead of rereading polish_llm_settings.
+    from twobyteasr.asr_provider_snapshot import ProviderSnapshot
+    def snapshot(*_):
+        endpoint=dict(polishing_module.polish_llm_settings(),protocol='openai_compatible_chat')
+        return ProviderSnapshot(provider=endpoint['provider'],profile_id='fixture',profile_revision='fixture',
+            model=endpoint['model'],kind='http',transport='openai_compatible',endpoint_identity=endpoint['base_url'],
+            protocol=endpoint['protocol'],capabilities=('text','structured_output'),_endpoint=tuple(endpoint.items()))
+    monkeypatch.setattr('twobyteasr.asr_provider_snapshot.task_provider_snapshot',snapshot)
+
+
 class _Response:
     def __init__(self, payload=None, *, status_code=200, text="", headers=None):
         self.status_code = status_code
@@ -28,6 +40,12 @@ class _Response:
         if isinstance(self._payload, BaseException):
             raise self._payload
         return self._payload
+
+    def iter_content(self,chunk_size=1):
+        yield self.content
+
+    def close(self):
+        pass
 
     def raise_for_status(self):
         if self.status_code >= 400:
@@ -46,6 +64,7 @@ def test_base_url_normalization_has_one_chat_route():
 def test_runtime_endpoint_uses_provider_scoped_key_not_legacy_stage_key(monkeypatch):
     settings = {
         "models": {
+            "ai_service": "custom",
             "polish_provider": "openai_compatible",
             "polish_model": "deepseek-test",
             "polish_base_url": "https://api.deepseek.com",
@@ -378,7 +397,8 @@ def test_structured_failure_categories_are_explicit():
     ) == "structured_output_truncated_before_answer"
 
 
-def test_real_failure_shape_retries_2048_then_4096_and_splits_polish_batch(monkeypatch):
+def test_snapshot_truncation_splits_polish_batch_without_hidden_transport_retry(monkeypatch):
+    _current_snapshot_fixture(monkeypatch)
     subtitle_core.reset_review_items()
     calls = []
     events = []
@@ -441,13 +461,10 @@ def test_real_failure_shape_retries_2048_then_4096_and_splits_polish_batch(monke
         segments, [], "", "", "fixture", "fixture", [], [], []
     )
     assert result == {segment.segment_id: segment.text for segment in segments}
-    assert [body["max_tokens"] for body in calls] == [4096, 8192, 16384, 4096, 4096]
+    assert [body["max_tokens"] for body in calls] == [4096, 4096, 4096]
     assert sum(event == "llm_structured_batch_split" for event, _ in events) == 1
-    assert any(
-        event == "llm_structured_output_retry"
-        and payload["category"] == "structured_output_truncated_before_answer"
-        for event, payload in events
-    )
+    assert not any(event == 'llm_structured_output_retry' for event,_ in events)
+    assert sum(event == 'asr_provider_request' for event,_ in events)==3
     assert not any(
         item.get("severity") == "warning"
         for item in subtitle_core.RUN_REVIEW_ITEMS
@@ -472,6 +489,7 @@ def test_connection_self_test_uses_structured_parser(monkeypatch):
 
 
 def test_polish_prompt_keeps_injection_text_inside_untrusted_json(monkeypatch):
+    _current_snapshot_fixture(monkeypatch)
     calls = []
     segment = SpeechSegment(
         segment_id=101,

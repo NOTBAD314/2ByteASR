@@ -110,12 +110,14 @@ class StudioAdvancedFlowMixin:
     def _prepare_caption_pixels(self, cue_ids):
         direct=(not getattr(self.video,'_paused',True) and getattr(self,'_playback_mode','source')=='source'
             and not getattr(self,'_subtitle_transform_interactive',False)
+            and not getattr(self,'_live_edit_text_overrides',{})
+            and not getattr(self,'_live_transform_overrides',{})
             and not getattr(self,'_multitrack_composition_active',False)
             and not getattr(getattr(self.video,'_playback_clock',None),'exact_seek_pending',False))
         revision=getattr(getattr(self,'_revision_store',None),'render',None)
         target=self.position_overlay._content_rect().toRect()
         token=(getattr(revision,'project_id',''),getattr(revision,'mapping_revision',0),getattr(revision,'visual_revision',0),
-            *target.getRect(),tuple(sorted(self._subtitle_track_visibility.items())))
+            *target.getRect(),tuple(sorted(getattr(self,'_subtitle_track_visibility',{}).items())))
         boundary=getattr(getattr(self.video,'controller',None),'_caption_boundary_publisher',None)
         if boundary is not None and boundary.token!=token:self.video.clear_caption_boundaries()
         if not direct:

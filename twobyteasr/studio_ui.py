@@ -1568,10 +1568,7 @@ class SubtitleStudioPage(
         return self.cue_controller.speaker_structure_changed()
 
     def select_cue(self, cue_id: str, *, hydrate: bool = True) -> None:
-        self.cue_controller.select_cue(cue_id, hydrate=hydrate)
-        updater = getattr(self, "_update_web_adjust_visibility", None)
-        if callable(updater):
-            updater()
+        return self.cue_controller.select_cue(cue_id, hydrate=hydrate)
 
     def _changed(self) -> None:
         return self.cue_controller.changed()

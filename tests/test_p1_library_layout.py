@@ -1,6 +1,6 @@
 """P1 Project Library layout: computed column count fills the viewport.
 
-The grid derives columns from live width (target card 356px, gap 24) instead
+The grid derives columns from live width (target card 320px, gap 24) instead
 of hard breakpoints, so 16:9 desktops show a 4th column when space exists.
 """
 
@@ -20,9 +20,9 @@ from twobyteasr.studio_ui import SubtitleStudioPage
 
 
 @pytest.fixture
-def hub_project_dir():
-    base = (Path(__file__).parents[1] / ".phase-4b-test-state").resolve()
-    root = (base / uuid.uuid4().hex).resolve()
+def hub_project_dir(tmp_path):
+    base = tmp_path.resolve()
+    root = (base / "projects").resolve()
     assert root.parent == base
     root.mkdir(parents=True)
     try:
@@ -37,7 +37,7 @@ def hub_project_dir():
 
 @pytest.mark.parametrize(
     "viewport_width,expected_columns",
-    [(2560, 6), (1920, 4), (1600, 4), (1440, 3), (1366, 3), (1280, 3), (980, 2), (960, 2), (700, 1), (520, 1)],
+    [(2560, 7), (1920, 5), (1600, 4), (1440, 3), (1366, 3), (1280, 3), (980, 2), (960, 2), (700, 1), (520, 1)],
 )
 def test_library_grid_metrics(viewport_width, expected_columns):
     columns, card_width, gap = SubtitleStudioPage._library_grid_metrics(viewport_width)
@@ -49,7 +49,7 @@ def test_library_grid_metrics(viewport_width, expected_columns):
 def test_desktop_grid_fills_viewport_without_huge_right_gap():
     for viewport_width in (1600, 1920):
         columns, card_width, _gap = SubtitleStudioPage._library_grid_metrics(viewport_width)
-        assert columns == 4, (viewport_width, columns)
+        assert columns == (4 if viewport_width==1600 else 5), (viewport_width, columns)
         assert 300 <= card_width <= 460, (viewport_width, card_width)
         used = columns * card_width + _gap * (columns - 1)
         assert used >= viewport_width - 84 - (card_width // 2), (
@@ -77,6 +77,7 @@ def _hub_with_projects(tmp_path, monkeypatch, hub_project_dir, count=3):
     monkeypatch.setattr(studio_ui, "studio_settings_path", lambda: settings)
     monkeypatch.setattr(studio_project_flow, "studio_settings_path", lambda: settings)
     monkeypatch.setattr(studio_project, "studio_settings_path", lambda: settings)
+    monkeypatch.setattr("twobyteasr.studio_hub.project_library_root", lambda:hub_project_dir)
     page = SubtitleStudioPage()
     monkeypatch.setattr(page, "_generate_waveform", lambda *_a, **_k: None)
     page.show_project_hub()
@@ -176,7 +177,7 @@ def test_header_actions_stay_visible_in_compact_window(tmp_path, monkeypatch, hu
         assert viewport.contains(new_rect), (viewport, new_rect)
         assert viewport.contains(import_rect), (viewport, import_rect)
         assert new_button.width() >= 132
-        assert new_button.height() >= 42
+        assert new_button.height() >= 30  # shared control_qss: 28px content + border
         mascot = page.project_library_mascot
         assert mascot.width() >= 56
         assert mascot.height() >= 56
@@ -191,6 +192,12 @@ def test_hero_preview_is_16x9_and_larger_than_cards(tmp_path, monkeypatch, hub_p
     try:
         _show_hub_at(page, app, 1280, 820)
         preview = page.resume_preview
+        assert not preview.isVisible(), "no synthetic hero without a real cover"
+        from PySide6.QtGui import QPixmap
+        cover_image=QPixmap(640,360);cover_image.fill()
+        page.resume_preview_image.set_cover(cover_image)
+        page._resume_has_cover=True;page._resume_cover_aspect=16/9
+        page._sync_resume_hero_geometry();app.processEvents()
         ratio = preview.width() / max(1, preview.height())
         assert abs(ratio - 16 / 9) < 0.08, (preview.width(), preview.height(), ratio)
         cards = page.findChildren(QToolButton, "recentProjectCard")

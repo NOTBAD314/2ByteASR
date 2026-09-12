@@ -363,6 +363,19 @@ class StudioProjectController:
         self.page.open_project(self.session.project_path)
         self.page._begin_media_ingest(media_path)
 
+    def open_project_entry(self,path,*,single_shot_fn,skip_dirty_guard=False,on_ready=None):
+        from PySide6.QtWidgets import QApplication
+        page=self.page
+        if page.isVisible() and QApplication.platformName()!='offscreen':
+            from .studio_readiness import StudioReadiness
+            gate=getattr(page,'_readiness',None)
+            if gate is None:gate=page._readiness=StudioReadiness(page)
+            gate.on_ready=on_ready
+            return gate.begin(path,skip_dirty_guard=skip_dirty_guard)
+        result=self.open_project(path,single_shot_fn=single_shot_fn,skip_dirty_guard=skip_dirty_guard)
+        if on_ready is not None and page.project is not None:on_ready()
+        return result
+
     def open_project(
         self, path: str | os.PathLike[str], *, single_shot_fn,
         skip_dirty_guard: bool = False,
