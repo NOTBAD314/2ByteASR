@@ -1,7 +1,7 @@
 """Waveform timeline widget, ruler tick helpers, and inline cue editor."""
 
 from __future__ import annotations
-from .playback_probe import measured
+from .playback_probe import ENABLED as PLAYBACK_PROBE_ENABLED, measured, mark as playback_mark
 
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterable
@@ -275,6 +275,8 @@ class WaveformTimeline(QWidget):
         self._thumbnails = FilmstripCache(self)
         self.interaction_changed.connect(lambda active:self._thumbnails.set_interacting(active))
         self._thumbnails.updated.connect(lambda _key: self.update())
+        from .transport_cursor_overlay import TransportCursorOverlay
+        self._transport_overlay = TransportCursorOverlay(self)
 
     def _timeline_palette(self) -> TimelinePalette:
         if self._timeline_palette_cache is None:
@@ -804,19 +806,25 @@ class WaveformTimeline(QWidget):
             return
         self.playhead_ms = next_value
         self._thumbnails.note_activity()
-        old_x = self._time_to_x(previous)
-        new_x = self._time_to_x(self.playhead_ms)
-        region = QRegion()
-        for x in {round(old_x), round(new_x)}:
-            dirty = QRectF(x - 46, 0, 92, self._canvas_bottom() + 2)
-            region |= QRegion(dirty.toAlignedRect())
+        region = self._transport_cursor_region(previous) | self._transport_cursor_region(next_value)
+        if PLAYBACK_PROBE_ENABLED:
+            playback_mark('playhead_update_request', project_ms=self.playhead_ms,
+                          dirty_rects=region.rectCount(), dirty_width=region.boundingRect().width(),
+                          dirty_height=region.boundingRect().height())
         if self._scrub_drag and getattr(self, '_static_timeline_cache', None) and not getattr(self, '_static_timeline_dirty', True):
             # Cursor-only paint is a cached raster blit (<1ms in the audit).
             # Present pointer feedback before its seek work. Ordinary Clock
             # ticks remain coalesced by Qt; never rebuild the base here.
-            super().repaint(region)
+            self._transport_overlay.repaint(region)
         else:
-            super().update(region)
+            self._transport_overlay.update(region)
+
+    def _transport_cursor_region(self, milliseconds: int) -> QRegion:
+        x = self._time_to_x(milliseconds)
+        label_left = min(max(self.TRACK_HEADER_WIDTH, x - 41), self._content_right() - 82)
+        region = QRegion(QRect(round(x)-2, 0, 5, self._canvas_bottom()+2))
+        region |= QRegion(QRectF(label_left-2, 2, 86, 27).toAlignedRect())
+        return region.intersected(QRegion(self.rect()))
 
     def set_snap_enabled(self, enabled: bool) -> None:
         enabled = bool(enabled)
@@ -1576,10 +1584,16 @@ class WaveformTimeline(QWidget):
         self._thumbnails.close()
         super().closeEvent(event)
 
-    @measured('playhead_paint')
+    @measured('timeline_paint')
     def paintEvent(self, event):
         started = perf_counter()
+        if PLAYBACK_PROBE_ENABLED:
+            playback_mark('timeline_paint_begin', project_ms=self.playhead_ms,
+                          dirty_width=event.rect().width(), dirty_height=event.rect().height(),
+                          static_dirty=getattr(self, '_static_timeline_dirty', True))
         self._paint_timeline(event)
+        if PLAYBACK_PROBE_ENABLED:
+            playback_mark('timeline_paint_end', project_ms=self.playhead_ms)
         pending = getattr(self, "_timing_paint_input", None)
         if pending is not None:
             received, row = pending
@@ -1627,7 +1641,6 @@ class WaveformTimeline(QWidget):
             self._paint_timing_guides(painter,palette)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         self._paint_active_cues(painter, palette)
-        self._paint_transport_cursor(painter, palette)
         self._paint_edge_feedback(painter, palette)
         painter.end()
 
@@ -3461,3 +3474,6 @@ class WaveformTimeline(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._sync_scrollbars()
+        overlay = getattr(self, '_transport_overlay', None)
+        if overlay is not None:
+            overlay.setGeometry(self.rect())

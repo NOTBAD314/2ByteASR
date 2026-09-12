@@ -121,7 +121,11 @@ class StudioPlaybackFlowMixin:
             # old, while the independent follower has already extrapolated
             # past it. Sample the same Clock now instead of resetting demand
             # to that old position with a fresh timestamp.
-            seconds=clock.sample_presentation(source='ui_flush').presentation_media_ms/1000.
+            elapsed = getattr(self.video, '_clock', None)
+            seconds=clock.sample_presentation(
+                source='ui_flush',
+                elapsed_ms=elapsed.elapsed() if elapsed is not None else None,
+            ).presentation_media_ms/1000.
         self._position_changed(seconds, defer_follow=defer_follow, _bypass_throttle=True)
 
     @measured('apply_playhead')
@@ -138,6 +142,9 @@ class StudioPlaybackFlowMixin:
 
     def _apply_project_playhead_frame(self, milliseconds: int, *, defer_follow: bool = False) -> None:
         milliseconds = max(0, int(milliseconds))
+        # Queue the cursor's minimal damage before caption/list work. This
+        # remains a consumer of PlaybackClock, with no presentation timer.
+        self.timeline.set_playhead(milliseconds)
         preview = self._activate_multitrack_preview(milliseconds)
         if preview is not None:
             target, switched = preview
@@ -160,7 +167,6 @@ class StudioPlaybackFlowMixin:
         timecode_input = getattr(self, "timecode_input", None)
         if timecode_input is not None and not timecode_input.hasFocus():
             timecode_input.setText(format_timeline_timecode(milliseconds))
-        self.timeline.set_playhead(milliseconds)
         self._update_active_cues(milliseconds)
         deferred_follow = bool(
             defer_follow
@@ -530,6 +536,9 @@ class StudioPlaybackFlowMixin:
         return True
 
     def _playback_state_changed(self, paused: bool) -> None:
+        budget = getattr(self, '_playback_gc_budget', None)
+        if budget is not None:
+            budget.set_playing(not paused)
         self._prepare_caption_window(int(getattr(self.timeline, 'playhead_ms', 0)))
         thumbnails = getattr(getattr(self, 'timeline', None), '_thumbnails', None)
         if callable(getattr(thumbnails, 'set_paused', None)):

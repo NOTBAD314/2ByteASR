@@ -417,6 +417,9 @@ class SubtitleStudioPage(
         from .gui_thread_handoff import GuiThreadHandoff
         self._gui_thread_handoff=GuiThreadHandoff()
         self.destroyed.connect(self._gui_thread_handoff.release)
+        from .playback_gc_budget import PlaybackGcBudget
+        self._playback_gc_budget = PlaybackGcBudget(self)
+        self.destroyed.connect(self._playback_gc_budget.close)
         self.setObjectName("subtitleStudio")
         self.setStyleSheet(build_studio_qss())
         self.session = StudioSession()
@@ -2501,6 +2504,7 @@ class SubtitleStudioPage(
 
     def hideEvent(self, event) -> None:
         self._gui_thread_handoff.release()
+        self._playback_gc_budget.close()
         hide_started = perf_counter()
 
         def hide_checkpoint(step: str) -> None:
@@ -2590,6 +2594,7 @@ class SubtitleStudioPage(
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
+        self._playback_gc_budget.close()
         caption_cache=getattr(self,'_caption_playback_cache',None)
         if caption_cache is not None:caption_cache.close()
         runner=getattr(self,'_live_raster_runner',None)
