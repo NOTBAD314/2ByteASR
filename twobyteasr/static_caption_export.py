@@ -11,7 +11,7 @@ from pathlib import Path
 import tempfile
 import time
 import uuid
-from .export_validation import record_completion, publish_output
+from .export_validation import record_completion, publish_output, notify_after_publication
 
 
 def static_graph_project(project):
@@ -118,6 +118,7 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         timings['validate']=time.perf_counter()-validate_start
         publish_output(partial, output, job, metadata, cancelled=cancelled)
         timings.update(wall=time.perf_counter()-started,static_images=len(layers),temporary_png_bytes=total_png,encoder=encoder)
-        if trace:trace('static_caption_timings',timings);trace('validated_output',metadata)
-        if progress:progress(export_progress(STAGE_MUX,message='导出完成',percent=100))
+        notify_after_publication(job, trace, 'static_caption_timings', timings)
+        notify_after_publication(job, trace, 'validated_output', metadata)
+        notify_after_publication(job, progress, export_progress(STAGE_MUX,message='导出完成',percent=100))
     return output

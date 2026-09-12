@@ -16,7 +16,7 @@ from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
-from .export_validation import record_completion, publish_output
+from .export_validation import record_completion, publish_output, notify_after_publication, published_output_path
 
 from .processes import (
     hidden_subprocess_kwargs,
@@ -845,14 +845,14 @@ def _run_render_attempt(
     finally:
         temporary.unlink(missing_ok=True)
     if progress:
-        progress(export_progress(
+        notify_after_publication(job, progress, export_progress(
             STAGE_MUX,
             message="封装完成",
             percent=100,
             indeterminate=False,
         ))
     if trace:
-        trace("output_verified", {"exists": output.is_file(), "size": output.stat().st_size})
+        notify_after_publication(job, trace, "output_verified", {"exists": output.is_file(), "size": output.stat().st_size})
     return output
 
 
@@ -897,6 +897,8 @@ def run_render_job(
         except InterruptedError:
             raise
         except Exception as exc:
+            if published_output_path(current) is not None:
+                raise  # The outer receipt owner reports success; never encode again.
             fallback = render_fallback_job(current, exc)
             if fallback is None:
                 raise

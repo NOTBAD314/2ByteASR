@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from .ass_compiler import compile_ass
-from .export_validation import record_completion, publish_output
+from .export_validation import record_completion, publish_output, notify_after_publication
 from .studio_project import SubtitleProject
 from .studio_render import (
     RenderJob, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX,
@@ -1309,7 +1309,7 @@ class AdvancedRendererBackend:
             timings["mux"] = time.perf_counter() - mux_started
         timings["wall"] = time.perf_counter() - started
         if progress:
-            progress(export_progress(
+            notify_after_publication(job, progress, export_progress(
                 STAGE_MUX,
                 message="封装完成",
                 percent=100,
@@ -1320,6 +1320,6 @@ class AdvancedRendererBackend:
                 speed="1.0x",
             ))
         if trace:
-            trace("advanced_output_verified", {"exists": output.is_file(), "size": output.stat().st_size})
-            trace("advanced_timings", timings)
+            notify_after_publication(job, trace, "advanced_output_verified", {"exists": output.is_file(), "size": output.stat().st_size})
+            notify_after_publication(job, trace, "advanced_timings", timings)
         return output

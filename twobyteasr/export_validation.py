@@ -52,8 +52,15 @@ def record_completion(function):
                            _receipt_active=True)
         try:
             return function(*args, **kwargs)
-        except BaseException:
-            if not nested:
+        except BaseException as exc:
+            # Once validated bytes have been committed, a late observer or
+            # temporary-directory cleanup failure cannot undo that fact.
+            published = published_output_path(job)
+            if published is not None:
+                if isinstance(exc, Exception):
+                    _completion_warning(job, 'after_publication', exc)
+                    return published
+            elif not nested:
                 receipt.clear()
             raise
         finally:
@@ -62,19 +69,60 @@ def record_completion(function):
     return run
 
 
+def published_output_path(job):
+    receipt = job.completion_metadata
+    path = receipt.get('output_path')
+    if ('published_monotonic' in receipt and path
+            and path == str(Path(job.output_path).resolve())):
+        return Path(path)
+    return None
+
+
+def _completion_warning(job, observer, error):
+    # Do not store arbitrary callback messages in the successful file receipt.
+    job.completion_metadata.setdefault('completion_warnings', []).append({
+        'observer': observer, 'exception_type': type(error).__name__})
+
+
+def notify_after_publication(job, callback, *args):
+    """Notify an observer without turning an already-published file into failure."""
+    if callback is None:
+        return
+    try:
+        callback(*args)
+    except Exception as exc:
+        if published_output_path(job) is None:
+            raise
+        _completion_warning(job, getattr(callback, '__name__', type(callback).__name__), exc)
+
+
 def publish_output(staged, output, job, metadata, *, cancelled=None):
     """Publish the validated bytes and freeze elapsed time before any UI callback."""
+    output = Path(output).resolve()
     statistics = completion_statistics(staged, metadata)
+    frozen = dict(metadata)
+    frozen.update(statistics)
+    frozen.update(output_path=str(output), format=dict(metadata.get('format', {}), filename=str(output)))
     if cancelled and cancelled():
         raise InterruptedError('render cancelled before publication')
-    os.replace(staged, output)
+    overwrite = bool(job.overwrite_existing)
+    if overwrite:
+        os.replace(staged, output)
+    elif os.name == 'nt':
+        # On Windows rename fails atomically if another export created output.
+        os.rename(staged, output)
+    else:
+        # POSIX rename replaces existing files. Same-filesystem hard-link
+        # creation provides the required atomic create-if-absent commit instead.
+        # All three render routes stage beside/under the output directory.
+        os.link(staged, output)
     published = time.monotonic()
     receipt = job.completion_metadata
-    receipt.update(metadata)
-    receipt.update(statistics)
-    receipt.update(output_path=str(Path(output).resolve()), published_monotonic=published,
+    receipt.update(frozen)
+    receipt.update(published_monotonic=published,
                    elapsed_seconds=max(0.0, published - receipt.get('started_monotonic', published)))
-    receipt['format'] = dict(receipt.get('format', {}), filename=str(Path(output).resolve()))
+    if not overwrite and os.name != 'nt':
+        notify_after_publication(job, Path(staged).unlink)
 
 
 def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, preview_path=''):

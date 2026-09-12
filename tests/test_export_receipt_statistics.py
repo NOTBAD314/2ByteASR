@@ -38,7 +38,7 @@ def test_receipt_is_shared_through_preparation_and_restarts_on_next_job(tmp_path
     from twobyteasr import export_validation as receipts
     tick = iter([10.0, 12.4, 20.0, 23.0])
     monkeypatch.setattr(receipts.time, 'monotonic', lambda: next(tick))
-    job = RenderJob('', '', str(tmp_path / 'final.mp4'))
+    job = RenderJob('', '', str(tmp_path / 'final.mp4'), overwrite_existing=True)
     @receipts.record_completion
     def inner(job):
         staged = tmp_path / 'staged.mp4'; staged.write_bytes(b'x' * 1000)
