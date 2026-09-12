@@ -1,0 +1,48 @@
+[
+  {
+    "operation": "local_patch",
+    "started": 32852.828,
+    "status": "returned",
+    "elapsed_seconds": 5.171999999998661,
+    "budget": {
+      "operation": "local_patch",
+      "policy": {
+        "input_tokens": 6000,
+        "output_tokens": 4096,
+        "context_tokens": 16384,
+        "images": 1,
+        "image_side": 960,
+        "image_bytes": 120000,
+        "payload_bytes": 320000
+      },
+      "text_utf8_bytes": 7304,
+      "schema_utf8_bytes": 3082,
+      "images": [],
+      "image_count": 0,
+      "payload_utf8_bytes": 11372,
+      "input_token_estimate": 3462,
+      "image_token_reserve": 0,
+      "output_token_reserve": 4096,
+      "combined_token_reserve": 7558,
+      "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+      "source_scope": {
+        "allowed_paths": [
+          "candidates[0].ColorRole[2].role",
+          "candidates[0].ColorRole[3].role",
+          "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+          "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+          "candidates[1].ColorRole[2].role",
+          "candidates[1].ColorRole[3].role",
+          "candidates[2].ColorRole[2].role",
+          "candidates[2].ColorRole[3].role",
+          "candidates[0].MaterialContract.selectors",
+          "candidates[1].MaterialContract.selectors",
+          "candidates[2].MaterialContract.selectors"
+        ],
+        "kind": "validator_owned_leaves_and_css_values"
+      },
+      "image_limit": 1,
+      "passed": true
+    }
+  }
+]

@@ -1,0 +1,13 @@
+{
+  "installed_version": "grok 1.0.5 (5115b46bc9)",
+  "official_sources": [
+    "https://docs.x.ai/build/cli/headless-scripting.md",
+    "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/src/headless/cli.rs"
+  ],
+  "discovered_contract": "--prompt-file with a .json file parses ACP content blocks; .txt parses text.",
+  "installed_negative_probe": "content blocks array is empty",
+  "probe_model_calls": 0,
+  "local_help_sha256": "a0e05fe31356e5c06d79354c19bc9a2d7a8abeaef6de15dc3287c7194a4cad9e",
+  "public_source_sha256": "bf574d5370614f065ff30a90cc5add586c61bc462fd0dd0cad5f022beef1ffe2",
+  "note": "Installed private commit is not present in the public repository; local help and the pre-model parser rejection separately verify installed support."
+}

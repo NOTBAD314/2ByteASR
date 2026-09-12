@@ -1,0 +1,423 @@
+{
+  "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+  "provider": "deepseek",
+  "model": "deepseek-v4-pro",
+  "source_sha256": "690064024e7c103e377419337bc7e8fa18640e9ca69d8fb2df641592db41b69d",
+  "mode": "real bounded repair",
+  "initial_issues": [
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+      "category": "numeric_range",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+      "category": "numeric_range",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+      "category": "numeric_range",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch"
+    }
+  ],
+  "model_calls": 1,
+  "passed": true,
+  "source_after": [
+    {
+      "schema": "2byte.web-visual-theme",
+      "version": 1,
+      "name": "洛克王国·魔法纸牌",
+      "id": "theme-485d6e9e0b7f9155a2915359",
+      "concept": "中央纸牌翻面，油墨落版，底部安全区字幕",
+      "palette": {
+        "primary": "#2B3A67",
+        "secondary": "#8B1E3F",
+        "background": "#1A1A1A",
+        "accent": "#E9C46A",
+        "text": "#F5E6C8"
+      },
+      "stageHtml": "",
+      "stageCss": "",
+      "cueHtml": "<div class=\"paper-card\">\n  <div class=\"paper-card-inner\">\n    <div class=\"paper-card-front\">\n      <div class=\"paper-ink\" data-semantic-text=\"true\">{{text}}</div>\n      <div class=\"paper-ink-copy\" aria-hidden=\"true\">{{text}}</div>\n    </div>\n    <div class=\"paper-card-back\"></div>\n  </div>\n  <div class=\"paper-fiber\"></div>\n  <div class=\"paper-shadow\"></div>\n</div>",
+      "cueCss": ".paper-card {\n  position: absolute;\n  left: 50%;\n  top: 45%;\n  width: 360px;\n  height: 540px;\n  transform: translate(-50%, -50%);\n  perspective: 1200px;\n}\n.paper-card-inner {\n  position: relative;\n  width: 100%;\n  height: 100%;\n  transform-style: preserve-3d;\n}\n.paper-card-front, .paper-card-back {\n  position: absolute;\n  width: 100%;\n  height: 100%;\n  backface-visibility: hidden;\n  border-radius: 12px;\n}\n.paper-card-front {\n  background: #F5E6C8;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  box-shadow: 0 8px 24px rgba(0,0,0,0.5);\n}\n.paper-card-back {\n  background: #2B3A67;\n  transform: rotateY(180deg);\n  background-image: url(#paperPattern);\n}\n.paper-ink {\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #2B3A67;\n  text-align: center;\n  padding: 20px;\n  position: relative;\n  z-index: 2;\n}\n.paper-ink-copy {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #2B3A67;\n  opacity: 0.3;\n  filter: blur(1px);\n  z-index: 1;\n}\n.paper-fiber {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background-image: url(#paperFiber);\n  opacity: 0.2;\n  pointer-events: none;\n  border-radius: 12px;\n}\n.paper-shadow {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: radial-gradient(ellipse at center, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0) 70%);\n  pointer-events: none;\n  border-radius: 12px;\n}\n#paperPattern {\n  /* SVG pattern for card back */\n}\n#paperFiber {\n  /* SVG filter for paper fiber */\n}",
+      "notes": "",
+      "appearance": {
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+        "fontSize": 58.0,
+        "fontWeight": 400.0,
+        "strokeWidth": 3.0,
+        "stroke2Width": 0.0,
+        "letterSpacing": 2.0,
+        "bold": false,
+        "italic": false,
+        "color": "#F5E6C8",
+        "strokeColor": "#1A1A1A",
+        "stroke2Color": ""
+      },
+      "motionSpec": {
+        "version": 1,
+        "runtime": "gsap",
+        "buildMs": 600.0,
+        "resolveMs": 300.0,
+        "tracks": [
+          {
+            "selector": ".paper-card-inner",
+            "phase": "build",
+            "start": 0.0,
+            "end": 0.5,
+            "ease": "power2.inOut",
+            "from": {
+              "rotationY": 80.0
+            },
+            "to": {
+              "rotationY": 0.0
+            }
+          },
+          {
+            "selector": ".paper-ink",
+            "phase": "build",
+            "start": 0.3,
+            "end": 0.6,
+            "ease": "power2.out",
+            "from": {
+              "opacity": 0.0,
+              "y": 20.0
+            },
+            "to": {
+              "opacity": 1.0,
+              "y": 0.0
+            }
+          },
+          {
+            "selector": ".paper-ink-copy",
+            "phase": "build",
+            "start": 0.35,
+            "end": 0.65,
+            "ease": "power2.out",
+            "from": {
+              "opacity": 0.0,
+              "y": 10.0
+            },
+            "to": {
+              "opacity": 0.3,
+              "y": 0.0
+            }
+          },
+          {
+            "selector": ".paper-ink",
+            "phase": "breathe",
+            "start": 0.6,
+            "end": 0.8,
+            "ease": "sine.inOut",
+            "from": {
+              "opacity": 1.0
+            },
+            "to": {
+              "opacity": 0.9
+            },
+            "repeat": 2,
+            "yoyo": true
+          },
+          {
+            "selector": ".paper-card-inner",
+            "phase": "resolve",
+            "start": 0.8,
+            "end": 1.0,
+            "ease": "power2.inOut",
+            "from": {
+              "rotationY": 0.0
+            },
+            "to": {
+              "rotationY": -80.0
+            }
+          },
+          {
+            "selector": ".paper-ink",
+            "phase": "resolve",
+            "start": 0.8,
+            "end": 0.9,
+            "ease": "power2.in",
+            "from": {
+              "opacity": 1.0
+            },
+            "to": {
+              "opacity": 0.0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "schema": "2byte.web-visual-theme",
+      "version": 1,
+      "name": "洛克王国·金币压印",
+      "id": "theme-51c8a339bfe7f7e87c8a9a2c",
+      "concept": "金币落槽冲压，浮雕反光，底部安全区字幕",
+      "palette": {
+        "primary": "#8B6914",
+        "secondary": "#3D2B1F",
+        "background": "#1A1A1A",
+        "accent": "#E5C687",
+        "text": "#FFF2CC"
+      },
+      "stageHtml": "",
+      "stageCss": "",
+      "cueHtml": "<div class=\"coin-body\">\n  <div class=\"coin-emboss\" data-semantic-text=\"true\">{{text}}</div>\n  <div class=\"coin-emboss-copy\" aria-hidden=\"true\">{{text}}</div>\n  <div class=\"coin-reflection\"></div>\n  <div class=\"coin-edge\"></div>\n</div>",
+      "cueCss": ".coin-body {\n  position: absolute;\n  left: 50%;\n  top: 45%;\n  width: 300px;\n  height: 300px;\n  transform: translate(-50%, -50%);\n  border-radius: 50%;\n  background: radial-gradient(circle at 30% 30%, #E5C687, #C0A86A 60%, #8B6914);\n  box-shadow: 0 8px 24px rgba(0,0,0,0.5), inset 0 0 20px rgba(0,0,0,0.3);\n}\n.coin-emboss {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFF2CC;\n  text-shadow: 0 2px 4px rgba(0,0,0,0.5);\n  z-index: 2;\n}\n.coin-emboss-copy {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFF2CC;\n  opacity: 0.5;\n  filter: blur(1px);\n  z-index: 1;\n}\n.coin-reflection {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  border-radius: 50%;\n  background: linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 50%, rgba(255,255,255,0.1) 100%);\n  pointer-events: none;\n  z-index: 3;\n}\n.coin-edge {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  border-radius: 50%;\n  border: 4px solid #3D2B1F;\n  box-sizing: border-box;\n  pointer-events: none;\n  z-index: 4;\n}",
+      "notes": "",
+      "appearance": {
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+        "fontSize": 58.0,
+        "fontWeight": 400.0,
+        "strokeWidth": 3.0,
+        "stroke2Width": 0.0,
+        "letterSpacing": 2.0,
+        "bold": false,
+        "italic": false,
+        "color": "#FFF2CC",
+        "strokeColor": "#3D2B1F",
+        "stroke2Color": ""
+      },
+      "motionSpec": {
+        "version": 1,
+        "runtime": "gsap",
+        "buildMs": 600.0,
+        "resolveMs": 300.0,
+        "tracks": [
+          {
+            "selector": ".coin-body",
+            "phase": "build",
+            "start": 0.0,
+            "end": 0.4,
+            "ease": "power2.in",
+            "from": {
+              "y": -200.0,
+              "opacity": 0.0
+            },
+            "to": {
+              "y": 0.0,
+              "opacity": 1.0
+            }
+          },
+          {
+            "selector": ".coin-emboss",
+            "phase": "build",
+            "start": 0.3,
+            "end": 0.6,
+            "ease": "power2.out",
+            "from": {
+              "scaleX": 0.5,
+              "scaleY": 0.5,
+              "opacity": 0.0
+            },
+            "to": {
+              "scaleX": 1.0,
+              "scaleY": 1.0,
+              "opacity": 1.0
+            }
+          },
+          {
+            "selector": ".coin-reflection",
+            "phase": "breathe",
+            "start": 0.6,
+            "end": 0.8,
+            "ease": "sine.inOut",
+            "from": {
+              "backgroundPositionX": 0.0
+            },
+            "to": {
+              "backgroundPositionX": 1920.0
+            },
+            "repeat": 2,
+            "yoyo": true
+          },
+          {
+            "selector": ".coin-body",
+            "phase": "resolve",
+            "start": 0.8,
+            "end": 1.0,
+            "ease": "power2.inOut",
+            "from": {
+              "rotation": 0.0,
+              "opacity": 1.0
+            },
+            "to": {
+              "rotation": 180.0,
+              "opacity": 0.0
+            }
+          }
+        ]
+      }
+    },
+    {
+      "schema": "2byte.web-visual-theme",
+      "version": 1,
+      "name": "洛克王国·CRT扫描",
+      "id": "theme-75faca0a291cdacf0a98dd9a",
+      "concept": "CRT亮线开机，局部切片锁定，底部安全区字幕",
+      "palette": {
+        "primary": "#00FF00",
+        "secondary": "#00AA00",
+        "background": "#1A1A1A",
+        "accent": "#00FFAA",
+        "text": "#FFFFFF"
+      },
+      "stageHtml": "",
+      "stageCss": "",
+      "cueHtml": "<div class=\"crt-screen\">\n  <div class=\"crt-glass\"></div>\n  <div class=\"crt-scanline\"></div>\n  <div class=\"crt-noise\"></div>\n  <div class=\"crt-text\" data-semantic-text=\"true\">{{text}}</div>\n  <div class=\"crt-text-copy\" aria-hidden=\"true\">{{text}}</div>\n</div>",
+      "cueCss": ".crt-screen {\n  position: absolute;\n  left: 50%;\n  top: 45%;\n  width: 600px;\n  height: 450px;\n  transform: translate(-50%, -50%);\n  background: #1A1A1A;\n  border-radius: 20px;\n  box-shadow: 0 0 40px rgba(0,255,0,0.3), inset 0 0 40px rgba(0,0,0,0.8);\n  overflow: hidden;\n}\n.crt-glass {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: radial-gradient(ellipse at center, rgba(255,255,255,0.1) 0%, rgba(0,0,0,0.5) 100%);\n  pointer-events: none;\n  z-index: 3;\n}\n.crt-scanline {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: repeating-linear-gradient(0deg, rgba(0,0,0,0.2) 0px, rgba(0,0,0,0.2) 2px, transparent 2px, transparent 4px);\n  pointer-events: none;\n  z-index: 2;\n}\n.crt-noise {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: url(#noisePattern);\n  opacity: 0.1;\n  pointer-events: none;\n  z-index: 1;\n}\n.crt-text {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFFFFF;\n  text-shadow: 0 0 10px #00FF00, 0 0 20px #00FF00;\n  z-index: 4;\n}\n.crt-text-copy {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFFFFF;\n  opacity: 0.5;\n  filter: blur(1px);\n  z-index: 3;\n}\n#noisePattern {\n  /* SVG noise pattern */\n}",
+      "notes": "",
+      "appearance": {
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+        "fontSize": 58.0,
+        "fontWeight": 400.0,
+        "strokeWidth": 3.0,
+        "stroke2Width": 0.0,
+        "letterSpacing": 2.0,
+        "bold": false,
+        "italic": false,
+        "color": "#FFFFFF",
+        "strokeColor": "#000000",
+        "stroke2Color": ""
+      },
+      "motionSpec": {
+        "version": 1,
+        "runtime": "gsap",
+        "buildMs": 600.0,
+        "resolveMs": 300.0,
+        "tracks": [
+          {
+            "selector": ".crt-screen",
+            "phase": "build",
+            "start": 0.0,
+            "end": 0.5,
+            "ease": "power2.inOut",
+            "from": {
+              "clipPath": "inset(0% 0% 100% 0%)"
+            },
+            "to": {
+              "clipPath": "inset(0% 0% 0% 0%)"
+            }
+          },
+          {
+            "selector": ".crt-text",
+            "phase": "build",
+            "start": 0.3,
+            "end": 0.6,
+            "ease": "power2.out",
+            "from": {
+              "opacity": 0.0,
+              "x": -20.0
+            },
+            "to": {
+              "opacity": 1.0,
+              "x": 0.0
+            }
+          },
+          {
+            "selector": ".crt-noise",
+            "phase": "breathe",
+            "start": 0.6,
+            "end": 0.8,
+            "ease": "sine.inOut",
+            "from": {
+              "backgroundPositionX": 0.0
+            },
+            "to": {
+              "backgroundPositionX": 1920.0
+            },
+            "repeat": 2,
+            "yoyo": true
+          },
+          {
+            "selector": ".crt-screen",
+            "phase": "resolve",
+            "start": 0.8,
+            "end": 1.0,
+            "ease": "power2.inOut",
+            "from": {
+              "clipPath": "inset(0% 0% 0% 0%)"
+            },
+            "to": {
+              "clipPath": "inset(100% 0% 0% 0%)"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "calls": [
+    {
+      "operation": "numeric_patch",
+      "started": 32815.734,
+      "status": "returned",
+      "elapsed_seconds": 3.3280000000013388,
+      "budget": {
+        "operation": "numeric_patch",
+        "policy": {
+          "input_tokens": 6000,
+          "output_tokens": 4096,
+          "context_tokens": 12288,
+          "images": 0,
+          "image_side": 0,
+          "image_bytes": 0,
+          "payload_bytes": 128000
+        },
+        "text_utf8_bytes": 4943,
+        "schema_utf8_bytes": 2145,
+        "images": [],
+        "image_count": 0,
+        "payload_utf8_bytes": 7710,
+        "input_token_estimate": 2363,
+        "image_token_reserve": 0,
+        "output_token_reserve": 4096,
+        "combined_token_reserve": 6459,
+        "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+        "source_scope": {
+          "allowed_paths": [
+            "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+            "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+            "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+            "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+            "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+            "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+            "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX"
+          ],
+          "kind": "validator_owned_leaves_and_css_values"
+        },
+        "image_limit": 0,
+        "passed": true
+      }
+    }
+  ],
+  "settings_unchanged": true,
+  "original_unchanged": true
+}

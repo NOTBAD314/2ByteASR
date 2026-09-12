@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-12续接AI：`provider_input_budget`按五操作检查输入/输出预留/图片与源像素裁剪，broker预检先于健康探测；Grok大输入用已验证官方`.json --prompt-file`协议，完整schema仍走原生参数，临时文件finally删除。`authored_repair`聚合独立错误；本地精确stage归属/元数据转换不丢原字节，模型只patch已列叶节点/CSS值，结构失败只重做单候选并仅给其他稿的DOM签名。最多一次patch及每候选一次再生成，完整diff/契约/父取消守卫及子调用用量记录。新稿正文首帧须可读，旧导入格式保持。60项回归、df50离线预算与两历史安全派生真实DeepSeek修复通过，正常窗口完整闭环尚待验证，见[ADR-0031](../adr/0031-operation-budgets-and-authored-repair.md)。
+
 2026-09-12续接：`CaptionPixelCache`在快照缓存之外预取真实QImage/HTML首帧（独立页租约、待办8、32MiB LRU），按项目/revision/viewport/hash提交，Web有效像素身份参加前景所有权。actor非阻塞排空已到达的媒体事件，visual tick及时消费内存观察而非等待150ms生命周期同步；同Clock重新采样一次边界deadline，去除第二个16ms排队，不延长cue。单一Clock保留全部epoch/seek/pause守卫，观察年龄推进及前向对齐不接受反向跳。源码60fps三路39帧正确，完整矩阵/性能/冻结仍待验证，见[ADR-0030](../adr/0030-caption-pixels-and-timely-observations.md)。
 
 2026-09-12：MotionSpec 有限数值越界增加一次同 Provider 白名单 patch，typed validator error 为允许路径唯一来源；patch 后保留完整作者/HTML/CSS/DOM/身份验证及operation/generation/cancel守卫。新的实际请求持久化有效prompt/hash/schema/client类型，历史没有保存的HTTP正文不回填。

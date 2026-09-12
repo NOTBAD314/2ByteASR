@@ -696,6 +696,17 @@ class ProviderService:
         priority: int = 0,
         **kwargs: Any,
     ) -> ProviderRequestHandle:
+        # Validate operation budgets before queueing, including any implicit
+        # HTTP readiness probe performed by _execute. Adapters repeat the
+        # deterministic check at their own direct-call boundary.
+        if kwargs.get('operation_kind') is not None:
+            from .provider_input_budget import prepare_input,InputBudgetError
+            try:
+                prepare_input(messages,schema=schema or kwargs.get('json_schema'),max_tokens=kwargs.get('max_tokens',3500),
+                    operation=kwargs['operation_kind'],scope=kwargs.get('input_scope'),
+                    crops=kwargs.get('image_crops'),comparison=bool(kwargs.get('image_comparison')))
+            except InputBudgetError as exc:
+                raise AIProviderError(str(exc),category='request_too_large') from exc
         runtime = self._runtime_for(settings, stage, sender)
         request_id = uuid.uuid4().hex
         policy = kwargs.get("_timeout_policy")

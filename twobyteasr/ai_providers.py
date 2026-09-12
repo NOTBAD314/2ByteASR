@@ -280,6 +280,19 @@ class OpenAICompatibleProvider(AIProvider):
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
                  cancel_check=None, stage="", json_schema=None, on_stream_event=None,
                  **kwargs) -> str:
+        operation=kwargs.pop('operation_kind',None)
+        scope=kwargs.pop('input_scope',None)
+        crops=kwargs.pop('image_crops',None)
+        comparison=kwargs.pop('image_comparison',False)
+        if operation is not None:
+            from .provider_input_budget import prepare_input,InputBudgetError
+            try:
+                messages,budget=prepare_input(messages,schema=json_schema,max_tokens=max_tokens,
+                    operation=operation,scope=scope,crops=crops,comparison=comparison)
+            except InputBudgetError as exc:
+                self.last_timings={'request_budget':exc.report}
+                raise AIProviderError(str(exc),category='request_too_large') from exc
+            self.last_timings={'request_budget':budget}
         # Interactive stages pass on_stream_event; HTTP transports now try a
         # real SSE stream first (deltas to the console + stall heartbeat) and
         # fall back to the plain request when the endpoint can't stream.
@@ -362,7 +375,7 @@ class OpenAICompatibleProvider(AIProvider):
             response_format = {"type": "json_object"}
         if kwargs.get("request_diagnostics") is not None:
             kwargs["cancel_check"] = cancel_check
-        return self._sender(
+        value = self._sender(
             list(messages),
             model=self.endpoint["model"],
             api_key=self.endpoint["api_key"],
@@ -377,6 +390,14 @@ class OpenAICompatibleProvider(AIProvider):
             key_source=str(self.endpoint.get("key_source") or ""),
             **kwargs,
         )
+        from .llm_adapter import get_last_llm_response_diagnostics
+        diagnostics=get_last_llm_response_diagnostics()
+        self.last_invocation_trace=dict(provider_id=self.provider_id,model=self.model,
+            request_id=diagnostics.get('request_id'),http_status=diagnostics.get('http_status'),
+            reported_usage={key:diagnostics[key] for key in ('prompt_tokens','completion_tokens','total_tokens','reasoning_tokens')
+                            if diagnostics.get(key) is not None} or None,
+            actual_cost_usd=None,timings=dict(getattr(self,'last_timings',{})))
+        return value
 
 
 class CLIProvider(AIProvider):
@@ -441,6 +462,20 @@ class CLIProvider(AIProvider):
             "stderr": str(stderr or "")[-4000:],
             "stream_trace_path": getattr(self, '_stream_trace_path', ''),
         }
+        reported_usage=[];cost=None
+        for line in str(stdout or '').splitlines():
+            try:packet=json.loads(line)
+            except ValueError:continue
+            if not isinstance(packet,dict):continue
+            for value in (packet,packet.get('message')):
+                if not isinstance(value,dict):continue
+                usage=value.get('usage')
+                if isinstance(usage,dict):
+                    safe_usage={str(k):v for k,v in usage.items() if isinstance(v,(int,float)) and not isinstance(v,bool)}
+                    if safe_usage:reported_usage.append(safe_usage)
+            for key in ('total_cost_usd','cost_usd'):
+                if isinstance(packet.get(key),(int,float)):cost=packet[key]
+        self.last_invocation_trace.update(reported_usage=reported_usage or None,actual_cost_usd=cost)
         self.last_invocation_trace.update({"phase": command_phase(purpose),
             "model": self.model, "request_id": getattr(self,"_diagnostic_request_id", ""),
             "timings": dict(self.last_timings), "cli_version": getattr(self,"cli_version", "")})
@@ -1065,23 +1100,33 @@ class CLIProvider(AIProvider):
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
                  cancel_check=None, stage="", json_schema=None, on_stream_event=None,
                  **_kwargs) -> str:
-        del max_tokens, temperature, stage
+        del temperature, stage
         if not self.executable:
             raise AIProviderError("未安装所选 AI CLI。", category="not_installed")
         if _cancelled(cancel_check):
             raise AIProviderError("AI 请求已取消。", category="cancelled")
         seconds = max(timeout) if isinstance(timeout, tuple) else float(timeout)
         streaming = on_stream_event is not None and bool(self._stream_output_args())
+        from .provider_input_budget import prepare_input,InputBudgetError,windows_argv_units,compact
+        try:
+            messages,budget=prepare_input(messages,schema=json_schema,max_tokens=max_tokens,
+                operation=_kwargs.get('operation_kind','general'),scope=_kwargs.get('input_scope'),
+                crops=_kwargs.get('image_crops'),comparison=bool(_kwargs.get('image_comparison')))
+        except InputBudgetError as exc:
+            self.last_timings={'request_budget':exc.report}
+            raise AIProviderError(str(exc),category='request_too_large') from exc
         prepare_images=getattr(self,'_image_prompt',None)
-        prompt,blocks=prepare_images(messages) if callable(prepare_images) else (_messages_prompt(messages),None)
-        # Windows CreateProcess 命令行预算约 32KiB（UTF-16 计），CLI 提示经 -p
-        # 传参；超限时给出可行动错误而不是让 spawn 静默失败（视觉帧先例同源）。
-        if len(prompt) > 30000:
-            raise AIProviderError(
-                f"CLI 单次请求内容过长（{len(prompt)} 字符，上限 30000）。"
-                "请改用 OpenAI 兼容厂商（如 DeepSeek），或减小本批数据量。",
-                category="request_too_large",
-            )
+        prompt,blocks=prepare_images(messages,prepared=True) if callable(prepare_images) else (_messages_prompt(messages),None)
+        if self.transport==AITransport.GROK_CLI and json_schema is not None:
+            # Keep the full schema in the native structured-output argument.
+            # Remove only its byte-identical duplicate, never constraints.
+            encoded_schema=compact(json_schema)
+            schema_sorted=json.dumps(json_schema,ensure_ascii=False,sort_keys=True,separators=(',',':'))
+            original=prompt
+            for duplicate in dict.fromkeys((encoded_schema,schema_sorted)):
+                prompt=prompt.replace(duplicate,'[完整JSON Schema由本次结构化输出参数提供]')
+            budget['duplicate_schema_bytes_removed']=len(original.encode('utf8'))-len(prompt.encode('utf8'))
+            if blocks is not None:blocks[0]['text']=prompt
         command = self._request_command(
             prompt,
             json_schema,
@@ -1090,8 +1135,38 @@ class CLIProvider(AIProvider):
         if blocks is not None:
             index=command.index('-p')
             command[index:index+2]=['--prompt-json',json.dumps(blocks,ensure_ascii=False,separators=(',',':'))]
-            if sum(len(part.encode('utf-16-le'))//2+3 for part in command)>31500:
-                raise AIProviderError('截图与主题原文超过CLI输入预算，请仅修复一个局部并减少截图。',category='request_too_large')
+        budget['inline_argv_utf16_units']=windows_argv_units(command)
+        payload_file=None
+        try:
+            if self.transport==AITransport.GROK_CLI and (blocks is not None or windows_argv_units(command)>8000):
+                # Official Grok HeadlessPrompt::from_file parses .json as ACP
+                # content blocks. Verified by installed 1.0.5's empty-array
+                # rejection before model startup; never invent a file scheme.
+                payload=compact(blocks) if blocks is not None else prompt
+                with tempfile.NamedTemporaryFile(mode='w',encoding='utf8',suffix='.json' if blocks is not None else '.txt',
+                        prefix='2byte-cli-request-',delete=False) as stream:
+                    payload_file=Path(stream.name);stream.write(payload);stream.flush();os.fsync(stream.fileno())
+                index=command.index('--prompt-json' if blocks is not None else '-p')
+                command[index:index+2]=['--prompt-file',str(payload_file)]
+                import hashlib
+                budget.update(transport='official_prompt_file',file_bytes=len(payload.encode('utf8')),
+                    file_sha256=hashlib.sha256(payload.encode('utf8')).hexdigest())
+            else:budget['transport']='argv'
+            budget.update(argv_utf16_units=windows_argv_units(command),argv_limit=31500,
+                          transmitted_prompt_utf8_bytes=len(prompt.encode('utf8')))
+            import math
+            budget['transmitted_input_token_estimate']=math.ceil((len(prompt.encode('utf8'))+budget['schema_utf8_bytes'])/3)+budget['image_token_reserve']
+            budget['transmitted_combined_token_reserve']=budget['transmitted_input_token_estimate']+max_tokens
+            if budget['argv_utf16_units']>budget['argv_limit']:
+                budget['passed']=False
+                raise AIProviderError('CLI命令参数超限：'+compact(budget),category='request_too_large')
+            return self._complete_cli_command(command,seconds,streaming,cancel_check,on_stream_event,_kwargs)
+        finally:
+            if payload_file is not None:payload_file.unlink(missing_ok=True)
+            self.last_timings['request_budget']=budget
+            if hasattr(self,'last_invocation_trace'):self.last_invocation_trace['request_budget']=budget
+
+    def _complete_cli_command(self, command, seconds, streaming, cancel_check, on_stream_event, _kwargs):
         if streaming:
             text = self._run_cli_stream(
                 command,
@@ -1263,10 +1338,13 @@ class GrokCLIProvider(CLIProvider):
     def runtime_capabilities(self):
         return {'vision':True}
 
-    def _image_prompt(self,messages):
+    def _image_prompt(self,messages,*,prepared=False):
         """ACP image blocks, not base64 accidentally embedded as ordinary text."""
         import base64,io
         from PIL import Image
+        if not prepared:
+            from .provider_input_budget import prepare_input
+            messages,_=prepare_input(messages)
         texts=[];images=[]
         for message in messages:
             content=message.get('content','')
@@ -1282,21 +1360,12 @@ class GrokCLIProvider(CLIProvider):
             texts.append(dict(role=message.get('role','user'),content='\n'.join(words)))
         prompt=_messages_prompt(texts)
         if not images:return prompt,None
-        budget=max(512,int((28500-len(prompt))*3/4/max(1,len(images))))
         blocks=[dict(type='text',text=prompt)]
         dimensions=[]
         for raw in images:
             with Image.open(io.BytesIO(raw)) as original:
-                rgba=original.convert('RGBA');matte=Image.new('RGBA',rgba.size,(42,48,56,255));matte.alpha_composite(rgba)
-                image=matte.convert('RGB');image.thumbnail((768,432))
-                encoded=b''
-                for size in (768,640,512,384,256):
-                    image.thumbnail((size,round(size*9/16)))
-                    buffer=io.BytesIO();image.save(buffer,format='JPEG',quality=65,optimize=True);encoded=buffer.getvalue()
-                    if len(encoded)<=budget:break
-                if len(encoded)>budget:raise AIProviderError('截图无法在CLI预算内清晰发送，请缩小修复范围。',category='request_too_large')
-                dimensions.append(image.size)
-                blocks.append(dict(type='image',mimeType='image/jpeg',data=base64.b64encode(encoded).decode('ascii')))
+                dimensions.append(original.size)
+                blocks.append(dict(type='image',mimeType='image/jpeg',data=base64.b64encode(raw).decode('ascii')))
         self.last_timings.update(image_count=len(images),image_dimensions=dimensions)
         return prompt,blocks
 

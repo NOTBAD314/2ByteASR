@@ -1,0 +1,1 @@
+Error: 'tmp/storage-boundary-cli-20260912/grok-empty-blocks.json': content blocks array is empty

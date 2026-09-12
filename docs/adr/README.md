@@ -5,6 +5,7 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 
 | # | 标题 | 状态 | 一句话 |
 |---|---|---|---|
+| [0031](0031-operation-budgets-and-authored-repair.md) | 操作预算与作者最小修复 | Implemented | 官方JSON文件输入、五操作预算、聚合独立错误、严格叶节点/CSS值事务及单候选再生成 |
 | [0030](0030-caption-pixels-and-timely-observations.md) | 预备字幕像素与及时媒体观察 | Implemented | 32MiB真实像素预取、原子身份、非阻塞媒体观察与同Clock边界deadline |
 | [0029](0029-numeric-patch-and-rendered-selection.md) | 数值patch与渲染选框所有权 | Implemented | validator白名单一次同Provider修复，完整重验；正式选框依据当前渲染主体alpha与单一坐标链 |
 | [0028](0028-theme-metadata-input-and-publication.md) | 主题元数据输入与发布 | Accepted | 独占包装和名称别名单一迁移、严格id/name、一次仅元数据修复与原子保存重验 |

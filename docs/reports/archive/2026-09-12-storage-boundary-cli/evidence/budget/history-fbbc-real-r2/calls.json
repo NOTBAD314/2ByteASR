@@ -1,0 +1,39 @@
+[
+  {
+    "operation": "numeric_patch",
+    "started": 33055.812,
+    "status": "returned",
+    "elapsed_seconds": 1.6090000000040163,
+    "budget": {
+      "operation": "numeric_patch",
+      "policy": {
+        "input_tokens": 6000,
+        "output_tokens": 4096,
+        "context_tokens": 12288,
+        "images": 0,
+        "image_side": 0,
+        "image_bytes": 0,
+        "payload_bytes": 128000
+      },
+      "text_utf8_bytes": 1830,
+      "schema_utf8_bytes": 709,
+      "images": [],
+      "image_count": 0,
+      "payload_utf8_bytes": 2763,
+      "input_token_estimate": 847,
+      "image_token_reserve": 0,
+      "output_token_reserve": 4096,
+      "combined_token_reserve": 4943,
+      "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+      "source_scope": {
+        "allowed_paths": [
+          "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+          "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY"
+        ],
+        "kind": "validator_owned_leaves_and_css_values"
+      },
+      "image_limit": 0,
+      "passed": true
+    }
+  }
+]

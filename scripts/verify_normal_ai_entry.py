@@ -51,7 +51,7 @@ def main():
     # Copy the opaque, already-encrypted store. The audit never prints or
     # persists a decrypted credential and never changes the original store.
     secret_source = Path(os.environ['LOCALAPPDATA'])/'2ByteASR'/'secrets.dat'
-    if secret_source.is_file():
+    if args.service not in ('grok_account','antigravity') and secret_source.is_file():
         secret_target = out/'local'/'2ByteASR'/'secrets.dat'
         secret_target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(secret_source, secret_target)

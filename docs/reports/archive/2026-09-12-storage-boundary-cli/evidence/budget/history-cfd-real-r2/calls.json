@@ -1,0 +1,44 @@
+[
+  {
+    "operation": "numeric_patch",
+    "started": 32815.734,
+    "status": "returned",
+    "elapsed_seconds": 3.3280000000013388,
+    "budget": {
+      "operation": "numeric_patch",
+      "policy": {
+        "input_tokens": 6000,
+        "output_tokens": 4096,
+        "context_tokens": 12288,
+        "images": 0,
+        "image_side": 0,
+        "image_bytes": 0,
+        "payload_bytes": 128000
+      },
+      "text_utf8_bytes": 4943,
+      "schema_utf8_bytes": 2145,
+      "images": [],
+      "image_count": 0,
+      "payload_utf8_bytes": 7710,
+      "input_token_estimate": 2363,
+      "image_token_reserve": 0,
+      "output_token_reserve": 4096,
+      "combined_token_reserve": 6459,
+      "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+      "source_scope": {
+        "allowed_paths": [
+          "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+          "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+          "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+          "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+          "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+          "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+          "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX"
+        ],
+        "kind": "validator_owned_leaves_and_css_values"
+      },
+      "image_limit": 0,
+      "passed": true
+    }
+  }
+]

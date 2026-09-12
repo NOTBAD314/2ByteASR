@@ -1,0 +1,119 @@
+import copy,json
+from types import SimpleNamespace
+import pytest
+from scripts.author_balatro_candidates import candidates
+from twobyteasr.caption_creative_pipeline import ThemeLedger,accept_authored_set
+from twobyteasr.authored_repair import collect_issues,apply_patch_transaction,css_values
+
+
+def broken():
+    rows=candidates();source=rows[0]['generated_source'];track=source['motionSpec']['tracks'][0]
+    track['from']['rotationY']=180;track['to']['rotationY']=0
+    track['from']['backgroundPositionX']='100%';track['to']['backgroundPositionX']=0
+    track['from']['x']=10;track['to'].pop('x',None)
+    track['selector']='.invalid.compound'
+    source['cueHtml']+='<i class="audit-surface"></i>'
+    source['cueCss']+=' .audit-surface{background-image:url("data:image/svg+xml,abc");color:#FFFFFF;}'
+    rows[1]['generated_source']['stageHtml']='<i class="audit-stage"></i>'
+    rows[1]['generated_source']['stageCss']='.audit-stage{opacity:.2;}'
+    return {'candidates':rows}
+
+
+def reply(issues):
+    patches=[]
+    for issue in issues:
+        schema=issue['replacement_schema'];kind=issue['category']
+        if kind=='selector':value=candidates()[issue['candidate_index']]['generated_source']['motionSpec']['tracks'][0]['selector']
+        elif kind=='css_url':value='linear-gradient(90deg,#FFFFFF,#A0A0A0)'
+        elif schema.get('type') in ('number','integer'):value=max(schema.get('minimum',0),min(0,schema.get('maximum',0)))
+        else:raise AssertionError(issue)
+        patches.append(dict(candidate_index=issue['candidate_index'],path=issue['path'],value=value))
+    return {'patches':patches}
+
+
+def test_collects_independent_errors_without_mutating_original(tmp_path):
+    data=broken();before=copy.deepcopy(data)
+    issues=collect_issues(data,ThemeLedger(tmp_path,'Balatro'))
+    assert data==before
+    assert {'numeric_range','numeric_type','from_to','selector','css_url','stage_html'}<={i['category'] for i in issues}
+    assert len({i['path'] for i in issues if i['repair']=='patch'})==len([i for i in issues if i['repair']=='patch'])
+
+
+def test_all_local_paths_one_request_and_stage_bytes_preserved(tmp_path):
+    data=broken();before=copy.deepcopy(data);calls=[];ledger=ThemeLedger(tmp_path,'Balatro')
+    def patch(issues,*args):calls.append(issues);return reply(issues)
+    result=accept_authored_set(data,ledger,'fixture','model',technical_repair=patch,
+        candidate_regenerate=lambda *args:pytest.fail('local errors do not require full candidate regeneration'),request_id='parent')
+    assert data==before and len(calls)==1 and len(result.concepts)==3
+    repaired=result.concepts[1]['authored_theme']
+    assert '<i class="audit-stage"></i>' in repaired['cueHtml'] and '.audit-stage{opacity:.2;}' in repaired['cueCss']
+    assert repaired['stageHtml']==repaired['stageCss']==''
+    record=ledger.value['technical_repairs'][-1]
+    assert record['status']=='applied' and record['parent_request_id']=='parent'
+    assert all(path.startswith('candidates[0].') for path in record['changed_paths'])
+    assert all(i['path'] in record['allowed_paths'] for i in calls[0])
+
+
+def test_patch_rejects_changes_outside_a_css_value(tmp_path):
+    data=broken();issues=[i for i in collect_issues(data,ThemeLedger(tmp_path,'Balatro')) if i['repair']=='patch']
+    response=reply(issues);response['patches'].append(dict(candidate_index=2,path='candidates[2].name',value='changed'))
+    with pytest.raises(Exception):apply_patch_transaction(data,response,issues)
+    response=reply(issues);response['patches'][0]['path']='candidates[2].name'
+    with pytest.raises(Exception):apply_patch_transaction(data,response,issues)
+
+
+def test_dom_collision_regenerates_only_the_conflicting_candidate(tmp_path):
+    originals=candidates();rows=copy.deepcopy(originals);rows[1]=copy.deepcopy(rows[0]);rows[1]['id']='B'
+    data={'candidates':rows};before=copy.deepcopy(data);calls=[]
+    def regenerate(brief,*args):
+        calls.append(brief)
+        assert brief['candidate_index']==1 and 'generated_source' not in brief
+        assert all(set(row)=={'candidate_index','signature'} for row in brief['other_structures'])
+        return originals[1]
+    result=accept_authored_set(data,ThemeLedger(tmp_path,'Balatro'),'fixture','model',
+        technical_repair=lambda *a:pytest.fail('no scalar patch needed'),candidate_regenerate=regenerate)
+    assert len(calls)==1 and data==before
+    # Existing safe serialization canonicalizes the HTML void tag spelling.
+    assert result.concepts[0]['authored_theme']['cueHtml']==originals[0]['generated_source']['cueHtml'].replace('<br>','<br/>')
+    assert result.concepts[2]['authored_theme']['cueCss']==originals[2]['generated_source']['cueCss']
+
+
+def test_late_repair_after_parent_cancel_never_publishes(tmp_path):
+    data=broken();before=copy.deepcopy(data);cancel=[False];ledger=ThemeLedger(tmp_path,'Balatro')
+    def patch(issues,*args):cancel[0]=True;return reply(issues)
+    with pytest.raises(Exception,match='cancel'):
+        accept_authored_set(data,ledger,'fixture','model',technical_repair=patch,cancel_check=lambda:cancel[0])
+    assert data==before and not ledger.value['candidates']
+    assert ledger.value['technical_repairs'][-1]['status']=='cancelled'
+
+
+def test_css_value_offsets_survive_quoted_semicolon_and_nested_functions():
+    css='.a{background:url("data:image/svg+xml;a(b)");color:rgb(1,2,3)} .b{opacity:.5}'
+    values=list(css_values(css))
+    assert len(values)==3
+    assert values[0]['value']=='url("data:image/svg+xml;a(b)")'
+    assert all(css[row['start']:row['end']]==row['value'] for row in values)
+
+
+def test_new_first_frame_contract_does_not_apply_to_hidden_text_copies(tmp_path):
+    ledger=ThemeLedger(tmp_path,'Balatro');ledger.value['require_readable_first_frame']=True
+    rows=candidates();source=rows[0]['generated_source']
+    source['motionSpec']['tracks']=[{'selector':'.core','phase':'build','from':{'opacity':0},'to':{'opacity':1}},
+        {'selector':'.outer','phase':'build','from':{'opacity':0},'to':{'opacity':1}}]
+    issues=collect_issues({'candidates':rows},ledger)
+    paths=[i['path'] for i in issues if i['category']=='first_frame_visibility' and i['candidate_index']==0]
+    assert paths==['candidates[0].generated_source.motionSpec.tracks[0].from.opacity']
+
+
+def test_exact_legacy_metadata_conversion_preserves_colors_and_selectors(tmp_path):
+    rows=candidates();source=copy.deepcopy(rows)
+    for row in rows:
+        for role in row['ColorRole']:
+            role['role']={'contrast':'text','highlight':'accent'}.get(role['role'],role['role'])
+        row['MaterialContract']['selectors']=', '.join(row['MaterialContract']['selectors'])
+    ledger=ThemeLedger(tmp_path,'Balatro')
+    result=accept_authored_set({'candidates':rows},ledger,'fixture','model',technical_repair=lambda *a:pytest.fail('deterministic metadata needs no API'))
+    assert len(result.concepts)==3
+    assert ledger.value['technical_repairs'][0]['operation']=='local_exact_metadata'
+    assert ledger.value['technical_repairs'][0]['model_calls']==0
+    assert [row['ColorRole'] for row in ledger.value['candidates']]==[row['ColorRole'] for row in source]

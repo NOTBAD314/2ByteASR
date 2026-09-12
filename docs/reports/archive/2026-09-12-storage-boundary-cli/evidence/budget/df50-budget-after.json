@@ -1,0 +1,73 @@
+{
+  "request_id": "df50dee3b9534e348cdfb5949401ec12",
+  "mode": "offline production transport replay; no child/model call",
+  "model_calls": 0,
+  "original_prompt_sha256": "3aa5e16286a77a6c0d4d4ad0b64ce7428be16c1d86c8a08a29b717784ccfb9f0",
+  "payload_teardown": true,
+  "budget": {
+    "operation": "generate",
+    "policy": {
+      "input_tokens": 16384,
+      "output_tokens": 14336,
+      "context_tokens": 32768,
+      "images": 3,
+      "image_side": 960,
+      "image_bytes": 160000,
+      "payload_bytes": 1000000
+    },
+    "text_utf8_bytes": 26750,
+    "schema_utf8_bytes": 8793,
+    "images": [
+      {
+        "index": 0,
+        "source_width": 1920,
+        "source_height": 1080,
+        "source_format": "JPEG",
+        "source_bytes": 311221,
+        "source_sha256": "f0c03d1e510ea28a55fd5ec25500e4dcddd3f48ee85d5f34686ea3cebbc58203",
+        "crop": null,
+        "width": 960,
+        "height": 540,
+        "format": "JPEG",
+        "quality": 82,
+        "bytes": 68982,
+        "base64_bytes": 91976,
+        "sha256": "3a82df25cc3c2ec5c7c1456aa29aa2e50368540fa93ea5eb74b4e681cf3eca22"
+      }
+    ],
+    "image_count": 1,
+    "payload_utf8_bytes": 129625,
+    "input_token_estimate": 14152,
+    "image_token_reserve": 2304,
+    "output_token_reserve": 14000,
+    "combined_token_reserve": 28152,
+    "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+    "source_scope": {
+      "kind": "df50_safe_offline_replay"
+    },
+    "image_limit": 3,
+    "passed": true,
+    "duplicate_schema_bytes_removed": 8738,
+    "inline_argv_utf16_units": 116000,
+    "transport": "official_prompt_file",
+    "file_bytes": 110648,
+    "file_sha256": "40ac97910310427f1e0300006dd7868a86fc86e2f4d148c540e16a89234d1ee8",
+    "argv_utf16_units": 10671,
+    "argv_limit": 31500,
+    "transmitted_prompt_utf8_bytes": 18019,
+    "transmitted_input_token_estimate": 11242,
+    "transmitted_combined_token_reserve": 25242
+  },
+  "capture": {
+    "file": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\payload-temp\\2byte-cli-request-ji46p9hq.json",
+    "file_bytes": 110648,
+    "prompt_text_bytes": 18019,
+    "image_count": 1,
+    "image_base64_bytes": 91976,
+    "schema_preserved": true,
+    "tool_guards_preserved": true
+  },
+  "protocol_source": "https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/src/headless/cli.rs",
+  "installed_grok": "1.0.5 (5115b46bc9)",
+  "installed_json_file_negative_probe": "content blocks array is empty"
+}

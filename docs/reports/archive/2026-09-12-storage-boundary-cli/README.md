@@ -2,6 +2,18 @@
 
 本目录保存续接任务的不可替代取证；当前实施状态见PROJECT_STATE及活动计划。清理完成不代表字幕、AI或冻结验收完成。
 
+CLI与聚合修复证据：[df50之前](evidence/budget/df50-budget-before.json) / [生产路径离线重放之后](evidence/budget/df50-budget-after.json) / [本机官方文件协议验证](evidence/budget/protocol.json) / [60项JUnit](evidence/budget/repair-unit-r6.xml)。原图1920×1080/311,221B变960×540/68,982B；输入文件110,648B，argv44,358→10,671 UTF16单位。输出预留14,000，实际发送文本/图片的保守输入估计11,242；这不是远端计费tokens。完整schema及禁止工具约束保留，临时payload已删除。
+
+用户直接授权目标DeepSeek域名后，历史安全派生完整技术契约通过，原件与配置未改：
+
+| 父请求 | 实际子请求 / HTTP ID | 秒 | 服务tokens | 结果 |
+|---|---|---:|---:|---|
+| cfd03cec… | 2723c074… / f80848f3-e741-4206-bc58-11f16e3a26c8 | 3.375 | 1707 | 一次7字段通过 |
+| fbbc674b…首次 | e4c8709d… / 6bac5952-e44b-4caa-915f-16aaa1bce210 | 5.187 | 2589 | schema对象冒充值，严格拒收 |
+| fbbc674b…第二次 | 394595ee… / cf832857-4ac4-4963-b6ec-eaebe14f8fa8 | 1.656 | 625 | 精确本地元数据转换后，仅2数字通过 |
+
+三次总4,921tokens；服务未返回美元费用。无历史图片外发、未应用工程、不声称视觉或用户验收。[cfd完整记录](evidence/budget/history-cfd-real-r2/ledger.json)、[fbbc拒收记录](evidence/budget/history-fbbc-real-r1/ledger.json)、[fbbc完成记录](evidence/budget/history-fbbc-real-r2/ledger.json)含路径、前后hash、原始子返回和完整重验。
+
 字幕边界首个里程碑：真实WGC录制合成视频，解码画面内嵌帧号，按60fps有理时间得到实际媒体PTS；字幕正文像素和稳定暂停A/B参考作身份匹配。修前HTML第60/61帧旧A，第62/63帧正文像素为0，第64帧B；事件同时证明A画布REMOVE和前景NONE。修后三路native/static/HTML各第54–59帧A、第60–66帧B，39帧正确、帧号解码100%；已直接读图确认。42局部回归通过，其他矩阵/导出/性能/冻结仍未完成。
 
 - [修前HTML逐帧与计数](evidence/boundary/boundary-html-before-r2/boundary-pixels.json) / [修前contact sheet](evidence/boundary/boundary-html-before-r2/html-boundary-contact.jpg)

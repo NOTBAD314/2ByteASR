@@ -1,0 +1,854 @@
+{
+  "version": "caption-creative-source-3",
+  "raw_user_prompt": "user-defined 游戏字幕；保持指定历史候选的设计意图，仅修复技术错误。",
+  "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+  "reference_files": [],
+  "accepted_positive_references": [],
+  "negative_references": [],
+  "priority": [
+    "raw_user_prompt",
+    "current_positive_references",
+    "accepted_history",
+    "media_and_caption",
+    "technical_contract",
+    "aesthetic_skills",
+    "local_defaults"
+  ],
+  "theme": "user-defined",
+  "stages": [
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "A",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "b617af6865c215649ae7b3a0d875fec6e1e7dc8790c097dfbb340850362a6211",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "A",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "44516ccf21d6183f23c6daedc7e97de85ff8cbbac45a0d733aa7e391ff45a493",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "A",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "4a7b2175af2dc4b9d50de8be551fd9827fc4d125d8fea1a0eca487c7e6286e6a",
+      "theme_preserved": true
+    },
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "B",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "2ed188c3fa7eafe639833f10d70a7b0cb1a01f251c4eda6666be575fcc4dafe6",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "B",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "e36fcf9a400d65f7270ced96c5ebe967baec4f7f9855c29fc10835f0ea6396ca",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "B",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "a3af1c9a85dae9328f0665fd4b2a8d64525102fa027d8f5a52edc90850451e8f",
+      "theme_preserved": true
+    },
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "C",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "337b6e17c7fc6a4d54ec038bb7e05a6ac69e6fa37fd05a8daf262208bd8f48da",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "C",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "dde685e93780ec6fd257c55a9abf83abe764264bfcfe180da676e0a517a16ddf",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "C",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "4d8c89230f527736424f51dabfb4393003a17899b1cf85b84929e1f12e0d0b4e",
+      "theme_preserved": true
+    }
+  ],
+  "candidates": [
+    {
+      "id": "A",
+      "name": "洛克王国·魔法纸牌",
+      "art_direction_contract": {
+        "theme": "洛克王国世界风格",
+        "required_vocabulary": [
+          "魔法纸牌",
+          "油墨落版",
+          "套色归位",
+          "纸纤维纹理",
+          "安静纸纹",
+          "翻回收牌"
+        ]
+      },
+      "design_spec": {
+        "core_metaphor": "魔法纸牌抽牌翻面后油墨落版",
+        "silhouette": "中央纸牌，底部字幕",
+        "font": "Cubic 11",
+        "material": "纸牌、油墨、纸纤维",
+        "layout": {
+          "card": "中央偏上，宽高比约2:3",
+          "text": "底部安全区，居中"
+        }
+      },
+      "composition_family": "中央纸牌翻面，油墨落版，底部安全区字幕",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#F5E6C8",
+          "percent": 40
+        },
+        {
+          "role": "primary",
+          "hex": "#2B3A67",
+          "percent": 25
+        },
+        {
+          "role": "contrast",
+          "hex": "#8B1E3F",
+          "percent": 15
+        },
+        {
+          "role": "support",
+          "hex": "#D4A373",
+          "percent": 10
+        },
+        {
+          "role": "highlight",
+          "hex": "#E9C46A",
+          "percent": 5
+        },
+        {
+          "role": "shadow",
+          "hex": "#1A1A1A",
+          "percent": 5
+        }
+      ],
+      "MaterialContract": {
+        "material": "paper",
+        "selectors": [
+          ".paper-card",
+          ".paper-ink",
+          ".paper-fiber",
+          ".paper-shadow"
+        ]
+      },
+      "MotionContract": {
+        "entrance": "纸牌从背面翻到正面，油墨落版",
+        "hold": "纸牌静止，油墨轻微浓淡变化",
+        "exit": "纸牌翻回背面并收牌"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "洛克王国·魔法纸牌",
+        "id": "theme-485d6e9e0b7f9155a2915359",
+        "concept": "中央纸牌翻面，油墨落版，底部安全区字幕",
+        "palette": {
+          "primary": "#2B3A67",
+          "secondary": "#8B1E3F",
+          "background": "#1A1A1A",
+          "accent": "#E9C46A",
+          "text": "#F5E6C8"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"paper-card\">\n  <div class=\"paper-card-inner\">\n    <div class=\"paper-card-front\">\n      <div class=\"paper-ink\" data-semantic-text=\"true\">{{text}}</div>\n      <div class=\"paper-ink-copy\" aria-hidden=\"true\">{{text}}</div>\n    </div>\n    <div class=\"paper-card-back\"></div>\n  </div>\n  <div class=\"paper-fiber\"></div>\n  <div class=\"paper-shadow\"></div>\n</div>",
+        "cueCss": ".paper-card {\n  position: absolute;\n  left: 50%;\n  top: 45%;\n  width: 360px;\n  height: 540px;\n  transform: translate(-50%, -50%);\n  perspective: 1200px;\n}\n.paper-card-inner {\n  position: relative;\n  width: 100%;\n  height: 100%;\n  transform-style: preserve-3d;\n}\n.paper-card-front, .paper-card-back {\n  position: absolute;\n  width: 100%;\n  height: 100%;\n  backface-visibility: hidden;\n  border-radius: 12px;\n}\n.paper-card-front {\n  background: #F5E6C8;\n  display: flex;\n  align-items: center;\n  justify-content: center;\n  box-shadow: 0 8px 24px rgba(0,0,0,0.5);\n}\n.paper-card-back {\n  background: #2B3A67;\n  transform: rotateY(180deg);\n  background-image: url(#paperPattern);\n}\n.paper-ink {\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #2B3A67;\n  text-align: center;\n  padding: 20px;\n  position: relative;\n  z-index: 2;\n}\n.paper-ink-copy {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #2B3A67;\n  opacity: 0.3;\n  filter: blur(1px);\n  z-index: 1;\n}\n.paper-fiber {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background-image: url(#paperFiber);\n  opacity: 0.2;\n  pointer-events: none;\n  border-radius: 12px;\n}\n.paper-shadow {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: radial-gradient(ellipse at center, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0) 70%);\n  pointer-events: none;\n  border-radius: 12px;\n}\n#paperPattern {\n  /* SVG pattern for card back */\n}\n#paperFiber {\n  /* SVG filter for paper fiber */\n}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": 58.0,
+          "fontWeight": 400.0,
+          "strokeWidth": 3.0,
+          "stroke2Width": 0.0,
+          "letterSpacing": 2.0,
+          "bold": false,
+          "italic": false,
+          "color": "#F5E6C8",
+          "strokeColor": "#1A1A1A",
+          "stroke2Color": ""
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600.0,
+          "resolveMs": 300.0,
+          "tracks": [
+            {
+              "selector": ".paper-card-inner",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.5,
+              "ease": "power2.inOut",
+              "from": {
+                "rotationY": 80.0
+              },
+              "to": {
+                "rotationY": 0.0
+              }
+            },
+            {
+              "selector": ".paper-ink",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "y": 20.0
+              },
+              "to": {
+                "opacity": 1.0,
+                "y": 0.0
+              }
+            },
+            {
+              "selector": ".paper-ink-copy",
+              "phase": "build",
+              "start": 0.35,
+              "end": 0.65,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "y": 10.0
+              },
+              "to": {
+                "opacity": 0.3,
+                "y": 0.0
+              }
+            },
+            {
+              "selector": ".paper-ink",
+              "phase": "breathe",
+              "start": 0.6,
+              "end": 0.8,
+              "ease": "sine.inOut",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.9
+              },
+              "repeat": 2,
+              "yoyo": true
+            },
+            {
+              "selector": ".paper-card-inner",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 1.0,
+              "ease": "power2.inOut",
+              "from": {
+                "rotationY": 0.0
+              },
+              "to": {
+                "rotationY": -80.0
+              }
+            },
+            {
+              "selector": ".paper-ink",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 0.9,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "b374e21b6cf6b68d9b04ca14e3ae0841f6da30c9d180218c5dce7ddbe3dee63b",
+      "rendered_preview_hash": null
+    },
+    {
+      "id": "B",
+      "name": "洛克王国·金币压印",
+      "art_direction_contract": {
+        "theme": "洛克王国世界风格",
+        "required_vocabulary": [
+          "金币",
+          "冲压浮雕",
+          "慢速分层反光",
+          "松模旋币弹出",
+          "金属材质",
+          "币缘反射"
+        ]
+      },
+      "design_spec": {
+        "core_metaphor": "金币接触后冲压建立字面深度",
+        "silhouette": "中央金币，底部字幕",
+        "font": "Cubic 11",
+        "material": "金属、浮雕、反光",
+        "layout": {
+          "coin": "中央偏上，直径约300px",
+          "text": "底部安全区，居中"
+        }
+      },
+      "composition_family": "金币落槽冲压，浮雕反光，底部安全区字幕",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#C0A86A",
+          "percent": 35
+        },
+        {
+          "role": "primary",
+          "hex": "#8B6914",
+          "percent": 25
+        },
+        {
+          "role": "contrast",
+          "hex": "#3D2B1F",
+          "percent": 15
+        },
+        {
+          "role": "support",
+          "hex": "#E5C687",
+          "percent": 10
+        },
+        {
+          "role": "highlight",
+          "hex": "#FFF2CC",
+          "percent": 10
+        },
+        {
+          "role": "shadow",
+          "hex": "#1A1A1A",
+          "percent": 5
+        }
+      ],
+      "MaterialContract": {
+        "material": "metal",
+        "selectors": [
+          ".coin-body",
+          ".coin-emboss",
+          ".coin-reflection",
+          ".coin-edge"
+        ]
+      },
+      "MotionContract": {
+        "entrance": "金币落槽，冲压浮雕显现",
+        "hold": "金币静止，慢速分层反光",
+        "exit": "松模旋币弹出"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "洛克王国·金币压印",
+        "id": "theme-51c8a339bfe7f7e87c8a9a2c",
+        "concept": "金币落槽冲压，浮雕反光，底部安全区字幕",
+        "palette": {
+          "primary": "#8B6914",
+          "secondary": "#3D2B1F",
+          "background": "#1A1A1A",
+          "accent": "#E5C687",
+          "text": "#FFF2CC"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"coin-body\">\n  <div class=\"coin-emboss\" data-semantic-text=\"true\">{{text}}</div>\n  <div class=\"coin-emboss-copy\" aria-hidden=\"true\">{{text}}</div>\n  <div class=\"coin-reflection\"></div>\n  <div class=\"coin-edge\"></div>\n</div>",
+        "cueCss": ".coin-body {\n  position: absolute;\n  left: 50%;\n  top: 45%;\n  width: 300px;\n  height: 300px;\n  transform: translate(-50%, -50%);\n  border-radius: 50%;\n  background: radial-gradient(circle at 30% 30%, #E5C687, #C0A86A 60%, #8B6914);\n  box-shadow: 0 8px 24px rgba(0,0,0,0.5), inset 0 0 20px rgba(0,0,0,0.3);\n}\n.coin-emboss {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFF2CC;\n  text-shadow: 0 2px 4px rgba(0,0,0,0.5);\n  z-index: 2;\n}\n.coin-emboss-copy {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFF2CC;\n  opacity: 0.5;\n  filter: blur(1px);\n  z-index: 1;\n}\n.coin-reflection {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  border-radius: 50%;\n  background: linear-gradient(135deg, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 50%, rgba(255,255,255,0.1) 100%);\n  pointer-events: none;\n  z-index: 3;\n}\n.coin-edge {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  border-radius: 50%;\n  border: 4px solid #3D2B1F;\n  box-sizing: border-box;\n  pointer-events: none;\n  z-index: 4;\n}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": 58.0,
+          "fontWeight": 400.0,
+          "strokeWidth": 3.0,
+          "stroke2Width": 0.0,
+          "letterSpacing": 2.0,
+          "bold": false,
+          "italic": false,
+          "color": "#FFF2CC",
+          "strokeColor": "#3D2B1F",
+          "stroke2Color": ""
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600.0,
+          "resolveMs": 300.0,
+          "tracks": [
+            {
+              "selector": ".coin-body",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.4,
+              "ease": "power2.in",
+              "from": {
+                "y": -200.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".coin-emboss",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": {
+                "scaleX": 0.5,
+                "scaleY": 0.5,
+                "opacity": 0.0
+              },
+              "to": {
+                "scaleX": 1.0,
+                "scaleY": 1.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".coin-reflection",
+              "phase": "breathe",
+              "start": 0.6,
+              "end": 0.8,
+              "ease": "sine.inOut",
+              "from": {
+                "backgroundPositionX": 0.0
+              },
+              "to": {
+                "backgroundPositionX": 1920.0
+              },
+              "repeat": 2,
+              "yoyo": true
+            },
+            {
+              "selector": ".coin-body",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 1.0,
+              "ease": "power2.inOut",
+              "from": {
+                "rotation": 0.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "rotation": 180.0,
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "0ee179f38ea274f11c82b5b73b75785cf2011076eb229e3aba7e2aa6790c99f5",
+      "rendered_preview_hash": null
+    },
+    {
+      "id": "C",
+      "name": "洛克王国·CRT扫描",
+      "art_direction_contract": {
+        "theme": "洛克王国世界风格",
+        "required_vocabulary": [
+          "CRT",
+          "亮线开机",
+          "局部不对称切片",
+          "玻璃内低强度扫描噪声",
+          "压线收点余辉",
+          "16bit错位"
+        ]
+      },
+      "design_spec": {
+        "core_metaphor": "CRT点火展开与水平线熄屏",
+        "silhouette": "中央CRT屏幕，底部字幕",
+        "font": "Cubic 11",
+        "material": "CRT玻璃、磷光、扫描线",
+        "layout": {
+          "screen": "中央偏上，宽高比4:3",
+          "text": "底部安全区，居中"
+        }
+      },
+      "composition_family": "CRT亮线开机，局部切片锁定，底部安全区字幕",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#1A1A1A",
+          "percent": 40
+        },
+        {
+          "role": "primary",
+          "hex": "#00FF00",
+          "percent": 25
+        },
+        {
+          "role": "contrast",
+          "hex": "#FFFFFF",
+          "percent": 15
+        },
+        {
+          "role": "support",
+          "hex": "#00AA00",
+          "percent": 10
+        },
+        {
+          "role": "highlight",
+          "hex": "#00FFAA",
+          "percent": 5
+        },
+        {
+          "role": "shadow",
+          "hex": "#000000",
+          "percent": 5
+        }
+      ],
+      "MaterialContract": {
+        "material": "crt",
+        "selectors": [
+          ".crt-screen",
+          ".crt-scanline",
+          ".crt-noise",
+          ".crt-glass"
+        ]
+      },
+      "MotionContract": {
+        "entrance": "亮线开机，局部不对称切片锁定",
+        "hold": "玻璃内低强度扫描噪声",
+        "exit": "压线收点余辉"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "洛克王国·CRT扫描",
+        "id": "theme-75faca0a291cdacf0a98dd9a",
+        "concept": "CRT亮线开机，局部切片锁定，底部安全区字幕",
+        "palette": {
+          "primary": "#00FF00",
+          "secondary": "#00AA00",
+          "background": "#1A1A1A",
+          "accent": "#00FFAA",
+          "text": "#FFFFFF"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"crt-screen\">\n  <div class=\"crt-glass\"></div>\n  <div class=\"crt-scanline\"></div>\n  <div class=\"crt-noise\"></div>\n  <div class=\"crt-text\" data-semantic-text=\"true\">{{text}}</div>\n  <div class=\"crt-text-copy\" aria-hidden=\"true\">{{text}}</div>\n</div>",
+        "cueCss": ".crt-screen {\n  position: absolute;\n  left: 50%;\n  top: 45%;\n  width: 600px;\n  height: 450px;\n  transform: translate(-50%, -50%);\n  background: #1A1A1A;\n  border-radius: 20px;\n  box-shadow: 0 0 40px rgba(0,255,0,0.3), inset 0 0 40px rgba(0,0,0,0.8);\n  overflow: hidden;\n}\n.crt-glass {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: radial-gradient(ellipse at center, rgba(255,255,255,0.1) 0%, rgba(0,0,0,0.5) 100%);\n  pointer-events: none;\n  z-index: 3;\n}\n.crt-scanline {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: repeating-linear-gradient(0deg, rgba(0,0,0,0.2) 0px, rgba(0,0,0,0.2) 2px, transparent 2px, transparent 4px);\n  pointer-events: none;\n  z-index: 2;\n}\n.crt-noise {\n  position: absolute;\n  top: 0;\n  left: 0;\n  width: 100%;\n  height: 100%;\n  background: url(#noisePattern);\n  opacity: 0.1;\n  pointer-events: none;\n  z-index: 1;\n}\n.crt-text {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFFFFF;\n  text-shadow: 0 0 10px #00FF00, 0 0 20px #00FF00;\n  z-index: 4;\n}\n.crt-text-copy {\n  position: absolute;\n  top: 50%;\n  left: 50%;\n  transform: translate(-50%, -50%);\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFFFFF;\n  opacity: 0.5;\n  filter: blur(1px);\n  z-index: 3;\n}\n#noisePattern {\n  /* SVG noise pattern */\n}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": 58.0,
+          "fontWeight": 400.0,
+          "strokeWidth": 3.0,
+          "stroke2Width": 0.0,
+          "letterSpacing": 2.0,
+          "bold": false,
+          "italic": false,
+          "color": "#FFFFFF",
+          "strokeColor": "#000000",
+          "stroke2Color": ""
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600.0,
+          "resolveMs": 300.0,
+          "tracks": [
+            {
+              "selector": ".crt-screen",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.5,
+              "ease": "power2.inOut",
+              "from": {
+                "clipPath": "inset(0% 0% 100% 0%)"
+              },
+              "to": {
+                "clipPath": "inset(0% 0% 0% 0%)"
+              }
+            },
+            {
+              "selector": ".crt-text",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "x": -20.0
+              },
+              "to": {
+                "opacity": 1.0,
+                "x": 0.0
+              }
+            },
+            {
+              "selector": ".crt-noise",
+              "phase": "breathe",
+              "start": 0.6,
+              "end": 0.8,
+              "ease": "sine.inOut",
+              "from": {
+                "backgroundPositionX": 0.0
+              },
+              "to": {
+                "backgroundPositionX": 1920.0
+              },
+              "repeat": 2,
+              "yoyo": true
+            },
+            {
+              "selector": ".crt-screen",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 1.0,
+              "ease": "power2.inOut",
+              "from": {
+                "clipPath": "inset(0% 0% 0% 0%)"
+              },
+              "to": {
+                "clipPath": "inset(100% 0% 0% 0%)"
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "2de6ffee981b1d1b253e29b69ba59d5d89201dbc5a5c5c135ecf9ddf230e1ad6",
+      "rendered_preview_hash": null
+    }
+  ],
+  "provider_inputs": [],
+  "status": "authored-awaiting-pixel-review",
+  "cache_key": "cbd9da0b337ddd115d7cfca4d90d9e80c0264cc0d5d34d65fce4b7a98af38e85",
+  "historical_source": {
+    "parent_request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "source_sha256": "690064024e7c103e377419337bc7e8fa18640e9ca69d8fb2df641592db41b69d",
+    "original_path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\cfd03cec2bc546fe9dd13dd5acd1589a\\creative\\provider-original.txt",
+    "replay_mode": "authorized safe derivative",
+    "original_unchanged": true
+  },
+  "aggregate_technical_errors": [
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+      "category": "numeric_range",
+      "repair": "patch",
+      "context": {
+        "phase": "build",
+        "selector": ".paper-card-inner"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -80,
+        "maximum": 80
+      },
+      "original_value": 180,
+      "original_type": "int",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+      "category": "numeric_range",
+      "repair": "patch",
+      "context": {
+        "phase": "resolve",
+        "selector": ".paper-card-inner"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -80,
+        "maximum": 80
+      },
+      "original_value": 180,
+      "original_type": "int",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch",
+      "context": {
+        "phase": "breathe",
+        "selector": ".coin-reflection"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -1920,
+        "maximum": 1920
+      },
+      "original_value": "0%",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch",
+      "context": {
+        "phase": "breathe",
+        "selector": ".coin-reflection"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -1920,
+        "maximum": 1920
+      },
+      "original_value": "100%",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+      "category": "numeric_range",
+      "repair": "patch",
+      "context": {
+        "phase": "resolve",
+        "selector": ".coin-body"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -180,
+        "maximum": 180
+      },
+      "original_value": 360,
+      "original_type": "int",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch",
+      "context": {
+        "phase": "breathe",
+        "selector": ".crt-noise"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -1920,
+        "maximum": 1920
+      },
+      "original_value": "0%",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+      "category": "numeric_type",
+      "repair": "patch",
+      "context": {
+        "phase": "breathe",
+        "selector": ".crt-noise"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -1920,
+        "maximum": 1920
+      },
+      "original_value": "100%",
+      "original_type": "str",
+      "exists": true
+    }
+  ],
+  "technical_repairs": [
+    {
+      "parent_request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+      "repair_request_id": "2723c074078746fc8f5d278de9cf632c",
+      "operation": "technical_patch",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "allowed_paths": [
+        "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+        "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+        "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+        "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+        "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+        "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+        "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX"
+      ],
+      "status": "applied",
+      "actual_cost_usd": null,
+      "provider_request_id": "f80848f3-e741-4206-bc58-11f16e3a26c8",
+      "input_budget": {
+        "operation": "numeric_patch",
+        "policy": {
+          "input_tokens": 6000,
+          "output_tokens": 4096,
+          "context_tokens": 12288,
+          "images": 0,
+          "image_side": 0,
+          "image_bytes": 0,
+          "payload_bytes": 128000
+        },
+        "text_utf8_bytes": 4943,
+        "schema_utf8_bytes": 2145,
+        "images": [],
+        "image_count": 0,
+        "payload_utf8_bytes": 7710,
+        "input_token_estimate": 2363,
+        "image_token_reserve": 0,
+        "output_token_reserve": 4096,
+        "combined_token_reserve": 6459,
+        "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+        "source_scope": {
+          "allowed_paths": [
+            "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+            "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+            "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+            "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+            "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+            "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+            "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX"
+          ],
+          "kind": "validator_owned_leaves_and_css_values"
+        },
+        "image_limit": 0,
+        "passed": true
+      },
+      "reported_usage": {
+        "prompt_tokens": 1370,
+        "completion_tokens": 337,
+        "total_tokens": 1707
+      },
+      "changed_paths": [
+        "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+        "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+        "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+        "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+        "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+        "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+        "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX"
+      ],
+      "before_hash": "ca1c63961e35c904bd354aa7011a98490d5b171c8e8e816d876f2dd7c55415b2",
+      "after_hash": "f33c8b93522449be066704a0140fa2d502273b6b814d5d39fc4bcba7718bd797",
+      "validation": {
+        "passed": true
+      },
+      "elapsed_seconds": 3.375
+    }
+  ],
+  "technical_repaired_payload_hash": "f33c8b93522449be066704a0140fa2d502273b6b814d5d39fc4bcba7718bd797"
+}

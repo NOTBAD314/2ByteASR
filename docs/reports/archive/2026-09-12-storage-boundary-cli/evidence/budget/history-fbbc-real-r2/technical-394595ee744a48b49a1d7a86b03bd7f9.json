@@ -1,0 +1,1 @@
+"{\n  \"patches\": [\n    {\n      \"candidate_index\": 0,\n      \"path\": \"candidates[0].generated_source.motionSpec.tracks[1].to.rotationY\",\n      \"value\": 80\n    },\n    {\n      \"candidate_index\": 0,\n      \"path\": \"candidates[0].generated_source.motionSpec.tracks[2].from.rotationY\",\n      \"value\": -80\n    }\n  ]\n}"

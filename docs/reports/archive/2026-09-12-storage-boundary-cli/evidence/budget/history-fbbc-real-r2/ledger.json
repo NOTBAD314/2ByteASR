@@ -1,0 +1,1591 @@
+{
+  "version": "caption-creative-source-3",
+  "raw_user_prompt": "user-defined 游戏字幕；保持指定历史候选的设计意图，仅修复技术错误。",
+  "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+  "reference_files": [],
+  "accepted_positive_references": [],
+  "negative_references": [],
+  "priority": [
+    "raw_user_prompt",
+    "current_positive_references",
+    "accepted_history",
+    "media_and_caption",
+    "technical_contract",
+    "aesthetic_skills",
+    "local_defaults"
+  ],
+  "theme": "user-defined",
+  "stages": [
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "A",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "6d36ed724854f948af8e14a8d7506565871cbcad1b54d7b433d76e2d146ac259",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "A",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "6a8f0a1f322ce46e6a777abf1730e2d4d7c8c17250fef3df1218cb6008cacbce",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "A",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "e9622d58506ec91ea5c208584061c92f5b5d83ffe1b11821c09191c2c402639e",
+      "theme_preserved": true
+    },
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "B",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "3b3e4331169267677e24edf6492089c24c8448a90162bbcd39468b8ed23b5b9d",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "B",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "4d31c0d1b5649affa7a0fbdc05035167bfdfcd14110797de14b6d1933fa77d62",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "B",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "7f5235edd58ca941690155ed6a70df07457c53ebe34c938fe6e6cb61e7303a16",
+      "theme_preserved": true
+    },
+    {
+      "stage": "art_direction_contract",
+      "candidate_id": "C",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "9cf88d82c47e78974903de646ead3a511eaca8ab6f3e552e15376571ef181159",
+      "theme_preserved": true
+    },
+    {
+      "stage": "design_spec",
+      "candidate_id": "C",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "0a31da1a17f692d35a7260038939c6836dd00f26c2b122d76c402317bc2ff429",
+      "theme_preserved": true
+    },
+    {
+      "stage": "generated_source",
+      "candidate_id": "C",
+      "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+      "reference_hashes": [],
+      "payload_hash": "7f2aea998a4cd407439fbc59530d6653795e14719724b0884d3157e5b67412cc",
+      "theme_preserved": true
+    }
+  ],
+  "candidates": [
+    {
+      "id": "A",
+      "name": "铁窗油墨",
+      "art_direction_contract": {
+        "主题": "监狱风格",
+        "必需语汇": {
+          "卡片": "斜置的囚犯登记卡，四角有磨损，边缘有装订孔",
+          "油墨": "盖章式压印，边缘有纸纤维渗墨",
+          "铁栏": "斜向投影，非实体栏杆，保持安静",
+          "墙面": "混凝土颗粒，低对比，不抢主体",
+          "字幕": "位于卡片档案栏内，字体为Cubic 11，颜色为纸面油墨色"
+        }
+      },
+      "design_spec": {
+        "核心隐喻": "入狱登记——卡片翻面后油墨落版，像档案被盖章确认",
+        "轮廓": "卡片为圆角矩形，斜置约-8度，四角有磨损缺口",
+        "字体": "Cubic 11，常规400，禁止伪粗体",
+        "材质": "纸纤维纹理、混凝土颗粒、半透明铁栏投影",
+        "布局": {
+          "卡片": "位于画布左偏下，占宽约420px，高约260px",
+          "铁栏投影": "从右上到左下斜向贯穿，宽度约60px，间距约140px",
+          "墙面": "全画布背景，颗粒密度低",
+          "字幕": "在卡片中央档案栏内，单行，字号约58px"
+        }
+      },
+      "composition_family": "以一张斜置的囚犯登记卡为核心，卡片翻面后油墨像盖章一样压入纸纤维，背景是虚化的混凝土墙与一道斜向铁栏阴影。构图重心偏左，右侧留出铁栏投影的呼吸空间，字幕落在卡片中央的档案栏内。",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#1A1A1A",
+          "percent": 45
+        },
+        {
+          "role": "primary",
+          "hex": "#8C8C8C",
+          "percent": 20
+        },
+        {
+          "role": "contrast",
+          "hex": "#D9D9D9",
+          "percent": 15
+        },
+        {
+          "role": "highlight",
+          "hex": "#5C5C5C",
+          "percent": 10
+        },
+        {
+          "role": "support",
+          "hex": "#2E2E2E",
+          "percent": 7
+        },
+        {
+          "role": "shadow",
+          "hex": "#0D0D0D",
+          "percent": 3
+        }
+      ],
+      "MaterialContract": {
+        "material": "粗糙纸板卡片、混凝土墙面、铁栏投影",
+        "selectors": [
+          ".card-face",
+          ".card-back",
+          ".wall",
+          ".bar-shadow",
+          ".ink-stamp"
+        ],
+        "实际材质层": "卡片正面为纸纤维纹理，背面为空白档案卡；墙面为低对比混凝土颗粒；铁栏投影为半透明深灰条带；油墨为高密度黑色块，边缘有轻微晕染。"
+      },
+      "MotionContract": {
+        "entrance": "卡片从右下角翻起，翻面后油墨从卡片内侧向外压印，铁栏投影从上方落下",
+        "hold": "油墨在纸纤维中缓慢浓淡变化，铁栏投影保持静止，卡片有极轻微的呼吸起伏",
+        "exit": "卡片翻回背面，油墨被纸面吸收，铁栏投影淡出，卡片滑出左下角"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "铁窗油墨",
+        "id": "theme-62162899f5faac9e0fd96405",
+        "concept": "囚犯登记卡翻面后油墨压印，铁栏投影安静落下",
+        "palette": {
+          "primary": "#8C8C8C",
+          "secondary": "",
+          "background": "",
+          "accent": "",
+          "text": "#D9D9D9"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"wall\"></div><div class=\"wall-grain\"></div><div class=\"prison-card\"><div class=\"card-back\"></div><div class=\"card-face\"><div class=\"ink-stamp\"></div><div class=\"card-text\">{{text}}</div></div></div><div class=\"bar-shadow bar-1\"></div><div class=\"bar-shadow bar-2\"></div><div class=\"bar-shadow bar-3\"></div>",
+        "cueCss": ".wall{position:absolute;inset:0;background:#1A1A1A;}.wall-grain{position:absolute;inset:0;background-image:radial-gradient(circle at 30% 40%, #2E2E2E 1px, transparent 1px), radial-gradient(circle at 70% 60%, #2E2E2E 1px, transparent 1px);background-size:120px 120px, 160px 160px;opacity:0.3;}\n.prison-card{position:absolute;left:340px;top:390px;width:420px;height:260px;transform:rotate(-8deg);transform-origin:center;}.card-back{position:absolute;inset:0;background:#2E2E2E;border-radius:6px;box-shadow:0 0 0 2px #0D0D0D, inset 0 0 0 1px #5C5C5C;}.card-face{position:absolute;inset:0;background:#1A1A1A;border-radius:6px;box-shadow:0 0 0 2px #0D0D0D, inset 0 0 0 1px #5C5C5C;overflow:hidden;}.ink-stamp{position:absolute;left:20px;top:20px;right:20px;bottom:20px;background:#0D0D0D;opacity:0;}.card-text{position:absolute;left:30px;top:50%;transform:translateY(-50%);font-family:var(--wt-font);font-size:var(--wt-size);color:#D9D9D9;letter-spacing:2px;}.bar-shadow{position:absolute;background:#0D0D0D;opacity:0.35;}.bar-1{left:520px;top:0;width:60px;height:1080px;transform:rotate(18deg);}.bar-2{left:660px;top:0;width:60px;height:1080px;transform:rotate(18deg);}.bar-3{left:800px;top:0;width:60px;height:1080px;transform:rotate(18deg);}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": 58.0,
+          "fontWeight": 400.0,
+          "strokeWidth": 2.0,
+          "color": "#D9D9D9",
+          "strokeColor": "#0D0D0D"
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600.0,
+          "resolveMs": 450.0,
+          "tracks": [
+            {
+              "selector": ".prison-card",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.35,
+              "ease": "power2.out",
+              "from": {
+                "x": 180.0,
+                "y": 120.0,
+                "rotation": -18.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "x": 0.0,
+                "y": 0.0,
+                "rotation": -8.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".card-back",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.35,
+              "ease": "power2.inOut",
+              "from": {
+                "rotationY": 0.0
+              },
+              "to": {
+                "rotationY": 80.0
+              }
+            },
+            {
+              "selector": ".card-face",
+              "phase": "build",
+              "start": 0.15,
+              "end": 0.5,
+              "ease": "power2.inOut",
+              "from": {
+                "rotationY": -80.0
+              },
+              "to": {
+                "rotationY": 0.0
+              }
+            },
+            {
+              "selector": ".ink-stamp",
+              "phase": "build",
+              "start": 0.35,
+              "end": 0.75,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.6,
+                "scaleY": 0.6
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".bar-1",
+              "phase": "build",
+              "start": 0.2,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": {
+                "y": -200.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 0.35
+              }
+            },
+            {
+              "selector": ".bar-2",
+              "phase": "build",
+              "start": 0.25,
+              "end": 0.65,
+              "ease": "power2.out",
+              "from": {
+                "y": -200.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 0.35
+              }
+            },
+            {
+              "selector": ".bar-3",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.7,
+              "ease": "power2.out",
+              "from": {
+                "y": -200.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 0.35
+              }
+            },
+            {
+              "selector": ".ink-stamp",
+              "phase": "breathe",
+              "start": 0.75,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "opacity": 0.85
+              },
+              "to": {
+                "opacity": 1.0
+              },
+              "repeat": 2,
+              "yoyo": true
+            },
+            {
+              "selector": ".card-face",
+              "phase": "breathe",
+              "start": 0.75,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "y": 0.0
+              },
+              "to": {
+                "y": -3.0
+              },
+              "repeat": 2,
+              "yoyo": true
+            },
+            {
+              "selector": ".prison-card",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "x": 0.0,
+                "y": 0.0,
+                "rotation": -8.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "x": -180.0,
+                "y": 120.0,
+                "rotation": 2.0,
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".bar-1",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 0.35
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".bar-2",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 0.35
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".bar-3",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 0.35
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "e35481336037515d23d33bf7e2b03d84c752c6d14d0092ffffdec04ead531e38",
+      "rendered_preview_hash": null
+    },
+    {
+      "id": "B",
+      "name": "铸币牢笼",
+      "art_direction_contract": {
+        "主题": "监狱风格",
+        "必需语汇": {
+          "代币": "圆形金属片，边缘有齿纹，表面拉丝",
+          "浮雕": "冲压形成的凸起囚犯编号，边缘有高光",
+          "台面": "哑光金属板，有细微划痕",
+          "铆钉": "半球形凸起，排列在左侧",
+          "字幕": "位于币面中央，字体为Cubic 11，颜色为金属浮雕色"
+        }
+      },
+      "design_spec": {
+        "核心隐喻": "入狱铸币——代币落下冲压出囚犯编号，像被烙上身份",
+        "轮廓": "代币为圆形，直径约300px，边缘有齿纹",
+        "字体": "Cubic 11，常规400，禁止伪粗体",
+        "材质": "拉丝金属、冲压浮雕、哑光台面、铆钉凸起",
+        "布局": {
+          "代币": "位于画布中央偏右，直径约300px",
+          "铆钉": "左侧垂直排列，间距约80px，共5颗",
+          "台面": "全画布背景，金属颗粒低",
+          "字幕": "在代币中央，单行，字号约56px"
+        }
+      },
+      "composition_family": "一枚厚重的监狱代币从上方落下，砸在金属台面上产生冲压浮雕，币面中央的囚犯编号被压出。背景是深色金属板，左侧有铆钉排列，右侧留出反光轨道。字幕位于币面中央，被浮雕边缘包围。",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#2B2B2B",
+          "percent": 40
+        },
+        {
+          "role": "primary",
+          "hex": "#6E6E6E",
+          "percent": 22
+        },
+        {
+          "role": "contrast",
+          "hex": "#C0C0C0",
+          "percent": 18
+        },
+        {
+          "role": "highlight",
+          "hex": "#8B8B8B",
+          "percent": 12
+        },
+        {
+          "role": "support",
+          "hex": "#3D3D3D",
+          "percent": 5
+        },
+        {
+          "role": "shadow",
+          "hex": "#111111",
+          "percent": 3
+        }
+      ],
+      "MaterialContract": {
+        "material": "金属代币、冲压浮雕、金属台面、铆钉",
+        "selectors": [
+          ".coin",
+          ".coin-rim",
+          ".emboss",
+          ".table",
+          ".rivet",
+          ".glint"
+        ],
+        "实际材质层": "代币为拉丝金属，边缘有齿纹；浮雕为冲压形成的凸起字面；台面为哑光金属板；铆钉为半球形凸起；反光为不等间隔的细长光带。"
+      },
+      "MotionContract": {
+        "entrance": "代币从上方落下，接触台面后冲压浮雕建立字面深度，铆钉依次亮起",
+        "hold": "浮雕边缘有慢速分层反光，代币有极轻微的旋转，铆钉保持微光",
+        "exit": "代币松模旋出，浮雕被压平，铆钉暗去，代币滚出画面"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "铸币牢笼",
+        "id": "theme-9d089e5fc1d96dc2e5fd9bcd",
+        "concept": "监狱代币落下冲压浮雕，铆钉亮起，反光分层",
+        "palette": {
+          "primary": "#6E6E6E",
+          "secondary": "",
+          "background": "",
+          "accent": "",
+          "text": "#C0C0C0"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"table\"></div><div class=\"table-scratch\"></div><div class=\"coin\"><div class=\"coin-rim\"></div><div class=\"emboss\"></div><div class=\"coin-text\">{{text}}</div></div><div class=\"rivet r1\"></div><div class=\"rivet r2\"></div><div class=\"rivet r3\"></div><div class=\"rivet r4\"></div><div class=\"rivet r5\"></div><div class=\"glint g1\"></div><div class=\"glint g2\"></div><div class=\"glint g3\"></div>",
+        "cueCss": ".table{position:absolute;inset:0;background:#2B2B2B;}.table-scratch{position:absolute;inset:0;background-image:linear-gradient(45deg, #3D3D3D 1px, transparent 1px), linear-gradient(-45deg, #3D3D3D 1px, transparent 1px);background-size:80px 80px, 100px 100px;opacity:0.2;}\n.coin{position:absolute;left:760px;top:390px;width:300px;height:300px;border-radius:50%;background:#2B2B2B;box-shadow:0 0 0 4px #111111, inset 0 0 0 2px #6E6E6E;}.coin-rim{position:absolute;inset:8px;border-radius:50%;background:repeating-conic-gradient(#3D3D3D 0deg 10deg, #2B2B2B 10deg 20deg);}.emboss{position:absolute;left:30px;top:30px;right:30px;bottom:30px;border-radius:50%;background:#3D3D3D;opacity:0;}.coin-text{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--wt-font);font-size:var(--wt-size);color:#C0C0C0;letter-spacing:1px;}.rivet{position:absolute;width:24px;height:24px;border-radius:50%;background:#3D3D3D;box-shadow:0 0 0 2px #111111, inset 0 0 0 1px #6E6E6E;}.r1{left:180px;top:200px;}.r2{left:180px;top:280px;}.r3{left:180px;top:360px;}.r4{left:180px;top:440px;}.r5{left:180px;top:520px;}.glint{position:absolute;height:4px;background:#8B8B8B;opacity:0;}.g1{left:780px;top:420px;width:80px;transform:rotate(15deg);}.g2{left:820px;top:500px;width:60px;transform:rotate(-10deg);}.g3{left:900px;top:460px;width:100px;transform:rotate(25deg);}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": 56.0,
+          "fontWeight": 400.0,
+          "strokeWidth": 2.0,
+          "color": "#C0C0C0",
+          "strokeColor": "#111111"
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 650.0,
+          "resolveMs": 400.0,
+          "tracks": [
+            {
+              "selector": ".coin",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.3,
+              "ease": "power2.in",
+              "from": {
+                "y": -400.0,
+                "opacity": 0.0
+              },
+              "to": {
+                "y": 0.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".emboss",
+              "phase": "build",
+              "start": 0.25,
+              "end": 0.55,
+              "ease": "power3.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.7,
+                "scaleY": 0.7
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".r1",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.5,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".r2",
+              "phase": "build",
+              "start": 0.35,
+              "end": 0.55,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".r3",
+              "phase": "build",
+              "start": 0.4,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".r4",
+              "phase": "build",
+              "start": 0.45,
+              "end": 0.65,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".r5",
+              "phase": "build",
+              "start": 0.5,
+              "end": 0.7,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".g1",
+              "phase": "breathe",
+              "start": 0.7,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "opacity": 0.0,
+                "x": 0.0
+              },
+              "to": {
+                "opacity": 0.6,
+                "x": 20.0
+              },
+              "repeat": 3,
+              "yoyo": true
+            },
+            {
+              "selector": ".g2",
+              "phase": "breathe",
+              "start": 0.72,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "opacity": 0.0,
+                "x": 0.0
+              },
+              "to": {
+                "opacity": 0.5,
+                "x": -15.0
+              },
+              "repeat": 3,
+              "yoyo": true
+            },
+            {
+              "selector": ".g3",
+              "phase": "breathe",
+              "start": 0.74,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "opacity": 0.0,
+                "x": 0.0
+              },
+              "to": {
+                "opacity": 0.7,
+                "x": 25.0
+              },
+              "repeat": 3,
+              "yoyo": true
+            },
+            {
+              "selector": ".coin",
+              "phase": "breathe",
+              "start": 0.7,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "rotation": 0.0
+              },
+              "to": {
+                "rotation": 2.0
+              },
+              "repeat": 2,
+              "yoyo": true
+            },
+            {
+              "selector": ".coin",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "x": 0.0,
+                "y": 0.0,
+                "rotation": 0.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "x": 200.0,
+                "y": 150.0,
+                "rotation": 30.0,
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".emboss",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              },
+              "to": {
+                "opacity": 0.0,
+                "scaleX": 0.8,
+                "scaleY": 0.8
+              }
+            },
+            {
+              "selector": ".r1",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".r2",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".r3",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".r4",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".r5",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "60a288335201d478e5829abae580ea96993cfae8fc3ac3cbe045eefd1428f6bb",
+      "rendered_preview_hash": null
+    },
+    {
+      "id": "C",
+      "name": "监视器余辉",
+      "art_direction_contract": {
+        "主题": "监狱风格",
+        "必需语汇": {
+          "监视器": "老式CRT，圆角矩形机壳，屏幕略凸",
+          "磷光": "屏幕内涂层，字面周围有余辉",
+          "扫描噪声": "低强度水平线，在玻璃内移动",
+          "旋钮": "左侧圆柱形凸起，有刻度",
+          "字幕": "位于屏幕中央，字体为Cubic 11，颜色为磷光色"
+        }
+      },
+      "design_spec": {
+        "核心隐喻": "监狱监控——CRT亮线开机，切片锁定囚犯编号，像被监视记录",
+        "轮廓": "监视器为圆角矩形，屏幕略凸，机壳有厚度",
+        "字体": "Cubic 11，常规400，禁止伪粗体",
+        "材质": "玻璃屏、磷光涂层、塑料机壳、旋钮凸起",
+        "布局": {
+          "监视器": "位于画布中央，宽约560px，高约420px",
+          "旋钮": "左侧垂直排列，间距约60px，共3颗",
+          "散热孔": "右侧水平排列，间距约20px，共6条",
+          "字幕": "在屏幕中央，单行，字号约54px"
+        }
+      },
+      "composition_family": "一台老式CRT监视器占据画面中央，屏幕亮起后出现局部不对称切片，玻璃内有低强度扫描噪声。背景是深色机壳，左侧有旋钮，右侧有散热孔。字幕在屏幕中央，被磷光余辉包围。",
+      "ColorRole": [
+        {
+          "role": "base",
+          "hex": "#1F1F1F",
+          "percent": 42
+        },
+        {
+          "role": "primary",
+          "hex": "#4A4A4A",
+          "percent": 20
+        },
+        {
+          "role": "contrast",
+          "hex": "#B8B8B8",
+          "percent": 16
+        },
+        {
+          "role": "highlight",
+          "hex": "#6E6E6E",
+          "percent": 12
+        },
+        {
+          "role": "support",
+          "hex": "#2E2E2E",
+          "percent": 7
+        },
+        {
+          "role": "shadow",
+          "hex": "#0A0A0A",
+          "percent": 3
+        }
+      ],
+      "MaterialContract": {
+        "material": "CRT玻璃屏、磷光涂层、塑料机壳、旋钮、散热孔",
+        "selectors": [
+          ".monitor",
+          ".screen",
+          ".phosphor",
+          ".scanline",
+          ".knob",
+          ".vent",
+          ".glow"
+        ],
+        "实际材质层": "屏幕为玻璃，内有磷光涂层；机壳为深色塑料；旋钮为圆柱形凸起；散热孔为细长条；扫描噪声为低强度水平线。"
+      },
+      "MotionContract": {
+        "entrance": "亮线开机，屏幕从中心向外展开，局部不对称切片锁定，旋钮亮起",
+        "hold": "玻璃内低强度扫描噪声缓慢移动，磷光余辉在字面周围轻微波动",
+        "exit": "压线收点，屏幕从边缘向中心收缩，旋钮暗去，余辉消散"
+      },
+      "generated_source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "name": "监视器余辉",
+        "id": "theme-4ead2da20395c0f0bfa1575f",
+        "concept": "CRT亮线开机，切片锁定，磷光余辉，扫描噪声",
+        "palette": {
+          "primary": "#4A4A4A",
+          "secondary": "",
+          "background": "",
+          "accent": "",
+          "text": "#B8B8B8"
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"crt-bg\"></div><div class=\"crt-grain\"></div><div class=\"monitor\"><div class=\"screen\"><div class=\"phosphor\"></div><div class=\"scanline s1\"></div><div class=\"scanline s2\"></div><div class=\"scanline s3\"></div><div class=\"screen-text\">{{text}}</div></div></div><div class=\"knob k1\"></div><div class=\"knob k2\"></div><div class=\"knob k3\"></div><div class=\"vent v1\"></div><div class=\"vent v2\"></div><div class=\"vent v3\"></div><div class=\"vent v4\"></div><div class=\"vent v5\"></div><div class=\"vent v6\"></div><div class=\"glow\"></div>",
+        "cueCss": ".crt-bg{position:absolute;inset:0;background:#1F1F1F;}.crt-grain{position:absolute;inset:0;background-image:repeating-linear-gradient(0deg, #2E2E2E 0px, #2E2E2E 1px, transparent 1px, transparent 4px);opacity:0.15;}\n.monitor{position:absolute;left:680px;top:330px;width:560px;height:420px;background:#1F1F1F;border-radius:12px;box-shadow:0 0 0 4px #0A0A0A, inset 0 0 0 2px #4A4A4A;}.screen{position:absolute;left:20px;top:20px;right:20px;bottom:20px;background:#0A0A0A;border-radius:6px;overflow:hidden;}.phosphor{position:absolute;inset:0;background:#1F1F1F;opacity:0;}.scanline{position:absolute;left:0;right:0;height:2px;background:#4A4A4A;opacity:0;}.s1{top:80px;}.s2{top:160px;}.s3{top:240px;}.screen-text{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-family:var(--wt-font);font-size:var(--wt-size);color:#B8B8B8;letter-spacing:1px;}.knob{position:absolute;width:28px;height:28px;border-radius:50%;background:#2E2E2E;box-shadow:0 0 0 2px #0A0A0A, inset 0 0 0 1px #6E6E6E;}.k1{left:600px;top:380px;}.k2{left:600px;top:440px;}.k3{left:600px;top:500px;}.vent{position:absolute;width:60px;height:6px;background:#2E2E2E;border-radius:2px;}.v1{left:1280px;top:380px;}.v2{left:1280px;top:400px;}.v3{left:1280px;top:420px;}.v4{left:1280px;top:440px;}.v5{left:1280px;top:460px;}.v6{left:1280px;top:480px;}.glow{position:absolute;left:700px;top:350px;width:520px;height:380px;border-radius:8px;background:radial-gradient(ellipse at center, #4A4A4A 0%, transparent 70%);opacity:0;}",
+        "notes": "",
+        "appearance": {
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": 54.0,
+          "fontWeight": 400.0,
+          "strokeWidth": 2.0,
+          "color": "#B8B8B8",
+          "strokeColor": "#0A0A0A"
+        },
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 700.0,
+          "resolveMs": 450.0,
+          "tracks": [
+            {
+              "selector": ".screen",
+              "phase": "build",
+              "start": 0.0,
+              "end": 0.25,
+              "ease": "power2.out",
+              "from": {
+                "scaleX": 0.1,
+                "scaleY": 0.1,
+                "opacity": 0.0
+              },
+              "to": {
+                "scaleX": 1.0,
+                "scaleY": 1.0,
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".phosphor",
+              "phase": "build",
+              "start": 0.2,
+              "end": 0.5,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0
+              },
+              "to": {
+                "opacity": 1.0
+              }
+            },
+            {
+              "selector": ".s1",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.55,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "x": -30.0
+              },
+              "to": {
+                "opacity": 0.4,
+                "x": 0.0
+              }
+            },
+            {
+              "selector": ".s2",
+              "phase": "build",
+              "start": 0.35,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "x": 30.0
+              },
+              "to": {
+                "opacity": 0.3,
+                "x": 0.0
+              }
+            },
+            {
+              "selector": ".s3",
+              "phase": "build",
+              "start": 0.4,
+              "end": 0.65,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "x": -20.0
+              },
+              "to": {
+                "opacity": 0.35,
+                "x": 0.0
+              }
+            },
+            {
+              "selector": ".k1",
+              "phase": "build",
+              "start": 0.5,
+              "end": 0.7,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".k2",
+              "phase": "build",
+              "start": 0.55,
+              "end": 0.75,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".k3",
+              "phase": "build",
+              "start": 0.6,
+              "end": 0.8,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0,
+                "scaleX": 0.5,
+                "scaleY": 0.5
+              },
+              "to": {
+                "opacity": 1.0,
+                "scaleX": 1.0,
+                "scaleY": 1.0
+              }
+            },
+            {
+              "selector": ".glow",
+              "phase": "build",
+              "start": 0.4,
+              "end": 0.7,
+              "ease": "power2.out",
+              "from": {
+                "opacity": 0.0
+              },
+              "to": {
+                "opacity": 0.5
+              }
+            },
+            {
+              "selector": ".s1",
+              "phase": "breathe",
+              "start": 0.7,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "y": 80.0
+              },
+              "to": {
+                "y": 84.0
+              },
+              "repeat": 4,
+              "yoyo": true
+            },
+            {
+              "selector": ".s2",
+              "phase": "breathe",
+              "start": 0.72,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "y": 160.0
+              },
+              "to": {
+                "y": 156.0
+              },
+              "repeat": 4,
+              "yoyo": true
+            },
+            {
+              "selector": ".s3",
+              "phase": "breathe",
+              "start": 0.74,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "y": 240.0
+              },
+              "to": {
+                "y": 244.0
+              },
+              "repeat": 4,
+              "yoyo": true
+            },
+            {
+              "selector": ".phosphor",
+              "phase": "breathe",
+              "start": 0.7,
+              "end": 0.95,
+              "ease": "sine.inOut",
+              "from": {
+                "opacity": 0.9
+              },
+              "to": {
+                "opacity": 1.0
+              },
+              "repeat": 3,
+              "yoyo": true
+            },
+            {
+              "selector": ".screen",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "scaleX": 1.0,
+                "scaleY": 1.0,
+                "opacity": 1.0
+              },
+              "to": {
+                "scaleX": 0.1,
+                "scaleY": 0.1,
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".phosphor",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".k1",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".k2",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".k3",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 1.0
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            },
+            {
+              "selector": ".glow",
+              "phase": "resolve",
+              "start": 0.95,
+              "end": 1.0,
+              "ease": "power2.in",
+              "from": {
+                "opacity": 0.5
+              },
+              "to": {
+                "opacity": 0.0
+              }
+            }
+          ]
+        }
+      },
+      "generated_source_hash": "078b836acf49ecd49f5e3d2a3bf362858d792ab3a1549e65408e613e5018f35e",
+      "rendered_preview_hash": null
+    }
+  ],
+  "provider_inputs": [],
+  "status": "authored-awaiting-pixel-review",
+  "cache_key": "cbd9da0b337ddd115d7cfca4d90d9e80c0264cc0d5d34d65fce4b7a98af38e85",
+  "historical_source": {
+    "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "source_sha256": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+    "original_path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\fbbc674ba397498e8d0d0c91ba017d81\\creative\\provider-original.txt",
+    "replay_mode": "authorized safe derivative",
+    "original_unchanged": true
+  },
+  "aggregate_technical_errors": [
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "contrast"
+      },
+      "original_value": "text",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "highlight"
+      },
+      "original_value": "accent",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate",
+      "preserve": "move original stage fragment and CSS into cue; never delete its artwork"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+      "category": "numeric_range",
+      "repair": "patch",
+      "context": {
+        "phase": "build",
+        "selector": ".card-back"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -80,
+        "maximum": 80
+      },
+      "original_value": 180,
+      "original_type": "int",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+      "category": "numeric_range",
+      "repair": "patch",
+      "context": {
+        "phase": "build",
+        "selector": ".card-face"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -80,
+        "maximum": 80
+      },
+      "original_value": -180,
+      "original_type": "int",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "contrast"
+      },
+      "original_value": "text",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "highlight"
+      },
+      "original_value": "accent",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate",
+      "preserve": "move original stage fragment and CSS into cue; never delete its artwork"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "contrast"
+      },
+      "original_value": "text",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "highlight"
+      },
+      "original_value": "accent",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate",
+      "preserve": "move original stage fragment and CSS into cue; never delete its artwork"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch",
+      "meaning": "convert the same comma-separated selectors to an array; no selector may be dropped",
+      "replacement_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "const": [
+          ".card-face",
+          ".card-back",
+          ".wall",
+          ".bar-shadow",
+          ".ink-stamp"
+        ]
+      },
+      "original_value": ".card-face, .card-back, .wall, .bar-shadow, .ink-stamp",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch",
+      "meaning": "convert the same comma-separated selectors to an array; no selector may be dropped",
+      "replacement_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "const": [
+          ".coin",
+          ".coin-rim",
+          ".emboss",
+          ".table",
+          ".rivet",
+          ".glint"
+        ]
+      },
+      "original_value": ".coin, .coin-rim, .emboss, .table, .rivet, .glint",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch",
+      "meaning": "convert the same comma-separated selectors to an array; no selector may be dropped",
+      "replacement_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "const": [
+          ".monitor",
+          ".screen",
+          ".phosphor",
+          ".scanline",
+          ".knob",
+          ".vent",
+          ".glow"
+        ]
+      },
+      "original_value": ".monitor, .screen, .phosphor, .scanline, .knob, .vent, .glow",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].MaterialContract",
+      "category": "structural",
+      "repair": "regenerate",
+      "constraint": "材质没有实际图层：.wall"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].MaterialContract",
+      "category": "structural",
+      "repair": "regenerate",
+      "constraint": "材质没有实际图层：.table"
+    }
+  ],
+  "technical_repairs": [
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "4c424a8273af40029b3cd7d13bea8cd6",
+      "operation": "local_stage_relocation",
+      "model_calls": 0,
+      "actual_cost_usd": 0,
+      "changed_paths": [
+        "candidates[0].generated_source.cueCss",
+        "candidates[0].generated_source.cueHtml",
+        "candidates[0].generated_source.stageCss",
+        "candidates[0].generated_source.stageHtml"
+      ],
+      "before_hash": "ebdbc55c6b1811a447809120ca7a3d416f3d553ad1e13f5589a601af7b759872",
+      "after_hash": "2989227c45799967302f86386fc690d9131a4cfac0030e5f62e071718ce0100c",
+      "validation": {
+        "passed": false,
+        "error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。"
+      },
+      "status": "applied"
+    },
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "6d24079fc35544d5892fb78852d71bc6",
+      "operation": "local_stage_relocation",
+      "model_calls": 0,
+      "actual_cost_usd": 0,
+      "changed_paths": [
+        "candidates[1].generated_source.cueCss",
+        "candidates[1].generated_source.cueHtml",
+        "candidates[1].generated_source.stageCss",
+        "candidates[1].generated_source.stageHtml"
+      ],
+      "before_hash": "2989227c45799967302f86386fc690d9131a4cfac0030e5f62e071718ce0100c",
+      "after_hash": "5ad79191fe6aa9e882b6189faf6a1acc9d5b69d513c3147076cd46dc91095c39",
+      "validation": {
+        "passed": false,
+        "error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。"
+      },
+      "status": "applied"
+    },
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "6b537f352ae74e3f8f665ab7c7faec7b",
+      "operation": "local_stage_relocation",
+      "model_calls": 0,
+      "actual_cost_usd": 0,
+      "changed_paths": [
+        "candidates[2].generated_source.cueCss",
+        "candidates[2].generated_source.cueHtml",
+        "candidates[2].generated_source.stageCss",
+        "candidates[2].generated_source.stageHtml"
+      ],
+      "before_hash": "5ad79191fe6aa9e882b6189faf6a1acc9d5b69d513c3147076cd46dc91095c39",
+      "after_hash": "a6bc6c7772a5c285783c69b1922e719342352f8cf7c44ece14054c0877ef2f44",
+      "validation": {
+        "passed": false,
+        "error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。"
+      },
+      "status": "applied"
+    },
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "5e803422517a4efca079f18034a2c31e",
+      "operation": "local_exact_metadata",
+      "model_calls": 0,
+      "actual_cost_usd": 0,
+      "allowed_paths": [
+        "candidates[0].ColorRole[2].role",
+        "candidates[0].ColorRole[3].role",
+        "candidates[1].ColorRole[2].role",
+        "candidates[1].ColorRole[3].role",
+        "candidates[2].ColorRole[2].role",
+        "candidates[2].ColorRole[3].role",
+        "candidates[0].MaterialContract.selectors",
+        "candidates[1].MaterialContract.selectors",
+        "candidates[2].MaterialContract.selectors"
+      ],
+      "changed_paths": [
+        "candidates[0].ColorRole[2].role",
+        "candidates[0].ColorRole[3].role",
+        "candidates[0].MaterialContract.selectors",
+        "candidates[1].ColorRole[2].role",
+        "candidates[1].ColorRole[3].role",
+        "candidates[1].MaterialContract.selectors",
+        "candidates[2].ColorRole[2].role",
+        "candidates[2].ColorRole[3].role",
+        "candidates[2].MaterialContract.selectors"
+      ],
+      "before_hash": "a6bc6c7772a5c285783c69b1922e719342352f8cf7c44ece14054c0877ef2f44",
+      "after_hash": "d388ef19420ea66c85a47e15bf5065fa17448f215d7063e6abc34b9e7eb046bd",
+      "validation": {
+        "passed": false,
+        "error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。"
+      },
+      "status": "applied"
+    },
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "394595ee744a48b49a1d7a86b03bd7f9",
+      "operation": "technical_patch",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "allowed_paths": [
+        "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+        "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY"
+      ],
+      "status": "applied",
+      "actual_cost_usd": null,
+      "provider_request_id": "cf832857-4ac4-4963-b6ec-eaebe14f8fa8",
+      "input_budget": {
+        "operation": "numeric_patch",
+        "policy": {
+          "input_tokens": 6000,
+          "output_tokens": 4096,
+          "context_tokens": 12288,
+          "images": 0,
+          "image_side": 0,
+          "image_bytes": 0,
+          "payload_bytes": 128000
+        },
+        "text_utf8_bytes": 1830,
+        "schema_utf8_bytes": 709,
+        "images": [],
+        "image_count": 0,
+        "payload_utf8_bytes": 2763,
+        "input_token_estimate": 847,
+        "image_token_reserve": 0,
+        "output_token_reserve": 4096,
+        "combined_token_reserve": 4943,
+        "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+        "source_scope": {
+          "allowed_paths": [
+            "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+            "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY"
+          ],
+          "kind": "validator_owned_leaves_and_css_values"
+        },
+        "image_limit": 0,
+        "passed": true
+      },
+      "reported_usage": {
+        "prompt_tokens": 523,
+        "completion_tokens": 102,
+        "total_tokens": 625
+      },
+      "changed_paths": [
+        "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+        "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY"
+      ],
+      "before_hash": "d388ef19420ea66c85a47e15bf5065fa17448f215d7063e6abc34b9e7eb046bd",
+      "after_hash": "4ec7283d600cd35a84369d324619cd2e6fc685c859f88d754ad9667846ef783b",
+      "validation": {
+        "passed": true
+      },
+      "elapsed_seconds": 1.6560000000026776
+    }
+  ],
+  "technical_repaired_payload_hash": "4ec7283d600cd35a84369d324619cd2e6fc685c859f88d754ad9667846ef783b"
+}

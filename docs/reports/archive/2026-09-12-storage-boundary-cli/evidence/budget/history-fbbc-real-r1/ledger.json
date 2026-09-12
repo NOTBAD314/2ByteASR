@@ -1,0 +1,391 @@
+{
+  "version": "caption-creative-source-3",
+  "raw_user_prompt": "user-defined 游戏字幕；保持指定历史候选的设计意图，仅修复技术错误。",
+  "raw_prompt_hash": "4c100319af869f72ae1a641ceb15786157761360950af82662982174a807e35b",
+  "reference_files": [],
+  "accepted_positive_references": [],
+  "negative_references": [],
+  "priority": [
+    "raw_user_prompt",
+    "current_positive_references",
+    "accepted_history",
+    "media_and_caption",
+    "technical_contract",
+    "aesthetic_skills",
+    "local_defaults"
+  ],
+  "theme": "user-defined",
+  "stages": [],
+  "candidates": [],
+  "provider_inputs": [],
+  "status": "created",
+  "cache_key": "cbd9da0b337ddd115d7cfca4d90d9e80c0264cc0d5d34d65fce4b7a98af38e85",
+  "historical_source": {
+    "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "source_sha256": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+    "original_path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\fbbc674ba397498e8d0d0c91ba017d81\\creative\\provider-original.txt",
+    "replay_mode": "authorized safe derivative",
+    "original_unchanged": true
+  },
+  "aggregate_technical_errors": [
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "contrast"
+      },
+      "original_value": "text",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "highlight"
+      },
+      "original_value": "accent",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate",
+      "preserve": "move original stage fragment and CSS into cue; never delete its artwork"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+      "category": "numeric_range",
+      "repair": "patch",
+      "context": {
+        "phase": "build",
+        "selector": ".card-back"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -80,
+        "maximum": 80
+      },
+      "original_value": 180,
+      "original_type": "int",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+      "category": "numeric_range",
+      "repair": "patch",
+      "context": {
+        "phase": "build",
+        "selector": ".card-face"
+      },
+      "replacement_schema": {
+        "type": "number",
+        "minimum": -80,
+        "maximum": 80
+      },
+      "original_value": -180,
+      "original_type": "int",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "contrast"
+      },
+      "original_value": "text",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "highlight"
+      },
+      "original_value": "accent",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate",
+      "preserve": "move original stage fragment and CSS into cue; never delete its artwork"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "contrast"
+      },
+      "original_value": "text",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch",
+      "meaning": "rename existing role, preserving its color and percent",
+      "replacement_schema": {
+        "type": "string",
+        "const": "highlight"
+      },
+      "original_value": "accent",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate",
+      "preserve": "move original stage fragment and CSS into cue; never delete its artwork"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch",
+      "meaning": "convert the same comma-separated selectors to an array; no selector may be dropped",
+      "replacement_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "const": [
+          ".card-face",
+          ".card-back",
+          ".wall",
+          ".bar-shadow",
+          ".ink-stamp"
+        ]
+      },
+      "original_value": ".card-face, .card-back, .wall, .bar-shadow, .ink-stamp",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch",
+      "meaning": "convert the same comma-separated selectors to an array; no selector may be dropped",
+      "replacement_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "const": [
+          ".coin",
+          ".coin-rim",
+          ".emboss",
+          ".table",
+          ".rivet",
+          ".glint"
+        ]
+      },
+      "original_value": ".coin, .coin-rim, .emboss, .table, .rivet, .glint",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch",
+      "meaning": "convert the same comma-separated selectors to an array; no selector may be dropped",
+      "replacement_schema": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "const": [
+          ".monitor",
+          ".screen",
+          ".phosphor",
+          ".scanline",
+          ".knob",
+          ".vent",
+          ".glow"
+        ]
+      },
+      "original_value": ".monitor, .screen, .phosphor, .scanline, .knob, .vent, .glow",
+      "original_type": "str",
+      "exists": true
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].MaterialContract",
+      "category": "structural",
+      "repair": "regenerate",
+      "constraint": "材质没有实际图层：.wall"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].MaterialContract",
+      "category": "structural",
+      "repair": "regenerate",
+      "constraint": "材质没有实际图层：.table"
+    }
+  ],
+  "technical_repairs": [
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "13c292c956aa4c2c86f3cb154472b5c4",
+      "operation": "local_stage_relocation",
+      "model_calls": 0,
+      "actual_cost_usd": 0,
+      "changed_paths": [
+        "candidates[0].generated_source.cueCss",
+        "candidates[0].generated_source.cueHtml",
+        "candidates[0].generated_source.stageCss",
+        "candidates[0].generated_source.stageHtml"
+      ],
+      "before_hash": "ebdbc55c6b1811a447809120ca7a3d416f3d553ad1e13f5589a601af7b759872",
+      "after_hash": "2989227c45799967302f86386fc690d9131a4cfac0030e5f62e071718ce0100c",
+      "validation": {
+        "passed": false,
+        "error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。"
+      },
+      "status": "applied"
+    },
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "f55c0dc80c434fd1ab485230c0d5a3c9",
+      "operation": "local_stage_relocation",
+      "model_calls": 0,
+      "actual_cost_usd": 0,
+      "changed_paths": [
+        "candidates[1].generated_source.cueCss",
+        "candidates[1].generated_source.cueHtml",
+        "candidates[1].generated_source.stageCss",
+        "candidates[1].generated_source.stageHtml"
+      ],
+      "before_hash": "2989227c45799967302f86386fc690d9131a4cfac0030e5f62e071718ce0100c",
+      "after_hash": "5ad79191fe6aa9e882b6189faf6a1acc9d5b69d513c3147076cd46dc91095c39",
+      "validation": {
+        "passed": false,
+        "error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。"
+      },
+      "status": "applied"
+    },
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "7b0a47487d844ce1b0671c76a95df472",
+      "operation": "local_stage_relocation",
+      "model_calls": 0,
+      "actual_cost_usd": 0,
+      "changed_paths": [
+        "candidates[2].generated_source.cueCss",
+        "candidates[2].generated_source.cueHtml",
+        "candidates[2].generated_source.stageCss",
+        "candidates[2].generated_source.stageHtml"
+      ],
+      "before_hash": "5ad79191fe6aa9e882b6189faf6a1acc9d5b69d513c3147076cd46dc91095c39",
+      "after_hash": "a6bc6c7772a5c285783c69b1922e719342352f8cf7c44ece14054c0877ef2f44",
+      "validation": {
+        "passed": false,
+        "error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。"
+      },
+      "status": "applied"
+    },
+    {
+      "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "repair_request_id": "e4c8709d46f244d5ada5120540a3089a",
+      "operation": "technical_patch",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "allowed_paths": [
+        "candidates[0].ColorRole[2].role",
+        "candidates[0].ColorRole[3].role",
+        "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+        "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+        "candidates[1].ColorRole[2].role",
+        "candidates[1].ColorRole[3].role",
+        "candidates[2].ColorRole[2].role",
+        "candidates[2].ColorRole[3].role",
+        "candidates[0].MaterialContract.selectors",
+        "candidates[1].MaterialContract.selectors",
+        "candidates[2].MaterialContract.selectors"
+      ],
+      "status": "rejected",
+      "actual_cost_usd": null,
+      "provider_request_id": "6bac5952-e44b-4caa-915f-16aaa1bce210",
+      "input_budget": {
+        "operation": "local_patch",
+        "policy": {
+          "input_tokens": 6000,
+          "output_tokens": 4096,
+          "context_tokens": 16384,
+          "images": 1,
+          "image_side": 960,
+          "image_bytes": 120000,
+          "payload_bytes": 320000
+        },
+        "text_utf8_bytes": 7304,
+        "schema_utf8_bytes": 3082,
+        "images": [],
+        "image_count": 0,
+        "payload_utf8_bytes": 11372,
+        "input_token_estimate": 3462,
+        "image_token_reserve": 0,
+        "output_token_reserve": 4096,
+        "combined_token_reserve": 7558,
+        "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+        "source_scope": {
+          "allowed_paths": [
+            "candidates[0].ColorRole[2].role",
+            "candidates[0].ColorRole[3].role",
+            "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+            "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+            "candidates[1].ColorRole[2].role",
+            "candidates[1].ColorRole[3].role",
+            "candidates[2].ColorRole[2].role",
+            "candidates[2].ColorRole[3].role",
+            "candidates[0].MaterialContract.selectors",
+            "candidates[1].MaterialContract.selectors",
+            "candidates[2].MaterialContract.selectors"
+          ],
+          "kind": "validator_owned_leaves_and_css_values"
+        },
+        "image_limit": 1,
+        "passed": true
+      },
+      "reported_usage": {
+        "prompt_tokens": 1980,
+        "completion_tokens": 609,
+        "total_tokens": 2589
+      },
+      "error": "{'candidate_index': 2, 'path': 'candidates[2].MaterialContract.selectors', 'value': {'const': ['.monitor', '.screen', '.phosphor', '.scanline', '.knob', '.vent', '.glow'], 'items': {'type': 'string'}, 'type': 'array'}} is not valid under any of the given schemas\n\nFailed validating 'anyOf' in schema['properties']['patches']['items']:\n    {'anyOf': [{'type': 'object',\n                'additionalProperties': False,\n                'required': ['candidate_index', 'path', 'value'],\n                'p",
+      "elapsed_seconds": 5.186999999998079
+    }
+  ]
+}

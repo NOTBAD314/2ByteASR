@@ -1,0 +1,418 @@
+"""Aggregate technical diagnostics and apply bounded, inspectable transactions.
+
+The provider original is immutable. Only explicitly listed scalar leaves or
+CSS value spans may be patched; a failed structure replaces one candidate.
+"""
+import copy
+import hashlib
+import json
+import math
+import re
+import time
+import uuid
+from dataclasses import dataclass
+from html.parser import HTMLParser
+import jsonschema
+from .motion_spec_repair import changed_paths
+from .theme_motion import NUMERIC,MOTION_STATE_SCHEMA,SELECTOR,HOST_SELECTORS,validate_motion_spec
+
+
+@dataclass(frozen=True)
+class RepairResponse:
+    value: object
+    receipt: dict
+
+
+def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None):
+    """Shared production callbacks for UI generation and authorized replay."""
+    from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
+    def receipt():
+        trace=getattr(client,'invocation_trace',lambda:getattr(client,'last_invocation_trace',{}))()
+        return dict(provider_request_id=trace.get('request_id'),input_budget=trace.get('timings',{}).get('request_budget')
+                    or getattr(client,'last_timings',{}).get('request_budget'),
+                    reported_usage=trace.get('reported_usage'),actual_cost_usd=trace.get('actual_cost_usd'))
+    def patch(issues,repair_id,schema):
+        numeric=all(issue['replacement_schema'].get('type') in ('number','integer','boolean') for issue in issues)
+        if stage_callback:stage_callback(f'定点修复 {len(issues)} 个技术字段 · 完整重验')
+        text=('只修改白名单路径，保留全部未授权字段。CSS路径中的value@start:end只表示一个声明值，不能返回整段CSS。'
+              '数值必须为有限数字，不用百分比字符串；selector只从已有内容class选择，不能更改宿主。'
+              '返回严格JSON patches，每个path恰好一次。禁止返回完整主题或其他候选。\n'+canonical(dict(
+                  parent_request_id=parent_request_id,repair_request_id=repair_id,issues=issues))+'\nJSON Schema：'+canonical(schema))
+        raw=client.complete([{'role':'user','content':text}],timeout=45,max_tokens=4096,json_schema=schema,
+            operation_kind='numeric_patch' if numeric else 'local_patch',
+            input_scope={'allowed_paths':[issue['path'] for issue in issues],'kind':'validator_owned_leaves_and_css_values'},cancel_check=cancel_check)
+        return RepairResponse(raw,receipt())
+    def regenerate(brief,repair_id,schema):
+        if stage_callback:stage_callback(f"仅重做候选 {brief['candidate_id']} · 其余源码保持")
+        text=('仅生成下面指定的一个完整候选对象，id必须保持。其他候选仅提供DOM结构签名，不要输出或修改它们。'
+              '保持原始主题和该候选的设计意图，修复所有列出错误，使用独立DOM标签层级。主文字第一个有效帧必须可读，'
+              'build的正文opacity从1开始，使用位移或缩放等可见动作，装饰可以透明入场。\n'+canonical(brief)
+              +'\n实际技术契约：'+AUTHORED_TECHNICAL_DELIVERY+'\nJSON Schema：'+canonical(schema))
+        raw=client.complete([{'role':'user','content':text}],timeout=65,max_tokens=8000,json_schema=schema,
+            operation_kind='regenerate_candidate',input_scope={'kind':'single_candidate','candidate_index':brief['candidate_index'],
+                'other_candidates':'DOM signatures only'},cancel_check=cancel_check)
+        return RepairResponse(raw,receipt())
+    return patch,regenerate
+
+
+def canonical(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
+def digest(value):return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':')).encode('utf8')).hexdigest()
+def path_text(parts):return ''.join(f'[{p}]' if isinstance(p,int) else ('.' if n else '')+p for n,p in enumerate(parts))
+
+
+def path_parts(path):
+    if not re.fullmatch(r'[A-Za-z_]\w*(?:(?:\.[A-Za-z_]\w*)|(?:\[\d+\]))*',path):raise ValueError('Invalid patch path')
+    return [int(index) if index else name for name,index in re.findall(r'([A-Za-z_]\w*)|\[(\d+)\]',path)]
+
+
+def get_leaf(value,path):
+    for part in path_parts(path):value=value[part]
+    return value
+
+
+def set_leaf(value,path,replacement):
+    parts=path_parts(path)
+    for part in parts[:-1]:value=value[part]
+    value[parts[-1]]=replacement
+
+
+def css_values(text):
+    """Lex declaration values with quoted strings, comments and nested functions."""
+    begin=0;depth=0;paren=0;quote='';comment=False;escaped=False;colon=None;selector=''
+    i=0
+    while i<len(text):
+        char=text[i]
+        if comment:
+            if text[i:i+2]=='*/':comment=False;i+=2;continue
+        elif quote:
+            if escaped:escaped=False
+            elif char=='\\':escaped=True
+            elif char==quote:quote=''
+        elif text[i:i+2]=='/*':comment=True;i+=2;continue
+        elif char in '\"\'':quote=char
+        elif char=='(':paren+=1
+        elif char==')':paren=max(0,paren-1)
+        elif not paren:
+            if char=='{':selector=text[begin:i].strip();depth+=1;begin=i+1;colon=None
+            elif char==':' and depth and colon is None:colon=i
+            elif char in ';}':
+                if depth and colon is not None:
+                    prop=text[begin:colon].strip()
+                    if re.fullmatch(r'[-A-Za-z][\w-]*',prop):
+                        start=colon+1
+                        while start<i and text[start].isspace():start+=1
+                        end=i
+                        while end>start and text[end-1].isspace():end-=1
+                        yield dict(property=prop,start=start,end=end,value=text[start:end],selector=selector)
+                if char=='}':depth=max(0,depth-1)
+                begin=i+1;colon=None
+        i+=1
+
+
+def local_context(source,selector):
+    targets=set(re.findall(r'\.([A-Za-z][\w-]*)',selector))
+    class Nodes(HTMLParser):
+        def __init__(self):super().__init__();self.stack=[];self.chains=[]
+        def handle_starttag(self,tag,attrs):
+            row={'tag':tag,'attributes':dict(attrs)}
+            if targets.intersection(dict(attrs).get('class','').split()):self.chains.append([*self.stack,row])
+            if tag not in ('br','hr','img','input','meta','link'):self.stack.append(row)
+        def handle_startendtag(self,tag,attrs):
+            self.handle_starttag(tag,attrs)
+            if self.stack and self.stack[-1]['tag']==tag:self.stack.pop()
+        def handle_endtag(self,tag):
+            for i in range(len(self.stack)-1,-1,-1):
+                if self.stack[i]['tag']==tag:del self.stack[i:];break
+    nodes=Nodes();nodes.feed(source.get('cueHtml',''))
+    classes={name for chain in nodes.chains for node in chain for name in node['attributes'].get('class','').split()}
+    css=source.get('cueCss','')+'\n'+source.get('stageCss','')
+    declarations=list(css_values(css))
+    return dict(parent_structure=nodes.chains,css_variables={d['property']:d['value'] for d in declarations if d['property'].startswith('--')},
+        related_declarations=[{k:d[k] for k in ('selector','property','value')} for d in declarations
+                              if classes.intersection(re.findall(r'\.([A-Za-z][\w-]*)',d['selector']))])
+
+
+def semantic_body_classes(markup):
+    class Body(HTMLParser):
+        def __init__(self):super().__init__();self.stack=[];self.classes=set()
+        def handle_starttag(self,tag,attrs):
+            if tag not in ('br','hr','img','input','meta','link'):self.stack.append((tag,dict(attrs)))
+        def handle_startendtag(self,tag,attrs):pass
+        def handle_endtag(self,tag):
+            for index in range(len(self.stack)-1,-1,-1):
+                if self.stack[index][0]==tag:del self.stack[index:];break
+        def handle_data(self,text):
+            if re.search(r'\{\{\s*(?:text|words)\s*\}\}',text) and not any(attrs.get('aria-hidden')=='true' for _,attrs in self.stack):
+                self.classes.update(name for _,attrs in self.stack for name in attrs.get('class','').split())
+                if '{{words}}' in text:self.classes.add('wt-w')
+    body=Body();body.feed(markup);return body.classes
+
+
+def collect_issues(payload,ledger):
+    from .caption_creative_pipeline import AUTHORED_OUTPUT_SCHEMA,adapt_candidate,validate_material_contract
+    from .web_theme import sanitize_html,sanitize_css,_FORBIDDEN_CSS_TOKENS
+    issues=[];seen=set()
+    def add(index,path,category,*,schema=None,value=None,exists=True,**details):
+        key=(path,category)
+        if key in seen:return
+        seen.add(key)
+        row=dict(candidate_index=index,path=path,category=category,repair='patch' if schema else 'regenerate',**details)
+        if schema is not None:row.update(replacement_schema=schema,original_value=value,original_type=type(value).__name__,exists=exists)
+        if isinstance(value,float) and not math.isfinite(value):row.update(original_value=None,original_repr=repr(value))
+        issues.append(row)
+    candidates=payload.get('candidates') if isinstance(payload,dict) else None
+    if not isinstance(candidates,list) or len(candidates)!=3:raise ValueError('Exactly three candidates are required before local repair')
+    for index,row in enumerate(candidates):
+        source=row.get('generated_source',{}) if isinstance(row,dict) else {}
+        if not isinstance(source,dict):continue
+        prefix=f'candidates[{index}].generated_source'
+        roles=row.get('ColorRole')
+        if isinstance(roles,list):
+            names={item.get('role') for item in roles if isinstance(item,dict)}
+            for role_index,item in enumerate(roles):
+                if not isinstance(item,dict):continue
+                target={'text':'contrast','accent':'highlight'}.get(item.get('role'))
+                if target and target not in names:
+                    add(index,f'candidates[{index}].ColorRole[{role_index}].role','role_name',
+                        schema={'type':'string','const':target},value=item['role'],meaning='rename existing role, preserving its color and percent')
+        if source.get('stageHtml'):
+            add(index,prefix+'.stageHtml','stage_html',preserve='move original stage fragment and CSS into cue; never delete its artwork')
+            issues[-1]['repair']='relocate'
+        for field in ('cueCss','stageCss'):
+            css=source.get(field,'')
+            if not isinstance(css,str):continue
+            for declaration in css_values(css):
+                value=declaration['value']
+                urls=list(re.finditer(r'url\(\s*([^)]*)\)',value,re.I))
+                invalid=any(not m.group(1).strip().strip('\"\'').startswith('#') for m in urls)
+                invalid=invalid or any(token.casefold() in value.casefold() for token in _FORBIDDEN_CSS_TOKENS)
+                if invalid:
+                    path=prefix+'.'+field+f"::value@{declaration['start']}:{declaration['end']}"
+                    add(index,path,'css_url',schema={'type':'string','minLength':1,'maxLength':4096},value=value,
+                        field_path=prefix+'.'+field,span=[declaration['start'],declaration['end']],
+                        context=local_context(source,declaration['selector']),property=declaration['property'])
+        spec=source.get('motionSpec',{})
+        body_classes=semantic_body_classes(source.get('cueHtml','')) if ledger.value.get('require_readable_first_frame') else set()
+        if isinstance(spec,dict) and isinstance(spec.get('tracks'),list):
+            for track_index,track in enumerate(spec['tracks']):
+                if not isinstance(track,dict):continue
+                start=track.get('from');end=track.get('to')
+                selector_classes=re.findall(r'\.([A-Za-z][\w-]*)',str(track.get('selector','')))
+                if (track.get('phase')=='build' and selector_classes and selector_classes[-1] in body_classes
+                        and isinstance(start,dict)):
+                    for prop,minimum in (('opacity',.55),('scaleX',.6),('scaleY',.6)):
+                        value=start.get(prop)
+                        if type(value) in (int,float) and math.isfinite(value) and value<minimum:
+                            add(index,f'{prefix}.motionSpec.tracks[{track_index}].from.{prop}','first_frame_visibility',
+                                schema={'type':'number','minimum':minimum,'maximum':NUMERIC[prop][1]},value=value,
+                                context={'phase':'build','selector':track.get('selector'),'reason':'main text must be readable at its first media frame'})
+                if isinstance(start,dict) and isinstance(end,dict):
+                    for state,other,name in ((start,end,'from'),(end,start,'to')):
+                        for prop,value in state.items():
+                            if prop in NUMERIC and (type(value) not in (int,float) or not math.isfinite(value)
+                                    or not NUMERIC[prop][0]<=value<=NUMERIC[prop][1]):
+                                category='numeric_range' if type(value) in (int,float) and math.isfinite(value) else 'numeric_type'
+                                add(index,f'{prefix}.motionSpec.tracks[{track_index}].{name}.{prop}',category,
+                                    schema=copy.deepcopy(MOTION_STATE_SCHEMA['properties'][prop]),value=value,
+                                    context={'phase':track.get('phase'),'selector':track.get('selector')})
+                        for prop in other.keys()-state.keys():
+                            schema=MOTION_STATE_SCHEMA['properties'].get(prop)
+                            if schema:
+                                add(index,f'{prefix}.motionSpec.tracks[{track_index}].{name}.{prop}','from_to',
+                                    schema=copy.deepcopy(schema),value=None,exists=False,context={'track':track})
+    for error in jsonschema.Draft202012Validator(AUTHORED_OUTPUT_SCHEMA).iter_errors(payload):
+        parts=list(error.absolute_path);path=path_text(parts)
+        index=parts[1] if len(parts)>1 and parts[0]=='candidates' and isinstance(parts[1],int) else -1
+        if index<0:raise ValueError('Candidate set structure does not permit local repair')
+        if path.endswith('.stageHtml') and isinstance(error.instance,str):continue
+        if path.endswith(('.cueCss','.stageCss')) and any(r.get('field_path')==path for r in issues):continue
+        schema=error.schema;expected=schema.get('type')
+        if error.validator=='contains' and path.endswith('.ColorRole'):
+            target=error.validator_value.get('properties',{}).get('role',{}).get('const')
+            if any(i['candidate_index']==index and i.get('replacement_schema',{}).get('const')==target for i in issues):continue
+        if '.motionSpec.tracks[' in path and path.endswith('.selector'):
+            source=candidates[index].get('generated_source',{})
+            add(index,path,'selector',schema=copy.deepcopy(schema),value=error.instance,
+                context=local_context(source,str(error.instance)))
+        elif path.endswith('.MaterialContract.selectors') and isinstance(error.instance,str):
+            selectors=[value.strip() for value in error.instance.split(',') if value.strip()]
+            add(index,path,'value_type',schema={'type':'array','items':{'type':'string'},'const':selectors},value=error.instance,
+                meaning='convert the same comma-separated selectors to an array; no selector may be dropped')
+        elif expected in ('number','integer','boolean') and not isinstance(error.instance,(dict,list)):
+            category='numeric_range' if error.validator in ('minimum','maximum') else 'numeric_type'
+            add(index,path,category,schema=copy.deepcopy(schema),value=error.instance)
+        elif expected=='string' and not path.endswith(('cueHtml','cueCss','stageHtml','stageCss')) and not isinstance(error.instance,(dict,list)):
+            add(index,path,'single_value',schema=copy.deepcopy(schema),value=error.instance)
+        elif error.validator=='required' and isinstance(error.instance,dict):
+            for field in error.validator_value:
+                if field in error.instance:continue
+                field_schema=schema.get('properties',{}).get(field)
+                if field=='name' and field_schema:
+                    add(index,path+'.'+field,'single_value',schema=field_schema,value=None,exists=False)
+                else:add(index,path+'.'+field,'structural',constraint='required')
+        else:add(index,path,'structural',constraint=error.validator)
+    structures={}
+    for index,row in enumerate(candidates):
+        source=row.get('generated_source',{}) if isinstance(row,dict) else {}
+        if not isinstance(source,dict):continue
+        prefix=f'candidates[{index}].generated_source'
+        for section in ('cue','stage'):
+            markup=source.get(section+'Html','')
+            if not isinstance(markup,str):continue
+            try:
+                sanitized=sanitize_html(markup,section=section)
+                normalized=lambda s:re.sub(r'<(br|hr)\s*/?>',r'<\1/>',re.sub(r'\s+',' ',str(s)).strip().replace("'",'"'))
+                if normalized(markup)!=normalized(sanitized):add(index,prefix+'.'+section+'Html','structural',constraint='HTML sanitization changes author source')
+            except ValueError as exc:add(index,prefix+'.'+section+'Html','structural',constraint=str(exc)[:240])
+        if isinstance(source.get('cueHtml'),str):
+            structure=''.join(re.findall(r'</?[a-zA-Z]+',source['cueHtml']))
+            if structure in structures:add(index,f'candidates[{index}]','dom_collision',conflicts_with=structures[structure],signature=structure)
+            else:structures[structure]=index
+        # Independently validate semantic contracts, without letting a numeric
+        # failure hide a missing material or a different requested theme.
+        probe=copy.copy(ledger);probe.value=copy.deepcopy(ledger.value);probe.save=lambda:None
+        for field in ('art_direction_contract','design_spec'):
+            if isinstance(row.get(field),dict):
+                try:probe.stage(field,row[field],candidate_id=row.get('id',''),require_semantics=True)
+                except ValueError as exc:add(index,f'candidates[{index}].'+field,'structural',constraint=str(exc)[:240])
+        if isinstance(row.get('MaterialContract'),dict):
+            material=copy.deepcopy(row['MaterialContract'])
+            if isinstance(material.get('selectors'),str):material['selectors']=[s.strip() for s in material['selectors'].split(',') if s.strip()]
+            try:validate_material_contract(material,source)
+            except (ValueError,KeyError,TypeError) as exc:add(index,f'candidates[{index}].MaterialContract','structural',constraint=str(exc)[:240])
+        if not any(issue['candidate_index']==index and issue['category']!='dom_collision' for issue in issues):
+            try:adapt_candidate(row,probe)
+            except (ValueError,KeyError,TypeError) as exc:add(index,f'candidates[{index}]','structural',constraint=str(exc)[:240])
+    return issues
+
+
+def patch_schema(issues):
+    choices=[]
+    for issue in issues:
+        choices.append({'type':'object','additionalProperties':False,'required':['candidate_index','path','value'],
+            'properties':{'candidate_index':{'const':issue['candidate_index']},'path':{'const':issue['path']},
+                          'value':issue['replacement_schema']}})
+    return {'type':'object','additionalProperties':False,'required':['patches'],'properties':{
+        'patches':{'type':'array','minItems':len(issues),'maxItems':len(issues),'items':{'anyOf':choices}}}}
+
+
+def apply_patch_transaction(payload,response,issues):
+    from .structured_output import response_object
+    response=response_object(response);jsonschema.validate(response,patch_schema(issues))
+    allowed={issue['path']:issue for issue in issues};seen=set();output=copy.deepcopy(payload);css={}
+    for patch in response['patches']:
+        path=patch['path'];issue=allowed[path]
+        if path in seen:raise ValueError('Duplicate repair path')
+        seen.add(path);value=patch['value']
+        if isinstance(value,float) and not math.isfinite(value):raise ValueError('Nonfinite repair value')
+        if issue.get('span'):
+            css.setdefault(issue['field_path'],[]).append((issue,value))
+        else:set_leaf(output,path,value)
+    if seen!=set(allowed):raise ValueError('Missing repair paths')
+    for path,edits in css.items():
+        text=get_leaf(payload,path);last=len(text)+1
+        for issue,value in sorted(edits,key=lambda item:item[0]['span'][0],reverse=True):
+            begin,end=issue['span']
+            if end>last or text[begin:end]!=issue['original_value']:raise ValueError('CSS span changed or overlaps')
+            text=text[:begin]+value+text[end:];last=begin
+        set_leaf(output,path,text)
+    changes=changed_paths(payload,output)
+    roots={issue.get('field_path',issue['path']) for issue in issues}
+    if set(changes)!=roots:raise ValueError('Repair diff exceeds or misses the allowed leaves')
+    return output,changes
+
+
+def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,patch_request,regenerate_request,cancel_check=None):
+    from .ai_providers import AIProviderError
+    def check():
+        if cancel_check and cancel_check():raise AIProviderError('Technical repair cancelled or parent identity changed',category='cancelled')
+    def verify(value):
+        try:validate(value);return {'passed':True}
+        except (ValueError,KeyError,TypeError) as exc:return {'passed':False,'error':str(exc)[:400]}
+    check();working=copy.deepcopy(payload);initial=collect_issues(working,ledger)
+    ledger.value['aggregate_technical_errors']=initial;ledger.save()
+    if not initial:return working
+    receipts=ledger.value.setdefault('technical_repairs',[])
+    # Exact relocation is a local transaction, with all authored bytes kept.
+    for index,row in enumerate(working['candidates']):
+        source=row.get('generated_source',{})
+        if not isinstance(source,dict) or not isinstance(source.get('stageHtml'),str) or not source['stageHtml'].strip():continue
+        before=copy.deepcopy(working);check()
+        source['cueHtml']=source['stageHtml']+source.get('cueHtml','')
+        source['cueCss']=source.get('stageCss','')+'\n'+source.get('cueCss','')
+        source['stageHtml']='';source['stageCss']=''
+        changes=changed_paths(before,working)
+        allowed={f'candidates[{index}].generated_source.{field}' for field in ('stageHtml','stageCss','cueHtml','cueCss')}
+        if not set(changes)<=allowed:raise ValueError('Stage migration changed an unrelated field')
+        receipts.append(dict(parent_request_id=parent_request_id,repair_request_id=uuid.uuid4().hex,
+            operation='local_stage_relocation',model_calls=0,actual_cost_usd=0,changed_paths=changes,
+            before_hash=digest(before),after_hash=digest(working),validation=verify(working),status='applied'))
+        ledger.save()
+    issues=collect_issues(working,ledger)
+    exact=[issue for issue in issues if issue['category'] in ('role_name','value_type')
+           and 'const' in issue.get('replacement_schema',{})]
+    if exact:
+        # These are exact metadata conversions, with no aesthetic choice:
+        # text/accent role aliases and the same CSV selectors as an array.
+        # Keep them out of the model request rather than inviting the model
+        # to echo a schema object where a literal constant is required.
+        check();before=working
+        response={'patches':[dict(candidate_index=i['candidate_index'],path=i['path'],value=copy.deepcopy(i['replacement_schema']['const'])) for i in exact]}
+        working,changes=apply_patch_transaction(working,response,exact);check()
+        receipts.append(dict(parent_request_id=parent_request_id,repair_request_id=uuid.uuid4().hex,
+            operation='local_exact_metadata',model_calls=0,actual_cost_usd=0,allowed_paths=[i['path'] for i in exact],
+            changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working),status='applied'))
+        ledger.save();issues=collect_issues(working,ledger)
+    patchable=[issue for issue in issues if issue['repair']=='patch']
+    if patchable:
+        if patch_request is None:raise ValueError('Technical patch required: '+', '.join(i['path'] for i in patchable))
+        check();request_id=uuid.uuid4().hex;started=time.monotonic()
+        record=dict(parent_request_id=parent_request_id,repair_request_id=request_id,operation='technical_patch',
+            provider=provider,model=model,allowed_paths=[i['path'] for i in patchable],status='requesting',actual_cost_usd=None)
+        receipts.append(record);ledger.save()
+        try:
+            raw=patch_request(copy.deepcopy(patchable),request_id,patch_schema(patchable));check()
+            if isinstance(raw,RepairResponse):record.update(raw.receipt);raw=raw.value
+            (ledger.root/f'technical-{request_id}.json').write_text(canonical(raw),'utf8')
+            before=working;working,changes=apply_patch_transaction(working,raw,patchable);check()
+            record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
+            remaining=collect_issues(working,ledger)
+            if any(issue['repair']=='patch' for issue in remaining):raise ValueError('Technical patch still violates local constraints')
+            record['status']='applied'
+        except Exception as exc:record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
+        finally:record['elapsed_seconds']=time.monotonic()-started;ledger.save()
+    regenerated=set()
+    while True:
+        check();issues=collect_issues(working,ledger)
+        if not issues:break
+        index=issues[0]['candidate_index']
+        if index in regenerated or len(regenerated)>=3 or regenerate_request is None:
+            raise ValueError('Candidate repair budget exhausted: '+', '.join(i['path'] for i in issues))
+        regenerated.add(index);request_id=uuid.uuid4().hex;started=time.monotonic();before=copy.deepcopy(working)
+        record=dict(parent_request_id=parent_request_id,repair_request_id=request_id,operation='regenerate_candidate',candidate_index=index,
+            provider=provider,model=model,allowed_paths=[f'candidates[{index}]'],status='requesting',actual_cost_usd=None)
+        receipts.append(record);ledger.save()
+        try:
+            from .caption_creative_pipeline import AUTHORED_OUTPUT_SCHEMA
+            brief=dict(candidate_index=index,candidate_id=working['candidates'][index]['id'],
+                requested_theme=ledger.value['raw_user_prompt'],issues=[i for i in issues if i['candidate_index']==index],
+                previous_design=working['candidates'][index].get('design_spec'),
+                other_structures=[dict(candidate_index=i,signature=''.join(re.findall(r'</?[a-zA-Z]+',row['generated_source']['cueHtml'])))
+                                  for i,row in enumerate(working['candidates']) if i!=index])
+            raw=regenerate_request(brief,request_id,AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']);check()
+            if isinstance(raw,RepairResponse):record.update(raw.receipt);raw=raw.value
+            from .structured_output import response_object
+            candidate=response_object(raw)
+            if candidate.get('id')!=brief['candidate_id']:raise ValueError('Regeneration changed candidate identity')
+            (ledger.root/f'technical-{request_id}.json').write_text(canonical(raw),'utf8')
+            working['candidates'][index]=candidate
+            changes=changed_paths(before,working)
+            if any(not path.startswith(f'candidates[{index}].') for path in changes):raise ValueError('Regeneration changed a different candidate')
+            check();record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
+            if any(i['candidate_index']==index for i in collect_issues(working,ledger)):raise ValueError('Regenerated candidate still fails complete contract')
+            record['status']='applied'
+        except Exception as exc:record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
+        finally:record['elapsed_seconds']=time.monotonic()-started;ledger.save()
+    check();validate(working);check()
+    ledger.value['technical_repaired_payload_hash']=digest(working);ledger.save()
+    return working

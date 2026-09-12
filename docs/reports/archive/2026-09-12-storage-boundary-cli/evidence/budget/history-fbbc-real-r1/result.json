@@ -1,0 +1,158 @@
+{
+  "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+  "provider": "deepseek",
+  "model": "deepseek-v4-pro",
+  "source_sha256": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+  "mode": "real bounded repair",
+  "initial_issues": [
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+      "category": "numeric_range",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+      "category": "numeric_range",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].ColorRole[2].role",
+      "category": "role_name",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].ColorRole[3].role",
+      "category": "role_name",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].generated_source.stageHtml",
+      "category": "stage_html",
+      "repair": "relocate"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2].MaterialContract.selectors",
+      "category": "value_type",
+      "repair": "patch"
+    },
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].MaterialContract",
+      "category": "structural",
+      "repair": "regenerate"
+    },
+    {
+      "candidate_index": 1,
+      "path": "candidates[1].MaterialContract",
+      "category": "structural",
+      "repair": "regenerate"
+    }
+  ],
+  "model_calls": 1,
+  "passed": false,
+  "error": "{'candidate_index': 2, 'path': 'candidates[2].MaterialContract.selectors', 'value': {'const': ['.monitor', '.screen', '.phosphor', '.scanline', '.knob', '.vent', '.glow'], 'items': {'type': 'string'}, 'type': 'array'}} is not valid under any of the given schemas\n\nFailed validating 'anyOf' in schema['properties']['patches']['items']:\n    {'anyOf': [{'type': 'object',\n                'additionalProperties': False,\n                'required': ['candidate_index', 'path', 'value'],\n                'properties': {'candidate_index': {'const': 0},\n                               'path': {'const': 'candidates[0].ColorRole[2].role'},\n                               'value': {'type': 'string',\n                                         'const': 'contrast'}}},\n               {'type': 'object',\n                'additionalProperties': False,\n                'required': ['candidate_index', 'path', 'value'],\n                'properties': {'candidate_index': {'const': 0},\n                               'path': {'const': 'candidates[0].ColorRole[3].role'},\n                               'value': {'type': 'string',\n                                         'const': 'highlight'}}},\n               {'type': 'object',\n                'additionalProperties': False,\n                'required': ['candidate_index', 'path', 'value'],\n                'properties': {'candidate_index': {'const': 0},\n                               'path': {'const': 'candidates[0].generated_source.motionSpec.tracks[1].to.rotation",
+  "calls": [
+    {
+      "operation": "local_patch",
+      "started": 32852.828,
+      "status": "returned",
+      "elapsed_seconds": 5.171999999998661,
+      "budget": {
+        "operation": "local_patch",
+        "policy": {
+          "input_tokens": 6000,
+          "output_tokens": 4096,
+          "context_tokens": 16384,
+          "images": 1,
+          "image_side": 960,
+          "image_bytes": 120000,
+          "payload_bytes": 320000
+        },
+        "text_utf8_bytes": 7304,
+        "schema_utf8_bytes": 3082,
+        "images": [],
+        "image_count": 0,
+        "payload_utf8_bytes": 11372,
+        "input_token_estimate": 3462,
+        "image_token_reserve": 0,
+        "output_token_reserve": 4096,
+        "combined_token_reserve": 7558,
+        "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+        "source_scope": {
+          "allowed_paths": [
+            "candidates[0].ColorRole[2].role",
+            "candidates[0].ColorRole[3].role",
+            "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+            "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+            "candidates[1].ColorRole[2].role",
+            "candidates[1].ColorRole[3].role",
+            "candidates[2].ColorRole[2].role",
+            "candidates[2].ColorRole[3].role",
+            "candidates[0].MaterialContract.selectors",
+            "candidates[1].MaterialContract.selectors",
+            "candidates[2].MaterialContract.selectors"
+          ],
+          "kind": "validator_owned_leaves_and_css_values"
+        },
+        "image_limit": 1,
+        "passed": true
+      }
+    }
+  ],
+  "settings_unchanged": true,
+  "original_unchanged": true
+}

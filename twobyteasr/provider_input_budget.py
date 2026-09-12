@@ -1,0 +1,125 @@
+"""Deterministic operation budgets before any CLI/API call.
+
+Token figures are conservative application estimates, not provider billing.
+Screenshots are pixels, never base64 counted as language tokens.
+"""
+import base64
+import copy
+import hashlib
+import io
+import json
+import math
+import re
+import subprocess
+from dataclasses import dataclass,asdict
+
+
+@dataclass(frozen=True)
+class InputPolicy:
+    input_tokens: int
+    output_tokens: int
+    context_tokens: int
+    images: int
+    image_side: int
+    image_bytes: int
+    payload_bytes: int
+
+
+POLICIES={
+    'generate':InputPolicy(16384,14336,32768,3,960,160_000,1_000_000),
+    'regenerate_candidate':InputPolicy(10000,8000,24576,1,960,160_000,600_000),
+    'local_patch':InputPolicy(6000,4096,16384,1,960,120_000,320_000),
+    'numeric_patch':InputPolicy(6000,4096,12288,0,0,0,128_000),
+    'visual_feedback':InputPolicy(8000,6000,16384,1,960,120_000,400_000),
+    'general':InputPolicy(32768,16384,65536,3,768,160_000,1_500_000),
+}
+
+
+class InputBudgetError(ValueError):
+    def __init__(self, report, reasons):
+        self.report=report
+        super().__init__('输入预算检查失败：'+'；'.join(reasons)+'。占用与限额：'+json.dumps(report,ensure_ascii=False,separators=(',',':')))
+
+
+def compact(value):
+    return json.dumps(value,ensure_ascii=False,separators=(',',':'))
+
+
+def measure(messages,schema,max_tokens,operation,images,scope=None):
+    text=[]
+    for message in messages:
+        content=message.get('content','')
+        if isinstance(content,list):text.extend(str(block.get('text','')) for block in content if block.get('type')=='text')
+        else:text.append(str(content))
+    text_bytes=len('\n'.join(text).encode('utf8'))
+    schema_bytes=len(compact(schema).encode('utf8')) if schema is not None else 0
+    image_tokens=sum(256+1024*math.ceil(item['width']*item['height']/(512*512)) for item in images)
+    estimate=math.ceil((text_bytes+schema_bytes)/3)+image_tokens
+    return dict(operation=operation,policy=asdict(POLICIES[operation]),text_utf8_bytes=text_bytes,
+        schema_utf8_bytes=schema_bytes,images=images,image_count=len(images),
+        payload_utf8_bytes=len(compact(messages).encode('utf8'))+schema_bytes,
+        input_token_estimate=estimate,image_token_reserve=image_tokens,output_token_reserve=int(max_tokens),
+        combined_token_reserve=estimate+int(max_tokens),token_method='ceil(text+schema UTF8/3) + conservative pixel tiles; not billing',
+        source_scope=scope or {'kind':'full_request' if operation in ('general','generate') else 'unspecified'})
+
+
+def prepare_input(messages, *, schema=None, max_tokens=3500, operation='general', scope=None, crops=None, comparison=False):
+    if operation not in POLICIES:raise ValueError('Unknown input operation: '+str(operation))
+    policy=POLICIES[operation]
+    source_images=sum(block.get('type')=='image_url' for message in messages
+        for block in (message.get('content') if isinstance(message.get('content'),list) else []))
+    max_images=2 if comparison and operation in ('local_patch','visual_feedback') else policy.images
+    if source_images>max_images:
+        raise InputBudgetError(dict(operation=operation,image_count=source_images,image_limit=max_images),['截图数量超限；不会静默丢弃参考图'])
+    if operation in ('local_patch','numeric_patch','visual_feedback') and not (scope or {}).get('allowed_paths'):
+        raise InputBudgetError(dict(operation=operation),['局部操作缺少精确允许路径'])
+    if (source_images and operation in ('local_patch','visual_feedback') and not crops
+            and not (scope or {}).get('images_already_cropped')):
+        raise InputBudgetError(dict(operation=operation),['局部截图缺少问题区域裁剪坐标'])
+    prepared=copy.deepcopy(list(messages));images=[];index=0
+    for message in prepared:
+        content=message.get('content')
+        if not isinstance(content,list):continue
+        for block in content:
+            if block.get('type')!='image_url':continue
+            value=block.get('image_url',{}).get('url','')
+            match=re.fullmatch(r'data:image/(png|jpeg|webp);base64,(.+)',value,re.S)
+            if not match:raise ValueError('Screenshot must be local png/jpeg/webp data')
+            raw=base64.b64decode(match.group(2),validate=True)
+            from PIL import Image
+            with Image.open(io.BytesIO(raw)) as original:
+                before_size=original.size;source_format=original.format
+                image=original.convert('RGBA')
+                crop=(crops or {}).get(index)
+                if crop is not None:
+                    if (len(crop)!=4 or any(type(n) is not int for n in crop)
+                            or not (0<=crop[0]<crop[2]<=image.width and 0<=crop[1]<crop[3]<=image.height)):
+                        raise ValueError('Screenshot crop must be a nonempty source-pixel rectangle')
+                    image=image.crop(tuple(crop))
+                image.thumbnail((policy.image_side,policy.image_side),Image.Resampling.LANCZOS)
+                matte=Image.new('RGBA',image.size,(42,48,56,255));matte.alpha_composite(image);image=matte.convert('RGB')
+                encoded=b''
+                for quality in (82,72,62):
+                    buffer=io.BytesIO();image.save(buffer,format='JPEG',quality=quality,optimize=True);encoded=buffer.getvalue()
+                    if len(encoded)<=policy.image_bytes:break
+                if len(encoded)>policy.image_bytes:
+                    raise InputBudgetError(dict(operation=operation,image_bytes=len(encoded),limit=policy.image_bytes),['截图压缩后仍超限'])
+                block['image_url']={'url':'data:image/jpeg;base64,'+base64.b64encode(encoded).decode('ascii')}
+                images.append(dict(index=index,source_width=before_size[0],source_height=before_size[1],source_format=source_format,
+                    source_bytes=len(raw),source_sha256=hashlib.sha256(raw).hexdigest(),crop=crop,width=image.width,height=image.height,
+                    format='JPEG',quality=quality,bytes=len(encoded),base64_bytes=4*math.ceil(len(encoded)/3),sha256=hashlib.sha256(encoded).hexdigest()))
+                index+=1
+    report=measure(prepared,schema,max_tokens,operation,images,scope)
+    report['image_limit']=max_images
+    reasons=[]
+    if report['input_token_estimate']>policy.input_tokens:reasons.append('输入token估算超过操作限额')
+    if max_tokens>policy.output_tokens or max_tokens<=0:reasons.append('输出预留超过操作限额或非正数')
+    if report['combined_token_reserve']>policy.context_tokens:reasons.append('输入与输出预留总和超过上下文限额')
+    if report['payload_utf8_bytes']>policy.payload_bytes:reasons.append('实际输入字节超过操作限额')
+    if reasons:raise InputBudgetError(report,reasons)
+    report['passed']=True
+    return prepared,report
+
+
+def windows_argv_units(command):
+    return len(subprocess.list2cmdline(list(command)).encode('utf-16-le'))//2+1

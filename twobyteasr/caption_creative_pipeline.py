@@ -176,14 +176,25 @@ def adapt_candidate(candidate,ledger):
     ledger.value['candidates'].append(row);ledger.save()
     return row
 
-def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,motion_repair=None,cancel_check=None,request_id=''):
+def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,motion_repair=None,technical_repair=None,
+                        candidate_regenerate=None,cancel_check=None,request_id=''):
     from .studio_ai import AIWebThemeSuggestion
     if not isinstance(payload,dict) or not isinstance(payload.get('candidates'),list) or len(payload['candidates'])!=3:
         raise ValueError('$.candidates: 需要恰好三个独立候选；请按交付结构重试。')
     rows=[normalize_theme_input(row,path=f'candidates[{i}]') for i,row in enumerate(copy.deepcopy(payload['candidates']))]
     for i,row in enumerate(rows):validate_id(row.get('id'),f'candidates[{i}].id')
     if len({r['id'] for r in rows})!=3:raise ValueError('$.candidates.id: 三个候选标识必须不同；请修正重复标识后重试。')
-    if motion_repair is not None:
+    if technical_repair is not None or candidate_regenerate is not None:
+        from .authored_repair import repair_authored
+        for i,row in enumerate(rows):
+            row['generated_source']=normalize_theme_input(row.get('generated_source'),path=f'candidates[{i}].generated_source')
+        def validate_all(value):
+            probe=copy.copy(ledger);probe.value=copy.deepcopy(ledger.value);probe.value['candidates']=[];probe.save=lambda:None
+            return accept_authored_set(value,probe,provider,model,cancel_check=cancel_check,request_id=request_id)
+        rows=repair_authored({'candidates':rows},ledger=ledger,provider=provider,model=model,
+            parent_request_id=request_id or ledger.root.name,validate=validate_all,patch_request=technical_repair,
+            regenerate_request=candidate_regenerate,cancel_check=cancel_check)['candidates']
+    elif motion_repair is not None:
         from .motion_spec_repair import repair_numeric_once
         for i, row in enumerate(rows):
             row['generated_source'] = normalize_theme_input(row.get('generated_source'),
@@ -256,6 +267,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     ledger=ThemeLedger(ledger_root or studio_data_root()/'logs/creative-themes'/(request_id or uuid.uuid4().hex),raw,
         references=[(p,'current-media') for p in reference_frames]+historical,positive=prefs.get('accepted_history',[]),
         negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False])
+    ledger.value['require_readable_first_frame']=True
     cue=next(c for c in project.cues if c.id==cue_id)
     creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
         priority=PRIORITY,subtitle_text=cue.text,references=ledger.value['reference_files'],
@@ -276,6 +288,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
+    prompt+='\n首帧硬约束：主文字在cue的t=0必须已完整可读。正文及作者祖先的build from.opacity用1，scaleX/scaleY至少0.85，不用全裁切或大幅出屏作为初态；通过小幅位移、倾角、局部材质建立动作。装饰允许从透明入场。真正的cue空隙仍需完全清空。'
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
@@ -295,7 +308,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     started=time.monotonic()
     try:
         raw_response=client.complete([{'role':'user','content':message}],timeout=89,max_tokens=14000,json_schema=AUTHORED_OUTPUT_SCHEMA,
-            cancel_check=cancel_check)
+            cancel_check=cancel_check,operation_kind='generate',input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']})
+        ledger.value['input_budget']=getattr(client,'last_timings',{}).get('request_budget')
         if cancel_check and cancel_check():
             from .ai_providers import AIProviderError
             raise AIProviderError('字幕生成已取消。', category='cancelled')
@@ -317,16 +331,18 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
             # This synchronous worker call has one result; duplicates and late
             # responses are rejected by the common metadata boundary.
             return client.complete([{'role':'user','content':'只补全下面字段的简短中文主题名称。仅输出 {"names":[{"path":"原path","name":"1–80字单行名称"}]}。不得输出或修改视觉内容。字段：'+canonical(fields)}],
-                timeout=25,max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check)
-        def repair_motion(issues, repair_id, schema):
-            if stage_callback:stage_callback('修正 MotionSpec 越界字段 · 仅一次定点修复')
-            from .motion_spec_repair import request_motion_patch
-            return request_motion_patch(client,issues,repair_id,schema,parent_request_id=request_id,cancel_check=cancel_check)
+                timeout=25,max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check,
+                operation_kind='local_patch',input_scope={'allowed_paths':[field['path'] for field in fields],'kind':'metadata_only'})
+        from .authored_repair import provider_callbacks
+        repair_technical,regenerate_candidate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback)
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
-            metadata_repair=repair_names,motion_repair=repair_motion,cancel_check=cancel_check,request_id=request_id)
+            metadata_repair=repair_names,technical_repair=repair_technical,candidate_regenerate=regenerate_candidate,
+            cancel_check=cancel_check,request_id=request_id)
     except Exception as exc:
         import threading, traceback
         from .provider_diagnostics import redact_diagnostics
+        trace=getattr(client,'invocation_trace',lambda:{})()
+        ledger.value['input_budget']=trace.get('timings',{}).get('request_budget')
         ledger.value['failure_diagnostics'] = redact_diagnostics({
             'request_id': request_id, 'operation': 'caption_generation',
             'worker': threading.current_thread().name, 'elapsed_seconds': time.monotonic()-started,

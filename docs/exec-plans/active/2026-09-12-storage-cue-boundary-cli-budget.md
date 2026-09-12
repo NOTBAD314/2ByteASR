@@ -44,6 +44,8 @@
 - df50首轮三稿未启动模型：旧适配器把prompt与base64截图和重复schema塞进argv，Windows实际转义长度44,358 UTF16，应用低估为39,686，超过31,500内部门。原图1920×1080/311,221bytes被缩到256×144/6,001bytes仍失败；不是局部修复也不是模型上下文拒绝。原稿来源及摘要SHA保留，待预算改造后安全重放。
 - 新测试缓存后台像素/字节上限/项目版本隔离/关闭丢弃/1ms真实空隙，与既有Clock和被动cue19通过。扩大至Web身份21通过1失败，旧断言禁止任何.ready误伤既有暂停字体几何等待；已收窄为禁止动画逐项await，保留document.fonts.ready契约，待复测。本轮真实Provider调用仍0，未构建。
 - 首个边界实现里程碑：boundary-observed-r1 HTML13帧通过；独立boundary-three-r1 native/static/HTML各13帧（54–66）全部正确，首个1000ms媒体帧60均为B，没有NONE或旧A。直接读图确认。42局部回归通过；旧.ready断言最终按现有带timeout的Promise.all并发pause与字体等待契约修正，仍禁止串行await animation.ready。现扩展完整矩阵，不把短场景通过扩张为全部P0通过。
+- 预算/聚合里程碑：官方Grok .json prompt-file解析在本机1.0.5经空数组负向验证；df50同prompt SHA离线生产路径argv10,671，文件110,648B、960×540 JPEG68,982B，schema保留且payload已清除。五操作/输出预留/局部裁剪、独立错误聚合、精确stage与元数据本地事务、一次leaf/CSS值patch和单候选再生成；60项回归通过。
+- 历史真实API：自动审批第一次拒绝出站后，用户在当前对话直接确认api.deepseek.com/v1/chat/completions的cfd/fbbc安全派生修复授权。cfd real-r2一次子2723c074/HTTP f80848f3-e741-4206-bc58-11f16e3a26c8，3.375秒、7字段、1707tokens完整通过。fbbc real-r1子e4c8709d/HTTP6bac5952-e44b-4caa-915f-16aaa1bce210，5.187秒、2589tokens，模型把schema对象放入常量值，严格拒收。确定性元数据改为本地事务后real-r2子394595ee/HTTP cf832857-4ac4-4963-b6ec-eaebe14f8fa8，1.656秒、2数字、625tokens完整通过。合计3真实调用，原稿和配置未改；接口无美元费用。并非视觉验收，未应用用户工程。正常新三稿尚0/3。
 
 ## Blockers
-暂无。未提供独立README(5)文件，以本轮明确续接的正式交接内容工作，不因此停工。
+DeepSeek历史外发的自动审批阻塞已由用户直接目标域授权解除，真实重放已完成。未提供独立README(5)文件，以本轮明确续接的正式交接内容工作，不因此停工。其他验收继续。
