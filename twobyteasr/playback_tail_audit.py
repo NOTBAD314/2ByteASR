@@ -16,6 +16,7 @@ import sys
 import threading
 import time
 import traceback
+from dataclasses import asdict
 
 from PySide6.QtCore import QAbstractNativeEventFilter, QEvent, QEventLoop, QObject, Qt, QTimer
 from PySide6.QtWidgets import QApplication
@@ -183,7 +184,17 @@ def summarize(events, boundaries, requested):
     worst = max(intervals, key=lambda row: row['ms']) if intervals else None
     timeline = [{**r, 'relative_ms': (r['at']-worst['at'])*1000}
                 for r in events if worst and worst['at']-.050 <= r['at'] <= worst['end']+.050]
+    targets = [r for r in events if r['stage']=='playhead_update_request']
+    target_by_ms = {r['project_ms']: r for r in targets}
+    paint_by_ms = {r['project_ms']: r for r in paints}
+    latency = [(paint_by_ms[key]['at']-row['at'])*1000 for key,row in target_by_ms.items()
+               if key in paint_by_ms and paint_by_ms[key]['at']>=row['at']]
+    pixel_changes = [r for i,r in enumerate(paints) if 'pixel_x' in r and
+                     (not i or r['pixel_x'] != paints[i-1].get('pixel_x'))]
     return dict(checks=checks, passed=all(checks.values()), boundary_paint_intervals=bstats,
+                target_intervals=stats([(b['at']-a['at'])*1000 for a,b in zip(targets,targets[1:])]),
+                target_to_paint=stats(latency), targets_without_paint=len(set(target_by_ms)-set(paint_by_ms)),
+                pixel_change_intervals=stats([(b['at']-a['at'])*1000 for a,b in zip(pixel_changes,pixel_changes[1:])]),
                 ordinary_paint_intervals=ostats, moving_paint_intervals=allstats,
                 heartbeat=stats(heartbeat), stages={k: stats(v) for k, v in by_stage.items()},
                 crossed_boundary_times=len(crossed), worst_interval=worst,
@@ -210,6 +221,9 @@ def start(window, out):
                 'Watchdog stack names exclude locals; GC start/stop and callback wall time share perf_counter.',
                 'The detailed probe is opt-in, uses bounded memory, and does not write during playback.'
             ]
+            result['omitted_probe_stages'] = (
+                ['Qt dispatcher/events', 'native messages', 'watchdog/GIL stacks', 'worker/GUI method spans']
+                if probe.LIGHT else [])
             window.raise_(); window.activateWindow()
             page.video.controller.set_volume(0)
             page.video.set_paused(True)
@@ -219,8 +233,8 @@ def start(window, out):
             selected = os.environ.get('TWOBYTEASR_TAIL_SELECTED', '1') == '1'
             page.select_cue(page.project.cues[0].id if selected else '')
             panels = os.environ.get('TWOBYTEASR_BOUNDARY_PANELS', 'both')
-            page.cue_table.setVisible(panels in {'both','list'})
-            page.context_drawer.setVisible(panels in {'both','tools'})
+            page._set_major_panel_visible('cue_list', panels in {'both','list'})
+            page._set_major_panel_visible('context', panels in {'both','tools'})
             page._fit_timeline()
             window_ms = int(os.environ.get('TWOBYTEASR_TAIL_WINDOW_MS','0'))
             if window_ms:
@@ -261,6 +275,11 @@ def start(window, out):
                 page.workspace_host.setPalette(page.palette())
                 page.workspace_host.setAutoFillBackground(True)
                 page.workspace_host.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+            elif ablation == 'consumer-8ms':
+                # Both existing consumers still sample the unique PlaybackClock.
+                # This does not change media FPS, speed, or author animation phase.
+                page.video._timer.setInterval(8)
+                page._ensure_playhead_flush_timer().setInterval(8)
             elif ablation == 'elapsed-source':
                 # Causal experiment only: same PlaybackClock, existing Qt elapsed source.
                 clock = page.video._playback_clock
@@ -275,9 +294,11 @@ def start(window, out):
                 dpr=window.devicePixelRatioF(), width=window.width(), height=window.height(),
                 playback_rate=page.video.playback_position_snapshot().playback_rate,
                 video_fps=[asset.video_metadata.get('fps') for asset in page.project.media_pool],
+                visual_timer_ms=page.video._timer.interval(),
+                ui_flush_timer_ms=page._ensure_playhead_flush_timer().interval(),
                 cues=len(page.project.cues), tracks=len(page.project.speakers),
                 timeline_window_ms=page.timeline.visible_duration_ms, follow=page.follow_playhead_toggle.isChecked(),
-                list_visible=page.cue_table.isVisible(), inspector_visible=page.context_drawer.isVisible())
+                list_visible=page.cue_list_panel.isVisible(), inspector_visible=page.context_panel.isVisible())
             selection = page.selected_cue_id
             page.timeline.setFocus(); page.undo_stack.setClean()
             probe.EVENTS.clear()
@@ -291,7 +312,22 @@ def start(window, out):
                     pressure.append(bytearray(129*1024*1024))
                     page._playback_gc_budget.check_budget()
                 QTimer.singleShot(2000, exhaust_budget)
+            cpu_started = time.process_time()
             started = time.perf_counter(); pump(seconds)
+            # Buffered startup is not media progress. Continue the SAME 1x
+            # playback until the last cue actually ends; never seek/replay
+            # a missing tail to manufacture the requested cue count.
+            final_cue_end = max(cue.end_ms for cue in page.project.cues)
+            while (page.timeline.playhead_ms < final_cue_end
+                   and not page.video.playback_position_snapshot().paused
+                   and time.perf_counter()-started < seconds+10):
+                pump(.05)
+            measured_seconds = time.perf_counter()-started
+            result['continuous_measurement_seconds']=measured_seconds
+            result['requested_final_cue_end_ms']=final_cue_end
+            result['main_process_cpu'] = dict(seconds=time.process_time()-cpu_started,
+                one_core_percent=100*(time.process_time()-cpu_started)/measured_seconds,
+                excludes='mpv, browser, renderer and audio child processes')
             budget = page._playback_gc_budget
             result['gc_budget'] = dict(held_before_pause=budget.held,
                 exhausted=budget.budget_exhausted, peak_growth=budget.peak_growth,
@@ -325,6 +361,29 @@ def start(window, out):
             with gzip.open(out/'events.json.gz', 'wt', encoding='utf8') as stream:
                 json.dump(events, stream)
             window.grab().save(str(out/'studio.png'))
+            # Native video/bitmap layers are absent from QWidget.grab. Capture
+            # them only AFTER timing has stopped, at a paused active cue.
+            ordered_cues = sorted(page.project.cues, key=lambda cue: (cue.start_ms, cue.id))
+            middle = ordered_cues[len(ordered_cues)//2]
+            capture_ms = middle.start_ms + max(1, round((middle.end_ms-middle.start_ms)*.55))
+            capture = dict(requested_ms=capture_ms, selected_before=page.selected_cue_id,
+                           clock_before=asdict(page.video.playback_position_snapshot()))
+            page._seek(capture_ms/1000.)
+            pump(1.2)
+            deadline = time.perf_counter()+4
+            while page.video.playback_position_snapshot().exact_seek_pending and time.perf_counter()<deadline:
+                pump(.05)
+            capture['clock_after']=asdict(page.video.playback_position_snapshot())
+            capture['render_truth']=page.render_truth_probe(force=True)
+            page.video.controller.screenshot_to_file(out/'active-caption-native.png')
+            window.grab().save(str(out/'active-caption-ui.png'))
+            capture['selected_after']=page.selected_cue_id
+            result['post_measurement_capture']=capture
+            result['checks']['native_capture_written']=(out/'active-caption-native.png').is_file()
+            result['checks']['paused_capture_seek_kept_intent']=(capture['clock_after']['paused']
+                and not capture['clock_after']['exact_seek_pending']
+                and abs(capture['clock_after']['presentation_media_ms']-capture_ms)<=50)
+            result['passed']=all(result['checks'].values())
         except Exception:
             result['error'] = traceback.format_exc()
         finally:

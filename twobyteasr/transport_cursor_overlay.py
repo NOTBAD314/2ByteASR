@@ -20,9 +20,9 @@ class TransportCursorOverlay(QWidget):
 
     def paintEvent(self, event):
         timeline = self.timeline
-        current = timeline._transport_cursor_region(timeline.playhead_ms)
-        presents_cursor = event.region().intersects(current)
-        started = perf_counter() if probe.ENABLED and presents_cursor else 0.
+        started = 0.
+        if probe.ENABLED and event.region().intersects(timeline._transport_cursor_region(timeline.playhead_ms)):
+            started = perf_counter()
         if started:
             probe.mark('cursor_paint_begin', project_ms=timeline.playhead_ms,
                        dirty_width=event.rect().width(), dirty_height=event.rect().height())
@@ -33,5 +33,6 @@ class TransportCursorOverlay(QWidget):
         painter.end()
         if started:
             probe.EVENTS.append(dict(at=started, stage='playhead_paint',
-                ms=(perf_counter()-started)*1000, project_ms=timeline.playhead_ms))
+                ms=(perf_counter()-started)*1000, project_ms=timeline.playhead_ms,
+                pixel_x=round(timeline._time_to_x(timeline.playhead_ms))))
             probe.mark('cursor_paint_end', project_ms=timeline.playhead_ms)

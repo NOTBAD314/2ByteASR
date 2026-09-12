@@ -28,7 +28,7 @@ def main():
     parser.add_argument('--window-seconds', type=float, default=0, help='Follow a bounded timeline viewport instead of fitting the entire stress project')
     parser.add_argument('--probe', choices=('detailed','light'), default='detailed')
     parser.add_argument('--exercise-gc-limit', action='store_true', help='Diagnostic only: allocate 129 MiB during playback and retain all resulting stalls')
-    parser.add_argument('--ablation', choices=('none','list-highlight','autoscroll','inspector','overlay','html','waveform','snap','elapsed-source','coarse-elapsed','no-gc-budget','gc','opaque','workspace-opaque'), default='none')
+    parser.add_argument('--ablation', choices=('none','list-highlight','autoscroll','inspector','overlay','html','waveform','snap','elapsed-source','coarse-elapsed','no-gc-budget','gc','opaque','workspace-opaque','consumer-8ms'), default='none')
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp'): raise ValueError('Output must be inside repository tmp')
