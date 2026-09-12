@@ -11,6 +11,9 @@ from twobyteasr.studio_theme import build_studio_qss
 from twobyteasr.studio_performance import StudioPerformanceDialog
 from twobyteasr.playback_clock import PlaybackClock
 
+# Keep QApplication alive through pytest fixture teardown, as the other Qt modules do.
+_APP = QApplication.instance() or QApplication([])
+
 
 def test_new_component_styles_have_one_owner_and_custom_tokens():
     legacy = Path("twobyteasr/studio_theme.py").read_text(encoding="utf-8")
@@ -25,7 +28,7 @@ def test_new_component_styles_have_one_owner_and_custom_tokens():
 
 
 def test_diagnostics_copy_and_hidden_timer():
-    app = QApplication.instance() or QApplication([])
+    app = _APP
     parent = QWidget()
     parent.video = SimpleNamespace(_playback_clock=PlaybackClock())
     parent.video_compositor = None

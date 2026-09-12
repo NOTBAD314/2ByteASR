@@ -164,7 +164,7 @@ def test_mapper_seek_contract():
     assert slices == [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0)]
 
 
-def test_concat_filter_is_single_graph():
+def test_concat_filter_is_single_graph(tmp_path):
     graph, vlabel, alabel = build_concat_filter_complex(
         [(0.0, 10.0), (20.0, 30.0), (40.0, 50.0)],
         "ass=filename='x.ass'",
@@ -174,26 +174,39 @@ def test_concat_filter_is_single_graph():
     assert "[v0][a0][v1][a1][v2][a2]concat=" in graph
     assert ".mp4" not in graph  # no intermediate files
     assert vlabel == "[vout]"
-    media = ROOT / "tmp" / "p53-accept" / "clips" / "native-30s.mp4"
-    ass = ROOT / "tmp" / "p53-accept" / "native-30s.ass"
-    if not media.is_file() or not ass.is_file():
-        pytest.skip("p53 clip missing")
+    from twobyteasr.processes import run_hidden_subprocess
+    from twobyteasr.ass_compiler import compile_ass
+    media=tmp_path/'source.mp4';ass=tmp_path/'captions.ass';output=tmp_path/'concat.mp4'
+    run_hidden_subprocess([str(FFMPEG),'-v','error','-f','lavfi','-i',
+        'color=c=purple:s=320x180:r=25:d=1','-f','lavfi','-i',
+        'sine=frequency=660:sample_rate=48000:duration=1','-c:v','libx264',
+        '-preset','ultrafast','-pix_fmt','yuv420p','-c:a','aac','-shortest',str(media)],
+        capture_output=True,check=True,timeout=20,purpose='Self-contained concat regression fixture')
+    project=SubtitleProject(media=StudioMedia(str(media),duration_ms=1000,width=320,height=180),
+        cues=[StudioCue('concat',0,800,'拼接字幕')])
+    ass.write_text(compile_ass(project),'utf8')
     command = build_render_command(
         FFMPEG,
         RenderJob(
             str(media),
             str(ass),
-            str(ROOT / "tmp" / "p6-accept" / "concat-test.mp4"),
-            RenderSettings(encoder="libx264", audio_codec="aac"),
-            duration_seconds=30,
+            str(output),
+            RenderSettings(encoder="libx264", audio_codec="aac",fps=25),
+            duration_seconds=.8,
             overwrite_existing=True,
-            edit_segments=((0.0, 10.0), (20.0, 30.0)),
+            edit_segments=((0.0, .4), (.6, 1.0)),
         ),
     )
     joined = " ".join(command)
     assert "-filter_complex" in command
     assert "concat=n=2" in joined
     assert command.count("-i") == 1
+    run_hidden_subprocess(command,capture_output=True,check=True,timeout=20,purpose='Validate actual one-graph concat output')
+    metadata=json.loads(run_hidden_subprocess([str(FFMPEG.with_name('ffprobe.exe')),
+        '-v','error','-show_streams','-of','json',str(output)],capture_output=True,check=True,timeout=10,
+        purpose='Inspect concat regression audio and video streams').stdout)
+    assert {stream['codec_type'] for stream in metadata['streams']} == {'audio','video'}
+    assert output.stat().st_size>1000
 
 
 def test_generate_edit_from_candidates_undo():

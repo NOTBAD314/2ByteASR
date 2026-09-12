@@ -41,6 +41,7 @@
 - 正在实施：32MiB真实首帧缓存/独立预取浏览器租约，按项目/映射/样式/viewport/hash匹配；Web绑定纳入所有权身份；及时消费actor缓存/取消重复16ms排队/同Clock边界deadline。初步预取关闭空白，但仍晚B1–3帧，未宣称首帧通过。后发现75ms心跳才排空已到达mpv事件，现非阻塞事件排空+观察年龄补偿正在实屏复验。
 
 ## Progress
+- 最终309文件主跑冻结HEAD9cc8544/SourceSHA93ca5591…期间未改源码：2699passed、0断言失败、0JUnit错误、1skip，另test_studio_performance_design进程访问违规（无JUnit，单独计入失败）。p6依赖的旧tmp媒体缺失现改为1秒真实自生成视频并实际concat/ffprobe；诊断测试保留模块QApplication至fixture清理结束。两完整文件最终15passed。按文件最新结果合并2702passed/0failed/0errors/0skipped，来源明确是两轮；原完整/所有定点共10轮的2134份日志与JUnit已无损压缩归档约1.70MB，全部编译/卫生通过。生产SourceSHA未变。
 - 正常源码交付验收：P6.2全部22门；57.55秒native/static/HTML导出各通过，耗时12.455/31.323/118.573秒。独立PyAV完整解码各3453帧、全帧60fps PTS严格递增、音频SHA一致、三张尾帧不同、20句hold正文存在。真实取消27门通过，932.554ms，目标旧文件SHA保持，渲染临时目录与应用子进程清空。
 - 1ms空隙生产三路导出各240帧全解码，各13交界帧全部通过（帧60为空、61为B）。新双说话人WGC覆盖24fps/20句、30fps/100ms空隙、60fps/1ms空隙、59.94fps/100ms重叠。静态与HTML后两空隙场景连续通过；24fps HTML20句通过、静态2个旧cue采样；重叠静态/HTML各6个采样只显示单cue。暂停检查原混入之后scrub过渡，现按绿色标记对齐记录阶段，在独立analysis-calibrated目录分析：12路精确seek与scrub全部通过，原失败仍保存，IoU0.4不变。标记对齐另有未测点击/显示延迟，不能把单帧间隔当总误差上界。
 - 双说话人native的B播放时出现重影，已用播放中mpv内部截图直接复现（排除Qt/WGC单独造成）；暂停参考/精确seek均正常。白字4287→4934，bbox283×34→289×38；正文为B，但严格mask门不通过。原native1000通过明确为单说话人60fps，不能泛化。入口studio_mpv.set_subtitle_file / gpu-next的动态ASS平面，证据native-ghost-probe与native24-reference-diagnostic。
@@ -66,4 +67,4 @@
 - 历史真实API：自动审批第一次拒绝出站后，用户在当前对话直接确认api.deepseek.com/v1/chat/completions的cfd/fbbc安全派生修复授权。cfd real-r2一次子2723c074/HTTP f80848f3-e741-4206-bc58-11f16e3a26c8，3.375秒、7字段、1707tokens完整通过。fbbc real-r1子e4c8709d/HTTP6bac5952-e44b-4caa-915f-16aaa1bce210，5.187秒、2589tokens，模型把schema对象放入常量值，严格拒收。确定性元数据改为本地事务后real-r2子394595ee/HTTP cf832857-4ac4-4963-b6ec-eaebe14f8fa8，1.656秒、2数字、625tokens完整通过。合计3真实调用，原稿和配置未改；接口无美元费用。并非视觉验收，未应用用户工程。正常新三稿尚0/3。
 
 ## Blockers
-DeepSeek历史外发的自动审批阻塞已由用户直接目标域授权解除，真实重放已完成。未提供独立README(5)文件，以本轮明确续接的正式交接内容工作，不因此停工。其他验收继续。
+Grok本轮三次正常生成额度已耗尽，不能追加第四轮；无合格三稿，故AI15帧/应用保存重开和最终新包均未执行。严格像素与连续播放仍有上述实证失败，plan保持active。旧HTML完整参考清理后不可按原文件重测。新增37个测试venv仍按原“不得删除虚拟环境”保留，额外删除请求已有可审查清单，未经直接授权不执行。DeepSeek原外发审批阻塞已解除，三次真实历史重放完成；没有再请求该权限。
