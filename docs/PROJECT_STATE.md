@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-12 · 名称/播放头/完成页继续验收进行中，尚未交付新包**：指定AI请求的三候选实际都有name，但多包一层WebTheme被旧边界误验；正修统一元数据边界并保留其他视觉校验。完成页已重排全宽60px主操作、统一次操作、预览/路径底线，并接当次真实容器码率与发布耗时；源码150%DPI宽/中/窄、真实Explorer选中、Enter/Esc/复制/移走/启动失败/tooltip/再次设置全部通过，真实普通压制11.109s。新增receipt10项先失败后通过，加既有receipt共12项通过。播放现态112cue HTML paint P99 34.978/max52.119ms未过；分层捕获28.645ms gen2 GC及混用粗monotonic采样的证据，消融与1000cue尚待。源码其他DPI、真实AI完整流程、完整onedir及独立包复验未完成；默认入口与旧交付目录未改。见[当前活动计划](exec-plans/active/2026-09-12-name-playhead-receipt.md)。
+
 **2026-09-12 · CLI / 播放头 / HTML与完成页交付，性能及严格像素门仍开放**：最终独立完整包`dist/cli-playhead-html-20260912-r6/2ByteASR/2ByteASR.exe`，22dce5c / SourceSHA`f8eab2f40831e90c2d3e54aa5c7ddd19d8a74222698efe594b8e9844b342e274`，557输入/284编译模块零差异。包内真实Codex 11.194s成功；普通ASS 11.620s、静态高级 28.606s、HTML冷 110.590s（源码热18.189s），3453帧/1080p60/57.55s、三尾帧及音频SHA一致。完成页封面/真实字段、DPR1.25/1.5/2.0及键盘/错误反馈通过。151项Python回归、CSS作者七时长保持/退场检查通过；CSS/GSAP浏览器MAE最大1.150/0.475，反向0.031/0。r5提前退场已修并撤销旧HTML视觉通过判定；旧片入场相位仍有差，严格视觉等价未全通过。
 
 冻结112边界handler P95原生2.897ms/双轨HTML8.112ms；paint最大49.736/66.212ms，原用户200ms未复现。暂停单点P95原生49.617ms/HTML53.154ms；HTML鼠标反馈max45.959ms，播放单点P9571.459ms，新AI夹具非边界GUI心跳112.112ms；一帧/8ms/50ms严格门未全通过。本机mpv不提供视频帧PTS，Clock落点不是视频PTS证明。多轨22/22项通过；隐藏V1及trim/移动完整headed矩阵未全补齐。HTML90秒、临时PNG全局2GiB、原200ms现象继续开放。默认启动器未替换；[完整交付证据](reports/archive/2026-09-12-cli-playhead-html/README.md)、[活动计划](exec-plans/active/2026-09-11-cli-playhead-html-export.md)。

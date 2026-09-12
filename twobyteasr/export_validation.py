@@ -1,10 +1,78 @@
 """Validate staged production bytes before publishing an output filename."""
 import json
+import math
 import os
 import subprocess
 import time
+from functools import wraps
+from inspect import signature
 from pathlib import Path
 from .processes import popen_hidden_subprocess, run_hidden_subprocess
+
+
+def positive_number(value):
+    try:
+        number = float(value)
+        return number if math.isfinite(number) and number > 0 else None
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def completion_statistics(path, metadata):
+    """Cross-check the final container rate, never the encoder target/video rate."""
+    container = metadata.get('format', {})
+    size = Path(path).stat().st_size
+    duration = positive_number(container.get('duration'))
+    measured = size * 8 / duration if duration else None
+    reported = positive_number(container.get('bit_rate'))
+    difference = abs(reported - measured) / measured if reported and measured else None
+    verified = difference is not None and difference <= .01
+    return {
+        'size_bytes': size, 'duration_seconds': duration,
+        'average_bitrate_bps': reported if verified else measured,
+        'metadata_bitrate_bps': reported, 'calculated_bitrate_bps': measured,
+        'bitrate_relative_error': difference,
+        'bitrate_source': ('ffprobe.format.bit_rate' if verified else
+                           'file_bytes*8/container_duration' if measured else 'unavailable'),
+    }
+
+
+def record_completion(function):
+    """Own one transient receipt across prepared jobs, route delegation and retry."""
+    parameters = signature(function)
+    @wraps(function)
+    def run(*args, **kwargs):
+        job = parameters.bind(*args, **kwargs).arguments['job']
+        receipt = job.completion_metadata
+        nested = receipt.get('_receipt_active', False)
+        if not nested:
+            requested_start = receipt.get('requested_started_monotonic')
+            receipt.clear()
+            receipt.update(started_monotonic=requested_start if requested_start is not None else time.monotonic(),
+                           _receipt_active=True)
+        try:
+            return function(*args, **kwargs)
+        except BaseException:
+            if not nested:
+                receipt.clear()
+            raise
+        finally:
+            if not nested:
+                receipt.pop('_receipt_active', None)
+    return run
+
+
+def publish_output(staged, output, job, metadata):
+    """Publish the validated bytes and freeze elapsed time before any UI callback."""
+    statistics = completion_statistics(staged, metadata)
+    os.replace(staged, output)
+    published = time.monotonic()
+    receipt = job.completion_metadata
+    receipt.update(metadata)
+    receipt.update(statistics)
+    receipt.update(output_path=str(Path(output).resolve()), published_monotonic=published,
+                   elapsed_seconds=max(0.0, published - receipt.get('started_monotonic', published)))
+    receipt['format'] = dict(receipt.get('format', {}), filename=str(Path(output).resolve()))
 
 
 def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, preview_path=''):

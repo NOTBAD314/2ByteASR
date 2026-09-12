@@ -182,12 +182,12 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QPushButton#exportResultPreview {{ background:{theme.surface}; border:1px solid {theme.border}; border-radius:8px; }}
         QPushButton#successOpenVideo {{
             background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid {theme.accent_pressed};
-            border-radius: 8px; font-size: 15px; font-weight: 650; padding: 0 22px; min-height: 44px;
+            border-radius: 8px; font-size: 15px; font-weight: 650; padding: 0 22px; min-height: 58px; max-height: 58px;
         }}
         QPushButton#successOpenVideo:hover {{ background: {theme.accent_hover}; }}
         QPushButton#successOpenFolder {{
             background: {theme.surface_elevated}; color: {theme.text}; border: 1px solid {theme.border_strong};
-            border-radius: 8px; font-size: 15px; font-weight: 600; padding: 0 20px; min-height: 44px;
+            border-radius: 8px; font-size: 15px; font-weight: 600; padding: 0 20px; min-height: 58px; max-height: 58px;
         }}
         QPushButton#successOpenFolder:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
         QPushButton#exportSuccessTertiary {{
@@ -1577,6 +1577,8 @@ class StudioExportWorkspace(QWidget):
             range_end=(start or 0.0) + effective_duration, codec=settings.codec, encoder=settings.encoder,
         )
         self._last_job, self._running, self._started_at = job, True, time.monotonic()
+        job.completion_metadata.clear()
+        job.completion_metadata['requested_started_monotonic'] = self._started_at
         self._has_composition_stage = False
         self._cancelled.clear(); self._last_preview_sync_ms = -10_000
         self.processing_output.setText(f"输出：{output}")
@@ -1765,32 +1767,38 @@ class StudioExportWorkspace(QWidget):
 
     def _show_success(self, path: str) -> None:
         self._running = False; self._move_preview_to_setup(); output = Path(path); self._settings.setValue("render/last_export_directory", str(output.parent))
-        try: size = f"{output.stat().st_size / 1048576:.1f} MB"
-        except OSError: size = "大小未知"
-        resolution = self.resolution.currentData() or (0, 0)
-        if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
-        if resolution[0] <= 0: resolution=(self.project.media.width,self.project.media.height)
-        resolution_text = f"{resolution[0]} × {resolution[1]}"
-        self.success_name.setText(output.name); self.success_name.setToolTip(str(output))
-        elapsed = round(time.monotonic()-self._started_at)
-        codec_text = self.codec.currentText()
-        self.success_meta.setText(f"用时 {elapsed//60}分{elapsed%60}秒" if elapsed>=60 else f"用时 {elapsed}秒")
+        self.success_name.setText(output.name)
         panel=self.success_page
         panel.path.setText(str(output.parent))
         job=getattr(self,'_last_job',None)
         receipt=getattr(job,'completion_metadata',{}) or {}
+        # A delayed callback must never display metadata from another output.
+        if receipt.get('output_path') != str(output.resolve()):
+            receipt={}
+        from .export_success import elapsed_text
+        self.success_meta.setText('压制耗时  '+elapsed_text(receipt.get('elapsed_seconds')))
         stream=next((s for s in receipt.get('streams',[]) if s.get('codec_type')=='video'),{})
-        if stream.get('width'):resolution_text=f"{stream['width']} × {stream['height']}"
-        fps=stream.get('avg_frame_rate') or str(self._render_settings().fps or getattr(self.project.media,'fps',0) or 0)
+        resolution_text=f"{stream['width']} × {stream['height']}" if stream.get('width') and stream.get('height') else '—'
+        fps=stream.get('avg_frame_rate')
         from fractions import Fraction
         try: fps_text=f"{float(Fraction(str(fps))):g} fps"
         except (ValueError,ZeroDivisionError):fps_text='—'
-        duration=float(stream.get('duration') or self._range_seconds()[2])
-        for key,value in {'格式':codec_text,'分辨率':resolution_text,'帧率':fps_text,'时长':_clock(round(duration*1000)),'大小':size}.items():panel.values[key].setText(value)
+        codec=stream.get('codec_name','')
+        codec_text={'h264':'H.264','hevc':'HEVC','av1':'AV1'}.get(codec,codec.upper() or '—')
+        duration=receipt.get('duration_seconds')
+        size=receipt.get('size_bytes')
+        bitrate=receipt.get('average_bitrate_bps')
+        for key,value in {'格式':codec_text,'分辨率':resolution_text,'帧率':fps_text,
+                          '时长':_clock(round(duration*1000)) if duration else '—',
+                          '大小':f'{size / 1_000_000:.1f} MB' if size is not None else '—',
+                          '平均码率':f'{bitrate / 1_000_000:.1f} Mb/s' if bitrate else '—'}.items():
+            panel.values[key].setText(value)
+        panel.preview.image=QPixmap()
         thumbnail=getattr(job,'completion_preview_path','')
-        if thumbnail and Path(thumbnail).is_file():
+        if receipt and thumbnail and Path(thumbnail).is_file():
             panel.preview.image=QPixmap(thumbnail);panel.preview.update()
             Path(thumbnail).unlink(missing_ok=True)
+        panel.preview.update()
         panel.error.hide()
         self._success_output = output
         self.pages.setCurrentWidget(self.success_page)

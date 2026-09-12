@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from .ass_compiler import compile_ass
+from .export_validation import record_completion, publish_output
 from .studio_project import SubtitleProject
 from .studio_render import (
     RenderJob, STAGE_ADVANCED_RENDER, STAGE_ENCODE, STAGE_MUX,
@@ -993,6 +994,7 @@ class AdvancedRendererBackend:
             timings["overlay_cache"] = "segments-hit"
         return sorted(segment_specs, key=lambda item: item[0])
 
+    @record_completion
     def render(
         self,
         project: SubtitleProject,
@@ -1301,10 +1303,9 @@ class AdvancedRendererBackend:
                 progress(export_progress(STAGE_MUX, message="正在封装文件…"))
             from .export_validation import validate_output
             metadata = validate_output(ffmpeg_path, partial, duration=duration, fps=fps, cancelled=cancelled,preview_path=job.completion_preview_path)
-            job.completion_metadata.update(metadata)
             if trace:
                 trace("validated_output", metadata)
-            os.replace(partial, output)
+            publish_output(partial, output, job, metadata)
             timings["mux"] = time.perf_counter() - mux_started
         timings["wall"] = time.perf_counter() - started
         if progress:

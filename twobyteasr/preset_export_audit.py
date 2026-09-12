@@ -121,6 +121,9 @@ def start(window, out):
             assert without_generation(restored['cues'])==without_generation(authored_before['cues'])
             result['missing_font_warning'] = warning
             import os
+            completion_audit = os.environ.get('TWOBYTEASR_COMPLETION_AUDIT') == '1'
+            final_output = out / ('2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4' if completion_audit else 'verified.mp4')
+            result['output_path'] = str(final_output)
             if os.environ.get('TWOBYTEASR_PRESET_AUDIT_EXPORT_MODE')=='html':
                 html_path=os.environ['TWOBYTEASR_PRESET_AUDIT_HTML_PROJECT']
                 reopened=load_project(html_path)
@@ -146,7 +149,7 @@ def start(window, out):
                     from .video_export import capture_video_graph
                     from .advanced_renderer import AdvancedRendererBackend
                     ffmpeg = Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
-                    job = RenderJob(reopened.media.path, str(out/'reopened.ass'), str(out/'verified.mp4'),
+                    job = RenderJob(reopened.media.path, str(out/'reopened.ass'), str(final_output),
                         settings=RenderSettings(encoder='h264_nvenc', preset='p4', quality=20),
                         duration_seconds=57.55, overwrite_existing=True, video_graph=capture_video_graph(reopened),
                         completion_preview_path=str(out/'completion.jpg'))
@@ -185,7 +188,8 @@ def start(window, out):
             result['export_stages'] = sorted(seen)
             export_ui._progress_clock.stop()
             if 'export' in result:
-                shown=time.perf_counter();export_ui._show_success(str(out/'verified.mp4'))
+                result['receipt'] = dict(export_ui._last_job.completion_metadata)
+                shown=time.perf_counter();export_ui._show_success(str(final_output))
                 result['completion_gui_ms']=(time.perf_counter()-shown)*1000
                 pump(.2);export_ui.grab().save(str(out/'completion.png'))
                 result['completion_preview']=not export_ui.success_page.preview.image.isNull()
@@ -193,6 +197,12 @@ def start(window, out):
                 result['completion_values']={key:label.text() for key,label in export_ui.success_page.values.items()}
                 assert result['completion_values']['帧率']=='60 fps', result['completion_values']
                 assert result['completion_values']['分辨率']=='1920 × 1080', result['completion_values']
+                assert result['completion_values']['平均码率'] != '—', result['completion_values']
+                assert export_ui._last_job.completion_metadata['elapsed_seconds'] > 0
+                if completion_audit:
+                    from .export_completion_audit import verify
+                    result['completion_audit'] = verify(export_ui, out)
+                    assert result['completion_audit']['passed'], result['completion_audit']['checks']
             export_ui.close(); export_ui.deleteLater()
             assert 'export' in result, result.get('export_error')
             result['passed'] = True

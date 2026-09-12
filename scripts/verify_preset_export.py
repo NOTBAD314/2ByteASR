@@ -19,10 +19,14 @@ def main():
     parser.add_argument('--timeout', type=int, default=600)
     parser.add_argument('--export-mode', choices=('native','advanced','html'), default='advanced')
     parser.add_argument('--html-project', type=Path)
+    parser.add_argument('--completion-dpr', type=float, choices=(1.25,1.5,2.0))
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp'): raise ValueError('isolated tmp output required')
     out.mkdir(parents=True, exist_ok=True)
+    if args.completion_dpr:
+        os.environ.update(TWOBYTEASR_COMPLETION_AUDIT='1',TWOBYTEASR_COMPLETION_DPR=str(args.completion_dpr),
+                          QT_SCALE_FACTOR=str(args.completion_dpr/1.75),QT_SCALE_FACTOR_ROUNDING_POLICY='PassThrough')
     if args.export_mode=='html':
         if not args.html_project:raise ValueError('--html-project is required for HTML audit')
         shutil.copyfile(args.html_project,out/'html-fixture.2byteproj')

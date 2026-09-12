@@ -11,6 +11,7 @@ from pathlib import Path
 import tempfile
 import time
 import uuid
+from .export_validation import record_completion, publish_output
 
 
 def static_graph_project(project):
@@ -28,6 +29,7 @@ def static_graph_project(project):
     return True
 
 
+@record_completion
 def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, trace=None):
     from PIL import Image
     from .advanced_renderer import compile_composition_data, _run_streaming_process, _ffmpeg_filter_path, _native_segment_project
@@ -113,9 +115,8 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         if code:raise RuntimeError('静态字幕编码失败：'+log[-3000:])
         if progress:progress(export_progress(STAGE_MUX,message='完整解码校验后发布成片…'))
         validate_start=time.perf_counter();metadata=validate_output(ffmpeg,partial,duration=duration,fps=fps,cancelled=cancelled,preview_path=job.completion_preview_path)
-        job.completion_metadata.update(metadata)
         timings['validate']=time.perf_counter()-validate_start
-        os.replace(partial,output)
+        publish_output(partial, output, job, metadata)
         timings.update(wall=time.perf_counter()-started,static_images=len(layers),temporary_png_bytes=total_png,encoder=encoder)
         if trace:trace('static_caption_timings',timings);trace('validated_output',metadata)
         if progress:progress(export_progress(STAGE_MUX,message='导出完成',percent=100))

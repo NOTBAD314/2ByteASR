@@ -1,0 +1,51 @@
+# AI 名称契约、播放头长尾与完成页继续验收
+
+## Goal
+承接 22dce5c / cli-playhead-html-20260912-r6，解决请求 fbbc674ba397498e8d0d0c91ba017d81 的主题名称故障、字幕边界播放头长尾，以及附件完成页布局与真实码率/耗时。修改实现，源码和独立完整 onedir 分别验证，不 push、不替换默认启动器。
+
+## Non-goals
+不回退已验证字体/预设/PTS/生产解码/seek 合并/PlaybackClock/HTML 常驻浏览器/确定性相位/取消与缓存；不改用户工程、配置、旧交付目录。普通播放不加同步 repaint 或第二时钟，不降低帧率或删字幕效果。
+
+## Acceptance criteria
+- [ ] 指定请求安全取证：身份、类型/顶层键、解析路径、name 全链、历史与重放 traceback 分开；字段路径与恢复建议。
+- [ ] 单一输入边界规范化 id/name；合法别名、一次仅元数据 repair、安全可编辑 fallback；类型/长度严格验证、原子保存/重开；用户列出的失败先验与通过测试。
+- [ ] 正常 AI 设计入口真实生成→预览→应用→保存→关闭→重开，源码和冻结独立复验。
+- [ ] 同窗口分层探针覆盖 mpv/Clock/target/update/paint/dispatcher/heartbeat/cue/list/inspector/overlay/HTML/GIL/native；逐模块消融，有最大长尾完整时序。
+- [ ] 真实工程等价副本，普通/静态高级/HTML、单/双轨、选中/无选中、列表/属性显隐、暂停跳转、新主题及 125/150/200% DPI；至少连续 1000 cue。
+- [ ] 严格播放门：边界 paint interval P99≤20ms，max≤33.4ms，heartbeat≤50ms，边界/普通 P95 差≤4ms；未过逐条标记，A/V、播放意图和最终 seek 保持。
+- [ ] 完成页上方预览/信息底线明确对齐，16:9；全宽均分 56–64px 主按钮、统一次操作、Enter/Esc、窄窗可滚动；宽/中/窄×125/150/200% 实际截图。
+- [ ] receipt 当次最终容器码率与 bytes×8/duration 校验；开始至发布 monotonic elapsed，真实字段与缺失/错误交互验证。
+- [ ] 相关回归、三条真实导出及普通/静态≤10%退化门，完整 onedir Build Truth 和独立包内验证。
+- [ ] 更新 PROJECT_STATE、受影响架构、交付 README、文件/提交清单和所有未通过门；全部满足方可移 completed。
+
+## Current state
+入口工作区已存在用户修改 docs/reports/archive/2026-09-12-cli-playhead-html/README.md 与未追踪 dist-prev-8f242df-prebuild/，原样保留。最新归档和相关活动计划确认上一轮严格播放性能未通过，不能沿用旧完成页视觉通过结论代替本轮附件要求。
+
+## Tasks
+1. AI 请求安全取证与契约修复（agent ai_name_contract）。
+2. 播放长尾现态、逐项消融、最小优化及长测（agent playhead_tail）。
+3. 完成页重排、receipt 统计、交互及截图（root）。
+4. 串行源码回归、统一构建、包内独立复验和交付（root 协调）。
+
+## Verification strategy
+写入 tmp/name-playhead-receipt-20260912；用户来源仅只读。Qt 测试逐文件 offscreen，实际界面用现有正常入口审计与 headed 截图。性能测试独占时段，不与构建/渲染并行。外部视觉仅使用本轮授权的最小截图，不发凭据/原始工程/全部字幕。保留失败原始证据，不将合成解析器测试冒充正常 AI 入口。
+
+## Findings
+- 附件完成页主按钮局限左栏，次操作不同层级；缺少平均码率，耗时仅粗整数。
+- 上轮冻结 native / HTML handler P95 2.897 / 8.112ms，但 paint max 49.736 / 66.212ms，新 AI 心跳 112.112ms；正常 clock_observe≈150ms 不是已证明根因。
+- 指定 AI 请求已定位：DeepSeek / deepseek-v4-pro，generation 2；request.json现存operation d822a6de616a485b948db02d0a5fb670 可能是关闭草稿后invalidate写入值，不冒称Provider阶段实际operation。22032字符 fenced JSON，三候选的 generated_source.WebTheme 内都有合法 name，旧适配器误验外层。历史只有5帧stack，完整重放 traceback 另存不冒称原始。
+- 本轮现态112 cue双轨HTML：handler P95 7.532ms，paint P99 34.978/max52.119ms，heartbeat max33.772ms。新严格门未过；逐项消融进行中。
+- 完成页旧 actions.addStretch() 将主按钮留在左栏，preview AlignTop 与更高右栏失配；UI粗整数耗时来自成功回调时刻而非发布receipt。
+
+## Decisions
+- 三条独立子任务仅修改各自模块，性能/打包负载串行；不覆盖用户已修改的上一轮 README。
+- 本轮直接附件请求优先于历史报告中的旧授权/次数限制。
+
+## Progress
+- 2026-09-12：完整读取附件请求和直接截图；已读最新交付核心记录与活动计划，分派 AI 和播放取证，开始完成页代码核查。
+- 完整审阅全部35份active计划、PROJECT_STATE、studio/packaging架构和KNOWN_ISSUES；找不到字面README(3).md，以用户直接指定且有本地修改的最新归档README为交付资料，该文件保持原样。
+- 完成页/receipt源码里程碑：全宽等分60px主按钮、同形式次操作、窄窗上下布局；共享receipt跨prepared job/重试记录开始到os.replace的monotonic耗时，最终容器bitrate与真实bytes/duration交叉校验。10项新增测试修前失败、修后通过（receipt-before.txt / receipt-after.txt），尚未headed与冻结验证。
+- 首轮150%DPI真实普通字幕导出12.016s，最终80903943 bytes/57.55s，metadata 11246421 bps与计算11246421.268 bps相符。宽/中路径底线、三宽16:9、全部操作可达、真实Explorer选中文件、Enter/Esc/移动/失败/tooltip/再次导出设置均通过；发现旧QSS min-height覆盖setFixedHeight导致主按钮实际46px，已修QSS、待重验。边框1px导致审计内容边界应为29而非28，已修审计，以真实contentsRect为准。
+
+## Blockers
+尚无外部阻塞；所有验收门待本轮证据，旧未通过项继续开放。

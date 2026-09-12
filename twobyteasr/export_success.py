@@ -5,6 +5,16 @@ from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QVBoxLayout
     QHBoxLayout, QBoxLayout, QGridLayout, QSizePolicy, QApplication, QStackedWidget, QScrollArea)
 
 
+def elapsed_text(seconds):
+    from .export_validation import positive_number
+    value = positive_number(seconds)
+    if value is None:
+        return '—'
+    tenths = round(value * 10)
+    minutes, remainder = divmod(tenths, 600)
+    return f'{minutes} 分 {remainder / 10:.1f} 秒' if minutes else f'{remainder / 10:.1f} 秒'
+
+
 class ExportPages(QStackedWidget):
     """The setup panel's width must not constrain the responsive result page."""
     def minimumSizeHint(self):
@@ -76,43 +86,49 @@ class ExportSuccessPanel(QWidget):
         root=QVBoxLayout(body); root.setContentsMargins(24,24,24,24)
         root.addStretch()
         self.card=QFrame(); self.card.setObjectName('exportResultCard')
-        self.card.setMaximumWidth(960)
+        self.card.setMaximumWidth(1160)
         self.card.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Preferred)
-        layout=QVBoxLayout(self.card);layout.setContentsMargins(28,28,28,24);layout.setSpacing(24)
+        layout=QVBoxLayout(self.card);layout.setContentsMargins(28,28,28,24);layout.setSpacing(16)
         self.content=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.content.setSpacing(28)
         self.preview=ResultPreview();self.preview.clicked.connect(play)
-        self.content.addWidget(self.preview,5,Qt.AlignmentFlag.AlignTop)
-        info=QWidget(); detail=QVBoxLayout(info);detail.setContentsMargins(0,0,0,0);detail.setSpacing(12)
+        self.content.addWidget(self.preview,5,Qt.AlignmentFlag.AlignBottom)
+        self.info=QWidget(); detail=QVBoxLayout(self.info);detail.setContentsMargins(0,0,0,0);detail.setSpacing(10)
         status=QHBoxLayout();status.setSpacing(10)
         icon=QLabel('✓');icon.setObjectName('exportSuccessIcon');icon.setFixedSize(30,30);icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         title=QLabel('压制完成');title.setObjectName('exportSuccessTitle')
         status.addWidget(icon);status.addWidget(title);status.addStretch();detail.addLayout(status)
-        self.elapsed=QLabel();self.elapsed.setObjectName('exportSuccessMeta');detail.addWidget(self.elapsed)
         self.name=ElidedLabel();self.name.setObjectName('exportSuccessName');detail.addWidget(self.name)
         self.metrics=QGridLayout();self.metrics.setHorizontalSpacing(20);self.metrics.setVerticalSpacing(10)
         self.values={}
-        for index,key in enumerate(('格式','分辨率','帧率','时长','大小')):
+        for index,key in enumerate(('格式','分辨率','帧率','时长','大小','平均码率')):
             field=QVBoxLayout();field.setSpacing(4)
             label=QLabel(key);label.setObjectName('exportSuccessMeta')
             value=QLabel('—');value.setObjectName('exportResultValue');self.values[key]=value
             field.addWidget(label);field.addWidget(value);self.metrics.addLayout(field,index//3,index%3)
+            self.metrics.setColumnStretch(index%3,1)
         detail.addLayout(self.metrics)
+        self.values['平均码率'].setToolTip('最终文件的容器平均码率（含视频、音频及封装开销），以文件字节数 × 8 ÷ 实际媒体时长校验。')
+        self.elapsed=QLabel();self.elapsed.setObjectName('exportSuccessMeta');detail.addWidget(self.elapsed)
+        detail.addStretch(1)
         label=QLabel('输出位置');label.setObjectName('exportSuccessMeta');detail.addWidget(label)
         pathrow=QHBoxLayout();pathrow.setSpacing(8)
         self.path=ElidedLabel();self.path.setObjectName('exportSuccessMeta')
         self.copy=QPushButton('复制');self.copy.setObjectName('exportSuccessTertiary');self.copy.setMinimumHeight(32)
         self.copy.clicked.connect(lambda:QApplication.clipboard().setText(self.path.full_text))
-        pathrow.addWidget(self.path,1);pathrow.addWidget(self.copy);detail.addLayout(pathrow)
-        self.content.addWidget(info,5);layout.addLayout(self.content)
-        actions=QHBoxLayout();actions.setSpacing(12)
+        pathrow.addWidget(self.path,1,Qt.AlignmentFlag.AlignBottom);pathrow.addWidget(self.copy);detail.addLayout(pathrow)
+        self.content.addWidget(self.info,5);layout.addLayout(self.content)
+        self.actions=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.actions.setSpacing(12)
         self.play=QPushButton('播放成片');self.play.setObjectName('successOpenVideo');self.play.clicked.connect(play)
         self.reveal=QPushButton('在文件夹中显示');self.reveal.setObjectName('successOpenFolder');self.reveal.clicked.connect(reveal)
-        for button in (self.play,self.reveal):button.setMinimumHeight(44);actions.addWidget(button)
-        actions.addStretch();layout.addLayout(actions)
+        for button in (self.play,self.reveal):
+            button.setFixedHeight(60)
+            button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
+            self.actions.addWidget(button,1)
+        layout.addLayout(self.actions)
         self.error=QLabel();self.error.setWordWrap(True);self.error.setObjectName('exportFailureTitle');self.error.hide();layout.addWidget(self.error)
         footer=QHBoxLayout()
         self.back=QPushButton('返回剪辑');self.back.setObjectName('exportSuccessTertiary');self.back.clicked.connect(back)
-        self.again=QPushButton('再次导出');self.again.setObjectName('exportSuccessQuiet');self.again.clicked.connect(again)
+        self.again=QPushButton('再次导出');self.again.setObjectName('exportSuccessTertiary');self.again.clicked.connect(again)
         self.back.setMinimumHeight(36);self.again.setMinimumHeight(36)
         footer.addWidget(self.back);footer.addStretch();footer.addWidget(self.again);layout.addLayout(footer)
         row=QHBoxLayout();row.addStretch();row.addWidget(self.card,1);row.addStretch();root.addLayout(row);root.addStretch()
@@ -122,5 +138,6 @@ class ExportSuccessPanel(QWidget):
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
-        narrow=self.width()<820
+        narrow=self.width()<1000
         self.content.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
+        self.actions.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)

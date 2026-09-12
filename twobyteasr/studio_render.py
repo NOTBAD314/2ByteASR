@@ -16,6 +16,7 @@ from functools import lru_cache
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable
+from .export_validation import record_completion, publish_output
 
 from .processes import (
     hidden_subprocess_kwargs,
@@ -839,9 +840,8 @@ def _run_render_attempt(
     try:
         from .export_validation import validate_output
         metadata = validate_output(ffmpeg_path,temporary,duration=job.duration_seconds,fps=job.settings.fps,cancelled=cancelled,preview_path=job.completion_preview_path)
-        job.completion_metadata.update(metadata)
         if trace: trace('validated_output',metadata)
-        os.replace(temporary, output)
+        publish_output(temporary, output, job, metadata)
     finally:
         temporary.unlink(missing_ok=True)
     if progress:
@@ -856,6 +856,7 @@ def _run_render_attempt(
     return output
 
 
+@record_completion
 def run_render_job(
     ffmpeg_path: str | os.PathLike[str],
     job: RenderJob,

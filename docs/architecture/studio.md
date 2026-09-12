@@ -6,7 +6,7 @@
 
 HTML导出仍经ExportWorkspace→队列/RenderJob→AdvancedRenderer。完整透明层使用随包Headless Shell、一次bundle/browser和最多4个Remotion页面；`render-overlays.mjs`通过公开renderMedia生成原质量ProRes4444。`export-browser.mjs`用全新Chrome合成中文页读通用字体，在页面导航前设置同一CDP字体偏好，避免NSimSun/Courier默认差异，不改作者字体栈。CSS时间驱动等待当前animation对象pause完成，拟合缓存按对象身份失效；延迟且结束时间对齐cue尾的有限动画作为退场处理，避免retrieve/grab命名被当作入场而再次压缩。跨浏览器像素一致还须辅以作者保持段/退场时序断言。缓存key包含代码、浏览器身份、字体与props，SHA256侧车校验损坏，最终压缩overlay缓存保持2GiB淘汰预算；临时全尺寸PNG尚未纳入该全局上限。当前Remotion ProRes先落PNG后编码，未采用有风险的无界内存帧队列。
 
-完成页的元数据与640px封面随完整解码校验一次获得，`RenderJob`内仅作瞬态receipt，队列持久化剔除新字段。static路径的prepared job通过共享字典update转交receipt，不能重新赋值断开最终任务的字段。GUI只加载小图和字段；原子发布后展示可滚动的响应式结果面板，文件名/路径省略、复制、Enter/Esc与失败反馈不改工程。
+完成页的元数据与640px封面随完整解码校验一次获得，`RenderJob`内仅作瞬态receipt，队列持久化剔除新字段。`record_completion`为当次调用建立receipt并跨prepared job、递归和编码回退共享；`publish_output`在最终os.replace后冻结monotonic耗时，异常清除当前receipt。平均码率优先ffprobe最终容器format.bit_rate，以真实文件bytes×8/format.duration做1%交叉校验，不符则用计算值并记录差异/来源；不用视频流目标码率。GUI只读匹配当次output_path的receipt与小图，不回退到当前设置或上次任务数据。完成页宽屏两栏底部对齐到输出路径，全宽均分60px主按钮及同形式次操作；窄窗上下排、可滚动。125/150/200%及冻结结果见本轮[name/playhead/receipt计划](../exec-plans/active/2026-09-12-name-playhead-receipt.md)。
 
 导出子进程的取消/watchdog独立于stdout读取：50ms检查取消，调用既有`stop_process_tree`回收Node、Chromium、编码器。静默ProRes阶段不会因没有新日志而延后处理取消；退出时抛InterruptedError，已存在成片保持不变。
 
