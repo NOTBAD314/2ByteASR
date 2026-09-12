@@ -304,6 +304,9 @@ def start(window, out):
                 clock.sample_presentation = sample
             pump(.2)
             result['configuration'] = dict(ablation=ablation, selected=selected, panels=panels,
+                actual_selected_cue_id=page.selected_cue_id,
+                actual_timeline_selected_id=page.timeline.selected_id,
+                actual_selection_count=page.selection_model.selected_count(),
                 probe_detail='light' if probe.LIGHT else 'detailed',
                 dpr=window.devicePixelRatioF(), width=window.width(), height=window.height(),
                 playback_rate=page.video.playback_position_snapshot().playback_rate,
@@ -314,6 +317,14 @@ def start(window, out):
                 speaker_records=len(page.project.speakers),
                 timeline_window_ms=page.timeline.visible_duration_ms, follow=page.follow_playhead_toggle.isChecked(),
                 list_visible=page.cue_list_panel.isVisible(), inspector_visible=page.context_panel.isVisible())
+            config = result['configuration']
+            if (bool(config['actual_selected_cue_id']) != selected
+                    or bool(config['actual_timeline_selected_id']) != selected
+                    or bool(config['actual_selection_count']) != selected):
+                raise AssertionError('Actual subtitle selection does not match the requested matrix condition')
+            if (config['list_visible'] != (panels in {'both','list'})
+                    or config['inspector_visible'] != (panels in {'both','tools'})):
+                raise AssertionError('Actual panel visibility does not match the requested matrix condition')
             recipes = [page.project.style_recipes.get(cue.style_id,{}) for cue in page.project.cues]
             result['effective_caption_routes'] = dict(
                 engines=sorted({str(recipe.get('engine') or 'native') for recipe in recipes}),
