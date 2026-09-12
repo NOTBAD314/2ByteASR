@@ -1,0 +1,80 @@
+[
+  {
+    "name": "highlight",
+    "exit_code": 0,
+    "seconds": 2.7189999999973224,
+    "error": null
+  },
+  {
+    "name": "decode",
+    "exit_code": 0,
+    "seconds": 14.31300000000192,
+    "error": null
+  },
+  {
+    "name": "cancel",
+    "exit_code": 0,
+    "seconds": 38.45300000000134,
+    "error": null
+  },
+  {
+    "name": "performance",
+    "exit_code": 1,
+    "seconds": 48.29699999999866,
+    "error": null
+  },
+  {
+    "name": "boundary-final24",
+    "exit_code": 0,
+    "seconds": 60.09300000000076,
+    "error": null
+  },
+  {
+    "name": "boundary-final24-decode",
+    "exit_code": 0,
+    "seconds": 16.70300000000134,
+    "error": null
+  },
+  {
+    "name": "boundary-final30",
+    "exit_code": 0,
+    "seconds": 57.0,
+    "error": null
+  },
+  {
+    "name": "boundary-final30-decode",
+    "exit_code": 0,
+    "seconds": 15.453999999997905,
+    "error": null
+  },
+  {
+    "name": "boundary-final60-gap1",
+    "exit_code": 0,
+    "seconds": 57.09300000000076,
+    "error": null
+  },
+  {
+    "name": "boundary-final60-gap1-decode",
+    "exit_code": 0,
+    "seconds": 15.453000000001339,
+    "error": null
+  },
+  {
+    "name": "boundary-final5994-overlap",
+    "exit_code": 0,
+    "seconds": 60.64100000000326,
+    "error": null
+  },
+  {
+    "name": "boundary-final5994-overlap-decode",
+    "exit_code": 0,
+    "seconds": 18.031999999999243,
+    "error": null
+  },
+  {
+    "name": "gap1-exports",
+    "exit_code": 0,
+    "seconds": 44.85899999999674,
+    "error": null
+  }
+]

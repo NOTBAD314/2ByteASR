@@ -1,0 +1,159 @@
+{
+  "cases": [
+    {
+      "id": "native",
+      "route": "native",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 1000,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ],
+      "window_size": [
+        1200,
+        935
+      ],
+      "viewport": [
+        295.0,
+        206.0,
+        480.0,
+        270.0
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 49831.2227345
+        },
+        {
+          "name": "B-reference",
+          "at": 49833.0343972
+        },
+        {
+          "name": "play",
+          "at": 49834.4380038
+        },
+        {
+          "name": "pause-requested",
+          "at": 49836.7542768
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 49837.5665685
+        },
+        {
+          "name": "rapid-scrub-release",
+          "at": 49839.1572162,
+          "timeline_ms": 1500,
+          "controller_cue": "B"
+        }
+      ],
+      "phase_marker": [
+        18,
+        18
+      ],
+      "record_started": 49829.7237539,
+      "playing_capture": {
+        "at": 49835.7530171,
+        "clock_ms": 1396.0130114246929
+      },
+      "worker_metrics": [],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 49827.4610628,
+          "finished": 49827.4680733,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              276,
+              354,
+              288,
+              42
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 288,
+            "height": 42,
+            "stride": 1152,
+            "bytes": 48384,
+            "alpha_nonzero": 8181
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 49827.4683118,
+          "finished": 49827.4774993,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              273,
+              356,
+              294,
+              40
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 294,
+            "height": 40,
+            "stride": 1176,
+            "bytes": 47040,
+            "alpha_nonzero": 8231
+          }
+        }
+      ],
+      "native_prepared_publications": [],
+      "scheduled_publications": [
+        {
+          "cue_id": "A",
+          "source_ms": 83.33333333333333,
+          "source_epoch": 5,
+          "posted_at": 49834.5187661,
+          "applied_at": 49834.5247544,
+          "applied": true,
+          "command_started": 49834.5189874,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "B",
+          "source_ms": 1000.0,
+          "source_epoch": 5,
+          "posted_at": 49835.3674392,
+          "applied_at": 49835.3893748,
+          "applied": true,
+          "command_started": 49835.3680547,
+          "alpha_nonzero": 8231
+        }
+      ],
+      "duplicate_web_pixels_skipped": 0,
+      "recorder_exit": 0
+    }
+  ],
+  "error": "",
+  "real_user_click": false,
+  "fixture": "A[0,1000), B[1000+gap,2000), no animation",
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "e9e4ada76150e5898dc598cdf59ab95304ebee74",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b",
+    "source_file_count": 590,
+    "mode": "source"
+  }
+}

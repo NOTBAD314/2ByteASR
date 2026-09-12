@@ -1,0 +1,111 @@
+{
+  "passed": true,
+  "rows": [
+    {
+      "width": 340,
+      "card": [
+        0,
+        0,
+        300,
+        253
+      ],
+      "dpr": 1.75,
+      "hwnd": 668094,
+      "buttons": [
+        {
+          "text": "预览",
+          "rect": [
+            11,
+            178,
+            137,
+            30
+          ],
+          "contained": true
+        },
+        {
+          "text": "加入剪辑",
+          "rect": [
+            153,
+            178,
+            136,
+            30
+          ],
+          "contained": true
+        },
+        {
+          "text": "忽略",
+          "rect": [
+            11,
+            213,
+            137,
+            30
+          ],
+          "contained": true
+        },
+        {
+          "text": "详情",
+          "rect": [
+            153,
+            213,
+            136,
+            30
+          ],
+          "contained": true
+        }
+      ]
+    },
+    {
+      "width": 640,
+      "card": [
+        0,
+        0,
+        600,
+        218
+      ],
+      "dpr": 1.75,
+      "hwnd": 668094,
+      "buttons": [
+        {
+          "text": "预览",
+          "rect": [
+            11,
+            178,
+            141,
+            30
+          ],
+          "contained": true
+        },
+        {
+          "text": "加入剪辑",
+          "rect": [
+            157,
+            178,
+            141,
+            30
+          ],
+          "contained": true
+        },
+        {
+          "text": "忽略",
+          "rect": [
+            303,
+            178,
+            140,
+            30
+          ],
+          "contained": true
+        },
+        {
+          "text": "详情",
+          "rect": [
+            448,
+            178,
+            141,
+            30
+          ],
+          "contained": true
+        }
+      ]
+    }
+  ]
+}

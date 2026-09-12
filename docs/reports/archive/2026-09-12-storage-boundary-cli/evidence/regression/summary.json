@@ -1,0 +1,457 @@
+[
+  {
+    "run": "full-regression-r1",
+    "files": 307,
+    "counts": {
+      "passed": 2486,
+      "failed": 134,
+      "errors": 52,
+      "skipped": 1
+    },
+    "passed": false,
+    "timed_out": [
+      "tests/test_environment_preflight.py"
+    ],
+    "nonzero_files": [
+      "tests/test_accuracy_consensus.py",
+      "tests/test_cli_login_pipeline_coverage.py",
+      "tests/test_effect_dsl.py",
+      "tests/test_environment_preflight.py",
+      "tests/test_gui_performance_regressions.py",
+      "tests/test_hotfix_path_safety.py",
+      "tests/test_module_layout.py",
+      "tests/test_p0_api_key_persist_live.py",
+      "tests/test_p1_library_layout.py",
+      "tests/test_p25_2_12_2_hub.py",
+      "tests/test_p25_2_12_3_review_ui.py",
+      "tests/test_p25_3b.py",
+      "tests/test_p25_3c.py",
+      "tests/test_p25_3e.py",
+      "tests/test_p3_model_selection.py",
+      "tests/test_p4_stage_fixes.py",
+      "tests/test_p52_stage.py",
+      "tests/test_p53_stage.py",
+      "tests/test_p5_llm_pipeline.py",
+      "tests/test_p61_stage.py",
+      "tests/test_p62_media_ingest.py",
+      "tests/test_p64_studio_runtime_style.py",
+      "tests/test_p65_runtime_repair.py",
+      "tests/test_p68_acceptance_contracts.py",
+      "tests/test_p71_runtime_state.py",
+      "tests/test_p71c_dense_render_visual.py",
+      "tests/test_p73b_services.py",
+      "tests/test_p73c_runtime_stability.py",
+      "tests/test_p74_media_pool_ui.py",
+      "tests/test_p74_visual_design_graph.py",
+      "tests/test_p74b_production_workflow.py",
+      "tests/test_p74d_applied_visual_multitrack.py",
+      "tests/test_p8a_clip_move.py",
+      "tests/test_p8a_multitrack_playback.py",
+      "tests/test_p8b_art_direction.py",
+      "tests/test_p8c_production_integration.py",
+      "tests/test_p8c_r1_human_regressions.py",
+      "tests/test_p8c_r2_state_audio_provider.py",
+      "tests/test_p8c_r5_closure.py",
+      "tests/test_p8c_r6_closure.py",
+      "tests/test_p9a_r2_final_user_gate.py",
+      "tests/test_p9a_r4_runtime_truth.py",
+      "tests/test_p9a_r5_root_cause.py",
+      "tests/test_p9b_motion_semantics.py",
+      "tests/test_progressive_disclosure_ui.py",
+      "tests/test_qwen_api_cancellation.py",
+      "tests/test_round13_playback_fixes.py",
+      "tests/test_round14_web_theme_apply_fixes.py",
+      "tests/test_round15_ai_subtitle_closure.py",
+      "tests/test_round16_web_adjust_and_fidelity.py",
+      "tests/test_round18_theme_first_workshop.py",
+      "tests/test_round24_web_strip_playback.py",
+      "tests/test_round25_css_gates.py",
+      "tests/test_round40_oss_filetrans.py",
+      "tests/test_round47_multitrack_feedback.py",
+      "tests/test_run_reentry_guard.py",
+      "tests/test_security_boundaries.py",
+      "tests/test_studio_architecture.py",
+      "tests/test_studio_cue_controller.py",
+      "tests/test_studio_project.py",
+      "tests/test_studio_project_controller.py",
+      "tests/test_studio_ui.py",
+      "tests/test_studio_visual_performance.py",
+      "tests/test_style_recipe.py",
+      "tests/test_teach_hints.py",
+      "tests/test_theme_metadata_contract.py",
+      "tests/test_theme_v2_panel.py",
+      "tests/test_ui_design_system.py",
+      "tests/test_ui_information_architecture.py",
+      "tests/test_video_native_presentation.py",
+      "tests/test_web_playback_validation_cache.py"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 1
+      }
+    ]
+  },
+  {
+    "run": "full-regression-r2",
+    "files": 309,
+    "counts": {
+      "passed": 2570,
+      "failed": 98,
+      "errors": 2,
+      "skipped": 1
+    },
+    "passed": false,
+    "timed_out": [
+      "tests/test_p5_llm_pipeline.py",
+      "tests/test_qwen_api_cancellation.py"
+    ],
+    "nonzero_files": [
+      "tests/test_environment_preflight.py",
+      "tests/test_frameless_resize.py",
+      "tests/test_hotfix_path_safety.py",
+      "tests/test_module_layout.py",
+      "tests/test_p25_2_12_3_review_ui.py",
+      "tests/test_p25_3b.py",
+      "tests/test_p25_3e.py",
+      "tests/test_p5_llm_pipeline.py",
+      "tests/test_p61_stage.py",
+      "tests/test_p62_media_ingest.py",
+      "tests/test_p64_studio_runtime_style.py",
+      "tests/test_p68_acceptance_contracts.py",
+      "tests/test_p73b_services.py",
+      "tests/test_p73c_runtime_stability.py",
+      "tests/test_p74_media_pool_ui.py",
+      "tests/test_p74_visual_design_graph.py",
+      "tests/test_p74b_production_workflow.py",
+      "tests/test_p8b_art_direction.py",
+      "tests/test_p8c_production_integration.py",
+      "tests/test_p8c_r1_human_regressions.py",
+      "tests/test_p8c_r2_state_audio_provider.py",
+      "tests/test_p8c_r5_closure.py",
+      "tests/test_p8c_r6_closure.py",
+      "tests/test_p9a_r4_runtime_truth.py",
+      "tests/test_p9a_r5_root_cause.py",
+      "tests/test_p9b_motion_semantics.py",
+      "tests/test_progressive_disclosure_ui.py",
+      "tests/test_qwen_api_cancellation.py",
+      "tests/test_round13_playback_fixes.py",
+      "tests/test_round15_ai_subtitle_closure.py",
+      "tests/test_round18_theme_first_workshop.py",
+      "tests/test_round19_live_web_preview.py",
+      "tests/test_round24_web_strip_playback.py",
+      "tests/test_round25_css_gates.py",
+      "tests/test_round27_web_live_fast_publish.py",
+      "tests/test_round47_multitrack_feedback.py",
+      "tests/test_run_reentry_guard.py",
+      "tests/test_security_boundaries.py",
+      "tests/test_studio_architecture.py",
+      "tests/test_studio_cue_controller.py",
+      "tests/test_studio_project.py",
+      "tests/test_studio_project_controller.py",
+      "tests/test_studio_ui.py",
+      "tests/test_studio_visual_performance.py",
+      "tests/test_style_recipe.py",
+      "tests/test_teach_hints.py",
+      "tests/test_theme_metadata_contract.py",
+      "tests/test_theme_v2_panel.py",
+      "tests/test_ui_design_system.py",
+      "tests/test_video_native_presentation.py",
+      "tests/test_web_playback_validation_cache.py"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "retest-r3",
+    "files": 64,
+    "counts": {
+      "passed": 540,
+      "failed": 56,
+      "errors": 8,
+      "skipped": 0
+    },
+    "passed": false,
+    "timed_out": [],
+    "nonzero_files": [
+      "tests/test_frameless_resize.py",
+      "tests/test_module_layout.py",
+      "tests/test_p5_llm_pipeline.py",
+      "tests/test_p61_stage.py",
+      "tests/test_p64_studio_runtime_style.py",
+      "tests/test_p68_acceptance_contracts.py",
+      "tests/test_p73c_runtime_stability.py",
+      "tests/test_p8c_r5_closure.py",
+      "tests/test_p9a_r4_runtime_truth.py",
+      "tests/test_p9a_r5_root_cause.py",
+      "tests/test_progressive_disclosure_ui.py",
+      "tests/test_qwen_api_cancellation.py",
+      "tests/test_round13_playback_fixes.py",
+      "tests/test_round15_ai_subtitle_closure.py",
+      "tests/test_round18_theme_first_workshop.py",
+      "tests/test_round24_web_strip_playback.py",
+      "tests/test_round25_css_gates.py",
+      "tests/test_round27_web_live_fast_publish.py",
+      "tests/test_round47_multitrack_feedback.py",
+      "tests/test_security_boundaries.py",
+      "tests/test_studio_cue_controller.py",
+      "tests/test_studio_project.py",
+      "tests/test_studio_ui.py",
+      "tests/test_studio_visual_performance.py",
+      "tests/test_style_recipe.py",
+      "tests/test_teach_hints.py",
+      "tests/test_theme_metadata_contract.py",
+      "tests/test_theme_v2_panel.py",
+      "tests/test_ui_design_system.py",
+      "tests/test_video_native_presentation.py",
+      "tests/test_web_playback_validation_cache.py",
+      "tests/test_environment_preflight.py::test_case_f_moss_broken_does_not_block_firered_only"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "retest-r4",
+    "files": 32,
+    "counts": {
+      "passed": 391,
+      "failed": 27,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": false,
+    "timed_out": [],
+    "nonzero_files": [
+      "tests/test_p64_studio_runtime_style.py",
+      "tests/test_p8c_r5_closure.py",
+      "tests/test_p9a_r4_runtime_truth.py",
+      "tests/test_p9a_r5_root_cause.py",
+      "tests/test_qwen_api_cancellation.py",
+      "tests/test_round15_ai_subtitle_closure.py",
+      "tests/test_round24_web_strip_playback.py",
+      "tests/test_round47_multitrack_feedback.py",
+      "tests/test_studio_cue_controller.py",
+      "tests/test_studio_project.py",
+      "tests/test_studio_ui.py"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "retest-r5",
+    "files": 11,
+    "counts": {
+      "passed": 206,
+      "failed": 5,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": false,
+    "timed_out": [],
+    "nonzero_files": [
+      "tests/test_p8c_r5_closure.py",
+      "tests/test_p9a_r4_runtime_truth.py",
+      "tests/test_studio_ui.py"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "retest-r6",
+    "files": 7,
+    "counts": {
+      "passed": 120,
+      "failed": 2,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": false,
+    "timed_out": [],
+    "nonzero_files": [
+      "tests/test_p8c_r5_closure.py",
+      "tests/test_p9a_r4_runtime_truth.py"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "retest-r7",
+    "files": 2,
+    "counts": {
+      "passed": 2,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": true,
+    "timed_out": [],
+    "nonzero_files": [],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "full-regression-final",
+    "files": 309,
+    "counts": {
+      "passed": 2699,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 1
+    },
+    "passed": false,
+    "timed_out": [],
+    "nonzero_files": [
+      "tests/test_studio_performance_design.py"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "retest-final-fixtures",
+    "files": 2,
+    "counts": {
+      "passed": 14,
+      "failed": 1,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": false,
+    "timed_out": [],
+    "nonzero_files": [
+      "tests/test_p6_stage.py"
+    ],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  },
+  {
+    "run": "retest-final-fixtures-r2",
+    "files": 2,
+    "counts": {
+      "passed": 15,
+      "failed": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "passed": true,
+    "timed_out": [],
+    "nonzero_files": [],
+    "checks": [
+      {
+        "name": "compile",
+        "exit_code": 0
+      },
+      {
+        "name": "entry_compile",
+        "exit_code": 0
+      },
+      {
+        "name": "release_hygiene",
+        "exit_code": 0
+      }
+    ]
+  }
+]

@@ -1,0 +1,3734 @@
+{
+  "files": [
+    {
+      "file": "tests/test_accuracy_consensus.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.094,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_advanced_export_cancellation.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.375,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_advanced_renderer.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.156,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ai_style_revision.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.109,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_application_presentation.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.922,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_art_direction_fidelity.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_asr_device_selection.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.765,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_asr_session.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.782,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ass_font_units.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.437,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_audio_graph_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.531,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_authored_delivery_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.453,
+      "counts": {
+        "passed": 27,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_authored_repair.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.641,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_autosave_media_integrity.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.313,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_balatro_dealer_theme.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.75,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_build_identity.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.781,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cancel_and_qwen_gate.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 5.797,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_boundary_publisher.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.875,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_creative_pipeline.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.312,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_design_trials.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.703,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_frame_time.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.891,
+      "counts": {
+        "passed": 27,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_pixel_cache.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.109,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_runtime_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.25,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_text_layout.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.672,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cli_login_headless.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.969,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cli_login_pipeline_coverage.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.703,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cli_probe_continuity.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.641,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cloud_preflight_and_fusion_speed.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.89,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_codex_cli_provider.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.844,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_codex_model_defaults.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.859,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_creative_review_ui.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.375,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cue_boundary_ownership.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 6.922,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_decode_audio_cancellation.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.657,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_display_handoff_policy.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.359,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_display_overlap_evidence.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.75,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_download_file_fast.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.984,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_download_sources.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.563,
+      "counts": {
+        "passed": 24,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_dual_track_provider_recovery.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.828,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_editorial_rollback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.125,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_effect_dsl.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.078,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_environment_lock.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 204.891,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_environment_preflight.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 620.453,
+      "counts": {
+        "passed": 17,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_environment_repair.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 41.015,
+      "counts": {
+        "passed": 34,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_completion_receipt.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.985,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_field_layout.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 6.265,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_pts_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.36,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_publication_ownership.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.765,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_receipt_statistics.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_file_dialog_memory.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.75,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_firered_llm_worker.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.844,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_frameless_resize.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 9.25,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_genshin_terms_and_reactions.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.921,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_glossary_learning.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.86,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_golden_srt.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.875,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_gui_performance_regressions.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.625,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_gui_thread_handoff.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.828,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hanging_attributes.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.312,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hardware.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.032,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hero_theme_compiler.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.125,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hidden_subprocesses.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_home_acceptance_feedback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.469,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_home_responsive_cards.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 6.562,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hotfix_path_safety.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 4.844,
+      "counts": {
+        "passed": 17,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_independent_evidence_counting.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.937,
+      "counts": {
+        "passed": 27,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_interjection_merging.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_lexicons.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.781,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_live_binding_generation.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.969,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_live_layer_cache.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.265,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_long_project_measurements.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_manual_srt_regressions.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.5,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_material_draft_validation.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.875,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_material_font_stack.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.844,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_midword_boundaries.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.453,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_model_detail_technical_ui.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.64,
+      "counts": {
+        "passed": 43,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_model_workshop.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.313,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_module_layout.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 2.328,
+      "counts": {
+        "passed": 10,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_motion_delivery_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.031,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_motion_spec_repair.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.0,
+      "counts": {
+        "passed": 28,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_mpv_overlay_completion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_multi_glossary.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_multispeaker_cache.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.75,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_multispeaker_selection.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_natural_boundaries.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.343,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_number_sequence_conservation.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.781,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_object_caption_motion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.032,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_offline_dependency_preparation.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.0,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_output_cleanup_ownership.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.046,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_advanced_overlay_lifecycle.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.469,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_api_key_persist_live.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.891,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_audio_recovery.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.672,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_live_dropdown_and_download.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.047,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_live_gui_driver.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.219,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_shadow_input.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.312,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_short_closeout.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.063,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_theme_retry_ui.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.297,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_top_level_windows.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.937,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p14_real_report_regression.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p17_storage_and_models.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.094,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p18_capabilities_and_downloads.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.546,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p1_library_layout.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.844,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p1p2_regressions.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.953,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p24_visual_primitives.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.078,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p24b_overlay_geometry.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.922,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p24c_provider_registry.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.813,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_2_12_2_hub.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.203,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_2_12_3_review_ui.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.687,
+      "counts": {
+        "passed": 0,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3b.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 12.891,
+      "counts": {
+        "passed": 8,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3c.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.75,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3d.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 15.969,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3e.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 12.859,
+      "counts": {
+        "passed": 20,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p3_model_selection.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.063,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p4_stage_fixes.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 16.312,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p52_stage.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.391,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p53_stage.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.547,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p5_llm_pipeline.py",
+      "exit_code": 1,
+      "timed_out": true,
+      "seconds": 300.203,
+      "counts": {
+        "passed": 0,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p61_stage.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 10.5,
+      "counts": {
+        "passed": 7,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p62_media_ingest.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 8.047,
+      "counts": {
+        "passed": 10,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p63_theme_highlight_providers.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.765,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p64_studio_runtime_style.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 11.422,
+      "counts": {
+        "passed": 11,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p65_runtime_repair.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.735,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p66_studio_editing_renderer.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 16.484,
+      "counts": {
+        "passed": 31,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p67_interactive_runtime_style.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 16.125,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p68_acceptance_contracts.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 20.812,
+      "counts": {
+        "passed": 21,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p68_subtitle_rendering_ai_style.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.344,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p6_stage.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.594,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 1
+      }
+    },
+    {
+      "file": "tests/test_p71_runtime_state.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.297,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p71c_dense_render_visual.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.953,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p72_long_media_runtime.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.234,
+      "counts": {
+        "passed": 24,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p73b_services.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 0.984,
+      "counts": {
+        "passed": 4,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p73c_runtime_stability.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 2.469,
+      "counts": {
+        "passed": 17,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_media_pool_ui.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 10.75,
+      "counts": {
+        "passed": 9,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_product_correctness.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.156,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_provider_discovery.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.625,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_visual_design_graph.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 2.672,
+      "counts": {
+        "passed": 14,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_workflow_completion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.281,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74b_production_workflow.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 13.5,
+      "counts": {
+        "passed": 7,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74c_theme_matrix.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.312,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74d_applied_visual_multitrack.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.422,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_clip_move.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.203,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_clip_time_mapper.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_multitrack_playback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.969,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_r1_runtime_audit.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.765,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_runtime_paths.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.922,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_applied_motion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.672,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_art_direction.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.39,
+      "counts": {
+        "passed": 10,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_startup_preflight.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.422,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_stroke_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.219,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_audio_ownership.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.203,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_production_integration.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.734,
+      "counts": {
+        "passed": 3,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r1_human_regressions.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 8.656,
+      "counts": {
+        "passed": 8,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r2_state_audio_provider.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 8.657,
+      "counts": {
+        "passed": 18,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r31_human_path.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.36,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r3_provider_profiles.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.718,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r3_stroke_preset.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.719,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r4_review.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r5_closure.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 9.422,
+      "counts": {
+        "passed": 13,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r6_closure.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 8.375,
+      "counts": {
+        "passed": 5,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_design_system.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.203,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r2_final_user_gate.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.953,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r3_stability_motion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.156,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r4_runtime_truth.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 9.89,
+      "counts": {
+        "passed": 3,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r5_root_cause.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.672,
+      "counts": {
+        "passed": 19,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r6_media_asr_truth.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.656,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r7_2_asr_schema_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9b_motion_semantics.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.359,
+      "counts": {
+        "passed": 4,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_parallel_and_review_tracks.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.61,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_pipeline_runtime.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.812,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_clock.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_gc_budget.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_lifecycle.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.829,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_recipe_cache.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.64,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playhead_elapsed_source.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_preset_font_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.969,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_primary_backends.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.812,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_progressive_disclosure_ui.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 11.813,
+      "counts": {
+        "passed": 16,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_project_profiles.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_design_v2.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.063,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_input_budget.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.765,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_operation_callbacks.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.782,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_transport_unification.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.015,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_qwen_aligner.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_qwen_api_cancellation.py",
+      "exit_code": 1,
+      "timed_out": true,
+      "seconds": 300.406,
+      "counts": {
+        "passed": 0,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_qwen_asr_api.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.109,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_recall_quality_round.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.032,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_recognition_history.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.25,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_recognition_plans.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.89,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_registered_host_mapping.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.047,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_release_media_manifest.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.844,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_release_readiness.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.875,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_review_features.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.563,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round13_playback_fixes.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 10.063,
+      "counts": {
+        "passed": 5,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round14_web_theme_apply_fixes.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.922,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round15_ai_subtitle_closure.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 11.406,
+      "counts": {
+        "passed": 8,
+        "failed": 4,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round16_web_adjust_and_fidelity.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.734,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round18_theme_first_workshop.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.078,
+      "counts": {
+        "passed": 5,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round19_live_web_preview.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.313,
+      "counts": {
+        "passed": 5,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round22_text_swap_gates.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.844,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round23_scope_rebind.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.718,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round24_web_strip_playback.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 49.407,
+      "counts": {
+        "passed": 9,
+        "failed": 5,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round25_css_gates.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.687,
+      "counts": {
+        "passed": 6,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round27_style_panel_rework.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.266,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round27_web_live_fast_publish.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.609,
+      "counts": {
+        "passed": 9,
+        "failed": 2,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round29_clip_recall_quality.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.406,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round30_timeline_cut_playback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.141,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round31_user_feedback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.734,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round32_model_workshop_api.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.578,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round33_api_usage_chain.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.219,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round34_api_chain_fixes.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.234,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round35_api_timing_naming.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.531,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round36_api_vad_timing.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.547,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round37_openrouter_word.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.578,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round38_diarization_speakers.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.359,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round39_transcribe_style.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.594,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round40_oss_filetrans.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.781,
+      "counts": {
+        "passed": 16,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round42_studio_recognition.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 17.078,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round44_autocut_429.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.875,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round45_drag_effects.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.109,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round47_multitrack_feedback.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.766,
+      "counts": {
+        "passed": 13,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round50_overlay_transform.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.453,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round52_playback_lifecycle.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.375,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_run_reentry_guard.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 11.75,
+      "counts": {
+        "passed": 3,
+        "failed": 10,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_runtime_context.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.938,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_secrets_and_hosts.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.047,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_security_boundaries.py",
+      "exit_code": 2,
+      "timed_out": false,
+      "seconds": 1.375,
+      "counts": {
+        "passed": 0,
+        "failed": 0,
+        "errors": 1,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_seek_observation_settlement.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.0,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_selection_geometry_contract.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.86,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_service_layer.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.859,
+      "counts": {
+        "passed": 19,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_settings_and_reporting.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.016,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_shuttle_rate_state.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.547,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_smart_glossary.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.937,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_speaker_manager.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.828,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_speaker_recovery.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.235,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_cache_and_budget.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.187,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_http_diagnostics.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 5.047,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_production_path.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.781,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_provider_snapshot.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.953,
+      "counts": {
+        "passed": 24,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_startup_guards.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.469,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_static_live_no_duplicate_layers.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.562,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_structured_output_boundary.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.516,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_ai.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.172,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_architecture.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 8.703,
+      "counts": {
+        "passed": 4,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_audio_motion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.594,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_commands.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.015,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_cue_controller.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 11.531,
+      "counts": {
+        "passed": 6,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_export.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.438,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_followup_ui.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.547,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_fonts.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.89,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_gain_scrub.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.954,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_geometry.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.718,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_login_process.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_mpv.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.813,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_native_messages.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.734,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_performance_design.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.813,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_polish_feedback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.234,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_project.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.359,
+      "counts": {
+        "passed": 18,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_project_controller.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 9.344,
+      "counts": {
+        "passed": 4,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_qc.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.187,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_reasr.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.125,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_render.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.281,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_render_queue.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.75,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_review.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.203,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_secondary_theme.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.14,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_style_controller.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.375,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_timeline_tool_interaction.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.047,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_timing.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.594,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_ui.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 44.797,
+      "counts": {
+        "passed": 63,
+        "failed": 12,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_visual_performance.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.469,
+      "counts": {
+        "passed": 4,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_style_recipe.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.234,
+      "counts": {
+        "passed": 6,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_subtitle_raster_publisher.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.281,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_teach_hints.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 9.453,
+      "counts": {
+        "passed": 2,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_term_content_types.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_term_library_storage.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.828,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_design_spec_v3.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.234,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_manager.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.422,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_metadata_contract.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.64,
+      "counts": {
+        "passed": 39,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_motion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_track_audio_feedback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.656,
+      "counts": {
+        "passed": 18,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_v2_panel.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 36.281,
+      "counts": {
+        "passed": 2,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_live_gesture.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.156,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_resize_feedback.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.532,
+      "counts": {
+        "passed": 79,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_scrub_scheduler.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.672,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_theme.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.14,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timing_import_order.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.859,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timing_repair.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.328,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_transport_cursor_overlay.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.797,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_two_character_cues.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.0,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_button_hierarchy.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.234,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_design_system.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 10.531,
+      "counts": {
+        "passed": 3,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_information_architecture.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 28.344,
+      "counts": {
+        "passed": 16,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_motion.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.75,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_polish_round.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 18.766,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_typography_recovery.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.0,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_updater.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.75,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_v2_clock_following.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.765,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_verified_term_protection.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.735,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_composition_worker.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.0,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_decode_pipe.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.672,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_display_geometry.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.532,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_filmstrip.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.109,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_graph_export.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 7.766,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_native_presentation.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 1.453,
+      "counts": {
+        "passed": 2,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_overlay_buffer_lifetime.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.968,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_waveform_cache.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.422,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_caption_pixels.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 25.11,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_clock_identity.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.328,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_placement.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.219,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_playback_validation_cache.py",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 3.469,
+      "counts": {
+        "passed": 3,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_theme_identity.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.984,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_theme_pipeline.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.468,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_zzz_profile.py",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.657,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "compile",
+      "exit_code": 0
+    },
+    {
+      "name": "entry_compile",
+      "exit_code": 0
+    },
+    {
+      "name": "release_hygiene",
+      "exit_code": 0
+    }
+  ],
+  "counts": {
+    "passed": 2570,
+    "failed": 98,
+    "errors": 2,
+    "skipped": 1
+  },
+  "out": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2",
+  "passed": false
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "name": "p62",
+    "exit": 0,
+    "wall_seconds": 19.193632700000308,
+    "passed": true,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "blank_project": true,
+      "ingest_ready": true,
+      "native_player_running": true,
+      "real_media_identity": true,
+      "waveform_ready": true,
+      "same_stem_xml_paired": true,
+      "video_initially_locked": true,
+      "locked_razor_no_change": true,
+      "unlock": true,
+      "ten_razors": true,
+      "undo": true,
+      "redo": true,
+      "relock_blocks_razor": true,
+      "saved_inside_audit": true,
+      "saved_graph_and_xml": true,
+      "reopen_loaded_new_object": true,
+      "reopen_native_ready": true,
+      "reopened_graph_and_lock": true,
+      "reopened_xml": true,
+      "real_thumbnail_pixels": true,
+      "qt_screenshot": true,
+      "native_screenshot": true
+    }
+  },
+  {
+    "name": "native",
+    "exit": 0,
+    "wall_seconds": 38.80582530000538,
+    "passed": true,
+    "error": null,
+    "export_seconds": 12.455172399997537,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-native\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "static",
+    "exit": 0,
+    "wall_seconds": 57.486651700004586,
+    "passed": true,
+    "error": null,
+    "export_seconds": 31.32268519999343,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-static\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "html",
+    "exit": 0,
+    "wall_seconds": 147.60615649999818,
+    "passed": true,
+    "error": null,
+    "export_seconds": 118.5733704000013,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\verified.mp4",
+    "checks": null
+  }
+]

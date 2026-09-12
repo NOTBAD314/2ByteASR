@@ -1,0 +1,7 @@
+{
+  "calibration": "Visible marker aligns capture and audit phase times; add unmeasured click/display delay. The old capture_alignment_uncertainty_ms field was incomplete, and is not a valid total-error bound.",
+  "native_dual_speaker": "B is visibly present but ghosted during playback even in mpv internal capture; strict mask matching remains failed, not relabeled as a pass.",
+  "performance_detail_r1": "Invalid diagnostic: MSG.hwnd attribute error. Repeat r2 uses MSG.hWnd. Light baseline is independent.",
+  "legacy_html": "Old full reference is absent after initial cleanup. SHA and historical 68-point data remain; no new strict equivalence claim.",
+  "external_calls": "None in this local acceptance phase; real Provider results are archived separately in budget/refinements."
+}

@@ -1,0 +1,47 @@
+[
+  {
+    "label": "paused-reference",
+    "pixels": 4287,
+    "bbox": [
+      277,
+      111,
+      560,
+      145
+    ],
+    "best_translation_diagnostic": [
+      0.0,
+      0,
+      0
+    ]
+  },
+  {
+    "label": "first-B",
+    "pixels": 4934,
+    "bbox": [
+      273,
+      111,
+      562,
+      149
+    ],
+    "best_translation_diagnostic": [
+      0.29019098831819023,
+      0,
+      3
+    ]
+  },
+  {
+    "label": "paused-exact",
+    "pixels": 4289,
+    "bbox": [
+      277,
+      111,
+      560,
+      145
+    ],
+    "best_translation_diagnostic": [
+      0.00046630916297505244,
+      0,
+      0
+    ]
+  }
+]

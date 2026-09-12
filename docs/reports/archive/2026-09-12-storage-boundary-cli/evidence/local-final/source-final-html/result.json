@@ -1,0 +1,781 @@
+{
+  "passed": true,
+  "states": [
+    {
+      "name": "before",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"lineCount\":1,\"lineHeightPx\":130.32,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@ 副本\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":15.0,\"blur_radius\":15.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.78,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@ 副本\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":15.0,\"blur_radius\":15.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.78,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "cbc24b1a4d0d9f4cfa29f0715a3e08f18b10c85c9a269a0a4e98f0dd518367bd"
+      },
+      "glyph_hash": "6c0027dcacfb3eb32734a3101373f9239656fcabedd97375f9ee983adcd22558"
+    },
+    {
+      "name": "current",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"lineCount\":1,\"lineHeightPx\":130.32,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b2e0676c350a6267969910cd7b8773a4e27a2b10b456343c406371bd36e5dea0"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "selected",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"lineCount\":1,\"lineHeightPx\":130.32,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b2e0676c350a6267969910cd7b8773a4e27a2b10b456343c406371bd36e5dea0"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "speaker",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"lineCount\":1,\"lineHeightPx\":130.32,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b2e0676c350a6267969910cd7b8773a4e27a2b10b456343c406371bd36e5dea0"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "all",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"lineCount\":1,\"lineHeightPx\":130.32,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b2e0676c350a6267969910cd7b8773a4e27a2b10b456343c406371bd36e5dea0"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    },
+    {
+      "name": "reopened",
+      "font_size": 90.0,
+      "family": "Source Han Sans SC Heavy",
+      "weight": 900,
+      "caption": {
+        "style_json": "{\"alignment\":2,\"back_color\":\"#000000\",\"bold\":false,\"border_style\":1,\"font_face_index\":0,\"font_family\":\"Source Han Sans SC Heavy\",\"font_file\":\"\",\"font_size\":90.0,\"font_style_name\":\"Heavy\",\"font_weight\":900,\"id\":\"user-2f4ded66a113\",\"italic\":false,\"margin_l\":40,\"margin_r\":40,\"margin_v\":42,\"name\":\"北极熊正式@ 副本\",\"outline2_color\":\"\",\"outline2_width\":0.0,\"outline_color\":\"#FF000000\",\"outline_width\":6.4,\"position_x\":960,\"position_y\":1042,\"primary_color\":\"#FFFFFFFF\",\"scale_x\":100.0,\"scale_y\":100.0,\"shadow\":10.0,\"spacing\":0.0,\"underline\":false}",
+        "recipe_json": "{\"ass\":{\"enabled\":false,\"tags\":[]},\"background\":{\"color\":\"#000000\",\"enabled\":false},\"colors\":{\"background\":\"#000000\",\"fill\":\"#FFFFFFFF\",\"outline\":\"#FF000000\"},\"effects\":{\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0}},\"engine\":\"remotion\",\"layout\":{\"alignment\":2,\"fitLocked\":true,\"lineCount\":1,\"lineHeightPx\":130.32,\"marginL\":40,\"marginR\":40,\"marginV\":42,\"maxWidthPx\":1799.2,\"positionX\":960,\"positionY\":1042,\"singleLine\":true},\"motion\":{\"mode\":\"none\",\"origin\":\"none\"},\"name\":\"北极熊正式@\",\"outline\":{\"color\":\"#FF000000\",\"layers\":[{\"color\":\"#FF000000\",\"width\":6.4}],\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"width\":6.4},\"typography\":{\"bold\":false,\"fontFamily\":\"Source Han Sans SC Heavy\",\"fontSize\":90.0,\"fontStyleName\":\"Heavy\",\"fontWeight\":900,\"italic\":false,\"scaleX\":100.0,\"scaleY\":100.0,\"spacing\":0.0,\"underline\":false},\"visualGraph\":{\"decorationLayers\":[],\"effectLayers\":[],\"motionGraph\":{\"durationMs\":2400,\"staggerMs\":0,\"tracks\":[]},\"name\":\"北极熊正式@\",\"panelLayer\":{\"id\":\"panel\",\"params\":{\"color\":\"#000000\",\"enabled\":false},\"primitive\":\"NONE\"},\"schema\":\"2byte.visual-design-graph\",\"seed\":0,\"textLayer\":{\"alignment\":2,\"emphasis\":{},\"fill\":{\"color\":\"#FFFFFFFF\",\"type\":\"solid\"},\"font\":{\"family\":\"Source Han Sans SC Heavy\",\"italic\":false,\"size\":90.0,\"weight\":900},\"glow\":{\"blur\":0.0,\"color\":\"#FFFFFFFF\",\"enabled\":false,\"intensity\":1.0,\"opacity\":0.0,\"radius\":0.0,\"spread\":0.0,\"strength\":0.0},\"id\":\"text\",\"letterSpacing\":0.0,\"lineSpacing\":1.0,\"shadow\":{\"blur\":13.0,\"blur_radius\":13.0,\"color\":\"#FF000000\",\"enabled\":true,\"offset_x\":10.0,\"offset_y\":10.0,\"opacity\":0.5,\"spread\":0.0,\"strength\":10.0},\"strokes\":[{\"alignment\":\"OUTSIDE\",\"color\":\"#FF000000\",\"opacity\":1.0,\"width\":6.4}]},\"version\":1},\"wordHighlight\":{}}",
+        "text": "一二三四五六七八九十甲乙丙丁戊",
+        "max_width": 1799.2,
+        "measured_width": 1350.0,
+        "font_loaded": true,
+        "requires_split": false,
+        "line_count": 1,
+        "font_face_json": "{\"aliases\":[\"Source Han Sans SC\",\"Source Han Sans SC Heavy\",\"SourceHanSansSC-Heavy\",\"思源黑体\",\"思源黑体 Heavy\"],\"family\":\"Source Han Sans SC\",\"file\":\"C:\\\\Users\\\\12\\\\Desktop\\\\2ByteASR\\\\assets\\\\fonts\\\\SourceHanSansSC-Heavy.otf\",\"full_name\":\"Source Han Sans SC Heavy\",\"index\":0,\"postscript\":\"SourceHanSansSC-Heavy\",\"style\":\"Heavy\",\"units_per_em\":1000,\"weight\":900,\"win_ascent\":1160,\"win_descent\":288}",
+        "font_warning": "",
+        "style_hash": "b2e0676c350a6267969910cd7b8773a4e27a2b10b456343c406371bd36e5dea0"
+      },
+      "glyph_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd"
+    }
+  ],
+  "scopes": [
+    {
+      "scope": "current",
+      "targets": [
+        "3"
+      ],
+      "idempotent": true
+    },
+    {
+      "scope": "selected",
+      "targets": [
+        "3",
+        "4"
+      ],
+      "idempotent": true
+    },
+    {
+      "scope": "speaker",
+      "targets": [
+        "1",
+        "2",
+        "3",
+        "3-split-0ed6eeff",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8-split-19393b72",
+        "9"
+      ],
+      "idempotent": true
+    },
+    {
+      "scope": "all",
+      "targets": [
+        "1",
+        "2",
+        "3",
+        "3-split-0ed6eeff",
+        "4",
+        "5",
+        "6",
+        "7",
+        "8-split-19393b72",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16",
+        "17",
+        "17-split-a4d3a050",
+        "cue-ebd88154c7"
+      ],
+      "idempotent": true
+    }
+  ],
+  "saved_hash": "cf6f75fa6cafa509f122e0d1647a6893e13a1a112e7bfa7f50e7871c0ad502bd",
+  "missing_font_warning": "缺失字体：Missing acceptance font；临时使用 Source Han Sans SC Medium，原始选择保留",
+  "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\verified.mp4",
+  "export": {
+    "elapsed": 118.5733704000013,
+    "events": [
+      {
+        "at": 3.2408645000032266,
+        "event": "advanced_window",
+        "value": {
+          "start": 0.0,
+          "duration": 57.55,
+          "job_start": 0.0,
+          "job_duration": 57.55
+        }
+      },
+      {
+        "at": 7.560714999999618,
+        "event": "html_pixel_preflight",
+        "value": {
+          "cue": "1",
+          "frame": 51,
+          "alpha_bbox": [
+            525,
+            789,
+            1394,
+            1032
+          ]
+        }
+      },
+      {
+        "at": 7.573114099999657,
+        "event": "html_pixel_preflight",
+        "value": {
+          "cue": "7",
+          "frame": 939,
+          "alpha_bbox": [
+            292,
+            703,
+            1628,
+            1032
+          ]
+        }
+      },
+      {
+        "at": 8.00949319999927,
+        "event": "html_pixel_preflight_seconds",
+        "value": 4.761509299998579
+      },
+      {
+        "at": 8.1091849000004,
+        "event": "advanced_overlay_cache",
+        "value": {
+          "hit": false
+        }
+      },
+      {
+        "at": 8.111062500000116,
+        "event": "advanced_overlay_command",
+        "value": [
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\node\\node.exe",
+          "--require",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\process_policy.cjs",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\node_modules\\@remotion\\cli\\remotion-cli.js",
+          "render",
+          "src/index.ts",
+          "SubtitleOverlay",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\subtitle-overlay.mov",
+          "--props=C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\recipe.json",
+          "--codec=prores",
+          "--prores-profile=4444",
+          "--pixel-format=yuva444p10le",
+          "--image-format=png",
+          "--log=verbose",
+          "--concurrency=4",
+          "--browser-executable=C:\\Users\\12\\Desktop\\2ByteASR\\renderer\\node_modules\\.remotion\\chrome-headless-shell\\win64\\chrome-headless-shell-win64\\chrome-headless-shell.exe"
+        ]
+      },
+      {
+        "at": 8.120828700004495,
+        "event": "advanced_overlay_parallelism",
+        "value": {
+          "processes": 1,
+          "pages_per_process": 4,
+          "total_pages": 4,
+          "persistent_browser": true
+        }
+      },
+      {
+        "at": 9.461233200003335,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "bundle",
+          "atMs": 997.9158000000001
+        }
+      },
+      {
+        "at": 10.810939200004213,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "browser",
+          "atMs": 2348.6739,
+          "genericFonts": {
+            "standard": "Noto Sans SC",
+            "fixed": "NSimSun",
+            "serif": "SimSun",
+            "sansSerif": "Noto Sans SC",
+            "cursive": "KaiTi",
+            "fantasy": "Impact"
+          }
+        }
+      },
+      {
+        "at": 11.535225300001912,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "composition",
+          "atMs": 3073.6916
+        }
+      },
+      {
+        "at": 16.13660350000282,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 7675.7787,
+          "start": 8,
+          "end": 158,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 17.88060740000219,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 9419.8616,
+          "start": 8,
+          "end": 158,
+          "done": 151,
+          "total": 2575
+        }
+      },
+      {
+        "at": 65.74967109999852,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 57288.9284,
+          "start": 263,
+          "end": 1951,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 80.162565300001,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 71701.817,
+          "start": 263,
+          "end": 1951,
+          "done": 1840,
+          "total": 2575
+        }
+      },
+      {
+        "at": 87.98463800000172,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 79523.8876,
+          "start": 2453,
+          "end": 2716,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 90.58470030000171,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 82123.9465,
+          "start": 2453,
+          "end": 2716,
+          "done": 2104,
+          "total": 2575
+        }
+      },
+      {
+        "at": 102.61568570000236,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "frames_complete",
+          "atMs": 94154.925,
+          "start": 2891,
+          "end": 3361,
+          "encodedFrames": 0
+        }
+      },
+      {
+        "at": 106.64812760000495,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "segment",
+          "atMs": 98187.3794,
+          "start": 2891,
+          "end": 3361,
+          "done": 2575,
+          "total": 2575
+        }
+      },
+      {
+        "at": 106.94295850000344,
+        "event": "html_renderer_stage",
+        "value": {
+          "type": "complete",
+          "atMs": 98482.20999999999
+        }
+      },
+      {
+        "at": 107.75423140000203,
+        "event": "advanced_composite_command",
+        "value": [
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tools\\ffmpeg\\bin\\ffmpeg.exe",
+          "-hide_banner",
+          "-loglevel",
+          "warning",
+          "-y",
+          "-i",
+          "C:\\Users\\12\\Desktop\\录制-企鹅带带北极熊-2026_09_11-14_05_19-洛克S4新赛季第二天！_1.mp4",
+          "-i",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\overlay-seg0-8-158.mov",
+          "-i",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\overlay-seg1-263-1951.mov",
+          "-i",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\overlay-seg2-2453-2716.mov",
+          "-i",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\overlay-seg3-2891-3361.mov",
+          "-t",
+          "57.550",
+          "-filter_complex",
+          "[0:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2[base];[1:v]setpts=PTS+0.13333/TB[ov0];[base][ov0]overlay=0:0:format=auto:eof_action=pass:enable='between(t,0.13333,2.65000)'[m0];[2:v]setpts=PTS+4.38333/TB[ov1];[m0][ov1]overlay=0:0:format=auto:eof_action=pass:enable='between(t,4.38333,32.53333)'[m1];[3:v]setpts=PTS+40.88333/TB[ov2];[m1][ov2]overlay=0:0:format=auto:eof_action=pass:enable='between(t,40.88333,45.28333)'[m2];[4:v]setpts=PTS+48.18333/TB[ov3];[m2][ov3]overlay=0:0:format=auto:eof_action=pass:enable='between(t,48.18333,56.03333)'[v]",
+          "-map",
+          "[v]",
+          "-map",
+          "0:a?",
+          "-c:v",
+          "h264_nvenc",
+          "-rc",
+          "vbr",
+          "-cq",
+          "20",
+          "-b:v",
+          "0",
+          "-pix_fmt",
+          "yuv420p",
+          "-preset",
+          "p4",
+          "-r",
+          "60",
+          "-c:a",
+          "copy",
+          "-movflags",
+          "+faststart",
+          "-progress",
+          "pipe:1",
+          "-nostats",
+          "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\output.partial.mp4"
+        ]
+      },
+      {
+        "at": 118.52593940000224,
+        "event": "validated_output",
+        "value": {
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "mime_codec_string": "avc1.64002a",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "has_b_frames": 2,
+              "sample_aspect_ratio": "1:1",
+              "display_aspect_ratio": "16:9",
+              "pix_fmt": "yuv420p",
+              "level": 42,
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "60/1",
+              "avg_frame_rate": "60/1",
+              "time_base": "1/15360",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 883968,
+              "duration": "57.550000",
+              "bit_rate": "13126519",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "3453",
+              "extradata_size": 60,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "encoder": "Lavc63.1.100 h264_nvenc"
+              }
+            },
+            {
+              "index": 1,
+              "codec_name": "aac",
+              "codec_long_name": "AAC (Advanced Audio Coding)",
+              "profile": "LC",
+              "codec_type": "audio",
+              "codec_tag_string": "mp4a",
+              "codec_tag": "0x6134706d",
+              "mime_codec_string": "mp4a.40.2",
+              "sample_fmt": "fltp",
+              "sample_rate": "48000",
+              "channels": 2,
+              "channel_layout": "stereo",
+              "bits_per_sample": 0,
+              "initial_padding": 0,
+              "id": "0x2",
+              "r_frame_rate": "0/0",
+              "avg_frame_rate": "0/0",
+              "time_base": "1/48000",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 2762400,
+              "duration": "57.550000",
+              "bit_rate": "189367",
+              "nb_frames": "2698",
+              "extradata_size": 2,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "eng",
+                "handler_name": "#Mainconcept MP4 Sound Media Handler"
+              }
+            }
+          ],
+          "format": {
+            "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\2byteasr-advanced-ef469_xq\\output.partial.mp4",
+            "nb_streams": 2,
+            "nb_programs": 0,
+            "nb_stream_groups": 0,
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "format_long_name": "QuickTime / MOV",
+            "start_time": "0.000000",
+            "duration": "57.550000",
+            "size": "95884665",
+            "bit_rate": "13328884",
+            "probe_score": 100,
+            "tags": {
+              "major_brand": "isom",
+              "minor_version": "512",
+              "compatible_brands": "isomiso2avc1mp41",
+              "encoder": "Lavf63.1.100"
+            }
+          }
+        }
+      },
+      {
+        "at": 118.56783780000114,
+        "event": "advanced_output_verified",
+        "value": {
+          "exists": true,
+          "size": 95884665
+        }
+      },
+      {
+        "at": 118.56895330000407,
+        "event": "advanced_timings",
+        "value": {
+          "remotion": 99.62998119999975,
+          "overlay_segments": 4,
+          "overlay_cache": "segments",
+          "ffmpeg_composite": 8.848127700002806,
+          "mux": 1.9242811000003712,
+          "wall": 115.40003620000061
+        }
+      }
+    ]
+  },
+  "export_stages": [
+    "advanced_render",
+    "encode",
+    "mux",
+    "prepare_project",
+    "prepare_subtitles"
+  ],
+  "receipt": {
+    "started_monotonic": 48701.187,
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "h264",
+        "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+        "profile": "High",
+        "codec_type": "video",
+        "codec_tag_string": "avc1",
+        "codec_tag": "0x31637661",
+        "mime_codec_string": "avc1.64002a",
+        "width": 1920,
+        "height": 1080,
+        "coded_width": 1920,
+        "coded_height": 1080,
+        "has_b_frames": 2,
+        "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "16:9",
+        "pix_fmt": "yuv420p",
+        "level": 42,
+        "chroma_location": "left",
+        "field_order": "progressive",
+        "is_avc": "true",
+        "nal_length_size": "4",
+        "id": "0x1",
+        "r_frame_rate": "60/1",
+        "avg_frame_rate": "60/1",
+        "time_base": "1/15360",
+        "start_pts": 0,
+        "start_time": "0.000000",
+        "duration_ts": 883968,
+        "duration": "57.550000",
+        "bit_rate": "13126519",
+        "bits_per_raw_sample": "8",
+        "nb_frames": "3453",
+        "extradata_size": 60,
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "language": "und",
+          "handler_name": "VideoHandler",
+          "encoder": "Lavc63.1.100 h264_nvenc"
+        }
+      },
+      {
+        "index": 1,
+        "codec_name": "aac",
+        "codec_long_name": "AAC (Advanced Audio Coding)",
+        "profile": "LC",
+        "codec_type": "audio",
+        "codec_tag_string": "mp4a",
+        "codec_tag": "0x6134706d",
+        "mime_codec_string": "mp4a.40.2",
+        "sample_fmt": "fltp",
+        "sample_rate": "48000",
+        "channels": 2,
+        "channel_layout": "stereo",
+        "bits_per_sample": 0,
+        "initial_padding": 0,
+        "id": "0x2",
+        "r_frame_rate": "0/0",
+        "avg_frame_rate": "0/0",
+        "time_base": "1/48000",
+        "start_pts": 0,
+        "start_time": "0.000000",
+        "duration_ts": 2762400,
+        "duration": "57.550000",
+        "bit_rate": "189367",
+        "nb_frames": "2698",
+        "extradata_size": 2,
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "language": "eng",
+          "handler_name": "#Mainconcept MP4 Sound Media Handler"
+        }
+      }
+    ],
+    "format": {
+      "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\verified.mp4",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "57.550000",
+      "size": "95884665",
+      "bit_rate": "13328884",
+      "probe_score": 100,
+      "tags": {
+        "major_brand": "isom",
+        "minor_version": "512",
+        "compatible_brands": "isomiso2avc1mp41",
+        "encoder": "Lavf63.1.100"
+      }
+    },
+    "size_bytes": 95884665,
+    "duration_seconds": 57.55,
+    "average_bitrate_bps": 13328884.0,
+    "metadata_bitrate_bps": 13328884.0,
+    "calculated_bitrate_bps": 13328884.795829713,
+    "bitrate_relative_error": 5.97071492127811e-08,
+    "bitrate_source": "ffprobe.format.bit_rate",
+    "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-html\\verified.mp4",
+    "published_monotonic": 48819.718,
+    "elapsed_seconds": 118.53100000000268
+  },
+  "completion_gui_ms": 6.489400002465118,
+  "completion_preview": true,
+  "completion_values": {
+    "格式": "H.264",
+    "分辨率": "1920 × 1080",
+    "帧率": "60 fps",
+    "时长": "00:57",
+    "大小": "95.9 MB",
+    "平均码率": "13.3 Mb/s"
+  }
+}

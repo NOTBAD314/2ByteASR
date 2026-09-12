@@ -1,0 +1,447 @@
+{
+  "fps": "24",
+  "gap": 0,
+  "count": 20,
+  "speakers": 2,
+  "play_seconds": 3.2,
+  "cases": [
+    {
+      "id": "native",
+      "route": "native",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 1000,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-2",
+          "start": 2000,
+          "end": 2050,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-3",
+          "start": 2050,
+          "end": 2100,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-4",
+          "start": 2100,
+          "end": 2150,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-5",
+          "start": 2150,
+          "end": 2200,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-6",
+          "start": 2200,
+          "end": 2250,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-7",
+          "start": 2250,
+          "end": 2300,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-8",
+          "start": 2300,
+          "end": 2350,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-9",
+          "start": 2350,
+          "end": 2400,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-10",
+          "start": 2400,
+          "end": 2450,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-11",
+          "start": 2450,
+          "end": 2500,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-12",
+          "start": 2500,
+          "end": 2550,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-13",
+          "start": 2550,
+          "end": 2600,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-14",
+          "start": 2600,
+          "end": 2650,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-15",
+          "start": 2650,
+          "end": 2700,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-16",
+          "start": 2700,
+          "end": 2750,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-17",
+          "start": 2750,
+          "end": 2800,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-18",
+          "start": 2800,
+          "end": 2850,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-19",
+          "start": 2850,
+          "end": 2900,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ]
+    },
+    {
+      "id": "static",
+      "route": "static",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 1000,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-2",
+          "start": 2000,
+          "end": 2050,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-3",
+          "start": 2050,
+          "end": 2100,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-4",
+          "start": 2100,
+          "end": 2150,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-5",
+          "start": 2150,
+          "end": 2200,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-6",
+          "start": 2200,
+          "end": 2250,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-7",
+          "start": 2250,
+          "end": 2300,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-8",
+          "start": 2300,
+          "end": 2350,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-9",
+          "start": 2350,
+          "end": 2400,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-10",
+          "start": 2400,
+          "end": 2450,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-11",
+          "start": 2450,
+          "end": 2500,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-12",
+          "start": 2500,
+          "end": 2550,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-13",
+          "start": 2550,
+          "end": 2600,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-14",
+          "start": 2600,
+          "end": 2650,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-15",
+          "start": 2650,
+          "end": 2700,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-16",
+          "start": 2700,
+          "end": 2750,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-17",
+          "start": 2750,
+          "end": 2800,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-18",
+          "start": 2800,
+          "end": 2850,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-19",
+          "start": 2850,
+          "end": 2900,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ]
+    },
+    {
+      "id": "html",
+      "route": "html",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 1000,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-2",
+          "start": 2000,
+          "end": 2050,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-3",
+          "start": 2050,
+          "end": 2100,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-4",
+          "start": 2100,
+          "end": 2150,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-5",
+          "start": 2150,
+          "end": 2200,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-6",
+          "start": 2200,
+          "end": 2250,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-7",
+          "start": 2250,
+          "end": 2300,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-8",
+          "start": 2300,
+          "end": 2350,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-9",
+          "start": 2350,
+          "end": 2400,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-10",
+          "start": 2400,
+          "end": 2450,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-11",
+          "start": 2450,
+          "end": 2500,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-12",
+          "start": 2500,
+          "end": 2550,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-13",
+          "start": 2550,
+          "end": 2600,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-14",
+          "start": 2600,
+          "end": 2650,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-15",
+          "start": 2650,
+          "end": 2700,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-16",
+          "start": 2700,
+          "end": 2750,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-17",
+          "start": 2750,
+          "end": 2800,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-18",
+          "start": 2800,
+          "end": 2850,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-19",
+          "start": 2850,
+          "end": 2900,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ]
+    }
+  ]
+}

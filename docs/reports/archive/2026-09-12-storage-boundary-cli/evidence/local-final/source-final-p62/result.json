@@ -1,0 +1,60 @@
+{
+  "build": {
+    "app_version": "0.2.0",
+    "git_sha": "6ea254fa790a7a192fb7732ed3459986955a4ab5",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "0b2447771a8e5c6e2212e67f8c7a0009095b59bc5a783e91dcad5022d59915fe",
+    "source_file_count": 590
+  },
+  "checks": {
+    "blank_project": true,
+    "ingest_ready": true,
+    "native_player_running": true,
+    "real_media_identity": true,
+    "waveform_ready": true,
+    "same_stem_xml_paired": true,
+    "video_initially_locked": true,
+    "locked_razor_no_change": true,
+    "unlock": true,
+    "ten_razors": true,
+    "undo": true,
+    "redo": true,
+    "relock_blocks_razor": true,
+    "saved_inside_audit": true,
+    "saved_graph_and_xml": true,
+    "reopen_loaded_new_object": true,
+    "reopen_native_ready": true,
+    "reopened_graph_and_lock": true,
+    "reopened_xml": true,
+    "real_thumbnail_pixels": true,
+    "qt_screenshot": true,
+    "native_screenshot": true
+  },
+  "phases": [],
+  "ingest_dispatch_ms": 0.5318000039551407,
+  "xml_match": {
+    "mode": "automatic",
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\source-final-p62\\ingest-source.xml"
+  },
+  "filmstrip": {
+    "entries": 13,
+    "metrics": {
+      "decoded": 15,
+      "disk_hits": 0,
+      "memory_hits": 214,
+      "cancelled": 1,
+      "batches": 17,
+      "errors": 0,
+      "opens": 1,
+      "source_frames": 15,
+      "refined": 12,
+      "idle_generated": 0
+    }
+  },
+  "elapsed_seconds": 2.8416924999983166,
+  "passed": true
+}

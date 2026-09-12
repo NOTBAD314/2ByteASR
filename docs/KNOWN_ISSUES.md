@@ -5,6 +5,22 @@
 
 ## 🔴 用户可见故障
 
+### 2026-09-12：严格字幕交界、重叠与native播放重影未关闭
+
+单说话人60fps native1000句零错帧；三路短无缝与1ms空隙生产导出各13边界帧通过，但不能泛化。最新1000条高级静态27/HTML39个采样仍为上一cue；观察线程投递队列通常<1ms，部分overlay IPC确认跨视频刷新，尚未将位图变更绑定同一呈现帧。双说话人24fps静态20句另有2个旧cue采样，59.94fps的100ms重叠静态/HTML各6个采样只显示单cue。入口为`CaptionBoundaryPublisher`、`StudioAdvancedFlowMixin._prepare_caption_pixels`及单cue前景合成。
+
+双说话人native播放中的B存在重影，mpv内部截图也复现；Qt grab无字幕层，暂停/精确seek正常。白字4287→4934，bbox283×34→289×38，严格mask匹配不通过。下一入口`MpvController.set_subtitle_file`/动态ASS呈现；不能把Unknown人工改成通过。通用video-frame-info.pts依然不可用，受控barcode提供的真实媒体帧PTS不可推广到任意视频。
+
+### 2026-09-12：严格连续播放仍超门
+
+224cue/2轨/150%DPI/light：边界P99 43.3909ms>20、移动max50.1382>33.4、边界与普通P95差13.1607>4；心跳max36.9174<50通过。有效详细探针r2里prepare_window P99 19.3749ms、html_prepare_gui14.3279、apply_playhead17.5534；最差70.5998ms窗GUI同步位置信号和后台MotionSpec校验/快照hash重合，GC只有0.79ms。继续定位`caption_playback_cache._work`、`resolve_caption_style`、GUI信号链的重复准备与竞争；没有放宽门槛，也不把粗thread CPU=0当native等待的证据。
+
+### 2026-09-12：正常AI额度耗尽与旧HTML参考缺失
+
+本轮Grok三轮正常生成/4次CLI尝试均未获得合格三稿，不能继续15帧/选择应用/保存重开，禁止第四轮及最终构建。DeepSeek cfd/fbbc技术重放独立通过，并不构成视觉闭环。旧HTML完整参考在本轮初期清理后仅保留SHA和历史68点数据，无法再按原文件重新做严格像素等价；当前三路完整解码成功不替代此门。
+
+上述原始/校准证据和根因范围见[本轮交接](reports/archive/2026-09-12-storage-boundary-cli/README.md)与[活动计划](exec-plans/active/2026-09-12-storage-cue-boundary-cli-budget.md)。
+
 ### 待复现：预设后七字换行；完整HTML仍慢（2026-09-11）
 
 本轮已修复明确的recipe/Heavy字重数据退化、ASS字体与字号单位、57517ms有效帧被EOF误拒绝、HTML零尺寸舞台。普通57秒冻结压制12.121秒成功，但现有17cue备份/20cue工程不能复现七字换行，不能按split ID推断并撤销用户编辑。HTML同样本冻结228.746秒，瓶颈仍为逐帧浏览器；不以普通字幕成绩冒充。严格P95/独占GPU遥测、预览worker重启迟到专项和扩展套件失败仍在[活动计划](exec-plans/active/2026-09-11-preset-export-regressions.md)，[实测证据](reports/archive/2026-09-11-preset-export/README.md)。

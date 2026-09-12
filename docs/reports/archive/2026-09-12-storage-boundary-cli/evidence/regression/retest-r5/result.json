@@ -1,0 +1,169 @@
+{
+  "files": [
+    {
+      "file": "tests/test_p64_studio_runtime_style.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_p64_studio_runtime_style",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.516,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r5_closure.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_p8c_r5_closure",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 9.89,
+      "counts": {
+        "passed": 14,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r4_runtime_truth.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_p9a_r4_runtime_truth",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 11.657,
+      "counts": {
+        "passed": 4,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r5_root_cause.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_p9a_r5_root_cause",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.609,
+      "counts": {
+        "passed": 22,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_qwen_api_cancellation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_qwen_api_cancellation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 44.203,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round15_ai_subtitle_closure.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_round15_ai_subtitle_closure",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.656,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round24_web_strip_playback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_round24_web_strip_playback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.141,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round47_multitrack_feedback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_round47_multitrack_feedback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.438,
+      "counts": {
+        "passed": 16,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_cue_controller.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_studio_cue_controller",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 15.25,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_project.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_studio_project",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.296,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5\\test_studio_ui",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 43.344,
+      "counts": {
+        "passed": 72,
+        "failed": 3,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "compile",
+      "exit_code": 0
+    },
+    {
+      "name": "entry_compile",
+      "exit_code": 0
+    },
+    {
+      "name": "release_hygiene",
+      "exit_code": 0
+    }
+  ],
+  "counts": {
+    "passed": 206,
+    "failed": 5,
+    "errors": 0,
+    "skipped": 0
+  },
+  "out": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r5",
+  "passed": false
+}

@@ -1,0 +1,270 @@
+{
+  "status": "requires_explicit_permission_due_to_no_venv_deletion_instruction",
+  "scope": "Only virtual environments created by this task in completed isolated pytest runs; never repository .venv-main/.venv-moss or user environments",
+  "root_count": 37,
+  "logical_bytes": 13665010288,
+  "allocated_bytes": 14796990512,
+  "files": 544368,
+  "roots": [
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r4\\test_environment_preflight-92e7f82c\\temp\\pytest-of-12\\pytest-0\\test_case_f_moss_broken_does_n0\\guard_ok_main",
+      "files": 27297,
+      "logical_bytes": 718730301,
+      "allocated_bytes": 776150824,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r3\\test_environment_preflight--test_case_l_m_service_guard_blocks_and_no_fallback\\temp\\pytest-of-12\\pytest-0\\test_case_l_m_service_guard_bl0\\guard_bad_main",
+      "files": 2993,
+      "logical_bytes": 70736561,
+      "allocated_bytes": 76321496,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-r3\\test_environment_preflight--test_case_f_moss_broken_does_not_block_firered_only\\temp\\pytest-of-12\\pytest-0\\test_case_f_moss_broken_does_n0\\guard_ok_main",
+      "files": 27297,
+      "logical_bytes": 719123662,
+      "allocated_bytes": 776584112,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_repair\\temp\\pytest-of-12\\pytest-0\\test_invoke_environment_repair0\\app\\.venv-main",
+      "files": 2,
+      "logical_bytes": 268724,
+      "allocated_bytes": 270496,
+      "pyvenv_cfg_sha256": "7cbc16b5da040c3dff1724e9131c96f629150e35609f63da52995c8ec990e9a4"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_moss_package_contrac0\\healthy_moss",
+      "files": 29157,
+      "logical_bytes": 789447889,
+      "allocated_bytes": 850432072,
+      "pyvenv_cfg_sha256": "78958932c4f3d9a2c900fb14e4e86a892fcf24b4ba0289992b8fd8dbef8b54cc"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_l_m_service_guard_bl0\\guard_bad_main",
+      "files": 2993,
+      "logical_bytes": 70680866,
+      "allocated_bytes": 76275360,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_k_version_ok_but_imp0\\import_fail",
+      "files": 8453,
+      "logical_bytes": 182372571,
+      "allocated_bytes": 199692384,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_healthy_main_passes0\\healthy_main",
+      "files": 27297,
+      "logical_bytes": 718712896,
+      "allocated_bytes": 776110736,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_g_h_n_cache_semantic0\\cache_env",
+      "files": 27297,
+      "logical_bytes": 718695591,
+      "allocated_bytes": 776090880,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_f_moss_broken_does_n0\\guard_ok_main",
+      "files": 27297,
+      "logical_bytes": 718730301,
+      "allocated_bytes": 776150824,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_d_moss_future_transf0\\bad_moss_future",
+      "files": 8001,
+      "logical_bytes": 211360656,
+      "allocated_bytes": 227664136,
+      "pyvenv_cfg_sha256": "b90a6d4c18b105e62032a358bd5c44d0a745c609ae9e3e6f7a46b8363ee497fd"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_c_bad_moss_wrong_hub0\\bad_moss",
+      "files": 9776,
+      "logical_bytes": 213968480,
+      "allocated_bytes": 233975096,
+      "pyvenv_cfg_sha256": "895a60b1c23473d71c777c0f8b1e1589b9a63fbf0a5101096fda833e1ffe82d5"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_b_bad_main_wrong_tra0\\bad_main_ver",
+      "files": 10461,
+      "logical_bytes": 198122994,
+      "allocated_bytes": 219648464,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_a_bad_main_missing_t0\\bad_main",
+      "files": 3198,
+      "logical_bytes": 73346346,
+      "allocated_bytes": 79313816,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_lock\\temp\\pytest-of-12\\pytest-0\\test_case_e_f_multiversion_whe0\\main",
+      "files": 8453,
+      "logical_bytes": 182325071,
+      "allocated_bytes": 199647712,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_lock\\temp\\pytest-of-12\\pytest-0\\test_case_e_f_multiversion_whe0\\moss",
+      "files": 10461,
+      "logical_bytes": 198058426,
+      "allocated_bytes": 219562520,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r2\\test_environment_lock\\temp\\pytest-of-12\\pytest-0\\test_case_b_main_import_smoke_0\\main",
+      "files": 27137,
+      "logical_bytes": 711001828,
+      "allocated_bytes": 768146352,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r1\\temp\\pytest-of-12\\pytest-24\\test_case_moss_package_contrac0\\healthy_moss",
+      "files": 28082,
+      "logical_bytes": 767101060,
+      "allocated_bytes": 825638648,
+      "pyvenv_cfg_sha256": "7153e8d2fc148af64d67d59f1ae8a9f16ff11dcf1715b16e4fcb4023014813ec"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r1\\temp\\pytest-of-12\\pytest-24\\test_case_healthy_main_passes0\\healthy_main",
+      "files": 27297,
+      "logical_bytes": 718491618,
+      "allocated_bytes": 775884128,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r1\\temp\\pytest-of-12\\pytest-24\\test_case_d_moss_future_transf0\\bad_moss_future",
+      "files": 8001,
+      "logical_bytes": 211264269,
+      "allocated_bytes": 227545832,
+      "pyvenv_cfg_sha256": "c26490f359ab472334da40904403d3dc52994606406ede868dca9cd94e21315e"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r1\\temp\\pytest-of-12\\pytest-24\\test_case_c_bad_moss_wrong_hub0\\bad_moss",
+      "files": 9776,
+      "logical_bytes": 213850195,
+      "allocated_bytes": 233881184,
+      "pyvenv_cfg_sha256": "192470eae2491adf8f48157cc6a54e5cfeb9a897175622f699d8f70dac1a3496"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r1\\temp\\pytest-of-12\\pytest-24\\test_case_b_bad_main_wrong_tra0\\bad_main_ver",
+      "files": 10461,
+      "logical_bytes": 197995104,
+      "allocated_bytes": 219492240,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-r1\\temp\\pytest-of-12\\pytest-24\\test_case_a_bad_main_missing_t0\\bad_main",
+      "files": 3198,
+      "logical_bytes": 73312670,
+      "allocated_bytes": 79265784,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_repair\\temp\\pytest-of-12\\pytest-0\\test_invoke_environment_repair0\\app\\.venv-main",
+      "files": 2,
+      "logical_bytes": 268724,
+      "allocated_bytes": 270496,
+      "pyvenv_cfg_sha256": "7cbc16b5da040c3dff1724e9131c96f629150e35609f63da52995c8ec990e9a4"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_moss_package_contrac0\\healthy_moss",
+      "files": 29157,
+      "logical_bytes": 789476833,
+      "allocated_bytes": 850453480,
+      "pyvenv_cfg_sha256": "0cf3075fc203c5a7f65642c972ec3d32828e4c5f6dfd5e91aa7f507316accd16"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_l_m_service_guard_bl0\\guard_bad_main",
+      "files": 2993,
+      "logical_bytes": 70684532,
+      "allocated_bytes": 76279696,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_k_version_ok_but_imp0\\import_fail",
+      "files": 8453,
+      "logical_bytes": 182384667,
+      "allocated_bytes": 199713136,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_healthy_main_passes0\\healthy_main",
+      "files": 27297,
+      "logical_bytes": 718738978,
+      "allocated_bytes": 776163720,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_g_h_n_cache_semantic0\\cache_env",
+      "files": 27297,
+      "logical_bytes": 718721565,
+      "allocated_bytes": 776118736,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_f_moss_broken_does_n0\\guard_ok_main",
+      "files": 27297,
+      "logical_bytes": 718756608,
+      "allocated_bytes": 776179896,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_d_moss_future_transf0\\bad_moss_future",
+      "files": 8001,
+      "logical_bytes": 211372254,
+      "allocated_bytes": 227672008,
+      "pyvenv_cfg_sha256": "57cb3512d9753b0c30f0b3e7632b085f7012822346efd31be8cdfae92e598a9b"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_c_bad_moss_wrong_hub0\\bad_moss",
+      "files": 9776,
+      "logical_bytes": 213982472,
+      "allocated_bytes": 233991752,
+      "pyvenv_cfg_sha256": "b19740c0d4ecd7554192433cf7747c6af9cb8d2c836419274a3ccd0dc701728a"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_b_bad_main_wrong_tra0\\bad_main_ver",
+      "files": 10461,
+      "logical_bytes": 198138162,
+      "allocated_bytes": 219661088,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight\\temp\\pytest-of-12\\pytest-0\\test_case_a_bad_main_missing_t0\\bad_main",
+      "files": 3198,
+      "logical_bytes": 73350237,
+      "allocated_bytes": 79317608,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_lock\\temp\\pytest-of-12\\pytest-0\\test_case_e_f_multiversion_whe0\\main",
+      "files": 8453,
+      "logical_bytes": 182336807,
+      "allocated_bytes": 199664448,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_lock\\temp\\pytest-of-12\\pytest-0\\test_case_e_f_multiversion_whe0\\moss",
+      "files": 10461,
+      "logical_bytes": 198073165,
+      "allocated_bytes": 219583432,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_lock\\temp\\pytest-of-12\\pytest-0\\test_case_b_main_import_smoke_0\\main",
+      "files": 27137,
+      "logical_bytes": 711027205,
+      "allocated_bytes": 768175920,
+      "pyvenv_cfg_sha256": "f9479618d33dd743bdde20ae30fc77feeef9b2f54199f91bb3106307c26b27f6"
+    }
+  ],
+  "reparse_policy": "Do not follow or delete reparse entries; only ordinary leaf files beneath these exact roots"
+}

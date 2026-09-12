@@ -1,0 +1,4043 @@
+{
+  "files": [
+    {
+      "file": "tests/test_accuracy_consensus.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_accuracy_consensus",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.453,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_advanced_export_cancellation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_advanced_export_cancellation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.203,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_advanced_renderer.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_advanced_renderer",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.0,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ai_style_revision.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ai_style_revision",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.015,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_application_presentation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_application_presentation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.735,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_art_direction_fidelity.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_art_direction_fidelity",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_asr_device_selection.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_asr_device_selection",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.734,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_asr_session.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_asr_session",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.844,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ass_font_units.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ass_font_units",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.5,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_audio_graph_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_audio_graph_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.641,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_authored_delivery_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_authored_delivery_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.39,
+      "counts": {
+        "passed": 27,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_authored_repair.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_authored_repair",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.532,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_autosave_media_integrity.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_autosave_media_integrity",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.312,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_balatro_dealer_theme.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_balatro_dealer_theme",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.859,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_build_identity.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_build_identity",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cancel_and_qwen_gate.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_cancel_and_qwen_gate",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 5.968,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_boundary_publisher.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_caption_boundary_publisher",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.079,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_creative_pipeline.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_caption_creative_pipeline",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.437,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_design_trials.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_caption_design_trials",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.766,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_frame_time.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_caption_frame_time",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 27,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_pixel_cache.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_caption_pixel_cache",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.953,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_runtime_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_caption_runtime_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.078,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_caption_text_layout.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_caption_text_layout",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cli_login_headless.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_cli_login_headless",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.89,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cli_login_pipeline_coverage.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_cli_login_pipeline_coverage",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.079,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cli_probe_continuity.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_cli_probe_continuity",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.265,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cloud_preflight_and_fusion_speed.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_cloud_preflight_and_fusion_speed",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.422,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_codex_cli_provider.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_codex_cli_provider",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.672,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_codex_model_defaults.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_codex_model_defaults",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.687,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_creative_review_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_creative_review_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.235,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_cue_boundary_ownership.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_cue_boundary_ownership",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 8.969,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_decode_audio_cancellation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_decode_audio_cancellation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.5,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_display_handoff_policy.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_display_handoff_policy",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.109,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_display_overlap_evidence.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_display_overlap_evidence",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.641,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_download_file_fast.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_download_file_fast",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.765,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_download_sources.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_download_sources",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.406,
+      "counts": {
+        "passed": 24,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_dual_track_provider_recovery.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_dual_track_provider_recovery",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.266,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_editorial_rollback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_editorial_rollback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.641,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_effect_dsl.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_effect_dsl",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.922,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_environment_lock.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_lock",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 169.531,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_environment_preflight.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_preflight",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 555.625,
+      "counts": {
+        "passed": 19,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_environment_repair.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_environment_repair",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 40.687,
+      "counts": {
+        "passed": 34,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_completion_receipt.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_export_completion_receipt",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.735,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_field_layout.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_export_field_layout",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 5.093,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_pts_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_export_pts_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.172,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_publication_ownership.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_export_publication_ownership",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_export_receipt_statistics.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_export_receipt_statistics",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_file_dialog_memory.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_file_dialog_memory",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.406,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_firered_llm_worker.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_firered_llm_worker",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.734,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_frameless_resize.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_frameless_resize",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.125,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_genshin_terms_and_reactions.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_genshin_terms_and_reactions",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_glossary_learning.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_glossary_learning",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.704,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_golden_srt.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_golden_srt",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.718,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_gui_performance_regressions.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_gui_performance_regressions",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.297,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_gui_thread_handoff.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_gui_thread_handoff",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hanging_attributes.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_hanging_attributes",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.094,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hardware.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_hardware",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.953,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hero_theme_compiler.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_hero_theme_compiler",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.031,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hidden_subprocesses.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_hidden_subprocesses",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.61,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_home_acceptance_feedback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_home_acceptance_feedback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.547,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_home_responsive_cards.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_home_responsive_cards",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.187,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_hotfix_path_safety.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_hotfix_path_safety",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 5.031,
+      "counts": {
+        "passed": 19,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_independent_evidence_counting.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_independent_evidence_counting",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.891,
+      "counts": {
+        "passed": 27,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_interjection_merging.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_interjection_merging",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_lexicons.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_lexicons",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.671,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_live_binding_generation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_live_binding_generation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_live_layer_cache.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_live_layer_cache",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.157,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_long_project_measurements.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_long_project_measurements",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.625,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_manual_srt_regressions.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_manual_srt_regressions",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.188,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_material_draft_validation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_material_draft_validation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_material_font_stack.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_material_font_stack",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.687,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_midword_boundaries.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_midword_boundaries",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.079,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_model_detail_technical_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_model_detail_technical_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.421,
+      "counts": {
+        "passed": 43,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_model_workshop.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_model_workshop",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.797,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_module_layout.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_module_layout",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.703,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_motion_delivery_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_motion_delivery_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.828,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_motion_spec_repair.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_motion_spec_repair",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.75,
+      "counts": {
+        "passed": 28,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_mpv_overlay_completion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_mpv_overlay_completion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.625,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_multi_glossary.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_multi_glossary",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_multispeaker_cache.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_multispeaker_cache",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_multispeaker_selection.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_multispeaker_selection",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.75,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_natural_boundaries.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_natural_boundaries",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.047,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_number_sequence_conservation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_number_sequence_conservation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.625,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_object_caption_motion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_object_caption_motion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_offline_dependency_preparation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_offline_dependency_preparation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.422,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_output_cleanup_ownership.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_output_cleanup_ownership",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_advanced_overlay_lifecycle.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_advanced_overlay_lifecycle",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.141,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_api_key_persist_live.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_api_key_persist_live",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.734,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_audio_recovery.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_audio_recovery",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.453,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_live_dropdown_and_download.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_live_dropdown_and_download",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.641,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_live_gui_driver.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_live_gui_driver",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.531,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_shadow_input.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_shadow_input",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.328,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_short_closeout.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_short_closeout",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.625,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_theme_retry_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_theme_retry_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.641,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p0_top_level_windows.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p0_top_level_windows",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.609,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p14_real_report_regression.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p14_real_report_regression",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p17_storage_and_models.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p17_storage_and_models",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.375,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p18_capabilities_and_downloads.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p18_capabilities_and_downloads",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.421,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p1_library_layout.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p1_library_layout",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.469,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p1p2_regressions.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p1p2_regressions",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.75,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p24_visual_primitives.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p24_visual_primitives",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p24b_overlay_geometry.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p24b_overlay_geometry",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.765,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p24c_provider_registry.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p24c_provider_registry",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_2_12_2_hub.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p25_2_12_2_hub",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.234,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_2_12_3_review_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p25_2_12_3_review_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.266,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3b.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p25_3b",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 13.344,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3c.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p25_3c",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 13.765,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3d.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p25_3d",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 16.188,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p25_3e.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p25_3e",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.562,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p3_model_selection.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p3_model_selection",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.672,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p4_stage_fixes.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p4_stage_fixes",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 16.016,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p52_stage.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p52_stage",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.14,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p53_stage.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p53_stage",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.828,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p5_llm_pipeline.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p5_llm_pipeline",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.891,
+      "counts": {
+        "passed": 18,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p61_stage.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p61_stage",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.281,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p62_media_ingest.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p62_media_ingest",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.281,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p63_theme_highlight_providers.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p63_theme_highlight_providers",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.813,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p64_studio_runtime_style.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p64_studio_runtime_style",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.718,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p65_runtime_repair.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p65_runtime_repair",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.875,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p66_studio_editing_renderer.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p66_studio_editing_renderer",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 18.063,
+      "counts": {
+        "passed": 31,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p67_interactive_runtime_style.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p67_interactive_runtime_style",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 17.094,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p68_acceptance_contracts.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p68_acceptance_contracts",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 20.468,
+      "counts": {
+        "passed": 22,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p68_subtitle_rendering_ai_style.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p68_subtitle_rendering_ai_style",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.079,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p6_stage.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p6_stage",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.344,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 1
+      }
+    },
+    {
+      "file": "tests/test_p71_runtime_state.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p71_runtime_state",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.734,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p71c_dense_render_visual.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p71c_dense_render_visual",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.407,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p72_long_media_runtime.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p72_long_media_runtime",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.938,
+      "counts": {
+        "passed": 24,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p73b_services.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p73b_services",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p73c_runtime_stability.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p73c_runtime_stability",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.0,
+      "counts": {
+        "passed": 18,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_media_pool_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74_media_pool_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.203,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_product_correctness.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74_product_correctness",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.984,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_provider_discovery.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74_provider_discovery",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.297,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_visual_design_graph.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74_visual_design_graph",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.859,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74_workflow_completion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74_workflow_completion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.985,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74b_production_workflow.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74b_production_workflow",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 13.75,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74c_theme_matrix.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74c_theme_matrix",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.391,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p74d_applied_visual_multitrack.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p74d_applied_visual_multitrack",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 5.594,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_clip_move.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8a_clip_move",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.25,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_clip_time_mapper.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8a_clip_time_mapper",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.625,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_multitrack_playback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8a_multitrack_playback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.578,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_r1_runtime_audit.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8a_r1_runtime_audit",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.672,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8a_runtime_paths.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8a_runtime_paths",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.781,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_applied_motion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8b_applied_motion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.453,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_art_direction.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8b_art_direction",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.125,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_startup_preflight.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8b_startup_preflight",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.25,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8b_stroke_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8b_stroke_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.031,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_audio_ownership.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_audio_ownership",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.016,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_production_integration.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_production_integration",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.375,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r1_human_regressions.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r1_human_regressions",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.094,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r2_state_audio_provider.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r2_state_audio_provider",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.343,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r31_human_path.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r31_human_path",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.422,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r3_provider_profiles.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r3_provider_profiles",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r3_stroke_preset.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r3_stroke_preset",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.437,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r4_review.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r4_review",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.657,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r5_closure.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r5_closure",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.453,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p8c_r6_closure.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p8c_r6_closure",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.797,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_design_system.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9a_design_system",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 3.453,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r2_final_user_gate.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9a_r2_final_user_gate",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.937,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r3_stability_motion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9a_r3_stability_motion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.062,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r4_runtime_truth.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9a_r4_runtime_truth",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.188,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r5_root_cause.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9a_r5_root_cause",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.375,
+      "counts": {
+        "passed": 22,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r6_media_asr_truth.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9a_r6_media_asr_truth",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.547,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9a_r7_2_asr_schema_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9a_r7_2_asr_schema_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.718,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_p9b_motion_semantics.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_p9b_motion_semantics",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.282,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_parallel_and_review_tracks.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_parallel_and_review_tracks",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.593,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_pipeline_runtime.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_pipeline_runtime",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.782,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_clock.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_playback_clock",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.609,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_gc_budget.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_playback_gc_budget",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.625,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_lifecycle.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_playback_lifecycle",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.781,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playback_recipe_cache.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_playback_recipe_cache",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.657,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_playhead_elapsed_source.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_playhead_elapsed_source",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.734,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_preset_font_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_preset_font_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.937,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_primary_backends.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_primary_backends",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.735,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_progressive_disclosure_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_progressive_disclosure_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.922,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_project_profiles.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_project_profiles",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.89,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_design_v2.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_provider_design_v2",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.406,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_input_budget.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_provider_input_budget",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.906,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_operation_callbacks.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_provider_operation_callbacks",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.782,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_provider_transport_unification.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_provider_transport_unification",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.14,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_qwen_aligner.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_qwen_aligner",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_qwen_api_cancellation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_qwen_api_cancellation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 44.156,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_qwen_asr_api.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_qwen_asr_api",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_recall_quality_round.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_recall_quality_round",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.625,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_recognition_history.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_recognition_history",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.25,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_recognition_plans.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_recognition_plans",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_registered_host_mapping.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_registered_host_mapping",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_release_media_manifest.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_release_media_manifest",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.625,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_release_readiness.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_release_readiness",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.641,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_review_features.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_review_features",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.047,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round13_playback_fixes.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round13_playback_fixes",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.953,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round14_web_theme_apply_fixes.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round14_web_theme_apply_fixes",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.359,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round15_ai_subtitle_closure.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round15_ai_subtitle_closure",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 13.594,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round16_web_adjust_and_fidelity.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round16_web_adjust_and_fidelity",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.922,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round18_theme_first_workshop.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round18_theme_first_workshop",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.047,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round19_live_web_preview.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round19_live_web_preview",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.093,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round22_text_swap_gates.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round22_text_swap_gates",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round23_scope_rebind.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round23_scope_rebind",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.875,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round24_web_strip_playback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round24_web_strip_playback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.937,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round25_css_gates.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round25_css_gates",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.407,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round27_style_panel_rework.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round27_style_panel_rework",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.141,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round27_web_live_fast_publish.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round27_web_live_fast_publish",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.531,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round29_clip_recall_quality.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round29_clip_recall_quality",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.063,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round30_timeline_cut_playback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round30_timeline_cut_playback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.562,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round31_user_feedback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round31_user_feedback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.625,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round32_model_workshop_api.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round32_model_workshop_api",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.39,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round33_api_usage_chain.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round33_api_usage_chain",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.781,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round34_api_chain_fixes.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round34_api_chain_fixes",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.063,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round35_api_timing_naming.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round35_api_timing_naming",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.359,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round36_api_vad_timing.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round36_api_vad_timing",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.406,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round37_openrouter_word.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round37_openrouter_word",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.391,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round38_diarization_speakers.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round38_diarization_speakers",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.844,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round39_transcribe_style.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round39_transcribe_style",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.406,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round40_oss_filetrans.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round40_oss_filetrans",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.281,
+      "counts": {
+        "passed": 16,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round42_studio_recognition.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round42_studio_recognition",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 18.297,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round44_autocut_429.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round44_autocut_429",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.469,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round45_drag_effects.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round45_drag_effects",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.5,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round47_multitrack_feedback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round47_multitrack_feedback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.171,
+      "counts": {
+        "passed": 16,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round50_overlay_transform.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round50_overlay_transform",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.375,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_round52_playback_lifecycle.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_round52_playback_lifecycle",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.359,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_run_reentry_guard.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_run_reentry_guard",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.235,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_runtime_context.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_runtime_context",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.641,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_secrets_and_hosts.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_secrets_and_hosts",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_security_boundaries.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_security_boundaries",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.688,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_seek_observation_settlement.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_seek_observation_settlement",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_selection_geometry_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_selection_geometry_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_service_layer.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_service_layer",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 19,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_settings_and_reporting.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_settings_and_reporting",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.563,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_shuttle_rate_state.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_shuttle_rate_state",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.469,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_smart_glossary.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_smart_glossary",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.812,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_speaker_manager.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_speaker_manager",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.718,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_speaker_recovery.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_speaker_recovery",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.985,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_cache_and_budget.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_stage9_cache_and_budget",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.015,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_http_diagnostics.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_stage9_http_diagnostics",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 4.828,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_production_path.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_stage9_production_path",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.313,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_stage9_provider_snapshot.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_stage9_provider_snapshot",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.718,
+      "counts": {
+        "passed": 24,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_startup_guards.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_startup_guards",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.204,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_static_live_no_duplicate_layers.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_static_live_no_duplicate_layers",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.265,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_structured_output_boundary.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_structured_output_boundary",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.125,
+      "counts": {
+        "passed": 14,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_ai.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_ai",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.015,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_architecture.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_architecture",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.375,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_audio_motion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_audio_motion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 9.734,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_commands.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_commands",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.985,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_cue_controller.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_cue_controller",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 16.219,
+      "counts": {
+        "passed": 9,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_export.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_export",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.469,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_followup_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_followup_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.391,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_fonts.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_fonts",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_gain_scrub.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_gain_scrub",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.781,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_geometry.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_geometry",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.625,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_login_process.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_login_process",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.766,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_mpv.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_mpv",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.687,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_native_messages.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_native_messages",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_performance_design.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_performance_design",
+      "exit_code": 3221225477,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 0,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_polish_feedback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_polish_feedback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.031,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_project.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_project",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.282,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_project_controller.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_project_controller",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.234,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_qc.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_qc",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.016,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_reasr.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_reasr",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.0,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_render.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_render",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.922,
+      "counts": {
+        "passed": 11,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_render_queue.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_render_queue",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.671,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_review.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_review",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.078,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_secondary_theme.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_secondary_theme",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.234,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_style_controller.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_style_controller",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.36,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_timeline_tool_interaction.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_timeline_tool_interaction",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 14.187,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_timing.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_timing",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.188,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_ui.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_ui",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 44.515,
+      "counts": {
+        "passed": 75,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_visual_performance.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_studio_visual_performance",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.031,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_style_recipe.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_style_recipe",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.922,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_subtitle_raster_publisher.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_subtitle_raster_publisher",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.797,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_teach_hints.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_teach_hints",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.547,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_term_content_types.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_term_content_types",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_term_library_storage.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_term_library_storage",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.687,
+      "counts": {
+        "passed": 5,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_design_spec_v3.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_theme_design_spec_v3",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.016,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_manager.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_theme_manager",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 12.031,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_metadata_contract.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_theme_metadata_contract",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.438,
+      "counts": {
+        "passed": 40,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_motion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_theme_motion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 17,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_track_audio_feedback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_theme_track_audio_feedback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.25,
+      "counts": {
+        "passed": 18,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_theme_v2_panel.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_theme_v2_panel",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 37.703,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_live_gesture.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_timeline_live_gesture",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.125,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_resize_feedback.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_timeline_resize_feedback",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 16.187,
+      "counts": {
+        "passed": 79,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_scrub_scheduler.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_timeline_scrub_scheduler",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.656,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timeline_theme.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_timeline_theme",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.875,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timing_import_order.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_timing_import_order",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.422,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_timing_repair.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_timing_repair",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.062,
+      "counts": {
+        "passed": 8,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_transport_cursor_overlay.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_transport_cursor_overlay",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.047,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_two_character_cues.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_two_character_cues",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.672,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_button_hierarchy.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ui_button_hierarchy",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.907,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_design_system.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ui_design_system",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 11.625,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_information_architecture.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ui_information_architecture",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 27.594,
+      "counts": {
+        "passed": 16,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_motion.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ui_motion",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 10.5,
+      "counts": {
+        "passed": 21,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_polish_round.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ui_polish_round",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 20.609,
+      "counts": {
+        "passed": 13,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_ui_typography_recovery.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_ui_typography_recovery",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.891,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_updater.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_updater",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 7,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_v2_clock_following.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_v2_clock_following",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.719,
+      "counts": {
+        "passed": 6,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_verified_term_protection.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_verified_term_protection",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.687,
+      "counts": {
+        "passed": 20,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_composition_worker.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_video_composition_worker",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.906,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_decode_pipe.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_video_decode_pipe",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 2.547,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_display_geometry.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_video_display_geometry",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.328,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_filmstrip.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_video_filmstrip",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.844,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_graph_export.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_video_graph_export",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 5.734,
+      "counts": {
+        "passed": 12,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_native_presentation.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_video_native_presentation",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.156,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_video_overlay_buffer_lifetime.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_video_overlay_buffer_lifetime",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.735,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_waveform_cache.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_waveform_cache",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.031,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_caption_pixels.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_web_caption_pixels",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 30.531,
+      "counts": {
+        "passed": 10,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_clock_identity.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_web_clock_identity",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.031,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_placement.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_web_placement",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.954,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_playback_validation_cache.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_web_playback_validation_cache",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.0,
+      "counts": {
+        "passed": 4,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_theme_identity.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_web_theme_identity",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.843,
+      "counts": {
+        "passed": 3,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_web_theme_pipeline.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_web_theme_pipeline",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 1.188,
+      "counts": {
+        "passed": 15,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_zzz_profile.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final\\test_zzz_profile",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 1,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "compile",
+      "exit_code": 0
+    },
+    {
+      "name": "entry_compile",
+      "exit_code": 0
+    },
+    {
+      "name": "release_hygiene",
+      "exit_code": 0
+    }
+  ],
+  "counts": {
+    "passed": 2699,
+    "failed": 0,
+    "errors": 0,
+    "skipped": 1
+  },
+  "out": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\full-regression-final",
+  "passed": false
+}

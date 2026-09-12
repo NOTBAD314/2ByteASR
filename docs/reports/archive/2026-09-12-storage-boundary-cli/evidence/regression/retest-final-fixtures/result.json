@@ -1,0 +1,52 @@
+{
+  "files": [
+    {
+      "file": "tests/test_p6_stage.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-final-fixtures\\test_p6_stage",
+      "exit_code": 1,
+      "timed_out": false,
+      "seconds": 2.204,
+      "counts": {
+        "passed": 12,
+        "failed": 1,
+        "errors": 0,
+        "skipped": 0
+      }
+    },
+    {
+      "file": "tests/test_studio_performance_design.py",
+      "artifact_dir": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-final-fixtures\\test_studio_performance_design",
+      "exit_code": 0,
+      "timed_out": false,
+      "seconds": 0.703,
+      "counts": {
+        "passed": 2,
+        "failed": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    }
+  ],
+  "checks": [
+    {
+      "name": "compile",
+      "exit_code": 0
+    },
+    {
+      "name": "entry_compile",
+      "exit_code": 0
+    },
+    {
+      "name": "release_hygiene",
+      "exit_code": 0
+    }
+  ],
+  "counts": {
+    "passed": 14,
+    "failed": 1,
+    "errors": 0,
+    "skipped": 0
+  },
+  "out": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\storage-boundary-cli-20260912\\retest-final-fixtures",
+  "passed": false
+}

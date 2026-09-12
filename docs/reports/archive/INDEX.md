@@ -1,6 +1,6 @@
 # 历史报告归档索引（docs/reports/archive/）
 
-- 2026-09-12 · [临时空间与字幕边界/CLI取证](2026-09-12-storage-boundary-cli/README.md) · `unique`：77.97GB实际回收的逐文件SHA、分目录前后占用、保护/占用跳过记录，df50原始预算组成；续接仍在实施。
+- 2026-09-12 · [临时空间、字幕边界与CLI交接](2026-09-12-storage-boundary-cli/README.md) · `unique`：两轮删除88.91GB分配量、最终tmp44.02GB、API/CLI及逐帧证据、2702项多轮最新覆盖；严格门未全过，无新包。
 
 - 2026-09-12 · [MotionSpec定点修复与字幕选框](2026-09-12-motion-selection/README.md) · `unique`：严格历史重放、真实合成Providerpatch、三次正常UI失败、96组四DPI光栅选框与独立包证据；AI闭环仍开放。
 

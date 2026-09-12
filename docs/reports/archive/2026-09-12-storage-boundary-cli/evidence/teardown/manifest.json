@@ -1,0 +1,67 @@
+[
+  {
+    "path": "deleted-files.jsonl.gz",
+    "bytes": 1434845,
+    "sha256": "9fc43f4347d2334dd8e5db5cd3d5f251493b0da2fbdf71ec83a082fe99f59ef0"
+  },
+  {
+    "path": "execute_teardown.py",
+    "bytes": 7607,
+    "sha256": "180e31481c4e3d78072f7b91dd1b303d20cc86f1bd4531fa94acaaf808011c82"
+  },
+  {
+    "path": "inventory-final-after.json",
+    "bytes": 2574665,
+    "sha256": "3f9c26dc73fc74d407dbf8764670cca37ee990ce40d655a663846fd435dfb9a7"
+  },
+  {
+    "path": "inventory-final-before.json",
+    "bytes": 2601181,
+    "sha256": "e355468a947f140551e88bd9e92815654c6904372d613c1587a74a583f0da93b"
+  },
+  {
+    "path": "inventory_final_after.py",
+    "bytes": 5191,
+    "sha256": "93033b3d43f2ee6942767fec482b5303c3889b344898efbfde3ca1c68a1949d6"
+  },
+  {
+    "path": "inventory_final_before.py",
+    "bytes": 5196,
+    "sha256": "128568b96409a1ae397935f6d4ee83ca348d7cd9d8de613a4d585153a2a74db9"
+  },
+  {
+    "path": "plan_teardown.py",
+    "bytes": 5314,
+    "sha256": "cfebe68e266e4e95111737e9a89905e37ae7612d5e072b23270a75aaec8bba92"
+  },
+  {
+    "path": "protected-hashes-after.json",
+    "bytes": 2203,
+    "sha256": "d51ff9035331523ada46081605b016c339f1ace2fc94bdbc3470951b8c7c8329"
+  },
+  {
+    "path": "summary.json",
+    "bytes": 1198,
+    "sha256": "1709a86b9ac94396bda19485fcb8cb315b3dbeb055f39e225ee6a0271fdcc021"
+  },
+  {
+    "path": "teardown-v3-candidates.jsonl.gz",
+    "bytes": 767527,
+    "sha256": "55f414fa4cb78136c953338774d8484ff03d7e285d3883fab6ca0eb85047f858"
+  },
+  {
+    "path": "teardown-v3-plan.json",
+    "bytes": 626319,
+    "sha256": "17561f930d51abf2580a3625c39890182c7ca36cfd56f557bf550a84e3a19248"
+  },
+  {
+    "path": "teardown-v3-result.json",
+    "bytes": 1032947,
+    "sha256": "9fc05d5f53ddff204071b1fec6c678f455e7cfc6ff9223c654b13c32b0071188"
+  },
+  {
+    "path": "test-venv-plan.json",
+    "bytes": 15739,
+    "sha256": "efec1c74fff9fd4d9e826f9d35d9f655ad7a505ad4caa0d5925a88a07a85828b"
+  }
+]

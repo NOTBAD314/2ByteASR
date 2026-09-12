@@ -1,0 +1,47 @@
+{
+  "passed": true,
+  "files": [
+    {
+      "path": "2ByteASR.exe",
+      "expected": "beb5937b847d4aba56725fc94ff4b0570a787e7c63c2e92b21a3d14f55650c3e",
+      "actual": "beb5937b847d4aba56725fc94ff4b0570a787e7c63c2e92b21a3d14f55650c3e",
+      "unchanged": true
+    },
+    {
+      "path": "dist/2ByteASR/2ByteASR.exe",
+      "expected": "fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60",
+      "actual": "fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60",
+      "unchanged": true
+    },
+    {
+      "path": "dist/motion-selection-20260912-r1/2ByteASR/2ByteASR.exe",
+      "expected": "ac782e40ba8c6323bfb7fab71a126f4119fc50a691aa9cff5638b72930302c76",
+      "actual": "ac782e40ba8c6323bfb7fab71a126f4119fc50a691aa9cff5638b72930302c76",
+      "unchanged": true
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/README.md",
+      "expected": "1b38f754cc45d1db495a34f1d1fc4dc36bb328d9f57d1bca0aa73c40d5e0e3bf",
+      "actual": "1b38f754cc45d1db495a34f1d1fc4dc36bb328d9f57d1bca0aa73c40d5e0e3bf",
+      "unchanged": true
+    },
+    {
+      "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\cfd03cec2bc546fe9dd13dd5acd1589a\\creative\\provider-original.txt",
+      "expected": "690064024e7c103e377419337bc7e8fa18640e9ca69d8fb2df641592db41b69d",
+      "actual": "690064024e7c103e377419337bc7e8fa18640e9ca69d8fb2df641592db41b69d",
+      "unchanged": true
+    },
+    {
+      "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\fbbc674ba397498e8d0d0c91ba017d81\\creative\\provider-original.txt",
+      "expected": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+      "actual": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+      "unchanged": true
+    }
+  ],
+  "source_sha256": "93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b",
+  "source_file_count": 590,
+  "production_source_unchanged": true,
+  "head": "898c223d62f52bdb3affc601830ae12ecdb2037f"
+}

@@ -127,3 +127,8 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
 
 - `subtitle_core.py` 仍是兼容门面；阶段模块经它共享只读常量，目标是最终移除剩余 `import *`。
 - `moss_firered_pipeline.py` 约 17 万字符的单文件，冻结历史布局，拆分需专门一轮。
+
+
+### 2026-09-12 启动与HTTP故障收尾
+
+`subtitle_core.run_startup_self_test`等兼容入口仍保留，具体自检函数由`startup_selftest.py`持有并通过兼容模块读取实时配置；`domain_terms`先定义纯函数再绑定旧入口，避免leaf-first导入循环。HTTP请求在response.close异常时也必须释放完成事件，清理异常不覆盖已经取得的有效正文；length截断保留原分类，交给已有分块逻辑处理。此变更不调整Recognition结果、工程或settings schema。

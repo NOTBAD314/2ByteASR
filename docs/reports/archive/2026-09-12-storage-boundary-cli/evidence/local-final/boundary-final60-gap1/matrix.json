@@ -1,0 +1,69 @@
+{
+  "fps": "60",
+  "gap": 1,
+  "count": 2,
+  "speakers": 2,
+  "play_seconds": 2.3,
+  "cases": [
+    {
+      "id": "native",
+      "route": "native",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 1001,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ]
+    },
+    {
+      "id": "static",
+      "route": "static",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 1001,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ]
+    },
+    {
+      "id": "html",
+      "route": "html",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 1001,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,3110 @@
+{
+  "cases": [
+    {
+      "id": "native",
+      "route": "native",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 900,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-2",
+          "start": 2000,
+          "end": 2050,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-3",
+          "start": 2050,
+          "end": 2100,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-4",
+          "start": 2100,
+          "end": 2150,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-5",
+          "start": 2150,
+          "end": 2200,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-6",
+          "start": 2200,
+          "end": 2250,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-7",
+          "start": 2250,
+          "end": 2300,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-8",
+          "start": 2300,
+          "end": 2350,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-9",
+          "start": 2350,
+          "end": 2400,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-10",
+          "start": 2400,
+          "end": 2450,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-11",
+          "start": 2450,
+          "end": 2500,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-12",
+          "start": 2500,
+          "end": 2550,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-13",
+          "start": 2550,
+          "end": 2600,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-14",
+          "start": 2600,
+          "end": 2650,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-15",
+          "start": 2650,
+          "end": 2700,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-16",
+          "start": 2700,
+          "end": 2750,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-17",
+          "start": 2750,
+          "end": 2800,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-18",
+          "start": 2800,
+          "end": 2850,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-19",
+          "start": 2850,
+          "end": 2900,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ],
+      "window_size": [
+        1200,
+        935
+      ],
+      "viewport": [
+        295.0,
+        206.0,
+        480.0,
+        270.0
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 49184.8769536
+        },
+        {
+          "name": "B-reference",
+          "at": 49186.6902757
+        },
+        {
+          "name": "play",
+          "at": 49188.0959787
+        },
+        {
+          "name": "pause-requested",
+          "at": 49191.3099774
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 49192.128173
+        },
+        {
+          "name": "rapid-scrub-release",
+          "at": 49193.7526218,
+          "timeline_ms": 1498,
+          "controller_cue": "B"
+        }
+      ],
+      "phase_marker": [
+        18,
+        18
+      ],
+      "record_started": 49183.3820332,
+      "worker_metrics": [],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 49180.9837014,
+          "finished": 49180.9889561,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              276,
+              354,
+              288,
+              42
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 288,
+            "height": 42,
+            "stride": 1152,
+            "bytes": 48384,
+            "alpha_nonzero": 8181
+          }
+        },
+        {
+          "cue_id": "cue-3",
+          "started": 49180.9889954,
+          "finished": 49180.9934399,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              273,
+              356,
+              294,
+              40
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 294,
+            "height": 40,
+            "stride": 1176,
+            "bytes": 47040,
+            "alpha_nonzero": 8231
+          }
+        }
+      ],
+      "native_prepared_publications": [],
+      "scheduled_publications": [
+        {
+          "cue_id": "A",
+          "source_ms": 33.36666666666667,
+          "source_epoch": 5,
+          "posted_at": 49188.1791585,
+          "applied_at": 49188.1882347,
+          "applied": true,
+          "command_started": 49188.1803314,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "B",
+          "source_ms": 1001.0,
+          "source_epoch": 5,
+          "posted_at": 49189.0493584,
+          "applied_at": 49189.0552573,
+          "applied": true,
+          "command_started": 49189.0494504,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-2",
+          "source_ms": 2002.0,
+          "source_epoch": 5,
+          "posted_at": 49190.0596677,
+          "applied_at": 49190.0608257,
+          "applied": true,
+          "command_started": 49190.0600487,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-3",
+          "source_ms": 2052.05,
+          "source_epoch": 5,
+          "posted_at": 49190.0987071,
+          "applied_at": 49190.1003168,
+          "applied": true,
+          "command_started": 49190.0988167,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-4",
+          "source_ms": 2102.1,
+          "source_epoch": 5,
+          "posted_at": 49190.1503209,
+          "applied_at": 49190.152699,
+          "applied": true,
+          "command_started": 49190.1504115,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-5",
+          "source_ms": 2152.15,
+          "source_epoch": 5,
+          "posted_at": 49190.1981103,
+          "applied_at": 49190.2009809,
+          "applied": true,
+          "command_started": 49190.1982152,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-6",
+          "source_ms": 2202.2,
+          "source_epoch": 5,
+          "posted_at": 49190.2502041,
+          "applied_at": 49190.2539791,
+          "applied": true,
+          "command_started": 49190.2506481,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-7",
+          "source_ms": 2252.25,
+          "source_epoch": 5,
+          "posted_at": 49190.2977574,
+          "applied_at": 49190.2999903,
+          "applied": true,
+          "command_started": 49190.2979887,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-8",
+          "source_ms": 2302.3,
+          "source_epoch": 5,
+          "posted_at": 49190.3483937,
+          "applied_at": 49190.3504247,
+          "applied": true,
+          "command_started": 49190.3488127,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-9",
+          "source_ms": 2352.35,
+          "source_epoch": 5,
+          "posted_at": 49190.3994851,
+          "applied_at": 49190.4022578,
+          "applied": true,
+          "command_started": 49190.3997705,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-10",
+          "source_ms": 2402.4,
+          "source_epoch": 5,
+          "posted_at": 49190.4516896,
+          "applied_at": 49190.4540315,
+          "applied": true,
+          "command_started": 49190.4517926,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-11",
+          "source_ms": 2452.45,
+          "source_epoch": 5,
+          "posted_at": 49190.4992525,
+          "applied_at": 49190.5006784,
+          "applied": true,
+          "command_started": 49190.4993678,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-12",
+          "source_ms": 2502.5,
+          "source_epoch": 5,
+          "posted_at": 49190.5476527,
+          "applied_at": 49190.5492314,
+          "applied": true,
+          "command_started": 49190.5480261,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-13",
+          "source_ms": 2552.55,
+          "source_epoch": 5,
+          "posted_at": 49190.5997687,
+          "applied_at": 49190.6019372,
+          "applied": true,
+          "command_started": 49190.5998558,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-14",
+          "source_ms": 2602.6,
+          "source_epoch": 5,
+          "posted_at": 49190.6544079,
+          "applied_at": 49190.6578665,
+          "applied": true,
+          "command_started": 49190.6552265,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-15",
+          "source_ms": 2652.65,
+          "source_epoch": 5,
+          "posted_at": 49190.7010393,
+          "applied_at": 49190.7025883,
+          "applied": true,
+          "command_started": 49190.701129,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-16",
+          "source_ms": 2702.7,
+          "source_epoch": 5,
+          "posted_at": 49190.7492019,
+          "applied_at": 49190.7525986,
+          "applied": true,
+          "command_started": 49190.7505801,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-17",
+          "source_ms": 2752.75,
+          "source_epoch": 5,
+          "posted_at": 49190.7990754,
+          "applied_at": 49190.8010761,
+          "applied": true,
+          "command_started": 49190.7991761,
+          "alpha_nonzero": 8231
+        },
+        {
+          "cue_id": "cue-18",
+          "source_ms": 2802.8,
+          "source_epoch": 5,
+          "posted_at": 49190.8507019,
+          "applied_at": 49190.8523618,
+          "applied": true,
+          "command_started": 49190.8507982,
+          "alpha_nonzero": 8181
+        },
+        {
+          "cue_id": "cue-19",
+          "source_ms": 2852.85,
+          "source_epoch": 5,
+          "posted_at": 49190.9017308,
+          "applied_at": 49190.9036582,
+          "applied": true,
+          "command_started": 49190.9018192,
+          "alpha_nonzero": 8231
+        }
+      ],
+      "duplicate_web_pixels_skipped": 0,
+      "recorder_exit": 0
+    },
+    {
+      "id": "static",
+      "route": "static",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 900,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-2",
+          "start": 2000,
+          "end": 2050,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-3",
+          "start": 2050,
+          "end": 2100,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-4",
+          "start": 2100,
+          "end": 2150,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-5",
+          "start": 2150,
+          "end": 2200,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-6",
+          "start": 2200,
+          "end": 2250,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-7",
+          "start": 2250,
+          "end": 2300,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-8",
+          "start": 2300,
+          "end": 2350,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-9",
+          "start": 2350,
+          "end": 2400,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-10",
+          "start": 2400,
+          "end": 2450,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-11",
+          "start": 2450,
+          "end": 2500,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-12",
+          "start": 2500,
+          "end": 2550,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-13",
+          "start": 2550,
+          "end": 2600,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-14",
+          "start": 2600,
+          "end": 2650,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-15",
+          "start": 2650,
+          "end": 2700,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-16",
+          "start": 2700,
+          "end": 2750,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-17",
+          "start": 2750,
+          "end": 2800,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-18",
+          "start": 2800,
+          "end": 2850,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-19",
+          "start": 2850,
+          "end": 2900,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ],
+      "window_size": [
+        1200,
+        820
+      ],
+      "viewport": [
+        285.0,
+        179.1875,
+        490.0,
+        275.625
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 49198.9863709
+        },
+        {
+          "name": "B-reference",
+          "at": 49200.7994805
+        },
+        {
+          "name": "play",
+          "at": 49202.2048238
+        },
+        {
+          "name": "pause-requested",
+          "at": 49205.4183319
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 49206.2350371
+        },
+        {
+          "name": "rapid-scrub-release",
+          "at": 49207.8149201,
+          "timeline_ms": 1498,
+          "controller_cue": "B"
+        }
+      ],
+      "phase_marker": [
+        18,
+        18
+      ],
+      "record_started": 49197.4907169,
+      "worker_metrics": [],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 49194.7231107,
+          "finished": 49194.7349924,
+          "route": "static",
+          "bytes": 1650792,
+          "raw_geometry": {
+            "bounds": [
+              274,
+              356,
+              310,
+              52
+            ],
+            "source_width": 858,
+            "source_height": 481,
+            "width": 310,
+            "height": 52,
+            "stride": 1240,
+            "bytes": 64480,
+            "alpha_nonzero": 16120
+          }
+        },
+        {
+          "cue_id": "cue-3",
+          "started": 49194.7350565,
+          "finished": 49194.7687693,
+          "route": "static",
+          "bytes": 1650792,
+          "raw_geometry": {
+            "bounds": [
+              271,
+              358,
+              316,
+              50
+            ],
+            "source_width": 858,
+            "source_height": 481,
+            "width": 316,
+            "height": 50,
+            "stride": 1264,
+            "bytes": 63200,
+            "alpha_nonzero": 15799
+          }
+        },
+        {
+          "cue_id": "A",
+          "started": 49195.0825504,
+          "finished": 49195.0899384,
+          "route": "static",
+          "bytes": 1657656,
+          "raw_geometry": {
+            "bounds": [
+              274,
+              358,
+              310,
+              52
+            ],
+            "source_width": 858,
+            "source_height": 483,
+            "width": 310,
+            "height": 52,
+            "stride": 1240,
+            "bytes": 64480,
+            "alpha_nonzero": 16120
+          }
+        },
+        {
+          "cue_id": "cue-3",
+          "started": 49195.0899945,
+          "finished": 49195.0948215,
+          "route": "static",
+          "bytes": 1657656,
+          "raw_geometry": {
+            "bounds": [
+              271,
+              360,
+              316,
+              50
+            ],
+            "source_width": 858,
+            "source_height": 483,
+            "width": 316,
+            "height": 50,
+            "stride": 1264,
+            "bytes": 63200,
+            "alpha_nonzero": 15799
+          }
+        }
+      ],
+      "native_prepared_publications": [
+        {
+          "cue_id": "A",
+          "prepared_at": 49194.7349924,
+          "posted_at": 49194.8237005,
+          "applied_at": 49194.8309028,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49194.7349924,
+          "posted_at": 49194.8283582,
+          "applied_at": 49194.8326563,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49194.7349924,
+          "posted_at": 49195.0371485,
+          "applied_at": 49195.0855821,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49195.2051155,
+          "applied_at": 49195.2122885,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49199.4945367,
+          "applied_at": 49199.5033592,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49201.3035541,
+          "applied_at": 49201.305517,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49203.038936,
+          "applied_at": 49203.0424367,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-2",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.142009,
+          "applied_at": 49204.1488692,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-3",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.1937686,
+          "applied_at": 49204.1994611,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-4",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.2426324,
+          "applied_at": 49204.2510073,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-5",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.2905315,
+          "applied_at": 49204.3001163,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-6",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.3418214,
+          "applied_at": 49204.3498613,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-7",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.3897711,
+          "applied_at": 49204.3980239,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-8",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.4425669,
+          "applied_at": 49204.4479609,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-9",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.4931554,
+          "applied_at": 49204.4979361,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-10",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.5428278,
+          "applied_at": 49204.5495561,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-11",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.5945147,
+          "applied_at": 49204.6004687,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-12",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.6425313,
+          "applied_at": 49204.6500651,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-13",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.69311,
+          "applied_at": 49204.6981082,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-14",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.7434332,
+          "applied_at": 49204.748165,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-15",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.8032713,
+          "applied_at": 49204.8054397,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-16",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.8362918,
+          "applied_at": 49204.8491783,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-17",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.8915668,
+          "applied_at": 49204.8996043,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-18",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.938645,
+          "applied_at": 49204.9480969,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-19",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.9896647,
+          "applied_at": 49204.9920484,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49205.4271271,
+          "applied_at": 49205.4304635,
+          "applied": false,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49205.4304129,
+          "applied_at": 49205.4333906,
+          "applied": true,
+          "alpha_nonzero": 15799
+        }
+      ],
+      "scheduled_publications": [
+        {
+          "cue_id": "A",
+          "source_ms": 16.683333333333334,
+          "source_epoch": 12,
+          "posted_at": 49202.2129452,
+          "applied_at": 49202.2159264,
+          "applied": true,
+          "command_started": 49202.2141482,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "source_ms": 1001.0,
+          "source_epoch": 12,
+          "posted_at": 49203.1353538,
+          "applied_at": 49203.1376638,
+          "applied": true,
+          "command_started": 49203.135775,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-2",
+          "source_ms": 2002.0,
+          "source_epoch": 12,
+          "posted_at": 49204.1335134,
+          "applied_at": 49204.1362279,
+          "applied": true,
+          "command_started": 49204.1336333,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-3",
+          "source_ms": 2052.05,
+          "source_epoch": 12,
+          "posted_at": 49204.1850374,
+          "applied_at": 49204.1872527,
+          "applied": true,
+          "command_started": 49204.1851566,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-4",
+          "source_ms": 2102.1,
+          "source_epoch": 12,
+          "posted_at": 49204.2320078,
+          "applied_at": 49204.2338879,
+          "applied": true,
+          "command_started": 49204.232117,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-5",
+          "source_ms": 2152.15,
+          "source_epoch": 12,
+          "posted_at": 49204.2820763,
+          "applied_at": 49204.2843973,
+          "applied": true,
+          "command_started": 49204.2821706,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-6",
+          "source_ms": 2202.2,
+          "source_epoch": 12,
+          "posted_at": 49204.3341821,
+          "applied_at": 49204.340635,
+          "applied": true,
+          "command_started": 49204.3349785,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-7",
+          "source_ms": 2252.25,
+          "source_epoch": 12,
+          "posted_at": 49204.3821957,
+          "applied_at": 49204.3836107,
+          "applied": true,
+          "command_started": 49204.3829548,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-8",
+          "source_ms": 2302.3,
+          "source_epoch": 12,
+          "posted_at": 49204.4341145,
+          "applied_at": 49204.4367786,
+          "applied": true,
+          "command_started": 49204.4342056,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-9",
+          "source_ms": 2352.35,
+          "source_epoch": 12,
+          "posted_at": 49204.4810185,
+          "applied_at": 49204.4823908,
+          "applied": true,
+          "command_started": 49204.482011,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-10",
+          "source_ms": 2402.4,
+          "source_epoch": 12,
+          "posted_at": 49204.5310749,
+          "applied_at": 49204.5329313,
+          "applied": true,
+          "command_started": 49204.5311942,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-11",
+          "source_ms": 2452.45,
+          "source_epoch": 12,
+          "posted_at": 49204.5826919,
+          "applied_at": 49204.5845428,
+          "applied": true,
+          "command_started": 49204.5828082,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-12",
+          "source_ms": 2502.5,
+          "source_epoch": 12,
+          "posted_at": 49204.6337464,
+          "applied_at": 49204.635908,
+          "applied": true,
+          "command_started": 49204.6338629,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-13",
+          "source_ms": 2552.55,
+          "source_epoch": 12,
+          "posted_at": 49204.685269,
+          "applied_at": 49204.6873429,
+          "applied": true,
+          "command_started": 49204.6853882,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-14",
+          "source_ms": 2602.6,
+          "source_epoch": 12,
+          "posted_at": 49204.731085,
+          "applied_at": 49204.7330733,
+          "applied": true,
+          "command_started": 49204.7313099,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-15",
+          "source_ms": 2652.65,
+          "source_epoch": 12,
+          "posted_at": 49204.7935228,
+          "applied_at": 49204.8028909,
+          "applied": true,
+          "command_started": 49204.79473,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-16",
+          "source_ms": 2702.7,
+          "source_epoch": 12,
+          "posted_at": 49204.832361,
+          "applied_at": 49204.8360389,
+          "applied": true,
+          "command_started": 49204.8336493,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-17",
+          "source_ms": 2752.75,
+          "source_epoch": 12,
+          "posted_at": 49204.8832778,
+          "applied_at": 49204.8850768,
+          "applied": true,
+          "command_started": 49204.8834954,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-18",
+          "source_ms": 2802.8,
+          "source_epoch": 12,
+          "posted_at": 49204.9332294,
+          "applied_at": 49204.9350648,
+          "applied": true,
+          "command_started": 49204.9333432,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-19",
+          "source_ms": 2852.85,
+          "source_epoch": 12,
+          "posted_at": 49204.984398,
+          "applied_at": 49204.9860956,
+          "applied": true,
+          "command_started": 49204.9845193,
+          "alpha_nonzero": 15799
+        }
+      ],
+      "duplicate_web_pixels_skipped": 0,
+      "recorder_exit": 0
+    },
+    {
+      "id": "html",
+      "route": "html",
+      "cues": [
+        {
+          "id": "A",
+          "start": 0,
+          "end": 1000,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "B",
+          "start": 900,
+          "end": 2000,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-2",
+          "start": 2000,
+          "end": 2050,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-3",
+          "start": 2050,
+          "end": 2100,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-4",
+          "start": 2100,
+          "end": 2150,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-5",
+          "start": 2150,
+          "end": 2200,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-6",
+          "start": 2200,
+          "end": 2250,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-7",
+          "start": 2250,
+          "end": 2300,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-8",
+          "start": 2300,
+          "end": 2350,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-9",
+          "start": 2350,
+          "end": 2400,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-10",
+          "start": 2400,
+          "end": 2450,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-11",
+          "start": 2450,
+          "end": 2500,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-12",
+          "start": 2500,
+          "end": 2550,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-13",
+          "start": 2550,
+          "end": 2600,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-14",
+          "start": 2600,
+          "end": 2650,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-15",
+          "start": 2650,
+          "end": 2700,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-16",
+          "start": 2700,
+          "end": 2750,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-17",
+          "start": 2750,
+          "end": 2800,
+          "speaker": "OTHER",
+          "pixels": "B"
+        },
+        {
+          "id": "cue-18",
+          "start": 2800,
+          "end": 2850,
+          "speaker": "AUDIT",
+          "pixels": "A"
+        },
+        {
+          "id": "cue-19",
+          "start": 2850,
+          "end": 2900,
+          "speaker": "OTHER",
+          "pixels": "B"
+        }
+      ],
+      "window_size": [
+        1200,
+        820
+      ],
+      "viewport": [
+        285.0,
+        157.1875,
+        490.0,
+        275.625
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 49214.2822452
+        },
+        {
+          "name": "B-reference",
+          "at": 49216.0953703
+        },
+        {
+          "name": "play",
+          "at": 49217.5010161
+        },
+        {
+          "name": "pause-requested",
+          "at": 49220.7066323
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 49221.5196505
+        },
+        {
+          "name": "rapid-scrub-release",
+          "at": 49223.1109272,
+          "timeline_ms": 1501,
+          "controller_cue": "B"
+        }
+      ],
+      "phase_marker": [
+        18,
+        18
+      ],
+      "record_started": 49212.7903671,
+      "worker_metrics": [
+        {
+          "phase": "page_load",
+          "duration_ms": 1512.9261999973096,
+          "wall": 49209.203,
+          "seeks": 0,
+          "domSwaps": 1,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 1,
+          "domMs": 0.5
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 77.11379999818746,
+          "wall": 49209.281,
+          "driver_ms": 7.835999999999331,
+          "settle_ms": 0.0005000000001018634,
+          "capture_ms": 68.45330000000104,
+          "total_ms": 76.31,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 80.97030000499217,
+          "wall": 49209.5,
+          "driver_ms": 1.609999999998763,
+          "settle_ms": 0.0006000000012136297,
+          "capture_ms": 73.91219999999885,
+          "total_ms": 75.544,
+          "sync_reason": "clock_drift",
+          "drift_ms": 500.0
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.0810999994864687,
+          "wall": 49213.812,
+          "seeks": 2,
+          "domSwaps": 2,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 1,
+          "cuePoolMisses": 1,
+          "domMs": 0.19999999552965164,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 60.761699998693075,
+          "wall": 49213.875,
+          "driver_ms": 4.843799999998737,
+          "settle_ms": 0.0006000000030326191,
+          "capture_ms": 55.48469999999725,
+          "total_ms": 60.346,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 27.27759999834234,
+          "wall": 49215.656,
+          "seeks": 3,
+          "domSwaps": 3,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 2,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 1.3999999985098839
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 56.387199998425785,
+          "wall": 49215.718,
+          "driver_ms": 1.5090000000018335,
+          "settle_ms": 0.0005999999993946403,
+          "capture_ms": 54.37640000000101,
+          "total_ms": 55.904,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.9546999974409118,
+          "wall": 49216.531,
+          "sync_reason": "pause_change",
+          "drift_ms": 66.733
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.320000003499445,
+          "wall": 49216.625,
+          "cdp_interval_ms": 916.9899000000005,
+          "cdp_ack_ms": 0.29799999999886495,
+          "latest_age_ms": 29,
+          "skipped_sequences": 9,
+          "frame_source": "screencast",
+          "captured_ms": 1789223904756.429
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 55.97730000590673,
+          "wall": 49216.703,
+          "cdp_interval_ms": 61.3775999999998,
+          "cdp_ack_ms": 0.18170000000100117,
+          "latest_age_ms": 47,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223904817.833
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 56.791199996951036,
+          "wall": 49216.765,
+          "cdp_interval_ms": 77.61549999999988,
+          "cdp_ack_ms": 0.3944000000010419,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223904895.2588
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.94180000538472,
+          "wall": 49216.828,
+          "cdp_interval_ms": 62.00209999999788,
+          "cdp_ack_ms": 0.23020000000178698,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223904957.26
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 47.838600003160536,
+          "wall": 49216.906,
+          "cdp_interval_ms": 65.84350000000268,
+          "cdp_ack_ms": 0.17329999999856227,
+          "latest_age_ms": 28,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905020.706
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 53.56990000291262,
+          "wall": 49216.968,
+          "cdp_interval_ms": 74.36539999999877,
+          "cdp_ack_ms": 0.21259999999892898,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905097.455
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 36.361099999339785,
+          "wall": 49217.031,
+          "cdp_interval_ms": 66.84660000000076,
+          "cdp_ack_ms": 0.27620000000024447,
+          "latest_age_ms": 26,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905164.218
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 34.30720000324072,
+          "wall": 49217.093,
+          "cdp_interval_ms": 66.47969999999987,
+          "cdp_ack_ms": 0.2142999999996391,
+          "latest_age_ms": 22,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905230.915
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.92530000384431,
+          "wall": 49217.171,
+          "cdp_interval_ms": 66.85699999999997,
+          "cdp_ack_ms": 0.19239999999990687,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905297.616
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 65.13819999963744,
+          "wall": 49217.25,
+          "cdp_interval_ms": 83.20910000000003,
+          "cdp_ack_ms": 0.2644000000000233,
+          "latest_age_ms": 24,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905380.9321
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 36.25250000186497,
+          "wall": 49217.312,
+          "cdp_interval_ms": 71.34850000000006,
+          "cdp_ack_ms": 0.19619999999849824,
+          "latest_age_ms": 15,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905451.529
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.007999999274034,
+          "wall": 49217.39,
+          "seeks": 5,
+          "domSwaps": 4,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 3,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2380999978631735,
+          "wall": 49217.39,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.45449999743141234,
+          "wall": 49217.421,
+          "cdp_interval_ms": 61.73949999999968,
+          "cdp_ack_ms": 0.1614000000008673,
+          "latest_age_ms": 1,
+          "skipped_sequences": 21,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905576.179
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.5013999980292283,
+          "wall": 49217.437,
+          "cdp_interval_ms": 16.25210000000152,
+          "cdp_ack_ms": 0.23479999999835854,
+          "latest_age_ms": 2,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905592.2551
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 52.041400005691685,
+          "wall": 49217.546,
+          "cdp_interval_ms": 72.23489999999947,
+          "cdp_ack_ms": 0.21559999999954016,
+          "latest_age_ms": 33,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905664.334
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 44.89640000247164,
+          "wall": 49217.609,
+          "cdp_interval_ms": 64.60360000000219,
+          "cdp_ack_ms": 0.47229999999763095,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905729.018
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 37.17699999833712,
+          "wall": 49217.656,
+          "cdp_interval_ms": 69.75039999999717,
+          "cdp_ack_ms": 0.32070000000021537,
+          "latest_age_ms": 22,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905798.1802
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 54.99089999648277,
+          "wall": 49217.75,
+          "cdp_interval_ms": 65.46840000000157,
+          "cdp_ack_ms": 0.2485000000015134,
+          "latest_age_ms": 33,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905864.186
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 62.72069999977248,
+          "wall": 49217.812,
+          "cdp_interval_ms": 81.27500000000146,
+          "cdp_ack_ms": 0.2227999999995518,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223905945.428
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.107300003001,
+          "wall": 49217.875,
+          "cdp_interval_ms": 61.737199999999575,
+          "cdp_ack_ms": 0.2261999999973341,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906007.3398
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.907599999627564,
+          "wall": 49217.937,
+          "cdp_interval_ms": 63.224999999998545,
+          "cdp_ack_ms": 0.35759999999936554,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906070.489
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.6387000043178,
+          "wall": 49218.0,
+          "cdp_interval_ms": 60.28199999999924,
+          "cdp_ack_ms": 0.2815000000009604,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906130.761
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 38.18350000074133,
+          "wall": 49218.062,
+          "cdp_interval_ms": 61.48689999999988,
+          "cdp_ack_ms": 0.19650000000183354,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906192.3672
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 52.21039999742061,
+          "wall": 49218.14,
+          "cdp_interval_ms": 60.803500000001804,
+          "cdp_ack_ms": 0.1908999999977823,
+          "latest_age_ms": 45,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906253.298
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 56.50210000021616,
+          "wall": 49218.203,
+          "cdp_interval_ms": 75.65169999999853,
+          "cdp_ack_ms": 0.27379999999902793,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906328.757
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.09509999782313,
+          "wall": 49218.265,
+          "cdp_interval_ms": 62.579499999999825,
+          "cdp_ack_ms": 0.17039999999906286,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906391.5552
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.09230000176467,
+          "wall": 49218.328,
+          "cdp_interval_ms": 63.00630000000092,
+          "cdp_ack_ms": 0.305899999999383,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906454.333
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.499099999375176,
+          "wall": 49218.39,
+          "cdp_interval_ms": 63.09259999999995,
+          "cdp_ack_ms": 0.20209999999860884,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906517.4292
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.4423999964492396,
+          "wall": 49218.468,
+          "seeks": 6,
+          "domSwaps": 5,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 4,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0.30000000447034836
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.1893999981111847,
+          "wall": 49218.468,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.236200001789257,
+          "wall": 49218.515,
+          "sync_reason": "clock_drift",
+          "drift_ms": -46.552799999353056
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.25859999388922,
+          "wall": 49218.515,
+          "seeks": 8,
+          "domSwaps": 6,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 5,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.687099997070618,
+          "wall": 49218.531,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.3465000010910444,
+          "wall": 49218.562,
+          "sync_reason": "clock_drift",
+          "drift_ms": -34.43530000440478
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 0.8333999940077774,
+          "wall": 49218.562,
+          "seeks": 10,
+          "domSwaps": 7,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 6,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.0106000045198016,
+          "wall": 49218.562,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.0718000014312565,
+          "wall": 49218.609,
+          "sync_reason": "clock_drift",
+          "drift_ms": -50.397527713564614
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2853000007453375,
+          "wall": 49218.625,
+          "seeks": 12,
+          "domSwaps": 8,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 7,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.460799998312723,
+          "wall": 49218.625,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.043799999228213,
+          "wall": 49218.656,
+          "sync_reason": "clock_drift",
+          "drift_ms": -55.53580431434875
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.5941000019665807,
+          "wall": 49218.671,
+          "seeks": 14,
+          "domSwaps": 9,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 8,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2382999993860722,
+          "wall": 49218.671,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.41149999742629007,
+          "wall": 49218.687,
+          "cdp_interval_ms": 245.43540000000212,
+          "cdp_ack_ms": 0.24139999999897555,
+          "latest_age_ms": 4,
+          "skipped_sequences": 38,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906839.831
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.3546999946120195,
+          "wall": 49218.703,
+          "sync_reason": "clock_drift",
+          "drift_ms": -51.34368845047038
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 2.621999999973923,
+          "wall": 49218.718,
+          "seeks": 16,
+          "domSwaps": 10,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 9,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.1524000039789826,
+          "wall": 49218.718,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.45479999971576035,
+          "wall": 49218.734,
+          "cdp_interval_ms": 48.039199999999255,
+          "cdp_ack_ms": 0.2426999999988766,
+          "latest_age_ms": 6,
+          "skipped_sequences": 39,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906887.719
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.3660000002128072,
+          "wall": 49218.75,
+          "cdp_interval_ms": 15.0112999999983,
+          "cdp_ack_ms": 0.18250000000261934,
+          "latest_age_ms": 2,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906902.8152
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8297999995411374,
+          "wall": 49218.765,
+          "seeks": 17,
+          "domSwaps": 11,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 10,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.6999999955296516
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.4576000030501746,
+          "wall": 49218.765,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.8306000017910264,
+          "wall": 49218.781,
+          "cdp_interval_ms": 28.25220000000263,
+          "cdp_ack_ms": 0.18250000000261934,
+          "latest_age_ms": 1,
+          "skipped_sequences": 41,
+          "frame_source": "screencast",
+          "captured_ms": 1789223906930.805
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.5152000050875358,
+          "wall": 49218.812,
+          "sync_reason": "clock_drift",
+          "drift_ms": -38.91739985798222
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.62570000247797,
+          "wall": 49218.828,
+          "seeks": 19,
+          "domSwaps": 12,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 11,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.5822999994270504,
+          "wall": 49218.828,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 2.1124999984749593,
+          "wall": 49218.859,
+          "sync_reason": "clock_drift",
+          "drift_ms": -60.9538348799033
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 0.719700001354795,
+          "wall": 49218.859,
+          "seeks": 21,
+          "domSwaps": 13,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 12,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.22640000336105,
+          "wall": 49218.859,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.6510000021080486,
+          "wall": 49218.89,
+          "cdp_interval_ms": 31.02400000000125,
+          "cdp_ack_ms": 0.18540000000211876,
+          "latest_age_ms": 3,
+          "skipped_sequences": 44,
+          "frame_source": "screencast",
+          "captured_ms": 1789223907039.735
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2846000026911497,
+          "wall": 49218.921,
+          "sync_reason": "clock_drift",
+          "drift_ms": -46.776927996428185
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3355999981286004,
+          "wall": 49218.921,
+          "seeks": 23,
+          "domSwaps": 14,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 13,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.276200004213024,
+          "wall": 49218.921,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2427000037860125,
+          "wall": 49218.953,
+          "sync_reason": "clock_drift",
+          "drift_ms": -53.93332914802022
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.0547999991104007,
+          "wall": 49218.968,
+          "seeks": 25,
+          "domSwaps": 15,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 14,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.007200000458397,
+          "wall": 49218.968,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 3.505399996356573,
+          "wall": 49219.015,
+          "sync_reason": "clock_drift",
+          "drift_ms": -52.83285640204895
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2692000018432736,
+          "wall": 49219.015,
+          "seeks": 27,
+          "domSwaps": 16,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 15,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.6758000056142919,
+          "wall": 49219.031,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.3935000058845617,
+          "wall": 49219.046,
+          "cdp_interval_ms": 61.36709999999948,
+          "cdp_ack_ms": 0.19620000000213622,
+          "latest_age_ms": 1,
+          "skipped_sequences": 47,
+          "frame_source": "screencast",
+          "captured_ms": 1789223907208.679
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2971000032848679,
+          "wall": 49219.062,
+          "sync_reason": "clock_drift",
+          "drift_ms": -40.76526292487961
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.546699997561518,
+          "wall": 49219.093,
+          "seeks": 29,
+          "domSwaps": 17,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 16,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2642999936360866,
+          "wall": 49219.093,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.4433000033022836,
+          "wall": 49219.109,
+          "sync_reason": "clock_drift",
+          "drift_ms": -52.67164217160553
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 0.6444999962695874,
+          "wall": 49219.109,
+          "seeks": 31,
+          "domSwaps": 18,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 17,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.12490000174148,
+          "wall": 49219.109,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.858799998241011,
+          "wall": 49219.14,
+          "cdp_interval_ms": 15.933500000002823,
+          "cdp_ack_ms": 0.1860999999989872,
+          "latest_age_ms": 9,
+          "skipped_sequences": 49,
+          "frame_source": "screencast",
+          "captured_ms": 1789223907287.195
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2251000007381663,
+          "wall": 49219.171,
+          "seeks": 32,
+          "domSwaps": 19,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 18,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0.29999999701976776
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.1759999979403801,
+          "wall": 49219.171,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 1.1866999993799254,
+          "wall": 49219.203,
+          "cdp_interval_ms": 60.40979999999763,
+          "cdp_ack_ms": 0.19770000000062282,
+          "latest_age_ms": 15,
+          "skipped_sequences": 50,
+          "frame_source": "screencast",
+          "captured_ms": 1789223907347.58
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.0198999952990562,
+          "wall": 49219.218,
+          "seeks": 33,
+          "domSwaps": 20,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 19,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.3999999985098839
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.377299995510839,
+          "wall": 49219.218,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.8350999996764585,
+          "wall": 49219.234,
+          "cdp_interval_ms": 46.63440000000264,
+          "cdp_ack_ms": 0.16519999999945867,
+          "latest_age_ms": 3,
+          "skipped_sequences": 51,
+          "frame_source": "screencast",
+          "captured_ms": 1789223907394.43
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.7089999964809977,
+          "wall": 49219.265,
+          "sync_reason": "clock_drift",
+          "drift_ms": -61.621799993007244
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.2263000025996007,
+          "wall": 49219.265,
+          "seeks": 35,
+          "domSwaps": 21,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 20,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.1140000060549937,
+          "wall": 49219.265,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.3345000004628673,
+          "wall": 49219.281,
+          "cdp_interval_ms": 47.42389999999796,
+          "cdp_ack_ms": 0.16609999999855063,
+          "latest_age_ms": 2,
+          "skipped_sequences": 52,
+          "frame_source": "screencast",
+          "captured_ms": 1789223907441.756
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.2674999961745925,
+          "wall": 49219.312,
+          "sync_reason": "clock_drift",
+          "drift_ms": -36.244045714674485
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 0.9293999974033795,
+          "wall": 49219.312,
+          "seeks": 37,
+          "domSwaps": 22,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 21,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0.09999999403953552
+        },
+        {
+          "phase": "play",
+          "duration_ms": 0.9367000020574778,
+          "wall": 49219.312,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.3543999991961755,
+          "wall": 49219.328,
+          "cdp_interval_ms": 46.115099999999074,
+          "cdp_ack_ms": 0.1735000000007858,
+          "latest_age_ms": 5,
+          "skipped_sequences": 53,
+          "frame_source": "screencast",
+          "captured_ms": 1789223907487.928
+        },
+        {
+          "phase": "seek_superseded",
+          "duration_ms": 10.932000004686415,
+          "wall": 49219.75
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 50.59849999815924,
+          "wall": 49219.796,
+          "seeks": 39,
+          "domSwaps": 23,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 22,
+          "cuePoolMisses": 1,
+          "domMs": 0.09999999403953552,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 63.386800000444055,
+          "wall": 49219.859,
+          "driver_ms": 1.5564999999987776,
+          "settle_ms": 0.0004000000008090865,
+          "capture_ms": 61.13940000000002,
+          "total_ms": 62.728,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 58.110099998884834,
+          "wall": 49221.062,
+          "driver_ms": 2.8964000000014494,
+          "settle_ms": 0.000499999998282874,
+          "capture_ms": 54.49409999999989,
+          "total_ms": 57.407,
+          "sync_reason": "clock_drift",
+          "drift_ms": 699.0
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 66.77079999644775,
+          "wall": 49221.203,
+          "driver_ms": 3.4409000000014203,
+          "settle_ms": 0.0005999999993946403,
+          "capture_ms": 62.71429999999964,
+          "total_ms": 66.173,
+          "sync_reason": "clock_drift",
+          "drift_ms": -201.0
+        }
+      ],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 49208.6015681,
+          "finished": 49210.2696596,
+          "route": "html",
+          "bytes": 1654224,
+          "raw_geometry": {
+            "bounds": [
+              287,
+              384,
+              289,
+              40
+            ],
+            "source_width": 858,
+            "source_height": 482,
+            "width": 289,
+            "height": 40,
+            "stride": 1156,
+            "bytes": 46240,
+            "alpha_nonzero": 7570
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 49210.2766069,
+          "finished": 49210.3589675,
+          "route": "html",
+          "bytes": 1654224,
+          "raw_geometry": {
+            "bounds": [
+              283,
+              384,
+              293,
+              38
+            ],
+            "source_width": 858,
+            "source_height": 482,
+            "width": 293,
+            "height": 38,
+            "stride": 1172,
+            "bytes": 44536,
+            "alpha_nonzero": 7354
+          }
+        },
+        {
+          "cue_id": "cue-2",
+          "started": 49210.3590344,
+          "finished": 49210.4256287,
+          "route": "html",
+          "bytes": 1654224,
+          "raw_geometry": {
+            "bounds": [
+              287,
+              384,
+              289,
+              40
+            ],
+            "source_width": 858,
+            "source_height": 482,
+            "width": 289,
+            "height": 40,
+            "stride": 1156,
+            "bytes": 46240,
+            "alpha_nonzero": 7570
+          }
+        },
+        {
+          "cue_id": "cue-3",
+          "started": 49210.4257225,
+          "finished": 49210.5010188,
+          "route": "html",
+          "bytes": 1654224,
+          "raw_geometry": {
+            "bounds": [
+              283,
+              384,
+              293,
+              38
+            ],
+            "source_width": 858,
+            "source_height": 482,
+            "width": 293,
+            "height": 38,
+            "stride": 1172,
+            "bytes": 44536,
+            "alpha_nonzero": 7354
+          }
+        }
+      ],
+      "native_prepared_publications": [
+        {
+          "cue_id": "A",
+          "prepared_at": 49194.7349924,
+          "posted_at": 49194.8237005,
+          "applied_at": 49194.8309028,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49194.7349924,
+          "posted_at": 49194.8283582,
+          "applied_at": 49194.8326563,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49194.7349924,
+          "posted_at": 49195.0371485,
+          "applied_at": 49195.0855821,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49195.2051155,
+          "applied_at": 49195.2122885,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49199.4945367,
+          "applied_at": 49199.5033592,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49201.3035541,
+          "applied_at": 49201.305517,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49203.038936,
+          "applied_at": 49203.0424367,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-2",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.142009,
+          "applied_at": 49204.1488692,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-3",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.1937686,
+          "applied_at": 49204.1994611,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-4",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.2426324,
+          "applied_at": 49204.2510073,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-5",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.2905315,
+          "applied_at": 49204.3001163,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-6",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.3418214,
+          "applied_at": 49204.3498613,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-7",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.3897711,
+          "applied_at": 49204.3980239,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-8",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.4425669,
+          "applied_at": 49204.4479609,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-9",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.4931554,
+          "applied_at": 49204.4979361,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-10",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.5428278,
+          "applied_at": 49204.5495561,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-11",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.5945147,
+          "applied_at": 49204.6004687,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-12",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.6425313,
+          "applied_at": 49204.6500651,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-13",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.69311,
+          "applied_at": 49204.6981082,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-14",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.7434332,
+          "applied_at": 49204.748165,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-15",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.8032713,
+          "applied_at": 49204.8054397,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-16",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.8362918,
+          "applied_at": 49204.8491783,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-17",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.8915668,
+          "applied_at": 49204.8996043,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "cue-18",
+          "prepared_at": 49195.0899384,
+          "posted_at": 49204.938645,
+          "applied_at": 49204.9480969,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "cue-19",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49204.9896647,
+          "applied_at": 49204.9920484,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49205.4271271,
+          "applied_at": 49205.4304635,
+          "applied": false,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49195.0948215,
+          "posted_at": 49205.4304129,
+          "applied_at": 49205.4333906,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49210.3589675,
+          "posted_at": 49214.789072,
+          "applied_at": 49214.7969006,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 49210.2696596,
+          "posted_at": 49216.5997367,
+          "applied_at": 49216.634456,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49210.3589675,
+          "posted_at": 49218.3403961,
+          "applied_at": 49218.3432049,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-2",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49219.4462622,
+          "applied_at": 49219.4485073,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-3",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49219.4936004,
+          "applied_at": 49219.5016214,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-4",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49219.540328,
+          "applied_at": 49219.5487541,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-5",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49219.591503,
+          "applied_at": 49219.5987118,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-6",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49219.6388425,
+          "applied_at": 49219.6485643,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-7",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49219.68961,
+          "applied_at": 49219.7005388,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-8",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49219.7412229,
+          "applied_at": 49219.7505382,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-9",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49219.7929902,
+          "applied_at": 49219.7942754,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-10",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49219.8410346,
+          "applied_at": 49219.8496819,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-11",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49219.8952085,
+          "applied_at": 49219.9001455,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-12",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49219.9411827,
+          "applied_at": 49219.9499095,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-13",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49219.9928821,
+          "applied_at": 49219.9994105,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-14",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49220.0560238,
+          "applied_at": 49220.0586658,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-15",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49220.091327,
+          "applied_at": 49220.100094,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-16",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49220.1408479,
+          "applied_at": 49220.1498481,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-17",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49220.1860432,
+          "applied_at": 49220.1882572,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-18",
+          "prepared_at": 49210.4256287,
+          "posted_at": 49220.2387885,
+          "applied_at": 49220.2398449,
+          "applied": true,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-19",
+          "prepared_at": 49210.5010188,
+          "posted_at": 49220.2930815,
+          "applied_at": 49220.2990285,
+          "applied": true,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49210.3589675,
+          "posted_at": 49220.7127744,
+          "applied_at": 49220.7162351,
+          "applied": false,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 49210.3589675,
+          "posted_at": 49220.7161931,
+          "applied_at": 49220.7327089,
+          "applied": true,
+          "alpha_nonzero": 7354
+        }
+      ],
+      "scheduled_publications": [
+        {
+          "cue_id": "A",
+          "source_ms": 16.683333333333334,
+          "source_epoch": 19,
+          "posted_at": 49217.504794,
+          "applied_at": 49217.5070589,
+          "applied": true,
+          "command_started": 49217.5049454,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "B",
+          "source_ms": 1001.0,
+          "source_epoch": 19,
+          "posted_at": 49218.4323901,
+          "applied_at": 49218.4340532,
+          "applied": true,
+          "command_started": 49218.4325248,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-2",
+          "source_ms": 2002.0,
+          "source_epoch": 19,
+          "posted_at": 49219.4355547,
+          "applied_at": 49219.4427315,
+          "applied": true,
+          "command_started": 49219.4357253,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-3",
+          "source_ms": 2052.05,
+          "source_epoch": 19,
+          "posted_at": 49219.4819089,
+          "applied_at": 49219.4875044,
+          "applied": true,
+          "command_started": 49219.4819914,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-4",
+          "source_ms": 2102.1,
+          "source_epoch": 19,
+          "posted_at": 49219.5338177,
+          "applied_at": 49219.5357366,
+          "applied": true,
+          "command_started": 49219.5339255,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-5",
+          "source_ms": 2152.15,
+          "source_epoch": 19,
+          "posted_at": 49219.5816004,
+          "applied_at": 49219.5835036,
+          "applied": true,
+          "command_started": 49219.5816964,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-6",
+          "source_ms": 2202.2,
+          "source_epoch": 19,
+          "posted_at": 49219.6341085,
+          "applied_at": 49219.6376773,
+          "applied": true,
+          "command_started": 49219.6348259,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-7",
+          "source_ms": 2252.25,
+          "source_epoch": 19,
+          "posted_at": 49219.6826407,
+          "applied_at": 49219.6853878,
+          "applied": true,
+          "command_started": 49219.6827448,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-8",
+          "source_ms": 2302.3,
+          "source_epoch": 19,
+          "posted_at": 49219.7337314,
+          "applied_at": 49219.7356175,
+          "applied": true,
+          "command_started": 49219.7338359,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-9",
+          "source_ms": 2352.35,
+          "source_epoch": 19,
+          "posted_at": 49219.7847694,
+          "applied_at": 49219.7865191,
+          "applied": true,
+          "command_started": 49219.7848575,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-10",
+          "source_ms": 2402.4,
+          "source_epoch": 19,
+          "posted_at": 49219.8332713,
+          "applied_at": 49219.834609,
+          "applied": true,
+          "command_started": 49219.8333828,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-11",
+          "source_ms": 2452.45,
+          "source_epoch": 19,
+          "posted_at": 49219.8852004,
+          "applied_at": 49219.8870141,
+          "applied": true,
+          "command_started": 49219.8853351,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-12",
+          "source_ms": 2502.5,
+          "source_epoch": 19,
+          "posted_at": 49219.9319518,
+          "applied_at": 49219.9341206,
+          "applied": true,
+          "command_started": 49219.9320493,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-13",
+          "source_ms": 2552.55,
+          "source_epoch": 19,
+          "posted_at": 49219.9839563,
+          "applied_at": 49219.9858924,
+          "applied": true,
+          "command_started": 49219.9840647,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-14",
+          "source_ms": 2602.6,
+          "source_epoch": 19,
+          "posted_at": 49220.0336815,
+          "applied_at": 49220.0353984,
+          "applied": true,
+          "command_started": 49220.0337654,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-15",
+          "source_ms": 2652.65,
+          "source_epoch": 19,
+          "posted_at": 49220.0841079,
+          "applied_at": 49220.0860398,
+          "applied": true,
+          "command_started": 49220.084264,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-16",
+          "source_ms": 2702.7,
+          "source_epoch": 19,
+          "posted_at": 49220.1344385,
+          "applied_at": 49220.1371852,
+          "applied": true,
+          "command_started": 49220.1352256,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-17",
+          "source_ms": 2752.75,
+          "source_epoch": 19,
+          "posted_at": 49220.1825539,
+          "applied_at": 49220.1840963,
+          "applied": true,
+          "command_started": 49220.1827575,
+          "alpha_nonzero": 7354
+        },
+        {
+          "cue_id": "cue-18",
+          "source_ms": 2802.8,
+          "source_epoch": 19,
+          "posted_at": 49220.2325199,
+          "applied_at": 49220.2352395,
+          "applied": true,
+          "command_started": 49220.2332906,
+          "alpha_nonzero": 7570
+        },
+        {
+          "cue_id": "cue-19",
+          "source_ms": 2852.85,
+          "source_epoch": 19,
+          "posted_at": 49220.2844442,
+          "applied_at": 49220.2864146,
+          "applied": true,
+          "command_started": 49220.2845327,
+          "alpha_nonzero": 7354
+        }
+      ],
+      "duplicate_web_pixels_skipped": 29,
+      "recorder_exit": 0
+    }
+  ],
+  "error": "",
+  "real_user_click": false,
+  "fixture": "A[0,1000), B[1000+gap,2000), no animation",
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "e9e4ada76150e5898dc598cdf59ab95304ebee74",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "0b2447771a8e5c6e2212e67f8c7a0009095b59bc5a783e91dcad5022d59915fe",
+    "source_file_count": 590,
+    "mode": "source"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "before": {
+    "file_count": 698407,
+    "logical_bytes": 53545402283,
+    "allocated_bytes": 54921339504
+  },
+  "after": {
+    "file_count": 660837,
+    "logical_bytes": 42684896688,
+    "allocated_bytes": 44022965312
+  },
+  "deleted_files": 37585,
+  "deleted_logical_bytes": 10900446011,
+  "deleted_allocated_bytes": 10938347056,
+  "volume_free_change": 10923384832,
+  "skipped_locked_files": 4146,
+  "reparse_points_touched": 0,
+  "reparse_entries_retained": 3849,
+  "directories_deleted": 0,
+  "own_run_allocated_bytes": 18433460352,
+  "test_venvs": {
+    "count": 37,
+    "logical_bytes": 13665010288,
+    "allocated_bytes": 14796990512,
+    "status": "retained; extra deletion permission requested, not received"
+  },
+  "nonvenv_evidence_and_locked_bytes": 3636469840,
+  "initial_cleanup_deleted_allocated_bytes": 77967066552,
+  "total_deleted_allocated_bytes": 88905413608,
+  "initial_tmp_allocated_bytes": 103551725944,
+  "net_tmp_reduction_bytes": 59528760632,
+  "allocation_method": "GetFileInformationByHandleEx FileStandardInfo; deduplicate file identity within tmp. Volume free delta includes concurrent unrelated writes. Decimal GB = bytes/1e9."
+}

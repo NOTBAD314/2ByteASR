@@ -1,0 +1,17 @@
+{
+  "production_source_sha256": "93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b",
+  "source_file_count": 590,
+  "production_unchanged": true,
+  "test_fixture_changes": [
+    {
+      "file": "tests/test_p6_stage.py",
+      "before_sha256": "f6a18115ca1ee01163ad4510dba0492e392758edc5031d95d4421bb6ceaf3197",
+      "after_sha256": "a8181ff27156fae2be26563cfdd9f0448786260f4802ff01ddb797a99a5f04ef"
+    },
+    {
+      "file": "tests/test_studio_performance_design.py",
+      "before_sha256": "93b056fb717cab36379ce861c882fc63c80cd7592440a9554f67853a7cffd7a5",
+      "after_sha256": "90654b7e2f0b80f744c021b39b3754038350cb9e8b7e0ce2cf22e39fac9f356d"
+    }
+  ]
+}

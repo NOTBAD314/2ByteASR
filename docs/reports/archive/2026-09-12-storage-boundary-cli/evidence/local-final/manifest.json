@@ -1,0 +1,688 @@
+[
+  {
+    "path": "source-final-p62/result.json",
+    "bytes": 1735,
+    "sha256": "ee840f7777778fd4be6f7e6b3446c31409707cbdc9fc1c438be9a9eebe285679",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-p62/result.json",
+    "source_sha256": "ee840f7777778fd4be6f7e6b3446c31409707cbdc9fc1c438be9a9eebe285679"
+  },
+  {
+    "path": "source-final-native/result.json",
+    "bytes": 46761,
+    "sha256": "5bc4f15d0730fa8fce0ed1ff955b3507bb9d67caaa827b6e063b24ac1ce69743",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-native/result.json",
+    "source_sha256": "5bc4f15d0730fa8fce0ed1ff955b3507bb9d67caaa827b6e063b24ac1ce69743"
+  },
+  {
+    "path": "source-final-static/result.json",
+    "bytes": 42334,
+    "sha256": "969928a95e67e5f15ea6fdb42bf5ea5eed97c56c923c09e90536128f06e326d0",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-static/result.json",
+    "source_sha256": "969928a95e67e5f15ea6fdb42bf5ea5eed97c56c923c09e90536128f06e326d0"
+  },
+  {
+    "path": "source-final-html/result.json",
+    "bytes": 43980,
+    "sha256": "5603cb96ca99b2e06a4cd2aa13cc14dd3fa1646ac2e6ba18f4929c0c694c21f5",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-html/result.json",
+    "source_sha256": "5603cb96ca99b2e06a4cd2aa13cc14dd3fa1646ac2e6ba18f4929c0c694c21f5"
+  },
+  {
+    "path": "source-final-cancel/result.json",
+    "bytes": 15210,
+    "sha256": "9ccc8a590f1b795fc8a87ac8d36b0357aea55d346e0ea4130c13b13ba8c863cc",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-cancel/result.json",
+    "source_sha256": "9ccc8a590f1b795fc8a87ac8d36b0357aea55d346e0ea4130c13b13ba8c863cc"
+  },
+  {
+    "path": "full-decode-source-final/result.json",
+    "bytes": 51330,
+    "sha256": "9ddb064cd1de7197cfaf56a6df73cee30f914e5e0ffc2902915bdc6e756f4dbe",
+    "source": "tmp/storage-boundary-cli-20260912/full-decode-source-final/result.json",
+    "source_sha256": "9ddb064cd1de7197cfaf56a6df73cee30f914e5e0ffc2902915bdc6e756f4dbe"
+  },
+  {
+    "path": "source-final-performance/result.json",
+    "bytes": 125375,
+    "sha256": "daf600a9a9659c73400f41850fbca12c081d1a5c54346c78a459de6456ca67ae",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-performance/result.json",
+    "source_sha256": "daf600a9a9659c73400f41850fbca12c081d1a5c54346c78a459de6456ca67ae"
+  },
+  {
+    "path": "source-final-performance-detail-r2/result.json",
+    "bytes": 179832,
+    "sha256": "00c4ae477eb6dc5d8d91633868cd2aa961fb2a2264e0446de93a9ef6df4a4fbc",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-performance-detail-r2/result.json",
+    "source_sha256": "00c4ae477eb6dc5d8d91633868cd2aa961fb2a2264e0446de93a9ef6df4a4fbc"
+  },
+  {
+    "path": "highlight-layout-r2/result.json",
+    "bytes": 1907,
+    "sha256": "b2e300b3777cd51ed2cd13ef34d26aebb82ab7ceb572de0d27df090d37d48b66",
+    "source": "tmp/storage-boundary-cli-20260912/highlight-layout-r2/result.json",
+    "source_sha256": "b2e300b3777cd51ed2cd13ef34d26aebb82ab7ceb572de0d27df090d37d48b66"
+  },
+  {
+    "path": "native-ghost-probe/result.json",
+    "bytes": 3938,
+    "sha256": "b6f3a19cd82193c707012e7db445186b907f57a223b2adff3682cb747bf8beb0",
+    "source": "tmp/storage-boundary-cli-20260912/native-ghost-probe/result.json",
+    "source_sha256": "b6f3a19cd82193c707012e7db445186b907f57a223b2adff3682cb747bf8beb0"
+  },
+  {
+    "path": "source-final-checks.json",
+    "bytes": 1875,
+    "sha256": "ba051cea8a5914e49f16cdd90078cf1a4ca5faf430a99937f1a6d8555f2dca41",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-checks.json",
+    "source_sha256": "ba051cea8a5914e49f16cdd90078cf1a4ca5faf430a99937f1a6d8555f2dca41"
+  },
+  {
+    "path": "remaining-acceptance.json",
+    "bytes": 1563,
+    "sha256": "5468fc1342dd89bf20b42a228be237c88b5edc2683bf6c84906677e158ee8391",
+    "source": "tmp/storage-boundary-cli-20260912/remaining-acceptance.json",
+    "source_sha256": "5468fc1342dd89bf20b42a228be237c88b5edc2683bf6c84906677e158ee8391"
+  },
+  {
+    "path": "final-regression-source-before.json",
+    "bytes": 175,
+    "sha256": "842e398f3d0c853fc8549efef3b97a20a11b6c367314c1b4451522377ac172f0",
+    "source": "tmp/storage-boundary-cli-20260912/final-regression-source-before.json",
+    "source_sha256": "842e398f3d0c853fc8549efef3b97a20a11b6c367314c1b4451522377ac172f0"
+  },
+  {
+    "path": "native24-reference-diagnostic.json",
+    "bytes": 661,
+    "sha256": "d9209ff339680e50f26a0832eb3a677a032ecdaa3a8227ded9efbf91f3e863c5",
+    "source": "tmp/storage-boundary-cli-20260912/native24-reference-diagnostic.json",
+    "source_sha256": "d9209ff339680e50f26a0832eb3a677a032ecdaa3a8227ded9efbf91f3e863c5"
+  },
+  {
+    "path": "native24-reference-diagnostic.png",
+    "bytes": 72492,
+    "sha256": "17e3eb85281bad290c905271efb94bb8f56ab8263561e50e861fce4f849ebbe3",
+    "source": "tmp/storage-boundary-cli-20260912/native24-reference-diagnostic.png",
+    "source_sha256": "17e3eb85281bad290c905271efb94bb8f56ab8263561e50e861fce4f849ebbe3"
+  },
+  {
+    "path": "source-final-performance/events.json.gz",
+    "bytes": 209903,
+    "sha256": "9e298661505704a7ea8bb29e7e5b8e4f20f060912652d71ae40b79188ba096e1",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-performance/events.json.gz",
+    "source_sha256": "9e298661505704a7ea8bb29e7e5b8e4f20f060912652d71ae40b79188ba096e1"
+  },
+  {
+    "path": "source-final-performance/active-caption-native.png",
+    "bytes": 810786,
+    "sha256": "41dbb2c7878134b7ff8c145ae2fda23ca8c7c7216c8dc26c812e3efd45756979",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-performance/active-caption-native.png",
+    "source_sha256": "41dbb2c7878134b7ff8c145ae2fda23ca8c7c7216c8dc26c812e3efd45756979"
+  },
+  {
+    "path": "source-final-performance-detail-r2/events.json.gz",
+    "bytes": 835017,
+    "sha256": "c6e30e7a56bb6f89bfc1d4d9ce46e8f9fb91a0a533cea54eacbb63da9a600954",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-performance-detail-r2/events.json.gz",
+    "source_sha256": "c6e30e7a56bb6f89bfc1d4d9ce46e8f9fb91a0a533cea54eacbb63da9a600954"
+  },
+  {
+    "path": "source-final-performance-detail-r2/active-caption-native.png",
+    "bytes": 810786,
+    "sha256": "41dbb2c7878134b7ff8c145ae2fda23ca8c7c7216c8dc26c812e3efd45756979",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-performance-detail-r2/active-caption-native.png",
+    "source_sha256": "41dbb2c7878134b7ff8c145ae2fda23ca8c7c7216c8dc26c812e3efd45756979"
+  },
+  {
+    "path": "source-final-native/export-events.jsonl.gz",
+    "bytes": 2688,
+    "sha256": "d2ecab39a5a5fe5d25b0ba1a90664644b3bf53bc4ddc48d2fc81e4e1ba24a53e",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-native/export-events.jsonl",
+    "source_sha256": "03e0c8e9e4d4953ac6fd75c08822364f2915dd615bb68efbba73bbf0aef98ebd"
+  },
+  {
+    "path": "source-final-static/export-events.jsonl.gz",
+    "bytes": 2188,
+    "sha256": "6ab53491ae55bbd3f5363bfaa63da07d36178be1815d248d38d821962f084c68",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-static/export-events.jsonl",
+    "source_sha256": "1bc82e4ed1436ee4df6af468a9240b724487951961d8fddd5297155d32cf79e5"
+  },
+  {
+    "path": "source-final-html/export-events.jsonl.gz",
+    "bytes": 2887,
+    "sha256": "30a4fa4f6c84ae775246f41566152f572442359364e1621a2d3bbbe961ffe000",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-html/export-events.jsonl",
+    "source_sha256": "f9768031fcb6a8ba2bf0d3e6d20968b1eb39cc019aa05e82545bb86b9e42bb2f"
+  },
+  {
+    "path": "source-final-p62/studio-qt.png",
+    "bytes": 376373,
+    "sha256": "3143d1503976ee7a0d68f3a2c8c0829a50d9699517b5beef9d95e80419010db6",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-p62/studio-qt.png",
+    "source_sha256": "3143d1503976ee7a0d68f3a2c8c0829a50d9699517b5beef9d95e80419010db6"
+  },
+  {
+    "path": "source-final-p62/native-video.png",
+    "bytes": 1123916,
+    "sha256": "96ad89e8c6792129a14d5767b44beb24c16887b65477e4f99c30ce6012d68d90",
+    "source": "tmp/storage-boundary-cli-20260912/source-final-p62/native-video.png",
+    "source_sha256": "96ad89e8c6792129a14d5767b44beb24c16887b65477e4f99c30ce6012d68d90"
+  },
+  {
+    "path": "highlight-layout-r2/panel-340.png",
+    "bytes": 38247,
+    "sha256": "d924c179f956ffd854e003eab15013d5d3378e78e102427ece95b71c0cd88a9a",
+    "source": "tmp/storage-boundary-cli-20260912/highlight-layout-r2/panel-340.png",
+    "source_sha256": "d924c179f956ffd854e003eab15013d5d3378e78e102427ece95b71c0cd88a9a"
+  },
+  {
+    "path": "highlight-layout-r2/panel-640.png",
+    "bytes": 40669,
+    "sha256": "321eabbcabce7fa49b0d567c185660a1fcb3d557a46463ca547f24f433aff157",
+    "source": "tmp/storage-boundary-cli-20260912/highlight-layout-r2/panel-640.png",
+    "source_sha256": "321eabbcabce7fa49b0d567c185660a1fcb3d557a46463ca547f24f433aff157"
+  },
+  {
+    "path": "native-ghost-probe/native-playing-mpv.png",
+    "bytes": 70603,
+    "sha256": "eccdb548c9d01c535c47edfc5598c00b6a89908e71be8e3f15d0b14c92ca16b2",
+    "source": "tmp/storage-boundary-cli-20260912/native-ghost-probe/native-playing-mpv.png",
+    "source_sha256": "eccdb548c9d01c535c47edfc5598c00b6a89908e71be8e3f15d0b14c92ca16b2"
+  },
+  {
+    "path": "native-ghost-probe/native-playing-qt.png",
+    "bytes": 202190,
+    "sha256": "60f66bb58c53d4b4446d0dfc413fc56081bf1eef01d3493272eb1a8b43baa5df",
+    "source": "tmp/storage-boundary-cli-20260912/native-ghost-probe/native-playing-qt.png",
+    "source_sha256": "60f66bb58c53d4b4446d0dfc413fc56081bf1eef01d3493272eb1a8b43baa5df"
+  },
+  {
+    "path": "full-decode-source-final/native-frame-272.png",
+    "bytes": 1539267,
+    "sha256": "e95136357657ef5353ed314a57e253916e4d7d492b81dc341af9f433d3c042f2",
+    "source": "tmp/storage-boundary-cli-20260912/full-decode-source-final/native-frame-272.png",
+    "source_sha256": "e95136357657ef5353ed314a57e253916e4d7d492b81dc341af9f433d3c042f2"
+  },
+  {
+    "path": "full-decode-source-final/static-frame-272.png",
+    "bytes": 1549150,
+    "sha256": "11b3aa55077ef15ec40498eb54d178549313679b7110c085ea8962be223d0a95",
+    "source": "tmp/storage-boundary-cli-20260912/full-decode-source-final/static-frame-272.png",
+    "source_sha256": "11b3aa55077ef15ec40498eb54d178549313679b7110c085ea8962be223d0a95"
+  },
+  {
+    "path": "full-decode-source-final/html-frame-272.png",
+    "bytes": 1585178,
+    "sha256": "943ee70527083db2ae5af9cbb9aa3f0b20696c6dddced36635b32b61c6326c8c",
+    "source": "tmp/storage-boundary-cli-20260912/full-decode-source-final/html-frame-272.png",
+    "source_sha256": "943ee70527083db2ae5af9cbb9aa3f0b20696c6dddced36635b32b61c6326c8c"
+  },
+  {
+    "path": "boundary-final24/matrix.json",
+    "bytes": 9669,
+    "sha256": "fcc336751d5cda82a7313c708471f957b84c68d0f2bf06aa212ed4e5d68657c2",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/matrix.json",
+    "source_sha256": "fcc336751d5cda82a7313c708471f957b84c68d0f2bf06aa212ed4e5d68657c2"
+  },
+  {
+    "path": "boundary-final24/result.json",
+    "bytes": 85151,
+    "sha256": "4570e502a9e105f08f6e59986bfa72df16002e1d67fb7a1defcea6d9b78c4a4e",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/result.json",
+    "source_sha256": "4570e502a9e105f08f6e59986bfa72df16002e1d67fb7a1defcea6d9b78c4a4e"
+  },
+  {
+    "path": "boundary-final24/boundary-pixels.json",
+    "bytes": 115413,
+    "sha256": "f0c2331fdcecbbeee6155a8d24c85c11418afb5d112eafa55f4dbef2b22c0634",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/boundary-pixels.json",
+    "source_sha256": "f0c2331fdcecbbeee6155a8d24c85c11418afb5d112eafa55f4dbef2b22c0634"
+  },
+  {
+    "path": "boundary-final24/analysis-calibrated/boundary-pixels.json",
+    "bytes": 141954,
+    "sha256": "10323d624fcca11e0999129b520f8183ff6bfa7582d5207b5668a658194a6ecd",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/analysis-calibrated/boundary-pixels.json",
+    "source_sha256": "10323d624fcca11e0999129b520f8183ff6bfa7582d5207b5668a658194a6ecd"
+  },
+  {
+    "path": "boundary-final24/events.json.gz",
+    "bytes": 56060,
+    "sha256": "144b934073c823e2475a269a32f25030e0dd4bf94c3a8c10704f1d890cd64fd0",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/events.json",
+    "source_sha256": "c0de0ccb059649337c855a87e795036e13055ff925b45a1779694e99383364ca"
+  },
+  {
+    "path": "boundary-final24/telemetry.json.gz",
+    "bytes": 42845,
+    "sha256": "957aaa696bafb445e21ea12aadcf51be904989dce306f746ef74f35ffcf98499",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/telemetry.json",
+    "source_sha256": "3f4aa0195895f37746cb8366f5659128f9c7e9c96be8279f8713925f4fc817f1"
+  },
+  {
+    "path": "boundary-final24/analysis-calibrated/native-boundary-contact.jpg",
+    "bytes": 148617,
+    "sha256": "656a8f804cf06baf4fc67a90c09fcf848edfceadbadc4029806f150664b0fc57",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/analysis-calibrated/native-boundary-contact.jpg",
+    "source_sha256": "656a8f804cf06baf4fc67a90c09fcf848edfceadbadc4029806f150664b0fc57"
+  },
+  {
+    "path": "boundary-final24/native-seek1000.png",
+    "bytes": 66492,
+    "sha256": "38e37bda22a8a79753c3e707d9ad01ab94c160f30f84ade18ca02b9805fc71d5",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/native-seek1000.png",
+    "source_sha256": "38e37bda22a8a79753c3e707d9ad01ab94c160f30f84ade18ca02b9805fc71d5"
+  },
+  {
+    "path": "boundary-final24/native-scrub-release.png",
+    "bytes": 66524,
+    "sha256": "a1fa3a2e63e2b28ec327c37b1da78f6bae1f48b8c319fec5a89bd2922957e253",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/native-scrub-release.png",
+    "source_sha256": "a1fa3a2e63e2b28ec327c37b1da78f6bae1f48b8c319fec5a89bd2922957e253"
+  },
+  {
+    "path": "boundary-final24/analysis-calibrated/static-boundary-contact.jpg",
+    "bytes": 149064,
+    "sha256": "9a42cadc4ce70747200f4984c4d7ae90b6ff251d36d98d4a0a6d2efea6d7b0ca",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/analysis-calibrated/static-boundary-contact.jpg",
+    "source_sha256": "9a42cadc4ce70747200f4984c4d7ae90b6ff251d36d98d4a0a6d2efea6d7b0ca"
+  },
+  {
+    "path": "boundary-final24/static-seek1000.png",
+    "bytes": 72328,
+    "sha256": "94c7e28b3e30262f330249502d07ea21510f15cbf75c70d447cfc38df4d7ee5d",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/static-seek1000.png",
+    "source_sha256": "94c7e28b3e30262f330249502d07ea21510f15cbf75c70d447cfc38df4d7ee5d"
+  },
+  {
+    "path": "boundary-final24/static-scrub-release.png",
+    "bytes": 72660,
+    "sha256": "7d67452f95affac149cb58d454559a9869517268e5c145b0285f4e34810f8286",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/static-scrub-release.png",
+    "source_sha256": "7d67452f95affac149cb58d454559a9869517268e5c145b0285f4e34810f8286"
+  },
+  {
+    "path": "boundary-final24/analysis-calibrated/html-boundary-contact.jpg",
+    "bytes": 143893,
+    "sha256": "35b1b5eb4dcb247ebfecf555b29562bb903bb9ed79e4fc99b2a7fe07c0010440",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/analysis-calibrated/html-boundary-contact.jpg",
+    "source_sha256": "35b1b5eb4dcb247ebfecf555b29562bb903bb9ed79e4fc99b2a7fe07c0010440"
+  },
+  {
+    "path": "boundary-final24/html-seek1000.png",
+    "bytes": 66971,
+    "sha256": "b8727943dc0dfda72f677faf4f0528429fce1e8ac2ea2e3a81cc434a4fa5aa3c",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/html-seek1000.png",
+    "source_sha256": "b8727943dc0dfda72f677faf4f0528429fce1e8ac2ea2e3a81cc434a4fa5aa3c"
+  },
+  {
+    "path": "boundary-final24/html-scrub-release.png",
+    "bytes": 71519,
+    "sha256": "10bb3649c6433085226a3e6a72a78f8e5851356cccb3abd41dec1e22e5534aee",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final24/html-scrub-release.png",
+    "source_sha256": "10bb3649c6433085226a3e6a72a78f8e5851356cccb3abd41dec1e22e5534aee"
+  },
+  {
+    "path": "boundary-final30/matrix.json",
+    "bytes": 1270,
+    "sha256": "098d342aad00fa0c92b492cae7dd88117e24953f257894db691b07352153b5e8",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/matrix.json",
+    "source_sha256": "098d342aad00fa0c92b492cae7dd88117e24953f257894db691b07352153b5e8"
+  },
+  {
+    "path": "boundary-final30/result.json",
+    "bytes": 31010,
+    "sha256": "91d2f400169ab9d8d45fbc1617e215d3486979b4d7e68e10439d17eb53f24862",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/result.json",
+    "source_sha256": "91d2f400169ab9d8d45fbc1617e215d3486979b4d7e68e10439d17eb53f24862"
+  },
+  {
+    "path": "boundary-final30/boundary-pixels.json",
+    "bytes": 82045,
+    "sha256": "42aa4925b02d596fc6782b203ff3237e20297cca8f7f1d8c2d73fd887f395d13",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/boundary-pixels.json",
+    "source_sha256": "42aa4925b02d596fc6782b203ff3237e20297cca8f7f1d8c2d73fd887f395d13"
+  },
+  {
+    "path": "boundary-final30/analysis-calibrated/boundary-pixels.json",
+    "bytes": 108506,
+    "sha256": "917094f4e1644f09ba7da3bfe1d7160715e29229b398827e4f4cdf9ffb02d9e2",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/analysis-calibrated/boundary-pixels.json",
+    "source_sha256": "917094f4e1644f09ba7da3bfe1d7160715e29229b398827e4f4cdf9ffb02d9e2"
+  },
+  {
+    "path": "boundary-final30/events.json.gz",
+    "bytes": 39557,
+    "sha256": "a1146361b3ad9b67a2376a5e6ba55ecde5e5807146cf1248f25bf9f96d571a60",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/events.json",
+    "source_sha256": "de181086291710271f8f0d5fcf29a8ca385ff2c0cdd4799964ec680401fca870"
+  },
+  {
+    "path": "boundary-final30/telemetry.json.gz",
+    "bytes": 36820,
+    "sha256": "7011bc7ad1ae04fd874a800d5b50edc35266457674fe65230764a42ec2b91287",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/telemetry.json",
+    "source_sha256": "667f06a52b889df45307787fe803a1a14f276a5ed886cd6478b62a378a709271"
+  },
+  {
+    "path": "boundary-final30/analysis-calibrated/native-boundary-contact.jpg",
+    "bytes": 138346,
+    "sha256": "7a4d272948d32c2cd7e51151059b15dd4d0878865f26c4bc1117f622e9729e80",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/analysis-calibrated/native-boundary-contact.jpg",
+    "source_sha256": "7a4d272948d32c2cd7e51151059b15dd4d0878865f26c4bc1117f622e9729e80"
+  },
+  {
+    "path": "boundary-final30/native-seek1000.png",
+    "bytes": 47591,
+    "sha256": "a01f6b01b26be0ded11aee342c335bbfae166ae3a51a95b45b2586e5350e78d1",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/native-seek1000.png",
+    "source_sha256": "a01f6b01b26be0ded11aee342c335bbfae166ae3a51a95b45b2586e5350e78d1"
+  },
+  {
+    "path": "boundary-final30/native-scrub-release.png",
+    "bytes": 67353,
+    "sha256": "fd312830df7a236ef34eaf891f9cb416a03932f93fdc853dd8f3aa8b95d72b7e",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/native-scrub-release.png",
+    "source_sha256": "fd312830df7a236ef34eaf891f9cb416a03932f93fdc853dd8f3aa8b95d72b7e"
+  },
+  {
+    "path": "boundary-final30/analysis-calibrated/static-boundary-contact.jpg",
+    "bytes": 139988,
+    "sha256": "0c64d08b4b08d9d784dc2b875ae2cd7dd8f1be93097bae92e23c89176a83715a",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/analysis-calibrated/static-boundary-contact.jpg",
+    "source_sha256": "0c64d08b4b08d9d784dc2b875ae2cd7dd8f1be93097bae92e23c89176a83715a"
+  },
+  {
+    "path": "boundary-final30/static-seek1000.png",
+    "bytes": 48750,
+    "sha256": "821d6dc71381b4b3e14ab3cefff725e915644f77e23f877b80031a6e7f1b9bf7",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/static-seek1000.png",
+    "source_sha256": "821d6dc71381b4b3e14ab3cefff725e915644f77e23f877b80031a6e7f1b9bf7"
+  },
+  {
+    "path": "boundary-final30/static-scrub-release.png",
+    "bytes": 73361,
+    "sha256": "c2f101fc7998af7cf809b8019840cb46cdc6bd531ac59838d074a72dd8a4018f",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/static-scrub-release.png",
+    "source_sha256": "c2f101fc7998af7cf809b8019840cb46cdc6bd531ac59838d074a72dd8a4018f"
+  },
+  {
+    "path": "boundary-final30/analysis-calibrated/html-boundary-contact.jpg",
+    "bytes": 135854,
+    "sha256": "fa5cb047cad409f0c292bbfb8d5ea94030367c27a2cfe57e5da21fc2f0b200ca",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/analysis-calibrated/html-boundary-contact.jpg",
+    "source_sha256": "fa5cb047cad409f0c292bbfb8d5ea94030367c27a2cfe57e5da21fc2f0b200ca"
+  },
+  {
+    "path": "boundary-final30/html-seek1000.png",
+    "bytes": 47864,
+    "sha256": "4e00a3f2d222745bea134d71d28e6db9c2f1d6d9b2318f8f2ceca38347b2b395",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/html-seek1000.png",
+    "source_sha256": "4e00a3f2d222745bea134d71d28e6db9c2f1d6d9b2318f8f2ceca38347b2b395"
+  },
+  {
+    "path": "boundary-final30/html-scrub-release.png",
+    "bytes": 72165,
+    "sha256": "7cb49d090647a52a4109fb702d6e5ce220b0781ba310d9a7efc9840b52913163",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final30/html-scrub-release.png",
+    "source_sha256": "7cb49d090647a52a4109fb702d6e5ce220b0781ba310d9a7efc9840b52913163"
+  },
+  {
+    "path": "boundary-final60-gap1/matrix.json",
+    "bytes": 1268,
+    "sha256": "1a0f067736523e2095f3c8ac855ce15279622299950dc259c3b9f1e136ee62ce",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/matrix.json",
+    "source_sha256": "1a0f067736523e2095f3c8ac855ce15279622299950dc259c3b9f1e136ee62ce"
+  },
+  {
+    "path": "boundary-final60-gap1/result.json",
+    "bytes": 31463,
+    "sha256": "7ff6a0094f6619af5ab7c01804128acb12d8ae0967bea50f541c7c82eed8798b",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/result.json",
+    "source_sha256": "7ff6a0094f6619af5ab7c01804128acb12d8ae0967bea50f541c7c82eed8798b"
+  },
+  {
+    "path": "boundary-final60-gap1/boundary-pixels.json",
+    "bytes": 66015,
+    "sha256": "213866c6022337c65f07bcdadb2f7a4e174cc291c71a55697d1697e86076872e",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/boundary-pixels.json",
+    "source_sha256": "213866c6022337c65f07bcdadb2f7a4e174cc291c71a55697d1697e86076872e"
+  },
+  {
+    "path": "boundary-final60-gap1/analysis-calibrated/boundary-pixels.json",
+    "bytes": 92522,
+    "sha256": "cb2584610cc7c51aa3d2da7eb11c4179d34941528ae8dd013c03b78c09b6bcaa",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/analysis-calibrated/boundary-pixels.json",
+    "source_sha256": "cb2584610cc7c51aa3d2da7eb11c4179d34941528ae8dd013c03b78c09b6bcaa"
+  },
+  {
+    "path": "boundary-final60-gap1/events.json.gz",
+    "bytes": 52615,
+    "sha256": "c4823d43b4e4cdc1428c0c7e2ad2c2015148f33ca80c5e3675b422d83aab3c5b",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/events.json",
+    "source_sha256": "51b95b16f01654427068d1b01cd9a4a2c6dab077bab8855943fd0358fcd9c819"
+  },
+  {
+    "path": "boundary-final60-gap1/telemetry.json.gz",
+    "bytes": 39456,
+    "sha256": "0618a9b39fbea4b6824de061e899b51757b38e6c82d48c727374229695a9e174",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/telemetry.json",
+    "source_sha256": "f136f2f20a097176f02326b2d742df2a7fcc1019c3bf63d519cb0a701d6e3388"
+  },
+  {
+    "path": "boundary-final60-gap1/analysis-calibrated/native-boundary-contact.jpg",
+    "bytes": 146732,
+    "sha256": "22d0863b7cb8d537d67b1193f97fb20fa8d60c8e8c43aeb128b1225d386f17a3",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/analysis-calibrated/native-boundary-contact.jpg",
+    "source_sha256": "22d0863b7cb8d537d67b1193f97fb20fa8d60c8e8c43aeb128b1225d386f17a3"
+  },
+  {
+    "path": "boundary-final60-gap1/native-seek1000.png",
+    "bytes": 49207,
+    "sha256": "fee698a4166f06d5cd78428e35a7f06f82ff029ada5bf1926c16c02f768550c6",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/native-seek1000.png",
+    "source_sha256": "fee698a4166f06d5cd78428e35a7f06f82ff029ada5bf1926c16c02f768550c6"
+  },
+  {
+    "path": "boundary-final60-gap1/native-scrub-release.png",
+    "bytes": 69163,
+    "sha256": "192df113e2f54cff2a1bd4bace0a12a2dd8b2a97aa6e5da8701ca7022af686fa",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/native-scrub-release.png",
+    "source_sha256": "192df113e2f54cff2a1bd4bace0a12a2dd8b2a97aa6e5da8701ca7022af686fa"
+  },
+  {
+    "path": "boundary-final60-gap1/analysis-calibrated/static-boundary-contact.jpg",
+    "bytes": 147897,
+    "sha256": "621249bbb0eaa05ee853a4c820088601f88ede9356dcef2090da25f6400c9083",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/analysis-calibrated/static-boundary-contact.jpg",
+    "source_sha256": "621249bbb0eaa05ee853a4c820088601f88ede9356dcef2090da25f6400c9083"
+  },
+  {
+    "path": "boundary-final60-gap1/static-seek1000.png",
+    "bytes": 49736,
+    "sha256": "4e0d3daa4e662683b944176c18d62ac2e3e208007f57a2cd6bc6bb21b9a2bd04",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/static-seek1000.png",
+    "source_sha256": "4e0d3daa4e662683b944176c18d62ac2e3e208007f57a2cd6bc6bb21b9a2bd04"
+  },
+  {
+    "path": "boundary-final60-gap1/static-scrub-release.png",
+    "bytes": 74303,
+    "sha256": "e0e13fec5abbdd842d4be837380c91b82ef1754a07914952423177466ffa3f1a",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/static-scrub-release.png",
+    "source_sha256": "e0e13fec5abbdd842d4be837380c91b82ef1754a07914952423177466ffa3f1a"
+  },
+  {
+    "path": "boundary-final60-gap1/analysis-calibrated/html-boundary-contact.jpg",
+    "bytes": 142825,
+    "sha256": "56bf807b9cdf14b3b3a5838b460bf383ea5d0e3a77a328f4cc8dfc5e557a0201",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/analysis-calibrated/html-boundary-contact.jpg",
+    "source_sha256": "56bf807b9cdf14b3b3a5838b460bf383ea5d0e3a77a328f4cc8dfc5e557a0201"
+  },
+  {
+    "path": "boundary-final60-gap1/html-seek1000.png",
+    "bytes": 48950,
+    "sha256": "7f85f78289ecf98363ba8b3651b34fb882ec9dda3a418a085dd08cf3042ef04b",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/html-seek1000.png",
+    "source_sha256": "7f85f78289ecf98363ba8b3651b34fb882ec9dda3a418a085dd08cf3042ef04b"
+  },
+  {
+    "path": "boundary-final60-gap1/html-scrub-release.png",
+    "bytes": 73009,
+    "sha256": "bdf16cd78c9b6e82b244d025ef54393512f21f0e08e30bf7c36c01ed820aa844",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final60-gap1/html-scrub-release.png",
+    "source_sha256": "bdf16cd78c9b6e82b244d025ef54393512f21f0e08e30bf7c36c01ed820aa844"
+  },
+  {
+    "path": "boundary-final5994-overlap/matrix.json",
+    "bytes": 9677,
+    "sha256": "30b3a42fb664410c332bb0994addf9af88c3ae5fbf7518d8cabd657b2f6cb570",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/matrix.json",
+    "source_sha256": "30b3a42fb664410c332bb0994addf9af88c3ae5fbf7518d8cabd657b2f6cb570"
+  },
+  {
+    "path": "boundary-final5994-overlap/result.json",
+    "bytes": 88782,
+    "sha256": "4041975c28a09d174bb5bb2536bcb669275c426c046030a23aaf58000ea80dbd",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/result.json",
+    "source_sha256": "4041975c28a09d174bb5bb2536bcb669275c426c046030a23aaf58000ea80dbd"
+  },
+  {
+    "path": "boundary-final5994-overlap/boundary-pixels.json",
+    "bytes": 101490,
+    "sha256": "3079c86d6d2f820ba26e48ec1ffa2d0b0a22566a0b9b7135520711fd740ffcc9",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/boundary-pixels.json",
+    "source_sha256": "3079c86d6d2f820ba26e48ec1ffa2d0b0a22566a0b9b7135520711fd740ffcc9"
+  },
+  {
+    "path": "boundary-final5994-overlap/analysis-calibrated/boundary-pixels.json",
+    "bytes": 128123,
+    "sha256": "4c479b022f980a5b8c157c22fa39b1e8ec0d1e3e53666073f18ba7e38cdbde0e",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/analysis-calibrated/boundary-pixels.json",
+    "source_sha256": "4c479b022f980a5b8c157c22fa39b1e8ec0d1e3e53666073f18ba7e38cdbde0e"
+  },
+  {
+    "path": "boundary-final5994-overlap/events.json.gz",
+    "bytes": 79790,
+    "sha256": "b134cd71935ff4906aa86b909c199a5c3787cf39b298dd8d5dcc7f1c1522328b",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/events.json",
+    "source_sha256": "2a4a6ee6142a8178f73d74e5d25c3facdfa15ba2e8d66bb3f7fa9352a997e3db"
+  },
+  {
+    "path": "boundary-final5994-overlap/telemetry.json.gz",
+    "bytes": 49634,
+    "sha256": "831b84587042f9cc95b31c89ae23db1233da812ca3716d2512bf1b0a88a32bdd",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/telemetry.json",
+    "source_sha256": "62afc56d80a29abcea5fa7e6ae2e7d455cfcf1ba5112c257afaed2c05d45892d"
+  },
+  {
+    "path": "boundary-final5994-overlap/analysis-calibrated/native-boundary-contact.jpg",
+    "bytes": 153875,
+    "sha256": "68e6d6e341c764d7003c5b43d7026f5f04af742cf1012c76834309fba741cff8",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/analysis-calibrated/native-boundary-contact.jpg",
+    "source_sha256": "68e6d6e341c764d7003c5b43d7026f5f04af742cf1012c76834309fba741cff8"
+  },
+  {
+    "path": "boundary-final5994-overlap/native-seek1000.png",
+    "bytes": 69216,
+    "sha256": "d66ee65456cf189dc7820f72527a0b41d369d4a19ec84fed87bea06089dcb563",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/native-seek1000.png",
+    "source_sha256": "d66ee65456cf189dc7820f72527a0b41d369d4a19ec84fed87bea06089dcb563"
+  },
+  {
+    "path": "boundary-final5994-overlap/native-scrub-release.png",
+    "bytes": 69163,
+    "sha256": "192df113e2f54cff2a1bd4bace0a12a2dd8b2a97aa6e5da8701ca7022af686fa",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/native-scrub-release.png",
+    "source_sha256": "192df113e2f54cff2a1bd4bace0a12a2dd8b2a97aa6e5da8701ca7022af686fa"
+  },
+  {
+    "path": "boundary-final5994-overlap/analysis-calibrated/static-boundary-contact.jpg",
+    "bytes": 151115,
+    "sha256": "b1da011d63611c9b25886c90a32d53872dc9633aaade2023eac1320c0360190e",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/analysis-calibrated/static-boundary-contact.jpg",
+    "source_sha256": "b1da011d63611c9b25886c90a32d53872dc9633aaade2023eac1320c0360190e"
+  },
+  {
+    "path": "boundary-final5994-overlap/static-seek1000.png",
+    "bytes": 74320,
+    "sha256": "08bc900df3b3a4e70287c3db9a0206208096e90ea990b4fd633c26af210eae8c",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/static-seek1000.png",
+    "source_sha256": "08bc900df3b3a4e70287c3db9a0206208096e90ea990b4fd633c26af210eae8c"
+  },
+  {
+    "path": "boundary-final5994-overlap/static-scrub-release.png",
+    "bytes": 74303,
+    "sha256": "e0e13fec5abbdd842d4be837380c91b82ef1754a07914952423177466ffa3f1a",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/static-scrub-release.png",
+    "source_sha256": "e0e13fec5abbdd842d4be837380c91b82ef1754a07914952423177466ffa3f1a"
+  },
+  {
+    "path": "boundary-final5994-overlap/analysis-calibrated/html-boundary-contact.jpg",
+    "bytes": 146680,
+    "sha256": "920d292a14919e5661b4ab9b99b65cb583ec8ac1ba84a34230e053a16318a121",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/analysis-calibrated/html-boundary-contact.jpg",
+    "source_sha256": "920d292a14919e5661b4ab9b99b65cb583ec8ac1ba84a34230e053a16318a121"
+  },
+  {
+    "path": "boundary-final5994-overlap/html-seek1000.png",
+    "bytes": 69194,
+    "sha256": "7afefae21948f6e946b376ef147212613bf1a30f29b91f5a65ab697bd785f057",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/html-seek1000.png",
+    "source_sha256": "7afefae21948f6e946b376ef147212613bf1a30f29b91f5a65ab697bd785f057"
+  },
+  {
+    "path": "boundary-final5994-overlap/html-scrub-release.png",
+    "bytes": 73009,
+    "sha256": "bdf16cd78c9b6e82b244d025ef54393512f21f0e08e30bf7c36c01ed820aa844",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-final5994-overlap/html-scrub-release.png",
+    "source_sha256": "bdf16cd78c9b6e82b244d025ef54393512f21f0e08e30bf7c36c01ed820aa844"
+  },
+  {
+    "path": "boundary-gap1-exports/result.json",
+    "bytes": 15190,
+    "sha256": "a1b1c6f18e1c57699bb294cffc4c1f824b253e24bc5833a5bc574cdeca2f3e1d",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-gap1-exports/result.json",
+    "source_sha256": "a1b1c6f18e1c57699bb294cffc4c1f824b253e24bc5833a5bc574cdeca2f3e1d"
+  },
+  {
+    "path": "boundary-gap1-exports/native/contact.jpg",
+    "bytes": 132567,
+    "sha256": "a9136b40a1cc3e0d98281a19d58e07089a5b2e0f11dba8b6d535a6de5fa02f67",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-gap1-exports/native/contact.jpg",
+    "source_sha256": "a9136b40a1cc3e0d98281a19d58e07089a5b2e0f11dba8b6d535a6de5fa02f67"
+  },
+  {
+    "path": "boundary-gap1-exports/native/frames.json",
+    "bytes": 27457,
+    "sha256": "ec624c995bd933545f612de1a30454debed477f063474e8036a3447873fb1ec8",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-gap1-exports/native/frames.json",
+    "source_sha256": "ec624c995bd933545f612de1a30454debed477f063474e8036a3447873fb1ec8"
+  },
+  {
+    "path": "boundary-gap1-exports/static/contact.jpg",
+    "bytes": 135065,
+    "sha256": "c1183e8e4e20a07390d7ead3cb677ee691ecdcc6fe37b35a0a819fcfff8f30dd",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-gap1-exports/static/contact.jpg",
+    "source_sha256": "c1183e8e4e20a07390d7ead3cb677ee691ecdcc6fe37b35a0a819fcfff8f30dd"
+  },
+  {
+    "path": "boundary-gap1-exports/static/frames.json",
+    "bytes": 27456,
+    "sha256": "3820a6b42a11e4acc5c601515c863bba7f3832668095ae863184b9b2c0c13dff",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-gap1-exports/static/frames.json",
+    "source_sha256": "3820a6b42a11e4acc5c601515c863bba7f3832668095ae863184b9b2c0c13dff"
+  },
+  {
+    "path": "boundary-gap1-exports/html/contact.jpg",
+    "bytes": 131162,
+    "sha256": "c1eabf51c5cac2e4f5880bf1d5b748f5e8a0cd7f2be057b9b8f4bb492f5c82fa",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-gap1-exports/html/contact.jpg",
+    "source_sha256": "c1eabf51c5cac2e4f5880bf1d5b748f5e8a0cd7f2be057b9b8f4bb492f5c82fa"
+  },
+  {
+    "path": "boundary-gap1-exports/html/frames.json",
+    "bytes": 27437,
+    "sha256": "7a3a76e1adcc56ab6f1f81e7273cdb35020775753f283521b9528138f70144f5",
+    "source": "tmp/storage-boundary-cli-20260912/boundary-gap1-exports/html/frames.json",
+    "source_sha256": "7a3a76e1adcc56ab6f1f81e7273cdb35020775753f283521b9528138f70144f5"
+  }
+]

@@ -1,0 +1,5179 @@
+[
+  {
+    "route": "native",
+    "fps": "24",
+    "viewport": [
+      516,
+      360,
+      840,
+      472
+    ],
+    "frames": 646,
+    "barcode_valid_fraction": 1.0,
+    "references": {
+      "A": 4523,
+      "B": 4287
+    },
+    "boundary_rows": [
+      {
+        "capture_pts": 5.266666666666667,
+        "media_frame": 18,
+        "media_pts_ms": 750.0,
+        "media_pts_rational": "750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.283333333333333,
+        "media_frame": 18,
+        "media_pts_ms": 750.0,
+        "media_pts_rational": "750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.3,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.316666666666666,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.333333333333333,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.35,
+        "media_frame": 20,
+        "media_pts_ms": 833.3333333333334,
+        "media_pts_rational": "2500/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.366666666666666,
+        "media_frame": 20,
+        "media_pts_ms": 833.3333333333334,
+        "media_pts_rational": "2500/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.383333333333334,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.4,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.416666666666667,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.433333333333334,
+        "media_frame": 22,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.45,
+        "media_frame": 22,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.466666666666667,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.483333333333333,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.5,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5217,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.3591644204851752,
+          "B": 0.6255965292841649
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.516666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4934,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.689440133037694,
+          "B": 0.4497310020174849
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.533333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.55,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.566666666666666,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.583333333333333,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.6,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.616666666666666,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.633333333333334,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.65,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.666666666666667,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.683333333333334,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.7,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.716666666666667,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.733333333333333,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.75,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.766666666666667,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.783333333333333,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      }
+    ],
+    "failures": [
+      {
+        "capture_pts": 5.516666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4934,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.689440133037694,
+          "B": 0.4497310020174849
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.533333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.55,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.566666666666666,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.583333333333333,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.6,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.616666666666666,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.633333333333334,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.65,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.666666666666667,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.683333333333334,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.7,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.716666666666667,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.733333333333333,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.75,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.766666666666667,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.783333333333333,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      }
+    ],
+    "continuous_failures": [
+      {
+        "capture_pts": 5.516666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4934,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.689440133037694,
+          "B": 0.4497310020174849
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.533333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.55,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.566666666666666,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.583333333333333,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.6,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.616666666666666,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.633333333333334,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.65,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.666666666666667,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.683333333333334,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.7,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.716666666666667,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.733333333333333,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.75,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.766666666666667,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.783333333333333,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.8,
+        "media_frame": 31,
+        "media_pts_ms": 1291.6666666666667,
+        "media_pts_rational": "3875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.816666666666666,
+        "media_frame": 31,
+        "media_pts_ms": 1291.6666666666667,
+        "media_pts_rational": "3875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.833333333333333,
+        "media_frame": 31,
+        "media_pts_ms": 1291.6666666666667,
+        "media_pts_rational": "3875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.85,
+        "media_frame": 32,
+        "media_pts_ms": 1333.3333333333333,
+        "media_pts_rational": "4000/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.866666666666666,
+        "media_frame": 32,
+        "media_pts_ms": 1333.3333333333333,
+        "media_pts_rational": "4000/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.883333333333334,
+        "media_frame": 33,
+        "media_pts_ms": 1375.0,
+        "media_pts_rational": "1375",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.9,
+        "media_frame": 33,
+        "media_pts_ms": 1375.0,
+        "media_pts_rational": "1375",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.916666666666667,
+        "media_frame": 33,
+        "media_pts_ms": 1375.0,
+        "media_pts_rational": "1375",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.933333333333334,
+        "media_frame": 34,
+        "media_pts_ms": 1416.6666666666667,
+        "media_pts_rational": "4250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.95,
+        "media_frame": 34,
+        "media_pts_ms": 1416.6666666666667,
+        "media_pts_rational": "4250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.966666666666667,
+        "media_frame": 35,
+        "media_pts_ms": 1458.3333333333333,
+        "media_pts_rational": "4375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.983333333333333,
+        "media_frame": 35,
+        "media_pts_ms": 1458.3333333333333,
+        "media_pts_rational": "4375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.0,
+        "media_frame": 35,
+        "media_pts_ms": 1458.3333333333333,
+        "media_pts_rational": "4375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.016666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.033333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.05,
+        "media_frame": 37,
+        "media_pts_ms": 1541.6666666666667,
+        "media_pts_rational": "4625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.066666666666666,
+        "media_frame": 37,
+        "media_pts_ms": 1541.6666666666667,
+        "media_pts_rational": "4625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.083333333333333,
+        "media_frame": 37,
+        "media_pts_ms": 1541.6666666666667,
+        "media_pts_rational": "4625/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.1,
+        "media_frame": 38,
+        "media_pts_ms": 1583.3333333333333,
+        "media_pts_rational": "4750/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.116666666666666,
+        "media_frame": 38,
+        "media_pts_ms": 1583.3333333333333,
+        "media_pts_rational": "4750/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.133333333333334,
+        "media_frame": 39,
+        "media_pts_ms": 1625.0,
+        "media_pts_rational": "1625",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.15,
+        "media_frame": 39,
+        "media_pts_ms": 1625.0,
+        "media_pts_rational": "1625",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.166666666666667,
+        "media_frame": 39,
+        "media_pts_ms": 1625.0,
+        "media_pts_rational": "1625",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.183333333333334,
+        "media_frame": 40,
+        "media_pts_ms": 1666.6666666666667,
+        "media_pts_rational": "5000/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.2,
+        "media_frame": 40,
+        "media_pts_ms": 1666.6666666666667,
+        "media_pts_rational": "5000/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.216666666666667,
+        "media_frame": 41,
+        "media_pts_ms": 1708.3333333333333,
+        "media_pts_rational": "5125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.233333333333333,
+        "media_frame": 41,
+        "media_pts_ms": 1708.3333333333333,
+        "media_pts_rational": "5125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.25,
+        "media_frame": 41,
+        "media_pts_ms": 1708.3333333333333,
+        "media_pts_rational": "5125/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.266666666666667,
+        "media_frame": 42,
+        "media_pts_ms": 1750.0,
+        "media_pts_rational": "1750",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.283333333333333,
+        "media_frame": 42,
+        "media_pts_ms": 1750.0,
+        "media_pts_rational": "1750",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.3,
+        "media_frame": 43,
+        "media_pts_ms": 1791.6666666666667,
+        "media_pts_rational": "5375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.316666666666666,
+        "media_frame": 43,
+        "media_pts_ms": 1791.6666666666667,
+        "media_pts_rational": "5375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.333333333333333,
+        "media_frame": 43,
+        "media_pts_ms": 1791.6666666666667,
+        "media_pts_rational": "5375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.35,
+        "media_frame": 44,
+        "media_pts_ms": 1833.3333333333333,
+        "media_pts_rational": "5500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.366666666666666,
+        "media_frame": 44,
+        "media_pts_ms": 1833.3333333333333,
+        "media_pts_rational": "5500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.383333333333334,
+        "media_frame": 45,
+        "media_pts_ms": 1875.0,
+        "media_pts_rational": "1875",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.4,
+        "media_frame": 45,
+        "media_pts_ms": 1875.0,
+        "media_pts_rational": "1875",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.416666666666667,
+        "media_frame": 45,
+        "media_pts_ms": 1875.0,
+        "media_pts_rational": "1875",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.433333333333334,
+        "media_frame": 46,
+        "media_pts_ms": 1916.6666666666667,
+        "media_pts_rational": "5750/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.45,
+        "media_frame": 46,
+        "media_pts_ms": 1916.6666666666667,
+        "media_pts_rational": "5750/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.466666666666667,
+        "media_frame": 47,
+        "media_pts_ms": 1958.3333333333333,
+        "media_pts_rational": "5875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.483333333333333,
+        "media_frame": 47,
+        "media_pts_ms": 1958.3333333333333,
+        "media_pts_rational": "5875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.5,
+        "media_frame": 47,
+        "media_pts_ms": 1958.3333333333333,
+        "media_pts_rational": "5875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.6,
+        "media_frame": 50,
+        "media_pts_ms": 2083.3333333333335,
+        "media_pts_rational": "6250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-3"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.616666666666666,
+        "media_frame": 50,
+        "media_pts_ms": 2083.3333333333335,
+        "media_pts_rational": "6250/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-3"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.683333333333334,
+        "media_frame": 52,
+        "media_pts_ms": 2166.6666666666665,
+        "media_pts_rational": "6500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-5"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.7,
+        "media_frame": 52,
+        "media_pts_ms": 2166.6666666666665,
+        "media_pts_rational": "6500/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-5"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.766666666666667,
+        "media_frame": 54,
+        "media_pts_ms": 2250.0,
+        "media_pts_rational": "2250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-7"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.783333333333333,
+        "media_frame": 54,
+        "media_pts_ms": 2250.0,
+        "media_pts_rational": "2250",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-7"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.8,
+        "media_frame": 55,
+        "media_pts_ms": 2291.6666666666665,
+        "media_pts_rational": "6875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-7"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.816666666666666,
+        "media_frame": 55,
+        "media_pts_ms": 2291.6666666666665,
+        "media_pts_rational": "6875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-7"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.833333333333333,
+        "media_frame": 55,
+        "media_pts_ms": 2291.6666666666665,
+        "media_pts_rational": "6875/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-7"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.883333333333334,
+        "media_frame": 57,
+        "media_pts_ms": 2375.0,
+        "media_pts_rational": "2375",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-9"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.9,
+        "media_frame": 57,
+        "media_pts_ms": 2375.0,
+        "media_pts_rational": "2375",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-9"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.916666666666667,
+        "media_frame": 57,
+        "media_pts_ms": 2375.0,
+        "media_pts_rational": "2375",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-9"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.966666666666667,
+        "media_frame": 59,
+        "media_pts_ms": 2458.3333333333335,
+        "media_pts_rational": "7375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-11"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.983333333333333,
+        "media_frame": 59,
+        "media_pts_ms": 2458.3333333333335,
+        "media_pts_rational": "7375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-11"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.0,
+        "media_frame": 59,
+        "media_pts_ms": 2458.3333333333335,
+        "media_pts_rational": "7375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-11"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.1,
+        "media_frame": 62,
+        "media_pts_ms": 2583.3333333333335,
+        "media_pts_rational": "7750/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-13"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.116666666666666,
+        "media_frame": 62,
+        "media_pts_ms": 2583.3333333333335,
+        "media_pts_rational": "7750/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-13"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.183333333333334,
+        "media_frame": 64,
+        "media_pts_ms": 2666.6666666666665,
+        "media_pts_rational": "8000/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-15"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.2,
+        "media_frame": 64,
+        "media_pts_ms": 2666.6666666666665,
+        "media_pts_rational": "8000/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-15"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.266666666666667,
+        "media_frame": 66,
+        "media_pts_ms": 2750.0,
+        "media_pts_rational": "2750",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4937,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-17"
+        ],
+        "distances": {
+          "A": 0.6895691924089209,
+          "B": 0.45000840194925223
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.283333333333333,
+        "media_frame": 66,
+        "media_pts_ms": 2750.0,
+        "media_pts_rational": "2750",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-17"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.3,
+        "media_frame": 67,
+        "media_pts_ms": 2791.6666666666665,
+        "media_pts_rational": "8375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-17"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.316666666666666,
+        "media_frame": 67,
+        "media_pts_ms": 2791.6666666666665,
+        "media_pts_rational": "8375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-17"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.333333333333333,
+        "media_frame": 67,
+        "media_pts_ms": 2791.6666666666665,
+        "media_pts_rational": "8375/3",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-17"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.383333333333334,
+        "media_frame": 69,
+        "media_pts_ms": 2875.0,
+        "media_pts_rational": "2875",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-19"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.4,
+        "media_frame": 69,
+        "media_pts_ms": 2875.0,
+        "media_pts_rational": "2875",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-19"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.416666666666667,
+        "media_frame": 69,
+        "media_pts_ms": 2875.0,
+        "media_pts_rational": "2875",
+        "published_pixels_identity": "Unknown",
+        "white_glyph_pixels": 4936,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-19"
+        ],
+        "distances": {
+          "A": 0.6895261845386533,
+          "B": 0.4499159663865546
+        },
+        "playback": true
+      }
+    ],
+    "seen_cue_ids": [
+      "A",
+      "B",
+      "cue-10",
+      "cue-11",
+      "cue-12",
+      "cue-13",
+      "cue-14",
+      "cue-15",
+      "cue-16",
+      "cue-17",
+      "cue-18",
+      "cue-19",
+      "cue-2",
+      "cue-3",
+      "cue-4",
+      "cue-5",
+      "cue-6",
+      "cue-7",
+      "cue-8",
+      "cue-9"
+    ],
+    "content_identity": "White glyph masks matched against actual paused A/B WGC reference pixels; threshold IoU distance <=0.4",
+    "ui_border_excluded_pixels": 2,
+    "pts_source": "Embedded media frame barcode; exact rational PTS from fixture FPS, independent of Clock",
+    "valid": true,
+    "passed": false,
+    "continuous_passed": false,
+    "reference_calibration": {
+      "A": {
+        "capture_pts": 1.4666666666666666,
+        "target_pts": 1.465139833332796
+      },
+      "B": {
+        "capture_pts": 3.283333333333333,
+        "target_pts": 3.2795263333347977
+      }
+    },
+    "clock_offset": 48961.81521926667,
+    "capture_alignment_uncertainty_ms": 16.666666666666668,
+    "exact_window_capture_pts": [
+      8.498689633335744,
+      8.798689633335744
+    ],
+    "scrub_last_frames": [
+      {
+        "capture_pts": 10.033333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.05,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.066666666666666,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.083333333333334,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.1,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.116666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.133333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.15,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.166666666666666,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.183333333333334,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.2,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.216666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.233333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.25,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.266666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.283333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.3,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.316666666666666,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4287,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6368559492495744,
+          "B": 0.0004664179104477612
+        },
+        "playback": false
+      }
+    ],
+    "scrub_passed": true,
+    "exact_seek_last_frames": [
+      {
+        "capture_pts": 8.6,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.616666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.633333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.65,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.666666666666666,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.683333333333334,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.7,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.716666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.733333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.75,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.766666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.783333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4289,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6367574257425742,
+          "B": 0.00046630916297505244
+        },
+        "playback": false
+      }
+    ],
+    "exact_seek_passed": true
+  },
+  {
+    "route": "static",
+    "fps": "24",
+    "viewport": [
+      499,
+      314,
+      858,
+      482
+    ],
+    "frames": 618,
+    "barcode_valid_fraction": 1.0,
+    "references": {
+      "A": 4845,
+      "B": 4486
+    },
+    "boundary_rows": [
+      {
+        "capture_pts": 5.166666666666667,
+        "media_frame": 18,
+        "media_pts_ms": 750.0,
+        "media_pts_rational": "750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.183333333333334,
+        "media_frame": 18,
+        "media_pts_ms": 750.0,
+        "media_pts_rational": "750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.2,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.216666666666667,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.233333333333333,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.25,
+        "media_frame": 20,
+        "media_pts_ms": 833.3333333333334,
+        "media_pts_rational": "2500/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.266666666666667,
+        "media_frame": 20,
+        "media_pts_ms": 833.3333333333334,
+        "media_pts_rational": "2500/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.283333333333333,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.3,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.316666666666666,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.333333333333333,
+        "media_frame": 22,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.35,
+        "media_frame": 22,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.366666666666666,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.383333333333334,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.4,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.416666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4484,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6703249714937286,
+          "B": 0.0008914642299977714
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.433333333333334,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.45,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.466666666666667,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.483333333333333,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.5,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.516666666666667,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.533333333333333,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.55,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.566666666666666,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.583333333333333,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.6,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.616666666666666,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.633333333333334,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.65,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.666666666666667,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.683333333333334,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      }
+    ],
+    "failures": [],
+    "continuous_failures": [
+      {
+        "capture_pts": 6.416666666666667,
+        "media_frame": 48,
+        "media_pts_ms": 2000.0,
+        "media_pts_rational": "2000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-2"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 6.5,
+        "media_frame": 50,
+        "media_pts_ms": 2083.3333333333335,
+        "media_pts_rational": "6250/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4840,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-3"
+        ],
+        "distances": {
+          "A": 0.003092783505154639,
+          "B": 0.6698045927827699
+        },
+        "playback": true
+      }
+    ],
+    "seen_cue_ids": [
+      "A",
+      "B",
+      "cue-10",
+      "cue-11",
+      "cue-12",
+      "cue-13",
+      "cue-14",
+      "cue-15",
+      "cue-16",
+      "cue-17",
+      "cue-18",
+      "cue-19",
+      "cue-2",
+      "cue-3",
+      "cue-4",
+      "cue-5",
+      "cue-6",
+      "cue-7",
+      "cue-8",
+      "cue-9"
+    ],
+    "content_identity": "White glyph masks matched against actual paused A/B WGC reference pixels; threshold IoU distance <=0.4",
+    "ui_border_excluded_pixels": 2,
+    "pts_source": "Embedded media frame barcode; exact rational PTS from fixture FPS, independent of Clock",
+    "valid": true,
+    "passed": true,
+    "continuous_passed": false,
+    "reference_calibration": {
+      "A": {
+        "capture_pts": 1.4333333333333333,
+        "target_pts": 1.4343045999950845
+      },
+      "B": {
+        "capture_pts": 3.25,
+        "target_pts": 3.245732299993688
+      }
+    },
+    "clock_offset": 48976.129282600006,
+    "capture_alignment_uncertainty_ms": 16.666666666666668,
+    "exact_window_capture_pts": [
+      8.466405799990753,
+      8.766405799990753
+    ],
+    "scrub_last_frames": [
+      {
+        "capture_pts": 9.95,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 9.966666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 9.983333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.0,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.016666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.033333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.05,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.066666666666666,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.083333333333334,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.1,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.116666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.133333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.15,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.166666666666666,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.183333333333334,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.2,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.216666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.233333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4485,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6701824401368301,
+          "B": 0.00022291573785109228
+        },
+        "playback": false
+      }
+    ],
+    "scrub_passed": true,
+    "exact_seek_last_frames": [
+      {
+        "capture_pts": 8.566666666666666,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.583333333333334,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.6,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.616666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.633333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.65,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.666666666666666,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.683333333333334,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.7,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.716666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.733333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.75,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4486,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6700399087799316,
+          "B": 0.0004457321149988857
+        },
+        "playback": false
+      }
+    ],
+    "exact_seek_passed": true
+  },
+  {
+    "route": "html",
+    "fps": "24",
+    "viewport": [
+      499,
+      275,
+      858,
+      482
+    ],
+    "frames": 650,
+    "barcode_valid_fraction": 1.0,
+    "references": {
+      "A": 5226,
+      "B": 4697
+    },
+    "boundary_rows": [
+      {
+        "capture_pts": 5.2,
+        "media_frame": 18,
+        "media_pts_ms": 750.0,
+        "media_pts_rational": "750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.216666666666667,
+        "media_frame": 18,
+        "media_pts_ms": 750.0,
+        "media_pts_rational": "750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.233333333333333,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.25,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.266666666666667,
+        "media_frame": 19,
+        "media_pts_ms": 791.6666666666666,
+        "media_pts_rational": "2375/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.283333333333333,
+        "media_frame": 20,
+        "media_pts_ms": 833.3333333333334,
+        "media_pts_rational": "2500/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.3,
+        "media_frame": 20,
+        "media_pts_ms": 833.3333333333334,
+        "media_pts_rational": "2500/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.316666666666666,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.333333333333333,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.35,
+        "media_frame": 21,
+        "media_pts_ms": 875.0,
+        "media_pts_rational": "875",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.366666666666666,
+        "media_frame": 22,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.383333333333334,
+        "media_frame": 22,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.4,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.416666666666667,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.433333333333334,
+        "media_frame": 23,
+        "media_pts_ms": 958.3333333333334,
+        "media_pts_rational": "2875/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.0040083985493414775,
+          "B": 0.6308095435112399
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.45,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.466666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.483333333333333,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.5,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.516666666666667,
+        "media_frame": 25,
+        "media_pts_ms": 1041.6666666666667,
+        "media_pts_rational": "3125/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.533333333333333,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.55,
+        "media_frame": 26,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.566666666666666,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.583333333333333,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.6,
+        "media_frame": 27,
+        "media_pts_ms": 1125.0,
+        "media_pts_rational": "1125",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.616666666666666,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.633333333333334,
+        "media_frame": 28,
+        "media_pts_ms": 1166.6666666666667,
+        "media_pts_rational": "3500/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.65,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.666666666666667,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.683333333333334,
+        "media_frame": 29,
+        "media_pts_ms": 1208.3333333333333,
+        "media_pts_rational": "3625/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.7,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.716666666666667,
+        "media_frame": 30,
+        "media_pts_ms": 1250.0,
+        "media_pts_rational": "1250",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      }
+    ],
+    "failures": [],
+    "continuous_failures": [],
+    "seen_cue_ids": [
+      "A",
+      "B",
+      "cue-10",
+      "cue-11",
+      "cue-12",
+      "cue-13",
+      "cue-14",
+      "cue-15",
+      "cue-16",
+      "cue-17",
+      "cue-18",
+      "cue-19",
+      "cue-2",
+      "cue-3",
+      "cue-4",
+      "cue-5",
+      "cue-6",
+      "cue-7",
+      "cue-8",
+      "cue-9"
+    ],
+    "content_identity": "White glyph masks matched against actual paused A/B WGC reference pixels; threshold IoU distance <=0.4",
+    "ui_border_excluded_pixels": 2,
+    "pts_source": "Embedded media frame barcode; exact rational PTS from fixture FPS, independent of Clock",
+    "valid": true,
+    "passed": true,
+    "continuous_passed": true,
+    "reference_calibration": {
+      "A": {
+        "capture_pts": 1.45,
+        "target_pts": 1.4481143666664138
+      },
+      "B": {
+        "capture_pts": 3.2666666666666666,
+        "target_pts": 3.259939766666503
+      }
+    },
+    "clock_offset": 48990.86305513333,
+    "capture_alignment_uncertainty_ms": 16.666666666666668,
+    "exact_window_capture_pts": [
+      8.497882766663679,
+      8.79788276666368
+    ],
+    "scrub_last_frames": [
+      {
+        "capture_pts": 10.016666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.033333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.05,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.066666666666666,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.083333333333334,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.1,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.116666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.133333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.15,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.166666666666666,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.183333333333334,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.2,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.216666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.233333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.25,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.266666666666667,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.283333333333333,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 10.3,
+        "media_frame": 36,
+        "media_pts_ms": 1500.0,
+        "media_pts_rational": "1500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4668,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6338028169014085,
+          "B": 0.015889830508474576
+        },
+        "playback": false
+      }
+    ],
+    "scrub_passed": true,
+    "exact_seek_last_frames": [
+      {
+        "capture_pts": 8.6,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.616666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.633333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.65,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.666666666666666,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.683333333333334,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.7,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.716666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.733333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.75,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.766666666666667,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      },
+      {
+        "capture_pts": 8.783333333333333,
+        "media_frame": 24,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6316878102592388,
+          "B": 0.0004257130693912303
+        },
+        "playback": false
+      }
+    ],
+    "exact_seek_passed": true
+  }
+]
