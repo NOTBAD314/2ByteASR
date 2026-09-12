@@ -42,6 +42,9 @@ def main():
         TWOBYTEASR_BOUNDARY_PANELS=args.panels, TWOBYTEASR_PLAYBACK_PROBE='1',
         TWOBYTEASR_PLAYBACK_PROBE_LIMIT='1500000', TWOBYTEASR_TAIL_ABLATION=args.ablation,
         TWOBYTEASR_TAIL_SELECTED=args.selected)
+    os.environ['TWOBYTEASR_TAIL_DPR']=str(args.dpi)
+    os.environ['TWOBYTEASR_TAIL_CAPTION']=args.caption
+    os.environ['TWOBYTEASR_TAIL_TRACKS']=str(args.tracks)
     os.environ['TWOBYTEASR_TAIL_WINDOW_MS']=str(round(args.window_seconds*1000))
     os.environ['TWOBYTEASR_PLAYBACK_PROBE_DETAIL']=args.probe
     os.environ['TWOBYTEASR_TAIL_GC_PRESSURE']='1' if args.exercise_gc_limit else '0'
@@ -65,6 +68,28 @@ def main():
     if args.actual:
         if source is None: raise ValueError('--actual requires --project')
         project = source
+        active_speakers = list(dict.fromkeys(cue.speaker_id for cue in project.cues))
+        provenance['original_active_subtitle_tracks']=len(active_speakers)
+        if len(active_speakers) > args.tracks:
+            raise ValueError('Refusing to remove original subtitle tracks for an actual-project audit')
+        if args.tracks == 2 and len(active_speakers) == 1:
+            from copy import copy
+            original_cues = tuple(project.cues)
+            speaker = copy(next(item for item in project.speakers if item.id == active_speakers[0]))
+            existing = {item.id for item in project.speakers}
+            speaker.id = 'AUDIT-SECOND'
+            while speaker.id in existing: speaker.id += '-B'
+            project.speakers.append(speaker)
+            cue_ids = {cue.id for cue in project.cues}
+            for original_cue in original_cues:
+                copied = deepcopy(original_cue)
+                copied.id = 'AUDIT-SECOND-'+original_cue.id
+                while copied.id in cue_ids: copied.id += '-B'
+                copied.speaker_id = speaker.id
+                cue_ids.add(copied.id)
+                project.cues.append(copied)
+            provenance['track_transform']=dict(operation='duplicate_each_source_cue_once',
+                copied_cue_count=len(original_cues), times_text_and_appearance_preserved=True)
         seconds = project.media.duration_ms/1000-.1
         count = len({c.start_ms for c in project.cues})
     else:
@@ -85,13 +110,18 @@ def main():
                 template = source.cues[index % len(source.cues)] if source and source.cues else None
                 cue = StudioCue(f'T{track+1}-{index:04}',250+index*225,475+index*225,
                                 corpus[index]['text'] if corpus else template.text if template else f'第{index+1}条字幕', f'S0{track+1}')
-                if template and args.caption=='static': cue.style_id=template.style_id
+                if template and args.caption=='static':
+                    identity = (cue.id, cue.start_ms, cue.end_ms, cue.text, cue.speaker_id)
+                    cue = deepcopy(template)
+                    cue.id, cue.start_ms, cue.end_ms, cue.text, cue.speaker_id = identity
                 cues.append(cue)
         project = SubtitleProject(media=StudioMedia(str(media), duration_ms=duration,width=1920,height=1080),
             speakers=[StudioSpeaker(f'S0{i+1}') for i in range(args.tracks)], cues=cues)
         if source:
             project.generation_metadata = deepcopy(source.generation_metadata)
-            if args.caption=='static': project.style_recipes = deepcopy(source.style_recipes)
+            if args.caption=='static':
+                project.styles = deepcopy(source.styles)
+                project.style_recipes = deepcopy(source.style_recipes)
         hydrate_media_contract(project, probe_media_identity(str(media)))
     if args.caption=='html':
         theme_path = args.theme or root/'examples/web-themes/balatro-object-motion-20260911/A/theme.json'
@@ -105,6 +135,7 @@ def main():
     provenance['media_duration_ms']=project.media.duration_ms
     provenance['media_video_metadata']=[a.video_metadata for a in project.media_pool]
     provenance['requested_rate']=1.0
+    provenance['actual_active_subtitle_tracks']=len({cue.speaker_id for cue in project.cues})
     (out/'provenance.json').write_text(json.dumps(provenance,ensure_ascii=False,indent=2),encoding='utf8')
     os.environ['TWOBYTEASR_TAIL_SECONDS']=str(seconds)
     os.environ['TWOBYTEASR_BOUNDARY_COUNT']=str(count)

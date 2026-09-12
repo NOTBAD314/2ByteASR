@@ -224,6 +224,20 @@ def start(window, out):
             result['omitted_probe_stages'] = (
                 ['Qt dispatcher/events', 'native messages', 'watchdog/GIL stacks', 'worker/GUI method spans']
                 if probe.LIGHT else [])
+            requested_dpr = float(os.environ.get('TWOBYTEASR_TAIL_DPR','1.5'))
+            screens = QApplication.screens()
+            result['display'] = dict(requested_dpr=requested_dpr, initial_dpr=window.devicePixelRatioF(),
+                available_screen_dprs=[screen.devicePixelRatio() for screen in screens])
+            if abs(window.devicePixelRatioF()-requested_dpr) > .01:
+                screen = next((s for s in screens if abs(s.devicePixelRatio()-requested_dpr)<=.01), None)
+                if screen is not None:
+                    window.windowHandle().setScreen(screen)
+                    geometry = screen.availableGeometry()
+                    window.move(geometry.x()+16, geometry.y()+16)
+                    pump(.25)
+            result['display']['actual_dpr']=window.devicePixelRatioF()
+            if abs(window.devicePixelRatioF()-requested_dpr) > .01:
+                raise AssertionError(f'Requested DPR {requested_dpr}, actual {window.devicePixelRatioF()}; timing aborted')
             window.raise_(); window.activateWindow()
             page.video.controller.set_volume(0)
             page.video.set_paused(True)
@@ -296,9 +310,24 @@ def start(window, out):
                 video_fps=[asset.video_metadata.get('fps') for asset in page.project.media_pool],
                 visual_timer_ms=page.video._timer.interval(),
                 ui_flush_timer_ms=page._ensure_playhead_flush_timer().interval(),
-                cues=len(page.project.cues), tracks=len(page.project.speakers),
+                cues=len(page.project.cues), tracks=len({cue.speaker_id for cue in page.project.cues}),
+                speaker_records=len(page.project.speakers),
                 timeline_window_ms=page.timeline.visible_duration_ms, follow=page.follow_playhead_toggle.isChecked(),
                 list_visible=page.cue_list_panel.isVisible(), inspector_visible=page.context_panel.isVisible())
+            recipes = [page.project.style_recipes.get(cue.style_id,{}) for cue in page.project.cues]
+            result['effective_caption_routes'] = dict(
+                engines=sorted({str(recipe.get('engine') or 'native') for recipe in recipes}),
+                html_cues=sum(bool(recipe.get('webTheme')) for recipe in recipes),
+                visual_graph_cues=sum(bool(recipe.get('visualGraph')) for recipe in recipes))
+            requested_caption = os.environ.get('TWOBYTEASR_TAIL_CAPTION','html')
+            routes = result['effective_caption_routes']
+            route_ok = (routes['html_cues']==len(recipes) if requested_caption=='html' else
+                routes['html_cues']==0 and routes['visual_graph_cues']>0 and 'remotion' in routes['engines']
+                if requested_caption=='static' else routes['html_cues']==0 and routes['visual_graph_cues']==0)
+            if not route_ok:
+                raise AssertionError(f'Requested {requested_caption}, effective caption routes {routes}')
+            if result['configuration']['tracks'] != int(os.environ.get('TWOBYTEASR_TAIL_TRACKS','2')):
+                raise AssertionError('Actual active subtitle tracks do not match the requested matrix condition')
             selection = page.selected_cue_id
             page.timeline.setFocus(); page.undo_stack.setClean()
             probe.EVENTS.clear()
