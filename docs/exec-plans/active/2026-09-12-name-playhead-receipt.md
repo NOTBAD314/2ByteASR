@@ -46,6 +46,9 @@
 - 完整审阅全部35份active计划、PROJECT_STATE、studio/packaging架构和KNOWN_ISSUES；找不到字面README(3).md，以用户直接指定且有本地修改的最新归档README为交付资料，该文件保持原样。
 - 完成页/receipt源码里程碑：全宽等分60px主按钮、同形式次操作、窄窗上下布局；共享receipt跨prepared job/重试记录开始到os.replace的monotonic耗时，最终容器bitrate与真实bytes/duration交叉校验。10项新增测试修前失败、修后通过（receipt-before.txt / receipt-after.txt），尚未headed与冻结验证。
 - 首轮150%DPI真实普通字幕导出12.016s，最终80903943 bytes/57.55s，metadata 11246421 bps与计算11246421.268 bps相符。宽/中路径底线、三宽16:9、全部操作可达、真实Explorer选中文件、Enter/Esc/移动/失败/tooltip/再次导出设置均通过；发现旧QSS min-height覆盖setFixedHeight导致主按钮实际46px，已修QSS、待重验。边框1px导致审计内容边界应为29而非28，已修审计，以真实contentsRect为准。
+- 150%DPI r2普通压制11.109s，宽中窄全部几何/交互检查通过，实际主按钮60px。e4debbd保存完成页/receipt里程碑。独立审查发现完整解码结束后至publish之间的取消竞态，新增最终取消检查，11项receipt统计/取消测试全过（新取消项先失败再通过），既有2项另过。
+- agy外发本轮附件及两完成页截图被自动审批拒绝，原因为未识别附件中的针对性授权。未绕过，改本地逐图复核；不把它记为用户未授权或已获得外部视觉通过。
+- AI里程碑e025b72：40项契约全过、旧源对应25失败/15通过（含新增符号缺失，不全冒称旧运行行为差），相关8文件73项通过。旧test_theme_v2_panel两失败已在旧源重现；一次旧tmp字体锁导致10setup-error的失败也保留，换新隔离目录后40/40。真实正常入口/冻结待验。
 
 ## Blockers
 尚无外部阻塞；所有验收门待本轮证据，旧未通过项继续开放。

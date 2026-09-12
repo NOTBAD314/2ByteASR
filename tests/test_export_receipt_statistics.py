@@ -73,3 +73,16 @@ def test_elapsed_rounding_preserves_tenths_and_carries_minutes():
     assert elapsed_text(110.6) == '1 分 50.6 秒'
     assert elapsed_text(59.96) == '1 分 0.0 秒'
     assert elapsed_text(None) == '—'
+
+
+def test_cancel_after_validation_preserves_existing_output(tmp_path):
+    from twobyteasr.export_validation import record_completion, publish_output
+    final = tmp_path/'final.mp4'; final.write_bytes(b'previous verified output')
+    staged = tmp_path/'staged.mp4'; staged.write_bytes(b'new validated output')
+    job = RenderJob('', '', str(final))
+    @record_completion
+    def render(job):
+        publish_output(staged, final, job, {'format': {'duration': '2'}}, cancelled=lambda: True)
+    with pytest.raises(InterruptedError): render(job)
+    assert final.read_bytes() == b'previous verified output'
+    assert job.completion_metadata == {}

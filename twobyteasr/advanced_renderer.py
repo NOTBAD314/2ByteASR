@@ -1305,7 +1305,7 @@ class AdvancedRendererBackend:
             metadata = validate_output(ffmpeg_path, partial, duration=duration, fps=fps, cancelled=cancelled,preview_path=job.completion_preview_path)
             if trace:
                 trace("validated_output", metadata)
-            publish_output(partial, output, job, metadata)
+            publish_output(partial, output, job, metadata, cancelled=cancelled)
             timings["mux"] = time.perf_counter() - mux_started
         timings["wall"] = time.perf_counter() - started
         if progress:

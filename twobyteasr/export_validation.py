@@ -62,9 +62,11 @@ def record_completion(function):
     return run
 
 
-def publish_output(staged, output, job, metadata):
+def publish_output(staged, output, job, metadata, *, cancelled=None):
     """Publish the validated bytes and freeze elapsed time before any UI callback."""
     statistics = completion_statistics(staged, metadata)
+    if cancelled and cancelled():
+        raise InterruptedError('render cancelled before publication')
     os.replace(staged, output)
     published = time.monotonic()
     receipt = job.completion_metadata

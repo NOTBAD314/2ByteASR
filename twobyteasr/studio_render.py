@@ -841,7 +841,7 @@ def _run_render_attempt(
         from .export_validation import validate_output
         metadata = validate_output(ffmpeg_path,temporary,duration=job.duration_seconds,fps=job.settings.fps,cancelled=cancelled,preview_path=job.completion_preview_path)
         if trace: trace('validated_output',metadata)
-        publish_output(temporary, output, job, metadata)
+        publish_output(temporary, output, job, metadata, cancelled=cancelled)
     finally:
         temporary.unlink(missing_ok=True)
     if progress:
