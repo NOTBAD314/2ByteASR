@@ -53,6 +53,11 @@
 - 根回归15文件逐文件隔离运行；14文件首遍通过，export_field_layout抓到新布局成员actions遮蔽QWidget.actions()，已改为primary_actions，定向重验通过，修前失败日志保留。receipt统计含最终取消保护11项+既有receipt2项通过。
 - 正常AI首轮a55d056cdd794b98980048df041db02d三稿名称均合法，原始响应bytes/hash相符；复合class选择器被现有MotionSpec协议拒绝。e89d660补共享完整MotionSpec schema/提示与精确字段路径，12项修前失败、补后相关80项通过；原稿未修改，第二次正常入口待验。
 - 播放最小改动接入后32 cue双轨短测：边界P99 34.787/max40.626ms、heartbeat max29.800ms，严格paint门仍未通过。64个cue独立采样、暂停及无编辑副作用通过，继续分析Qt绘制遍历延迟。
+- fd9d5c2保存播放最小实现与分层审计：8项新增、既有Clock/seek/时间轴7文件123项通过；没有加入第二时钟或同步repaint。GC仅延后自动gen2，128MiB私有内存增量触发恢复阈值每1秒检查，不是内存硬上限；暂停/隐藏/关闭恢复，显式collect仍可运行。透明cursor仍受Qt backingstore遍历影响，workspace opaque消融未稳定通过，不入生产。
+- 正常AI第二次a0c74b80d0984179a649ce54de56ff4b名称均合法，一稿from/to属性集合不一致（提示已明示，模型违约）；第三次4476630069394587b30a79d546de0d06采用显式opacity有限动画新brief，全部motion遵从但三稿把宿主容器写入stageHtml。进一步完整审查确认authored入口未承接旧v2技术附录，Schema也未约束stageHtml。原稿全保留，完整契约补全中，不把受限新brief说成复杂动画成功。
+- 12933d5保护最终成片发布：不覆盖通过Windows原子rename/POSIX原子link实现，显式覆盖才replace；发布后通知/清理异常保留成功receipt并记warning，不触发编码重试。receipt/publish23项和既有队列/覆盖/回退5项通过；此后待真实三路径重验。
+- 正常入口P6.2源码回归22门通过（source-p62）：实际媒体副本ingest、波形、真实filmstrip像素、同名合成XML配对、锁定拒绝剪切、解锁10刀、Undo/Redo、重锁、保存与on_ready后全新对象重开。审查提前修正旧脚本不等待异步open的假阳性风险；启动空夹具不再引用原媒体，QT与native截图分开验证，实际视频正常。
+- source1000首轮按墙钟停止过早：最后位置224864ms，仅999段/1998个双轨cue采样，必须标覆盖未完成；P99/max36.326/49.740ms、heartbeat39.412ms，GC增长峰值67.5MiB。修审计按末cue结束而非预估墙钟判断，最多追加10秒同一次正常播放；失败样本保留，待重跑。
 
 ## Blockers
 尚无外部阻塞；所有验收门待本轮证据，旧未通过项继续开放。
