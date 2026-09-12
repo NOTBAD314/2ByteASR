@@ -1,0 +1,19 @@
+........                                                                 [100%]
+============================== warnings summary ===============================
+tests/test_cue_boundary_ownership.py::test_playback_activity_never_materializes_selection_or_transactions
+tests/test_cue_boundary_ownership.py::test_visibility_and_reverse_seek_are_independent_of_editor
+tests/test_cue_boundary_ownership.py::test_selection_shares_frozen_render_metadata
+tests/test_cue_boundary_ownership.py::test_selection_shares_frozen_render_metadata
+tests/test_cue_boundary_ownership.py::test_timeline_activity_keeps_static_raster_and_selection
+tests/test_cue_boundary_ownership.py::test_background_cache_prepares_all_lookahead_cues_and_preserves_style
+tests/test_cue_boundary_ownership.py::test_background_cache_prepares_all_lookahead_cues_and_preserves_style
+  C:\Users\12\Desktop\2ByteASR\twobyteasr\studio_project.py:242: DeprecationWarning: Function: 'QColor.isValidColor(const QString &name)' is marked as deprecated, please check the documentation for more information.
+    if not QColor.isValidColor(color):
+
+tests/test_cue_boundary_ownership.py::test_timeline_activity_keeps_static_raster_and_selection
+tests/test_cue_boundary_ownership.py::test_timeline_activity_keeps_static_raster_and_selection
+  C:\Users\12\Desktop\2ByteASR\twobyteasr\studio_cue_table.py:51: DeprecationWarning: Function: 'QColor.isValidColor(const QString &name)' is marked as deprecated, please check the documentation for more information.
+    if speaker.id == speaker_id and QColor.isValidColor(speaker.color):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+8 passed, 9 warnings in 3.43s

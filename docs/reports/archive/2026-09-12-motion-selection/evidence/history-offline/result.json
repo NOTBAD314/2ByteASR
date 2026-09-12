@@ -1,0 +1,57 @@
+[
+  {
+    "parent_request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "source_sha256": "690064024e7c103e377419337bc7e8fa18640e9ca69d8fb2df641592db41b69d",
+    "mode": "offline validator/patch fixture",
+    "real_provider": false,
+    "applied_to_project": false,
+    "before_error": "candidates[0].generated_source: motionSpec.tracks[0].from.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。",
+    "allowed_paths": [
+      "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY"
+    ],
+    "changed_paths": [
+      "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY"
+    ],
+    "patches": [
+      {
+        "path": "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+        "before": 180,
+        "after": 70
+      }
+    ],
+    "status": "full-contract-rejected",
+    "after_error": "candidates[0].generated_source: motionSpec.tracks[4].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。",
+    "original_unchanged": true
+  },
+  {
+    "parent_request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "source_sha256": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+    "mode": "offline validator/patch fixture",
+    "real_provider": false,
+    "applied_to_project": false,
+    "before_error": "candidates[0].generated_source: motionSpec.tracks[1].to.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。",
+    "allowed_paths": [
+      "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+      "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY"
+    ],
+    "changed_paths": [
+      "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+      "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY"
+    ],
+    "patches": [
+      {
+        "path": "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+        "before": 180,
+        "after": 70
+      },
+      {
+        "path": "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+        "before": -180,
+        "after": -70
+      }
+    ],
+    "status": "full-contract-rejected",
+    "after_error": "candidates[0].generated_source: GSAP主题的所有图层应放在cueHtml中，统一随cue结束清除",
+    "original_unchanged": true
+  }
+]

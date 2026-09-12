@@ -1,0 +1,612 @@
+{
+  "passed": true,
+  "build": {
+    "app_version": "0.2.0",
+    "git_sha": "13197b6b8a57942fd54a72eae0b41f597fbe7de7",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+    "source_file_count": 575
+  },
+  "checks": {
+    "project_is_isolated": true,
+    "media_is_copied": true,
+    "open_export_reachable": true,
+    "target_is_isolated": true,
+    "target_absent_at_validation": true,
+    "start_export_reachable": true,
+    "real_html_composition": true,
+    "normal_worker_running": true,
+    "normal_no_overwrite_policy": true,
+    "html_renderer_process_owned": true,
+    "target_not_published_before_cancel": true,
+    "same_target_old_copy_created": true,
+    "real_temporary_render_directory": true,
+    "single_cancel_button": true,
+    "safe_cancel_reachable": true,
+    "cancel_signal_received": true,
+    "cancel_latency": true,
+    "no_success_signal": true,
+    "no_failure_signal": true,
+    "owned_tree_exited": true,
+    "old_output_preserved": true,
+    "seed_preserved": true,
+    "no_success_receipt": true,
+    "cancelled_setup_shown": true,
+    "no_success_page": true,
+    "no_temporary_render_dirs": true,
+    "no_completion_thumbnail": true
+  },
+  "real_user_click": false,
+  "user_verified": false,
+  "entry": "normal Studio render button -> normal export button -> safe cancel button",
+  "fixture": "An old output copy is created at the accepted target after HTML composition begins.",
+  "clicks": [
+    {
+      "button": "open_export",
+      "at": 1.036876400001347
+    },
+    {
+      "button": "start_export",
+      "at": 1.6679547999992792
+    },
+    {
+      "button": "safe_cancel",
+      "at": 18.952114700001403
+    }
+  ],
+  "old_sha256": "2a84d514b205a306258a73835940fa86c9418b20f887943998e53c2344ac41df",
+  "competing_copy_sha256": "2a84d514b205a306258a73835940fa86c9418b20f887943998e53c2344ac41df",
+  "temporary_dirs_during_render": [
+    "2byteasr-advanced-gg1kjk4y"
+  ],
+  "cancel_return_ms": 513.3884999995644,
+  "temporary_render_dirs": [],
+  "elapsed_seconds": 20.223652600001515,
+  "owned": [
+    {
+      "pid": 25356,
+      "created": 1789195943.880609,
+      "name": "node.exe",
+      "parent": 19520,
+      "export_root": true,
+      "export_arguments": [
+        "2byteasr-advanced-gg1kjk4y\\html-segments.json"
+      ]
+    },
+    {
+      "pid": 4092,
+      "created": 1789195943.884948,
+      "name": "conhost.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 46260,
+      "created": 1789195945.0748792,
+      "name": "chrome.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 41676,
+      "created": 1789195945.0896728,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 30836,
+      "created": 1789195945.186693,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 50760,
+      "created": 1789195945.1924198,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 49260,
+      "created": 1789195945.2070322,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 36400,
+      "created": 1789195945.2591012,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 25712,
+      "created": 1789195945.3000107,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 52808,
+      "created": 1789195945.382725,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 48632,
+      "created": 1789195945.6230311,
+      "name": "cmd.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 14740,
+      "created": 1789195945.62979,
+      "name": "conhost.exe",
+      "parent": 48632,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 52484,
+      "created": 1789195945.6507504,
+      "name": "taskkill.exe",
+      "parent": 48632,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 43880,
+      "created": 1789195945.9075098,
+      "name": "chrome-headless-shell.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 4404,
+      "created": 1789195945.9180725,
+      "name": "conhost.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 36740,
+      "created": 1789195945.992422,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 53108,
+      "created": 1789195946.0001512,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 30696,
+      "created": 1789195946.006998,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 37584,
+      "created": 1789195946.0173512,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 20616,
+      "created": 1789195946.5788217,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 29604,
+      "created": 1789195946.5852163,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 50160,
+      "created": 1789195946.5915575,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 41812,
+      "created": 1789195946.598184,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    }
+  ],
+  "alive": [],
+  "success_signals": [],
+  "failure_signals": [],
+  "application_children": [
+    {
+      "pid": 47140,
+      "created": 1789195926.961269,
+      "name": "mpv.exe",
+      "parent": 19520,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 47172,
+      "created": 1789195927.1608095,
+      "name": "python.exe",
+      "parent": 19520,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 52628,
+      "created": 1789195927.5559561,
+      "name": "python.exe",
+      "parent": 19520,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 48364,
+      "created": 1789195927.5622468,
+      "name": "conhost.exe",
+      "parent": 52628,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 37624,
+      "created": 1789195927.5852935,
+      "name": "python.exe",
+      "parent": 52628,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 47044,
+      "created": 1789195939.8169928,
+      "name": "node.exe",
+      "parent": 19520,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 34676,
+      "created": 1789195939.8329098,
+      "name": "conhost.exe",
+      "parent": 47044,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 50748,
+      "created": 1789195939.9791546,
+      "name": "chrome.exe",
+      "parent": 47044,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 50876,
+      "created": 1789195940.001155,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 53116,
+      "created": 1789195940.0939436,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 14792,
+      "created": 1789195940.098977,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 53488,
+      "created": 1789195940.1189492,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 31516,
+      "created": 1789195940.1526651,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 34476,
+      "created": 1789195940.1708248,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 46496,
+      "created": 1789195941.3072436,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 50500,
+      "created": 1789195941.7794173,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 10368,
+      "created": 1789195942.36311,
+      "name": "chrome.exe",
+      "parent": 50748,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 54212,
+      "created": 1789195943.3974528,
+      "name": "cmd.exe",
+      "parent": 47044,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 20748,
+      "created": 1789195943.40403,
+      "name": "conhost.exe",
+      "parent": 54212,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 35284,
+      "created": 1789195943.418772,
+      "name": "taskkill.exe",
+      "parent": 54212,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 25356,
+      "created": 1789195943.880609,
+      "name": "node.exe",
+      "parent": 19520,
+      "export_root": true,
+      "export_arguments": [
+        "2byteasr-advanced-gg1kjk4y\\html-segments.json"
+      ]
+    },
+    {
+      "pid": 4092,
+      "created": 1789195943.884948,
+      "name": "conhost.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 46260,
+      "created": 1789195945.0748792,
+      "name": "chrome.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 41676,
+      "created": 1789195945.0896728,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 30836,
+      "created": 1789195945.186693,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 50760,
+      "created": 1789195945.1924198,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 49260,
+      "created": 1789195945.2070322,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 36400,
+      "created": 1789195945.2591012,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 25712,
+      "created": 1789195945.3000107,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 52808,
+      "created": 1789195945.382725,
+      "name": "chrome.exe",
+      "parent": 46260,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 48632,
+      "created": 1789195945.6230311,
+      "name": "cmd.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 14740,
+      "created": 1789195945.62979,
+      "name": "conhost.exe",
+      "parent": 48632,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 52484,
+      "created": 1789195945.6507504,
+      "name": "taskkill.exe",
+      "parent": 48632,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 43880,
+      "created": 1789195945.9075098,
+      "name": "chrome-headless-shell.exe",
+      "parent": 25356,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 4404,
+      "created": 1789195945.9180725,
+      "name": "conhost.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 36740,
+      "created": 1789195945.992422,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 53108,
+      "created": 1789195946.0001512,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 30696,
+      "created": 1789195946.006998,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 37584,
+      "created": 1789195946.0173512,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 20616,
+      "created": 1789195946.5788217,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 29604,
+      "created": 1789195946.5852163,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 50160,
+      "created": 1789195946.5915575,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    },
+    {
+      "pid": 41812,
+      "created": 1789195946.598184,
+      "name": "chrome-headless-shell.exe",
+      "parent": 43880,
+      "export_root": false,
+      "export_arguments": []
+    }
+  ],
+  "receipt": {},
+  "source_files_unchanged": true,
+  "process_exit_code": 0,
+  "application_children_after_exit": []
+}

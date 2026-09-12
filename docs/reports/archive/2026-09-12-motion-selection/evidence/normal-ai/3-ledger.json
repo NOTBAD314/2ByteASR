@@ -1,0 +1,1342 @@
+{
+  "version": "caption-creative-source-3",
+  "raw_user_prompt": "最后一轮明确修正上一轮技术违约：你的backgroundPositionX返回了0%/100%字符串而被拒绝。此轮MotionSpec只能使用opacity、y两个数值属性，严禁backgroundPositionX、backgroundPositionY、rotation、rotationX、rotationY、clipPath和百分比字符串。静态CSS完成材质，不要动态材质反射轨道。设计三款底部居中、完整清楚的游戏对白：A纸签，B金属牌，C珐琅条。A用div根+span正文+i折角；B用div根+两个div端帽（每个内两个i）+p正文；C用div根+一组div边缘（内四个span）+strong正文，三稿必须不同的标签树层级。所有字体Source Han Sans SC，font-weight:900，font-size:var(--wt-size)，appearance.fontSize=62，奶白实心正文+2px深色描边，正文设置paint-order:stroke fill。根width:max-content;left:50%;bottom:8%;position:absolute;transform:translateX(-50%)。主体和局部装饰自适应句长，透明全画布。每个正文保持完整汉字，不能透明、不能裁切。MotionSpec每稿只需两条，build从opacity=0,y=12到opacity=1,y=0，resolve从opacity=1,y=0到opacity=0,y=-8；selector只能是正文或包围整个物件的单class，不能定位宿主或复合选择器。from/to同组属性。stageHtml和stageCss必须空字符串。三稿每个都有独立中文名称和稳定id，ColorRole六用途、MaterialContract和MotionContract语义完整，材质纹理只由静态CSS小幅呈现。",
+  "raw_prompt_hash": "e1279ad04bd1d736e4c4dafea13a797acce53c0fdf8888f7f566da20a92eebd9",
+  "reference_files": [
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\motion-selection-20260912\\normal-ai-r3\\local\\2ByteASR\\SubtitleStudioPreview\\ai-context\\visual-design-1-e7c60871.jpg",
+      "role": "current-media",
+      "exists": true,
+      "sha256": "f738bbf832251d7f3983c97e4cca4fcdf6432f8d2dd24f23667208b58fc7d298"
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\assets\\theme-references\\balatro-crt-mult.html",
+      "role": "accepted-history",
+      "exists": true,
+      "sha256": "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9"
+    }
+  ],
+  "accepted_positive_references": [
+    {
+      "name": "旧版 Balatro CRT Mult",
+      "acceptance": "用户在本轮明确列作较满意的历史参考",
+      "path": "assets/theme-references/balatro-crt-mult.html",
+      "sha256": "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9"
+    }
+  ],
+  "negative_references": [
+    {
+      "candidate_id": "grok-open-keel",
+      "provider": "grok_account",
+      "model": "grok-4.6",
+      "spec_version": "caption-design-spec-1",
+      "design_spec": {
+        "version": "caption-design-spec-1",
+        "name": "琥珀舷刃",
+        "concept": "沿木筏舷缘的开放折面托底，暖琥珀字芯配松墨内描。入场规划为一次折射扫描锁定，保持只留局部边缘高光。",
+        "typography": {
+          "family": "Smiley Sans",
+          "weight": 800,
+          "size": 140,
+          "tracking": 0.8,
+          "tilt": -1
+        },
+        "fill_gradient": {
+          "angle": 176,
+          "colors": [
+            "#FFF0CB",
+            "#E9B362",
+            "#C08442"
+          ]
+        },
+        "inner_dark_stroke": {
+          "color": "#183B33",
+          "width": 3.6
+        },
+        "outer_light_stroke": {
+          "color": "#F8E0B1",
+          "width": 5.6
+        },
+        "shadow": {
+          "color": "#0C1916",
+          "opacity": 0.24,
+          "blur": 16,
+          "y": 5
+        },
+        "backplate": {
+          "structure": "signal_fin",
+          "color": "#263C35",
+          "edge": "#C79B5D",
+          "height": 132,
+          "width_percent": 70
+        },
+        "material": {
+          "kind": "brushed",
+          "intensity": 0.08
+        },
+        "accent_elements": [
+          {
+            "kind": "facet",
+            "color": "#E6BD79"
+          }
+        ],
+        "entrance": {
+          "semantic": "refraction_scan",
+          "duration_ms": 280
+        },
+        "hold": {
+          "semantic": "local_highlight",
+          "intensity": 0.08
+        },
+        "exit": {
+          "semantic": "hard_hide",
+          "duration_ms": 0
+        },
+        "performance_level": "low",
+        "forbidden_patterns": [
+          "冰蓝矩形框配浅色或白色字芯",
+          "浅色作为第一圈描边导致字缘发虚",
+          "emoji、随机星星、无语义粒子、整屏闪光",
+          "廉价弹跳与clearProps all",
+          "全屏暗板压住游戏原画面",
+          "结束残留上一句字幕"
+        ],
+        "asset_requirements": []
+      },
+      "screenshots": [
+        "examples/web-themes/provider-static-20260911/grok-open-keel/game.png",
+        "examples/web-themes/provider-static-20260911/grok-open-keel/detail-1to1.png"
+      ],
+      "user_selected": false,
+      "user_rating": 3,
+      "accepted": false,
+      "verification": {
+        "inner_is_theme_dark": true,
+        "outer_is_wider": true,
+        "stroke_contrast": true,
+        "brightest_fill_visible": true,
+        "gradient_low_stop_luminance": 0.2810234343888147,
+        "font_loaded": true,
+        "single_line": true,
+        "unique_semantic_text": true,
+        "no_script_errors": true,
+        "text_in_safe_zone": true,
+        "transparent_outside_caption": true,
+        "visible_pixels": true
+      },
+      "formal_theme_applied": false,
+      "animation_export": "not requested before selection",
+      "rating_source": "用户2026-09-11原始要求；三稿全部负面"
+    },
+    {
+      "candidate_id": "codex-jade-ticket",
+      "provider": "codex_cli",
+      "model": "CLI default (runtime name unavailable)",
+      "spec_version": "caption-design-spec-1",
+      "design_spec": {
+        "version": "caption-design-spec-1",
+        "name": "潮汐压印舷签",
+        "concept": "以游戏场景的水绿色为环境基底，用暖玉字芯与深青压印票根建立冷暖分层；短促压力锁定构成签名效果。",
+        "typography": {
+          "family": "ZCOOL QingKe HuangYou",
+          "weight": 700,
+          "size": 132,
+          "tracking": 1,
+          "tilt": -1
+        },
+        "fill_gradient": {
+          "angle": 90,
+          "colors": [
+            "#FFF1B8",
+            "#E8C878",
+            "#B87935"
+          ]
+        },
+        "inner_dark_stroke": {
+          "color": "#163C3B",
+          "width": 4
+        },
+        "outer_light_stroke": {
+          "color": "#BDE8D2",
+          "width": 7
+        },
+        "shadow": {
+          "color": "#102D2C",
+          "opacity": 0.28,
+          "blur": 16,
+          "y": 5
+        },
+        "backplate": {
+          "structure": "pressed_ticket",
+          "color": "#173F3A",
+          "edge": "#79BBA2",
+          "height": 126,
+          "width_percent": 74
+        },
+        "material": {
+          "kind": "woven",
+          "intensity": 0.11
+        },
+        "accent_elements": [
+          {
+            "kind": "seal",
+            "color": "#D89B45"
+          },
+          {
+            "kind": "notch",
+            "color": "#9BD1B9"
+          }
+        ],
+        "entrance": {
+          "semantic": "pressure_stamp",
+          "duration_ms": 280
+        },
+        "hold": {
+          "semantic": "local_highlight",
+          "intensity": 0.07
+        },
+        "exit": {
+          "semantic": "hard_hide",
+          "duration_ms": 0
+        },
+        "performance_level": "low",
+        "forbidden_patterns": [
+          "浅色描边直接接触字芯",
+          "冰蓝框与白字的通用模板组合",
+          "随机星星、emoji或无语义粒子",
+          "整屏闪光与全屏暗板",
+          "弹跳、持续抖动或大幅缩放",
+          "多行字幕或超出底部安全区",
+          "结束后残留上一句字幕",
+          "依赖多重text-shadow伪造全部描边"
+        ],
+        "asset_requirements": []
+      },
+      "screenshots": [
+        "examples/web-themes/provider-static-20260911/codex-jade-ticket/game.png",
+        "examples/web-themes/provider-static-20260911/codex-jade-ticket/detail-1to1.png"
+      ],
+      "user_selected": false,
+      "user_rating": 3,
+      "accepted": false,
+      "verification": {
+        "inner_is_theme_dark": true,
+        "outer_is_wider": true,
+        "stroke_contrast": true,
+        "brightest_fill_visible": true,
+        "gradient_low_stop_luminance": 0.24122132935742624,
+        "font_loaded": true,
+        "single_line": true,
+        "unique_semantic_text": true,
+        "no_script_errors": true,
+        "text_in_safe_zone": true,
+        "transparent_outside_caption": true,
+        "visible_pixels": true
+      },
+      "formal_theme_applied": false,
+      "animation_export": "not requested before selection",
+      "rating_source": "用户2026-09-11原始要求；三稿全部负面"
+    },
+    {
+      "candidate_id": "agy-warm-amber",
+      "provider": "antigravity",
+      "model": "gemini-3.8-flash-high",
+      "spec_version": "caption-design-spec-1",
+      "design_spec": {
+        "version": "caption-design-spec-1",
+        "name": "压印票根-温玉琥珀",
+        "concept": "无工具看图模式：适配水绿场景，以温润玉瓷与金石印信为意象，暖琥珀字芯反衬深绿底板并经压印稳定锁定",
+        "typography": {
+          "family": "Smiley Sans",
+          "weight": 800,
+          "size": 124,
+          "tracking": 0.5,
+          "tilt": 0
+        },
+        "fill_gradient": {
+          "angle": 180,
+          "colors": [
+            "#FFFFFF",
+            "#FFF1D0",
+            "#F5CB84"
+          ]
+        },
+        "inner_dark_stroke": {
+          "color": "#122B23",
+          "width": 3.5
+        },
+        "outer_light_stroke": {
+          "color": "#FFF8E7",
+          "width": 6
+        },
+        "shadow": {
+          "color": "#071713",
+          "opacity": 0.25,
+          "blur": 14,
+          "y": 4
+        },
+        "backplate": {
+          "structure": "pressed_ticket",
+          "color": "#10231F",
+          "edge": "#3B695B",
+          "height": 118,
+          "width_percent": 75
+        },
+        "material": {
+          "kind": "ceramic",
+          "intensity": 0.12
+        },
+        "accent_elements": [
+          {
+            "kind": "notch",
+            "color": "#DDAA55"
+          },
+          {
+            "kind": "seal",
+            "color": "#F3CA7E"
+          }
+        ],
+        "entrance": {
+          "semantic": "pressure_stamp",
+          "duration_ms": 260
+        },
+        "hold": {
+          "semantic": "local_highlight",
+          "intensity": 0.06
+        },
+        "exit": {
+          "semantic": "hard_hide",
+          "duration_ms": 0
+        },
+        "performance_level": "low",
+        "forbidden_patterns": [
+          "浅色第一圈描边导致字芯边缘发虚",
+          "冰蓝框加白字通用套路模板",
+          "无语义星星、粒子与全屏闪烁",
+          "结束残留或非硬隐藏退出动画"
+        ],
+        "asset_requirements": []
+      },
+      "screenshots": [
+        "examples/web-themes/provider-static-20260911/agy-warm-amber/game.png",
+        "examples/web-themes/provider-static-20260911/agy-warm-amber/detail-1to1.png"
+      ],
+      "user_selected": false,
+      "user_rating": 3,
+      "accepted": false,
+      "verification": {
+        "inner_is_theme_dark": true,
+        "outer_is_wider": true,
+        "stroke_contrast": true,
+        "brightest_fill_visible": true,
+        "gradient_low_stop_luminance": 0.6379029239125025,
+        "font_loaded": true,
+        "single_line": true,
+        "unique_semantic_text": true,
+        "no_script_errors": true,
+        "text_in_safe_zone": true,
+        "transparent_outside_caption": true,
+        "visible_pixels": true
+      },
+      "formal_theme_applied": false,
+      "animation_export": "not requested before selection",
+      "rating_source": "用户2026-09-11原始要求；三稿全部负面"
+    }
+  ],
+  "priority": [
+    "raw_user_prompt",
+    "current_positive_references",
+    "accepted_history",
+    "media_and_caption",
+    "technical_contract",
+    "aesthetic_skills",
+    "local_defaults"
+  ],
+  "theme": "user-defined",
+  "stages": [],
+  "candidates": [],
+  "provider_inputs": [
+    {
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "transport": "text",
+      "pixels_attached": false,
+      "pixels_seen_confirmed": false
+    }
+  ],
+  "status": "failed",
+  "cache_key": "b02d6f5dc3f8f7314df772a74a1c4c04562bc72ff755c505e6a23e632faf6324",
+  "creative_context": {
+    "raw_user_prompt": "最后一轮明确修正上一轮技术违约：你的backgroundPositionX返回了0%/100%字符串而被拒绝。此轮MotionSpec只能使用opacity、y两个数值属性，严禁backgroundPositionX、backgroundPositionY、rotation、rotationX、rotationY、clipPath和百分比字符串。静态CSS完成材质，不要动态材质反射轨道。设计三款底部居中、完整清楚的游戏对白：A纸签，B金属牌，C珐琅条。A用div根+span正文+i折角；B用div根+两个div端帽（每个内两个i）+p正文；C用div根+一组div边缘（内四个span）+strong正文，三稿必须不同的标签树层级。所有字体Source Han Sans SC，font-weight:900，font-size:var(--wt-size)，appearance.fontSize=62，奶白实心正文+2px深色描边，正文设置paint-order:stroke fill。根width:max-content;left:50%;bottom:8%;position:absolute;transform:translateX(-50%)。主体和局部装饰自适应句长，透明全画布。每个正文保持完整汉字，不能透明、不能裁切。MotionSpec每稿只需两条，build从opacity=0,y=12到opacity=1,y=0，resolve从opacity=1,y=0到opacity=0,y=-8；selector只能是正文或包围整个物件的单class，不能定位宿主或复合选择器。from/to同组属性。stageHtml和stageCss必须空字符串。三稿每个都有独立中文名称和稳定id，ColorRole六用途、MaterialContract和MotionContract语义完整，材质纹理只由静态CSS小幅呈现。",
+    "raw_prompt_hash": "e1279ad04bd1d736e4c4dafea13a797acce53c0fdf8888f7f566da20a92eebd9",
+    "priority": [
+      "raw_user_prompt",
+      "current_positive_references",
+      "accepted_history",
+      "media_and_caption",
+      "technical_contract",
+      "aesthetic_skills",
+      "local_defaults"
+    ],
+    "subtitle_text": "这次终于找到出口了",
+    "references": [
+      {
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\motion-selection-20260912\\normal-ai-r3\\local\\2ByteASR\\SubtitleStudioPreview\\ai-context\\visual-design-1-e7c60871.jpg",
+        "role": "current-media",
+        "exists": true,
+        "sha256": "f738bbf832251d7f3983c97e4cca4fcdf6432f8d2dd24f23667208b58fc7d298"
+      },
+      {
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\assets\\theme-references\\balatro-crt-mult.html",
+        "role": "accepted-history",
+        "exists": true,
+        "sha256": "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9"
+      }
+    ],
+    "accepted_positive_references": [
+      {
+        "name": "旧版 Balatro CRT Mult",
+        "acceptance": "用户在本轮明确列作较满意的历史参考",
+        "path": "assets/theme-references/balatro-crt-mult.html",
+        "sha256": "6e6351212035df9cf26a8dab21d469a224a10e07fe617b456ff32577cc0397e9"
+      }
+    ],
+    "rejected_candidates": [
+      {
+        "name": "grok-open-keel",
+        "rating": 3
+      },
+      {
+        "name": "codex-jade-ticket",
+        "rating": 3
+      },
+      {
+        "name": "agy-warm-amber",
+        "rating": 3
+      }
+    ],
+    "bundled_fonts": [
+      "Cubic 11",
+      "Source Han Sans SC",
+      "Source Han Sans SC Heavy",
+      "思源黑体 Heavy",
+      "Source Han Sans SC Medium",
+      "Smiley Sans",
+      "ZCOOL KuaiLe",
+      "ZCOOL QingKe HuangYou"
+    ],
+    "installed_font_names": [
+      "Arial",
+      "Arial Black",
+      "Arial Bold",
+      "Arial Bold Italic",
+      "Arial Italic",
+      "Bahnschrift",
+      "Calibri",
+      "Calibri Bold",
+      "Calibri Bold Italic",
+      "Calibri Italic",
+      "Calibri Light",
+      "Calibri Light Italic",
+      "Cambria & Cambria Math",
+      "Cambria Bold",
+      "Cambria Bold Italic",
+      "Cambria Italic",
+      "Candara",
+      "Candara Bold",
+      "Candara Bold Italic",
+      "Candara Italic",
+      "Candara Light",
+      "Candara Light Italic",
+      "Comic Sans MS",
+      "Comic Sans MS Bold",
+      "Comic Sans MS Bold Italic",
+      "Comic Sans MS Italic",
+      "Consolas",
+      "Consolas Bold",
+      "Consolas Bold Italic",
+      "Consolas Italic",
+      "Constantia",
+      "Constantia Bold",
+      "Constantia Bold Italic",
+      "Constantia Italic",
+      "Corbel",
+      "Corbel Bold",
+      "Corbel Bold Italic",
+      "Corbel Italic",
+      "Corbel Light",
+      "Corbel Light Italic",
+      "Courier New",
+      "Courier New Bold",
+      "Courier New Bold Italic",
+      "Courier New Italic",
+      "Ebrima",
+      "Ebrima Bold",
+      "Franklin Gothic Medium",
+      "Franklin Gothic Medium Italic",
+      "Gabriola",
+      "Gadugi",
+      "Gadugi Bold",
+      "Georgia",
+      "Georgia Bold",
+      "Georgia Bold Italic",
+      "Georgia Italic",
+      "Impact",
+      "Ink Free",
+      "Javanese Text",
+      "Leelawadee UI",
+      "Leelawadee UI Bold",
+      "Leelawadee UI Semilight",
+      "Lucida Console",
+      "Lucida Sans Unicode",
+      "Malgun Gothic",
+      "Malgun Gothic Bold",
+      "Malgun Gothic SemiLight",
+      "Microsoft Himalaya",
+      "Microsoft JhengHei & Microsoft JhengHei UI",
+      "Microsoft JhengHei Bold & Microsoft JhengHei UI Bold",
+      "Microsoft JhengHei Light & Microsoft JhengHei UI Light",
+      "Microsoft New Tai Lue",
+      "Microsoft New Tai Lue Bold",
+      "Microsoft PhagsPa",
+      "Microsoft PhagsPa Bold",
+      "Microsoft Sans Serif",
+      "Microsoft Tai Le",
+      "Microsoft Tai Le Bold",
+      "Microsoft YaHei & Microsoft YaHei UI",
+      "Microsoft YaHei Bold & Microsoft YaHei UI Bold",
+      "Microsoft YaHei Light & Microsoft YaHei UI Light",
+      "Microsoft Yi Baiti",
+      "MingLiU-ExtB & PMingLiU-ExtB & MingLiU_HKSCS-ExtB",
+      "Modern",
+      "Mongolian Baiti",
+      "MS Gothic & MS UI Gothic & MS PGothic",
+      "MV Boli",
+      "Myanmar Text",
+      "Myanmar Text Bold",
+      "Nirmala UI",
+      "Nirmala UI Bold",
+      "Nirmala UI Semilight",
+      "Palatino Linotype",
+      "Palatino Linotype Bold",
+      "Palatino Linotype Bold Italic",
+      "Palatino Linotype Italic",
+      "Roman",
+      "Script",
+      "Segoe MDL2 Assets",
+      "Segoe Print",
+      "Segoe Print Bold"
+    ],
+    "font_policy": "优先按主题选择已打包字体；Cubic 11适合16bit/CRT，常规400、禁止伪粗体与斜体；中文回退只补缺字。系统字体不保证跨机可复现。",
+    "current_feedback": [
+      {
+        "date": "2026-09-11",
+        "samples": "balatro-material-20260911/A,B,C",
+        "accepted": false,
+        "user_rating_approx": 7.5,
+        "source": "用户物件动作重制全文；不是对本轮新稿的评分",
+        "feedback": "先无字HTML装置。A抽牌翻面后油墨落版450–580ms、套色归位、安静纸纹、翻回收牌；禁止横擦文字和纸面金属光扫。B实测美元字面居中、金币落槽后冲压浮雕、慢速分层不等间隔反光、松模旋币弹出；禁止CRT纹与周期相同高光。C保留实体橄榄CRT，亮线开机、局部不对称切片锁定、玻璃内低强度扫描噪声、压线收点余辉。三稿不统一clipPath/repeat/yoyo/bounce，不增加运行时网络。"
+      },
+      {
+        "date": "2026-09-11",
+        "samples": "balatro-20260911/A,B,C",
+        "accepted": false,
+        "source": "用户本轮三张截图与直接反馈",
+        "feedback": "入退场单一难看；配色字体不搭；使用本地Cubic字；纸牌/金币/16bit入场；持续电视杂色扫描与字面互动；C常态主体不能整体透明；先设计好无字HTML装置。"
+      }
+    ],
+    "negative_rules": [
+      "字芯在稳定阅读阶段保持实体；根据主题选择印刷、金属或磷光，描边层数与渐变不再强制统一。",
+      "禁止冰蓝框加白字作为所有方向的共同模板；结构、字形、材质必须有差异",
+      "禁止emoji、随机星星、无语义粒子、整屏闪光、廉价弹跳、clearProps all",
+      "一行字幕、正文位置稳定；可使用有限repeat/yoyo、steps及字内纹理，短cue限制循环密度，结束硬清场。",
+      "真实Joker插画使用已有或生成图像资产；禁止难辨随手SVG冒充。用户当前要求高于house style。"
+    ],
+    "material_direction": {
+      "priority": "当前原始要求高于历史偏好与这些默认建议；不能机械套色板、字形、构图或装饰。",
+      "surface_before_type": "先设计无字幕的HTML物件：轮廓、实体面、厚度、留白和主题材质。随后把正文纳入物件，不用普通文字盖住装饰条。",
+      "opacity": "透明画布只指字幕簇之外；实体牌面/机壳/CRT玻璃后屏常态不透明，字芯不得透底。只在用户明确指定玻璃/水晶或局部转场时使用语义透光。",
+      "color": "按物件和主题分配3–5个颜色角色。Balatro蓝筹码/红倍率是局部符号，不意味着整句蓝字或整块红蓝计分框。禁止没有内容依据的巨大120×4=480。",
+      "build_resolve": "入退场演出主题因果：翻发纸牌并带出印字、金币压印反光揭字、16bit错位切片校准、CRT点火展开与水平线熄屏。禁止三稿都是整块平移加淡入。",
+      "living_type": "保持阶段按材质选择低幅动作并进入字面：纸为油墨浓淡/纸纤维；金属为浮雕亮边/慢反射；CRT才用扫描/磷光/信号噪声。不要把这份举例列表全部套给每稿；字芯和阅读位置稳定。",
+      "object_grammar": "A抽牌翻面后油墨落版与套印归位，翻回收牌，拒绝横向擦字/纸面金属扫光。B金币接触后冲压建立字面深度，慢速分层非等距反光、松模弹出，拒绝CRT纹。C亮线开机、局部不对称切片锁定、玻璃内低幅扫描干扰、关机收点。物件层次必须在隐藏正文时成立。",
+      "timing": "先换算实际毫秒：build=min(buildMs,cueMs*0.20)，resolve=min(resolveMs,cueMs*0.15)。3秒A用600ms窗口，可将印字放在0.15–1.0共510ms，不以提高buildMs误称更长；禁止bounce与三稿同一擦除模板。",
+      "metal_reflection": "用预定的不等间隔、不同角度/宽度/亮度的有限轨道。币缘、浮雕符号与压印字有不同反射响应；不周期复制同一光带。符号先按真实字面包围框检查视觉中心，装饰标签独立留位。",
+      "restraint": "重复次数有限、任意seek一致；微纹理不能破坏中文笔画或形成全幅闪屏；短cue降低纹理循环密度，优先留足阅读。不要逐字蹦跳。",
+      "review": "分别看无字装置、带字英雄、入场中段、持续材质两个时刻、退场中段、浅深与游戏背景；按实际像素拒收，不能用平均分掩盖透明/字体/语义失败。"
+    }
+  },
+  "technical_delivery": {
+    "prompt_sha256": "65c46be822c15cfc8fc95f4d90fa9871334602aa9b5809966ec3704642d60cbc",
+    "schema": {
+      "type": "object",
+      "required": [
+        "candidates"
+      ],
+      "properties": {
+        "candidates": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "composition_family",
+              "art_direction_contract",
+              "design_spec",
+              "ColorRole",
+              "MaterialContract",
+              "MotionContract",
+              "generated_source"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^(?!\\s*$)[^\\r\\n\\x00-\\x1f]+$"
+              },
+              "composition_family": {
+                "type": "string"
+              },
+              "art_direction_contract": {
+                "type": "object"
+              },
+              "design_spec": {
+                "type": "object"
+              },
+              "ColorRole": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "role",
+                    "percent"
+                  ],
+                  "properties": {
+                    "role": {
+                      "type": "string"
+                    },
+                    "percent": {
+                      "type": "number",
+                      "minimum": 0,
+                      "maximum": 100
+                    },
+                    "hex": {
+                      "type": "string",
+                      "pattern": "^#[0-9a-fA-F]{6}$"
+                    }
+                  }
+                },
+                "allOf": [
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "role"
+                      ],
+                      "properties": {
+                        "role": {
+                          "const": "base"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "role"
+                      ],
+                      "properties": {
+                        "role": {
+                          "const": "primary"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "role"
+                      ],
+                      "properties": {
+                        "role": {
+                          "const": "contrast"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "role"
+                      ],
+                      "properties": {
+                        "role": {
+                          "const": "support"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "role"
+                      ],
+                      "properties": {
+                        "role": {
+                          "const": "highlight"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "contains": {
+                      "type": "object",
+                      "required": [
+                        "role"
+                      ],
+                      "properties": {
+                        "role": {
+                          "const": "shadow"
+                        }
+                      }
+                    }
+                  }
+                ]
+              },
+              "MaterialContract": {
+                "type": "object",
+                "required": [
+                  "material",
+                  "selectors"
+                ],
+                "properties": {
+                  "material": {
+                    "type": "string"
+                  },
+                  "selectors": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "MotionContract": {
+                "type": "object",
+                "required": [
+                  "entrance",
+                  "hold",
+                  "exit"
+                ],
+                "properties": {
+                  "entrance": {
+                    "not": {
+                      "enum": [
+                        null,
+                        false,
+                        0,
+                        "",
+                        {},
+                        []
+                      ]
+                    },
+                    "description": "非空语义动作说明，通常为字符串或对象。"
+                  },
+                  "hold": {
+                    "not": {
+                      "enum": [
+                        null,
+                        false,
+                        0,
+                        "",
+                        {},
+                        []
+                      ]
+                    },
+                    "description": "非空语义动作说明，通常为字符串或对象。"
+                  },
+                  "exit": {
+                    "not": {
+                      "enum": [
+                        null,
+                        false,
+                        0,
+                        "",
+                        {},
+                        []
+                      ]
+                    },
+                    "description": "非空语义动作说明，通常为字符串或对象。"
+                  }
+                }
+              },
+              "generated_source": {
+                "type": "object",
+                "required": [
+                  "name",
+                  "palette",
+                  "cueHtml",
+                  "cueCss",
+                  "stageHtml",
+                  "stageCss",
+                  "motionSpec"
+                ],
+                "properties": {
+                  "schema": {
+                    "const": "2byte.web-visual-theme"
+                  },
+                  "version": {
+                    "const": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^(?!\\s*$)[^\\r\\n\\x00-\\x1f]+$"
+                  },
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$"
+                  },
+                  "concept": {
+                    "type": "string"
+                  },
+                  "notes": {
+                    "type": "string"
+                  },
+                  "palette": {
+                    "type": "object",
+                    "required": [
+                      "primary",
+                      "text"
+                    ],
+                    "properties": {
+                      "primary": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "text": {
+                        "type": "string",
+                        "pattern": "^#[0-9a-fA-F]{6}$"
+                      },
+                      "secondary": {
+                        "type": "string",
+                        "pattern": "^(?:|#[0-9a-fA-F]{6})$"
+                      },
+                      "background": {
+                        "type": "string",
+                        "pattern": "^(?:|#[0-9a-fA-F]{6})$"
+                      },
+                      "accent": {
+                        "type": "string",
+                        "pattern": "^(?:|#[0-9a-fA-F]{6})$"
+                      }
+                    }
+                  },
+                  "appearance": {
+                    "type": "object",
+                    "properties": {
+                      "fontFamily": {
+                        "type": "string",
+                        "maxLength": 160,
+                        "not": {
+                          "pattern": "[jJ][aA][vV][aA][sS][cC][rR][iI][pP][tT]:|[uU][rR][lL]\\(|@[iI][mM][pP][oO][rR][tT]|<|>"
+                        }
+                      },
+                      "fontSize": {
+                        "type": "number",
+                        "minimum": 16,
+                        "maximum": 200
+                      },
+                      "fontWeight": {
+                        "type": "number",
+                        "minimum": 1,
+                        "maximum": 1000
+                      },
+                      "strokeWidth": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 30
+                      },
+                      "stroke2Width": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 30
+                      },
+                      "letterSpacing": {
+                        "type": "number",
+                        "minimum": -8,
+                        "maximum": 40
+                      },
+                      "bold": {
+                        "type": "boolean"
+                      },
+                      "italic": {
+                        "type": "boolean"
+                      },
+                      "color": {
+                        "type": "string",
+                        "pattern": "^(?:|#[0-9a-fA-F]{6})$"
+                      },
+                      "strokeColor": {
+                        "type": "string",
+                        "pattern": "^(?:|#[0-9a-fA-F]{6})$"
+                      },
+                      "stroke2Color": {
+                        "type": "string",
+                        "pattern": "^(?:|#[0-9a-fA-F]{6})$"
+                      }
+                    }
+                  },
+                  "stageHtml": {
+                    "type": "string",
+                    "pattern": "^\\s*$",
+                    "description": "必须为空字符串；宿主创建舞台，作者全部图层放在cueHtml。"
+                  },
+                  "stageCss": {
+                    "type": "string",
+                    "maxLength": 32768,
+                    "allOf": [
+                      {
+                        "not": {
+                          "pattern": "@[kK][eE][yY][fF][rR][aA][mM][eE][sS]|(?:^|[;{])\\s*(?:[aA][nN][iI][mM][aA][tT][iI][oO][nN]|[tT][rR][aA][nN][sS][iI][tT][iI][oO][nN])(?:-[\\w-]+)?\\s*:"
+                        }
+                      },
+                      {
+                        "not": {
+                          "pattern": "@[iI][mM][pP][oO][rR][tT]|[eE][xX][pP][rR][eE][sS][sS][iI][oO][nN]\\(|[bB][eE][hH][aA][vV][iI][oO][rR]:|\\-[mM][oO][zZ]\\-[bB][iI][nN][dD][iI][nN][gG]|[jJ][aA][vV][aA][sS][cC][rR][iI][pP][tT]:|[uU][rR][lL]\\([dD][aA][tT][aA]:|[uU][rR][lL]\\([hH][tT][tT][pP]|[uU][rR][lL]\\([hH][tT][tT][pP][sS]|[uU][rR][lL]\\('//|[uU][rR][lL]\\(\"//|</"
+                        }
+                      },
+                      {
+                        "not": {
+                          "pattern": "[uU][rR][lL]\\((?!\\s*#)"
+                        }
+                      }
+                    ],
+                    "description": "可为空；只允许静态CSS，推荐所有作者样式放cueCss。"
+                  },
+                  "cueHtml": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192,
+                    "pattern": "\\{\\{\\s*(?:text|words)\\s*\\}\\}",
+                    "not": {
+                      "pattern": "<[a-zA-Z]+[^>]*class\\s*=\\s*[\\\"'][^\\\"']*\\bwt-w\\b[^\\\"']*[\\\"'][^>]*>\\s*\\{\\{\\s*words\\s*\\}\\}"
+                    },
+                    "description": "仅作者内容片段，不能是完整网页，也不得重建宿主；使用白名单HTML和属性。"
+                  },
+                  "cueCss": {
+                    "type": "string",
+                    "maxLength": 32768,
+                    "allOf": [
+                      {
+                        "not": {
+                          "pattern": "@[kK][eE][yY][fF][rR][aA][mM][eE][sS]|(?:^|[;{])\\s*(?:[aA][nN][iI][mM][aA][tT][iI][oO][nN]|[tT][rR][aA][nN][sS][iI][tT][iI][oO][nN])(?:-[\\w-]+)?\\s*:"
+                        }
+                      },
+                      {
+                        "not": {
+                          "pattern": "@[iI][mM][pP][oO][rR][tT]|[eE][xX][pP][rR][eE][sS][sS][iI][oO][nN]\\(|[bB][eE][hH][aA][vV][iI][oO][rR]:|\\-[mM][oO][zZ]\\-[bB][iI][nN][dD][iI][nN][gG]|[jJ][aA][vV][aA][sS][cC][rR][iI][pP][tT]:|[uU][rR][lL]\\([dD][aA][tT][aA]:|[uU][rR][lL]\\([hH][tT][tT][pP]|[uU][rR][lL]\\([hH][tT][tT][pP][sS]|[uU][rR][lL]\\('//|[uU][rR][lL]\\(\"//|</"
+                        }
+                      },
+                      {
+                        "not": {
+                          "pattern": "[uU][rR][lL]\\((?!\\s*#)"
+                        }
+                      }
+                    ],
+                    "minLength": 1,
+                    "pattern": "var\\(--wt-font",
+                    "description": "完整静态CSS，正文使用var(--wt-font)和var(--wt-size)。"
+                  },
+                  "motionSpec": {
+                    "type": "object",
+                    "required": [
+                      "version",
+                      "runtime",
+                      "tracks"
+                    ],
+                    "properties": {
+                      "version": {
+                        "const": 1
+                      },
+                      "runtime": {
+                        "const": "gsap"
+                      },
+                      "buildMs": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 800
+                      },
+                      "resolveMs": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 500
+                      },
+                      "tracks": {
+                        "type": "array",
+                        "minItems": 1,
+                        "maxItems": 32,
+                        "items": {
+                          "type": "object",
+                          "required": [
+                            "selector",
+                            "phase",
+                            "from",
+                            "to"
+                          ],
+                          "properties": {
+                            "selector": {
+                              "type": "string",
+                              "pattern": "^\\.[A-Za-z][\\w-]*(?:(?:\\s+|\\s*>\\s*)\\.[A-Za-z][\\w-]*)*(?::(?:first-child|last-child|nth-child\\([1-9]\\d?\\)|nth-last-child\\([1-9]\\d?\\)))?$",
+                              "not": {
+                                "pattern": "\\.wt\\-cue|\\.wt\\-stage|\\.wt\\-scope|\\.subtitle\\-placement|\\.theme\\-motion"
+                              }
+                            },
+                            "phase": {
+                              "enum": [
+                                "build",
+                                "breathe",
+                                "resolve"
+                              ]
+                            },
+                            "start": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "end": {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 1
+                            },
+                            "ease": {
+                              "anyOf": [
+                                {
+                                  "enum": [
+                                    "expo.in",
+                                    "expo.out",
+                                    "none",
+                                    "power1.in",
+                                    "power1.inOut",
+                                    "power1.out",
+                                    "power2.in",
+                                    "power2.inOut",
+                                    "power2.out",
+                                    "power3.in",
+                                    "power3.inOut",
+                                    "power3.out",
+                                    "sine.in",
+                                    "sine.inOut",
+                                    "sine.out"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "pattern": "^steps\\((?:[2-9]|[12]\\d|3[0-2])\\)$"
+                                }
+                              ]
+                            },
+                            "repeat": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 24
+                            },
+                            "yoyo": {
+                              "type": "boolean"
+                            },
+                            "from": {
+                              "type": "object",
+                              "minProperties": 1,
+                              "additionalProperties": false,
+                              "properties": {
+                                "opacity": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "x": {
+                                  "type": "number",
+                                  "minimum": -1920,
+                                  "maximum": 1920
+                                },
+                                "y": {
+                                  "type": "number",
+                                  "minimum": -1080,
+                                  "maximum": 1080
+                                },
+                                "xPercent": {
+                                  "type": "number",
+                                  "minimum": -100,
+                                  "maximum": 100
+                                },
+                                "yPercent": {
+                                  "type": "number",
+                                  "minimum": -100,
+                                  "maximum": 100
+                                },
+                                "rotation": {
+                                  "type": "number",
+                                  "minimum": -180,
+                                  "maximum": 180
+                                },
+                                "scaleX": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 3
+                                },
+                                "scaleY": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 3
+                                },
+                                "rotationX": {
+                                  "type": "number",
+                                  "minimum": -80,
+                                  "maximum": 80
+                                },
+                                "rotationY": {
+                                  "type": "number",
+                                  "minimum": -80,
+                                  "maximum": 80
+                                },
+                                "backgroundPositionX": {
+                                  "type": "number",
+                                  "minimum": -1920,
+                                  "maximum": 1920
+                                },
+                                "backgroundPositionY": {
+                                  "type": "number",
+                                  "minimum": -1080,
+                                  "maximum": 1080
+                                },
+                                "strokeDashoffset": {
+                                  "type": "number",
+                                  "minimum": -10000,
+                                  "maximum": 10000
+                                },
+                                "clipPath": {
+                                  "type": "string",
+                                  "maxLength": 180,
+                                  "pattern": "^(?:inset|polygon)\\([\\d.%,\\s-]+\\)$"
+                                },
+                                "transformOrigin": {
+                                  "type": "string",
+                                  "pattern": "^[\\d.]+% [\\d.]+%$"
+                                }
+                              }
+                            },
+                            "to": {
+                              "type": "object",
+                              "minProperties": 1,
+                              "additionalProperties": false,
+                              "properties": {
+                                "opacity": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 1
+                                },
+                                "x": {
+                                  "type": "number",
+                                  "minimum": -1920,
+                                  "maximum": 1920
+                                },
+                                "y": {
+                                  "type": "number",
+                                  "minimum": -1080,
+                                  "maximum": 1080
+                                },
+                                "xPercent": {
+                                  "type": "number",
+                                  "minimum": -100,
+                                  "maximum": 100
+                                },
+                                "yPercent": {
+                                  "type": "number",
+                                  "minimum": -100,
+                                  "maximum": 100
+                                },
+                                "rotation": {
+                                  "type": "number",
+                                  "minimum": -180,
+                                  "maximum": 180
+                                },
+                                "scaleX": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 3
+                                },
+                                "scaleY": {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 3
+                                },
+                                "rotationX": {
+                                  "type": "number",
+                                  "minimum": -80,
+                                  "maximum": 80
+                                },
+                                "rotationY": {
+                                  "type": "number",
+                                  "minimum": -80,
+                                  "maximum": 80
+                                },
+                                "backgroundPositionX": {
+                                  "type": "number",
+                                  "minimum": -1920,
+                                  "maximum": 1920
+                                },
+                                "backgroundPositionY": {
+                                  "type": "number",
+                                  "minimum": -1080,
+                                  "maximum": 1080
+                                },
+                                "strokeDashoffset": {
+                                  "type": "number",
+                                  "minimum": -10000,
+                                  "maximum": 10000
+                                },
+                                "clipPath": {
+                                  "type": "string",
+                                  "maxLength": 180,
+                                  "pattern": "^(?:inset|polygon)\\([\\d.%,\\s-]+\\)$"
+                                },
+                                "transformOrigin": {
+                                  "type": "string",
+                                  "pattern": "^[\\d.]+% [\\d.]+%$"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "client_type": "AIClient"
+  },
+  "raw_response": {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\motion-selection-20260912\\normal-ai-r3\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\9ece66884ccb43b6abdbd05c9d28332a\\creative\\provider-original.txt",
+    "sha256": "e9d75639dd3bd45d1ce1a30589ded2324c751f9717053975829df925777590c8",
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro"
+  },
+  "response_shape": {
+    "raw_type": "str",
+    "top_level_keys": [
+      "candidates"
+    ],
+    "parse_path": "json",
+    "candidate_sources": [
+      {
+        "index": 0,
+        "type": "dict",
+        "keys": [
+          "appearance",
+          "concept",
+          "cueCss",
+          "cueHtml",
+          "motionSpec",
+          "name",
+          "palette",
+          "stageCss",
+          "stageHtml"
+        ]
+      },
+      {
+        "index": 1,
+        "type": "dict",
+        "keys": [
+          "appearance",
+          "concept",
+          "cueCss",
+          "cueHtml",
+          "motionSpec",
+          "name",
+          "palette",
+          "stageCss",
+          "stageHtml"
+        ]
+      },
+      {
+        "index": 2,
+        "type": "dict",
+        "keys": [
+          "appearance",
+          "concept",
+          "cueCss",
+          "cueHtml",
+          "motionSpec",
+          "name",
+          "palette",
+          "stageCss",
+          "stageHtml"
+        ]
+      }
+    ]
+  },
+  "failure_diagnostics": {
+    "request_id": "9ece66884ccb43b6abdbd05c9d28332a",
+    "operation": "caption_generation",
+    "worker": "studio-ai-web",
+    "elapsed_seconds": 43.01499999999942,
+    "cancellation_requested": false,
+    "exception_type": "ValueError",
+    "stack": [
+      {
+        "file": "caption_creative_pipeline.py",
+        "line": 327,
+        "function": "request_creative_options"
+      },
+      {
+        "file": "caption_creative_pipeline.py",
+        "line": 199,
+        "function": "accept_authored_set"
+      },
+      {
+        "file": "motion_spec_repair.py",
+        "line": 109,
+        "function": "repair_numeric_once"
+      },
+      {
+        "file": "caption_creative_pipeline.py",
+        "line": 198,
+        "function": "validate_complete"
+      },
+      {
+        "file": "caption_creative_pipeline.py",
+        "line": 205,
+        "function": "accept_authored_set"
+      },
+      {
+        "file": "theme_metadata.py",
+        "line": 113,
+        "function": "recover_generated_names"
+      }
+    ],
+    "traceback": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\theme_metadata.py\", line 111, in recover_generated_names\n    WebThemeDocument.from_dict(value)\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\web_theme.py\", line 732, in from_dict\n    ).validate()\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\web_theme.py\", line 643, in validate\n    self.cue_css = sanitize_css(self.cue_css, section=\"cue\")\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\web_theme.py\", line 199, in sanitize_css\n    return _sanitize_css_text(text, section)\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\web_theme.py\", line 213, in _sanitize_css_text\n    raise WebThemeValidationError(f\"{section} CSS 仅允许 url(#内部引用)\")\ntwobyteasr.web_theme.WebThemeValidationError: cue CSS 仅允许 url(#内部引用)\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\caption_creative_pipeline.py\", line 327, in request_creative_options\n    return accept_authored_set(parsed,ledger,selection.provider,selection.model,\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\caption_creative_pipeline.py\", line 199, in accept_authored_set\n    rows = repair_numeric_once({'candidates': rows},validate=validate_complete,repair=motion_repair,\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\motion_spec_repair.py\", line 109, in repair_numeric_once\n    validate(payload)\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\caption_creative_pipeline.py\", line 198, in validate_complete\n    return accept_authored_set(value,probe,provider,model,cancel_check=cancel_check,request_id=request_id)\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\caption_creative_pipeline.py\", line 205, in accept_authored_set\n    sources=recover_generated_names(sources,request_id=request_id or ledger.root.name,\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\theme_metadata.py\", line 113, in recover_generated_names\n    raise ValueError(f'{path}: {exc}') from exc\nValueError: candidates[0].generated_source: cue CSS 仅允许 url(#内部引用)\n"
+  },
+  "error": "ValueError: candidates[0].generated_source: cue CSS 仅允许 url(#内部引用)"
+}

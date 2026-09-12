@@ -1,0 +1,194 @@
+[
+  {
+    "file": "motion_spec_repair",
+    "exit": 0,
+    "seconds": 1.5780000000013388,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_motion_spec_repair.py"
+    ]
+  },
+  {
+    "file": "selection_geometry_contract",
+    "exit": 0,
+    "seconds": 0.5940000000009604,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_selection_geometry_contract.py"
+    ]
+  },
+  {
+    "file": "theme_metadata_contract",
+    "exit": 0,
+    "seconds": 1.25,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_theme_metadata_contract.py"
+    ]
+  },
+  {
+    "file": "authored_delivery_contract",
+    "exit": 0,
+    "seconds": 1.125,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_authored_delivery_contract.py"
+    ]
+  },
+  {
+    "file": "motion_delivery_contract",
+    "exit": 0,
+    "seconds": 0.5929999999971187,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_motion_delivery_contract.py"
+    ]
+  },
+  {
+    "file": "theme_motion",
+    "exit": 0,
+    "seconds": 0.4850000000005821,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_theme_motion.py"
+    ]
+  },
+  {
+    "file": "web_theme_identity",
+    "exit": 0,
+    "seconds": 0.6399999999994179,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_web_theme_identity.py"
+    ]
+  },
+  {
+    "file": "round19_live_web_preview",
+    "exit": 1,
+    "seconds": 1.0320000000028813,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_round19_live_web_preview.py"
+    ]
+  },
+  {
+    "file": "round27_web_live_fast_publish",
+    "exit": 0,
+    "seconds": 1.3590000000003783,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_round27_web_live_fast_publish.py"
+    ]
+  },
+  {
+    "file": "studio_geometry",
+    "exit": 0,
+    "seconds": 0.5309999999990396,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_studio_geometry.py"
+    ]
+  },
+  {
+    "file": "p24b_overlay_geometry",
+    "exit": 1,
+    "seconds": 0.7819999999992433,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_p24b_overlay_geometry.py"
+    ]
+  },
+  {
+    "file": "studio_mpv",
+    "exit": 0,
+    "seconds": 0.5780000000013388,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_studio_mpv.py"
+    ]
+  },
+  {
+    "file": "advanced_export_cancellation",
+    "exit": 0,
+    "seconds": 1.1090000000003783,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_advanced_export_cancellation.py"
+    ]
+  },
+  {
+    "file": "export_publication_ownership",
+    "exit": 0,
+    "seconds": 0.5,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_export_publication_ownership.py"
+    ]
+  },
+  {
+    "file": "autosave_media_integrity",
+    "exit": 0,
+    "seconds": 1.0469999999986612,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_autosave_media_integrity.py"
+    ]
+  },
+  {
+    "file": "cue_boundary_ownership",
+    "exit": 0,
+    "seconds": 3.8909999999996217,
+    "command": [
+      "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+      "-m",
+      "pytest",
+      "-q",
+      "tests/test_cue_boundary_ownership.py"
+    ]
+  }
+]

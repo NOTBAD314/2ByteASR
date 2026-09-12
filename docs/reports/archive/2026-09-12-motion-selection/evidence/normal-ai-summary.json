@@ -1,0 +1,77 @@
+[
+  {
+    "round": 1,
+    "request_id": "87a3399cfe9c427289bade9ed6d90b31",
+    "elapsed_seconds": 43.906,
+    "failure": {
+      "category": "provider_error",
+      "error": "三个候选DOM同构，不能只换色与名称",
+      "phase": "FAILED",
+      "request_id": "87a3399cfe9c427289bade9ed6d90b31"
+    },
+    "provider": {
+      "service": "deepseek",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "transport": "openai_compatible",
+      "endpoint_host": "api.deepseek.com"
+    },
+    "prompt_sha256": "687e5bd295d9cd029217d621db87fb1f3038e27c142940b817adcfb2104cc6f3",
+    "rotationY_schema_present": true,
+    "previewed": false,
+    "selected": false,
+    "applied": false,
+    "saved": false,
+    "reopened": false
+  },
+  {
+    "round": 2,
+    "request_id": "70a3d711bcb545f89692ac0cc47ebd8f",
+    "elapsed_seconds": 51.031,
+    "failure": {
+      "category": "provider_error",
+      "error": "motionSpec.tracks[5].from.backgroundPositionX: MotionSpec 数值必须介于 -1920 与 1920；请只修正该字段后重试。",
+      "phase": "FAILED",
+      "request_id": "70a3d711bcb545f89692ac0cc47ebd8f"
+    },
+    "provider": {
+      "service": "deepseek",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "transport": "openai_compatible",
+      "endpoint_host": "api.deepseek.com"
+    },
+    "prompt_sha256": "420f9a44cc2ff09ac9ea3c12719da4cd773ca3802b748d254bc672a6521af9ab",
+    "rotationY_schema_present": true,
+    "previewed": false,
+    "selected": false,
+    "applied": false,
+    "saved": false,
+    "reopened": false
+  },
+  {
+    "round": 3,
+    "request_id": "9ece66884ccb43b6abdbd05c9d28332a",
+    "elapsed_seconds": 44.64,
+    "failure": {
+      "category": "provider_error",
+      "error": "candidates[0].generated_source: cue CSS 仅允许 url(#内部引用)",
+      "phase": "FAILED",
+      "request_id": "9ece66884ccb43b6abdbd05c9d28332a"
+    },
+    "provider": {
+      "service": "deepseek",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "transport": "openai_compatible",
+      "endpoint_host": "api.deepseek.com"
+    },
+    "prompt_sha256": "65c46be822c15cfc8fc95f4d90fa9871334602aa9b5809966ec3704642d60cbc",
+    "rotationY_schema_present": true,
+    "previewed": false,
+    "selected": false,
+    "applied": false,
+    "saved": false,
+    "reopened": false
+  }
+]

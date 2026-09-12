@@ -1,0 +1,147 @@
+.FF                                                                      [100%]
+================================== FAILURES ===================================
+___________________ test_layer_callback_keeps_canvas_anchor ___________________
+
+    def test_layer_callback_keeps_canvas_anchor():
+        owner = _RecordingOwner()
+        canvas = _canvas_with_layers(owner)
+        # Materialize a tracked scene the way a visualGraph-backed snapshot does
+        # (the fake snapshot has no recipe, so set_visual compiled nothing).
+        from twobyteasr.visual_design_graph import (
+            CompiledLiveScene, MotionGraph, MotionKeyframe, MotionTrack,
+            TextLayer, VisualDesignGraph,
+        )
+    
+        graph = VisualDesignGraph(
+            name="geo", text_layer=TextLayer(),
+            motion_graph=MotionGraph(4_000, [
+                MotionTrack("group", "opacity", [
+                    MotionKeyframe(0, 0.0), MotionKeyframe(200, 1.0),
+                    MotionKeyframe(3_800, 1.0), MotionKeyframe(4_000, 0.0),
+                ]),
+            ]),
+        ).validate()
+        canvas._compiled_scene = CompiledLiveScene.compile(graph, cue_duration_ms=5_000)
+        canvas._layer_pipeline_started_for = -1
+>       canvas.sync_time(2_000, paused=False)
+
+tests\test_p24b_overlay_geometry.py:113: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+twobyteasr\studio_live_canvas.py:545: in sync_time
+    self._start_live_layer_pipeline()
+twobyteasr\studio_live_canvas.py:280: in _start_live_layer_pipeline
+    prepare_layers()
+twobyteasr\studio_live_canvas.py:267: in prepare_layers
+    layers = render_live_layers(
+twobyteasr\advanced_live_renderer.py:917: in render_live_layers
+    return {"composite": render_live_snapshot(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+snapshot = namespace(cue_id='geo', text='几何回归', start_ms=1000, end_ms=6000, font_family='Microsoft YaHei', font_size=52.0, font_w... style_recipe={}, motion_recipe={}, stable_hash=<function _canvas_with_layers.<locals>.<lambda> at 0x000001A37ECC41F0>)
+width = 1280, height = 720, device_pixel_ratio = 1.0, layers = None
+graph_layer_ids = None
+
+    def render_live_snapshot(
+        snapshot: VisualCueSnapshot,
+        *,
+        width: int,
+        height: int,
+        device_pixel_ratio: float = 1.0,
+        layers: frozenset[str] | None = None,
+        graph_layer_ids: frozenset[str] | None = None,
+    ) -> QImage:
+        """Render an immediately correct gradient/layout approximation."""
+        dpr = max(0.5, float(device_pixel_ratio))
+        logical_width = max(1, int(width))
+        logical_height = max(1, int(height))
+        image = QImage(
+            max(1, round(logical_width * dpr)),
+            max(1, round(logical_height * dpr)),
+            QImage.Format.Format_ARGB32_Premultiplied,
+        )
+        image.setDevicePixelRatio(dpr)
+        image.fill(Qt.GlobalColor.transparent)
+    
+        scale_x = logical_width / max(1.0, float(snapshot.playres_x))
+        scale_y = logical_height / max(1.0, float(snapshot.playres_y))
+        type_scale = scale_x
+        font = QFont(snapshot.font_family)
+        font.setPixelSize(max(1, round(float(snapshot.font_size) * type_scale)))
+        font.setWeight(QFont.Weight(max(1, min(1000, int(snapshot.font_weight)))))
+>       face = snapshot.resolved_caption
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'resolved_caption'
+
+twobyteasr\advanced_live_renderer.py:802: AttributeError
+____________________ test_bounds_hint_stays_within_raster _____________________
+
+    def test_bounds_hint_stays_within_raster():
+        owner = _RecordingOwner()
+        canvas = _canvas_with_layers(owner)
+        from twobyteasr.visual_design_graph import (
+            CompiledLiveScene, MotionGraph, MotionKeyframe, MotionTrack,
+            TextLayer, VisualDesignGraph,
+        )
+    
+        graph = VisualDesignGraph(
+            name="geo", text_layer=TextLayer(),
+            motion_graph=MotionGraph(4_000, [
+                MotionTrack("group", "opacity", [
+                    MotionKeyframe(0, 0.0), MotionKeyframe(200, 1.0),
+                ]),
+            ]),
+        ).validate()
+        canvas._compiled_scene = CompiledLiveScene.compile(graph, cue_duration_ms=5_000)
+        canvas._layer_pipeline_started_for = -1
+>       canvas.sync_time(2_000, paused=False)
+
+tests\test_p24b_overlay_geometry.py:149: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+twobyteasr\studio_live_canvas.py:545: in sync_time
+    self._start_live_layer_pipeline()
+twobyteasr\studio_live_canvas.py:280: in _start_live_layer_pipeline
+    prepare_layers()
+twobyteasr\studio_live_canvas.py:267: in prepare_layers
+    layers = render_live_layers(
+twobyteasr\advanced_live_renderer.py:917: in render_live_layers
+    return {"composite": render_live_snapshot(
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+snapshot = namespace(cue_id='geo', text='几何回归', start_ms=1000, end_ms=6000, font_family='Microsoft YaHei', font_size=52.0, font_w... style_recipe={}, motion_recipe={}, stable_hash=<function _canvas_with_layers.<locals>.<lambda> at 0x000001A37ECC4160>)
+width = 1280, height = 720, device_pixel_ratio = 1.0, layers = None
+graph_layer_ids = None
+
+    def render_live_snapshot(
+        snapshot: VisualCueSnapshot,
+        *,
+        width: int,
+        height: int,
+        device_pixel_ratio: float = 1.0,
+        layers: frozenset[str] | None = None,
+        graph_layer_ids: frozenset[str] | None = None,
+    ) -> QImage:
+        """Render an immediately correct gradient/layout approximation."""
+        dpr = max(0.5, float(device_pixel_ratio))
+        logical_width = max(1, int(width))
+        logical_height = max(1, int(height))
+        image = QImage(
+            max(1, round(logical_width * dpr)),
+            max(1, round(logical_height * dpr)),
+            QImage.Format.Format_ARGB32_Premultiplied,
+        )
+        image.setDevicePixelRatio(dpr)
+        image.fill(Qt.GlobalColor.transparent)
+    
+        scale_x = logical_width / max(1.0, float(snapshot.playres_x))
+        scale_y = logical_height / max(1.0, float(snapshot.playres_y))
+        type_scale = scale_x
+        font = QFont(snapshot.font_family)
+        font.setPixelSize(max(1, round(float(snapshot.font_size) * type_scale)))
+        font.setWeight(QFont.Weight(max(1, min(1000, int(snapshot.font_weight)))))
+>       face = snapshot.resolved_caption
+E       AttributeError: 'types.SimpleNamespace' object has no attribute 'resolved_caption'
+
+twobyteasr\advanced_live_renderer.py:802: AttributeError
+=========================== short test summary info ===========================
+FAILED tests/test_p24b_overlay_geometry.py::test_layer_callback_keeps_canvas_anchor
+FAILED tests/test_p24b_overlay_geometry.py::test_bounds_hint_stays_within_raster
+2 failed, 1 passed in 0.33s

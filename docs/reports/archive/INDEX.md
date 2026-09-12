@@ -1,5 +1,7 @@
 # 历史报告归档索引（docs/reports/archive/）
 
+- 2026-09-12 · [MotionSpec定点修复与字幕选框](2026-09-12-motion-selection/README.md) · `unique`：严格历史重放、真实合成Providerpatch、三次正常UI失败、96组四DPI光栅选框与独立包证据；AI闭环仍开放。
+
 > **默认不读这里。** 这些是历史证据（forensics、benchmark、验收记录），不是当前现实。
 > 只有追溯根因/历史决策时才检索本索引定位文件，再按需读原文。
 > 当前状态见 `docs/PROJECT_STATE.md`；架构见 `docs/architecture/`；持久决策见 `docs/adr/`。

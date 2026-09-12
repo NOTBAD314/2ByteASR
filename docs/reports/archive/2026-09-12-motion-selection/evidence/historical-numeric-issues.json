@@ -1,0 +1,83 @@
+[
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+    "value": 180,
+    "range": [
+      -80,
+      80
+    ]
+  },
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "candidates[0].generated_source.motionSpec.tracks[4].to.rotationY",
+    "value": 180,
+    "range": [
+      -80,
+      80
+    ]
+  },
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "candidates[1].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+    "value": "0%",
+    "range": [
+      -1920,
+      1920
+    ]
+  },
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "candidates[1].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+    "value": "100%",
+    "range": [
+      -1920,
+      1920
+    ]
+  },
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "candidates[1].generated_source.motionSpec.tracks[3].to.rotation",
+    "value": 360,
+    "range": [
+      -180,
+      180
+    ]
+  },
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "candidates[2].generated_source.motionSpec.tracks[2].from.backgroundPositionX",
+    "value": "0%",
+    "range": [
+      -1920,
+      1920
+    ]
+  },
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "candidates[2].generated_source.motionSpec.tracks[2].to.backgroundPositionX",
+    "value": "100%",
+    "range": [
+      -1920,
+      1920
+    ]
+  },
+  {
+    "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "path": "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+    "value": 180,
+    "range": [
+      -80,
+      80
+    ]
+  },
+  {
+    "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "path": "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+    "value": -180,
+    "range": [
+      -80,
+      80
+    ]
+  }
+]

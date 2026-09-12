@@ -1,0 +1,75 @@
+{
+  "passed": false,
+  "phase": "generate",
+  "real_user_click": false,
+  "user_verified": false,
+  "checks": [
+    {
+      "name": "configured model retained by actual provider registry",
+      "passed": true
+    },
+    {
+      "name": "configured service retained by actual provider registry",
+      "passed": true
+    },
+    {
+      "name": "generate three directions visible and enabled",
+      "passed": true
+    },
+    {
+      "name": "ordinary generation created real provider worker",
+      "passed": true
+    }
+  ],
+  "actual_buttons": [
+    "generate three directions"
+  ],
+  "states": [
+    {
+      "label": "generating",
+      "elapsed_seconds": 1.578,
+      "phase": "PROVIDER",
+      "request_id": "70a3d711bcb545f89692ac0cc47ebd8f",
+      "generation": 1,
+      "project_theme_hash": "",
+      "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "label": "failed",
+      "elapsed_seconds": 50.922,
+      "phase": "FAILED",
+      "request_id": "70a3d711bcb545f89692ac0cc47ebd8f",
+      "generation": 1,
+      "project_theme_hash": "",
+      "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "a294482cd9083e8696bc8c959bffa48d7e9d41dd",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "fe9f2eff3c29dc9d5403a85c0bca49ea97f9acb597daf0c02b86cca10a95ebe5",
+    "source_file_count": 572,
+    "mode": "source"
+  },
+  "provider": {
+    "service": "deepseek",
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "transport": "openai_compatible",
+    "endpoint_host": "api.deepseek.com"
+  },
+  "request_id": "70a3d711bcb545f89692ac0cc47ebd8f",
+  "error": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\normal_ai_entry_audit.py\", line 132, in run\n    raise AssertionError('Real provider flow failed: '+drafts.category+' '+drafts.error)\nAssertionError: Real provider flow failed: provider_error motionSpec.tracks[5].from.backgroundPositionX: MotionSpec 数值必须介于 -1920 与 1920；请只修正该字段后重试。\n",
+  "failure": {
+    "category": "provider_error",
+    "error": "motionSpec.tracks[5].from.backgroundPositionX: MotionSpec 数值必须介于 -1920 与 1920；请只修正该字段后重试。",
+    "phase": "FAILED",
+    "request_id": "70a3d711bcb545f89692ac0cc47ebd8f"
+  },
+  "elapsed_seconds": 51.031
+}

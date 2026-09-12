@@ -1,0 +1,44 @@
+{
+  "passed": true,
+  "real_provider": true,
+  "normal_ui_generation": false,
+  "synthetic_fixture": true,
+  "calls": [
+    "3198d5f184644ad9b17e2a87566addfd"
+  ],
+  "parent_request_id": "c1564f73294c4971a9cfae255d52db88",
+  "receipts": [
+    {
+      "parent_request_id": "c1564f73294c4971a9cfae255d52db88",
+      "repair_request_id": "3198d5f184644ad9b17e2a87566addfd",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "stage": "motion_numeric_repair",
+      "issues": [
+        {
+          "candidate_index": 0,
+          "path": "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+          "original_value": 121,
+          "original_type": "int",
+          "minimum": -80,
+          "maximum": 80
+        }
+      ],
+      "allowed_paths": [
+        "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY"
+      ],
+      "changed_paths": [
+        "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY"
+      ],
+      "status": "applied",
+      "patches": [
+        {
+          "path": "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+          "before": 121,
+          "after": 80
+        }
+      ],
+      "elapsed_seconds": 2.234
+    }
+  ]
+}

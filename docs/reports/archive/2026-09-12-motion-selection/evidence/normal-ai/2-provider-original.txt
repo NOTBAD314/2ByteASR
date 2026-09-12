@@ -1,0 +1,411 @@
+{
+  "candidates": [
+    {
+      "id": "A",
+      "name": "纸签折角油墨",
+      "composition_family": "纸签根div内放span正文与i折角，底部居中，折角在右上，正文下方有轻微纸纤维纹理。",
+      "art_direction_contract": {
+        "theme": "Balatro/小丑牌",
+        "object": "纸签",
+        "material": "纸",
+        "motion": "抽牌翻面后油墨落版与套印归位，翻回收牌",
+        "required_vocabulary": ["油墨落版", "套色归位", "安静纸纹", "翻回收牌", "折角"]
+      },
+      "design_spec": {
+        "theme": "Balatro/小丑牌",
+        "core_metaphor": "纸签上的油墨印刷",
+        "silhouette": "矩形纸签，右上角折角",
+        "font": "Source Han Sans SC Heavy",
+        "material": "纸",
+        "layout": "根div底部居中，内部span正文，i折角装饰"
+      },
+      "ColorRole": [
+        { "role": "base", "hex": "#F5F0E6", "percent": 40 },
+        { "role": "primary", "hex": "#1A1A1A", "percent": 30 },
+        { "role": "contrast", "hex": "#C8102E", "percent": 10 },
+        { "role": "support", "hex": "#8C6D46", "percent": 10 },
+        { "role": "highlight", "hex": "#FFFFFF", "percent": 5 },
+        { "role": "shadow", "hex": "#000000", "percent": 5 }
+      ],
+      "MaterialContract": {
+        "material": "paper",
+        "selectors": [".paper-text", ".paper-fold", ".paper-ink", ".paper-fiber"]
+      },
+      "MotionContract": {
+        "entrance": "纸签从底部轻微上浮并翻面，油墨落版，套色归位",
+        "hold": "纸纹安静，油墨浓淡轻微变化",
+        "exit": "翻回收牌，纸签下移淡出"
+      },
+      "generated_source": {
+        "name": "纸签折角油墨",
+        "concept": "纸签上油墨印刷，折角装饰，纸纤维纹理",
+        "palette": {
+          "primary": "#1A1A1A",
+          "text": "#FFFFFF",
+          "background": "#F5F0E6",
+          "secondary": "#C8102E",
+          "accent": "#8C6D46"
+        },
+        "appearance": {
+          "color": "#FFFFFF",
+          "fontFamily": "\"Source Han Sans SC\", sans-serif",
+          "fontSize": 62,
+          "fontWeight": 900,
+          "strokeColor": "#000000",
+          "strokeWidth": 3,
+          "stroke2Color": "",
+          "stroke2Width": 0,
+          "letterSpacing": 0,
+          "bold": false,
+          "italic": false
+        },
+        "cueHtml": "<div class=\"paper-root\"><span class=\"paper-text\" data-semantic-text=\"true\">{{text}}</span><i class=\"paper-fold\"></i><span class=\"paper-ink\" aria-hidden=\"true\">{{text}}</span><span class=\"paper-fiber\" aria-hidden=\"true\"></span></div>",
+        "cueCss": ".paper-root{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);width:max-content;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;color:#FFFFFF;}\n.paper-text{position:relative;display:inline-block;padding:0.2em 0.4em;background:#F5F0E6;color:#1A1A1A;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;letter-spacing:0;stroke:#000000;stroke-width:3px;paint-order:stroke fill;}\n.paper-fold{position:absolute;top:0;right:-0.3em;width:0.6em;height:0.6em;background:linear-gradient(135deg, #F5F0E6 50%, #D9D0C1 50%);clip-path:polygon(0 0, 100% 0, 0 100%);}\n.paper-ink{position:absolute;top:0;left:0;width:100%;height:100%;color:#1A1A1A;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;opacity:0;mix-blend-mode:multiply;}\n.paper-fiber{position:absolute;top:0;left:0;width:100%;height:100%;background-image:url(#paper-fiber-pattern);opacity:0.3;pointer-events:none;}\n.paper-root svg{position:absolute;width:0;height:0;}",
+        "stageHtml": "",
+        "stageCss": "",
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600,
+          "resolveMs": 300,
+          "tracks": [
+            {
+              "selector": ".paper-root",
+              "phase": "build",
+              "start": 0,
+              "end": 0.2,
+              "ease": "power2.out",
+              "from": { "y": 40, "opacity": 0 },
+              "to": { "y": 0, "opacity": 1 }
+            },
+            {
+              "selector": ".paper-text",
+              "phase": "build",
+              "start": 0.15,
+              "end": 0.85,
+              "ease": "power2.inOut",
+              "from": { "clipPath": "inset(0 100% 0 0)" },
+              "to": { "clipPath": "inset(0 0% 0 0)" }
+            },
+            {
+              "selector": ".paper-ink",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.9,
+              "ease": "power2.inOut",
+              "from": { "opacity": 0 },
+              "to": { "opacity": 1 }
+            },
+            {
+              "selector": ".paper-fold",
+              "phase": "build",
+              "start": 0.5,
+              "end": 0.8,
+              "ease": "power2.out",
+              "from": { "rotation": -90, "transformOrigin": "100% 0%" },
+              "to": { "rotation": 0, "transformOrigin": "100% 0%" }
+            },
+            {
+              "selector": ".paper-fiber",
+              "phase": "breathe",
+              "start": 0.2,
+              "end": 0.8,
+              "ease": "sine.inOut",
+              "repeat": 2,
+              "yoyo": true,
+              "from": { "opacity": 0.2 },
+              "to": { "opacity": 0.4 }
+            },
+            {
+              "selector": ".paper-root",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 1,
+              "ease": "power2.in",
+              "from": { "y": 0, "opacity": 1 },
+              "to": { "y": -40, "opacity": 0 }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "B",
+      "name": "金属端帽压印",
+      "composition_family": "金属根div内有两组div端帽（各组两个i）和p正文，底部居中，端帽在左右两侧，正文在中间。",
+      "art_direction_contract": {
+        "theme": "Balatro/小丑牌",
+        "object": "金属牌",
+        "material": "金属",
+        "motion": "金币接触后冲压建立字面深度，慢速分层非等距反光、松模弹出",
+        "required_vocabulary": ["冲压浮雕", "慢速分层反光", "松模弹出", "端帽"]
+      },
+      "design_spec": {
+        "theme": "Balatro/小丑牌",
+        "core_metaphor": "金属牌上的冲压浮雕",
+        "silhouette": "矩形金属牌，两端有端帽",
+        "font": "Source Han Sans SC Heavy",
+        "material": "金属",
+        "layout": "根div底部居中，内部两组端帽div和p正文"
+      },
+      "ColorRole": [
+        { "role": "base", "hex": "#C0C0C0", "percent": 40 },
+        { "role": "primary", "hex": "#4A4A4A", "percent": 30 },
+        { "role": "contrast", "hex": "#FFD700", "percent": 10 },
+        { "role": "support", "hex": "#8C8C8C", "percent": 10 },
+        { "role": "highlight", "hex": "#FFFFFF", "percent": 5 },
+        { "role": "shadow", "hex": "#000000", "percent": 5 }
+      ],
+      "MaterialContract": {
+        "material": "metal",
+        "selectors": [".metal-text", ".metal-cap-left", ".metal-cap-right", ".metal-emboss", ".metal-reflection"]
+      },
+      "MotionContract": {
+        "entrance": "金属牌从底部升起，冲压建立字面深度",
+        "hold": "慢速分层非等距反光",
+        "exit": "松模弹出，金属牌下移淡出"
+      },
+      "generated_source": {
+        "name": "金属端帽压印",
+        "concept": "金属牌上冲压浮雕，端帽装饰，慢速反光",
+        "palette": {
+          "primary": "#4A4A4A",
+          "text": "#FFFFFF",
+          "background": "#C0C0C0",
+          "secondary": "#FFD700",
+          "accent": "#8C8C8C"
+        },
+        "appearance": {
+          "color": "#FFFFFF",
+          "fontFamily": "\"Source Han Sans SC\", sans-serif",
+          "fontSize": 62,
+          "fontWeight": 900,
+          "strokeColor": "#000000",
+          "strokeWidth": 3,
+          "stroke2Color": "",
+          "stroke2Width": 0,
+          "letterSpacing": 0,
+          "bold": false,
+          "italic": false
+        },
+        "cueHtml": "<div class=\"metal-root\"><div class=\"metal-cap-left\"><i class=\"metal-cap-left-top\"></i><i class=\"metal-cap-left-bottom\"></i></div><p class=\"metal-text\" data-semantic-text=\"true\">{{text}}</p><div class=\"metal-cap-right\"><i class=\"metal-cap-right-top\"></i><i class=\"metal-cap-right-bottom\"></i></div><span class=\"metal-emboss\" aria-hidden=\"true\">{{text}}</span><span class=\"metal-reflection\" aria-hidden=\"true\"></span></div>",
+        "cueCss": ".metal-root{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);width:max-content;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;color:#FFFFFF;}\n.metal-text{position:relative;display:inline-block;padding:0.2em 0.4em;background:linear-gradient(180deg, #C0C0C0 0%, #A0A0A0 100%);color:#4A4A4A;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;letter-spacing:0;stroke:#000000;stroke-width:3px;paint-order:stroke fill;}\n.metal-cap-left, .metal-cap-right{position:absolute;top:50%;transform:translateY(-50%);width:0.6em;height:1.2em;}\n.metal-cap-left{left:-0.8em;}\n.metal-cap-right{right:-0.8em;}\n.metal-cap-left i, .metal-cap-right i{position:absolute;width:100%;height:50%;background:linear-gradient(180deg, #D0D0D0 0%, #B0B0B0 100%);border-radius:0.2em;}\n.metal-cap-left-top{top:0;}\n.metal-cap-left-bottom{bottom:0;}\n.metal-cap-right-top{top:0;}\n.metal-cap-right-bottom{bottom:0;}\n.metal-emboss{position:absolute;top:0;left:0;width:100%;height:100%;color:#4A4A4A;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;opacity:0;mix-blend-mode:multiply;}\n.metal-reflection{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(105deg, transparent 40%, rgba(255,255,255,0.4) 50%, transparent 60%);opacity:0;pointer-events:none;}\n.metal-root svg{position:absolute;width:0;height:0;}",
+        "stageHtml": "",
+        "stageCss": "",
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600,
+          "resolveMs": 300,
+          "tracks": [
+            {
+              "selector": ".metal-root",
+              "phase": "build",
+              "start": 0,
+              "end": 0.2,
+              "ease": "power2.out",
+              "from": { "y": 40, "opacity": 0 },
+              "to": { "y": 0, "opacity": 1 }
+            },
+            {
+              "selector": ".metal-text",
+              "phase": "build",
+              "start": 0.15,
+              "end": 0.85,
+              "ease": "power2.inOut",
+              "from": { "clipPath": "inset(0 100% 0 0)" },
+              "to": { "clipPath": "inset(0 0% 0 0)" }
+            },
+            {
+              "selector": ".metal-emboss",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.9,
+              "ease": "power2.inOut",
+              "from": { "opacity": 0 },
+              "to": { "opacity": 1 }
+            },
+            {
+              "selector": ".metal-cap-left",
+              "phase": "build",
+              "start": 0.4,
+              "end": 0.7,
+              "ease": "power2.out",
+              "from": { "x": -20, "opacity": 0 },
+              "to": { "x": 0, "opacity": 1 }
+            },
+            {
+              "selector": ".metal-cap-right",
+              "phase": "build",
+              "start": 0.4,
+              "end": 0.7,
+              "ease": "power2.out",
+              "from": { "x": 20, "opacity": 0 },
+              "to": { "x": 0, "opacity": 1 }
+            },
+            {
+              "selector": ".metal-reflection",
+              "phase": "breathe",
+              "start": 0.2,
+              "end": 0.8,
+              "ease": "sine.inOut",
+              "repeat": 3,
+              "yoyo": true,
+              "from": { "backgroundPositionX": "-100%" },
+              "to": { "backgroundPositionX": "100%" }
+            },
+            {
+              "selector": ".metal-root",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 1,
+              "ease": "power2.in",
+              "from": { "y": 0, "opacity": 1 },
+              "to": { "y": -40, "opacity": 0 }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C",
+      "name": "珐琅薄边错位",
+      "composition_family": "珐琅根div内一组div上下边缘（各两层span）及strong正文，底部居中，上下边缘装饰，正文在中间。",
+      "art_direction_contract": {
+        "theme": "Balatro/小丑牌",
+        "object": "珐琅牌",
+        "material": "珐琅",
+        "motion": "亮线开机、局部不对称切片锁定、玻璃内低幅扫描干扰、关机收点",
+        "required_vocabulary": ["亮线开机", "局部不对称切片", "玻璃内低幅扫描", "关机收点", "薄边"]
+      },
+      "design_spec": {
+        "theme": "Balatro/小丑牌",
+        "core_metaphor": "珐琅牌上的薄边装饰",
+        "silhouette": "矩形珐琅牌，上下有薄边",
+        "font": "Source Han Sans SC Heavy",
+        "material": "珐琅",
+        "layout": "根div底部居中，内部一组上下边缘div和strong正文"
+      },
+      "ColorRole": [
+        { "role": "base", "hex": "#1E3A5F", "percent": 40 },
+        { "role": "primary", "hex": "#FFFFFF", "percent": 30 },
+        { "role": "contrast", "hex": "#FF6B6B", "percent": 10 },
+        { "role": "support", "hex": "#4A6B8A", "percent": 10 },
+        { "role": "highlight", "hex": "#FFD700", "percent": 5 },
+        { "role": "shadow", "hex": "#000000", "percent": 5 }
+      ],
+      "MaterialContract": {
+        "material": "enamel",
+        "selectors": [".enamel-text", ".enamel-edge-top", ".enamel-edge-bottom", ".enamel-slice", ".enamel-scan"]
+      },
+      "MotionContract": {
+        "entrance": "亮线开机，珐琅牌从底部升起",
+        "hold": "局部不对称切片锁定，玻璃内低幅扫描干扰",
+        "exit": "关机收点，珐琅牌下移淡出"
+      },
+      "generated_source": {
+        "name": "珐琅薄边错位",
+        "concept": "珐琅牌上薄边装饰，局部切片锁定，扫描干扰",
+        "palette": {
+          "primary": "#FFFFFF",
+          "text": "#FFFFFF",
+          "background": "#1E3A5F",
+          "secondary": "#FF6B6B",
+          "accent": "#FFD700"
+        },
+        "appearance": {
+          "color": "#FFFFFF",
+          "fontFamily": "\"Source Han Sans SC\", sans-serif",
+          "fontSize": 62,
+          "fontWeight": 900,
+          "strokeColor": "#000000",
+          "strokeWidth": 3,
+          "stroke2Color": "",
+          "stroke2Width": 0,
+          "letterSpacing": 0,
+          "bold": false,
+          "italic": false
+        },
+        "cueHtml": "<div class=\"enamel-root\"><div class=\"enamel-edge-top\"><span class=\"enamel-edge-top-inner\"></span><span class=\"enamel-edge-top-outer\"></span></div><strong class=\"enamel-text\" data-semantic-text=\"true\">{{text}}</strong><div class=\"enamel-edge-bottom\"><span class=\"enamel-edge-bottom-inner\"></span><span class=\"enamel-edge-bottom-outer\"></span></div><span class=\"enamel-slice\" aria-hidden=\"true\"></span><span class=\"enamel-scan\" aria-hidden=\"true\"></span></div>",
+        "cueCss": ".enamel-root{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);width:max-content;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;color:#FFFFFF;}\n.enamel-text{position:relative;display:inline-block;padding:0.2em 0.4em;background:linear-gradient(180deg, #1E3A5F 0%, #162A45 100%);color:#FFFFFF;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;letter-spacing:0;stroke:#000000;stroke-width:3px;paint-order:stroke fill;}\n.enamel-edge-top, .enamel-edge-bottom{position:absolute;left:0;width:100%;height:0.3em;}\n.enamel-edge-top{top:-0.4em;}\n.enamel-edge-bottom{bottom:-0.4em;}\n.enamel-edge-top span, .enamel-edge-bottom span{position:absolute;width:100%;height:100%;}\n.enamel-edge-top-inner{background:linear-gradient(180deg, #4A6B8A 0%, #1E3A5F 100%);}\n.enamel-edge-top-outer{background:linear-gradient(180deg, #FFD700 0%, #FF6B6B 100%);opacity:0.5;}\n.enamel-edge-bottom-inner{background:linear-gradient(180deg, #1E3A5F 0%, #4A6B8A 100%);}\n.enamel-edge-bottom-outer{background:linear-gradient(180deg, #FF6B6B 0%, #FFD700 100%);opacity:0.5;}\n.enamel-slice{position:absolute;top:0;left:0;width:100%;height:100%;background:linear-gradient(180deg, transparent 0%, rgba(255,255,255,0.2) 50%, transparent 100%);opacity:0;pointer-events:none;}\n.enamel-scan{position:absolute;top:0;left:0;width:100%;height:100%;background:repeating-linear-gradient(0deg, transparent 0px, transparent 2px, rgba(255,255,255,0.1) 2px, rgba(255,255,255,0.1) 4px);opacity:0;pointer-events:none;}\n.enamel-root svg{position:absolute;width:0;height:0;}",
+        "stageHtml": "",
+        "stageCss": "",
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600,
+          "resolveMs": 300,
+          "tracks": [
+            {
+              "selector": ".enamel-root",
+              "phase": "build",
+              "start": 0,
+              "end": 0.2,
+              "ease": "power2.out",
+              "from": { "y": 40, "opacity": 0 },
+              "to": { "y": 0, "opacity": 1 }
+            },
+            {
+              "selector": ".enamel-text",
+              "phase": "build",
+              "start": 0.15,
+              "end": 0.85,
+              "ease": "power2.inOut",
+              "from": { "clipPath": "inset(0 100% 0 0)" },
+              "to": { "clipPath": "inset(0 0% 0 0)" }
+            },
+            {
+              "selector": ".enamel-edge-top",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": { "y": -10, "opacity": 0 },
+              "to": { "y": 0, "opacity": 1 }
+            },
+            {
+              "selector": ".enamel-edge-bottom",
+              "phase": "build",
+              "start": 0.3,
+              "end": 0.6,
+              "ease": "power2.out",
+              "from": { "y": 10, "opacity": 0 },
+              "to": { "y": 0, "opacity": 1 }
+            },
+            {
+              "selector": ".enamel-slice",
+              "phase": "breathe",
+              "start": 0.2,
+              "end": 0.8,
+              "ease": "sine.inOut",
+              "repeat": 2,
+              "yoyo": true,
+              "from": { "opacity": 0 },
+              "to": { "opacity": 0.5 }
+            },
+            {
+              "selector": ".enamel-scan",
+              "phase": "breathe",
+              "start": 0.2,
+              "end": 0.8,
+              "ease": "sine.inOut",
+              "repeat": 3,
+              "yoyo": true,
+              "from": { "backgroundPositionY": "0%" },
+              "to": { "backgroundPositionY": "100%" }
+            },
+            {
+              "selector": ".enamel-root",
+              "phase": "resolve",
+              "start": 0.8,
+              "end": 1,
+              "ease": "power2.in",
+              "from": { "y": 0, "opacity": 1 },
+              "to": { "y": -40, "opacity": 0 }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

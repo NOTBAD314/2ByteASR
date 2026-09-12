@@ -1,0 +1,120 @@
+[
+  {
+    "id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "request": {
+      "phase": "FAILED",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "error": "candidates[0].generated_source: motionSpec.tracks[0].from.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。",
+      "category": "provider_error",
+      "provider_operation_id": "cfd03cec2bc546fe9dd13dd5acd1589a/provider",
+      "generation": 2
+    },
+    "ledger": {
+      "provider_inputs": [
+        {
+          "provider": "deepseek",
+          "model": "deepseek-v4-pro",
+          "transport": "text",
+          "pixels_attached": false,
+          "pixels_seen_confirmed": false
+        }
+      ],
+      "raw_response": {
+        "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\cfd03cec2bc546fe9dd13dd5acd1589a\\creative\\provider-original.txt",
+        "sha256": "690064024e7c103e377419337bc7e8fa18640e9ca69d8fb2df641592db41b69d",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro"
+      },
+      "failure_diagnostics": {
+        "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+        "operation": "caption_generation",
+        "worker": "studio-ai-web",
+        "elapsed_seconds": 45.03100000000268,
+        "cancellation_requested": false,
+        "exception_type": "ValueError",
+        "stack": [
+          {
+            "file": "caption_creative_pipeline.py",
+            "line": 301,
+            "function": "request_creative_options"
+          },
+          {
+            "file": "caption_creative_pipeline.py",
+            "line": 189,
+            "function": "accept_authored_set"
+          },
+          {
+            "file": "theme_metadata.py",
+            "line": 113,
+            "function": "recover_generated_names"
+          }
+        ],
+        "traceback": "Traceback (most recent call last):\n  File \"twobyteasr\\web_theme.py\", line 718, in from_dict\n    try:validate_motion_spec(payload['motionSpec'])\n  File \"twobyteasr\\theme_motion.py\", line 79, in validate_motion_spec\n    if prop in NUMERIC:item[prop]=number(v,*NUMERIC[prop],path=f'motionSpec.tracks[{track_index}].{state_name}.{prop}')\n  File \"twobyteasr\\theme_motion.py\", line 46, in number\n    raise ValueError(f'{path}: MotionSpec 数值必须介于 {low} 与 {high}；请只修正该字段后重试。')\nValueError: motionSpec.tracks[0].from.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"twobyteasr\\theme_metadata.py\", line 111, in recover_generated_names\n    WebThemeDocument.from_dict(value)\n  File \"twobyteasr\\web_theme.py\", line 719, in from_dict\n    except ValueError as exc:raise WebThemeValidationError(str(exc)) from exc\ntwobyteasr.web_theme.WebThemeValidationError: motionSpec.tracks[0].from.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。\n\nThe above exception was the direct cause of the following exception:\n\nTraceback (most recent call last):\n  File \"twobyteasr\\caption_creative_pipeline.py\", line 301, in request_creative_options\n    return accept_authored_set(parsed,ledger,selection.provider,selection.model,\n  File \"twobyteasr\\caption_creative_pipeline.py\", line 189, in accept_authored_set\n    sources=recover_generated_names(sources,request_id=request_id or ledger.root.name,\n  File \"twobyteasr\\theme_metadata.py\", line 113, in recover_generated_names\n    raise ValueError(f'{path}: {exc}') from exc\nValueError: candidates[0].generated_source: motionSpec.tracks[0].from.rotationY: MotionSpec 数值必须介于 -80 与 80；请只修正该字段后重试。\n"
+      }
+    }
+  },
+  {
+    "id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "request": {
+      "phase": "FAILED",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "error": "主题缺少 name",
+      "category": "provider_error",
+      "generation": 2
+    },
+    "ledger": {
+      "provider_inputs": [
+        {
+          "provider": "deepseek",
+          "model": "deepseek-v4-pro",
+          "transport": "text",
+          "pixels_attached": false,
+          "pixels_seen_confirmed": false
+        }
+      ],
+      "raw_response": {
+        "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\fbbc674ba397498e8d0d0c91ba017d81\\creative\\provider-original.txt",
+        "sha256": "dd24838abc058226d3a315e8415333554d214ceb2e63765690c00552d8ff0a63",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro"
+      },
+      "failure_diagnostics": {
+        "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+        "operation": "caption_generation",
+        "worker": "studio-ai-web",
+        "elapsed_seconds": 73.625,
+        "cancellation_requested": false,
+        "exception_type": "WebThemeValidationError",
+        "stack": [
+          {
+            "file": "caption_creative_pipeline.py",
+            "line": 238,
+            "function": "request_creative_options"
+          },
+          {
+            "file": "caption_creative_pipeline.py",
+            "line": 164,
+            "function": "accept_authored_set"
+          },
+          {
+            "file": "caption_creative_pipeline.py",
+            "line": 131,
+            "function": "adapt_candidate"
+          },
+          {
+            "file": "web_theme.py",
+            "line": 715,
+            "function": "from_dict"
+          },
+          {
+            "file": "web_theme.py",
+            "line": 630,
+            "function": "validate"
+          }
+        ]
+      }
+    }
+  }
+]

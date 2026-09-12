@@ -1,0 +1,321 @@
+{
+  "candidates": [
+    {
+      "id": "A",
+      "name": "纸签·油墨落版",
+      "composition_family": "底部居中纸签，折角与油墨套印",
+      "art_direction_contract": {
+        "theme": "纸签",
+        "object_grammar": "抽牌翻面后油墨落版与套印归位，翻回收牌",
+        "material": "纸",
+        "color_roles": {
+          "base": "纸面米白",
+          "primary": "油墨深褐",
+          "contrast": "描边深黑",
+          "support": "折角阴影",
+          "highlight": "油墨高光",
+          "shadow": "纸面投影"
+        },
+        "motion": {
+          "entrance": "纸签从下方轻微上浮并淡入，油墨同步落版",
+          "hold": "纸纤维与油墨浓淡微动",
+          "exit": "纸签上移淡出，油墨褪去"
+        }
+      },
+      "design_spec": {
+        "core_metaphor": "一张刚翻开的纸签，油墨正在落版",
+        "silhouette": "矩形纸签，右下角折角",
+        "font": "Source Han Sans SC",
+        "material": "纸面纹理，油墨套印",
+        "layout": {
+          "root": "div.paper-root",
+          "text": "span.paper-text",
+          "fold": "i.paper-fold"
+        }
+      },
+      "ColorRole": [
+        { "role": "base", "hex": "#F5F0E6", "percent": 60 },
+        { "role": "primary", "hex": "#3A2E2A", "percent": 20 },
+        { "role": "contrast", "hex": "#1A1A1A", "percent": 10 },
+        { "role": "support", "hex": "#C9BFAF", "percent": 5 },
+        { "role": "highlight", "hex": "#FFFFFF", "percent": 3 },
+        { "role": "shadow", "hex": "#000000", "percent": 2 }
+      ],
+      "MaterialContract": {
+        "material": "paper",
+        "selectors": [".paper-root", ".paper-text", ".paper-fold"]
+      },
+      "MotionContract": {
+        "entrance": "纸签整体从y=12上浮至0并淡入，油墨落版",
+        "hold": "纸纤维纹理微动，油墨浓淡轻微变化",
+        "exit": "纸签上移至y=-8并淡出，油墨褪去"
+      },
+      "generated_source": {
+        "name": "纸签·油墨落版",
+        "concept": "一张纸签从下方浮现，油墨落版形成文字，折角暗示纸的质感。",
+        "palette": {
+          "primary": "#3A2E2A",
+          "text": "#F5F0E6",
+          "secondary": "#C9BFAF",
+          "background": "",
+          "accent": "#FFFFFF"
+        },
+        "appearance": {
+          "color": "#F5F0E6",
+          "fontFamily": "\"Source Han Sans SC\", sans-serif",
+          "fontSize": 62,
+          "fontWeight": 900,
+          "strokeColor": "#1A1A1A",
+          "strokeWidth": 2,
+          "stroke2Color": "",
+          "stroke2Width": 0,
+          "letterSpacing": 0,
+          "bold": false,
+          "italic": false
+        },
+        "cueHtml": "<div class=\"paper-root\"><span class=\"paper-text\" data-semantic-text=\"true\">{{text}}</span><i class=\"paper-fold\" aria-hidden=\"true\"></i></div>",
+        "cueCss": ".paper-root{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);width:max-content;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.3));}.paper-root::before{content:\"\";position:absolute;inset:0;background:linear-gradient(135deg,#F5F0E6 0%,#E8E0D0 100%);border-radius:4px;z-index:-1;}.paper-root::after{content:\"\";position:absolute;inset:0;background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100' height='100' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E\");border-radius:4px;z-index:-1;}.paper-text{display:inline-block;padding:0.2em 0.4em;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;color:#F5F0E6;-webkit-text-stroke:2px #1A1A1A;paint-order:stroke fill;position:relative;z-index:1;}.paper-text::before{content:attr(data-semantic-text);position:absolute;left:0;top:0;color:#3A2E2A;-webkit-text-stroke:0;z-index:-1;transform:translate(1px,1px);}.paper-fold{position:absolute;right:-8px;bottom:-8px;width:24px;height:24px;background:linear-gradient(315deg,#C9BFAF 0%,#F5F0E6 50%,#E8E0D0 100%);clip-path:polygon(0 0,100% 100%,0 100%);z-index:2;}",
+        "stageHtml": "",
+        "stageCss": "",
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600,
+          "resolveMs": 450,
+          "tracks": [
+            {
+              "selector": ".paper-root",
+              "phase": "build",
+              "from": { "opacity": 0, "y": 12 },
+              "to": { "opacity": 1, "y": 0 },
+              "start": 0,
+              "end": 0.2,
+              "ease": "power2.out"
+            },
+            {
+              "selector": ".paper-root",
+              "phase": "resolve",
+              "from": { "opacity": 1, "y": 0 },
+              "to": { "opacity": 0, "y": -8 },
+              "start": 0.8,
+              "end": 1,
+              "ease": "power2.in"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "B",
+      "name": "金属牌·冲压浮雕",
+      "composition_family": "底部居中金属牌，端帽与浮雕字",
+      "art_direction_contract": {
+        "theme": "金属牌",
+        "object_grammar": "金币接触后冲压建立字面深度，慢速分层非等距反光、松模弹出",
+        "material": "金属",
+        "color_roles": {
+          "base": "金属银灰",
+          "primary": "浮雕亮边",
+          "contrast": "深色沟槽",
+          "support": "端帽装饰",
+          "highlight": "高光反射",
+          "shadow": "投影"
+        },
+        "motion": {
+          "entrance": "金属牌从下方浮起，冲压形成浮雕字",
+          "hold": "金属表面慢速分层反光",
+          "exit": "金属牌上移淡出，浮雕消失"
+        }
+      },
+      "design_spec": {
+        "core_metaphor": "一块冲压成型的金属牌，文字具有浮雕深度",
+        "silhouette": "矩形金属牌，两端有端帽",
+        "font": "Source Han Sans SC",
+        "material": "金属拉丝，浮雕高光",
+        "layout": {
+          "root": "div.metal-root",
+          "endcaps": "div.metal-endcap.left, div.metal-endcap.right",
+          "endcap_inner": "i.metal-cap-inner",
+          "text": "p.metal-text"
+        }
+      },
+      "ColorRole": [
+        { "role": "base", "hex": "#C0C5CE", "percent": 50 },
+        { "role": "primary", "hex": "#E8ECF1", "percent": 20 },
+        { "role": "contrast", "hex": "#2A2E35", "percent": 15 },
+        { "role": "support", "hex": "#8A919E", "percent": 8 },
+        { "role": "highlight", "hex": "#FFFFFF", "percent": 5 },
+        { "role": "shadow", "hex": "#000000", "percent": 2 }
+      ],
+      "MaterialContract": {
+        "material": "metal",
+        "selectors": [".metal-root", ".metal-text", ".metal-endcap", ".metal-cap-inner"]
+      },
+      "MotionContract": {
+        "entrance": "金属牌整体上浮淡入，冲压浮雕显现",
+        "hold": "金属表面慢速分层反光，浮雕亮边微动",
+        "exit": "金属牌上移淡出，浮雕消失"
+      },
+      "generated_source": {
+        "name": "金属牌·冲压浮雕",
+        "concept": "一块金属牌从下方升起，文字如冲压浮雕般凸起，两端有装饰端帽。",
+        "palette": {
+          "primary": "#C0C5CE",
+          "text": "#E8ECF1",
+          "secondary": "#8A919E",
+          "background": "",
+          "accent": "#FFFFFF"
+        },
+        "appearance": {
+          "color": "#E8ECF1",
+          "fontFamily": "\"Source Han Sans SC\", sans-serif",
+          "fontSize": 62,
+          "fontWeight": 900,
+          "strokeColor": "#2A2E35",
+          "strokeWidth": 2,
+          "stroke2Color": "",
+          "stroke2Width": 0,
+          "letterSpacing": 0,
+          "bold": false,
+          "italic": false
+        },
+        "cueHtml": "<div class=\"metal-root\"><div class=\"metal-endcap left\"><i class=\"metal-cap-inner\"></i><i class=\"metal-cap-inner\"></i></div><p class=\"metal-text\" data-semantic-text=\"true\">{{text}}</p><div class=\"metal-endcap right\"><i class=\"metal-cap-inner\"></i><i class=\"metal-cap-inner\"></i></div></div>",
+        "cueCss": ".metal-root{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);width:max-content;display:flex;align-items:center;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.5));}.metal-root::before{content:\"\";position:absolute;inset:0;background:linear-gradient(180deg,#C0C5CE 0%,#A8ADB5 100%);border-radius:6px;z-index:-1;}.metal-root::after{content:\"\";position:absolute;inset:0;background:repeating-linear-gradient(90deg,rgba(255,255,255,0.05) 0px,rgba(255,255,255,0.05) 2px,rgba(0,0,0,0.05) 2px,rgba(0,0,0,0.05) 4px);border-radius:6px;z-index:-1;}.metal-text{display:inline-block;padding:0.2em 0.4em;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;color:#E8ECF1;-webkit-text-stroke:2px #2A2E35;paint-order:stroke fill;position:relative;z-index:1;text-shadow:0 1px 0 #FFFFFF,0 -1px 0 #8A919E;}.metal-endcap{display:flex;flex-direction:column;justify-content:center;gap:4px;padding:0 8px;}.metal-cap-inner{display:block;width:12px;height:12px;background:linear-gradient(135deg,#E8ECF1 0%,#8A919E 100%);border-radius:2px;box-shadow:inset 0 1px 2px rgba(255,255,255,0.5),0 1px 2px rgba(0,0,0,0.3);}",
+        "stageHtml": "",
+        "stageCss": "",
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600,
+          "resolveMs": 450,
+          "tracks": [
+            {
+              "selector": ".metal-root",
+              "phase": "build",
+              "from": { "opacity": 0, "y": 12 },
+              "to": { "opacity": 1, "y": 0 },
+              "start": 0,
+              "end": 0.2,
+              "ease": "power2.out"
+            },
+            {
+              "selector": ".metal-root",
+              "phase": "resolve",
+              "from": { "opacity": 1, "y": 0 },
+              "to": { "opacity": 0, "y": -8 },
+              "start": 0.8,
+              "end": 1,
+              "ease": "power2.in"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "C",
+      "name": "珐琅条·边缘镶嵌",
+      "composition_family": "底部居中珐琅条，边缘装饰与实心字",
+      "art_direction_contract": {
+        "theme": "珐琅条",
+        "object_grammar": "亮线开机、局部不对称切片锁定、玻璃内低幅扫描干扰、关机收点",
+        "material": "珐琅",
+        "color_roles": {
+          "base": "珐琅底色",
+          "primary": "文字奶白",
+          "contrast": "描边深色",
+          "support": "边缘装饰",
+          "highlight": "珐琅高光",
+          "shadow": "投影"
+        },
+        "motion": {
+          "entrance": "珐琅条从下方浮起，边缘亮起",
+          "hold": "珐琅表面微光流动",
+          "exit": "珐琅条上移淡出，边缘熄灭"
+        }
+      },
+      "design_spec": {
+        "core_metaphor": "一块珐琅工艺条，边缘镶嵌装饰，文字为实心奶白",
+        "silhouette": "长条形，边缘有装饰块",
+        "font": "Source Han Sans SC",
+        "material": "珐琅质感，边缘金属",
+        "layout": {
+          "root": "div.enamel-root",
+          "edges": "div.enamel-edges",
+          "edge_spans": "span.enamel-edge",
+          "text": "strong.enamel-text"
+        }
+      },
+      "ColorRole": [
+        { "role": "base", "hex": "#2E4A62", "percent": 50 },
+        { "role": "primary", "hex": "#F5F0E6", "percent": 20 },
+        { "role": "contrast", "hex": "#1A1A1A", "percent": 15 },
+        { "role": "support", "hex": "#8A9BAE", "percent": 8 },
+        { "role": "highlight", "hex": "#FFFFFF", "percent": 5 },
+        { "role": "shadow", "hex": "#000000", "percent": 2 }
+      ],
+      "MaterialContract": {
+        "material": "enamel",
+        "selectors": [".enamel-root", ".enamel-text", ".enamel-edges", ".enamel-edge"]
+      },
+      "MotionContract": {
+        "entrance": "珐琅条整体上浮淡入，边缘亮起",
+        "hold": "珐琅表面微光流动，边缘装饰稳定",
+        "exit": "珐琅条上移淡出，边缘熄灭"
+      },
+      "generated_source": {
+        "name": "珐琅条·边缘镶嵌",
+        "concept": "一块珐琅工艺条，边缘有金属镶嵌装饰，文字为实心奶白。",
+        "palette": {
+          "primary": "#2E4A62",
+          "text": "#F5F0E6",
+          "secondary": "#8A9BAE",
+          "background": "",
+          "accent": "#FFFFFF"
+        },
+        "appearance": {
+          "color": "#F5F0E6",
+          "fontFamily": "\"Source Han Sans SC\", sans-serif",
+          "fontSize": 62,
+          "fontWeight": 900,
+          "strokeColor": "#1A1A1A",
+          "strokeWidth": 2,
+          "stroke2Color": "",
+          "stroke2Width": 0,
+          "letterSpacing": 0,
+          "bold": false,
+          "italic": false
+        },
+        "cueHtml": "<div class=\"enamel-root\"><div class=\"enamel-edges\"><span class=\"enamel-edge\"></span><span class=\"enamel-edge\"></span><span class=\"enamel-edge\"></span><span class=\"enamel-edge\"></span></div><strong class=\"enamel-text\" data-semantic-text=\"true\">{{text}}</strong></div>",
+        "cueCss": ".enamel-root{position:absolute;left:50%;bottom:8%;transform:translateX(-50%);width:max-content;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.4));}.enamel-root::before{content:\"\";position:absolute;inset:0;background:linear-gradient(180deg,#2E4A62 0%,#1F3345 100%);border-radius:8px;z-index:-1;}.enamel-root::after{content:\"\";position:absolute;inset:0;background:radial-gradient(circle at 30% 20%,rgba(255,255,255,0.15) 0%,transparent 50%);border-radius:8px;z-index:-1;}.enamel-text{display:inline-block;padding:0.2em 0.4em;font-family:var(--wt-font);font-size:var(--wt-size);font-weight:900;color:#F5F0E6;-webkit-text-stroke:2px #1A1A1A;paint-order:stroke fill;position:relative;z-index:1;}.enamel-edges{position:absolute;top:0;left:0;right:0;bottom:0;display:flex;justify-content:space-between;align-items:center;padding:0 6px;z-index:0;}.enamel-edge{display:block;width:8px;height:60%;background:linear-gradient(180deg,#8A9BAE 0%,#5A6A7A 100%);border-radius:2px;box-shadow:inset 0 1px 2px rgba(255,255,255,0.3),0 1px 2px rgba(0,0,0,0.3);}",
+        "stageHtml": "",
+        "stageCss": "",
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "buildMs": 600,
+          "resolveMs": 450,
+          "tracks": [
+            {
+              "selector": ".enamel-root",
+              "phase": "build",
+              "from": { "opacity": 0, "y": 12 },
+              "to": { "opacity": 1, "y": 0 },
+              "start": 0,
+              "end": 0.2,
+              "ease": "power2.out"
+            },
+            {
+              "selector": ".enamel-root",
+              "phase": "resolve",
+              "from": { "opacity": 1, "y": 0 },
+              "to": { "opacity": 0, "y": -8 },
+              "start": 0.8,
+              "end": 1,
+              "ease": "power2.in"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+[
+  {
+    "name": "p62",
+    "exit": 0,
+    "wall_seconds": 12.888771399997495,
+    "passed": true,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "blank_project": true,
+      "ingest_ready": true,
+      "native_player_running": true,
+      "real_media_identity": true,
+      "waveform_ready": true,
+      "same_stem_xml_paired": true,
+      "video_initially_locked": true,
+      "locked_razor_no_change": true,
+      "unlock": true,
+      "ten_razors": true,
+      "undo": true,
+      "redo": true,
+      "relock_blocks_razor": true,
+      "saved_inside_audit": true,
+      "saved_graph_and_xml": true,
+      "reopen_loaded_new_object": true,
+      "reopen_native_ready": true,
+      "reopened_graph_and_lock": true,
+      "reopened_xml": true,
+      "real_thumbnail_pixels": true,
+      "qt_screenshot": true,
+      "native_screenshot": true
+    }
+  },
+  {
+    "name": "native",
+    "exit": 0,
+    "wall_seconds": 30.89665100000275,
+    "passed": true,
+    "error": null,
+    "export_seconds": 11.28824639999948,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\motion-selection-20260912\\source-native\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "static",
+    "exit": 0,
+    "wall_seconds": 49.33075710000048,
+    "passed": true,
+    "error": null,
+    "export_seconds": 29.811348199997155,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\motion-selection-20260912\\source-static\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "html",
+    "exit": 0,
+    "wall_seconds": 128.5454415000022,
+    "passed": true,
+    "error": null,
+    "export_seconds": 107.20397130000129,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\motion-selection-20260912\\source-html\\verified.mp4",
+    "checks": null
+  }
+]

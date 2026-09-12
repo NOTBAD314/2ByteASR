@@ -1,0 +1,128 @@
+...FF.....F.F........F.....                                              [100%]
+================================== FAILURES ===================================
+____ test_cloud_grouping_fallback_keeps_a_complete_human_length_utterance _____
+
+    def test_cloud_grouping_fallback_keeps_a_complete_human_length_utterance():
+        text = "这个终末地的单肩包还蛮有设计感的"
+        segment = _segment(1, text, start=23.88, end=25.85)
+    
+        cues = fallback_group([segment])
+    
+>       assert len(cues) == 1
+E       AssertionError: assert 2 == 1
+E        +  where 2 = len([SubtitleCue(cue_id=0, start=23.88, end=24.865000000000002, text='这个终末地的单肩', timing_locked=False, speaker='S00'), SubtitleCue(cue_id=0, start=24.865000000000002, end=25.85, text='包还蛮有设计感的', timing_locked=False, speaker='S00')])
+
+tests\test_accuracy_consensus.py:105: AssertionError
+---------------------------- Captured stdout call -----------------------------
+   [本地修复] 断句结果单条 16 字（回退舒适长度） -> 8字 0.99秒/8字 0.98秒
+---------------------------- Captured stderr call -----------------------------
+Building prefix dict from the default dictionary ...
+Loading model from cache C:\Users\12\AppData\Local\Temp\jieba.cache
+Loading model cost 0.294 seconds.
+Prefix dict has been built successfully.
+------------------------------ Captured log call ------------------------------
+DEBUG    jieba:__init__.py:113 Building prefix dict from the default dictionary ...
+DEBUG    jieba:__init__.py:132 Loading model from cache C:\Users\12\AppData\Local\Temp\jieba.cache
+DEBUG    jieba:__init__.py:164 Loading model cost 0.294 seconds.
+DEBUG    jieba:__init__.py:166 Prefix dict has been built successfully.
+_ test_permanent_cloud_failure_marks_later_batches_as_fallback_not_cacheable __
+
+    def test_permanent_cloud_failure_marks_later_batches_as_fallback_not_cacheable():
+        segment = _segment(1, "这里是已经校对过的本地结果")
+        abort = threading.Event()
+        abort.set()
+    
+        with subtitle_core.capture_review_items() as polish_items:
+            result = call_correction_api(
+                [segment],
+                glossary=[],
+                context_before="",
+                context_after="",
+                media_title="测试",
+                project_context="普通素材",
+                stable_term_candidates=[],
+                approved_global_mappings=[],
+                verified_terms=[],
+                abort_event=abort,
+            )
+        with subtitle_core.capture_review_items() as group_items:
+            cues = call_grouping_api([segment], abort_event=abort)
+    
+        assert result == {1: segment.text}
+        assert [item["category"] for item in polish_items] == ["校对回退"]
+        assert [item["category"] for item in group_items] == ["断句回退"]
+>       assert [cue.text for cue in cues] == [segment.text]
+E       AssertionError: assert ['这里是已经校对', '过的本地结果'] == ['这里是已经校对过的本地结果']
+E         
+E         At index 0 diff: '这里是已经校对' != '这里是已经校对过的本地结果'
+E         Left contains one more item: '过的本地结果'
+E         Use -v to get more diff
+
+tests\test_accuracy_consensus.py:135: AssertionError
+---------------------------- Captured stdout call -----------------------------
+   [本地修复] 断句结果单条 13 字（回退舒适长度） -> 7字 1.08秒/6字 0.92秒
+_ test_stage_timeouts_are_distinct_and_keep_design[241.0-provider_inactivity_timeout] _
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C7BC987910>
+elapsed = 241.0, category = 'provider_inactivity_timeout'
+
+    @pytest.mark.parametrize('elapsed,category',[(241.,'provider_inactivity_timeout'),(901.,'provider_total_timeout')])
+    def test_stage_timeouts_are_distinct_and_keep_design(monkeypatch,elapsed,category):
+        from tests.test_hero_theme_compiler import setup,design as make_design
+        from twobyteasr import studio_ai,web_theme_compiler
+        def stalled(kwargs):
+            start=web_theme_compiler.time.monotonic()
+            web_theme_compiler.time.monotonic=lambda:start+elapsed
+            kwargs['cancel_check']()
+            raise AssertionError('deadline did not fire')
+        design=make_design('b')
+        project,settings,calls,traces=setup(monkeypatch,[stalled])
+        with pytest.raises(AIProviderError) as failed:
+            studio_ai.request_web_theme_design(project,'cue','北极熊',settings,resume_design=design)
+>       assert failed.value.category==category
+E       AssertionError: assert 'provider_total_timeout' == 'provider_inactivity_timeout'
+E         
+E         - provider_inactivity_timeout
+E         + provider_total_timeout
+
+tests\test_dual_track_provider_recovery.py:70: AssertionError
+_______ test_subtitle_prompt_keeps_one_concept_and_has_fresh_long_stage _______
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001C7BCC3AC50>
+
+    def test_subtitle_prompt_keeps_one_concept_and_has_fresh_long_stage(monkeypatch):
+        from tests.test_hero_theme_compiler import setup,design as make_design,hero
+        from twobyteasr import studio_ai
+        design=make_design('b')
+        p,settings,calls,traces=setup(monkeypatch,[json.dumps(hero(True))])
+        studio_ai.request_web_theme_design(p,'cue','北极熊',settings,resume_design=design)
+>       assert len(calls)==1 and calls[0][1]['timeout']==900
+E       AssertionError: assert (1 == 1 and 90.0 == 900)
+E        +  where 1 = len([([{'role': 'system', 'content': '你是动态排版设计师，在已选静态hero_theme上添加MotionSpec，不重做已选轮廓。\n输出完整的十个分节：\n===NAME===主题名\n===CONCE...ature': 0.8, 'timeout': 90.0, 'cancel_check': <function compile_theme.<locals>.cancelled at 0x000001C7BCC15360>, ...})])
+
+tests\test_dual_track_provider_recovery.py:80: AssertionError
+_________ test_ass_compiler_applies_effect_without_polluting_cue_text _________
+
+    def test_ass_compiler_applies_effect_without_polluting_cue_text():
+        project = SubtitleProject(
+            media=StudioMedia(path="D:/game.mp4"),
+            cues=[StudioCue("a", 0, 1000, "原文", effect_id="pop", original_text="原文")],
+        )
+        rendered = compile_ass(project)
+>       assert "{\\fscx85\\fscy85\\t(0,180,\\fscx100\\fscy100)}原文" in rendered
+E       AssertionError: assert '{\\fscx85\\fscy85\\t(0,180,\\fscx100\\fscy100)}原文' in '[Script Info]\n; Generated by 2ByteASR Subtitle Studio\nScriptType: v4.00+\nWrapStyle: 2\nScaledBorderAndShadow: yes\...632b9002876ea3b154,S00,0,0,0,,{\\pos(960,1035.18)\\q2\\b500\\fs81.09\\fscx85\\fscy85\\t(0,180,\\fscx100\\fscy100)}原文\n'
+
+tests\test_effect_dsl.py:43: AssertionError
+============================== warnings summary ===============================
+tmp/motion-selection-20260912/baseline/tests/test_effect_dsl.py::test_ass_compiler_applies_effect_without_polluting_cue_text
+  C:\Users\12\Desktop\2ByteASR\tmp\motion-selection-20260912\baseline\twobyteasr\studio_project.py:242: DeprecationWarning: Function: 'QColor.isValidColor(const QString &name)' is marked as deprecated, please check the documentation for more information.
+    if not QColor.isValidColor(color):
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ===========================
+FAILED tests\test_accuracy_consensus.py::test_cloud_grouping_fallback_keeps_a_complete_human_length_utterance
+FAILED tests\test_accuracy_consensus.py::test_permanent_cloud_failure_marks_later_batches_as_fallback_not_cacheable
+FAILED tests\test_dual_track_provider_recovery.py::test_stage_timeouts_are_distinct_and_keep_design[241.0-provider_inactivity_timeout]
+FAILED tests\test_dual_track_provider_recovery.py::test_subtitle_prompt_keeps_one_concept_and_has_fresh_long_stage
+FAILED tests\test_effect_dsl.py::test_ass_compiler_applies_effect_without_polluting_cue_text
+5 failed, 22 passed, 1 warning in 2.61s

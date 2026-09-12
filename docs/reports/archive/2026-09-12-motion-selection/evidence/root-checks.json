@@ -1,0 +1,8 @@
+{
+  "command": "run_tests.bat",
+  "pytest_addopts": "--maxfail=5 --junitxml=C:/Users/12/Desktop/2ByteASR/tmp/motion-selection-20260912/root-junit.xml",
+  "exit": 1,
+  "timed_out": false,
+  "seconds": 42.61000000000058,
+  "hygiene_exit": 1
+}

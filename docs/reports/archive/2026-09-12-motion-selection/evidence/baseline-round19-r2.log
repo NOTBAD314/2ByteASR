@@ -1,0 +1,130 @@
+.F.F..                                                                   [100%]
+================================== FAILURES ===================================
+___________________ test_archive_html_live_driver_variants ____________________
+
+    def test_archive_html_live_driver_variants():
+        doom = builtin_web_themes()["doom95"].to_dict()
+        live = theme_archive_html(doom, sample_text="测试", duration_seconds=2.0, auto_replay=False)
+        assert "__2byteSeek" in live and "setInterval" not in live
+        assert "--wt-dur: 2.000s" in live
+        replay = theme_archive_html(doom, sample_text="测试")
+>       assert "__2byteSeek" in replay and "setInterval" in replay
+E       assert ('__2byteSeek' in '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n<title>DOOM95 HUD · 2ByteASR 字幕特效档案</title>\n<s...wt-frame\').addEventListener(\'click\',function(){enabled=true;replay();});replay();})();</script>\n</body>\n</html>\n' and 'setInterval' in '<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="utf-8">\n<title>DOOM95 HUD · 2ByteASR 字幕特效档案</title>\n<s...wt-frame\').addEventListener(\'click\',function(){enabled=true;replay();});replay();})();</script>\n</body>\n</html>\n')
+
+tests\test_round19_live_web_preview.py:79: AssertionError
+______________ test_ensure_web_live_preview_takeover_and_breaker ______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000211B1B7D720>
+
+    def test_ensure_web_live_preview_takeover_and_breaker(monkeypatch):
+        """web cue 调度接管 + 失败熔断（offscreen 用 FORCE 开闸 + stub worker）。"""
+        _app()
+        from twobyteasr import live_web_preview as lwp
+        from twobyteasr import studio_advanced_flow
+    
+        created: list[object] = []
+    
+        class _StubWorker(QObject):
+            frame_ready = Signal(bytes, float, float)
+            failed = Signal(str)
+            exited = Signal()
+    
+            def __init__(self, **kwargs) -> None:
+                super().__init__()
+                self.configured: list[dict] = []
+                self.started = False
+                created.append(self)
+    
+            def mark_dirty(self) -> None:
+                return None
+    
+            @property
+            def running(self) -> bool:
+                return self.started
+    
+            @property
+            def html_key(self) -> str:
+                return "stub-key"
+    
+            def configure(self, **kwargs) -> str:
+                self.configured.append(kwargs)
+                return "stub-key"
+    
+            def start(self) -> None:
+                self.started = True
+    
+            def stop(self) -> None:
+                self.started = False
+    
+        monkeypatch.setenv("TWOBYTEASR_FORCE_WEB_LIVE", "1")
+        monkeypatch.setattr(lwp, "LiveWebPreviewWorker", _StubWorker)
+    
+        project = _project_with_web_cue()
+        cue = project.cues[0]
+        recipe = project.style_recipes[cue.style_id]
+    
+        class _Harness(studio_advanced_flow.StudioAdvancedFlowMixin):
+            def __init__(self) -> None:
+                self.project = project
+                self._web_live_worker = None
+                self._web_live_bridge = None
+                self._web_live_failed_at = 0.0
+                self._web_live_snapshot = None
+                self._web_live_cue_id = ""
+                self._web_live_last_frame_at = 0.0
+    
+        harness = _Harness()
+        snapshot = _FakeSnapshot(cue.id, cue.text, recipe)
+>       assert harness._ensure_web_live_preview(cue, snapshot)
+
+tests\test_round19_live_web_preview.py:170: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+self = <test_round19_live_web_preview.test_ensure_web_live_preview_takeover_and_breaker.<locals>._Harness object at 0x00000211B1D71B10>
+cue = StudioCue(id='w1', start_ms=10000, end_ms=13000, text='像素真身', speaker_id='S00', style_id='default', base_preset_id='',...original_text='', evidence_refs=[], raw_ass_override='', appearance_override={}, appearance_generation=0, transform={})
+snapshot = <test_round19_live_web_preview._FakeSnapshot object at 0x00000211B270BDC0>
+
+    def _ensure_web_live_preview(self, cue, snapshot) -> bool:
+        """Own the video layer for a web-theme cue with the live pump.
+    
+        Returns True when the worker is (being) configured; the caller must
+        then skip the mirror/grid path entirely. Any failure trips a breaker
+        for ~30s and the legacy mirror/fidelity path takes over unchanged.
+        """
+        if not self._web_live_preview_enabled():
+            return False
+        # 二十七轮修复：看门狗必须在一切早退**之前**就位——首次调度撞上媒体
+        # 加载窗口（startup_state != READY）时 web 接管让位 fidelity，但看门狗
+        # 尚未创建 → 暂停态没有任何后续 tick 会重排（用户打开工程播头正好在
+        # 特效字幕上 = 永久 fidelity 镜像）。READY 后由看门狗 1.5s 内自然接管。
+        self._ensure_web_live_watchdog()
+        # 二十六轮：媒体未 READY 前不接管——恢复播头落在特效字幕上时，打开即
+        # live_set 会把冷 bundle（重 CPU/IO）砸进挂载窗口（用户实测"整个视频
+        # 层黑屏约两分钟才开始播放"）。让位走镜像路径；READY 后水平触发看门狗
+        # 1.5s 内自然接管。
+        if getattr(getattr(self, "video", None), "_startup_state", "READY") != "READY":
+            return False
+        theme = (
+            snapshot.style_recipe.get("webTheme")
+            if isinstance(snapshot.style_recipe, Mapping)
+            else None
+        )
+        if not isinstance(theme, Mapping) or not theme:
+            self._stop_web_live_preview("not_web")
+            return False
+        failed_at = float(getattr(self, "_web_live_failed_at", 0.0) or 0.0)
+        if failed_at and time.monotonic() - failed_at < self._WEB_LIVE_RETRY_SECONDS:
+            return False
+        if failed_at:
+            self._web_live_failed_at = 0.0
+        duration_seconds = max(0.05, (cue.end_ms - cue.start_ms) / 1000.0)
+        # Rasterize at the physical video viewport. A fixed 1280x720 page
+        # wastes decode/copy bandwidth in a small pane and blurs a larger one.
+>       content = self.position_overlay._content_rect()
+E       AttributeError: '_Harness' object has no attribute 'position_overlay'
+
+twobyteasr\studio_advanced_flow.py:174: AttributeError
+=========================== short test summary info ===========================
+FAILED tests\test_round19_live_web_preview.py::test_archive_html_live_driver_variants
+FAILED tests\test_round19_live_web_preview.py::test_ensure_web_live_preview_takeover_and_breaker
+2 failed, 4 passed in 0.70s
