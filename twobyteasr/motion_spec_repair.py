@@ -17,6 +17,14 @@ from .theme_motion import MotionRangeError, validate_motion_spec
 LEAF = re.compile(r'^motionSpec\.tracks\[(\d+)\]\.(from|to)\.([A-Za-z]+)$')
 
 
+def request_motion_patch(client, issues, repair_id, schema, *, parent_request_id='', cancel_check=None):
+    from .caption_creative_pipeline import canonical
+    content='只修复 validator 列出的数值叶节点。保持原动作意图，在各闭区间内选取有限数字。仅输出严格 JSON {"patches":[{"candidate_index":0,"path":"精确白名单路径","value":数值}]}。根必须是对象，不得直接返回数组。禁止输出完整主题、名称、HTML、CSS或任何额外字段。\n'+canonical(dict(
+        parent_request_id=parent_request_id,repair_request_id=repair_id,issues=issues))
+    return client.complete([{'role':'user','content':content}],timeout=25,max_tokens=1800,
+        json_schema=schema,cancel_check=cancel_check)
+
+
 def changed_paths(before, after, path=''):
     """Type-sensitive structural diff; added/removed fields are changes too."""
     if type(before) is not type(after):

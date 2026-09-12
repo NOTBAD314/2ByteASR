@@ -41,4 +41,12 @@
 - 已定位选框源码差异：Qt代理使用基础style并强制按viewport软换行；高级/HTML渲染使用解析appearance与transform、实际字形。可见性判定仅查播放头cue，漏查人工selected_id。新几何通路与headed取证进行中。
 
 ## Blockers
-尚未判定；历史严格播放/PTS/像素门按原状态保留，不作为本轮扩张理由。
+正常UI三次上限已用完：87a3399c 三稿DOM同构、70a3d711 非数值backgroundPositionX、9ece6688 data:image/svg+xml安全门，均未进入可视审核。不能宣称15帧/选择/应用/保存/新进程重开完成。
+
+历史外发数值修复被自动审批拒绝（理由：未认可具体历史响应派生数据外发授权）；未执行、未绕过。严格本地副本重放：cfd03仅单字段180→70后仍有其余越界；fbbc两字段±180→±70后仍因GSAP stageHtml非空失败，原文件SHA保持。历史严格播放/PTS/像素门按原状态保留。
+
+### 真实修复及几何里程碑
+- 合成夹具经同一生产request_motion_patch/同一DeepSeek客户端真实修复，父c1564f73294c4971a9cfae255d52db88 / repair3198d5f184644ad9b17e2a87566addfd，2.234s；唯一tracks[0].from.rotationY 121→80，严格diff及完整三稿验收通过。它是合成真实修复，不能冒充正常UI创作闭环。第一次独立合成请求返回根数组，被严格边界拒绝；补强生产显式对象包装后新独立请求成功，未在一次生成中循环。
+- 原生mpv未收到随包fonts目录，日志确认Heavy回退雅黑；现显式sub-fonts-dir，与FFmpeg/libass测量使用同份字体。静态最终显示光栅、HTML同页fonts.ready+稳定布局+真实alpha、原生实际ASS光栅经单一viewport→contentRect链路，外加4逻辑像素padding。
+- 175%DPI三路×四文本×两字体24组、344项几何/取消选择/播放检查通过；本人读图发现超长单行原排版超画布、静态多行被旧路径合并，不能据几何门宣称排版全通过。拓展字距/粗细/拖动缩放和切cue的真实测试又暴露native拖动临时提升LIVE的所有权差异，改为消费当时可见最终光栅，正在重验。
+- 16文件聚焦回归：15文件通过；p24b_overlay_geometry两旧测试桩缺resolved_caption，待入口HEAD独立重放确认。Node语法与diff空白检查通过。

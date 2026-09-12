@@ -320,10 +320,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
                 timeout=25,max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check)
         def repair_motion(issues, repair_id, schema):
             if stage_callback:stage_callback('修正 MotionSpec 越界字段 · 仅一次定点修复')
-            content='只修复 validator 列出的数值叶节点。保持原动作意图，在各闭区间内选取有限数字。仅输出严格 JSON {"patches":[{"candidate_index":0,"path":"精确白名单路径","value":数值}]}。禁止输出完整主题、名称、HTML、CSS或任何额外字段。\n'+canonical(dict(
-                parent_request_id=request_id,repair_request_id=repair_id,issues=issues))
-            return client.complete([{'role':'user','content':content}],timeout=25,max_tokens=1800,
-                json_schema=schema,cancel_check=cancel_check)
+            from .motion_spec_repair import request_motion_patch
+            return request_motion_patch(client,issues,repair_id,schema,parent_request_id=request_id,cancel_check=cancel_check)
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
             metadata_repair=repair_names,motion_repair=repair_motion,cancel_check=cancel_check,request_id=request_id)
     except Exception as exc:
