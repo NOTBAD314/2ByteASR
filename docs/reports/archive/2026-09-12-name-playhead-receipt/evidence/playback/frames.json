@@ -1,0 +1,242 @@
+[
+  {
+    "file": "source-actual-native-1.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": false,
+      "panels": "none",
+      "actual_selected_cue_id": "",
+      "actual_timeline_selected_id": "",
+      "actual_selection_count": 0,
+      "probe_detail": "light",
+      "dpr": 1.25,
+      "width": 1320,
+      "height": 880,
+      "playback_rate": 1.0,
+      "video_fps": [
+        60.0
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 20,
+      "tracks": 1,
+      "speaker_records": 1,
+      "timeline_window_ms": 57550,
+      "follow": false,
+      "list_visible": false,
+      "inspector_visible": false
+    },
+    "capture_ms": 24397,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  },
+  {
+    "file": "source-static1-after.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": true,
+      "panels": "list",
+      "actual_selected_cue_id": "1",
+      "actual_timeline_selected_id": "1",
+      "actual_selection_count": 1,
+      "probe_detail": "detailed",
+      "dpr": 1.5,
+      "width": 1320,
+      "height": 880,
+      "playback_rate": 1.0,
+      "video_fps": [
+        60.0
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 20,
+      "tracks": 1,
+      "speaker_records": 1,
+      "timeline_window_ms": 57550,
+      "follow": false,
+      "list_visible": true,
+      "inspector_visible": false
+    },
+    "capture_ms": 24397,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  },
+  {
+    "file": "source-actual-html-1.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": false,
+      "panels": "tools",
+      "actual_selected_cue_id": "",
+      "actual_timeline_selected_id": "",
+      "actual_selection_count": 0,
+      "probe_detail": "light",
+      "dpr": 2.0,
+      "width": 1320,
+      "height": 880,
+      "playback_rate": 1.0,
+      "video_fps": [
+        60.0
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 20,
+      "tracks": 1,
+      "speaker_records": 1,
+      "timeline_window_ms": 57550,
+      "follow": false,
+      "list_visible": false,
+      "inspector_visible": true
+    },
+    "capture_ms": 24397,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  },
+  {
+    "file": "package-actual-native-1.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": false,
+      "panels": "none",
+      "actual_selected_cue_id": "",
+      "actual_timeline_selected_id": "",
+      "actual_selection_count": 0,
+      "probe_detail": "light",
+      "dpr": 1.25,
+      "width": 901,
+      "height": 887,
+      "playback_rate": 1.0,
+      "video_fps": [
+        60.0
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 20,
+      "tracks": 1,
+      "speaker_records": 1,
+      "timeline_window_ms": 57550,
+      "follow": false,
+      "list_visible": false,
+      "inspector_visible": false
+    },
+    "capture_ms": 24397,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  },
+  {
+    "file": "package-actual-static-1.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": true,
+      "panels": "list",
+      "actual_selected_cue_id": "1",
+      "actual_timeline_selected_id": "1",
+      "actual_selection_count": 1,
+      "probe_detail": "detailed",
+      "dpr": 1.5,
+      "width": 900,
+      "height": 887,
+      "playback_rate": 1.0,
+      "video_fps": [
+        60.0
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 20,
+      "tracks": 1,
+      "speaker_records": 1,
+      "timeline_window_ms": 57550,
+      "follow": false,
+      "list_visible": true,
+      "inspector_visible": false
+    },
+    "capture_ms": 24397,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  },
+  {
+    "file": "package-actual-html-1.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": false,
+      "panels": "tools",
+      "actual_selected_cue_id": "",
+      "actual_timeline_selected_id": "",
+      "actual_selection_count": 0,
+      "probe_detail": "light",
+      "dpr": 2.0,
+      "width": 1320,
+      "height": 880,
+      "playback_rate": 1.0,
+      "video_fps": [
+        60.0
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 20,
+      "tracks": 1,
+      "speaker_records": 1,
+      "timeline_window_ms": 57550,
+      "follow": false,
+      "list_visible": false,
+      "inspector_visible": true
+    },
+    "capture_ms": 24397,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  },
+  {
+    "file": "package-new-ai-32.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": true,
+      "panels": "both",
+      "actual_selected_cue_id": "T1-0000",
+      "actual_timeline_selected_id": "T1-0000",
+      "actual_selection_count": 1,
+      "probe_detail": "light",
+      "dpr": 1.5,
+      "width": 1320,
+      "height": 880,
+      "playback_rate": 1.0,
+      "video_fps": [
+        60.0
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 64,
+      "tracks": 2,
+      "speaker_records": 2,
+      "timeline_window_ms": 57550,
+      "follow": false,
+      "list_visible": true,
+      "inspector_visible": true
+    },
+    "capture_ms": 3974,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  },
+  {
+    "file": "package-1000-html-detailed.png",
+    "configuration": {
+      "ablation": "none",
+      "selected": true,
+      "panels": "both",
+      "actual_selected_cue_id": "T1-0000",
+      "actual_timeline_selected_id": "T1-0000",
+      "actual_selection_count": 1,
+      "probe_detail": "detailed",
+      "dpr": 1.5,
+      "width": 1320,
+      "height": 880,
+      "playback_rate": 1.0,
+      "video_fps": [
+        59.994196662788006
+      ],
+      "visual_timer_ms": 16,
+      "ui_flush_timer_ms": 16,
+      "cues": 2000,
+      "tracks": 2,
+      "speaker_records": 2,
+      "timeline_window_ms": 30000,
+      "follow": true,
+      "list_visible": true,
+      "inspector_visible": true
+    },
+    "capture_ms": 112874,
+    "limitation": "Captured after timing stopped. Empty model selection can still show existing orange transform handles after paused seek; this is not validated as correct selection-overlay behavior."
+  }
+]

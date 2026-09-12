@@ -1,0 +1,758 @@
+{
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+    "git_dirty": true,
+    "build_time": "2026-09-12T04:22:32Z",
+    "build_channel": "acceptance-name-playhead-receipt",
+    "packaged": true,
+    "executable_path": "<workspace>\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+    "source_file_count": 570,
+    "mode": "packaged"
+  },
+  "configuration": {
+    "ablation": "none",
+    "selected": true,
+    "panels": "both",
+    "actual_selected_cue_id": "T1-0000",
+    "actual_timeline_selected_id": "T1-0000",
+    "actual_selection_count": 1,
+    "probe_detail": "light",
+    "dpr": 1.5,
+    "width": 1320,
+    "height": 880,
+    "playback_rate": 1.0,
+    "video_fps": [
+      59.994196662788006
+    ],
+    "visual_timer_ms": 16,
+    "ui_flush_timer_ms": 16,
+    "cues": 2000,
+    "tracks": 2,
+    "speaker_records": 2,
+    "timeline_window_ms": 30000,
+    "follow": true,
+    "list_visible": true,
+    "inspector_visible": true
+  },
+  "measurement_limits": [
+    "Windows native messages and Qt dispatcher are observed in this test process; no DWM physical scanout claim.",
+    "Windows thread_time has coarse accounting; cpu_ms below its resolution cannot classify a native wait.",
+    "Watchdog stack names exclude locals; GC start/stop and callback wall time share perf_counter.",
+    "The detailed probe is opt-in, uses bounded memory, and does not write during playback."
+  ],
+  "omitted_probe_stages": [
+    "Qt dispatcher/events",
+    "native messages",
+    "watchdog/GIL stacks",
+    "worker/GUI method spans"
+  ],
+  "checks": {
+    "boundaries_crossed": true,
+    "boundary_p99_le_20": false,
+    "moving_paint_max_le_33_4": false,
+    "heartbeat_max_le_50": false,
+    "boundary_ordinary_p95_delta_le_4": false,
+    "sampled_every_cue": true,
+    "selected_unchanged": true,
+    "paused_final": true,
+    "playback_rate_1x": true,
+    "gc_restored_after_pause": true,
+    "no_edit_side_effects": true,
+    "native_capture_written": true,
+    "paused_capture_seek_kept_intent": true
+  },
+  "worst_interval": {
+    "at": 15081.4380118,
+    "end": 15081.5143525,
+    "ms": 76.34069999949133,
+    "project_ms": 108002,
+    "next_ms": 108046,
+    "boundary": true
+  },
+  "worst_timeline": [
+    {
+      "at": 15081.3902256,
+      "stage": "playhead_paint",
+      "ms": 0.14960000044084154,
+      "project_ms": 107953,
+      "pixel_x": 1154,
+      "relative_ms": -47.786200000700774
+    },
+    {
+      "at": 15081.3902285,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 107953,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": -47.783300000446616
+    },
+    {
+      "at": 15081.3903794,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 107953,
+      "relative_ms": -47.63240000102087
+    },
+    {
+      "at": 15081.3918929,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 7.244399999763118,
+      "project_ms": 107953,
+      "relative_ms": -46.118900001602015
+    },
+    {
+      "at": 15081.3947236,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 2.83089999902586,
+      "project_ms": 107953,
+      "relative_ms": -43.288200000461075
+    },
+    {
+      "at": 15081.3995468,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 4.820500000278116,
+      "project_ms": 107953,
+      "relative_ms": -38.4650000014517
+    },
+    {
+      "at": 15081.4037933,
+      "stage": "apply_playhead",
+      "ms": 1.062699999238248,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 107970,
+      "relative_ms": -34.21850000086124
+    },
+    {
+      "at": 15081.4038324,
+      "stage": "playhead_target",
+      "ms": 0.07610000102431513,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 107970,
+      "relative_ms": -34.17940000144881
+    },
+    {
+      "at": 15081.4038943,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 107970,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": -34.11750000122993
+    },
+    {
+      "at": 15081.4049883,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 5.444000000352389,
+      "project_ms": 107970,
+      "relative_ms": -33.02350000012666
+    },
+    {
+      "at": 15081.4065737,
+      "stage": "playhead_paint",
+      "ms": 0.1367999993817648,
+      "project_ms": 107970,
+      "pixel_x": 1155,
+      "relative_ms": -31.438100000741542
+    },
+    {
+      "at": 15081.406578,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 107970,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": -31.43380000074103
+    },
+    {
+      "at": 15081.4067147,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 107970,
+      "relative_ms": -31.297100000301725
+    },
+    {
+      "at": 15081.4081591,
+      "stage": "gc_budget_memory",
+      "thread": 32820,
+      "private_bytes": 1409744896,
+      "peak_growth": 44589056,
+      "exhausted": false,
+      "relative_ms": -29.852700001356425
+    },
+    {
+      "at": 15081.409641,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 4.653600000892766,
+      "project_ms": 107970,
+      "relative_ms": -28.37080000062997
+    },
+    {
+      "at": 15081.4147234,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 5.0796999985323055,
+      "project_ms": 107970,
+      "relative_ms": -23.288400001547416
+    },
+    {
+      "at": 15081.419519,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 4.796700000952114,
+      "project_ms": 107970,
+      "relative_ms": -18.492800001695286
+    },
+    {
+      "at": 15081.41957,
+      "stage": "apply_playhead",
+      "ms": 1.2764999992214143,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 107985,
+      "relative_ms": -18.441800000800868
+    },
+    {
+      "at": 15081.4196089,
+      "stage": "playhead_target",
+      "ms": 0.07430000005115289,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 107985,
+      "relative_ms": -18.40290000109235
+    },
+    {
+      "at": 15081.4196694,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 107985,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": -18.34240000061982
+    },
+    {
+      "at": 15081.4224387,
+      "stage": "playhead_paint",
+      "ms": 0.12280000009923242,
+      "project_ms": 107985,
+      "pixel_x": 1155,
+      "relative_ms": -15.573100001347484
+    },
+    {
+      "at": 15081.4224417,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 107985,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": -15.570100000331877
+    },
+    {
+      "at": 15081.4225655,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 107985,
+      "relative_ms": -15.446300001713098
+    },
+    {
+      "at": 15081.4247599,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 5.242100000032224,
+      "project_ms": 107985,
+      "relative_ms": -13.251900001705508
+    },
+    {
+      "at": 15081.4319433,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 7.18109999979788,
+      "project_ms": 107985,
+      "relative_ms": -6.068500000765198
+    },
+    {
+      "at": 15081.4344009,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 2.4603000001661712,
+      "project_ms": 107985,
+      "relative_ms": -3.6109000011492753
+    },
+    {
+      "at": 15081.4354658,
+      "stage": "apply_playhead",
+      "ms": 1.0820000006788177,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108002,
+      "relative_ms": -2.5460000015300466
+    },
+    {
+      "at": 15081.4355022,
+      "stage": "playhead_target",
+      "ms": 0.06949999988137279,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108002,
+      "relative_ms": -2.5096000008488772
+    },
+    {
+      "at": 15081.4355585,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 108002,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": -2.4533000014343997
+    },
+    {
+      "at": 15081.4380118,
+      "stage": "playhead_paint",
+      "ms": 0.13450000005832408,
+      "project_ms": 108002,
+      "pixel_x": 1156,
+      "relative_ms": 0.0
+    },
+    {
+      "at": 15081.4380144,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 108002,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": 0.002599999788799323
+    },
+    {
+      "at": 15081.4381505,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 108002,
+      "relative_ms": 0.13869999929738697
+    },
+    {
+      "at": 15081.4400436,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 5.642599999191589,
+      "project_ms": 108002,
+      "relative_ms": 2.0317999988037627
+    },
+    {
+      "at": 15081.4446207,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 4.576500001348904,
+      "project_ms": 108002,
+      "relative_ms": 6.608899999264395
+    },
+    {
+      "at": 15081.4596819,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 15.05879999967874,
+      "project_ms": 108002,
+      "relative_ms": 21.670099999028025
+    },
+    {
+      "at": 15081.4601156,
+      "stage": "apply_playhead",
+      "ms": 3.8773999986005947,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108027,
+      "relative_ms": 22.103799999968032
+    },
+    {
+      "at": 15081.4601553,
+      "stage": "playhead_target",
+      "ms": 0.08970000089902896,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108027,
+      "relative_ms": 22.14349999849219
+    },
+    {
+      "at": 15081.4602274,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 108027,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 22.21559999998135
+    },
+    {
+      "at": 15081.4664933,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 6.812899999204092,
+      "project_ms": 108027,
+      "relative_ms": 28.481499999543303
+    },
+    {
+      "at": 15081.4722851,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 5.792400001155329,
+      "project_ms": 108027,
+      "relative_ms": 34.273299999767914
+    },
+    {
+      "at": 15081.4779601,
+      "stage": "apply_playhead",
+      "ms": 1.2819000003219116,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108046,
+      "relative_ms": 39.94829999828653
+    },
+    {
+      "at": 15081.4779911,
+      "stage": "playhead_target",
+      "ms": 0.07980000009411015,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108046,
+      "relative_ms": 39.97929999968619
+    },
+    {
+      "at": 15081.4780615,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 108046,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 40.04969999914465
+    },
+    {
+      "at": 15081.5101953,
+      "stage": "python_gc_start",
+      "thread": 32820,
+      "generation": 0,
+      "collected": 0,
+      "uncollectable": 0,
+      "relative_ms": 72.1834999985731
+    },
+    {
+      "at": 15081.5104357,
+      "stage": "python_gc_stop",
+      "thread": 32820,
+      "generation": 0,
+      "collected": 253,
+      "uncollectable": 0,
+      "relative_ms": 72.42389999919396
+    },
+    {
+      "at": 15081.5143525,
+      "stage": "playhead_paint",
+      "ms": 0.20489999951678328,
+      "project_ms": 108046,
+      "pixel_x": 556,
+      "relative_ms": 76.34069999949133
+    },
+    {
+      "at": 15081.5143616,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 108046,
+      "dirty_width": 1320,
+      "dirty_height": 269,
+      "relative_ms": 76.34979999966163
+    },
+    {
+      "at": 15081.5145625,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 108046,
+      "relative_ms": 76.55069999964326
+    },
+    {
+      "at": 15081.516841,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 44.5542999987083,
+      "project_ms": 108046,
+      "relative_ms": 78.82919999974547
+    },
+    {
+      "at": 15081.5176829,
+      "stage": "apply_playhead",
+      "ms": 0.9649000003264518,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108087,
+      "relative_ms": 79.67109999844979
+    },
+    {
+      "at": 15081.517703,
+      "stage": "playhead_target",
+      "ms": 0.07980000009411015,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108087,
+      "relative_ms": 79.691199998706
+    },
+    {
+      "at": 15081.517773,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 108087,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 79.76119999875664
+    },
+    {
+      "at": 15081.5202921,
+      "stage": "playhead_paint",
+      "ms": 0.1277999999729218,
+      "project_ms": 108087,
+      "pixel_x": 558,
+      "relative_ms": 82.28029999918363
+    },
+    {
+      "at": 15081.5202953,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 108087,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 82.28349999990314
+    },
+    {
+      "at": 15081.5204243,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 108087,
+      "relative_ms": 82.41249999991851
+    },
+    {
+      "at": 15081.5210749,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 4.2363000011391705,
+      "project_ms": 108087,
+      "relative_ms": 83.06309999898076
+    },
+    {
+      "at": 15081.5343778,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 13.300299999173149,
+      "project_ms": 108087,
+      "relative_ms": 96.3659999997617
+    },
+    {
+      "at": 15081.534602,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 0.2266000010422431,
+      "project_ms": 108087,
+      "relative_ms": 96.59019999890006
+    },
+    {
+      "at": 15081.5348606,
+      "stage": "apply_playhead",
+      "ms": 1.1101999989477918,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108106,
+      "relative_ms": 96.84879999986151
+    },
+    {
+      "at": 15081.5349006,
+      "stage": "playhead_target",
+      "ms": 0.09390000013809185,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108106,
+      "relative_ms": 96.88879999885103
+    },
+    {
+      "at": 15081.5349708,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 108106,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 96.95899999860558
+    },
+    {
+      "at": 15081.5376972,
+      "stage": "playhead_paint",
+      "ms": 0.13490000128513202,
+      "project_ms": 108106,
+      "pixel_x": 558,
+      "relative_ms": 99.68539999863424
+    },
+    {
+      "at": 15081.5377008,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 108106,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 99.68899999876157
+    },
+    {
+      "at": 15081.5378363,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 108106,
+      "relative_ms": 99.82449999915843
+    },
+    {
+      "at": 15081.5394218,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 4.81969999964349,
+      "project_ms": 108106,
+      "relative_ms": 101.409999999305
+    },
+    {
+      "at": 15081.5450898,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 5.663599999024882,
+      "project_ms": 108106,
+      "relative_ms": 107.07799999909184
+    },
+    {
+      "at": 15081.5481753,
+      "stage": "apply_playhead",
+      "ms": 1.1123000003863126,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108119,
+      "relative_ms": 110.163499999544
+    },
+    {
+      "at": 15081.5482162,
+      "stage": "playhead_target",
+      "ms": 0.09139999929175247,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108119,
+      "relative_ms": 110.20439999992959
+    },
+    {
+      "at": 15081.5482909,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 108119,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": 110.27909999938856
+    },
+    {
+      "at": 15081.5514283,
+      "stage": "playhead_paint",
+      "ms": 0.1900000006571645,
+      "project_ms": 108119,
+      "pixel_x": 559,
+      "relative_ms": 113.41649999849324
+    },
+    {
+      "at": 15081.5514617,
+      "stage": "cursor_paint_begin",
+      "thread": 32820,
+      "project_ms": 108119,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": 113.44989999997779
+    },
+    {
+      "at": 15081.5516231,
+      "stage": "cursor_paint_end",
+      "thread": 32820,
+      "project_ms": 108119,
+      "relative_ms": 113.61129999932018
+    },
+    {
+      "at": 15081.5522314,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 7.146100000682054,
+      "project_ms": 108119,
+      "relative_ms": 114.21960000006948
+    },
+    {
+      "at": 15081.5567856,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 4.5535999997809995,
+      "project_ms": 108119,
+      "relative_ms": 118.7737999989622
+    },
+    {
+      "at": 15081.5599846,
+      "stage": "gui_heartbeat",
+      "thread": 32820,
+      "delta_ms": 3.1994000000850065,
+      "project_ms": 108119,
+      "relative_ms": 121.97279999963939
+    },
+    {
+      "at": 15081.5609252,
+      "stage": "python_gc_start",
+      "thread": 55232,
+      "generation": 0,
+      "collected": 0,
+      "uncollectable": 0,
+      "relative_ms": 122.91339999865158
+    },
+    {
+      "at": 15081.5610187,
+      "stage": "python_gc_stop",
+      "thread": 55232,
+      "generation": 0,
+      "collected": 256,
+      "uncollectable": 0,
+      "relative_ms": 123.00689999938186
+    },
+    {
+      "at": 15081.5633347,
+      "stage": "apply_playhead",
+      "ms": 1.6692999997758307,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108135,
+      "relative_ms": 125.32289999944624
+    },
+    {
+      "at": 15081.5633737,
+      "stage": "playhead_target",
+      "ms": 0.0793999988673022,
+      "cpu_ms": 0.0,
+      "thread": 32820,
+      "project_ms": 108135,
+      "relative_ms": 125.3618999999162
+    },
+    {
+      "at": 15081.563438,
+      "stage": "playhead_update_request",
+      "thread": 32820,
+      "project_ms": 108135,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 125.42619999840099
+    }
+  ],
+  "event_count": 125362
+}

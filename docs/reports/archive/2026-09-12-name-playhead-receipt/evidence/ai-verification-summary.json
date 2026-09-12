@@ -1,0 +1,189 @@
+{
+  "implementation_commit": "e025b72",
+  "documentation_followup_commit": "73ad21c",
+  "motion_delivery_followup_commit": "e89d660",
+  "baseline_ref": "794eb6254052012c7c67ac9a7a0bcf83c8c123a4",
+  "date": "2026-09-12",
+  "scope": "AI theme metadata, Provider boundaries, strict atomic publication; source unit/integration verification only",
+  "privacy": "Contains diagnostic types, field paths, hashes and test outcomes only. No provider credentials, private caption text or original authored response.",
+  "contract_tests": {
+    "file": "tests/test_theme_metadata_contract.py",
+    "fixed": {
+      "passed": 40,
+      "failed": 0,
+      "seconds": 0.64,
+      "log": "ai-fixed-tests-final.log"
+    },
+    "baseline": {
+      "passed": 15,
+      "failed": 25,
+      "seconds": 0.91,
+      "log": "ai-baseline-final.log"
+    },
+    "baseline_method": "Import hook reads six integration modules from baseline_ref; new boundary helper remains current. This is a targeted integration comparison, not a complete historical checkout. Some failures are expected missing-new-symbol imports, not independent behavioral regressions."
+  },
+  "related_tests": {
+    "passed": 73,
+    "failed": 0,
+    "execution": "One file per process, offscreen, isolated temporary settings and outputs",
+    "files": [
+      {
+        "file": "test_caption_creative_pipeline.py",
+        "passed": 11,
+        "seconds": 0.4
+      },
+      {
+        "file": "test_structured_output_boundary.py",
+        "passed": 14,
+        "seconds": 0.49
+      },
+      {
+        "file": "test_provider_operation_callbacks.py",
+        "passed": 1,
+        "seconds": 0.22
+      },
+      {
+        "file": "test_web_theme_identity.py",
+        "passed": 3,
+        "seconds": 0.28
+      },
+      {
+        "file": "test_web_theme_pipeline.py",
+        "passed": 15,
+        "seconds": 0.61,
+        "warnings": 2
+      },
+      {
+        "file": "test_theme_motion.py",
+        "passed": 17,
+        "seconds": 0.09
+      },
+      {
+        "file": "test_hero_theme_compiler.py",
+        "passed": 8,
+        "seconds": 0.43
+      },
+      {
+        "file": "test_theme_manager.py",
+        "passed": 4,
+        "seconds": 3.5
+      }
+    ]
+  },
+  "normal_ai_first_attempt_and_motion_followup": {
+    "request_id": "a55d056cdd794b98980048df041db02d",
+    "actual_normal_ui": true,
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "seconds": 38.906,
+    "passed": false,
+    "names_present": "All three generated_source objects now directly contain valid names.",
+    "failure": "Compound class selectors such as .paper-text.main are not in the existing finite selector grammar. The old common error incorrectly suggested a host-placement violation; no host selector was present.",
+    "read_only_all_track_scan": "All 21 tracks checked, including independent non-selector validation for the 7 rejected compound selectors. No other field, interval overlap or breathe-count violations found.",
+    "safe_summary": "normal-ai-r1-motion-safe-summary.json",
+    "changes": "Model delivery now uses the shared MotionSpec schema and receives explicit selector grammar and all numeric bounds; precise selector path errors distinguish syntax from host ownership. Existing matcher, limits and original response remain unchanged.",
+    "new_test_file": "tests/test_motion_delivery_contract.py",
+    "new_tests_before": {
+      "failed": 12,
+      "seconds": 0.18,
+      "log": "motion-delivery-red.log"
+    },
+    "new_and_related_after": {
+      "passed": 80,
+      "failed": 0,
+      "seconds": 1.34,
+      "log": "motion-delivery-green.log"
+    },
+    "after_files": [
+      "test_motion_delivery_contract.py",
+      "test_theme_motion.py",
+      "test_theme_metadata_contract.py",
+      "test_caption_creative_pipeline.py"
+    ],
+    "followup_files": [
+      "twobyteasr/theme_motion.py",
+      "twobyteasr/caption_material_direction.py",
+      "twobyteasr/caption_creative_pipeline.py",
+      "tests/test_motion_delivery_contract.py"
+    ],
+    "scope_limit": "This is a new generation-delivery contract; no old authored selector or visual data was repaired for acceptance. A second real normal UI generation is still required."
+  },
+  "extended_baseline_limitations": {
+    "file": "test_theme_v2_panel.py",
+    "fixed": {
+      "passed": 1,
+      "failed": 2,
+      "seconds": 20.37,
+      "log": "test_theme_v2_panel.log"
+    },
+    "baseline_selected_failed_cases": {
+      "failed": 2,
+      "deselected": 1,
+      "seconds": 13.32,
+      "log": "test_theme_v2_panel-baseline.log"
+    },
+    "cases": [
+      {
+        "name": "test_brief_retry_and_concept_preview_cancel_are_actionable",
+        "finding": "Fixture starts generation 1 while page generation differs; existing stale-generation guard rejects failed callback and retry stays disabled."
+      },
+      {
+        "name": "test_actual_archive_export_accepts_user_middle_placement",
+        "finding": "Actual renderer validity not ready within the test's 12-second wait on both source versions."
+      }
+    ],
+    "scope_decision": "Retain failures as limitations; do not broaden metadata fix to unrelated fixture or rendering timeout changes."
+  },
+  "test_environment_incident": {
+    "finding": "A reused pytest basetemp could not delete a registered codicon font on Windows after the UI file. Runner now chooses a distinct UUID basetemp per invocation; final 40 tests passed.",
+    "log": "ai-test-temp-lock-errors.log",
+    "user_data_deleted": false
+  },
+  "historical_request": {
+    "id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "raw_type": "str",
+    "raw_characters": 22032,
+    "parse_encoding": "fenced JSON",
+    "metadata_root_cause": "Three generated_source objects contain a sole WebTheme wrapper. All inner names exist, lengths 4, 4 and 5. Old adaptation validates wrapper itself and incorrectly sees missing name.",
+    "metadata_after": "All three names and all visual fields preserved by normalization.",
+    "full_replay_passed": false,
+    "full_replay_remaining_error": "Original rotationY 180 and -180 violate unchanged MotionSpec limits -80..80; original effects were not rewritten.",
+    "historical_traceback_limit": "Only five historical stack frames retained; formatted complete traceback is from present replay, not the historical request.",
+    "operation_identity_limit": "Saved operation_id is terminal controller identity; invalidate() replaces it. Original active Provider operation ID was not separately retained.",
+    "before_summary": "ai-forensics/safe-summary-before.json",
+    "after_summary": "ai-forensics/safe-summary-after.json"
+  },
+  "provider_transport": {
+    "deepseek_chat": "response_format=json_object; full output schema in prompt and enforced by local validator, not server-side strict schema",
+    "responses": "Full schema passed to the structured Responses transport",
+    "raw_provenance": "write_bytes(raw.encode('utf8')) preserves exact UTF-8 bytes so actual file hash matches recorded response hash on Windows"
+  },
+  "playback_read_only_review": {
+    "normal_path": "studio_playback_flow._prepare_caption_window -> PlaybackCaptionCache.prepare -> caption-prepare worker -> build_visual_cue_snapshot -> StyleRecipe.validate -> WebThemeDocument.from_dict/validate",
+    "presentation_path": "_prepared_caption_snapshot/_prepared_caption read immutable prepared cache; configure_prepared uses precompiled WebPreviewConfiguration",
+    "cache_key": "project_id, mapping_revision, visual_revision, width, height, cue_id",
+    "existing_id": "No stable_theme_id JSON serialization when canonical object already has id",
+    "legacy_without_id": "Each distinct cold cue preparation can deterministically derive same id again while original raw payload remains without id; prepared cache then reuses result. No changing-ID cache churn.",
+    "cold_redundancy": "First validate of an id-less object currently hashes once in to_dict and again in validate; bounded cold-path duplication, not per-tick work.",
+    "existing_unreachable_code": "studio_project.py recipe normalization sits after visible_cues return; do not claim all old project data is canonicalized once on load. Root records existing issue without this scope expanding it.",
+    "runtime_instrumentation": false,
+    "code_changed_during_review": false
+  },
+  "implementation_files": [
+    "twobyteasr/theme_metadata.py",
+    "twobyteasr/web_theme.py",
+    "twobyteasr/caption_creative_pipeline.py",
+    "twobyteasr/style_presets.py",
+    "twobyteasr/structured_output.py",
+    "twobyteasr/studio_ai.py",
+    "twobyteasr/web_theme_compiler.py",
+    "twobyteasr/studio_theme_draft.py",
+    "twobyteasr/theme_motion.py",
+    "tests/test_theme_metadata_contract.py",
+    "docs/adr/0028-theme-metadata-input-and-publication.md",
+    "docs/adr/README.md"
+  ],
+  "normal_ui_and_frozen_verification": "Owned by acceptance_inventory/root. First real source attempt failed on selector grammar; second attempt and frozen acceptance are pending. No source unit result substitutes for real generation, selection, apply, save, close and reopen."
+}

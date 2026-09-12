@@ -1,0 +1,34 @@
+{
+  "generated_utc": "2026-09-12T05:16:18.619359+00:00",
+  "package": "dist/name-playhead-receipt-20260912-r1/2ByteASR",
+  "file_count": 16264,
+  "total_bytes": 1769303756,
+  "manifest_file": "package-files.json",
+  "manifest_sha256": "4fadeadba6aa67dbb3e777513ef7e1cf1d5c4c78f1f99f6f996f62dec5421a2c",
+  "exe": {
+    "path": "2ByteASR.exe",
+    "bytes": 12348697,
+    "sha256": "f0265a0f1612bda6b61056162f7e3fe1dac482fd6fdc3920e06e2bc56b8ee43d"
+  },
+  "protected_files": [
+    {
+      "path": "2ByteASR.exe",
+      "before": "beb5937b847d4aba56725fc94ff4b0570a787e7c63c2e92b21a3d14f55650c3e",
+      "after": "beb5937b847d4aba56725fc94ff4b0570a787e7c63c2e92b21a3d14f55650c3e"
+    },
+    {
+      "path": "dist/2ByteASR/2ByteASR.exe",
+      "before": "fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60",
+      "after": "fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60"
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/README.md",
+      "before": "1b38f754cc45d1db495a34f1d1fc4dc36bb328d9f57d1bca0aa73c40d5e0e3bf",
+      "after": "1b38f754cc45d1db495a34f1d1fc4dc36bb328d9f57d1bca0aa73c40d5e0e3bf"
+    }
+  ],
+  "protected_unchanged": true,
+  "default_launcher_replaced": false,
+  "push_performed": false,
+  "manifest_bytes_canonical_utf8_lf": true
+}

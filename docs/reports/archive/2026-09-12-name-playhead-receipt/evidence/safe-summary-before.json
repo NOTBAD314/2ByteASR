@@ -1,0 +1,197 @@
+{
+  "request": {
+    "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "operation_id": "d822a6de616a485b948db02d0a5fb670",
+    "generation": 2,
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "phase": "FAILED",
+    "category": "provider_error",
+    "error": "主题缺少 name",
+    "cancellation_requested": false
+  },
+  "operation_id_provenance": "Saved controller operation only. invalidate() changes operation after terminal failure; original active provider operation was not separately retained.",
+  "historical_failure_diagnostics": {
+    "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "operation": "caption_generation",
+    "worker": "studio-ai-web",
+    "elapsed_seconds": 73.625,
+    "cancellation_requested": false,
+    "exception_type": "WebThemeValidationError",
+    "stack": [
+      {
+        "file": "caption_creative_pipeline.py",
+        "line": 238,
+        "function": "request_creative_options"
+      },
+      {
+        "file": "caption_creative_pipeline.py",
+        "line": 164,
+        "function": "accept_authored_set"
+      },
+      {
+        "file": "caption_creative_pipeline.py",
+        "line": 131,
+        "function": "adapt_candidate"
+      },
+      {
+        "file": "web_theme.py",
+        "line": 715,
+        "function": "from_dict"
+      },
+      {
+        "file": "web_theme.py",
+        "line": 630,
+        "function": "validate"
+      }
+    ]
+  },
+  "historical_error": "WebThemeValidationError: 主题缺少 name",
+  "raw": {
+    "type": "str",
+    "characters": 22032,
+    "sha256": "dd24838abc058226d3a315e8415333554d214ceb2e63765690c00552d8ff0a63",
+    "file_sha256": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+    "parse_path": "fenced JSON",
+    "top_level_keys": [
+      "candidates"
+    ]
+  },
+  "candidate_fields": [
+    {
+      "index": 0,
+      "candidate_keys": [
+        "id",
+        "name",
+        "composition_family",
+        "ColorRole",
+        "MaterialContract",
+        "MotionContract",
+        "art_direction_contract",
+        "design_spec",
+        "generated_source"
+      ],
+      "candidate_name_type": "str",
+      "generated_source_type": "dict",
+      "generated_source_keys": [
+        "WebTheme"
+      ],
+      "source_name_present": false,
+      "source_name_type": "NoneType",
+      "source_name_aliases": [],
+      "wrapped_keys": [
+        "name",
+        "concept",
+        "appearance",
+        "palette",
+        "cueHtml",
+        "cueCss",
+        "stageHtml",
+        "stageCss",
+        "motionSpec"
+      ],
+      "wrapped_name_type": "str",
+      "wrapped_name_length": 4
+    },
+    {
+      "index": 1,
+      "candidate_keys": [
+        "id",
+        "name",
+        "composition_family",
+        "ColorRole",
+        "MaterialContract",
+        "MotionContract",
+        "art_direction_contract",
+        "design_spec",
+        "generated_source"
+      ],
+      "candidate_name_type": "str",
+      "generated_source_type": "dict",
+      "generated_source_keys": [
+        "WebTheme"
+      ],
+      "source_name_present": false,
+      "source_name_type": "NoneType",
+      "source_name_aliases": [],
+      "wrapped_keys": [
+        "name",
+        "concept",
+        "appearance",
+        "palette",
+        "cueHtml",
+        "cueCss",
+        "stageHtml",
+        "stageCss",
+        "motionSpec"
+      ],
+      "wrapped_name_type": "str",
+      "wrapped_name_length": 4
+    },
+    {
+      "index": 2,
+      "candidate_keys": [
+        "id",
+        "name",
+        "composition_family",
+        "ColorRole",
+        "MaterialContract",
+        "MotionContract",
+        "art_direction_contract",
+        "design_spec",
+        "generated_source"
+      ],
+      "candidate_name_type": "str",
+      "generated_source_type": "dict",
+      "generated_source_keys": [
+        "WebTheme"
+      ],
+      "source_name_present": false,
+      "source_name_type": "NoneType",
+      "source_name_aliases": [],
+      "wrapped_keys": [
+        "name",
+        "concept",
+        "appearance",
+        "palette",
+        "cueHtml",
+        "cueCss",
+        "stageHtml",
+        "stageCss",
+        "motionSpec"
+      ],
+      "wrapped_name_type": "str",
+      "wrapped_name_length": 5
+    }
+  ],
+  "historical_traceback": "Only stack frames, if present in failure_diagnostics; full formatted historical traceback was not retained.",
+  "independent_motion_violations": [
+    {
+      "path": "candidates[0].generated_source.motionSpec.tracks[1].to.rotationY",
+      "value": 180,
+      "allowed": [
+        -80,
+        80
+      ]
+    },
+    {
+      "path": "candidates[0].generated_source.motionSpec.tracks[2].from.rotationY",
+      "value": -180,
+      "allowed": [
+        -80,
+        80
+      ]
+    }
+  ],
+  "metadata_boundary": {
+    "all_three_names_present_and_preserved": true,
+    "all_visual_fields_preserved": true,
+    "scope": "Current metadata boundary only; full pipeline replay has separate success/failure below."
+  },
+  "replay": {
+    "passed": false,
+    "type": "WebThemeValidationError",
+    "message": "主题缺少 name",
+    "traceback": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\ai_forensics.py\", line 56, in <module>\n    suggestion=accept_authored_set(copy.deepcopy(payload),replay,result['request']['provider'],result['request']['model'])\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\ai-forensics\\caption_creative_pipeline.py\", line 164, in accept_authored_set\n    row=adapt_candidate(candidate,ledger);theme=row['generated_source']\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\ai-forensics\\caption_creative_pipeline.py\", line 131, in adapt_candidate\n    theme=WebThemeDocument.from_dict(original).to_dict()\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\ai-forensics\\web_theme.py\", line 715, in from_dict\n    ).validate()\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\ai-forensics\\web_theme.py\", line 630, in validate\n    raise WebThemeValidationError(\"主题缺少 name\")\ntwobyteasr.web_theme.WebThemeValidationError: 主题缺少 name\n"
+  }
+}

@@ -1,0 +1,129 @@
+[
+  {
+    "name": "p62",
+    "exit": 0,
+    "wall_seconds": 10.661218900000677,
+    "passed": true,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "blank_project": true,
+      "ingest_ready": true,
+      "native_player_running": true,
+      "real_media_identity": true,
+      "waveform_ready": true,
+      "same_stem_xml_paired": true,
+      "video_initially_locked": true,
+      "locked_razor_no_change": true,
+      "unlock": true,
+      "ten_razors": true,
+      "undo": true,
+      "redo": true,
+      "relock_blocks_razor": true,
+      "saved_inside_audit": true,
+      "saved_graph_and_xml": true,
+      "reopen_loaded_new_object": true,
+      "reopen_native_ready": true,
+      "reopened_graph_and_lock": true,
+      "reopened_xml": true,
+      "real_thumbnail_pixels": true,
+      "qt_screenshot": true,
+      "native_screenshot": true
+    }
+  },
+  {
+    "name": "native",
+    "exit": 0,
+    "wall_seconds": 28.247006900000997,
+    "passed": true,
+    "error": null,
+    "export_seconds": 11.349356299999272,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-native\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "static",
+    "exit": 0,
+    "wall_seconds": 46.40290149999964,
+    "passed": true,
+    "error": null,
+    "export_seconds": 29.392646799999056,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-static\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "html",
+    "exit": 0,
+    "wall_seconds": 131.9802466000001,
+    "passed": true,
+    "error": null,
+    "export_seconds": 112.38654469999892,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-html\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "dpi125",
+    "exit": 0,
+    "wall_seconds": 34.15849889999845,
+    "passed": true,
+    "error": null,
+    "export_seconds": 11.176204399998824,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-dpi125\\2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4",
+    "checks": null
+  },
+  {
+    "name": "dpi150",
+    "exit": 0,
+    "wall_seconds": 34.81904740000027,
+    "passed": true,
+    "error": null,
+    "export_seconds": 11.35629499999959,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-dpi150\\2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4",
+    "checks": null
+  },
+  {
+    "name": "dpi200",
+    "exit": 0,
+    "wall_seconds": 36.89014819999829,
+    "passed": true,
+    "error": null,
+    "export_seconds": 11.422498600000836,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-dpi200\\2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4",
+    "checks": null
+  },
+  {
+    "name": "seek-native",
+    "exit": 1,
+    "wall_seconds": 23.402004800000213,
+    "passed": false,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "all_target_frames": true,
+      "paused_state_preserved": true,
+      "paused_final_frame_within_one_frame": true,
+      "paused_observed_video_within_one_frame": false,
+      "pointer_feedback_under_one_frame": true,
+      "no_200ms_gui_stall": true
+    }
+  },
+  {
+    "name": "seek-web",
+    "exit": 1,
+    "wall_seconds": 24.432986599998912,
+    "passed": false,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "all_target_frames": true,
+      "paused_state_preserved": true,
+      "paused_final_frame_within_one_frame": true,
+      "paused_observed_video_within_one_frame": false,
+      "pointer_feedback_under_one_frame": false,
+      "no_200ms_gui_stall": true
+    }
+  }
+]

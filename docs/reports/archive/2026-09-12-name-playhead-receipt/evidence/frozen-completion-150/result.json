@@ -1,0 +1,530 @@
+{
+  "passed": true,
+  "receipt": {
+    "started_monotonic": 13352.734,
+    "streams": [
+      {
+        "index": 0,
+        "codec_name": "h264",
+        "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+        "profile": "High",
+        "codec_type": "video",
+        "codec_tag_string": "avc1",
+        "codec_tag": "0x31637661",
+        "mime_codec_string": "avc1.64002a",
+        "width": 1920,
+        "height": 1080,
+        "coded_width": 1920,
+        "coded_height": 1080,
+        "has_b_frames": 2,
+        "sample_aspect_ratio": "1:1",
+        "display_aspect_ratio": "16:9",
+        "pix_fmt": "yuv420p",
+        "level": 42,
+        "chroma_location": "left",
+        "field_order": "progressive",
+        "is_avc": "true",
+        "nal_length_size": "4",
+        "id": "0x1",
+        "r_frame_rate": "60/1",
+        "avg_frame_rate": "60/1",
+        "time_base": "1/15360",
+        "start_pts": 0,
+        "start_time": "0.000000",
+        "duration_ts": 883968,
+        "duration": "57.550000",
+        "bit_rate": "11044053",
+        "bits_per_raw_sample": "8",
+        "nb_frames": "3453",
+        "extradata_size": 60,
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "language": "eng",
+          "handler_name": "\u001fMainconcept Video Media Handler",
+          "encoder": "Lavc63.1.100 h264_nvenc"
+        }
+      },
+      {
+        "index": 1,
+        "codec_name": "aac",
+        "codec_long_name": "AAC (Advanced Audio Coding)",
+        "profile": "LC",
+        "codec_type": "audio",
+        "codec_tag_string": "mp4a",
+        "codec_tag": "0x6134706d",
+        "mime_codec_string": "mp4a.40.2",
+        "sample_fmt": "fltp",
+        "sample_rate": "48000",
+        "channels": 2,
+        "channel_layout": "stereo",
+        "bits_per_sample": 0,
+        "initial_padding": 0,
+        "id": "0x2",
+        "r_frame_rate": "0/0",
+        "avg_frame_rate": "0/0",
+        "time_base": "1/48000",
+        "start_pts": 0,
+        "start_time": "0.000000",
+        "duration_ts": 2762400,
+        "duration": "57.550000",
+        "bit_rate": "189367",
+        "nb_frames": "2698",
+        "extradata_size": 2,
+        "disposition": {
+          "default": 1,
+          "dub": 0,
+          "original": 0,
+          "comment": 0,
+          "lyrics": 0,
+          "karaoke": 0,
+          "forced": 0,
+          "hearing_impaired": 0,
+          "visual_impaired": 0,
+          "clean_effects": 0,
+          "attached_pic": 0,
+          "timed_thumbnails": 0,
+          "non_diegetic": 0,
+          "captions": 0,
+          "descriptions": 0,
+          "metadata": 0,
+          "dependent": 0,
+          "still_image": 0,
+          "multilayer": 0
+        },
+        "tags": {
+          "language": "eng",
+          "handler_name": "#Mainconcept MP4 Sound Media Handler"
+        }
+      }
+    ],
+    "format": {
+      "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-dpi150\\2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4",
+      "nb_streams": 2,
+      "nb_programs": 0,
+      "nb_stream_groups": 0,
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "format_long_name": "QuickTime / MOV",
+      "start_time": "0.000000",
+      "duration": "57.550000",
+      "size": "80903943",
+      "bit_rate": "11246421",
+      "probe_score": 100,
+      "tags": {
+        "major_brand": "isom",
+        "minor_version": "512",
+        "compatible_brands": "isomiso2avc1mp41",
+        "encoder": "Lavf63.1.100"
+      }
+    },
+    "size_bytes": 80903943,
+    "duration_seconds": 57.55,
+    "average_bitrate_bps": 11246421.0,
+    "metadata_bitrate_bps": 11246421.0,
+    "calculated_bitrate_bps": 11246421.268462207,
+    "bitrate_relative_error": 2.387090086347523e-08,
+    "bitrate_source": "ffprobe.format.bit_rate",
+    "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-dpi150\\2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4",
+    "published_monotonic": 13364.078,
+    "elapsed_seconds": 11.343999999999141
+  },
+  "completion_gui_ms": 6.408799999917392,
+  "completion_preview": true,
+  "completion_values": {
+    "格式": "H.264",
+    "分辨率": "1920 × 1080",
+    "帧率": "60 fps",
+    "时长": "00:57",
+    "大小": "80.9 MB",
+    "平均码率": "11.2 Mb/s"
+  },
+  "completion_audit": {
+    "receipt": {
+      "started_monotonic": 13352.734,
+      "streams": [
+        {
+          "index": 0,
+          "codec_name": "h264",
+          "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+          "profile": "High",
+          "codec_type": "video",
+          "codec_tag_string": "avc1",
+          "codec_tag": "0x31637661",
+          "mime_codec_string": "avc1.64002a",
+          "width": 1920,
+          "height": 1080,
+          "coded_width": 1920,
+          "coded_height": 1080,
+          "has_b_frames": 2,
+          "sample_aspect_ratio": "1:1",
+          "display_aspect_ratio": "16:9",
+          "pix_fmt": "yuv420p",
+          "level": 42,
+          "chroma_location": "left",
+          "field_order": "progressive",
+          "is_avc": "true",
+          "nal_length_size": "4",
+          "id": "0x1",
+          "r_frame_rate": "60/1",
+          "avg_frame_rate": "60/1",
+          "time_base": "1/15360",
+          "start_pts": 0,
+          "start_time": "0.000000",
+          "duration_ts": 883968,
+          "duration": "57.550000",
+          "bit_rate": "11044053",
+          "bits_per_raw_sample": "8",
+          "nb_frames": "3453",
+          "extradata_size": 60,
+          "disposition": {
+            "default": 1,
+            "dub": 0,
+            "original": 0,
+            "comment": 0,
+            "lyrics": 0,
+            "karaoke": 0,
+            "forced": 0,
+            "hearing_impaired": 0,
+            "visual_impaired": 0,
+            "clean_effects": 0,
+            "attached_pic": 0,
+            "timed_thumbnails": 0,
+            "non_diegetic": 0,
+            "captions": 0,
+            "descriptions": 0,
+            "metadata": 0,
+            "dependent": 0,
+            "still_image": 0,
+            "multilayer": 0
+          },
+          "tags": {
+            "language": "eng",
+            "handler_name": "\u001fMainconcept Video Media Handler",
+            "encoder": "Lavc63.1.100 h264_nvenc"
+          }
+        },
+        {
+          "index": 1,
+          "codec_name": "aac",
+          "codec_long_name": "AAC (Advanced Audio Coding)",
+          "profile": "LC",
+          "codec_type": "audio",
+          "codec_tag_string": "mp4a",
+          "codec_tag": "0x6134706d",
+          "mime_codec_string": "mp4a.40.2",
+          "sample_fmt": "fltp",
+          "sample_rate": "48000",
+          "channels": 2,
+          "channel_layout": "stereo",
+          "bits_per_sample": 0,
+          "initial_padding": 0,
+          "id": "0x2",
+          "r_frame_rate": "0/0",
+          "avg_frame_rate": "0/0",
+          "time_base": "1/48000",
+          "start_pts": 0,
+          "start_time": "0.000000",
+          "duration_ts": 2762400,
+          "duration": "57.550000",
+          "bit_rate": "189367",
+          "nb_frames": "2698",
+          "extradata_size": 2,
+          "disposition": {
+            "default": 1,
+            "dub": 0,
+            "original": 0,
+            "comment": 0,
+            "lyrics": 0,
+            "karaoke": 0,
+            "forced": 0,
+            "hearing_impaired": 0,
+            "visual_impaired": 0,
+            "clean_effects": 0,
+            "attached_pic": 0,
+            "timed_thumbnails": 0,
+            "non_diegetic": 0,
+            "captions": 0,
+            "descriptions": 0,
+            "metadata": 0,
+            "dependent": 0,
+            "still_image": 0,
+            "multilayer": 0
+          },
+          "tags": {
+            "language": "eng",
+            "handler_name": "#Mainconcept MP4 Sound Media Handler"
+          }
+        }
+      ],
+      "format": {
+        "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-dpi150\\2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4",
+        "nb_streams": 2,
+        "nb_programs": 0,
+        "nb_stream_groups": 0,
+        "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+        "format_long_name": "QuickTime / MOV",
+        "start_time": "0.000000",
+        "duration": "57.550000",
+        "size": "80903943",
+        "bit_rate": "11246421",
+        "probe_score": 100,
+        "tags": {
+          "major_brand": "isom",
+          "minor_version": "512",
+          "compatible_brands": "isomiso2avc1mp41",
+          "encoder": "Lavf63.1.100"
+        }
+      },
+      "size_bytes": 80903943,
+      "duration_seconds": 57.55,
+      "average_bitrate_bps": 11246421.0,
+      "metadata_bitrate_bps": 11246421.0,
+      "calculated_bitrate_bps": 11246421.268462207,
+      "bitrate_relative_error": 2.387090086347523e-08,
+      "bitrate_source": "ffprobe.format.bit_rate",
+      "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\frozen-r1-dpi150\\2ByteASR-完成页-真实压制验证-1920x1080-60fps-长文件名省略与完整提示验收.mp4",
+      "published_monotonic": 13364.078,
+      "elapsed_seconds": 11.343999999999141
+    },
+    "checks": {
+      "actual DPR": true,
+      "receipt matches output": true,
+      "receipt has actual elapsed": true,
+      "receipt size matches file": true,
+      "container bitrate validated": true,
+      "real preview loaded": true,
+      "wide preview 16:9": true,
+      "wide equal button size": true,
+      "wide primary height": true,
+      "wide full width actions": true,
+      "wide no horizontal scroll": true,
+      "wide preview/path bottom aligned": true,
+      "wide secondary same form": true,
+      "completion-wide owned HWND": true,
+      "wide reachable 播放成片": true,
+      "wide reachable 在文件夹中显示": true,
+      "wide reachable 返回剪辑": true,
+      "wide reachable 再次导出": true,
+      "wide reachable 复制": true,
+      "completion-wide-actions owned HWND": true,
+      "medium preview 16:9": true,
+      "medium equal button size": true,
+      "medium primary height": true,
+      "medium full width actions": true,
+      "medium no horizontal scroll": true,
+      "medium preview/path bottom aligned": true,
+      "medium secondary same form": true,
+      "completion-medium owned HWND": true,
+      "medium reachable 播放成片": true,
+      "medium reachable 在文件夹中显示": true,
+      "medium reachable 返回剪辑": true,
+      "medium reachable 再次导出": true,
+      "medium reachable 复制": true,
+      "completion-medium-actions owned HWND": true,
+      "narrow preview 16:9": true,
+      "narrow equal button size": true,
+      "narrow primary height": true,
+      "narrow full width actions": true,
+      "narrow no horizontal scroll": true,
+      "narrow secondary same form": true,
+      "completion-narrow owned HWND": true,
+      "narrow reachable 播放成片": true,
+      "narrow reachable 在文件夹中显示": true,
+      "narrow reachable 返回剪辑": true,
+      "narrow reachable 再次导出": true,
+      "narrow reachable 复制": true,
+      "completion-narrow-actions owned HWND": true,
+      "copy path": true,
+      "full name tooltip": true,
+      "full path tooltip": true,
+      "long name elided": true,
+      "tooltip visible": true,
+      "completion-name-tooltip owned HWND": true,
+      "Enter triggers one playback": true,
+      "player launch failure visible": true,
+      "Explorer launch failure visible": true,
+      "Explorer actually selected final file": true,
+      "moved output playback error": true,
+      "moved output reveal error": true,
+      "again opens export settings": true,
+      "back to editing": true,
+      "Escape to editing": true
+    },
+    "layouts": [
+      {
+        "label": "wide",
+        "window": [
+          1440,
+          830
+        ],
+        "card": [
+          1160,
+          478
+        ],
+        "preview": [
+          29,
+          29,
+          537,
+          302
+        ],
+        "path": [
+          594,
+          310,
+          473,
+          21
+        ],
+        "play": [
+          29,
+          347,
+          545,
+          60
+        ],
+        "reveal": [
+          586,
+          347,
+          545,
+          60
+        ],
+        "back": [
+          29,
+          423,
+          82,
+          30
+        ],
+        "again": [
+          1049,
+          423,
+          82,
+          30
+        ],
+        "scroll_max": 0
+      },
+      {
+        "label": "medium",
+        "window": [
+          1040,
+          760
+        ],
+        "card": [
+          992,
+          467
+        ],
+        "preview": [
+          29,
+          65,
+          453,
+          255
+        ],
+        "path": [
+          510,
+          299,
+          389,
+          21
+        ],
+        "play": [
+          29,
+          336,
+          461,
+          60
+        ],
+        "reveal": [
+          502,
+          336,
+          461,
+          60
+        ],
+        "back": [
+          29,
+          412,
+          82,
+          30
+        ],
+        "again": [
+          881,
+          412,
+          82,
+          30
+        ],
+        "scroll_max": 0
+      },
+      {
+        "label": "narrow",
+        "window": [
+          710,
+          780
+        ],
+        "card": [
+          654,
+          902
+        ],
+        "preview": [
+          29,
+          29,
+          596,
+          335
+        ],
+        "path": [
+          29,
+          662,
+          532,
+          21
+        ],
+        "play": [
+          29,
+          699,
+          596,
+          60
+        ],
+        "reveal": [
+          29,
+          771,
+          596,
+          60
+        ],
+        "back": [
+          29,
+          847,
+          82,
+          30
+        ],
+        "again": [
+          543,
+          847,
+          82,
+          30
+        ],
+        "scroll_max": 170
+      }
+    ],
+    "screenshots": [
+      "completion-wide.png",
+      "completion-wide-actions.png",
+      "completion-medium.png",
+      "completion-medium-actions.png",
+      "completion-narrow.png",
+      "completion-narrow-actions.png",
+      "completion-name-tooltip.png"
+    ],
+    "dpr": 1.5,
+    "passed": true
+  }
+}

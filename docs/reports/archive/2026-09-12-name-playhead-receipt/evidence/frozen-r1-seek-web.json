@@ -1,0 +1,99 @@
+{
+  "passed": false,
+  "checks": {
+    "all_target_frames": true,
+    "paused_state_preserved": true,
+    "paused_final_frame_within_one_frame": true,
+    "paused_observed_video_within_one_frame": false,
+    "pointer_feedback_under_one_frame": false,
+    "no_200ms_gui_stall": true
+  },
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+    "git_dirty": true,
+    "build_time": "2026-09-12T04:22:32Z",
+    "build_channel": "acceptance-name-playhead-receipt",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+    "source_file_count": 570,
+    "mode": "packaged"
+  },
+  "window": {
+    "dpr": 1.75,
+    "width": 1320,
+    "height": 880
+  },
+  "seek_summary": {
+    "single-False": {
+      "n": 16,
+      "p50_ms": 25.1712,
+      "p95_ms": 55.6935,
+      "p99_ms": 55.6935,
+      "max_ms": 55.6935
+    },
+    "single-True": {
+      "n": 16,
+      "p50_ms": 22.2548,
+      "p95_ms": 57.4816,
+      "p99_ms": 57.4816,
+      "max_ms": 57.4816
+    },
+    "rapid-False": {
+      "n": 6,
+      "p50_ms": 36.4018,
+      "p95_ms": 40.4667,
+      "p99_ms": 40.4667,
+      "max_ms": 40.4667
+    },
+    "rapid-True": {
+      "n": 6,
+      "p50_ms": 38.4711,
+      "p95_ms": 58.6181,
+      "p99_ms": 58.6181,
+      "max_ms": 58.6181
+    },
+    "drag-False": {
+      "n": 6,
+      "p50_ms": 18.7998,
+      "p95_ms": 37.0598,
+      "p99_ms": 37.0598,
+      "max_ms": 37.0598
+    },
+    "drag-True": {
+      "n": 6,
+      "p50_ms": 19.1619,
+      "p95_ms": 29.0219,
+      "p99_ms": 29.0219,
+      "max_ms": 29.0219
+    }
+  },
+  "heartbeat": {
+    "n": 2135,
+    "p50_ms": 5.0794,
+    "p95_ms": 11.9355,
+    "p99_ms": 27.2283,
+    "max_ms": 50.6858
+  },
+  "input_to_paint": {
+    "n": 520,
+    "p50_ms": 1.0876,
+    "p95_ms": 2.3622,
+    "p99_ms": 6.4558,
+    "max_ms": 18.8505
+  },
+  "moving_paint_intervals": {
+    "n": 440,
+    "p50_ms": 22.4375,
+    "p95_ms": 92.1201,
+    "p99_ms": 123.4797,
+    "max_ms": 133.9439
+  },
+  "operation_count": 56,
+  "observed_video_pts_available_count": 0,
+  "limits": [
+    "Clock/media-position acknowledgement is not independently observed video-frame PTS.",
+    "The probe name T5_first_target_frame can use the existing position fallback; actual frame PTS availability is counted separately."
+  ]
+}

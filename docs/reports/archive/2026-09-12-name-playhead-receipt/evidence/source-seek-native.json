@@ -1,0 +1,99 @@
+{
+  "passed": false,
+  "checks": {
+    "all_target_frames": true,
+    "paused_state_preserved": true,
+    "paused_final_frame_within_one_frame": true,
+    "paused_observed_video_within_one_frame": false,
+    "pointer_feedback_under_one_frame": true,
+    "no_200ms_gui_stall": true
+  },
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+    "source_file_count": 570,
+    "mode": "source"
+  },
+  "window": {
+    "dpr": 1.75,
+    "width": 1320,
+    "height": 880
+  },
+  "seek_summary": {
+    "single-False": {
+      "n": 16,
+      "p50_ms": 21.0523,
+      "p95_ms": 45.417,
+      "p99_ms": 45.417,
+      "max_ms": 45.417
+    },
+    "single-True": {
+      "n": 16,
+      "p50_ms": 23.5548,
+      "p95_ms": 47.1115,
+      "p99_ms": 47.1115,
+      "max_ms": 47.1115
+    },
+    "rapid-False": {
+      "n": 6,
+      "p50_ms": 25.3728,
+      "p95_ms": 53.2886,
+      "p99_ms": 53.2886,
+      "max_ms": 53.2886
+    },
+    "rapid-True": {
+      "n": 6,
+      "p50_ms": 37.2014,
+      "p95_ms": 58.5998,
+      "p99_ms": 58.5998,
+      "max_ms": 58.5998
+    },
+    "drag-False": {
+      "n": 6,
+      "p50_ms": 18.6317,
+      "p95_ms": 19.9102,
+      "p99_ms": 19.9102,
+      "max_ms": 19.9102
+    },
+    "drag-True": {
+      "n": 6,
+      "p50_ms": 20.2993,
+      "p95_ms": 37.5775,
+      "p99_ms": 37.5775,
+      "max_ms": 37.5775
+    }
+  },
+  "heartbeat": {
+    "n": 2242,
+    "p50_ms": 5.0681,
+    "p95_ms": 9.8359,
+    "p99_ms": 15.6032,
+    "max_ms": 40.1524
+  },
+  "input_to_paint": {
+    "n": 520,
+    "p50_ms": 1.0425,
+    "p95_ms": 1.5533,
+    "p99_ms": 4.1399,
+    "max_ms": 8.4666
+  },
+  "moving_paint_intervals": {
+    "n": 446,
+    "p50_ms": 22.0789,
+    "p95_ms": 89.4209,
+    "p99_ms": 120.8575,
+    "max_ms": 180.811
+  },
+  "operation_count": 56,
+  "observed_video_pts_available_count": 0,
+  "limits": [
+    "Clock/media-position acknowledgement is not independently observed video-frame PTS.",
+    "The probe name T5_first_target_frame can use the existing position fallback; actual frame PTS availability is counted separately."
+  ]
+}

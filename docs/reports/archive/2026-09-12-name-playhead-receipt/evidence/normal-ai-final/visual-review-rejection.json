@@ -1,0 +1,163 @@
+{
+  "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210",
+  "request_id": "661bcccc171345f689bb850d6eba8944",
+  "decision": "reject_all",
+  "selected_id": null,
+  "pixels_inspected": true,
+  "user_approval": false,
+  "reviewers": [
+    "Codex /root",
+    "Codex /root/acceptance_inventory"
+  ],
+  "independent_reviews": true,
+  "notes": "Both reviewers independently opened all 15 actual files through local image inspection. Every candidate is rejected. No candidate may be selected or applied; no accepted library/project persistence or reopen success is claimed. Frozen audit has no reject-all branch and will close when selected_id=null fails its selection precondition; that derivative audit assertion is not a provider or metadata failure.",
+  "candidates": [
+    {
+      "id": "A",
+      "name": "折纸墨印",
+      "decision": "rejected",
+      "pixels_inspected": true,
+      "reviewer": "Codex /root and /root/acceptance_inventory independently inspected all five frames",
+      "notes": "实际查看 A 的 entrance/hero/exit/game/detail 五帧：字身空心且前部汉字出现像素破碎；未达到奶白厚字的可读性，构图偏左上，game 图与测试时间码重叠。两纸角和细折线可见，但纸质感不足。退出图无可见内容，alpha 另行只读确认。",
+      "scores": {
+        "theme": 4,
+        "material": 4,
+        "typography": 3,
+        "composition": 3,
+        "color": 6
+      },
+      "source_hash": "e99ba6cb3a3aa147ff8f119f5e23374e4e1b3bded5c7d37a9810585d3284759d",
+      "preview_hash": "8658dcf6a677f2fb25630015587b03406912e746848b785e413c874128e3240c",
+      "frames": [
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-entrance.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "022b17ba53f8d283b0459f9c55d5518f8510aa8741896e5de7b0dc2999e3d13b"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-hero.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "29b442994e05c2bfd8334bc93605f32f2f163918a2970e88b53261cc61996c66"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-exit.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "ff4af1a46528ccee81838756b0141504186853f2d2122b930f2328b3ff6a63af"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-game.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "523a4ec5d77bf5833343aaadfe6651f7c8a814260844dd2dc255dda4dd5fb9af"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-detail.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "adfc327fce91d9da47f2a36cd0703c5a5d131137bc234be28e055bb368f16185"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "name": "金属切面",
+      "decision": "rejected",
+      "pixels_inspected": true,
+      "reviewer": "Codex /root and /root/acceptance_inventory independently inspected all five frames",
+      "notes": "实际查看 B 的 entrance/hero/exit/game/detail 五帧：空心像素字，未达到奶白厚字的可读性；构图偏左上，左金属切片触边裁切，game 图与测试时间码重叠。切片有渐变和底线，但材质效果不足。退出图无可见内容，alpha 另行只读确认。",
+      "scores": {
+        "theme": 4,
+        "material": 4,
+        "typography": 3,
+        "composition": 3,
+        "color": 6
+      },
+      "source_hash": "e66f7678f9c46c08984ed0f96cd5ba4fed2f3f775793299267e9942fddb10142",
+      "preview_hash": "19255e3f24fee588ddae9088cba14b043676c2ad5075481e6aae24eff790a1e0",
+      "frames": [
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-entrance.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "03e94a2f82469a25b8f545e384ba742b6b8a49217b6e7f1e4a496b47552da17c"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-hero.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "8831c0e698381b9c13707a44c925062e7420cfed1cfa23d4d54b75d256d1bdf3"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-exit.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "ff4af1a46528ccee81838756b0141504186853f2d2122b930f2328b3ff6a63af"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-game.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "8db003b1f40daeb8cb5258cf3fe274ba19bdd7b5ca40c0a723b268ce76cd3026"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-detail.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "740049d05a34917cfbb4ae85b8061ef120eaf10fa387e6bd07a27c7388e8b468"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "name": "柔和珐琅",
+      "decision": "rejected",
+      "pixels_inspected": true,
+      "reviewer": "Codex /root and /root/acceptance_inventory independently inspected all five frames",
+      "notes": "实际查看 C 的 entrance/hero/exit/game/detail 五帧：空心像素字，未达到奶白厚字的可读性；构图偏左上，上缘贴顶裁切，game 图与测试时间码重叠。上下圆条偏重，釉面厚度表达有限。退出图无可见内容，alpha 另行只读确认。",
+      "scores": {
+        "theme": 3,
+        "material": 3,
+        "typography": 3,
+        "composition": 2,
+        "color": 6
+      },
+      "source_hash": "65da345206b2ec31dd12090360738ad8976e6d6320a2f63b17c0b59a4c1e3a59",
+      "preview_hash": "9ef8c9281ca8828e93adb0037261271255f8a5a049de3c38cd35f0d2edd9a2a1",
+      "frames": [
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-entrance.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "0b8eab4f487339ac8e54f6246f5ec943a1e600d14de891e14dd9a633bc2169e3"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-hero.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "ded81d54d21c4f07c5775252feef9cbf687b6877bb33d67b52c76b39b1d68b22"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-exit.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "ff4af1a46528ccee81838756b0141504186853f2d2122b930f2328b3ff6a63af"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-game.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "a3d6c62d1a8993badd1204d3d46f179223817fa3f878f4823c02f48d8f3a6c33"
+        },
+        {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-detail.png",
+          "role": "rendered-preview",
+          "exists": true,
+          "sha256": "1f309d4f3b077f190c5299966ecdd9a9ff5d941ea4c757f6a1dfe38b4ff2fa06"
+        }
+      ]
+    }
+  ]
+}

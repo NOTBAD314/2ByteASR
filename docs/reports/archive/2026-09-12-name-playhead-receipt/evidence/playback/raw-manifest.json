@@ -1,0 +1,86 @@
+[
+  {
+    "run": "source-static1-detailed",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\source-static1-detailed\\result.json",
+    "bytes": 185877,
+    "sha256": "86ff9fc799a6b37b763ec6bb66f8cc0975ab7e483b1f90c85cc1f57b79b45c0c",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "source-static1-detailed",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\source-static1-detailed\\events.json.gz",
+    "bytes": 2133248,
+    "sha256": "4a0d68b3378339899990193822c317db3f6f4348798f5bdd2605fd1030f426c2",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "source-static1-after",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\source-static1-after\\result.json",
+    "bytes": 177959,
+    "sha256": "5204c181a4eb83adbfa74682bb2ba4ece0b33ebb889ddce648388a983f0ce77e",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "source-static1-after",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\source-static1-after\\events.json.gz",
+    "bytes": 2230427,
+    "sha256": "a878319a87a82fc6eade647719fc1e8e017eb78ed610241f89efa2ae4185c94d",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "source-1000-html-complete",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\source-1000-html-complete\\result.json",
+    "bytes": 135602,
+    "sha256": "3ff1e2b5da28993517f296ebbd688b77057208982561bf394801ff70ce98d278",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "source-1000-html-complete",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\source-1000-html-complete\\events.json.gz",
+    "bytes": 1811967,
+    "sha256": "9464e2341a811f1ac4a2a8e99e74a0228381ac2897b266a4721d695e8ef1990f",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "package-actual-static-1",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\package-actual-static-1\\result.json",
+    "bytes": 155515,
+    "sha256": "9323d678e5637e2502f2075a599e17a3db3048eca3fcf40928b0bf51f7f3d105",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "package-actual-static-1",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\package-actual-static-1\\events.json.gz",
+    "bytes": 2301750,
+    "sha256": "d8ab8f9458088044730cbe80c824bcbf15bfa0dfad47d6f7fbf9db64cd6c800f",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "package-1000-html-detailed",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\package-1000-html-detailed\\result.json",
+    "bytes": 238763,
+    "sha256": "8d5e653cba465df5e18c92b335db90e17f3f539994db0d6157b8ab24e2397ee2",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "package-1000-html-detailed",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\package-1000-html-detailed\\events.json.gz",
+    "bytes": 9060554,
+    "sha256": "974fcb55028f0b8ab400f19359c61f3aa872547a6bab6c423a6f07379daab9a8",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "package-1000-html-light-control",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\package-1000-html-light-control\\result.json",
+    "bytes": 140007,
+    "sha256": "e1847b2905721083451150c3cdff438a03ee936864c2e680f8bfa91e6650af2c",
+    "stored": "retained in workspace tmp; not copied"
+  },
+  {
+    "run": "package-1000-html-light-control",
+    "path": "<workspace>\\tmp\\name-playhead-receipt-20260912\\package-1000-html-light-control\\events.json.gz",
+    "bytes": 1812583,
+    "sha256": "01a969ea785f073b5b5c22428ee6e364ecd728bef3da4d3464b6550881130a73",
+    "stored": "retained in workspace tmp; not copied"
+  }
+]

@@ -1,0 +1,135 @@
+{
+  "files": [
+    {
+      "file": "A-entrance.png",
+      "sha256": "022b17ba53f8d283b0459f9c55d5518f8510aa8741896e5de7b0dc2999e3d13b",
+      "candidate_id": "A",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-entrance.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "A-hero.png",
+      "sha256": "29b442994e05c2bfd8334bc93605f32f2f163918a2970e88b53261cc61996c66",
+      "candidate_id": "A",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-hero.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "A-exit.png",
+      "sha256": "ff4af1a46528ccee81838756b0141504186853f2d2122b930f2328b3ff6a63af",
+      "candidate_id": "A",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-exit.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "A-game.png",
+      "sha256": "523a4ec5d77bf5833343aaadfe6651f7c8a814260844dd2dc255dda4dd5fb9af",
+      "candidate_id": "A",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-game.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "A-detail.png",
+      "sha256": "adfc327fce91d9da47f2a36cd0703c5a5d131137bc234be28e055bb368f16185",
+      "candidate_id": "A",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\A-detail.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "B-entrance.png",
+      "sha256": "03e94a2f82469a25b8f545e384ba742b6b8a49217b6e7f1e4a496b47552da17c",
+      "candidate_id": "B",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-entrance.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "B-hero.png",
+      "sha256": "8831c0e698381b9c13707a44c925062e7420cfed1cfa23d4d54b75d256d1bdf3",
+      "candidate_id": "B",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-hero.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "B-exit.png",
+      "sha256": "ff4af1a46528ccee81838756b0141504186853f2d2122b930f2328b3ff6a63af",
+      "candidate_id": "B",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-exit.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "B-game.png",
+      "sha256": "8db003b1f40daeb8cb5258cf3fe274ba19bdd7b5ca40c0a723b268ce76cd3026",
+      "candidate_id": "B",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-game.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "B-detail.png",
+      "sha256": "740049d05a34917cfbb4ae85b8061ef120eaf10fa387e6bd07a27c7388e8b468",
+      "candidate_id": "B",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\B-detail.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "C-entrance.png",
+      "sha256": "0b8eab4f487339ac8e54f6246f5ec943a1e600d14de891e14dd9a633bc2169e3",
+      "candidate_id": "C",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-entrance.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "C-hero.png",
+      "sha256": "ded81d54d21c4f07c5775252feef9cbf687b6877bb33d67b52c76b39b1d68b22",
+      "candidate_id": "C",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-hero.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "C-exit.png",
+      "sha256": "ff4af1a46528ccee81838756b0141504186853f2d2122b930f2328b3ff6a63af",
+      "candidate_id": "C",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-exit.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "C-game.png",
+      "sha256": "a3d6c62d1a8993badd1204d3d46f179223817fa3f878f4823c02f48d8f3a6c33",
+      "candidate_id": "C",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-game.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "C-detail.png",
+      "sha256": "1f309d4f3b077f190c5299966ecdd9a9ff5d941ea4c757f6a1dfe38b4ff2fa06",
+      "candidate_id": "C",
+      "original_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\concept-previews\\C-detail.png",
+      "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210"
+    },
+    {
+      "file": "result.json",
+      "sha256": "84c99e6c1a47144fc830943e12deb2c2f4aa56380a4676701b989148d55e65ce"
+    },
+    {
+      "file": "generate-result.json",
+      "sha256": "fa6468c5447863f938dfc1691d5f15830b01f25f325990e481f28356efb39921"
+    },
+    {
+      "file": "review-needed.json",
+      "sha256": "13246d4e0f82be30ecfdcad469d0a606321eba0f00c2a6eb5948b75c5bc91cbd"
+    },
+    {
+      "file": "visual-review-rejection.json",
+      "sha256": "ff4c6ea07c6b58f8ce005674bccc404970ac8be4616217870027b3ab34683856"
+    },
+    {
+      "file": "original-vs-artifact-safe-summary.json",
+      "sha256": "3238319f57187045d2c0414d240f5ed658f7f3cde675f7bef84c1878d5fdd505"
+    },
+    {
+      "file": "safe-summary.json",
+      "sha256": "046c8b4331b77fbe1ec5e0e1f5977dc55f800b9492148946697a94db0cb9e7cd"
+    }
+  ],
+  "original_manifest_paths_retained": true,
+  "note": "review-needed.json and rejection preserve original hash-bound paths; matching PNG bytes are copied here with this mapping. No provider-original, ledger, credentials or user configuration is archived."
+}

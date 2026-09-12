@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "verified_utc": "2026-09-12T05:19:54.128836+00:00",
+  "package_files_unchanged_after_final_light_run": 16264,
+  "package_manifest_sha256": "4fadeadba6aa67dbb3e777513ef7e1cf1d5c4c78f1f99f6f996f62dec5421a2c",
+  "local_markdown_links_checked": 78,
+  "missing_links": [],
+  "protected_files_unchanged": true,
+  "manifest_bytes_canonical_utf8_lf": true
+}

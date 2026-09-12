@@ -1,0 +1,178 @@
+{
+  "request_id": "661bcccc171345f689bb850d6eba8944",
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+    "git_dirty": true,
+    "build_time": "2026-09-12T04:22:32Z",
+    "build_channel": "acceptance-name-playhead-receipt",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+    "source_file_count": 570,
+    "mode": "packaged"
+  },
+  "original_response_sha256": "4bf0999a1e52e526e5a1014887e7345d2b04973b22f5a3480880dec7421c64b4",
+  "original_response_matches_ledger": true,
+  "method": "Read-only original JSON vs ledger vs existing HTML data island/CSS. Pillow reads only existing PNG alpha; no browser, rerender, source edits or requests.",
+  "findings": {
+    "position": "All three original content groups are relative inline-blocks without bottom/center rules. Existing archive cue host has absolute inset:0 and default placement has x=originX=0.5,y=originY=0.5 (identity translation). No bottom-center declaration was lost; current top-left composition follows these actual declarations.",
+    "typography": "All three original appearances choose Cubic 11 regular 400, bold=false, size58, white #FFFFFF, and 2–3px text stroke. White color, font/size variables, source CSS and appearance are present unchanged in the rendered HTML. There is no original transparent text-fill rule. Pixel review found an outline-like fragmented result, but no computed-style or isolated glyph rerender was run, so a fill/raster cause is not proven or attributed solely to the model.",
+    "exit": "All three exit PNG alpha channels are programmatically checked below; an empty-looking black preview alone is not the basis."
+  },
+  "candidates": [
+    {
+      "id": "A",
+      "raw_appearance": {
+        "color": "#FFFFFF",
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+        "fontSize": 58,
+        "fontWeight": 400,
+        "strokeColor": "#3A2E2A",
+        "strokeWidth": 3,
+        "stroke2Color": "",
+        "stroke2Width": 0,
+        "letterSpacing": 0,
+        "bold": false,
+        "italic": false
+      },
+      "raw_group_css": ".paper-group {\n  position: relative;\n  display: inline-block;\n  padding: 0.2em 0.4em;\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFFFFF;\n  -webkit-text-stroke: 3px #3A2E2A;\n  text-stroke: 3px #3A2E2A;\n  text-shadow: 0 0 2px #2A211D;\n}",
+      "raw_explicit_text_fill_declarations": [
+        "color: #FFFFFF"
+      ],
+      "raw_main_group_has_bottom_or_center_rule": false,
+      "author_html_css_motion_preserved_in_ledger": true,
+      "appearance_preserved_in_ledger": true,
+      "artifact_theme_equals_ledger": true,
+      "raw_cue_css_is_exact_substring_of_rendered_html": true,
+      "artifact_font_variable": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+      "artifact_size_variable": "5.370370vh",
+      "artifact_color_variable": "#FFFFFF",
+      "artifact_cue_host_rule": ".wt-cue { position: absolute; inset: 0; }",
+      "artifact_default_placement": {
+        "version": 1,
+        "x": 0.5,
+        "y": 0.5,
+        "originX": 0.5,
+        "originY": 0.5,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "rotation": 0.0
+      },
+      "hero_alpha_bbox": [
+        13,
+        6,
+        599,
+        98
+      ],
+      "exit_alpha_extrema": [
+        0,
+        0
+      ],
+      "exit_alpha_bbox": null,
+      "exit_all_pixels_fully_transparent": true
+    },
+    {
+      "id": "B",
+      "raw_appearance": {
+        "color": "#FFFFFF",
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+        "fontSize": 58,
+        "fontWeight": 400,
+        "strokeColor": "#606060",
+        "strokeWidth": 2,
+        "stroke2Color": "",
+        "stroke2Width": 0,
+        "letterSpacing": 0,
+        "bold": false,
+        "italic": false
+      },
+      "raw_group_css": ".metal-group {\n  position: relative;\n  display: inline-block;\n  padding: 0.2em 0.4em;\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFFFFF;\n  -webkit-text-stroke: 2px #606060;\n  text-stroke: 2px #606060;\n  text-shadow: 0 0 2px #606060;\n}",
+      "raw_explicit_text_fill_declarations": [
+        "color: #FFFFFF"
+      ],
+      "raw_main_group_has_bottom_or_center_rule": false,
+      "author_html_css_motion_preserved_in_ledger": true,
+      "appearance_preserved_in_ledger": true,
+      "artifact_theme_equals_ledger": true,
+      "raw_cue_css_is_exact_substring_of_rendered_html": true,
+      "artifact_font_variable": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+      "artifact_size_variable": "5.370370vh",
+      "artifact_color_variable": "#FFFFFF",
+      "artifact_cue_host_rule": ".wt-cue { position: absolute; inset: 0; }",
+      "artifact_default_placement": {
+        "version": 1,
+        "x": 0.5,
+        "y": 0.5,
+        "originX": 0.5,
+        "originY": 0.5,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "rotation": 0.0
+      },
+      "hero_alpha_bbox": [
+        0,
+        12,
+        629,
+        96
+      ],
+      "exit_alpha_extrema": [
+        0,
+        0
+      ],
+      "exit_alpha_bbox": null,
+      "exit_all_pixels_fully_transparent": true
+    },
+    {
+      "id": "C",
+      "raw_appearance": {
+        "color": "#FFFFFF",
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+        "fontSize": 58,
+        "fontWeight": 400,
+        "strokeColor": "#A09080",
+        "strokeWidth": 2,
+        "stroke2Color": "",
+        "stroke2Width": 0,
+        "letterSpacing": 0,
+        "bold": false,
+        "italic": false
+      },
+      "raw_group_css": ".enamel-group {\n  position: relative;\n  display: inline-block;\n  padding: 0.2em 0.4em;\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  color: #FFFFFF;\n  -webkit-text-stroke: 2px #A09080;\n  text-stroke: 2px #A09080;\n  text-shadow: 0 0 2px #A09080;\n}",
+      "raw_explicit_text_fill_declarations": [
+        "color: #FFFFFF"
+      ],
+      "raw_main_group_has_bottom_or_center_rule": false,
+      "author_html_css_motion_preserved_in_ledger": true,
+      "appearance_preserved_in_ledger": true,
+      "artifact_theme_equals_ledger": true,
+      "raw_cue_css_is_exact_substring_of_rendered_html": true,
+      "artifact_font_variable": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+      "artifact_size_variable": "5.370370vh",
+      "artifact_color_variable": "#FFFFFF",
+      "artifact_cue_host_rule": ".wt-cue { position: absolute; inset: 0; }",
+      "artifact_default_placement": {
+        "version": 1,
+        "x": 0.5,
+        "y": 0.5,
+        "originX": 0.5,
+        "originY": 0.5,
+        "scaleX": 1.0,
+        "scaleY": 1.0,
+        "rotation": 0.0
+      },
+      "hero_alpha_bbox": [
+        12,
+        0,
+        600,
+        96
+      ],
+      "exit_alpha_extrema": [
+        0,
+        0
+      ],
+      "exit_alpha_bbox": null,
+      "exit_all_pixels_fully_transparent": true
+    }
+  ]
+}

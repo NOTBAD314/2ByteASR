@@ -1,0 +1,1074 @@
+{
+  "generated_utc": "2026-09-12T05:20:18.127791+00:00",
+  "baseline_before_first_delivery_commit": "794eb6254052012c7c67ac9a7a0bcf83c8c123a4",
+  "head": "96830567982ed376084eb1b72803016e38af4412",
+  "scope": "Union of baseline..HEAD committed paths, HEAD working-tree changes, and current untracked files; snapshot only, rerun after final commits/archive updates.",
+  "excluded": [
+    "docs/reports/archive/2026-09-12-cli-playhead-html/README.md",
+    "dist-prev-* backup tree"
+  ],
+  "excluded_untracked_backup_count": 1743,
+  "file_count": 171,
+  "group_counts": {
+    "project_state_architecture_plan_and_adr": 6,
+    "archived_delivery_evidence": 119,
+    "completion_ui_receipt_and_atomic_publication": 10,
+    "normal_entry_and_export_acceptance": 9,
+    "playhead_playback_and_tail_audit": 13,
+    "ai_theme_metadata_and_authored_delivery": 14
+  },
+  "commits": [
+    {
+      "sha": "e4debbd4aec66decf4b527832a2c5adccbbabb15",
+      "subject": "fix(export): align completion actions and freeze verified receipt statistics"
+    },
+    {
+      "sha": "e025b722d4bb93b74d9a29c166019a3cd3eecadb",
+      "subject": "修复主题名称输入契约与原子保存验证"
+    },
+    {
+      "sha": "0538fe3b4373718393878380fc64192ff726f151",
+      "subject": "fix(export): honor cancellation at the final publication boundary"
+    },
+    {
+      "sha": "73ad21c19a03ad16ce07c68081ca5c88af21a28a",
+      "subject": "说明主题身份迁移与播放缓存边界"
+    },
+    {
+      "sha": "e89d660a124afc6832c68c2365434dc02b67c3d6",
+      "subject": "向模型声明真实MotionSpec语法与数值边界"
+    },
+    {
+      "sha": "0fe837c3da02e57699df31b2de2a25b8ec334e4b",
+      "subject": "fix(export): preserve QWidget actions method and record source DPI checks"
+    },
+    {
+      "sha": "fd9d5c23761e9fb8fe1c2e76c94cdded46c4cac3",
+      "subject": "隔离异步播放头绘制并增加有界GC与长尾审计"
+    },
+    {
+      "sha": "12933d599949f292007971aa8ec453c0b86ec66c",
+      "subject": "保护导出原子发布并保留已发布回执"
+    },
+    {
+      "sha": "0c94c19b5b90f3fc634fcff587b5ddb2374b57ab",
+      "subject": "test(studio): verify P6.2 protections through normal source and frozen entry"
+    },
+    {
+      "sha": "0c903c36ffdb135027d979e7be143d83fd04fe9d",
+      "subject": "fix(ai): align authored delivery with runtime validation and audit real UI"
+    },
+    {
+      "sha": "eb8736d68db0e8f25ae22608b8969f3519a1aae9",
+      "subject": "记录连续cue完成度、真实字幕截图和受控播放消融"
+    },
+    {
+      "sha": "7504b09757b3df7380bdd46f797667d76352443c",
+      "subject": "让播放矩阵验证实际DPR字幕轨和渲染配方"
+    },
+    {
+      "sha": "fd17254935d07fe9cc4b52dfb4fa8c2c70452477",
+      "subject": "核验播放矩阵实际选中与面板显隐状态"
+    },
+    {
+      "sha": "aea27d80a65534ce08c6576539343ca8c31eacca",
+      "subject": "记录高级静态字幕合成发布及诊断采样耗时"
+    },
+    {
+      "sha": "5835857e8eeab15c16eef1ffc49808aae67c86ed",
+      "subject": "test(export): audit cancellation through normal source and frozen buttons"
+    },
+    {
+      "sha": "96830567982ed376084eb1b72803016e38af4412",
+      "subject": "避免纯静态字幕重复分层光栅并保留隐式特效"
+    }
+  ],
+  "groups": {
+    "project_state_architecture_plan_and_adr": [
+      {
+        "path": "docs/PROJECT_STATE.md",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        },
+        "working_tree_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "docs/adr/0028-theme-metadata-input-and-publication.md",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "docs/adr/README.md",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "docs/architecture/packaging.md",
+        "exists": true,
+        "working_tree_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "docs/architecture/studio.md",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        },
+        "working_tree_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "docs/exec-plans/active/2026-09-12-name-playhead-receipt.md",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        },
+        "working_tree_change": {
+          "status": "M"
+        }
+      }
+    ],
+    "archived_delivery_evidence": [
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/README.md",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/ai-verification-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/build-r1-result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/build-truth-final.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/build-truth-r1.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/delivery-artifact-verification.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/delivery-file-inventory.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/export-publication-safe-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-cancel-normal.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-medium-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-medium.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-name-tooltip.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-narrow-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-narrow.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-wide-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-wide.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-medium-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-medium.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-name-tooltip.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-narrow-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-narrow.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-wide-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-wide.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-medium-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-medium.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-name-tooltip.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-narrow-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-narrow.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-wide-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-wide.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-checks.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-p62.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-seek-native.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-seek-web.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/full-decode-frozen.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/full-decode-source.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-detail.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-entrance.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-exit.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-game.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-hero.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-detail.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-entrance.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-exit.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-game.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-hero.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-detail.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-entrance.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-exit.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-game.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-hero.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/README.md",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/archived-files.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/generate-result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/normal-ai-safe-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/original-vs-artifact-safe-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/review-needed.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/safe-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/visual-review-rejection.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-r1-motion-safe-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-safe-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-export-cancel-safe-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/package-files.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/package-summary.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/README.md",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/frames.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/metrics.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-1000-html-detailed-worst.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-1000-html-detailed.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-1000-html-light-control-worst.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-actual-html-1.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-actual-native-1.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-actual-static-1-worst.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-actual-static-1.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-new-ai-32.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/raw-manifest.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-1000-html-complete-worst.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-actual-html-1.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-actual-native-1.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-static1-after-worst.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-static1-after.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-static1-detailed-worst.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/safe-summary-after.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/safe-summary-before.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-checks.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-medium-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-medium.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-name-tooltip.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-narrow-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-narrow.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-wide-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-wide.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-medium-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-medium.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-name-tooltip.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-narrow-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-narrow.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-wide-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-wide.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-medium-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-medium.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-name-tooltip.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-narrow-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-narrow.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-wide-actions.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-wide.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/result.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-p62.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-pts-grid.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-seek-native.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-seek-web.json",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/user-completion-reference.png",
+        "exists": true,
+        "untracked": true
+      },
+      {
+        "path": "docs/reports/archive/INDEX.md",
+        "exists": true,
+        "working_tree_change": {
+          "status": "M"
+        }
+      }
+    ],
+    "completion_ui_receipt_and_atomic_publication": [
+      {
+        "path": "scripts/verify_export_cancel.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_export_publication_ownership.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_export_receipt_statistics.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/advanced_renderer.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/export_cancel_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/export_success.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/export_validation.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/static_caption_export.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_export_ui.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_render.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      }
+    ],
+    "normal_entry_and_export_acceptance": [
+      {
+        "path": "scripts/verify_normal_ai_entry.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "scripts/verify_p62_normal_entry.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "scripts/verify_preset_export.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/caption_runtime_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/export_completion_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/normal_ai_entry_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/p62_regression_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/preset_export_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_acceptance_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      }
+    ],
+    "playhead_playback_and_tail_audit": [
+      {
+        "path": "scripts/verify_playback_tail.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_playback_gc_budget.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_playhead_elapsed_source.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_static_live_no_duplicate_layers.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_transport_cursor_overlay.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/playback_gc_budget.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/playback_probe.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/playback_tail_audit.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_live_canvas.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_playback_flow.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_timeline.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_ui.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/transport_cursor_overlay.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      }
+    ],
+    "ai_theme_metadata_and_authored_delivery": [
+      {
+        "path": "tests/test_authored_delivery_contract.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_motion_delivery_contract.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "tests/test_theme_metadata_contract.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/authored_theme_contract.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/caption_creative_pipeline.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/caption_material_direction.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/structured_output.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_ai.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/studio_theme_draft.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/style_presets.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/theme_metadata.py",
+        "exists": true,
+        "committed_change": {
+          "status": "A"
+        }
+      },
+      {
+        "path": "twobyteasr/theme_motion.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/web_theme.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      },
+      {
+        "path": "twobyteasr/web_theme_compiler.py",
+        "exists": true,
+        "committed_change": {
+          "status": "M"
+        }
+      }
+    ]
+  },
+  "limitations": [
+    "Artifact binaries and files under gitignored tmp/dist are not source modifications and are outside this inventory.",
+    "Group labels describe primary ownership; shared source modules may serve multiple flows."
+  ]
+}

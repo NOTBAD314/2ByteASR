@@ -1,0 +1,77 @@
+{
+  "request_id": "a55d056cdd794b98980048df041db02d",
+  "raw_bytes_sha256": "e53af6fe30460162d4a1b80118e1a74fe9e97bb2f534510cca343c72f9caf4a9",
+  "read_only": true,
+  "raw_visuals_rewritten": false,
+  "candidates": [
+    {
+      "index": 0,
+      "name_present": true,
+      "tracks": 7,
+      "breathe_tracks": 1,
+      "breathe_count_valid": true,
+      "findings": [
+        {
+          "path": "candidates[0].generated_source.motionSpec.tracks[0]",
+          "error_type": "ValueError",
+          "message": "motionSpec.tracks[0].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。"
+        },
+        {
+          "path": "candidates[0].generated_source.motionSpec.tracks[3]",
+          "error_type": "ValueError",
+          "message": "motionSpec.tracks[3].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。"
+        },
+        {
+          "path": "candidates[0].generated_source.motionSpec.tracks[4]",
+          "error_type": "ValueError",
+          "message": "motionSpec.tracks[4].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。"
+        }
+      ],
+      "all_non_selector_fields_independently_checked": true,
+      "non_selector_findings": []
+    },
+    {
+      "index": 1,
+      "name_present": true,
+      "tracks": 7,
+      "breathe_tracks": 1,
+      "breathe_count_valid": true,
+      "findings": [
+        {
+          "path": "candidates[1].generated_source.motionSpec.tracks[0]",
+          "error_type": "ValueError",
+          "message": "motionSpec.tracks[0].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。"
+        },
+        {
+          "path": "candidates[1].generated_source.motionSpec.tracks[4]",
+          "error_type": "ValueError",
+          "message": "motionSpec.tracks[4].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。"
+        }
+      ],
+      "all_non_selector_fields_independently_checked": true,
+      "non_selector_findings": []
+    },
+    {
+      "index": 2,
+      "name_present": true,
+      "tracks": 7,
+      "breathe_tracks": 1,
+      "breathe_count_valid": true,
+      "findings": [
+        {
+          "path": "candidates[2].generated_source.motionSpec.tracks[0]",
+          "error_type": "ValueError",
+          "message": "motionSpec.tracks[0].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。"
+        },
+        {
+          "path": "candidates[2].generated_source.motionSpec.tracks[4]",
+          "error_type": "ValueError",
+          "message": "motionSpec.tracks[4].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。"
+        }
+      ],
+      "all_non_selector_fields_independently_checked": true,
+      "non_selector_findings": []
+    }
+  ],
+  "conclusion": "All 21 original motion tracks inspected. The only per-track validation failures are unsupported compound class selectors; no additional interval overlap or breathe-count violation detected. This does not validate all authored visual/material contracts or pixels."
+}

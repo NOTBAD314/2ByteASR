@@ -1,0 +1,32 @@
+{
+  "passed": true,
+  "rows": [
+    {
+      "mode": "native",
+      "frames": 3453,
+      "strictly_increasing": true,
+      "max_60fps_grid_error_seconds": 0.0,
+      "first": 0.0,
+      "last": 57.53333333333333,
+      "passed": true
+    },
+    {
+      "mode": "static",
+      "frames": 3453,
+      "strictly_increasing": true,
+      "max_60fps_grid_error_seconds": 0.0,
+      "first": 0.0,
+      "last": 57.53333333333333,
+      "passed": true
+    },
+    {
+      "mode": "html",
+      "frames": 3453,
+      "strictly_increasing": true,
+      "max_60fps_grid_error_seconds": 0.0,
+      "first": 0.0,
+      "last": 57.53333333333333,
+      "passed": true
+    }
+  ]
+}

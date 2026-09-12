@@ -1,0 +1,39 @@
+{
+  "build": {
+    "app_version": "0.2.0",
+    "git_sha": "12933d599949f292007971aa8ec453c0b86ec66c",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "20824a6417fd29d15d31483de3212692e9e29f913cb1b66f25babc626c28691a",
+    "source_file_count": 567
+  },
+  "checks": {
+    "blank_project": true,
+    "ingest_ready": true,
+    "native_player_running": true,
+    "real_media_identity": true,
+    "waveform_ready": true,
+    "same_stem_xml_paired": true,
+    "video_initially_locked": true,
+    "locked_razor_no_change": true,
+    "unlock": true,
+    "ten_razors": true,
+    "undo": true,
+    "redo": true,
+    "relock_blocks_razor": true,
+    "saved_inside_audit": true,
+    "saved_graph_and_xml": true,
+    "reopen_loaded_new_object": true,
+    "reopen_native_ready": true,
+    "reopened_graph_and_lock": true,
+    "reopened_xml": true,
+    "real_thumbnail_pixels": true,
+    "qt_screenshot": true,
+    "native_screenshot": true
+  },
+  "elapsed_seconds": 2.742972300000474,
+  "passed": true
+}

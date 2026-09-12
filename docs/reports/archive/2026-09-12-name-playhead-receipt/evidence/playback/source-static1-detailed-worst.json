@@ -1,0 +1,5934 @@
+{
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "aea27d80a65534ce08c6576539343ca8c31eacca",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "<workspace>\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "f04c4d22c16eff032d1c6a1ed02ddeb837cc9cfcd418cf1991ad8ef9dbea6b3b",
+    "source_file_count": 570,
+    "mode": "source"
+  },
+  "configuration": {
+    "ablation": "none",
+    "selected": true,
+    "panels": "list",
+    "actual_selected_cue_id": "1",
+    "actual_timeline_selected_id": "1",
+    "actual_selection_count": 1,
+    "probe_detail": "detailed",
+    "dpr": 1.5,
+    "width": 1320,
+    "height": 880,
+    "playback_rate": 1.0,
+    "video_fps": [
+      60.0
+    ],
+    "visual_timer_ms": 16,
+    "ui_flush_timer_ms": 16,
+    "cues": 20,
+    "tracks": 1,
+    "speaker_records": 1,
+    "timeline_window_ms": 57550,
+    "follow": false,
+    "list_visible": true,
+    "inspector_visible": false
+  },
+  "measurement_limits": [
+    "Windows native messages and Qt dispatcher are observed in this test process; no DWM physical scanout claim.",
+    "Windows thread_time has coarse accounting; cpu_ms below its resolution cannot classify a native wait.",
+    "Watchdog stack names exclude locals; GC start/stop and callback wall time share perf_counter.",
+    "The detailed probe is opt-in, uses bounded memory, and does not write during playback."
+  ],
+  "omitted_probe_stages": [],
+  "checks": {
+    "boundaries_crossed": true,
+    "boundary_p99_le_20": false,
+    "moving_paint_max_le_33_4": false,
+    "heartbeat_max_le_50": false,
+    "boundary_ordinary_p95_delta_le_4": false,
+    "sampled_every_cue": true,
+    "selected_unchanged": true,
+    "paused_final": true,
+    "playback_rate_1x": true,
+    "gc_restored_after_pause": true,
+    "no_edit_side_effects": true,
+    "native_capture_written": true,
+    "paused_capture_seek_kept_intent": true
+  },
+  "worst_interval": {
+    "at": 10751.4460332,
+    "end": 10751.6686679,
+    "ms": 222.6346999996167,
+    "project_ms": 19971,
+    "next_ms": 20094,
+    "boundary": true
+  },
+  "worst_timeline": [
+    {
+      "at": 10751.3960381,
+      "stage": "mpv_cached_property",
+      "ms": 0.00670000008540228,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -49.995100000160164
+    },
+    {
+      "at": 10751.3962456,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -49.78759999903559
+    },
+    {
+      "at": 10751.3962805,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 5.774900000687921,
+      "project_ms": 19921,
+      "relative_ms": -49.752700000681216
+    },
+    {
+      "at": 10751.3963065,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": -49.726699999155244
+    },
+    {
+      "at": 10751.3970874,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -48.94579999927373
+    },
+    {
+      "at": 10751.3971937,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -48.83949999930337
+    },
+    {
+      "at": 10751.3972772,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -48.756000000139466
+    },
+    {
+      "at": 10751.3973043,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -48.7288999993325
+    },
+    {
+      "at": 10751.3973264,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -48.70680000021821
+    },
+    {
+      "at": 10751.3973452,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -48.688000000765896
+    },
+    {
+      "at": 10751.3973969,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 149,
+      "dirty_height": 253,
+      "relative_ms": -48.6362999999983
+    },
+    {
+      "at": 10751.3974443,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": -48.58889999923122
+    },
+    {
+      "at": 10751.3976718,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -48.361400000430876
+    },
+    {
+      "at": 10751.3976879,
+      "stage": "timeline_paint",
+      "ms": 0.3906999991158955,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -48.34529999970982
+    },
+    {
+      "at": 10751.3976942,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 19921,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": -48.33899999903224
+    },
+    {
+      "at": 10751.3978504,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.1384999995934777,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -48.182799999267445
+    },
+    {
+      "at": 10751.3979955,
+      "stage": "timeline_snap_paint",
+      "ms": 0.03459999970800709,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -48.037700000350014
+    },
+    {
+      "at": 10751.3980397,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -47.99350000030245
+    },
+    {
+      "at": 10751.3981574,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -47.875799999019364
+    },
+    {
+      "at": 10751.3982189,
+      "stage": "playhead_paint",
+      "ms": 0.2021000000240747,
+      "project_ms": 19921,
+      "pixel_x": 606,
+      "relative_ms": -47.81430000002729
+    },
+    {
+      "at": 10751.3982215,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 19921,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -47.81170000023849
+    },
+    {
+      "at": 10751.3984266,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -47.60659999919881
+    },
+    {
+      "at": 10751.3984516,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -47.58159999983036
+    },
+    {
+      "at": 10751.3984947,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -47.53849999906379
+    },
+    {
+      "at": 10751.3985238,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -47.50939999939874
+    },
+    {
+      "at": 10751.3985451,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -47.488099999100086
+    },
+    {
+      "at": 10751.3993575,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -46.675699999468634
+    },
+    {
+      "at": 10751.3994207,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -46.612500000264845
+    },
+    {
+      "at": 10751.400047,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": -45.98620000069786
+    },
+    {
+      "at": 10751.4000716,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 5,
+      "dirty_height": 7,
+      "relative_ms": -45.961600000737235
+    },
+    {
+      "at": 10751.4014933,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -44.53990000001795
+    },
+    {
+      "at": 10751.4016473,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 5.366999999750988,
+      "project_ms": 19921,
+      "relative_ms": -44.38590000063414
+    },
+    {
+      "at": 10751.4016543,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -44.37890000008338
+    },
+    {
+      "at": 10751.4054166,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -40.61659999933909
+    },
+    {
+      "at": 10751.4054291,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -40.60410000056436
+    },
+    {
+      "at": 10751.4055037,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 3.8563999987673014,
+      "project_ms": 19921,
+      "relative_ms": -40.52950000004785
+    },
+    {
+      "at": 10751.4055092,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -40.52400000000489
+    },
+    {
+      "at": 10751.4094151,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -36.61809999903198
+    },
+    {
+      "at": 10751.4094298,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -36.603399999876274
+    },
+    {
+      "at": 10751.4096429,
+      "stage": "visual_tick",
+      "ms": 0.13279999984661117,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -36.390299999766285
+    },
+    {
+      "at": 10751.409669,
+      "stage": "clock_sample",
+      "ms": 0.061499998992076144,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19937.017302111708,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": -36.36419999929785
+    },
+    {
+      "at": 10751.4097585,
+      "stage": "qt_position",
+      "ms": 0.012200000128359534,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19921,
+      "relative_ms": -36.27469999992172
+    },
+    {
+      "at": 10751.4099571,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -36.07609999926353
+    },
+    {
+      "at": 10751.4104731,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -35.560099999202066
+    },
+    {
+      "at": 10751.4105327,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -35.50050000012561
+    },
+    {
+      "at": 10751.4106028,
+      "stage": "clock_sample",
+      "ms": 0.027099998987978324,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19938.04189055468,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": -35.43039999931352
+    },
+    {
+      "at": 10751.4106336,
+      "stage": "qt_position",
+      "ms": 1.4902000002621207,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -35.39959999943676
+    },
+    {
+      "at": 10751.4106386,
+      "stage": "apply_playhead",
+      "ms": 1.4824999998381827,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -35.39459999956307
+    },
+    {
+      "at": 10751.4106799,
+      "stage": "playhead_target",
+      "ms": 0.13969999963592272,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -35.35329999976966
+    },
+    {
+      "at": 10751.410749,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 19938,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": -35.284199999296106
+    },
+    {
+      "at": 10751.4109918,
+      "stage": "compositor_sync",
+      "ms": 0.6633000011788681,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -35.04140000040934
+    },
+    {
+      "at": 10751.4117476,
+      "stage": "static_sync_time",
+      "ms": 0.006900001608300954,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -34.28560000065772
+    },
+    {
+      "at": 10751.411857,
+      "stage": "active_cues",
+      "ms": 0.03060000017285347,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -34.176200000729295
+    },
+    {
+      "at": 10751.4118914,
+      "stage": "activate_renderer",
+      "ms": 0.043000000005122274,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -34.1418000007252
+    },
+    {
+      "at": 10751.4119376,
+      "stage": "ensure_renderer",
+      "ms": 0.15309999980672728,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -34.09560000000056
+    },
+    {
+      "at": 10751.4120526,
+      "stage": "mpv_cached_property",
+      "ms": 0.004999999873689376,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -33.980599999267724
+    },
+    {
+      "at": 10751.4122335,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 6.729700000505545,
+      "project_ms": 19938,
+      "relative_ms": -33.79970000059984
+    },
+    {
+      "at": 10751.4122502,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -33.78300000076706
+    },
+    {
+      "at": 10751.4122679,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": -33.765300000595744
+    },
+    {
+      "at": 10751.413133,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -32.90019999985816
+    },
+    {
+      "at": 10751.4132406,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -32.792599999083905
+    },
+    {
+      "at": 10751.4133237,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -32.70949999932782
+    },
+    {
+      "at": 10751.4133508,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -32.68240000033984
+    },
+    {
+      "at": 10751.4133726,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -32.66059999987192
+    },
+    {
+      "at": 10751.4134572,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -32.57599999960803
+    },
+    {
+      "at": 10751.4135629,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 150,
+      "dirty_height": 253,
+      "relative_ms": -32.470300000568386
+    },
+    {
+      "at": 10751.4135873,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": -32.44590000031167
+    },
+    {
+      "at": 10751.4137914,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": -32.24179999961052
+    },
+    {
+      "at": 10751.4138078,
+      "stage": "timeline_paint",
+      "ms": 0.2714000002015382,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -32.2254000002431
+    },
+    {
+      "at": 10751.4138152,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 19938,
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": -32.21800000028452
+    },
+    {
+      "at": 10751.4139413,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.08610000077169389,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -32.09190000052331
+    },
+    {
+      "at": 10751.4140316,
+      "stage": "timeline_snap_paint",
+      "ms": 0.022700000045006163,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -32.00160000051255
+    },
+    {
+      "at": 10751.4140587,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -31.974499999705586
+    },
+    {
+      "at": 10751.4141133,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": -31.91990000050282
+    },
+    {
+      "at": 10751.4141453,
+      "stage": "playhead_paint",
+      "ms": 0.11810000069090165,
+      "project_ms": 19938,
+      "pixel_x": 606,
+      "relative_ms": -31.887900000583613
+    },
+    {
+      "at": 10751.4141468,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 19938,
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": -31.88640000007581
+    },
+    {
+      "at": 10751.4142668,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -31.766399999469286
+    },
+    {
+      "at": 10751.4142822,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -31.7510000004404
+    },
+    {
+      "at": 10751.4143077,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -31.725499999083695
+    },
+    {
+      "at": 10751.4143277,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -31.705499999588937
+    },
+    {
+      "at": 10751.4143412,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -31.692000000475673
+    },
+    {
+      "at": 10751.415026,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -31.007199999294244
+    },
+    {
+      "at": 10751.4150764,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -30.956799999330542
+    },
+    {
+      "at": 10751.4156082,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": -30.42499999901338
+    },
+    {
+      "at": 10751.41563,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 5,
+      "dirty_height": 7,
+      "relative_ms": -30.40320000036445
+    },
+    {
+      "at": 10751.416453,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -29.5802000000549
+    },
+    {
+      "at": 10751.4165846,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 4.351600000518374,
+      "project_ms": 19938,
+      "relative_ms": -29.448600000250735
+    },
+    {
+      "at": 10751.4165898,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -29.443400000673137
+    },
+    {
+      "at": 10751.4204166,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -25.616599999921164
+    },
+    {
+      "at": 10751.4204298,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -25.60339999945427
+    },
+    {
+      "at": 10751.4204862,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 3.9010999989841366,
+      "project_ms": 19938,
+      "relative_ms": -25.54699999927834
+    },
+    {
+      "at": 10751.4204915,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -25.541700000758283
+    },
+    {
+      "at": 10751.4254264,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -20.60680000067805
+    },
+    {
+      "at": 10751.425443,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -20.59019999978773
+    },
+    {
+      "at": 10751.4255545,
+      "stage": "visual_tick",
+      "ms": 0.12380000043776818,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -20.47870000023977
+    },
+    {
+      "at": 10751.4255754,
+      "stage": "clock_sample",
+      "ms": 0.05909999890718609,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19952.386128756265,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": -20.457799999348936
+    },
+    {
+      "at": 10751.4256606,
+      "stage": "qt_position",
+      "ms": 0.013799999578623101,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19938,
+      "relative_ms": -20.372599999973318
+    },
+    {
+      "at": 10751.4257044,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 5.219399999987218,
+      "project_ms": 19938,
+      "relative_ms": -20.32879999933357
+    },
+    {
+      "at": 10751.4261384,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -19.894799999747192
+    },
+    {
+      "at": 10751.4264399,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -19.59329999954207
+    },
+    {
+      "at": 10751.4265192,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -19.513999999617226
+    },
+    {
+      "at": 10751.4266633,
+      "stage": "clock_sample",
+      "ms": 0.05439999949885532,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19954.435305642204,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": -19.369899999219342
+    },
+    {
+      "at": 10751.4267238,
+      "stage": "qt_position",
+      "ms": 1.420600001438288,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -19.3094000005658
+    },
+    {
+      "at": 10751.4267307,
+      "stage": "apply_playhead",
+      "ms": 1.4116000002104556,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -19.30250000077649
+    },
+    {
+      "at": 10751.4267733,
+      "stage": "playhead_target",
+      "ms": 0.15630000052624382,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -19.259900000179186
+    },
+    {
+      "at": 10751.4268447,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 19954,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -19.18850000038219
+    },
+    {
+      "at": 10751.4271403,
+      "stage": "compositor_sync",
+      "ms": 0.6307999992714031,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -18.892899999627843
+    },
+    {
+      "at": 10751.4278269,
+      "stage": "static_sync_time",
+      "ms": 0.004800000169780105,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -18.20629999929224
+    },
+    {
+      "at": 10751.4279204,
+      "stage": "active_cues",
+      "ms": 0.02479999966453761,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -18.112800000380957
+    },
+    {
+      "at": 10751.4279485,
+      "stage": "activate_renderer",
+      "ms": 0.03239999932702631,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -18.084699999235454
+    },
+    {
+      "at": 10751.4279839,
+      "stage": "ensure_renderer",
+      "ms": 0.12910000077681616,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -18.04930000071181
+    },
+    {
+      "at": 10751.4280826,
+      "stage": "mpv_cached_property",
+      "ms": 0.004600000465870835,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -17.950600000403938
+    },
+    {
+      "at": 10751.42834,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -17.693199999484932
+    },
+    {
+      "at": 10751.4283953,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": -17.63790000040899
+    },
+    {
+      "at": 10751.4292729,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -16.760299999077688
+    },
+    {
+      "at": 10751.4294269,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -16.606299999693874
+    },
+    {
+      "at": 10751.4295333,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -16.499900000781054
+    },
+    {
+      "at": 10751.4295673,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -16.465900000184774
+    },
+    {
+      "at": 10751.4295943,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -16.438900000139256
+    },
+    {
+      "at": 10751.4296113,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -16.421899999841116
+    },
+    {
+      "at": 10751.429653,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 150,
+      "dirty_height": 253,
+      "relative_ms": -16.38020000063989
+    },
+    {
+      "at": 10751.4296744,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": -16.358799999579787
+    },
+    {
+      "at": 10751.4298675,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -16.165700000783545
+    },
+    {
+      "at": 10751.4298821,
+      "stage": "timeline_paint",
+      "ms": 0.31490000037592836,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -16.151100000570295
+    },
+    {
+      "at": 10751.4298884,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 19954,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": -16.14479999989271
+    },
+    {
+      "at": 10751.4300475,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.0959999997576233,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -15.98569999987376
+    },
+    {
+      "at": 10751.4301473,
+      "stage": "timeline_snap_paint",
+      "ms": 0.024599999960628338,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -15.885900000284892
+    },
+    {
+      "at": 10751.4301764,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -15.856800000619842
+    },
+    {
+      "at": 10751.4302316,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -15.80160000048636
+    },
+    {
+      "at": 10751.4302644,
+      "stage": "playhead_paint",
+      "ms": 0.13410000065050554,
+      "project_ms": 19954,
+      "pixel_x": 607,
+      "relative_ms": -15.768799999932526
+    },
+    {
+      "at": 10751.4302662,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 19954,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -15.767000000778353
+    },
+    {
+      "at": 10751.4304026,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -15.630599998985417
+    },
+    {
+      "at": 10751.4304195,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -15.613699999448727
+    },
+    {
+      "at": 10751.4304472,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -15.585999999530031
+    },
+    {
+      "at": 10751.430467,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -15.566199999739183
+    },
+    {
+      "at": 10751.4304805,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -15.552700000625919
+    },
+    {
+      "at": 10751.4306253,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -15.407900000354857
+    },
+    {
+      "at": 10751.430663,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": -15.370200000688783
+    },
+    {
+      "at": 10751.4311683,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": -14.864900000247872
+    },
+    {
+      "at": 10751.4311838,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 6,
+      "dirty_height": 7,
+      "relative_ms": -14.849400000457535
+    },
+    {
+      "at": 10751.4322909,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -13.742299999648822
+    },
+    {
+      "at": 10751.432446,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 6.74070000059146,
+      "project_ms": 19954,
+      "relative_ms": -13.587199999165023
+    },
+    {
+      "at": 10751.4324851,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -13.548099999752594
+    },
+    {
+      "at": 10751.4324908,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -13.542400000005728
+    },
+    {
+      "at": 10751.4354019,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -10.63129999965895
+    },
+    {
+      "at": 10751.4354111,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -10.622100000546197
+    },
+    {
+      "at": 10751.4354494,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 3.0041000009077834,
+      "project_ms": 19954,
+      "relative_ms": -10.583799999949406
+    },
+    {
+      "at": 10751.4354532,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -10.580000000118162
+    },
+    {
+      "at": 10751.440402,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -5.631199999697856
+    },
+    {
+      "at": 10751.4404143,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -5.618900000627036
+    },
+    {
+      "at": 10751.440492,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 5.04229999933159,
+      "project_ms": 19954,
+      "relative_ms": -5.5412000001524575
+    },
+    {
+      "at": 10751.4405336,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -5.4995999998936895
+    },
+    {
+      "at": 10751.4414009,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -4.632300000594114
+    },
+    {
+      "at": 10751.4414101,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -4.623099999662372
+    },
+    {
+      "at": 10751.4414531,
+      "stage": "visual_tick",
+      "ms": 0.09970000064640772,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -4.58009999965725
+    },
+    {
+      "at": 10751.4414695,
+      "stage": "clock_sample",
+      "ms": 0.048800000513438135,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19968.77954384379,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": -4.563700000289828
+    },
+    {
+      "at": 10751.4415389,
+      "stage": "qt_position",
+      "ms": 0.010800000382005237,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19954,
+      "relative_ms": -4.494299999350915
+    },
+    {
+      "at": 10751.4415584,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": -4.474800000025425
+    },
+    {
+      "at": 10751.4424222,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -3.6110000000917353
+    },
+    {
+      "at": 10751.4425301,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -3.503100000671111
+    },
+    {
+      "at": 10751.4426369,
+      "stage": "clock_sample",
+      "ms": 0.055100001191021875,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19970.828720729733,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": -3.3963000005314825
+    },
+    {
+      "at": 10751.4426988,
+      "stage": "qt_position",
+      "ms": 1.2980000010429649,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -3.3344000003125984
+    },
+    {
+      "at": 10751.4427058,
+      "stage": "apply_playhead",
+      "ms": 1.2886999993497739,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -3.3273999997618375
+    },
+    {
+      "at": 10751.4427483,
+      "stage": "playhead_target",
+      "ms": 0.1706000002741348,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -3.284899999925983
+    },
+    {
+      "at": 10751.4428199,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 19971,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -3.213300000425079
+    },
+    {
+      "at": 10751.4431279,
+      "stage": "compositor_sync",
+      "ms": 0.5192999997234438,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -2.905299999838462
+    },
+    {
+      "at": 10751.4436992,
+      "stage": "static_sync_time",
+      "ms": 0.00520000139658805,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -2.334000000701053
+    },
+    {
+      "at": 10751.4437808,
+      "stage": "active_cues",
+      "ms": 0.021500000002561137,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -2.2523999996337807
+    },
+    {
+      "at": 10751.4438052,
+      "stage": "activate_renderer",
+      "ms": 0.033099999200203456,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -2.2279999993770616
+    },
+    {
+      "at": 10751.4438408,
+      "stage": "ensure_renderer",
+      "ms": 0.13209999997343402,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -2.1923999993305188
+    },
+    {
+      "at": 10751.4439395,
+      "stage": "mpv_cached_property",
+      "ms": 0.005099998816149309,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -2.093699999022647
+    },
+    {
+      "at": 10751.4441341,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": -1.8990999997186009
+    },
+    {
+      "at": 10751.4441834,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": -1.8497999990358949
+    },
+    {
+      "at": 10751.4449539,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -1.079300000128569
+    },
+    {
+      "at": 10751.4450903,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -0.9429000001546228
+    },
+    {
+      "at": 10751.4451847,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -0.8484999998472631
+    },
+    {
+      "at": 10751.4452158,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -0.8173999995051417
+    },
+    {
+      "at": 10751.4452411,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -0.7920999996713363
+    },
+    {
+      "at": 10751.4452589,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": -0.7743000005575595
+    },
+    {
+      "at": 10751.4452995,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 150,
+      "dirty_height": 253,
+      "relative_ms": -0.7337000006373273
+    },
+    {
+      "at": 10751.4453196,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": -0.7136000003811205
+    },
+    {
+      "at": 10751.4455104,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -0.5227999990893295
+    },
+    {
+      "at": 10751.445525,
+      "stage": "timeline_paint",
+      "ms": 0.36470000122790225,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -0.5082000006950693
+    },
+    {
+      "at": 10751.4455307,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 19971,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": -0.5024999991292134
+    },
+    {
+      "at": 10751.4456871,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.12959999912709463,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -0.34609999966050964
+    },
+    {
+      "at": 10751.4458234,
+      "stage": "timeline_snap_paint",
+      "ms": 0.031400000807479955,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -0.20980000044801272
+    },
+    {
+      "at": 10751.4458633,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": -0.16990000040095765
+    },
+    {
+      "at": 10751.4459433,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": -0.08990000060293823
+    },
+    {
+      "at": 10751.4460332,
+      "stage": "playhead_paint",
+      "ms": 0.15630000052624382,
+      "project_ms": 19971,
+      "pixel_x": 607,
+      "relative_ms": 0.0
+    },
+    {
+      "at": 10751.4460366,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 19971,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 0.0034000004234258085
+    },
+    {
+      "at": 10751.446194,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": 0.16080000023066532
+    },
+    {
+      "at": 10751.4462206,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 0.18740000086836517
+    },
+    {
+      "at": 10751.446255,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 0.221800000872463
+    },
+    {
+      "at": 10751.4462761,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 0.24289999964821618
+    },
+    {
+      "at": 10751.4462903,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 0.2571000004536472
+    },
+    {
+      "at": 10751.4465497,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 0.5165000002307352
+    },
+    {
+      "at": 10751.4465942,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 0.5610000007436611
+    },
+    {
+      "at": 10751.4471008,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": 1.0676000001694774
+    },
+    {
+      "at": 10751.4471161,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 5,
+      "dirty_height": 7,
+      "relative_ms": 1.0829000002559042
+    },
+    {
+      "at": 10751.4479522,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 1.9190000002708985
+    },
+    {
+      "at": 10751.448086,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 7.593300000735326,
+      "project_ms": 19971,
+      "relative_ms": 2.0528000004560454
+    },
+    {
+      "at": 10751.4480914,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 2.0581999997375533
+    },
+    {
+      "at": 10751.4504076,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 4.37439999950584
+    },
+    {
+      "at": 10751.4504178,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 4.384600000776118
+    },
+    {
+      "at": 10751.4504578,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 2.372399998421315,
+      "project_ms": 19971,
+      "relative_ms": 4.424599999765633
+    },
+    {
+      "at": 10751.450462,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 4.428800000823685
+    },
+    {
+      "at": 10751.4554025,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 9.369299999889336
+    },
+    {
+      "at": 10751.4554165,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 9.383300000990857
+    },
+    {
+      "at": 10751.4555068,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 5.048900000474532,
+      "project_ms": 19971,
+      "relative_ms": 9.473600001001614
+    },
+    {
+      "at": 10751.4555933,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 9.560099999362137
+    },
+    {
+      "at": 10751.4565291,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 19950.0,
+      "generation": 4,
+      "relative_ms": 10.49590000002354
+    },
+    {
+      "at": 10751.4565385,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 19950.0,
+      "generation": 4,
+      "relative_ms": 10.50530000065919
+    },
+    {
+      "at": 10751.456551,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 19966.667,
+      "generation": 4,
+      "relative_ms": 10.517799999433919
+    },
+    {
+      "at": 10751.4565559,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 19966.667,
+      "generation": 4,
+      "relative_ms": 10.522700000365148
+    },
+    {
+      "at": 10751.4565642,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 19983.333,
+      "generation": 4,
+      "relative_ms": 10.530999999900814
+    },
+    {
+      "at": 10751.4565682,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 19983.333,
+      "generation": 4,
+      "relative_ms": 10.534999999435968
+    },
+    {
+      "at": 10751.4565747,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20000.0,
+      "generation": 4,
+      "relative_ms": 10.54149999981746
+    },
+    {
+      "at": 10751.4565779,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20000.0,
+      "generation": 4,
+      "relative_ms": 10.544700000536977
+    },
+    {
+      "at": 10751.4565965,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20000.0,
+      "generation": 4,
+      "relative_ms": 10.56330000028538
+    },
+    {
+      "at": 10751.4574312,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 11.39800000055402
+    },
+    {
+      "at": 10751.4574437,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 11.41049999932875
+    },
+    {
+      "at": 10751.4574954,
+      "stage": "visual_tick",
+      "ms": 0.10400000064691994,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": 11.462200000096345
+    },
+    {
+      "at": 10751.4575123,
+      "stage": "clock_sample",
+      "ms": 0.046099999963189475,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19985.172958931318,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": 11.479099999633036
+    },
+    {
+      "at": 10751.457583,
+      "stage": "qt_position",
+      "ms": 0.013099999705445953,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19971,
+      "relative_ms": 11.549799999556853
+    },
+    {
+      "at": 10751.4576053,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 11.572100000194041
+    },
+    {
+      "at": 10751.4584114,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 12.378200000966899
+    },
+    {
+      "at": 10751.4584203,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 12.387099999614293
+    },
+    {
+      "at": 10751.4584894,
+      "stage": "clock_sample",
+      "ms": 0.03020000076503493,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 19986.197547374286,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": 12.456200000087847
+    },
+    {
+      "at": 10751.4585237,
+      "stage": "qt_position",
+      "ms": 4.982600001312676,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 12.490499999330495
+    },
+    {
+      "at": 10751.4585294,
+      "stage": "apply_playhead",
+      "ms": 4.974199999196571,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 12.496200000896351
+    },
+    {
+      "at": 10751.4585756,
+      "stage": "playhead_target",
+      "ms": 0.09490000047662761,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 12.542399999802
+    },
+    {
+      "at": 10751.4586541,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 19986,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": 12.620900000911206
+    },
+    {
+      "at": 10751.4588368,
+      "stage": "compositor_sync",
+      "ms": 0.4881999993813224,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 12.803600000552251
+    },
+    {
+      "at": 10751.4593769,
+      "stage": "static_sync_time",
+      "ms": 0.004100000296602957,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 13.343700000405079
+    },
+    {
+      "at": 10751.459459,
+      "stage": "active_cues",
+      "ms": 0.4638999998860527,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 13.42579999982263
+    },
+    {
+      "at": 10751.4594816,
+      "stage": "list_highlight",
+      "ms": 0.200699998458731,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "relative_ms": 13.448400000925176
+    },
+    {
+      "at": 10751.4597228,
+      "stage": "timeline_activity",
+      "ms": 0.13360000048123766,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 13.68960000036168
+    },
+    {
+      "at": 10751.4598789,
+      "stage": "prepare_window",
+      "ms": 0.041900000724126585,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 13.845699999365024
+    },
+    {
+      "at": 10751.4599252,
+      "stage": "activate_renderer",
+      "ms": 2.778000000034808,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 13.892000000851112
+    },
+    {
+      "at": 10751.4627086,
+      "stage": "ensure_renderer",
+      "ms": 0.7624999998370185,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 16.67540000016743
+    },
+    {
+      "at": 10751.4631294,
+      "stage": "mpv_cached_property",
+      "ms": 0.004600000465870835,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 17.09619999928691
+    },
+    {
+      "at": 10751.5133349,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 46.21220000080939,
+      "worker_delta_ms": 36.22110000105749,
+      "gui_thread": 54276,
+      "stacks": {
+        "55184": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "subtitle_raster_publisher.py:43:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "ntpath.py:708:realpath",
+          "pathlib.py:1077:resolve",
+          "advanced_renderer.py:782:__init__",
+          "advanced_preview.py:394:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "advanced_live_renderer.py:136:_draw_soft_path",
+          "advanced_live_renderer.py:872:render_live_snapshot",
+          "studio_advanced_flow.py:830:render_off_gui",
+          "latest_work.py:24:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "copy.py:138:deepcopy",
+          "copy.py:231:_deepcopy_dict",
+          "copy.py:146:deepcopy",
+          "copy.py:231:_deepcopy_dict",
+          "copy.py:146:deepcopy",
+          "style_recipe.py:170:_section",
+          "style_recipe.py:509:validate",
+          "style_recipe.py:585:from_dict",
+          "resolved_caption_style.py:59:recipe",
+          "visual_snapshot.py:335:build_visual_cue_snapshot",
+          "caption_playback_cache.py:102:_work",
+          "threading.py:953:run"
+        ],
+        "51828": [
+          "audio_process.py:124:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "studio_mpv.py:430:_readline_with_timeout",
+          "studio_mpv.py:473:_exchange_on_pipe",
+          "studio_mpv.py:496:exchange",
+          "studio_mpv.py:677:<lambda>",
+          "studio_mpv.py:284:call",
+          "studio_mpv.py:676:_send",
+          "studio_mpv.py:1171:remove_overlay",
+          "studio_mpv.py:1033:<lambda>",
+          "studio_mpv.py:559:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "runtime_trace.py:188:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 67.3017000008258
+    },
+    {
+      "at": 10751.5206442,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 64.80159999955504,
+      "worker_delta_ms": 18.589399998745648,
+      "gui_thread": 54276,
+      "stacks": {
+        "55184": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "subtitle_raster_publisher.py:43:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "ntpath.py:708:realpath",
+          "pathlib.py:1077:resolve",
+          "advanced_renderer.py:782:__init__",
+          "advanced_preview.py:394:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "advanced_live_renderer.py:136:_draw_soft_path",
+          "advanced_live_renderer.py:872:render_live_snapshot",
+          "studio_advanced_flow.py:830:render_off_gui",
+          "latest_work.py:24:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "copy.py:231:_deepcopy_dict",
+          "copy.py:146:deepcopy",
+          "copy.py:231:_deepcopy_dict",
+          "copy.py:146:deepcopy",
+          "visual_design_graph.py:100:_mapping",
+          "visual_design_graph.py:241:from_dict",
+          "visual_design_graph.py:561:from_dict",
+          "style_recipe.py:524:validate",
+          "style_recipe.py:543:to_dict",
+          "visual_snapshot.py:422:build_visual_cue_snapshot",
+          "caption_playback_cache.py:102:_work",
+          "threading.py:953:run"
+        ],
+        "51828": [
+          "audio_process.py:124:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "studio_mpv.py:430:_readline_with_timeout",
+          "studio_mpv.py:473:_exchange_on_pipe",
+          "studio_mpv.py:496:exchange",
+          "studio_mpv.py:677:<lambda>",
+          "studio_mpv.py:284:call",
+          "studio_mpv.py:676:_send",
+          "studio_mpv.py:1171:remove_overlay",
+          "studio_mpv.py:1033:<lambda>",
+          "studio_mpv.py:559:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "runtime_trace.py:188:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 74.61100000000442
+    },
+    {
+      "at": 10751.5279829,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 72.12740000068152,
+      "worker_delta_ms": 7.325800001126481,
+      "gui_thread": 54276,
+      "stacks": {
+        "55184": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "subtitle_raster_publisher.py:43:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "ntpath.py:689:realpath",
+          "pathlib.py:1077:resolve",
+          "advanced_renderer.py:782:__init__",
+          "advanced_preview.py:394:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "advanced_live_renderer.py:136:_draw_soft_path",
+          "advanced_live_renderer.py:872:render_live_snapshot",
+          "studio_advanced_flow.py:830:render_off_gui",
+          "latest_work.py:24:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "caption_playback_cache.py:120:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "audio_process.py:127:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "studio_mpv.py:437:_readline_with_timeout",
+          "studio_mpv.py:473:_exchange_on_pipe",
+          "studio_mpv.py:496:exchange",
+          "studio_mpv.py:677:<lambda>",
+          "studio_mpv.py:284:call",
+          "studio_mpv.py:676:_send",
+          "studio_mpv.py:1171:remove_overlay",
+          "studio_mpv.py:1033:<lambda>",
+          "studio_mpv.py:559:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "threading.py:320:wait",
+          "queue.py:171:get",
+          "runtime_trace.py:186:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 81.94969999931345
+    },
+    {
+      "at": 10751.5280774,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20016.667,
+      "generation": 4,
+      "relative_ms": 82.04420000038226
+    },
+    {
+      "at": 10751.5280903,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20016.667,
+      "generation": 4,
+      "relative_ms": 82.0571000003838
+    },
+    {
+      "at": 10751.5281031,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20033.333,
+      "generation": 4,
+      "relative_ms": 82.06989999962389
+    },
+    {
+      "at": 10751.5281078,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20033.333,
+      "generation": 4,
+      "relative_ms": 82.0746000008512
+    },
+    {
+      "at": 10751.5338649,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 78.04860000032932,
+      "worker_delta_ms": 5.921199999647797,
+      "gui_thread": 54276,
+      "stacks": {
+        "55184": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "subtitle_raster_publisher.py:43:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "ntpath.py:708:realpath",
+          "pathlib.py:1077:resolve",
+          "advanced_renderer.py:782:__init__",
+          "advanced_preview.py:394:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "advanced_live_renderer.py:138:_draw_soft_path",
+          "advanced_live_renderer.py:872:render_live_snapshot",
+          "studio_advanced_flow.py:830:render_off_gui",
+          "latest_work.py:24:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "threading.py:320:wait",
+          "threading.py:607:wait",
+          "caption_playback_cache.py:80:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "audio_process.py:127:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "threading.py:324:wait",
+          "studio_mpv.py:552:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "threading.py:320:wait",
+          "queue.py:171:get",
+          "runtime_trace.py:186:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 87.83170000060636
+    },
+    {
+      "at": 10751.5533711,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 97.51680000044871,
+      "worker_delta_ms": 19.468200000119396,
+      "gui_thread": 54276,
+      "stacks": {
+        "55184": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "subtitle_raster_publisher.py:43:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "pathlib.py:1097:stat",
+          "pathlib.py:1087:resolve",
+          "advanced_renderer.py:782:__init__",
+          "advanced_preview.py:394:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "advanced_live_renderer.py:104:outside_stroke_ring",
+          "advanced_live_renderer.py:898:render_live_snapshot",
+          "studio_advanced_flow.py:830:render_off_gui",
+          "latest_work.py:24:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "threading.py:320:wait",
+          "threading.py:607:wait",
+          "caption_playback_cache.py:80:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "connection.py:336:_get_more_data",
+          "connection.py:318:_recv_bytes",
+          "connection.py:216:recv_bytes",
+          "audio_process.py:27:_receive",
+          "audio_process.py:114:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "threading.py:324:wait",
+          "studio_mpv.py:552:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "threading.py:320:wait",
+          "queue.py:171:get",
+          "runtime_trace.py:186:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 107.33790000085719
+    },
+    {
+      "at": 10751.5565569,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20050.0,
+      "generation": 4,
+      "relative_ms": 110.52369999924849
+    },
+    {
+      "at": 10751.5565669,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20050.0,
+      "generation": 4,
+      "relative_ms": 110.53370000081486
+    },
+    {
+      "at": 10751.556733,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20066.666999999998,
+      "generation": 4,
+      "relative_ms": 110.69979999956558
+    },
+    {
+      "at": 10751.5567479,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20066.666999999998,
+      "generation": 4,
+      "relative_ms": 110.71470000024419
+    },
+    {
+      "at": 10751.5567625,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20083.333,
+      "generation": 4,
+      "relative_ms": 110.72930000045744
+    },
+    {
+      "at": 10751.5567674,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20083.333,
+      "generation": 4,
+      "relative_ms": 110.73419999956968
+    },
+    {
+      "at": 10751.5567762,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20100.0,
+      "generation": 4,
+      "relative_ms": 110.74299999927462
+    },
+    {
+      "at": 10751.5567799,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20100.0,
+      "generation": 4,
+      "relative_ms": 110.7467000001634
+    },
+    {
+      "at": 10751.5567954,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20100.0,
+      "generation": 4,
+      "relative_ms": 110.76219999995374
+    },
+    {
+      "at": 10751.5577122,
+      "stage": "gc_budget_memory",
+      "thread": 54276,
+      "private_bytes": 1399894016,
+      "peak_growth": 100384768,
+      "exhausted": false,
+      "relative_ms": 111.67899999963993
+    },
+    {
+      "at": 10751.5577463,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 111.71310000099766
+    },
+    {
+      "at": 10751.5578269,
+      "stage": "mpv_reconcile",
+      "ms": 0.3634999993664678,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 111.7936999999074
+    },
+    {
+      "at": 10751.5579278,
+      "stage": "clock_observe",
+      "ms": 0.04329999865149148,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20100.0,
+      "generation": 4,
+      "relative_ms": 111.89460000059626
+    },
+    {
+      "at": 10751.5581605,
+      "stage": "qt_position",
+      "ms": 0.011099999028374441,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 112.12730000079318
+    },
+    {
+      "at": 10751.5582689,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 102.762000000439,
+      "project_ms": 19986,
+      "relative_ms": 112.23570000038308
+    },
+    {
+      "at": 10751.5592896,
+      "stage": "python_gc_start",
+      "thread": 50012,
+      "generation": 0,
+      "collected": 0,
+      "uncollectable": 0,
+      "relative_ms": 113.25639999995474
+    },
+    {
+      "at": 10751.559358,
+      "stage": "python_gc_stop",
+      "thread": 50012,
+      "generation": 0,
+      "collected": 29,
+      "uncollectable": 0,
+      "relative_ms": 113.32480000055511
+    },
+    {
+      "at": 10751.5605745,
+      "stage": "prepare_window",
+      "ms": 0.044800000978284515,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 114.54129999947327
+    },
+    {
+      "at": 10751.5606521,
+      "stage": "prepare_window",
+      "ms": 0.015499999790336005,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 114.61890000100539
+    },
+    {
+      "at": 10751.5606972,
+      "stage": "prepare_window",
+      "ms": 0.01869999869086314,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 114.66400000063004
+    },
+    {
+      "at": 10751.5609468,
+      "stage": "visual_tick",
+      "ms": 0.8923000004870119,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 114.91360000036366
+    },
+    {
+      "at": 10751.5609609,
+      "stage": "clock_sample",
+      "ms": 0.03400000059627928,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20090.679078887984,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": 114.92770000040764
+    },
+    {
+      "at": 10751.561799,
+      "stage": "qt_position",
+      "ms": 0.02300000051036477,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 19986,
+      "relative_ms": 115.76579999928072
+    },
+    {
+      "at": 10751.5629931,
+      "stage": "clock_sample",
+      "ms": 0.03370000013092067,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20093.71310971297,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": 116.95990000043821
+    },
+    {
+      "at": 10751.5630328,
+      "stage": "qt_position",
+      "ms": 1.1130999992019497,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 116.99960000078136
+    },
+    {
+      "at": 10751.5630387,
+      "stage": "apply_playhead",
+      "ms": 1.104999999370193,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 117.00550000023213
+    },
+    {
+      "at": 10751.5630645,
+      "stage": "playhead_target",
+      "ms": 0.09850000060396269,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 117.0313000002352
+    },
+    {
+      "at": 10751.5631518,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 20094,
+      "dirty_rects": 3,
+      "dirty_width": 89,
+      "dirty_height": 209,
+      "relative_ms": 117.11859999923036
+    },
+    {
+      "at": 10751.5634086,
+      "stage": "compositor_sync",
+      "ms": 0.42070000017702114,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 117.37539999921864
+    },
+    {
+      "at": 10751.5639498,
+      "stage": "active_cues",
+      "ms": 0.019299999621580355,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 117.91660000017146
+    },
+    {
+      "at": 10751.5639721,
+      "stage": "activate_renderer",
+      "ms": 0.027599999157246202,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 117.93890000080864
+    },
+    {
+      "at": 10751.5640021,
+      "stage": "ensure_renderer",
+      "ms": 0.11679999988700729,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 117.96890000005078
+    },
+    {
+      "at": 10751.5640864,
+      "stage": "mpv_cached_property",
+      "ms": 0.004800000169780105,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 118.05319999984931
+    },
+    {
+      "at": 10751.564263,
+      "stage": "caption_ready_gui",
+      "ms": 0.06480000047304202,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 118.22980000033567
+    },
+    {
+      "at": 10751.5647378,
+      "stage": "static_commit_gui",
+      "ms": 64.09600000006321,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 118.70459999954619
+    },
+    {
+      "at": 10751.5696795,
+      "stage": "static_rescale",
+      "ms": 28.07319999919855,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 123.64630000047327
+    },
+    {
+      "at": 10751.58592,
+      "stage": "static_publish",
+      "ms": 11.81689999975788,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 139.88679999965825
+    },
+    {
+      "at": 10751.5977826,
+      "stage": "static_sync_time",
+      "ms": 1.3453000010485994,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 151.7493999999715
+    },
+    {
+      "at": 10751.5978217,
+      "stage": "static_rescale",
+      "ms": 1.3034000003244728,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 151.78849999938393
+    },
+    {
+      "at": 10751.5990899,
+      "stage": "static_publish",
+      "ms": 0.029400000130408444,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 153.05670000088867
+    },
+    {
+      "at": 10751.6210305,
+      "stage": "ensure_renderer",
+      "ms": 7.4838999989879085,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 174.99730000054114
+    },
+    {
+      "at": 10751.6215663,
+      "stage": "mpv_cached_property",
+      "ms": 0.005899999450775795,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 175.53310000039346
+    },
+    {
+      "at": 10751.6219752,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 39.40119999970193,
+      "worker_delta_ms": 25.64209999945888,
+      "gui_thread": 54276,
+      "stacks": {
+        "17352": [
+          "advanced_live_renderer.py:136:_draw_soft_path",
+          "advanced_live_renderer.py:872:render_live_snapshot",
+          "advanced_live_renderer.py:946:render_live_layers",
+          "studio_live_canvas.py:262:prepare_layers",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "55184": [
+          "subtitle_raster_publisher.py:53:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "threading.py:324:wait",
+          "threading.py:607:wait",
+          "renderer_service.py:132:result",
+          "renderer_service.py:376:render",
+          "advanced_preview.py:413:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "latest_work.py:21:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:332:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "threading.py:320:wait",
+          "threading.py:607:wait",
+          "caption_playback_cache.py:80:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "connection.py:318:_recv_bytes",
+          "connection.py:219:recv_bytes",
+          "audio_process.py:27:_receive",
+          "audio_process.py:114:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "threading.py:324:wait",
+          "studio_mpv.py:552:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "threading.py:320:wait",
+          "queue.py:171:get",
+          "runtime_trace.py:186:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "studio_live_canvas.py:368:_publish_to_mpv",
+          "playback_tail_audit.py:76:call",
+          "studio_live_canvas.py:491:_rescale",
+          "playback_tail_audit.py:76:call",
+          "studio_live_canvas.py:228:set_visual",
+          "studio_advanced_flow.py:963:_commit_advanced_live",
+          "playback_tail_audit.py:74:call",
+          "studio_advanced_flow.py:879:_on_advanced_live_render_ready",
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main"
+        ]
+      },
+      "relative_ms": 175.94199999984994
+    },
+    {
+      "at": 10751.6282696,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 69.56910000008065,
+      "worker_delta_ms": 30.167900000378722,
+      "gui_thread": 54276,
+      "stacks": {
+        "17352": [
+          "advanced_live_renderer.py:136:_draw_soft_path",
+          "advanced_live_renderer.py:872:render_live_snapshot",
+          "advanced_live_renderer.py:946:render_live_layers",
+          "studio_live_canvas.py:262:prepare_layers",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "55184": [
+          "fromnumeric.py:57:_wrapfunc",
+          "fromnumeric.py:2111:nonzero",
+          "numeric.py:685:flatnonzero",
+          "subtitle_raster_publisher.py:53:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "threading.py:324:wait",
+          "threading.py:607:wait",
+          "renderer_service.py:132:result",
+          "renderer_service.py:376:render",
+          "advanced_preview.py:413:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "latest_work.py:21:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "threading.py:320:wait",
+          "threading.py:607:wait",
+          "caption_playback_cache.py:80:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "connection.py:341:_get_more_data",
+          "connection.py:318:_recv_bytes",
+          "connection.py:216:recv_bytes",
+          "audio_process.py:27:_receive",
+          "audio_process.py:114:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "threading.py:324:wait",
+          "studio_mpv.py:552:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "threading.py:320:wait",
+          "queue.py:171:get",
+          "runtime_trace.py:186:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "studio_advanced_flow.py:2409:subtitle_visibility_trace",
+          "studio_advanced_flow.py:2261:ensure_active_subtitle_renderer",
+          "playback_probe.py:31:call",
+          "studio_advanced_flow.py:1835:_sync_advanced_cue_overlay",
+          "studio_advanced_flow.py:963:_commit_advanced_live",
+          "playback_tail_audit.py:74:call",
+          "studio_advanced_flow.py:879:_on_advanced_live_render_ready",
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 182.23639999996522
+    },
+    {
+      "at": 10751.6285295,
+      "stage": "ensure_renderer",
+      "ms": 0.300900001093396,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 182.49629999991157
+    },
+    {
+      "at": 10751.6287829,
+      "stage": "mpv_cached_property",
+      "ms": 0.00650000038149301,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 182.74969999947643
+    },
+    {
+      "at": 10751.6410614,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": 195.02819999979693
+    },
+    {
+      "at": 10751.6415844,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 82.84459999958926,
+      "worker_delta_ms": 13.275499999508611,
+      "gui_thread": 54276,
+      "stacks": {
+        "17352": [
+          "advanced_live_renderer.py:136:_draw_soft_path",
+          "advanced_live_renderer.py:872:render_live_snapshot",
+          "advanced_live_renderer.py:946:render_live_layers",
+          "studio_live_canvas.py:262:prepare_layers",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "55184": [
+          "threading.py:324:wait",
+          "threading.py:607:wait",
+          "subtitle_raster_publisher.py:73:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "threading.py:324:wait",
+          "threading.py:607:wait",
+          "renderer_service.py:132:result",
+          "renderer_service.py:376:render",
+          "advanced_preview.py:413:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "latest_work.py:21:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "threading.py:320:wait",
+          "threading.py:607:wait",
+          "caption_playback_cache.py:80:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "connection.py:305:_recv_bytes",
+          "connection.py:216:recv_bytes",
+          "audio_process.py:27:_receive",
+          "audio_process.py:114:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "studio_mpv.py:437:_readline_with_timeout",
+          "studio_mpv.py:473:_exchange_on_pipe",
+          "studio_mpv.py:496:exchange",
+          "studio_mpv.py:677:<lambda>",
+          "studio_mpv.py:284:call",
+          "studio_mpv.py:676:_send",
+          "studio_mpv.py:1017:publish",
+          "studio_mpv.py:559:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "runtime_trace.py:188:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 195.55120000040915
+    },
+    {
+      "at": 10751.6416231,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20116.667,
+      "generation": 4,
+      "relative_ms": 195.58990000041376
+    },
+    {
+      "at": 10751.641635,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20116.667,
+      "generation": 4,
+      "relative_ms": 195.60180000007676
+    },
+    {
+      "at": 10751.6416475,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20133.333,
+      "generation": 4,
+      "relative_ms": 195.61430000067048
+    },
+    {
+      "at": 10751.6416522,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20133.333,
+      "generation": 4,
+      "relative_ms": 195.6190000000788
+    },
+    {
+      "at": 10751.64166,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20150.0,
+      "generation": 4,
+      "relative_ms": 195.6267999994452
+    },
+    {
+      "at": 10751.6416637,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20150.0,
+      "generation": 4,
+      "relative_ms": 195.630500000334
+    },
+    {
+      "at": 10751.6416711,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20166.667,
+      "generation": 4,
+      "relative_ms": 195.63790000029257
+    },
+    {
+      "at": 10751.6416745,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20166.667,
+      "generation": 4,
+      "relative_ms": 195.641300000716
+    },
+    {
+      "at": 10751.6416811,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20183.333000000002,
+      "generation": 4,
+      "relative_ms": 195.64790000003995
+    },
+    {
+      "at": 10751.6416844,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20183.333000000002,
+      "generation": 4,
+      "relative_ms": 195.65119999970193
+    },
+    {
+      "at": 10751.6433847,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 197.35150000087742
+    },
+    {
+      "at": 10751.6620732,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 216.03999999933876
+    },
+    {
+      "at": 10751.6659478,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 219.91460000026564
+    },
+    {
+      "at": 10751.6664394,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 103.87079999964044,
+      "worker_delta_ms": 21.026200000051176,
+      "gui_thread": 54276,
+      "stacks": {
+        "17352": [
+          "advanced_live_renderer.py:104:outside_stroke_ring",
+          "advanced_live_renderer.py:904:render_live_snapshot",
+          "advanced_live_renderer.py:955:render_live_layers",
+          "studio_live_canvas.py:268:prepare_layers",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "55184": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "subtitle_raster_publisher.py:43:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "threading.py:324:wait",
+          "threading.py:607:wait",
+          "renderer_service.py:132:result",
+          "renderer_service.py:376:render",
+          "advanced_preview.py:413:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "latest_work.py:21:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "threading.py:320:wait",
+          "threading.py:607:wait",
+          "caption_playback_cache.py:80:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "connection.py:318:_recv_bytes",
+          "connection.py:219:recv_bytes",
+          "audio_process.py:27:_receive",
+          "audio_process.py:124:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "studio_mpv.py:473:_exchange_on_pipe",
+          "studio_mpv.py:496:exchange",
+          "studio_mpv.py:677:<lambda>",
+          "studio_mpv.py:284:call",
+          "studio_mpv.py:676:_send",
+          "studio_mpv.py:528:_heartbeat",
+          "studio_mpv.py:568:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "threading.py:320:wait",
+          "queue.py:171:get",
+          "runtime_trace.py:186:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 220.40620000007038
+    },
+    {
+      "at": 10751.6670499,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 221.01669999938167
+    },
+    {
+      "at": 10751.6671169,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20200.0,
+      "generation": 4,
+      "relative_ms": 221.0837000002357
+    },
+    {
+      "at": 10751.6679015,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 221.868300001006
+    },
+    {
+      "at": 10751.6679799,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 221.94669999953476
+    },
+    {
+      "at": 10751.6680779,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 174,
+      "dirty_height": 253,
+      "relative_ms": 222.04469999996945
+    },
+    {
+      "at": 10751.6681034,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": 222.07019999950717
+    },
+    {
+      "at": 10751.6683247,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 111,
+      "dirty_height": 209,
+      "relative_ms": 222.29150000021036
+    },
+    {
+      "at": 10751.6683416,
+      "stage": "timeline_paint",
+      "ms": 0.2616000001580687,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 222.30839999974705
+    },
+    {
+      "at": 10751.6683475,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 20094,
+      "dirty_width": 111,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": 222.31430000101682
+    },
+    {
+      "at": 10751.668466,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.08760000127949752,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 222.43279999929655
+    },
+    {
+      "at": 10751.6685568,
+      "stage": "timeline_snap_paint",
+      "ms": 0.021300000298651867,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 222.52359999947657
+    },
+    {
+      "at": 10751.6685821,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 222.54889999931038
+    },
+    {
+      "at": 10751.6686368,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 111,
+      "dirty_height": 209,
+      "relative_ms": 222.6035999992746
+    },
+    {
+      "at": 10751.6686679,
+      "stage": "playhead_paint",
+      "ms": 0.11270000140939374,
+      "project_ms": 20094,
+      "pixel_x": 609,
+      "relative_ms": 222.6346999996167
+    },
+    {
+      "at": 10751.6686694,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 20094,
+      "dirty_width": 111,
+      "dirty_height": 209,
+      "relative_ms": 222.63620000012452
+    },
+    {
+      "at": 10751.6687843,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 222.7511000000959
+    },
+    {
+      "at": 10751.6687996,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 222.76640000018233
+    },
+    {
+      "at": 10751.6688253,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 222.79209999942395
+    },
+    {
+      "at": 10751.6688434,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 222.81020000082208
+    },
+    {
+      "at": 10751.6688559,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 222.8226999995968
+    },
+    {
+      "at": 10751.6694043,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 223.3711000008043
+    },
+    {
+      "at": 10751.6694503,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 223.41710000000603
+    },
+    {
+      "at": 10751.6709664,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": 224.93320000103267
+    },
+    {
+      "at": 10751.6709916,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 7,
+      "relative_ms": 224.95840000010503
+    },
+    {
+      "at": 10751.6725918,
+      "stage": "thread_watchdog",
+      "thread": 51940,
+      "gui_age_ms": 113.97849999957543,
+      "worker_delta_ms": 10.107699999934994,
+      "gui_thread": 54276,
+      "stacks": {
+        "55184": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "subtitle_raster_publisher.py:43:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50012": [
+          "threading.py:324:wait",
+          "threading.py:607:wait",
+          "renderer_service.py:132:result",
+          "renderer_service.py:376:render",
+          "advanced_preview.py:413:render_snapshot",
+          "studio_advanced_flow.py:1240:produce",
+          "runtime_cache.py:270:get_or_create",
+          "studio_advanced_flow.py:1258:_advanced_preview_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "53048": [
+          "threading.py:320:wait",
+          "threading.py:355:wait_for",
+          "latest_work.py:21:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "47004": [
+          "renderer_service.py:244:_read_stderr",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "46808": [
+          "renderer_service.py:261:_read_stdout",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51296": [
+          "threading.py:324:wait",
+          "resource_governor.py:99:wait_until_allowed",
+          "resource_governor.py:110:lease",
+          "contextlib.py:135:__enter__",
+          "studio_advanced_flow.py:1408:_advanced_prefetch_worker",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54104": [
+          "threading.py:320:wait",
+          "threading.py:607:wait",
+          "caption_playback_cache.py:80:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "51828": [
+          "connection.py:305:_recv_bytes",
+          "connection.py:216:recv_bytes",
+          "audio_process.py:27:_receive",
+          "audio_process.py:114:receive",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52048": [
+          "threading.py:320:wait",
+          "ass_compile_actor.py:189:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "42592": [
+          "threading.py:324:wait",
+          "studio_mpv.py:552:_run_loop",
+          "studio_mpv.py:540:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "50552": [
+          "threading.py:324:wait",
+          "queue.py:180:get",
+          "process_diagnostics.py:48:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "52808": [
+          "threading.py:320:wait",
+          "queue.py:171:get",
+          "runtime_trace.py:186:_run",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "39636": [
+          "threading.py:324:wait",
+          "video_filmstrip.py:220:_work",
+          "threading.py:953:run",
+          "threading.py:1016:_bootstrap_inner",
+          "threading.py:973:_bootstrap"
+        ],
+        "54276": [
+          "playback_tail_audit.py:216:pump",
+          "playback_tail_audit.py:361:run",
+          "ui.py:8894:run_desktop_app",
+          "quick_start.py:234:main",
+          "quick_start.py:284:<module>"
+        ]
+      },
+      "relative_ms": 226.5585999994073
+    },
+    {
+      "at": 10751.6726264,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 226.5932000009343
+    },
+    {
+      "at": 10751.6728026,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 114.53339999934542,
+      "project_ms": 20094,
+      "relative_ms": 226.76940000019385
+    },
+    {
+      "at": 10751.672947,
+      "stage": "visual_tick",
+      "ms": 0.08550000165996607,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 226.9137999992381
+    },
+    {
+      "at": 10751.6729606,
+      "stage": "clock_sample",
+      "ms": 0.0442000000475673,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20203.949563020797,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": 226.9274000009318
+    },
+    {
+      "at": 10751.6730199,
+      "stage": "qt_position",
+      "ms": 0.009900000804918818,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20094,
+      "relative_ms": 226.9866999995429
+    },
+    {
+      "at": 10751.6730725,
+      "stage": "clock_sample",
+      "ms": 0.018000000636675395,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20204.960906629123,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": 227.0392999998876
+    },
+    {
+      "at": 10751.6730934,
+      "stage": "qt_position",
+      "ms": 0.9231999993062345,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.06020000077842
+    },
+    {
+      "at": 10751.6730976,
+      "stage": "apply_playhead",
+      "ms": 0.9172999998554587,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.06440000001749
+    },
+    {
+      "at": 10751.6731261,
+      "stage": "playhead_target",
+      "ms": 0.05160000000614673,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.0929000005708
+    },
+    {
+      "at": 10751.6731716,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 20205,
+      "dirty_rects": 3,
+      "dirty_width": 89,
+      "dirty_height": 209,
+      "relative_ms": 227.13839999960328
+    },
+    {
+      "at": 10751.6733206,
+      "stage": "compositor_sync",
+      "ms": 0.4034999983559828,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.2874000009324
+    },
+    {
+      "at": 10751.6737549,
+      "stage": "static_sync_time",
+      "ms": 0.0036999990697950125,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.72170000098413
+    },
+    {
+      "at": 10751.6738156,
+      "stage": "active_cues",
+      "ms": 0.020200001017656177,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.78239999934158
+    },
+    {
+      "at": 10751.6738383,
+      "stage": "activate_renderer",
+      "ms": 0.031100000342121348,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.80509999938658
+    },
+    {
+      "at": 10751.673872,
+      "stage": "ensure_renderer",
+      "ms": 0.1202000003104331,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.8387999995175
+    },
+    {
+      "at": 10751.6739616,
+      "stage": "mpv_cached_property",
+      "ms": 0.004300000000512227,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 227.92839999965508
+    },
+    {
+      "at": 10751.6742772,
+      "stage": "static_publish",
+      "ms": 0.0915000000532018,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 228.2439999999042
+    },
+    {
+      "at": 10751.679737,
+      "stage": "static_rescale",
+      "ms": 1.061400000253343,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 233.70380000051227
+    },
+    {
+      "at": 10751.6806563,
+      "stage": "static_publish",
+      "ms": 0.13660000149684492,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 234.62309999922581
+    },
+    {
+      "at": 10751.6811398,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20200.0,
+      "generation": 4,
+      "relative_ms": 235.1066000010178
+    },
+    {
+      "at": 10751.68115,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20200.0,
+      "generation": 4,
+      "relative_ms": 235.11680000046908
+    },
+    {
+      "at": 10751.6811637,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20216.667,
+      "generation": 4,
+      "relative_ms": 235.13049999928626
+    },
+    {
+      "at": 10751.6811675,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20216.667,
+      "generation": 4,
+      "relative_ms": 235.1343000009365
+    },
+    {
+      "at": 10751.6812173,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 235.18409999996948
+    },
+    {
+      "at": 10751.6814505,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20233.333,
+      "generation": 4,
+      "relative_ms": 235.41730000033567
+    },
+    {
+      "at": 10751.6814603,
+      "stage": "mpv_time_pos",
+      "thread": 42592,
+      "media_ms": 20233.333,
+      "generation": 4,
+      "relative_ms": 235.42710000037914
+    },
+    {
+      "at": 10751.6814928,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 8.689400001458125,
+      "project_ms": 20205,
+      "relative_ms": 235.45960000046762
+    },
+    {
+      "at": 10751.6817444,
+      "stage": "visual_tick",
+      "ms": 0.09890000001178123,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 235.7112000008783
+    },
+    {
+      "at": 10751.6817605,
+      "stage": "clock_sample",
+      "ms": 0.047900000936351717,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20213.051655495754,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": 235.72729999978037
+    },
+    {
+      "at": 10751.6818287,
+      "stage": "qt_position",
+      "ms": 0.011399999493733048,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 235.79550000067684
+    },
+    {
+      "at": 10751.6818563,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": 235.82309999983408
+    },
+    {
+      "at": 10751.6824932,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 236.46000000007916
+    },
+    {
+      "at": 10751.682588,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 236.55479999979434
+    },
+    {
+      "at": 10751.6826699,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 236.63669999950798
+    },
+    {
+      "at": 10751.6826982,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 236.6650000003574
+    },
+    {
+      "at": 10751.6827206,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 236.68739999993704
+    },
+    {
+      "at": 10751.6827368,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 236.70359999960056
+    },
+    {
+      "at": 10751.6827759,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 155,
+      "dirty_height": 253,
+      "relative_ms": 236.74270000083197
+    },
+    {
+      "at": 10751.6828001,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": 236.7668999995658
+    },
+    {
+      "at": 10751.683005,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 89,
+      "dirty_height": 209,
+      "relative_ms": 236.97180000090157
+    },
+    {
+      "at": 10751.6830183,
+      "stage": "timeline_paint",
+      "ms": 0.30530000003636815,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 236.98510000031092
+    },
+    {
+      "at": 10751.6830232,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 20205,
+      "dirty_width": 89,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": 236.98999999942316
+    },
+    {
+      "at": 10751.6831375,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.12659999993047677,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 237.10430000028282
+    },
+    {
+      "at": 10751.6832672,
+      "stage": "timeline_snap_paint",
+      "ms": 0.03060000017285347,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 237.23400000017136
+    },
+    {
+      "at": 10751.6833023,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 237.26910000004864
+    },
+    {
+      "at": 10751.6833892,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 89,
+      "dirty_height": 209,
+      "relative_ms": 237.35599999963597
+    },
+    {
+      "at": 10751.6834412,
+      "stage": "playhead_paint",
+      "ms": 0.13179999950807542,
+      "project_ms": 20205,
+      "pixel_x": 611,
+      "relative_ms": 237.40800000086892
+    },
+    {
+      "at": 10751.6834429,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 20205,
+      "dirty_width": 89,
+      "dirty_height": 209,
+      "relative_ms": 237.40969999926165
+    },
+    {
+      "at": 10751.6835768,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 20205,
+      "relative_ms": 237.54360000020824
+    },
+    {
+      "at": 10751.6836606,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 237.6273999998375
+    },
+    {
+      "at": 10751.683738,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 237.70479999984673
+    },
+    {
+      "at": 10751.6837661,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 237.73290000099223
+    },
+    {
+      "at": 10751.6837814,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 237.74819999925967
+    },
+    {
+      "at": 10751.6839102,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 237.87699999957113
+    },
+    {
+      "at": 10751.684046,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 238.01280000043334
+    },
+    {
+      "at": 10751.6857303,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": 239.69709999983024
+    },
+    {
+      "at": 10751.6857563,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 7,
+      "relative_ms": 239.72309999953723
+    },
+    {
+      "at": 10751.6866701,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 240.6369000000268
+    },
+    {
+      "at": 10751.6867408,
+      "stage": "clock_sample",
+      "ms": 0.04660000013245735,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20218.108373537398,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": 240.70759999995062
+    },
+    {
+      "at": 10751.686793,
+      "stage": "qt_position",
+      "ms": 1.0588999994070036,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 240.75980000088748
+    },
+    {
+      "at": 10751.6867996,
+      "stage": "apply_playhead",
+      "ms": 1.0504999991098884,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 240.76640000021143
+    },
+    {
+      "at": 10751.6868296,
+      "stage": "playhead_target",
+      "ms": 0.0732000007701572,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 240.79639999945357
+    },
+    {
+      "at": 10751.6868822,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 20218,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 240.84899999979825
+    },
+    {
+      "at": 10751.6870584,
+      "stage": "compositor_sync",
+      "ms": 0.48689999857742805,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 241.0252000008768
+    },
+    {
+      "at": 10751.6875814,
+      "stage": "static_sync_time",
+      "ms": 0.0037999998312443495,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 241.54819999967003
+    },
+    {
+      "at": 10751.6876558,
+      "stage": "active_cues",
+      "ms": 0.019699999029398896,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 241.62260000048263
+    },
+    {
+      "at": 10751.687678,
+      "stage": "activate_renderer",
+      "ms": 0.030100000003585592,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 241.64480000035837
+    },
+    {
+      "at": 10751.6877109,
+      "stage": "ensure_renderer",
+      "ms": 0.11919999997189734,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 241.67769999985467
+    },
+    {
+      "at": 10751.6878024,
+      "stage": "mpv_cached_property",
+      "ms": 0.003499999365885742,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 241.76919999990787
+    },
+    {
+      "at": 10751.688089,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 6.5973999990092125,
+      "project_ms": 20218,
+      "relative_ms": 242.05579999943438
+    },
+    {
+      "at": 10751.6881334,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 242.10020000100485
+    },
+    {
+      "at": 10751.6881611,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": 242.12790000092355
+    },
+    {
+      "at": 10751.6887072,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 242.6740000009886
+    },
+    {
+      "at": 10751.6887963,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 242.7631000009569
+    },
+    {
+      "at": 10751.6888778,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 242.84459999944374
+    },
+    {
+      "at": 10751.6889034,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 242.8701999997429
+    },
+    {
+      "at": 10751.6889242,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 242.8909999998723
+    },
+    {
+      "at": 10751.6889397,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 242.90649999966263
+    },
+    {
+      "at": 10751.6889754,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 155,
+      "dirty_height": 253,
+      "relative_ms": 242.94220000047062
+    },
+    {
+      "at": 10751.6889932,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": 242.9599999995844
+    },
+    {
+      "at": 10751.6891426,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 243.10940000032133
+    },
+    {
+      "at": 10751.6891606,
+      "stage": "timeline_paint",
+      "ms": 0.3071999999519903,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 243.127400000958
+    },
+    {
+      "at": 10751.6891652,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 20218,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": 243.1319999996049
+    },
+    {
+      "at": 10751.6892949,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.11020000056305435,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 243.26169999949343
+    },
+    {
+      "at": 10751.6894102,
+      "stage": "timeline_snap_paint",
+      "ms": 0.02320000021427404,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 243.37700000069162
+    },
+    {
+      "at": 10751.6894412,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 243.4080000002723
+    },
+    {
+      "at": 10751.6895231,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 243.48989999998594
+    },
+    {
+      "at": 10751.6895613,
+      "stage": "playhead_paint",
+      "ms": 0.16760000107751694,
+      "project_ms": 20218,
+      "pixel_x": 612,
+      "relative_ms": 243.52809999982128
+    },
+    {
+      "at": 10751.6895631,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 20218,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 243.52990000079444
+    },
+    {
+      "at": 10751.6897327,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 243.69950000073004
+    },
+    {
+      "at": 10751.6897516,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 243.7184000009438
+    },
+    {
+      "at": 10751.6897838,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 243.75060000056692
+    },
+    {
+      "at": 10751.6898041,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 243.77090000052704
+    },
+    {
+      "at": 10751.6898183,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 243.78509999951348
+    },
+    {
+      "at": 10751.6902641,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 244.2308999998204
+    },
+    {
+      "at": 10751.6903272,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 244.29400000008172
+    },
+    {
+      "at": 10751.6908283,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": 244.79509999946458
+    },
+    {
+      "at": 10751.690844,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 6,
+      "dirty_height": 7,
+      "relative_ms": 244.81080000077782
+    },
+    {
+      "at": 10751.6917071,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 245.67390000083833
+    },
+    {
+      "at": 10751.6918463,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 3.7570999993477017,
+      "project_ms": 20218,
+      "relative_ms": 245.81310000030498
+    },
+    {
+      "at": 10751.6919355,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 245.90230000103475
+    },
+    {
+      "at": 10751.6958675,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 249.8343000006571
+    },
+    {
+      "at": 10751.6958982,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 249.8649999997724
+    },
+    {
+      "at": 10751.6961285,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 250.09529999988445
+    },
+    {
+      "at": 10751.6962297,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 250.19649999921967
+    },
+    {
+      "at": 10751.6963021,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 250.2688999993552
+    },
+    {
+      "at": 10751.6963696,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 4.522900000665686,
+      "project_ms": 20218,
+      "relative_ms": 250.3364000003785
+    },
+    {
+      "at": 10751.6964753,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 250.44209999941813
+    },
+    {
+      "at": 10751.697193,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 251.15980000009586
+    },
+    {
+      "at": 10751.6972654,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 251.2322000002314
+    },
+    {
+      "at": 10751.6973349,
+      "stage": "visual_tick",
+      "ms": 0.09839999984251335,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 251.30170000011276
+    },
+    {
+      "at": 10751.697352,
+      "stage": "clock_sample",
+      "ms": 0.048200001401710324,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20229.23315322901,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": 251.31879999935336
+    },
+    {
+      "at": 10751.6974183,
+      "stage": "qt_position",
+      "ms": 0.011199999789823778,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20218,
+      "relative_ms": 251.3851000003342
+    },
+    {
+      "at": 10751.6976077,
+      "stage": "dispatcher_about_to_block",
+      "thread": 54276,
+      "relative_ms": 251.57450000006065
+    },
+    {
+      "at": 10751.6981894,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 252.15620000017225
+    },
+    {
+      "at": 10751.6982491,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 252.21590000001015
+    },
+    {
+      "at": 10751.6983287,
+      "stage": "clock_sample",
+      "ms": 0.025400000595254824,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20230.244496837342,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": 252.29550000040035
+    },
+    {
+      "at": 10751.6983577,
+      "stage": "qt_position",
+      "ms": 1.0180000008404022,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 252.32449999930395
+    },
+    {
+      "at": 10751.6983628,
+      "stage": "apply_playhead",
+      "ms": 1.011300000755,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 252.3295999999391
+    },
+    {
+      "at": 10751.6983976,
+      "stage": "playhead_target",
+      "ms": 0.0822000001790002,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 252.364399999351
+    },
+    {
+      "at": 10751.6984612,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 20230,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 252.4279999997816
+    },
+    {
+      "at": 10751.6986256,
+      "stage": "compositor_sync",
+      "ms": 0.42639999992388766,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 252.5924000001396
+    },
+    {
+      "at": 10751.6990958,
+      "stage": "static_sync_time",
+      "ms": 0.0037999998312443495,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 253.06260000070324
+    },
+    {
+      "at": 10751.6991733,
+      "stage": "active_cues",
+      "ms": 0.02099999983329326,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 253.14009999965492
+    },
+    {
+      "at": 10751.6991972,
+      "stage": "activate_renderer",
+      "ms": 0.032699999792384915,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 253.16399999974237
+    },
+    {
+      "at": 10751.6992329,
+      "stage": "ensure_renderer",
+      "ms": 0.11789999916800298,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 253.19970000055037
+    },
+    {
+      "at": 10751.6993197,
+      "stage": "mpv_cached_property",
+      "ms": 0.004200001058052294,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 253.28649999937625
+    },
+    {
+      "at": 10751.6994475,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 253.41429999934917
+    },
+    {
+      "at": 10751.699526,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": 253.49280000045837
+    },
+    {
+      "at": 10751.7002041,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 254.1708999997354
+    },
+    {
+      "at": 10751.7003055,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 254.27230000059353
+    },
+    {
+      "at": 10751.7003899,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 254.35669999933452
+    },
+    {
+      "at": 10751.7004179,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 254.38469999971858
+    },
+    {
+      "at": 10751.7004387,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 254.40549999984796
+    },
+    {
+      "at": 10751.7004548,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 254.42160000056901
+    },
+    {
+      "at": 10751.7004908,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 155,
+      "dirty_height": 253,
+      "relative_ms": 254.45760000002338
+    },
+    {
+      "at": 10751.7005096,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": 254.4763999994757
+    },
+    {
+      "at": 10751.7006605,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 254.62730000072042
+    },
+    {
+      "at": 10751.700673,
+      "stage": "timeline_paint",
+      "ms": 0.24640000083309133,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 254.63979999949515
+    },
+    {
+      "at": 10751.7006778,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 20230,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": 254.64459999966493
+    },
+    {
+      "at": 10751.7008002,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.07270000060088933,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 254.76700000035635
+    },
+    {
+      "at": 10751.7008759,
+      "stage": "timeline_snap_paint",
+      "ms": 0.022000000171829015,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 254.84270000015385
+    },
+    {
+      "at": 10751.700902,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 254.8688000006223
+    },
+    {
+      "at": 10751.7009524,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 254.919200000586
+    },
+    {
+      "at": 10751.7009865,
+      "stage": "playhead_paint",
+      "ms": 0.10819999988598283,
+      "project_ms": 20230,
+      "pixel_x": 612,
+      "relative_ms": 254.95330000012473
+    },
+    {
+      "at": 10751.7009881,
+      "stage": "cursor_paint_begin",
+      "thread": 54276,
+      "project_ms": 20230,
+      "dirty_width": 87,
+      "dirty_height": 209,
+      "relative_ms": 254.954899999575
+    },
+    {
+      "at": 10751.7010988,
+      "stage": "cursor_paint_end",
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 255.0656000003073
+    },
+    {
+      "at": 10751.7011134,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioUpperSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 255.08020000052056
+    },
+    {
+      "at": 10751.7011376,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioCenterSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 255.10439999925438
+    },
+    {
+      "at": 10751.7011628,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 255.12960000014573
+    },
+    {
+      "at": 10751.7011802,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioVideoOverlayHost",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 255.1469999998517
+    },
+    {
+      "at": 10751.7012543,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "videoSurface",
+      "widget_class": "MpvCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 255.22110000019893
+    },
+    {
+      "at": 10751.7012868,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "advancedLiveCanvas",
+      "widget_class": "AdvancedLiveCanvas",
+      "dirty_width": 895,
+      "dirty_height": 504,
+      "relative_ms": 255.2536000002874
+    },
+    {
+      "at": 10751.7017835,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 7,
+      "dirty_height": 504,
+      "relative_ms": 255.7503000007273
+    },
+    {
+      "at": 10751.7017982,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "_NativeResizeHandle",
+      "dirty_width": 5,
+      "dirty_height": 7,
+      "relative_ms": 255.764999999883
+    },
+    {
+      "at": 10751.7138886,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 267.85539999946195
+    },
+    {
+      "at": 10751.7145463,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 18.175799999880837,
+      "project_ms": 20230,
+      "relative_ms": 268.5130999998364
+    },
+    {
+      "at": 10751.7146293,
+      "stage": "mpv_reconcile",
+      "ms": 0.39319999996223487,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 268.59610000065004
+    },
+    {
+      "at": 10751.7147407,
+      "stage": "clock_observe",
+      "ms": 0.049199999921256676,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20233.333,
+      "generation": 4,
+      "relative_ms": 268.70749999943655
+    },
+    {
+      "at": 10751.7149933,
+      "stage": "qt_position",
+      "ms": 0.010300000212737359,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 268.9601000001858
+    },
+    {
+      "at": 10751.7151096,
+      "stage": "visual_tick",
+      "ms": 0.06170000051497482,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 269.0763999999035
+    },
+    {
+      "at": 10751.7151198,
+      "stage": "clock_sample",
+      "ms": 0.024400000256719068,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20246.4259945706,
+      "generation": 4,
+      "source": "visual_tick",
+      "relative_ms": 269.0865999993548
+    },
+    {
+      "at": 10751.7151607,
+      "stage": "qt_position",
+      "ms": 0.004400000761961564,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20230,
+      "relative_ms": 269.1274999997404
+    },
+    {
+      "at": 10751.7152684,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 269.2351999994571
+    },
+    {
+      "at": 10751.715363,
+      "stage": "clock_sample",
+      "ms": 0.02600000152597204,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "media_ms": 20246.4259945706,
+      "generation": 4,
+      "source": "ui_flush",
+      "relative_ms": 269.3297999994684
+    },
+    {
+      "at": 10751.7153926,
+      "stage": "qt_position",
+      "ms": 1.067800001692376,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 269.3593999993027
+    },
+    {
+      "at": 10751.7153975,
+      "stage": "apply_playhead",
+      "ms": 1.0612000005494338,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 269.3643000002339
+    },
+    {
+      "at": 10751.7154334,
+      "stage": "playhead_target",
+      "ms": 0.09390000013809185,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 269.4002000007458
+    },
+    {
+      "at": 10751.7155098,
+      "stage": "playhead_update_request",
+      "thread": 54276,
+      "project_ms": 20246,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": 269.4766000004165
+    },
+    {
+      "at": 10751.7156597,
+      "stage": "compositor_sync",
+      "ms": 0.4014000005554408,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 269.6264999995037
+    },
+    {
+      "at": 10751.7161013,
+      "stage": "static_sync_time",
+      "ms": 0.003600000127335079,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 270.0681000005716
+    },
+    {
+      "at": 10751.7162465,
+      "stage": "active_cues",
+      "ms": 0.02680000034160912,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 270.21330000025046
+    },
+    {
+      "at": 10751.7162766,
+      "stage": "activate_renderer",
+      "ms": 0.032500000088475645,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 270.24340000025404
+    },
+    {
+      "at": 10751.7163117,
+      "stage": "ensure_renderer",
+      "ms": 0.12679999963438604,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 270.2785000001313
+    },
+    {
+      "at": 10751.7164061,
+      "stage": "mpv_cached_property",
+      "ms": 0.0031999989005271345,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 270.3729000004387
+    },
+    {
+      "at": 10751.7167069,
+      "stage": "dispatcher_awake",
+      "thread": 54276,
+      "relative_ms": 270.6737000007706
+    },
+    {
+      "at": 10751.716839,
+      "stage": "gui_heartbeat",
+      "thread": 54276,
+      "delta_ms": 2.2943000003579073,
+      "project_ms": 20246,
+      "relative_ms": 270.80580000074406
+    },
+    {
+      "at": 10751.7168608,
+      "stage": "qt_update_request_dispatch",
+      "thread": 54276,
+      "widget": "appRoot",
+      "relative_ms": 270.827599999393
+    },
+    {
+      "at": 10751.717644,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appRoot",
+      "widget_class": "MainWindow",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 271.61080000041693
+    },
+    {
+      "at": 10751.717764,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "appContent",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 271.73080000102345
+    },
+    {
+      "at": 10751.7178525,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QStackedWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 271.81930000006105
+    },
+    {
+      "at": 10751.7178864,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "subtitleStudio",
+      "widget_class": "SubtitleStudioPage",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 271.8531999998959
+    },
+    {
+      "at": 10751.7179159,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "QWidget",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 271.88270000078774
+    },
+    {
+      "at": 10751.7179352,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "studioWorkspaceSplitter",
+      "widget_class": "QSplitter",
+      "dirty_width": 895,
+      "dirty_height": 777,
+      "relative_ms": 271.9020000004093
+    },
+    {
+      "at": 10751.7179763,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineHost",
+      "widget_class": "QFrame",
+      "dirty_width": 156,
+      "dirty_height": 253,
+      "relative_ms": 271.9431000004988
+    },
+    {
+      "at": 10751.718026,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTimecodeInput",
+      "widget_class": "QLineEdit",
+      "dirty_width": 148,
+      "dirty_height": 38,
+      "relative_ms": 271.99280000058934
+    },
+    {
+      "at": 10751.718233,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "",
+      "widget_class": "WaveformTimeline",
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": 272.19979999972566
+    },
+    {
+      "at": 10751.718252,
+      "stage": "timeline_paint",
+      "ms": 0.33429999893996865,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 272.21880000070087
+    },
+    {
+      "at": 10751.7182583,
+      "stage": "timeline_paint_begin",
+      "thread": 54276,
+      "project_ms": 20246,
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "static_dirty": false,
+      "relative_ms": 272.22509999955946
+    },
+    {
+      "at": 10751.7183699,
+      "stage": "timeline_highlight_paint",
+      "ms": 0.11020000056305435,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 272.33669999986887
+    },
+    {
+      "at": 10751.7184832,
+      "stage": "timeline_snap_paint",
+      "ms": 0.0349000001733657,
+      "cpu_ms": 0.0,
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 272.45000000039
+    },
+    {
+      "at": 10751.7185644,
+      "stage": "timeline_paint_end",
+      "thread": 54276,
+      "project_ms": 20246,
+      "relative_ms": 272.53120000023046
+    },
+    {
+      "at": 10751.718655,
+      "stage": "qt_widget_paint",
+      "thread": 54276,
+      "widget": "timelineTransportCursor",
+      "widget_class": "TransportCursorOverlay",
+      "dirty_width": 88,
+      "dirty_height": 209,
+      "relative_ms": 272.62180000070657
+    }
+  ],
+  "event_count": 189687
+}

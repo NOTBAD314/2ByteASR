@@ -1,0 +1,39 @@
+{
+  "build": {
+    "app_version": "0.2.0",
+    "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+    "git_dirty": true,
+    "build_time": "2026-09-12T04:22:32Z",
+    "build_channel": "acceptance-name-playhead-receipt",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+    "source_file_count": 570
+  },
+  "checks": {
+    "blank_project": true,
+    "ingest_ready": true,
+    "native_player_running": true,
+    "real_media_identity": true,
+    "waveform_ready": true,
+    "same_stem_xml_paired": true,
+    "video_initially_locked": true,
+    "locked_razor_no_change": true,
+    "unlock": true,
+    "ten_razors": true,
+    "undo": true,
+    "redo": true,
+    "relock_blocks_razor": true,
+    "saved_inside_audit": true,
+    "saved_graph_and_xml": true,
+    "reopen_loaded_new_object": true,
+    "reopen_native_ready": true,
+    "reopened_graph_and_lock": true,
+    "reopened_xml": true,
+    "real_thumbnail_pixels": true,
+    "qt_screenshot": true,
+    "native_screenshot": true
+  },
+  "elapsed_seconds": 2.964687400000912,
+  "passed": true
+}

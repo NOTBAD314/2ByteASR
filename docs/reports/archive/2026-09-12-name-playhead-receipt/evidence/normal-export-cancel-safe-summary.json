@@ -1,0 +1,62 @@
+{
+  "purpose": "Normal Studio source/frozen HTML export cancellation; scripted QTest actions, not user verification",
+  "source_run": "source-cancel-normal-r3",
+  "passed": true,
+  "cancel_return_ms": 442.5671000008151,
+  "elapsed_seconds": 22.212448100000984,
+  "checks": {
+    "project_is_isolated": true,
+    "media_is_copied": true,
+    "open_export_reachable": true,
+    "target_is_isolated": true,
+    "target_absent_at_validation": true,
+    "start_export_reachable": true,
+    "real_html_composition": true,
+    "normal_worker_running": true,
+    "normal_no_overwrite_policy": true,
+    "html_renderer_process_owned": true,
+    "target_not_published_before_cancel": true,
+    "same_target_old_copy_created": true,
+    "real_temporary_render_directory": true,
+    "single_cancel_button": true,
+    "safe_cancel_reachable": true,
+    "cancel_signal_received": true,
+    "cancel_latency": true,
+    "no_success_signal": true,
+    "no_failure_signal": true,
+    "owned_tree_exited": true,
+    "old_output_preserved": true,
+    "seed_preserved": true,
+    "no_success_receipt": true,
+    "cancelled_setup_shown": true,
+    "no_success_page": true,
+    "no_temporary_render_dirs": true,
+    "no_completion_thumbnail": true
+  },
+  "check_count": 27,
+  "ownership_rule": "render-overlays.mjs with manifest inside this audit output/2byteasr-advanced-* (including controlled nested temp paths), then PID/create_time descendant tree",
+  "owned_process_count": 23,
+  "owned_alive_count": 0,
+  "application_children_after_exit_count": 0,
+  "source_files_unchanged": true,
+  "old_output_sha256": "2a84d514b205a306258a73835940fa86c9418b20f887943998e53c2344ac41df",
+  "competing_copy_sha256": "2a84d514b205a306258a73835940fa86c9418b20f887943998e53c2344ac41df",
+  "receipt": {},
+  "temporary_render_dirs": [],
+  "process_exit_code": 0,
+  "fixture": "UI accepts an absent target. After real HTML composition, an old output copied inside tmp is exclusively created at that same target; normal safe cancel follows. The UI validation and overwrite policy are unchanged.",
+  "prior_attempts": [
+    {
+      "directory": "source-cancel-normal",
+      "cancel_return_ms": 489.9917999991885,
+      "passed": false,
+      "reason": "Audit initially classified an independent newly warmed service.mjs preview tree as export-owned; real export root exited."
+    },
+    {
+      "directory": "source-cancel-normal-r2",
+      "passed": false,
+      "reason": "Audit path classification encountered a Windows named pipe before clicking export; restricted filesystem resolution to actual render-overlays roots."
+    }
+  ],
+  "evidence_policy": "Full export traces remain in tmp. Summary excludes raw project/cue/provider content. Frozen result is still pending."
+}

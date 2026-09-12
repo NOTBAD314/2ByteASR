@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+**2026-09-12 名称/播放头/receipt 独立包，部分严格门未通过**：`dist/name-playhead-receipt-20260912-r1/2ByteASR/2ByteASR.exe`，9683056，SourceSHA `be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd`。570 输入、558 原文件、293 编译模块与 4 项主题资源核对零差异；完整 PyInstaller onedir 从当前代码构建，保留 Node、浏览器、字体、FFmpeg/mpv 等资源。EXE 12,348,697 bytes，SHA256 `f0265a0f1612bda6b61056162f7e3fe1dac482fd6fdc3920e06e2bc56b8ee43d`。构建216.722秒；包内三DPI完成页、三条导出/独立完整解码、P6.2及正常取消通过，普通/静态相对r6耗时−2.33%/+2.75%，均在10%门内。实际六场景及1000段性能未全过；真实AI三稿15帧技术通过但视觉拒绝，未走应用/保存/重开。默认根启动器/默认包/用户修改的上轮README保留；不能只复制EXE。逐文件清单、SHA及失败门见[本轮交付](../reports/archive/2026-09-12-name-playhead-receipt/README.md)。
+
 **2026-09-12 独立回归包**：`dist/cli-playhead-html-20260912-r6/2ByteASR/2ByteASR.exe`，22dce5c，SourceSHA`f8eab2f40831e90c2d3e54aa5c7ddd19d8a74222698efe594b8e9844b342e274`；557输入/545原文件/284编译模块/4资源Build Truth无差异，真实CLI、三条完整压制与完成页复验。严格性能/相位/视频PTS限制见[交付](../reports/archive/2026-09-12-cli-playhead-html/README.md)，不能称全部验收。r1–r5保留为中间包，r5的HTML提前退场判定已撤销。默认入口仍99df3e1，完整onedir不可拆分。
 
 2026-09-12新增HTML批处理入口`renderer/render-overlays.mjs`及字体兼容层`renderer/export-browser.mjs`，均纳入Build Truth源指纹；完整renderer目录必须包含随包Chrome Headless Shell。`--caption-cli-audit <cwd/tmp目录>`在GUI前运行一次真实Codex合成字幕生成并记录包内身份，不访问私人字幕。正常入口的preset-export接受html夹具，先验预设再打开HTML工程执行完整压制与完成页截图；所有配置隔离在本轮tmp。该入口不改变分发默认目标，独立包仍须整目录保留。

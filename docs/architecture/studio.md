@@ -2,11 +2,15 @@
 
 2026-09-12：CLI操作由`RequestOperations`按种类保存独立token/request/generation；最终信号附带request_id，迟到或重复回调不能覆盖当前状态。结构化边界先校验Mapping/JSON/JSONL终态，再构建主题；deadline报timeout，草稿关闭不改写原始失败。
 
+本轮主题输入由`theme_metadata`统一规范化稳定`id`与1–80字符单行`name`：只解开独占WebTheme包装，别名theme_name/display_name/title只在边界迁移。其余内容合法但缺名才允许一次仅元数据repair，仍缺则安全唯一可编辑fallback并记录；错误类型/视觉错误不靠fallback通过。主题库和归档保存前完整验证；库以临时JSON/fsync/replace发布，归档还在发布前重读JSON/HTML。已有合法id保留，缺失才派生，重命名不更换id。DeepSeek chat使用JSON mode，完整Schema由提示与本地验证落实；Responses路径发送结构化Schema。正常播放消费不可变prepared cache，旧无id主题只在后台冷准备时确定性派生身份，不能声称所有旧工程已在load时一次迁移。草稿receive/ready/stage按身份、阶段、取消状态拒收旧回调；concepts_ready允许审核恢复重入，不是全链恰好一次保证。见[ADR-0028](../adr/0028-theme-metadata-input-and-publication.md)。
+
 时间仍由`PlaybackClock`与`ClipTimeMapper`负责。尺标单点释放只发一次exact；实际拖动暂停并按16ms有界合并coarse，释放丢弃中间目标后exact，并保存包括buffered resume在内的原播放意图。seek后350ms内actor观察间隔8ms、GUI同步16ms，以降低已完成帧被75/150ms轮询迟报的问题；只有T5观察到目标帧信息与T6 seeking=false都就绪后才恢复普通间隔，避免ack先到导致额外150ms轮询长尾。本机mpv未返回video-frame-info/pts时保持未知，不能用Clock目标冒充视频帧PTS。Windows Studio可见时持有1ms Python线程交接租约，隐藏/销毁恢复原策略。`TWOBYTEASR_PLAYBACK_PROBE=1`才记录有界内存时序；不在播放线程写文件。源码112边界P95曾低于8ms，最终r6原生2.897ms/HTML8.112ms，HTML未稳定通过8ms门；移动paint最大49.736/66.212ms，详见活动计划，不能宣称用户200ms现象已关闭。
+
+本轮 `ui_flush` 与同一个 Clock 的 visual tick 共用既有 QElapsedTimer elapsed，避免 Windows Python 3.10 monotonic 量化造成重复目标；时间轴先提交目标，独立鼠标透明子控件仅异步更新线与时间标签的新旧小区域，无额外计时器或同步 repaint。播放期间保留 refcount/gen0/gen1，只推迟自动 gen2；每秒检查私有内存相对增长，128MiB触发恢复，不是内存硬上限，暂停/隐藏/关闭也恢复，显式collect不被禁止。静态高级字幕仅在无tracks且无effect_layers时跳过重复分层光栅，带隐式后处理或动画的路径保留。三DPR与旧可见settled图最大通道差≤2/255，非字节相等；实际首遍Qt光栅仍有约199ms长尾，严格播放门未通过，不能将修掉重复工作描述为全部卡顿根因关闭。
 
 HTML导出仍经ExportWorkspace→队列/RenderJob→AdvancedRenderer。完整透明层使用随包Headless Shell、一次bundle/browser和最多4个Remotion页面；`render-overlays.mjs`通过公开renderMedia生成原质量ProRes4444。`export-browser.mjs`用全新Chrome合成中文页读通用字体，在页面导航前设置同一CDP字体偏好，避免NSimSun/Courier默认差异，不改作者字体栈。CSS时间驱动等待当前animation对象pause完成，拟合缓存按对象身份失效；延迟且结束时间对齐cue尾的有限动画作为退场处理，避免retrieve/grab命名被当作入场而再次压缩。跨浏览器像素一致还须辅以作者保持段/退场时序断言。缓存key包含代码、浏览器身份、字体与props，SHA256侧车校验损坏，最终压缩overlay缓存保持2GiB淘汰预算；临时全尺寸PNG尚未纳入该全局上限。当前Remotion ProRes先落PNG后编码，未采用有风险的无界内存帧队列。
 
-完成页的元数据与640px封面随完整解码校验一次获得，`RenderJob`内仅作瞬态receipt，队列持久化剔除新字段。`record_completion`为当次调用建立receipt并跨prepared job、递归和编码回退共享；`publish_output`在最终os.replace后冻结monotonic耗时，异常清除当前receipt。平均码率优先ffprobe最终容器format.bit_rate，以真实文件bytes×8/format.duration做1%交叉校验，不符则用计算值并记录差异/来源；不用视频流目标码率。GUI只读匹配当次output_path的receipt与小图，不回退到当前设置或上次任务数据。完成页宽屏两栏底部对齐到输出路径，全宽均分60px主按钮及同形式次操作；窄窗上下排、可滚动。125/150/200%及冻结结果见本轮[name/playhead/receipt计划](../exec-plans/active/2026-09-12-name-playhead-receipt.md)。
+完成页的元数据与640px封面随完整解码校验一次获得，`RenderJob`内仅作瞬态receipt，队列持久化剔除新字段。`record_completion`为当次调用建立receipt并跨prepared job、递归和编码回退共享；`publish_output`在最终原子发布后冻结monotonic耗时。未发布异常清除receipt；发布后的观察通知/临时清理异常只记录completion_warnings，不抹成功事实或触发编码重试。不覆盖模式用Windows rename/POSIX同卷link原子争取目标路径，显式允许覆盖才os.replace；初始exists仅用于提前报错。平均码率优先ffprobe最终容器format.bit_rate，以真实文件bytes×8/format.duration做1%交叉校验，不符则用计算值并记录差异/来源；不用视频流目标码率。GUI只读匹配当次output_path的receipt与小图，不回退到当前设置或上次任务数据。完成页宽屏两栏底部对齐到输出路径，全宽均分60px主按钮及同形式次操作；窄窗上下排、可滚动。125/150/200%及冻结结果见本轮[name/playhead/receipt计划](../exec-plans/active/2026-09-12-name-playhead-receipt.md)。
 
 导出子进程的取消/watchdog独立于stdout读取：50ms检查取消，调用既有`stop_process_tree`回收Node、Chromium、编码器。静默ProRes阶段不会因没有新日志而延后处理取消；退出时抛InterruptedError，已存在成片保持不变。
 

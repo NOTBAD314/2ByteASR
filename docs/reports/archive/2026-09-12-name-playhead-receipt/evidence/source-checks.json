@@ -1,0 +1,99 @@
+[
+  {
+    "name": "p62",
+    "exit": 0,
+    "wall_seconds": 11.239301800000248,
+    "passed": true,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "blank_project": true,
+      "ingest_ready": true,
+      "native_player_running": true,
+      "real_media_identity": true,
+      "waveform_ready": true,
+      "same_stem_xml_paired": true,
+      "video_initially_locked": true,
+      "locked_razor_no_change": true,
+      "unlock": true,
+      "ten_razors": true,
+      "undo": true,
+      "redo": true,
+      "relock_blocks_razor": true,
+      "saved_inside_audit": true,
+      "saved_graph_and_xml": true,
+      "reopen_loaded_new_object": true,
+      "reopen_native_ready": true,
+      "reopened_graph_and_lock": true,
+      "reopened_xml": true,
+      "real_thumbnail_pixels": true,
+      "qt_screenshot": true,
+      "native_screenshot": true
+    }
+  },
+  {
+    "name": "native",
+    "exit": 0,
+    "wall_seconds": 30.32874030000039,
+    "passed": true,
+    "error": null,
+    "export_seconds": 11.662541699999565,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\source-native\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "static",
+    "exit": 0,
+    "wall_seconds": 48.4131641999993,
+    "passed": true,
+    "error": null,
+    "export_seconds": 29.501739799999996,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\source-static\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "html",
+    "exit": 0,
+    "wall_seconds": 131.92022129999987,
+    "passed": true,
+    "error": null,
+    "export_seconds": 111.54396719999932,
+    "output": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\source-html\\verified.mp4",
+    "checks": null
+  },
+  {
+    "name": "seek-native",
+    "exit": 1,
+    "wall_seconds": 25.90751790000104,
+    "passed": false,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "all_target_frames": true,
+      "paused_state_preserved": true,
+      "paused_final_frame_within_one_frame": true,
+      "paused_observed_video_within_one_frame": false,
+      "pointer_feedback_under_one_frame": true,
+      "no_200ms_gui_stall": true
+    }
+  },
+  {
+    "name": "seek-web",
+    "exit": 1,
+    "wall_seconds": 26.21335910000016,
+    "passed": false,
+    "error": null,
+    "export_seconds": null,
+    "output": null,
+    "checks": {
+      "all_target_frames": true,
+      "paused_state_preserved": true,
+      "paused_final_frame_within_one_frame": true,
+      "paused_observed_video_within_one_frame": false,
+      "pointer_feedback_under_one_frame": false,
+      "no_200ms_gui_stall": true
+    }
+  }
+]

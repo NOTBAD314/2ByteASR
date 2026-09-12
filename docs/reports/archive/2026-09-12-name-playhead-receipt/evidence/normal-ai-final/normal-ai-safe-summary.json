@@ -1,0 +1,552 @@
+{
+  "contract_commit": "0c903c3",
+  "test_evidence": "ai-tests/authored-contract-red-normal-environment.txt: 26 failed, 1 passed; ai-tests/authored-contract-regression-final.txt: 121 passed",
+  "normal_workflow_passed": false,
+  "frozen_workflow_run": true,
+  "pixel_review_performed": true,
+  "note": "All source attempts used the actual Studio design button and provider worker with synthetic media and isolated configuration. r3 used an explicitly limited new opacity brief; r4 restored the full brief; r5 retained it with specific prior DOM failure feedback. Provider originals were retained, no source was repaired, and no validation gate was weakened. No preview or application/save/reopen success is claimed. External agy pixel review was not attempted after the root approval rejection. r6 was a distinct final complete brief with explicit meaningful object/DOM design guidance approved by the root. It returned different tag structures but was rejected for C using tag selectors in MotionSpec. No further request follows.",
+  "attempts": [
+    {
+      "run": "normal-ai-source",
+      "request_id": "a55d056cdd794b98980048df041db02d",
+      "passed": false,
+      "source_settings_unchanged": true,
+      "elapsed_seconds": 38.906,
+      "failure": null,
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "source_identity": {
+        "app_version": "0.2.0",
+        "git_sha": "0538fe3b4373718393878380fc64192ff726f151",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "7094cb40f068f6a65ccbf572c1375a565adb72c9d35f4d3e0102435e74790a42",
+        "source_file_count": 565,
+        "mode": "source"
+      },
+      "raw_response_sha256": "e53af6fe30460162d4a1b80118e1a74fe9e97bb2f534510cca343c72f9caf4a9",
+      "original_bytes_sha256": "e53af6fe30460162d4a1b80118e1a74fe9e97bb2f534510cca343c72f9caf4a9",
+      "candidates": [
+        {
+          "id": "A",
+          "candidate_name": "折纸奶白厚字",
+          "theme_name": "折纸奶白厚字",
+          "stage_empty": false,
+          "track_count": 7,
+          "tag_sequence": "<div<div</div<div</div<div</div<div</div</div"
+        },
+        {
+          "id": "B",
+          "candidate_name": "细金属切面字",
+          "theme_name": "细金属切面字",
+          "stage_empty": false,
+          "track_count": 7,
+          "tag_sequence": "<div<div</div<div</div<div</div<div</div</div"
+        },
+        {
+          "id": "C",
+          "candidate_name": "柔和珐琅字",
+          "theme_name": "柔和珐琅字",
+          "stage_empty": false,
+          "track_count": 7,
+          "tag_sequence": "<div<div</div<div</div<div</div<div</div</div"
+        }
+      ],
+      "review_produced": false,
+      "result_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-source\\result.json"
+    },
+    {
+      "run": "normal-ai-source-r2",
+      "request_id": "a0c74b80d0984179a649ce54de56ff4b",
+      "passed": false,
+      "source_settings_unchanged": true,
+      "elapsed_seconds": 49.188,
+      "failure": {
+        "category": "provider_error",
+        "error": "candidates[0].generated_source: MotionSpec from/to必须显式指定同一组属性",
+        "phase": "FAILED",
+        "request_id": "a0c74b80d0984179a649ce54de56ff4b"
+      },
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "source_identity": {
+        "app_version": "0.2.0",
+        "git_sha": "e89d660a124afc6832c68c2365434dc02b67c3d6",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "7975611dac0b87f9dac57f1a8e5bfcb2cf4b81ed41042041431c68db153ca793",
+        "source_file_count": 565,
+        "mode": "source"
+      },
+      "raw_response_sha256": "124694e33a947104f6adc9e743bdd653f5ef277f2c1d5eeadde3e0a3eb2f640e",
+      "original_bytes_sha256": "124694e33a947104f6adc9e743bdd653f5ef277f2c1d5eeadde3e0a3eb2f640e",
+      "candidates": [
+        {
+          "id": "A",
+          "candidate_name": "折纸奶白厚字",
+          "theme_name": "折纸奶白厚字",
+          "stage_empty": false,
+          "track_count": 5,
+          "tag_sequence": "<div<span</span<span</span</div"
+        },
+        {
+          "id": "B",
+          "candidate_name": "细金属切面",
+          "theme_name": "细金属切面",
+          "stage_empty": false,
+          "track_count": 5,
+          "tag_sequence": "<div<span</span<span</span</div"
+        },
+        {
+          "id": "C",
+          "candidate_name": "柔和珐琅",
+          "theme_name": "柔和珐琅",
+          "stage_empty": false,
+          "track_count": 5,
+          "tag_sequence": "<div<span</span<span</span</div"
+        }
+      ],
+      "review_produced": false,
+      "result_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-source-r2\\result.json"
+    },
+    {
+      "run": "normal-ai-source-r3-opacity",
+      "request_id": "4476630069394587b30a79d546de0d06",
+      "passed": false,
+      "source_settings_unchanged": true,
+      "elapsed_seconds": 35.5,
+      "failure": {
+        "category": "provider_error",
+        "error": "candidates[0].generated_source: GSAP主题的所有图层应放在cueHtml中，统一随cue结束清除",
+        "phase": "FAILED",
+        "request_id": "4476630069394587b30a79d546de0d06"
+      },
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "source_identity": {
+        "app_version": "0.2.0",
+        "git_sha": "0fe837c3da02e57699df31b2de2a25b8ec334e4b",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "e868b8e6068f6cd03ff46c92a2afbc4557cabfccea6ad1e90aa461908c4c7d9f",
+        "source_file_count": 565,
+        "mode": "source"
+      },
+      "raw_response_sha256": "099fa7bd0d5e6946786c3c99ea18e51772bbe638c6a5dc16ca1e3630aaa270c3",
+      "original_bytes_sha256": "099fa7bd0d5e6946786c3c99ea18e51772bbe638c6a5dc16ca1e3630aaa270c3",
+      "candidates": [
+        {
+          "id": "A",
+          "candidate_name": "折纸奶白厚字",
+          "theme_name": "折纸奶白厚字",
+          "stage_empty": false,
+          "track_count": 2,
+          "tag_sequence": "<div<span</span<span</span</div"
+        },
+        {
+          "id": "B",
+          "candidate_name": "细金属切面字幕",
+          "theme_name": "细金属切面字幕",
+          "stage_empty": false,
+          "track_count": 2,
+          "tag_sequence": "<div<span</span<span</span</div"
+        },
+        {
+          "id": "C",
+          "candidate_name": "柔和珐琅字幕",
+          "theme_name": "柔和珐琅字幕",
+          "stage_empty": false,
+          "track_count": 2,
+          "tag_sequence": "<div<span</span<span</span</div"
+        }
+      ],
+      "review_produced": false,
+      "result_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-source-r3-opacity\\result.json"
+    },
+    {
+      "run": "normal-ai-source-r4-full-contract",
+      "request_id": "7be5f52c4b1a4d7ebebcf8b2f9551356",
+      "passed": false,
+      "source_settings_unchanged": true,
+      "elapsed_seconds": 58.984,
+      "failure": {
+        "category": "provider_error",
+        "error": "三个候选DOM同构，不能只换色与名称",
+        "phase": "FAILED",
+        "request_id": "7be5f52c4b1a4d7ebebcf8b2f9551356"
+      },
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "source_identity": {
+        "app_version": "0.2.0",
+        "git_sha": "eb8736d68db0e8f25ae22608b8969f3519a1aae9",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "0a810dc28c50f7e06810d092a49018202349a6b8dd003e3aa36cbd814ad6698f",
+        "source_file_count": 568,
+        "mode": "source"
+      },
+      "raw_response_sha256": "5892a3bbfa38079b314723f3061205be0a45335efa6b6e0bac46c59b855410bd",
+      "original_bytes_sha256": "5892a3bbfa38079b314723f3061205be0a45335efa6b6e0bac46c59b855410bd",
+      "candidates": [
+        {
+          "id": "A",
+          "candidate_name": "折纸奶白厚字",
+          "theme_name": "折纸奶白厚字",
+          "stage_empty": true,
+          "track_count": 8,
+          "tag_sequence": "<div<div</div<div</div<div<div</div<div</div</div<div</div</div"
+        },
+        {
+          "id": "B",
+          "candidate_name": "细金属切面字",
+          "theme_name": "细金属切面字",
+          "stage_empty": true,
+          "track_count": 8,
+          "tag_sequence": "<div<div</div<div</div<div</div<div</div</div"
+        },
+        {
+          "id": "C",
+          "candidate_name": "柔和珐琅字",
+          "theme_name": "柔和珐琅字",
+          "stage_empty": true,
+          "track_count": 8,
+          "tag_sequence": "<div<div</div<div</div<div</div<div</div</div"
+        }
+      ],
+      "review_produced": false,
+      "result_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-source-r4-full-contract\\result.json"
+    },
+    {
+      "run": "normal-ai-source-r5-full-feedback",
+      "request_id": "40ee72fabf35427397282a66b295fda4",
+      "passed": false,
+      "source_settings_unchanged": true,
+      "elapsed_seconds": 54.187,
+      "failure": {
+        "category": "provider_error",
+        "error": "三个候选DOM同构，不能只换色与名称",
+        "phase": "FAILED",
+        "request_id": "40ee72fabf35427397282a66b295fda4"
+      },
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "source_identity": {
+        "app_version": "0.2.0",
+        "git_sha": "eb8736d68db0e8f25ae22608b8969f3519a1aae9",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "0a810dc28c50f7e06810d092a49018202349a6b8dd003e3aa36cbd814ad6698f",
+        "source_file_count": 568,
+        "mode": "source"
+      },
+      "raw_response_sha256": "53ed9726dc3bd7eaa269720f6970b4f65d1b1888400468d79f22c06cba9ceec7",
+      "original_bytes_sha256": "53ed9726dc3bd7eaa269720f6970b4f65d1b1888400468d79f22c06cba9ceec7",
+      "candidates": [
+        {
+          "id": "A",
+          "candidate_name": "折纸奶白厚字",
+          "theme_name": "折纸奶白厚字",
+          "stage_empty": true,
+          "track_count": 9,
+          "tag_sequence": "<div<div</div<div</div<div</div<div</div<div</div<div</div</div"
+        },
+        {
+          "id": "B",
+          "candidate_name": "细金属切面字",
+          "theme_name": "细金属切面字",
+          "stage_empty": true,
+          "track_count": 5,
+          "tag_sequence": "<div</div<div</div<div</div<div</div"
+        },
+        {
+          "id": "C",
+          "candidate_name": "柔和珐琅字",
+          "theme_name": "柔和珐琅字",
+          "stage_empty": true,
+          "track_count": 5,
+          "tag_sequence": "<div</div<div</div<div</div<div</div"
+        }
+      ],
+      "review_produced": false,
+      "result_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-source-r5-full-feedback\\result.json"
+    },
+    {
+      "run": "normal-ai-source-r6-structural-brief",
+      "request_id": "3be8fff6697849ff904006ded04f73fc",
+      "passed": false,
+      "source_settings_unchanged": true,
+      "elapsed_seconds": 51.547,
+      "failure": {
+        "category": "provider_error",
+        "error": "candidates[2].generated_source: motionSpec.tracks[2].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。",
+        "phase": "FAILED",
+        "request_id": "3be8fff6697849ff904006ded04f73fc"
+      },
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "source_identity": {
+        "app_version": "0.2.0",
+        "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+        "source_file_count": 570,
+        "mode": "source"
+      },
+      "raw_response_sha256": "016fe21685e506d9cc7bebe3a9486e4107b6db9733b2d5aacff31799fd1d8ad7",
+      "original_bytes_sha256": "016fe21685e506d9cc7bebe3a9486e4107b6db9733b2d5aacff31799fd1d8ad7",
+      "candidates": [
+        {
+          "id": "A",
+          "candidate_name": "折纸字幕",
+          "theme_name": "折纸字幕",
+          "stage_empty": true,
+          "track_count": 8,
+          "track_selectors": [
+            ".paper-group",
+            ".paper-text",
+            ".fold-corner-left",
+            ".fold-corner-right",
+            ".fold-line",
+            ".fold-corner-left",
+            ".fold-corner-right",
+            ".paper-group"
+          ],
+          "tag_sequence": "<div<div</div<div<span</span<span</span<span</span</div</div"
+        },
+        {
+          "id": "B",
+          "candidate_name": "细金属切面字幕",
+          "theme_name": "细金属切面字幕",
+          "stage_empty": true,
+          "track_count": 8,
+          "track_selectors": [
+            ".metal-group",
+            ".metal-text",
+            ".slice-left",
+            ".slice-right",
+            ".edge-bottom",
+            ".slice-left",
+            ".slice-right",
+            ".metal-group"
+          ],
+          "tag_sequence": "<div<span</span<span</span<span</span<span</span</div"
+        },
+        {
+          "id": "C",
+          "candidate_name": "柔和珐琅字幕",
+          "theme_name": "柔和珐琅字幕",
+          "stage_empty": true,
+          "track_count": 7,
+          "track_selectors": [
+            ".enamel-group",
+            ".enamel-text",
+            ".top-glow span",
+            ".bottom-thickness span",
+            ".top-glow span",
+            ".bottom-thickness span",
+            ".enamel-group"
+          ],
+          "tag_sequence": "<div<div<span</span</div<div<div<span</span</div<div<span</span</div</div</div"
+        }
+      ],
+      "review_produced": false,
+      "result_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-source-r6-structural-brief\\result.json",
+      "new_design_guidance": "Original complete brief plus approved concrete visual-role DOM grouping guidance for paper corners/crease, metal facets/rim and enamel top/bottom edge groups. All three actual returned tag structures differ; C violates the already-declared no-tag MotionSpec selector rule. This is a fresh guided Provider request, not a local source repair.",
+      "guidance_file": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-r6-structural-brief.txt",
+      "guidance_sha256": "c414c177a03978204531df82aecc7f2c3629524296cd48fc9ca8fdb456c10cd4",
+      "ledger_adapted_candidates": []
+    }
+  ],
+  "frozen_attempt": {
+    "request_id": "661bcccc171345f689bb850d6eba8944",
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+      "git_dirty": true,
+      "build_time": "2026-09-12T04:22:32Z",
+      "build_channel": "acceptance-name-playhead-receipt",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+      "source_file_count": 570,
+      "mode": "packaged"
+    },
+    "provider": {
+      "service": "deepseek",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "transport": "openai_compatible",
+      "endpoint_host": "api.deepseek.com"
+    },
+    "original_response_sha256": "4bf0999a1e52e526e5a1014887e7345d2b04973b22f5a3480880dec7421c64b4",
+    "original_response_matches_ledger": true,
+    "normal_entry_button": true,
+    "real_provider_worker": true,
+    "real_user_click": false,
+    "user_verified": false,
+    "technical_three_candidate_generation_passed": true,
+    "preview_frame_count": 15,
+    "candidate_renderer_shutdown_before_review": true,
+    "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210",
+    "time_to_review_needed_seconds": 53.703,
+    "independent_reviewers": [
+      "Codex /root",
+      "Codex /root/acceptance_inventory"
+    ],
+    "decision": "reject_all",
+    "selected_id": null,
+    "normal_workflow_completed": false,
+    "actual_buttons": [
+      "generate three directions"
+    ],
+    "generate_process_exit_code": 0,
+    "runner_passed": false,
+    "source_settings_unchanged": true,
+    "audit_exit_explanation": "Frozen audit has no explicit reject-all branch. Honest selected_id=null fails its selection precondition and closes normally. This is derivative of actual visual rejection, not a provider/name failure. No pick/apply/library-save/theme-project-save/reopen actions occurred.",
+    "visual_findings": "Both reviewers inspected all 15 images. Outline-like fragmented glyphs fail the requested readable thick milky lettering; all compositions sit upper-left; B left facet and C top edge are clipped; game composites overlap the test timecode. Actual exit alpha is zero for every pixel in all three PNGs.",
+    "source_vs_render_finding": {
+      "position": "All three original content groups are relative inline-blocks without bottom/center rules. Existing archive cue host has absolute inset:0 and default placement has x=originX=0.5,y=originY=0.5 (identity translation). No bottom-center declaration was lost; current top-left composition follows these actual declarations.",
+      "typography": "All three original appearances choose Cubic 11 regular 400, bold=false, size58, white #FFFFFF, and 2–3px text stroke. White color, font/size variables, source CSS and appearance are present unchanged in the rendered HTML. There is no original transparent text-fill rule. Pixel review found an outline-like fragmented result, but no computed-style or isolated glyph rerender was run, so a fill/raster cause is not proven or attributed solely to the model.",
+      "exit": "All three exit PNG alpha channels are programmatically checked below; an empty-looking black preview alone is not the basis."
+    },
+    "candidates": [
+      {
+        "id": "A",
+        "name": "折纸墨印",
+        "scores": {
+          "theme": 4,
+          "material": 4,
+          "typography": 3,
+          "composition": 3,
+          "color": 6
+        },
+        "decision": "rejected",
+        "source_hash": "e99ba6cb3a3aa147ff8f119f5e23374e4e1b3bded5c7d37a9810585d3284759d",
+        "preview_hash": "8658dcf6a677f2fb25630015587b03406912e746848b785e413c874128e3240c"
+      },
+      {
+        "id": "B",
+        "name": "金属切面",
+        "scores": {
+          "theme": 4,
+          "material": 4,
+          "typography": 3,
+          "composition": 3,
+          "color": 6
+        },
+        "decision": "rejected",
+        "source_hash": "e66f7678f9c46c08984ed0f96cd5ba4fed2f3f775793299267e9942fddb10142",
+        "preview_hash": "19255e3f24fee588ddae9088cba14b043676c2ad5075481e6aae24eff790a1e0"
+      },
+      {
+        "id": "C",
+        "name": "柔和珐琅",
+        "scores": {
+          "theme": 3,
+          "material": 3,
+          "typography": 3,
+          "composition": 2,
+          "color": 6
+        },
+        "decision": "rejected",
+        "source_hash": "65da345206b2ec31dd12090360738ad8976e6d6320a2f63b17c0b59a4c1e3a59",
+        "preview_hash": "9ef8c9281ca8828e93adb0037261271255f8a5a049de3c38cd35f0d2edd9a2a1"
+      }
+    ],
+    "private_raw_retained_only_in_tmp": true,
+    "performance_fixture": {
+      "fixture": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\ai-performance-fixtures\\final-exe-visual-rejected-A\\theme.json",
+      "fixture_bytes_sha256": "e47a3cabb99e9661ace1fb705608eb71efd5f4688f1dd4d320a08ee25280cca4",
+      "generated_source_canonical_sha256": "e99ba6cb3a3aa147ff8f119f5e23374e4e1b3bded5c7d37a9810585d3284759d",
+      "request_id": "661bcccc171345f689bb850d6eba8944",
+      "candidate_id": "A",
+      "name": "折纸墨印",
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+        "git_dirty": true,
+        "build_time": "2026-09-12T04:22:32Z",
+        "build_channel": "acceptance-name-playhead-receipt",
+        "packaged": true,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+        "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+        "source_file_count": 570,
+        "mode": "packaged"
+      },
+      "original_provider_response": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\creative\\provider-original.txt",
+      "original_response_sha256": "4bf0999a1e52e526e5a1014887e7345d2b04973b22f5a3480880dec7421c64b4",
+      "original_ledger": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\creative\\ledger.json",
+      "original_ledger_bytes_sha256": "a55e00d0e8adde342c14b8d5d334939ac4588fa58e45ae661eb5ad3634728005",
+      "source_unchanged": true,
+      "candidate_technical_validation_passed": true,
+      "complete_set_technical_validation_passed": true,
+      "visual_rejected": true,
+      "rejection_manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210",
+      "review_file": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\visual-review-rejection.json",
+      "normal_workflow_completed": false,
+      "selected": false,
+      "applied": false,
+      "saved_to_library": false,
+      "saved_project_with_theme": false,
+      "reopened": false,
+      "purpose": "Exact technical-valid but visually rejected A theme for isolated performance measurements only. Never label accepted or normal AI roundtrip passed."
+    }
+  }
+}

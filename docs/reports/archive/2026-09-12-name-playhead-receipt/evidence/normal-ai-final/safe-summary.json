@@ -1,0 +1,142 @@
+{
+  "request_id": "661bcccc171345f689bb850d6eba8944",
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+    "git_dirty": true,
+    "build_time": "2026-09-12T04:22:32Z",
+    "build_channel": "acceptance-name-playhead-receipt",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+    "source_file_count": 570,
+    "mode": "packaged"
+  },
+  "provider": {
+    "service": "deepseek",
+    "provider": "deepseek",
+    "model": "deepseek-v4-pro",
+    "transport": "openai_compatible",
+    "endpoint_host": "api.deepseek.com"
+  },
+  "original_response_sha256": "4bf0999a1e52e526e5a1014887e7345d2b04973b22f5a3480880dec7421c64b4",
+  "original_response_matches_ledger": true,
+  "normal_entry_button": true,
+  "real_provider_worker": true,
+  "real_user_click": false,
+  "user_verified": false,
+  "technical_three_candidate_generation_passed": true,
+  "preview_frame_count": 15,
+  "candidate_renderer_shutdown_before_review": true,
+  "manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210",
+  "time_to_review_needed_seconds": 53.703,
+  "independent_reviewers": [
+    "Codex /root",
+    "Codex /root/acceptance_inventory"
+  ],
+  "decision": "reject_all",
+  "selected_id": null,
+  "normal_workflow_completed": false,
+  "actual_buttons": [
+    "generate three directions"
+  ],
+  "generate_process_exit_code": 0,
+  "runner_passed": false,
+  "source_settings_unchanged": true,
+  "audit_exit_explanation": "Frozen audit has no explicit reject-all branch. Honest selected_id=null fails its selection precondition and closes normally. This is derivative of actual visual rejection, not a provider/name failure. No pick/apply/library-save/theme-project-save/reopen actions occurred.",
+  "visual_findings": "Both reviewers inspected all 15 images. Outline-like fragmented glyphs fail the requested readable thick milky lettering; all compositions sit upper-left; B left facet and C top edge are clipped; game composites overlap the test timecode. Actual exit alpha is zero for every pixel in all three PNGs.",
+  "source_vs_render_finding": {
+    "position": "All three original content groups are relative inline-blocks without bottom/center rules. Existing archive cue host has absolute inset:0 and default placement has x=originX=0.5,y=originY=0.5 (identity translation). No bottom-center declaration was lost; current top-left composition follows these actual declarations.",
+    "typography": "All three original appearances choose Cubic 11 regular 400, bold=false, size58, white #FFFFFF, and 2–3px text stroke. White color, font/size variables, source CSS and appearance are present unchanged in the rendered HTML. There is no original transparent text-fill rule. Pixel review found an outline-like fragmented result, but no computed-style or isolated glyph rerender was run, so a fill/raster cause is not proven or attributed solely to the model.",
+    "exit": "All three exit PNG alpha channels are programmatically checked below; an empty-looking black preview alone is not the basis."
+  },
+  "candidates": [
+    {
+      "id": "A",
+      "name": "折纸墨印",
+      "scores": {
+        "theme": 4,
+        "material": 4,
+        "typography": 3,
+        "composition": 3,
+        "color": 6
+      },
+      "decision": "rejected",
+      "source_hash": "e99ba6cb3a3aa147ff8f119f5e23374e4e1b3bded5c7d37a9810585d3284759d",
+      "preview_hash": "8658dcf6a677f2fb25630015587b03406912e746848b785e413c874128e3240c"
+    },
+    {
+      "id": "B",
+      "name": "金属切面",
+      "scores": {
+        "theme": 4,
+        "material": 4,
+        "typography": 3,
+        "composition": 3,
+        "color": 6
+      },
+      "decision": "rejected",
+      "source_hash": "e66f7678f9c46c08984ed0f96cd5ba4fed2f3f775793299267e9942fddb10142",
+      "preview_hash": "19255e3f24fee588ddae9088cba14b043676c2ad5075481e6aae24eff790a1e0"
+    },
+    {
+      "id": "C",
+      "name": "柔和珐琅",
+      "scores": {
+        "theme": 3,
+        "material": 3,
+        "typography": 3,
+        "composition": 2,
+        "color": 6
+      },
+      "decision": "rejected",
+      "source_hash": "65da345206b2ec31dd12090360738ad8976e6d6320a2f63b17c0b59a4c1e3a59",
+      "preview_hash": "9ef8c9281ca8828e93adb0037261271255f8a5a049de3c38cd35f0d2edd9a2a1"
+    }
+  ],
+  "private_raw_retained_only_in_tmp": true,
+  "performance_fixture": {
+    "fixture": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\ai-performance-fixtures\\final-exe-visual-rejected-A\\theme.json",
+    "fixture_bytes_sha256": "e47a3cabb99e9661ace1fb705608eb71efd5f4688f1dd4d320a08ee25280cca4",
+    "generated_source_canonical_sha256": "e99ba6cb3a3aa147ff8f119f5e23374e4e1b3bded5c7d37a9810585d3284759d",
+    "request_id": "661bcccc171345f689bb850d6eba8944",
+    "candidate_id": "A",
+    "name": "折纸墨印",
+    "provider": {
+      "service": "deepseek",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "transport": "openai_compatible",
+      "endpoint_host": "api.deepseek.com"
+    },
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+      "git_dirty": true,
+      "build_time": "2026-09-12T04:22:32Z",
+      "build_channel": "acceptance-name-playhead-receipt",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+      "source_file_count": 570,
+      "mode": "packaged"
+    },
+    "original_provider_response": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\creative\\provider-original.txt",
+    "original_response_sha256": "4bf0999a1e52e526e5a1014887e7345d2b04973b22f5a3480880dec7421c64b4",
+    "original_ledger": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\creative\\ledger.json",
+    "original_ledger_bytes_sha256": "a55e00d0e8adde342c14b8d5d334939ac4588fa58e45ae661eb5ad3634728005",
+    "source_unchanged": true,
+    "candidate_technical_validation_passed": true,
+    "complete_set_technical_validation_passed": true,
+    "visual_rejected": true,
+    "rejection_manifest_hash": "82c34182e4950b7191bb8cfb86c96d635131eea9e84d591afd0be5d6ce093210",
+    "review_file": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\visual-review-rejection.json",
+    "normal_workflow_completed": false,
+    "selected": false,
+    "applied": false,
+    "saved_to_library": false,
+    "saved_project_with_theme": false,
+    "reopened": false,
+    "purpose": "Exact technical-valid but visually rejected A theme for isolated performance measurements only. Never label accepted or normal AI roundtrip passed."
+  }
+}

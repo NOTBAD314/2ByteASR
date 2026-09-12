@@ -1,0 +1,59 @@
+{
+  "commit": "12933d5",
+  "scope": "Final export publication and transient completion receipts; no Qt or renderer execution for this supplementary fix",
+  "findings": [
+    "Initial target-exists checks did not protect against a competing export creating the same file before final os.replace.",
+    "A final progress/trace callback exception could erase a receipt and report failure after validated bytes were already published.",
+    "A post-publication exception mentioning hardware failure could incorrectly trigger a second native encode attempt."
+  ],
+  "changes": [
+    "overwrite_existing=False uses atomic no-replace publication: Windows os.rename, POSIX same-filesystem os.link followed by staging cleanup. No exists-then-replace race.",
+    "Explicit overwrite_existing=True retains os.replace behavior.",
+    "Receipt data is prepared before the final cancellation check and file commit. Cancellation before commit clears receipt and preserves existing output.",
+    "The three render routes isolate final progress/trace exceptions and record observer name plus exception type in completion_warnings.",
+    "After a recorded publication, outer render ownership retains successful output/receipt on ordinary late exceptions. Native encoder fallback cannot run again after publication.",
+    "Temporary cleanup failure after the POSIX hard-link commit is diagnostic; the committed output and receipt remain successful."
+  ],
+  "tests": {
+    "new_file": "tests/test_export_publication_ownership.py",
+    "new_tests": 10,
+    "initial_red": {
+      "failed": 4,
+      "passed": 3,
+      "seconds": 0.18,
+      "log": "export-publication-red.log"
+    },
+    "additional_fallback_red": {
+      "failed": 1,
+      "deselected": 9,
+      "seconds": 0.13,
+      "log": "export-publication-fallback-red.log"
+    },
+    "final_receipt_suite": {
+      "passed": 23,
+      "failed": 0,
+      "seconds": 0.34,
+      "log": "export-publication-green.log"
+    },
+    "related_queue_overwrite_fallback": {
+      "passed": 5,
+      "deselected": 9,
+      "seconds": 0.3,
+      "log": "export-publication-related.log"
+    },
+    "runtime_limit": "Pure temporary-byte and mocked-observer tests. Existing/source/frozen real export evidence remains owned by the root acceptance workflow."
+  },
+  "review_boundaries": {
+    "nested_receipt": "prepared_video_job dataclasses.replace shares one receipt; only the outer uncommitted exception path clears it. Nested cancellation propagates to the outer owner.",
+    "legacy_ui_callback": "The completion page rejects mismatched metadata by output path. This change does not add complete generation-based stale signal rejection; the existing UI has one worker guarded by _running.",
+    "stage_location": "Native, static and advanced outputs stage beside or underneath the final output directory, preserving same-filesystem publication. No cross-filesystem copy fallback was introduced."
+  },
+  "files": [
+    "twobyteasr/export_validation.py",
+    "twobyteasr/studio_render.py",
+    "twobyteasr/advanced_renderer.py",
+    "twobyteasr/static_caption_export.py",
+    "tests/test_export_publication_ownership.py",
+    "tests/test_export_receipt_statistics.py"
+  ]
+}

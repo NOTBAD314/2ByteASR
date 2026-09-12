@@ -1,0 +1,175 @@
+{
+  "passed": false,
+  "source_settings_unchanged": true,
+  "processes": [
+    {
+      "phase": "generate",
+      "exit_code": 0,
+      "result": {
+        "passed": false,
+        "phase": "generate",
+        "real_user_click": false,
+        "user_verified": false,
+        "checks": [
+          {
+            "name": "configured model retained by actual provider registry",
+            "passed": true
+          },
+          {
+            "name": "configured service retained by actual provider registry",
+            "passed": true
+          },
+          {
+            "name": "generate three directions visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "ordinary generation created real provider worker",
+            "passed": true
+          },
+          {
+            "name": "candidate preview worker completed renderer shutdown",
+            "passed": true
+          },
+          {
+            "name": "exactly three authored provider candidates",
+            "passed": true
+          },
+          {
+            "name": "three candidates keep distinct stable ids",
+            "passed": true
+          },
+          {
+            "name": "candidate A has five real preview files",
+            "passed": true
+          },
+          {
+            "name": "candidate A has nonempty name",
+            "passed": true
+          },
+          {
+            "name": "candidate A has actual provider response provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate A response bytes match recorded provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate A preserves requested provider and model",
+            "passed": true
+          },
+          {
+            "name": "candidate B has five real preview files",
+            "passed": true
+          },
+          {
+            "name": "candidate B has nonempty name",
+            "passed": true
+          },
+          {
+            "name": "candidate B has actual provider response provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate B response bytes match recorded provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate B preserves requested provider and model",
+            "passed": true
+          },
+          {
+            "name": "candidate C has five real preview files",
+            "passed": true
+          },
+          {
+            "name": "candidate C has nonempty name",
+            "passed": true
+          },
+          {
+            "name": "candidate C has actual provider response provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate C response bytes match recorded provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate C preserves requested provider and model",
+            "passed": true
+          },
+          {
+            "name": "review binds this exact preview manifest",
+            "passed": true
+          },
+          {
+            "name": "review selects one actual candidate",
+            "passed": false
+          }
+        ],
+        "actual_buttons": [
+          "generate three directions"
+        ],
+        "states": [
+          {
+            "label": "generating",
+            "elapsed_seconds": 1.172,
+            "phase": "PROVIDER",
+            "request_id": "661bcccc171345f689bb850d6eba8944",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "label": "awaiting-actual-visual-review",
+            "elapsed_seconds": 53.703,
+            "phase": "VISUAL_REVIEW",
+            "request_id": "661bcccc171345f689bb850d6eba8944",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "label": "failed",
+            "elapsed_seconds": 459.531,
+            "phase": "VISUAL_REVIEW",
+            "request_id": "661bcccc171345f689bb850d6eba8944",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "96830567982ed376084eb1b72803016e38af4412",
+          "git_dirty": true,
+          "build_time": "2026-09-12T04:22:32Z",
+          "build_channel": "acceptance-name-playhead-receipt",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\name-playhead-receipt-20260912-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd",
+          "source_file_count": 570,
+          "mode": "packaged"
+        },
+        "provider": {
+          "service": "deepseek",
+          "provider": "deepseek",
+          "model": "deepseek-v4-pro",
+          "transport": "openai_compatible",
+          "endpoint_host": "api.deepseek.com"
+        },
+        "request_id": "661bcccc171345f689bb850d6eba8944",
+        "error": "Traceback (most recent call last):\n  File \"twobyteasr\\normal_ai_entry_audit.py\", line 167, in run\n    check('review selects one actual candidate', review.get('selected_id') in {c['id'] for c in concepts})\n  File \"twobyteasr\\normal_ai_entry_audit.py\", line 47, in check\n    raise AssertionError(name)\nAssertionError: review selects one actual candidate\n",
+        "failure": {
+          "category": "",
+          "error": "",
+          "phase": "VISUAL_REVIEW",
+          "request_id": "661bcccc171345f689bb850d6eba8944"
+        },
+        "elapsed_seconds": 459.625
+      }
+    }
+  ],
+  "elapsed_seconds": 468.296
+}

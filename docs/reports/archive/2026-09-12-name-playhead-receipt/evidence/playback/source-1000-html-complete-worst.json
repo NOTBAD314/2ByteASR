@@ -1,0 +1,598 @@
+{
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "7504b09757b3df7380bdd46f797667d76352443c",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "<workspace>\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "5ea33b6a15d7e26215efad94236364b729f02cb3d7d81d6cabeda3d37be06fc9",
+    "source_file_count": 568,
+    "mode": "source"
+  },
+  "configuration": {
+    "ablation": "none",
+    "selected": true,
+    "panels": "both",
+    "probe_detail": "light",
+    "dpr": 1.5,
+    "width": 1320,
+    "height": 880,
+    "playback_rate": 1.0,
+    "video_fps": [
+      59.994196662788006
+    ],
+    "visual_timer_ms": 16,
+    "ui_flush_timer_ms": 16,
+    "cues": 2000,
+    "tracks": 2,
+    "speaker_records": 2,
+    "timeline_window_ms": 30000,
+    "follow": true,
+    "list_visible": true,
+    "inspector_visible": true
+  },
+  "measurement_limits": [
+    "Windows native messages and Qt dispatcher are observed in this test process; no DWM physical scanout claim.",
+    "Windows thread_time has coarse accounting; cpu_ms below its resolution cannot classify a native wait.",
+    "Watchdog stack names exclude locals; GC start/stop and callback wall time share perf_counter.",
+    "The detailed probe is opt-in, uses bounded memory, and does not write during playback."
+  ],
+  "omitted_probe_stages": [
+    "Qt dispatcher/events",
+    "native messages",
+    "watchdog/GIL stacks",
+    "worker/GUI method spans"
+  ],
+  "checks": {
+    "boundaries_crossed": true,
+    "boundary_p99_le_20": false,
+    "moving_paint_max_le_33_4": false,
+    "heartbeat_max_le_50": true,
+    "boundary_ordinary_p95_delta_le_4": false,
+    "sampled_every_cue": true,
+    "selected_unchanged": true,
+    "paused_final": true,
+    "playback_rate_1x": true,
+    "gc_restored_after_pause": true,
+    "no_edit_side_effects": true,
+    "native_capture_written": true,
+    "paused_capture_seek_kept_intent": true
+  },
+  "worst_interval": {
+    "at": 9341.5403883,
+    "end": 9341.603712,
+    "ms": 63.323700000182725,
+    "project_ms": 28596,
+    "next_ms": 28657,
+    "boundary": true
+  },
+  "worst_timeline": [
+    {
+      "at": 9341.4922201,
+      "stage": "playhead_paint",
+      "ms": 0.1356999982817797,
+      "project_ms": 28546,
+      "pixel_x": 666,
+      "relative_ms": -48.168199999054195
+    },
+    {
+      "at": 9341.4922229,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28546,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": -48.16539999956149
+    },
+    {
+      "at": 9341.4923599,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28546,
+      "relative_ms": -48.02840000047581
+    },
+    {
+      "at": 9341.4936767,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 6.188700001075631,
+      "project_ms": 28546,
+      "relative_ms": -46.711599999980535
+    },
+    {
+      "at": 9341.497321,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 3.644899999926565,
+      "project_ms": 28546,
+      "relative_ms": -43.0672999991657
+    },
+    {
+      "at": 9341.5023504,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 5.02760000017588,
+      "project_ms": 28546,
+      "relative_ms": -38.037899999835645
+    },
+    {
+      "at": 9341.5055134,
+      "stage": "apply_playhead",
+      "ms": 1.0949000006803544,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28561,
+      "relative_ms": -34.87490000043181
+    },
+    {
+      "at": 9341.5055537,
+      "stage": "playhead_target",
+      "ms": 0.07649999861314427,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28561,
+      "relative_ms": -34.834599999157945
+    },
+    {
+      "at": 9341.5056152,
+      "stage": "playhead_update_request",
+      "thread": 45608,
+      "project_ms": 28561,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": -34.77310000016587
+    },
+    {
+      "at": 9341.5080672,
+      "stage": "playhead_paint",
+      "ms": 0.11489999997138511,
+      "project_ms": 28561,
+      "pixel_x": 667,
+      "relative_ms": -32.32109999953536
+    },
+    {
+      "at": 9341.5080697,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28561,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": -32.31860000050801
+    },
+    {
+      "at": 9341.5081861,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28561,
+      "relative_ms": -32.202200000028824
+    },
+    {
+      "at": 9341.509666,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 7.316100000025472,
+      "project_ms": 28561,
+      "relative_ms": -30.72229999997944
+    },
+    {
+      "at": 9341.5123132,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 2.648299998327275,
+      "project_ms": 28561,
+      "relative_ms": -28.075099999114173
+    },
+    {
+      "at": 9341.5169562,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 4.64300000021467,
+      "project_ms": 28561,
+      "relative_ms": -23.432100000718492
+    },
+    {
+      "at": 9341.5212732,
+      "stage": "apply_playhead",
+      "ms": 1.1632999994617421,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28578,
+      "relative_ms": -19.115099999908125
+    },
+    {
+      "at": 9341.5213121,
+      "stage": "playhead_target",
+      "ms": 0.08940000043367036,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28578,
+      "relative_ms": -19.076200000199606
+    },
+    {
+      "at": 9341.521374,
+      "stage": "playhead_update_request",
+      "thread": 45608,
+      "project_ms": 28578,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": -19.01429999998072
+    },
+    {
+      "at": 9341.5225625,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 5.60589999986405,
+      "project_ms": 28578,
+      "relative_ms": -17.825799999627634
+    },
+    {
+      "at": 9341.5239699,
+      "stage": "playhead_paint",
+      "ms": 0.12200000128359534,
+      "project_ms": 28578,
+      "pixel_x": 667,
+      "relative_ms": -16.41840000047523
+    },
+    {
+      "at": 9341.5239723,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28578,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": -16.41600000039034
+    },
+    {
+      "at": 9341.5240959,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28578,
+      "relative_ms": -16.29239999965648
+    },
+    {
+      "at": 9341.5269556,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 4.393500001242501,
+      "project_ms": 28578,
+      "relative_ms": -13.432699999611941
+    },
+    {
+      "at": 9341.5317184,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 4.762599999594386,
+      "project_ms": 28578,
+      "relative_ms": -8.669900000313646
+    },
+    {
+      "at": 9341.5375099,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 5.790100000012899,
+      "project_ms": 28578,
+      "relative_ms": -2.878400000554393
+    },
+    {
+      "at": 9341.5377567,
+      "stage": "apply_playhead",
+      "ms": 1.1496000006445684,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28596,
+      "relative_ms": -2.631600000313483
+    },
+    {
+      "at": 9341.5377948,
+      "stage": "playhead_target",
+      "ms": 0.07410000034724362,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28596,
+      "relative_ms": -2.593499999420601
+    },
+    {
+      "at": 9341.5378549,
+      "stage": "playhead_update_request",
+      "thread": 45608,
+      "project_ms": 28596,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": -2.533400000174879
+    },
+    {
+      "at": 9341.5403883,
+      "stage": "playhead_paint",
+      "ms": 0.12120000064896885,
+      "project_ms": 28596,
+      "pixel_x": 668,
+      "relative_ms": 0.0
+    },
+    {
+      "at": 9341.540392,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28596,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": 0.003700000888784416
+    },
+    {
+      "at": 9341.5405131,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28596,
+      "relative_ms": 0.12480000077630393
+    },
+    {
+      "at": 9341.5424516,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 4.942699999446631,
+      "project_ms": 28596,
+      "relative_ms": 2.063300000372692
+    },
+    {
+      "at": 9341.5713903,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 28.935000000274158,
+      "project_ms": 28596,
+      "relative_ms": 31.001999999716645
+    },
+    {
+      "at": 9341.5715569,
+      "stage": "apply_playhead",
+      "ms": 4.96729999940726,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28630,
+      "relative_ms": 31.168600000455626
+    },
+    {
+      "at": 9341.571595,
+      "stage": "playhead_target",
+      "ms": 0.12440000136848539,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28630,
+      "relative_ms": 31.20669999952952
+    },
+    {
+      "at": 9341.5716516,
+      "stage": "playhead_update_request",
+      "thread": 45608,
+      "project_ms": 28630,
+      "dirty_rects": 3,
+      "dirty_width": 89,
+      "dirty_height": 255,
+      "relative_ms": 31.263299999409355
+    },
+    {
+      "at": 9341.5967257,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 25.335399999676156,
+      "project_ms": 28630,
+      "relative_ms": 56.3373999993928
+    },
+    {
+      "at": 9341.5973692,
+      "stage": "apply_playhead",
+      "ms": 0.9273999985452974,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28657,
+      "relative_ms": 56.98090000078082
+    },
+    {
+      "at": 9341.5973848,
+      "stage": "playhead_target",
+      "ms": 0.06899999971210491,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28657,
+      "relative_ms": 56.99649999951362
+    },
+    {
+      "at": 9341.5974452,
+      "stage": "playhead_update_request",
+      "thread": 45608,
+      "project_ms": 28657,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 57.0568999992247
+    },
+    {
+      "at": 9341.603712,
+      "stage": "playhead_paint",
+      "ms": 0.10309999925084412,
+      "project_ms": 28657,
+      "pixel_x": 670,
+      "relative_ms": 63.323700000182725
+    },
+    {
+      "at": 9341.6037149,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28657,
+      "dirty_width": 1320,
+      "dirty_height": 269,
+      "relative_ms": 63.32660000043688
+    },
+    {
+      "at": 9341.6038191,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28657,
+      "relative_ms": 63.43080000078771
+    },
+    {
+      "at": 9341.6187442,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 22.018600000592414,
+      "project_ms": 28657,
+      "relative_ms": 78.35589999922377
+    },
+    {
+      "at": 9341.6190084,
+      "stage": "apply_playhead",
+      "ms": 1.253599999472499,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28680,
+      "relative_ms": 78.62010000098962
+    },
+    {
+      "at": 9341.6190433,
+      "stage": "playhead_target",
+      "ms": 0.10819999988598283,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28680,
+      "relative_ms": 78.654999999344
+    },
+    {
+      "at": 9341.6191063,
+      "stage": "playhead_update_request",
+      "thread": 45608,
+      "project_ms": 28680,
+      "dirty_rects": 3,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": 78.71800000066287
+    },
+    {
+      "at": 9341.623049,
+      "stage": "playhead_paint",
+      "ms": 0.12040000001434237,
+      "project_ms": 28680,
+      "pixel_x": 671,
+      "relative_ms": 82.66069999990577
+    },
+    {
+      "at": 9341.6230515,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28680,
+      "dirty_width": 87,
+      "dirty_height": 255,
+      "relative_ms": 82.66320000075211
+    },
+    {
+      "at": 9341.6231732,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28680,
+      "relative_ms": 82.78489999975136
+    },
+    {
+      "at": 9341.6291667,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 10.423800000353367,
+      "project_ms": 28680,
+      "relative_ms": 88.77840000059223
+    },
+    {
+      "at": 9341.6346203,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 5.452699999295874,
+      "project_ms": 28680,
+      "relative_ms": 94.23199999946519
+    },
+    {
+      "at": 9341.6347652,
+      "stage": "apply_playhead",
+      "ms": 1.0100999988935655,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28697,
+      "relative_ms": 94.3769000004977
+    },
+    {
+      "at": 9341.6347937,
+      "stage": "playhead_target",
+      "ms": 0.054900001487112604,
+      "cpu_ms": 0.0,
+      "thread": 45608,
+      "project_ms": 28697,
+      "relative_ms": 94.40539999923203
+    },
+    {
+      "at": 9341.6348433,
+      "stage": "playhead_update_request",
+      "thread": 45608,
+      "project_ms": 28697,
+      "dirty_rects": 3,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 94.4550000003801
+    },
+    {
+      "at": 9341.6374703,
+      "stage": "playhead_paint",
+      "ms": 0.11269999959040433,
+      "project_ms": 28697,
+      "pixel_x": 671,
+      "relative_ms": 97.08200000022771
+    },
+    {
+      "at": 9341.6374727,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28697,
+      "dirty_width": 88,
+      "dirty_height": 255,
+      "relative_ms": 97.0844000003126
+    },
+    {
+      "at": 9341.6375868,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28697,
+      "relative_ms": 97.19849999964936
+    },
+    {
+      "at": 9341.6418036,
+      "stage": "gui_heartbeat",
+      "thread": 45608,
+      "delta_ms": 7.183900001109578,
+      "project_ms": 28697,
+      "relative_ms": 101.41529999964405
+    },
+    {
+      "at": 9341.6453073,
+      "stage": "playhead_paint",
+      "ms": 0.09950000094249845,
+      "project_ms": 28697,
+      "pixel_x": 671,
+      "relative_ms": 104.91899999942689
+    },
+    {
+      "at": 9341.64531,
+      "stage": "cursor_paint_begin",
+      "thread": 45608,
+      "project_ms": 28697,
+      "dirty_width": 1320,
+      "dirty_height": 269,
+      "relative_ms": 104.92169999997714
+    },
+    {
+      "at": 9341.6454106,
+      "stage": "cursor_paint_end",
+      "thread": 45608,
+      "project_ms": 28697,
+      "relative_ms": 105.02230000020063
+    }
+  ],
+  "event_count": 125617
+}
