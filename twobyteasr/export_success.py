@@ -117,14 +117,14 @@ class ExportSuccessPanel(QWidget):
         self.copy.clicked.connect(lambda:QApplication.clipboard().setText(self.path.full_text))
         pathrow.addWidget(self.path,1,Qt.AlignmentFlag.AlignBottom);pathrow.addWidget(self.copy);detail.addLayout(pathrow)
         self.content.addWidget(self.info,5);layout.addLayout(self.content)
-        self.actions=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.actions.setSpacing(12)
+        self.primary_actions=QBoxLayout(QBoxLayout.Direction.LeftToRight);self.primary_actions.setSpacing(12)
         self.play=QPushButton('播放成片');self.play.setObjectName('successOpenVideo');self.play.clicked.connect(play)
         self.reveal=QPushButton('在文件夹中显示');self.reveal.setObjectName('successOpenFolder');self.reveal.clicked.connect(reveal)
         for button in (self.play,self.reveal):
             button.setFixedHeight(60)
             button.setSizePolicy(QSizePolicy.Policy.Expanding,QSizePolicy.Policy.Fixed)
-            self.actions.addWidget(button,1)
-        layout.addLayout(self.actions)
+            self.primary_actions.addWidget(button,1)
+        layout.addLayout(self.primary_actions)
         self.error=QLabel();self.error.setWordWrap(True);self.error.setObjectName('exportFailureTitle');self.error.hide();layout.addWidget(self.error)
         footer=QHBoxLayout()
         self.back=QPushButton('返回剪辑');self.back.setObjectName('exportSuccessTertiary');self.back.clicked.connect(back)
@@ -140,4 +140,4 @@ class ExportSuccessPanel(QWidget):
         super().resizeEvent(event)
         narrow=self.width()<1000
         self.content.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
-        self.actions.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
+        self.primary_actions.setDirection(QBoxLayout.Direction.TopToBottom if narrow else QBoxLayout.Direction.LeftToRight)
