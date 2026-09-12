@@ -4,6 +4,7 @@ Subtitle Studio."""
 
 from __future__ import annotations
 from .playback_probe import measured
+from .caption_frame_time import caption_sample_transaction
 
 import copy
 import os
@@ -107,6 +108,19 @@ class StudioAdvancedFlowMixin:
                 getattr(revision,'visual_revision',0),prepared.pixel_content_key or prepared.snapshot_hash,*self._caption_pixel_target(prepared))
 
     def _prepare_caption_pixels(self, cue_ids):
+        direct=(not getattr(self.video,'_paused',True) and getattr(self,'_playback_mode','source')=='source'
+            and not getattr(self,'_subtitle_transform_interactive',False)
+            and not getattr(self,'_multitrack_composition_active',False)
+            and not getattr(getattr(self.video,'_playback_clock',None),'exact_seek_pending',False))
+        revision=getattr(getattr(self,'_revision_store',None),'render',None)
+        target=self.position_overlay._content_rect().toRect()
+        token=(getattr(revision,'project_id',''),getattr(revision,'mapping_revision',0),getattr(revision,'visual_revision',0),
+            *target.getRect(),tuple(sorted(self._subtitle_track_visibility.items())))
+        boundary=getattr(getattr(self.video,'controller',None),'_caption_boundary_publisher',None)
+        if boundary is not None and boundary.token!=token:self.video.clear_caption_boundaries()
+        if not direct:
+            clear=getattr(self.video,'clear_caption_boundaries',None)
+            if callable(clear):clear()
         prepared_cues=[self._prepared_caption(cue_id) for cue_id in cue_ids]
         prepared_cues=[item for item in prepared_cues if item is not None and item.route.engine=='remotion']
         if not prepared_cues:return
@@ -117,7 +131,15 @@ class StudioAdvancedFlowMixin:
             cache.ready.connect(self._caption_pixels_ready)
             cache.failed.connect(lambda key,error:self._studio_trace('CAPTION_PIXELS_FAILED',key=str(key),error=error))
         for prepared in prepared_cues:
-            cache.request(self._caption_pixel_key(prepared),prepared.snapshot,prepared.web,*self._caption_pixel_target(prepared))
+            key=self._caption_pixel_key(prepared)
+            cache.request(key,prepared.snapshot,prepared.web,*self._caption_pixel_target(prepared))
+            pixels=cache.get(key)
+            snapshot=prepared.snapshot
+            cue=self.session.runtime.cue_by_id.get(snapshot.cue_id)
+            if (direct and pixels is not None and pixels.raw_path is not None and cue is not None
+                    and self._subtitle_track_visibility.get(cue.speaker_id,True)
+                    and cue.speaker_id not in getattr(self.timeline,'hidden_speakers',set())):
+                self.video.register_caption_boundary(token,snapshot,pixels,target,getattr(revision,'frame_rate',None))
 
     def _caption_pixels_ready(self, key):
         if getattr(self,'_close_requested',False):return
@@ -637,6 +659,19 @@ class StudioAdvancedFlowMixin:
             or getattr(self, "_web_live_snapshot", None) is not snapshot
             or (frame_identity is not None and frame_identity != getattr(self, '_web_live_published_identity', None))
         )
+        pixel_base=None
+        if payload is not None:
+            import hashlib
+            digest=getattr(data,'pixel_digest',None) or hashlib.blake2s(payload,digest_size=16).digest()
+            geometry=getattr(overlay,'geometry',None)
+            rect=tuple(geometry().getRect()) if callable(geometry) else None
+            pixel_base=(frame_identity,id(snapshot),snapshot.cue_id,rect,digest)
+            signature=(pixel_base,getattr(getattr(self,'video',None),'_web_live_epoch',0))
+            if not first_frame and signature==getattr(self,'_web_live_pixel_signature',None):
+                # Refresh liveness above, but identical pixels need no decode,
+                # bitmap replacement or IPC command. Identity changes still bind.
+                self._web_live_duplicate_pixels=getattr(self,'_web_live_duplicate_pixels',0)+1
+                return True
         if first_frame:
             # 二十八轮：开启 overlay 会话（清场 REMOVE 会关掉它；重开由首帧
             # 触发，稳态迟到帧不再复活已清场的 overlay）。
@@ -710,6 +745,8 @@ class StudioAdvancedFlowMixin:
                     )
                 except Exception:
                     return
+        if pixel_base is not None:
+            self._web_live_pixel_signature=(pixel_base,getattr(getattr(self,'video',None),'_web_live_epoch',0))
         self._studio_trace(
             "WEB_LIVE_FRAME",
             cue_id=str(getattr(self, "_web_live_cue_id", "") or ""),
@@ -1959,6 +1996,8 @@ class StudioAdvancedFlowMixin:
     def _subtitle_visibility_changed(self, speaker_id: str, visible: bool) -> None:
         """Make the timeline eye action the source for rendered subtitle visibility."""
         speaker_id = str(speaker_id or "")
+        clear=getattr(self.video,'clear_caption_boundaries',None)
+        if callable(clear):clear()
         self._subtitle_track_visibility[speaker_id] = bool(visible)
         if self.project is not None:
             state = self.project.studio_state.setdefault("subtitle_track_visibility", {})
@@ -1982,6 +2021,7 @@ class StudioAdvancedFlowMixin:
             self.timeline.update()
 
     @measured('activate_renderer')
+    @caption_sample_transaction
     def _activate_selected_advanced_if_needed(self, *, force: bool = False) -> None:
         cue = self._renderer_cue_at_playhead()
         sample=getattr(self,'_caption_sample_ms',None)
@@ -2135,6 +2175,7 @@ class StudioAdvancedFlowMixin:
         )
 
     @measured('ensure_renderer')
+    @caption_sample_transaction
     def ensure_active_subtitle_renderer(self, *, reason: str = "sync") -> dict[str, object]:
         """Commit exactly one foreground owner without creating a new window."""
         timing = getattr(self, "_cue_timing_preview", None)
@@ -2151,7 +2192,8 @@ class StudioAdvancedFlowMixin:
             and self._caption_is_advanced(cue, payload)
         )
         cue_inside = self._selected_cue_is_at_playhead(cue)
-        playhead_ms = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
+        sample=getattr(self,'_caption_sample_ms',None)
+        playhead_ms=sample() if callable(sample) else int(getattr(getattr(self,"timeline",None),'playhead_ms',0) or 0)
         audio_cue_inside = bool(
             cue is not None and int(cue.start_ms) <= playhead_ms < int(cue.end_ms)
         )

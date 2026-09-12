@@ -365,6 +365,8 @@ class _MpvCommandActor:
                 }
                 if changed:notification=dict(self._position_observation)
         observer=getattr(self.controller,'_position_observer',None)
+        boundary=getattr(self.controller,'_caption_boundary_publisher',None)
+        if notification is not None and boundary is not None:boundary.observe(notification)
         if notification is not None and callable(observer):
             try:observer(notification)
             except RuntimeError:pass  # A closed Qt recipient cannot revive playback.
@@ -596,6 +598,9 @@ class _MpvCommandActor:
                     break
             if request is not None:
                 try:
+                    # A newer media event may already be waiting in the pipe.
+                    # Consume it before an old GUI raster's valid_when guard.
+                    self._drain_property_events()
                     request.result = request.callback()
                 except BaseException as exc:
                     request.error = exc
@@ -604,6 +609,12 @@ class _MpvCommandActor:
                         request.done.set()
             now = time.monotonic()
             self._drain_property_events()
+            # A frame event can enqueue a prepared caption while draining.
+            # Publish that foreground work before an otherwise due heartbeat
+            # starts another blocking IPC exchange in front of it.
+            with self._condition:
+                foreground_pending=bool(self._requests and self._requests[0].foreground)
+            if foreground_pending:continue
             interval=.008 if now<self._seek_poll_until else .075
             if (now >= next_heartbeat or next_heartbeat-now>interval) and not self._stopping:
                 self._heartbeat()
@@ -1054,6 +1065,9 @@ class MpvController:
             applied=False
             try:
                 if valid_when is not None and not valid_when():return
+                boundary=getattr(self,'_caption_boundary_publisher',None)
+                cue_id=geometry.get('cue_id')
+                if boundary is not None and cue_id and not boundary.allows(cue_id):return
                 if on_started is not None:on_started()
                 self._send(command)
                 self._record_visual_applied(overlay, True)
@@ -1068,10 +1082,14 @@ class MpvController:
             on_discard=(lambda:on_applied(False)) if on_applied is not None else None,
         )
 
-    def post_remove_overlay(self, overlay_id: int) -> bool:
+    def post_remove_overlay(self, overlay_id: int, *, cue_id=None) -> bool:
         overlay = int(overlay_id)
+        def remove_current():
+            boundary=getattr(self,'_caption_boundary_publisher',None)
+            if boundary is not None and cue_id and not boundary.allows(cue_id):return
+            self.remove_overlay(overlay)
         return self._post(
-            lambda: self.remove_overlay(overlay),
+            remove_current,
             coalesce_key=f"overlay:{overlay}",
             foreground=overlay == ADVANCED_OVERLAY_ID,
             deferred=overlay != ADVANCED_OVERLAY_ID,
@@ -1227,6 +1245,8 @@ class MpvController:
 
     def close(self) -> None:
         self._position_observer=None
+        boundary=getattr(self,'_caption_boundary_publisher',None)
+        if boundary is not None:boundary.close();self._caption_boundary_publisher=None
         actor = self._actor
         self._actor = None
         if actor is not None:

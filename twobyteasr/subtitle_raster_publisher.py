@@ -14,11 +14,11 @@ class SubtitleRasterPublisher:
         self.identity=uuid.uuid4().hex[:12]
         self.thread=threading.Thread(target=self._run,daemon=True,name='subtitle-raster-publisher');self.thread.start()
 
-    def submit(self,overlay_id,image,rect,opacity,controller):
+    def submit(self,overlay_id,image,rect,opacity,controller,*,cue_id=''):
         with self.condition:
             if self.closed:return False
             epoch=self.epochs.get(overlay_id,0)
-            self.pending[overlay_id]=(epoch,QImage(image),QRect(rect),opacity,controller)
+            self.pending[overlay_id]=(epoch,QImage(image),QRect(rect),opacity,controller,cue_id)
             self.condition.notify()
         return True
 
@@ -42,7 +42,7 @@ class SubtitleRasterPublisher:
                 with self.condition:
                     self.condition.wait_for(lambda:self.closed or self.pending)
                     if self.closed:return
-                    overlay_id,(epoch,image,target,opacity,controller)=self.pending.popitem(last=False)
+                    overlay_id,(epoch,image,target,opacity,controller,cue_id)=self.pending.popitem(last=False)
                 if not self.current(overlay_id,epoch) or not controller.running:continue
                 try:
                     image=image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
@@ -64,6 +64,7 @@ class SubtitleRasterPublisher:
                     if not self.current(overlay_id,epoch):continue
                     acknowledged=threading.Event()
                     posted=controller.post_raw_overlay(overlay_id,buffer.path,
+                        cue_id=cue_id,
                         valid_when=lambda oid=overlay_id,gen=epoch:self.current(oid,gen),
                         on_applied=lambda ok,event=acknowledged:event.set(),
                         coalesce_key=f'native-subtitle:{overlay_id}',x=display.x(),y=display.y(),

@@ -285,6 +285,7 @@ class WebFrame(bytes):
         obj = super().__new__(cls, png)
         obj.worker_id, obj.content_key, obj.generation = worker_id, content_key, generation
         obj.clock_generation = clock_generation
+        obj.pixel_digest = hashlib.blake2s(obj,digest_size=16).digest()
         obj.produced_at = time.monotonic()
         return obj
 

@@ -1,0 +1,28 @@
+{
+  "passed": false,
+  "cases": [],
+  "checks": [
+    {
+      "name": "native-0-heavy wide actual DPI",
+      "passed": false
+    }
+  ],
+  "real_user_click": false,
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "43fc10b4e12ed9e3200484cd3a80def603e95ee2",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "8f4505bfd73918ce13d5cf5e0c297314c4545fc14b49f1df3c6fafbe16a16c68",
+    "source_file_count": 589,
+    "mode": "source"
+  },
+  "error": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\selection_geometry_audit.py\", line 70, in run\n    capture(case,'wide')\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\selection_geometry_audit.py\", line 27, in capture\n    check(case['id']+' '+phase+' actual DPI',abs(p.video.devicePixelRatioF()-config['dpi'])<.02)\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\selection_geometry_audit.py\", line 19, in check\n    if not value:raise AssertionError(name)\nAssertionError: native-0-heavy wide actual DPI\n",
+  "counts": {
+    "passed": 0,
+    "failed": 1
+  }
+}

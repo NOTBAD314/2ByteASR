@@ -3,7 +3,7 @@ import json, subprocess, time, traceback
 from pathlib import Path
 from PySide6.QtCore import QTimer, Qt, QPoint
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication,QFrame
 
 
 def start(window, out):
@@ -11,6 +11,11 @@ def start(window, out):
     config = json.loads((out/'matrix.json').read_text('utf8'))
     result = dict(cases=[], error='', real_user_click=False, fixture='A[0,1000), B[1000+gap,2000), no animation')
     rows=[];events=[];active=[''];recorder=None
+    marker=QFrame(window);marker.setGeometry(12,12,12,12)
+    def phase_marker(playing):
+        marker.setStyleSheet('background:'+('#20e040' if playing else '#e02040')+';border:0;')
+        marker.show();marker.raise_()
+    phase_marker(False)
     original_trace=p._studio_trace
     def trace(event, **values):
         if active[0]: events.append(dict(at=time.perf_counter(),case=active[0],event=event,**values))
@@ -22,9 +27,15 @@ def start(window, out):
         playback=p.video.playback_position_snapshot()
         overlay=p.advanced_cue_overlay;worker=getattr(p,'_web_live_worker',None)
         current=getattr(p.session,'active_cue_id','')
+        from bisect import bisect_right
+        runtime=p.session.runtime
+        following=bisect_right(runtime._cue_starts,int(playback.presentation_media_ms))
+        near=tuple(dict.fromkeys((current,*runtime._cue_order[max(0,following-1):following+3])))
         rows.append(dict(at=time.perf_counter(),case=active[0],clock_ms=playback.presentation_media_ms,
+            paused=playback.paused,
+            caption_sample_ms=float(p._caption_sample_ms()),clock_observed_ms=playback.observed_media_ms,
             timeline_ms=p.timeline.playhead_ms,controller_cue=current,
-            prepared_cues=[cue.id for cue in p.project.cues if p._prepared_caption(cue.id) is not None],
+            prepared_cues=[cue_id for cue_id in near if cue_id and p._prepared_caption(cue_id) is not None],
             canvas_cue=getattr(getattr(overlay,'_snapshot',None),'cue_id',''),visible=overlay.isVisible(),
             published_web=getattr(p,'_web_live_published_cue',''),
             native_visible=getattr(p.video,'_native_subtitle_visible',None),
@@ -50,6 +61,8 @@ def start(window, out):
             result['identity']=load_build_identity().to_dict()
             for case in config['cases']:
                 p.undo_stack.setClean();p.open_project(out/(case['id']+'.2byteproj'))
+                p.video._caption_boundary_metrics=[]
+                p._web_live_duplicate_pixels=0
                 wait(lambda:not p._readiness.active and p.video.controller and p.video.controller.running)
                 window.showNormal();window.resize(1200,820);window.raise_();window.activateWindow()
                 p.volume_slider.setValue(0);p.video.set_paused(True);p._set_review_mode(False)
@@ -59,12 +72,12 @@ def start(window, out):
                 content=p.position_overlay._content_rect();origin=p.position_overlay.mapTo(window,QPoint(0,0))
                 case=dict(case,window_size=[window.width(),window.height()],
                     viewport=[origin.x()+content.x(),origin.y()+content.y(),content.width(),content.height()],
-                    dpr=p.video.devicePixelRatioF(),phases=[])
+                    dpr=p.video.devicePixelRatioF(),phases=[],phase_marker=[18,18])
                 active[0]=case['id'];timer.start()
                 log=(out/(case['id']+'-capture.log')).open('wb')
                 recorder=popen_hidden_subprocess([str(Path.cwd()/'tools/ffmpeg/bin/ffmpeg.exe'),'-v','warning',
                     '-f','lavfi','-i',f'gfxcapture=hwnd={int(window.winId())}:max_framerate=60:capture_cursor=0',
-                    '-t','12','-fps_mode','vfr','-c:v','h264_nvenc','-preset','p1','-cq','12','-b:v','0',
+                    '-t',str(config.get('play_seconds',2.3)+13),'-fps_mode','vfr','-c:v','h264_nvenc','-preset','p1','-cq','12','-b:v','0',
                     str(out/(case['id']+'-screen.mp4'))],stdin=subprocess.PIPE,stdout=log,stderr=log,
                     purpose='short WGC caption pixels and embedded media frame PTS')
                 case['record_started']=time.perf_counter();pump(1.5)
@@ -73,14 +86,28 @@ def start(window, out):
                 case['phases'].append(dict(name='B-reference',at=time.perf_counter()));pump(.5)
                 seek(0);pump(.9)
                 case['phases'].append(dict(name='play',at=time.perf_counter()))
-                QTest.mouseClick(p.play_button,Qt.LeftButton);pump(2.3)
+                QTest.mouseClick(p.play_button,Qt.LeftButton);phase_marker(True);pump(config.get('play_seconds',2.3))
+                phase_marker(False)
+                case['phases'].append(dict(name='pause-requested',at=time.perf_counter()))
                 p.video.set_paused(True);seek(1000);pump(.8)
                 case['phases'].append(dict(name='exact-seek-1000',at=time.perf_counter()))
                 p.video.controller.screenshot_to_file(out/(case['id']+'-seek1000.png'));pump(.4)
+                timeline=p.timeline
+                timeline.set_visible_window(0,4000)
+                def point(ms):return QPoint(round(timeline._time_to_x(ms)),round(timeline.RULER_HEIGHT/2))
+                QTest.mousePress(timeline,Qt.LeftButton,pos=point(500))
+                for ms in (1700,400,1300,600,1500):QTest.mouseMove(timeline,point(ms));pump(.025)
+                QTest.mouseRelease(timeline,Qt.LeftButton,pos=point(1500));pump(1)
+                case['phases'].append(dict(name='rapid-scrub-release',at=time.perf_counter(),
+                    timeline_ms=timeline.playhead_ms,controller_cue=p.session.active_cue_id))
+                p.video.controller.screenshot_to_file(out/(case['id']+'-scrub-release.png'));pump(.25)
                 worker=getattr(p,'_web_live_worker',None)
                 case['worker_metrics']=list(worker.metrics) if worker else []
                 pixel_cache=getattr(p,'_caption_pixel_cache',None)
                 case['pixel_cache_metrics']=list(pixel_cache.metrics) if pixel_cache else []
+                case['native_prepared_publications']=list(getattr(p.video,'_prepared_caption_publications',[]))
+                case['scheduled_publications']=list(getattr(p.video,'_caption_boundary_metrics',[]))
+                case['duplicate_web_pixels_skipped']=getattr(p,'_web_live_duplicate_pixels',0)
                 recorder.stdin.write(b'q\n');recorder.stdin.flush()
                 wait(lambda:recorder.poll() is not None,8);case['recorder_exit']=recorder.returncode
                 log.close();recorder=None;timer.stop();active[0]='';result['cases'].append(case)
@@ -92,6 +119,7 @@ def start(window, out):
             p.video.controller.screenshot_to_file(out/'failure-native.png');pump(.2)
         finally:
             timer.stop();active[0]='';p._studio_trace=original_trace
+            marker.hide();marker.deleteLater()
             if recorder and recorder.poll() is None:
                 recorder.stdin.write(b'q\n');recorder.stdin.flush()
             (out/'telemetry.json').write_text(json.dumps(rows,ensure_ascii=False),'utf8')

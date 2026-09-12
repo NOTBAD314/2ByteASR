@@ -1,0 +1,6718 @@
+[
+  {
+    "route": "static",
+    "fps": "60",
+    "viewport": [
+      516,
+      336,
+      840,
+      472
+    ],
+    "frames": 3593,
+    "barcode_valid_fraction": 1.0,
+    "references": {
+      "A": 4961,
+      "B": 4431
+    },
+    "boundary_rows": [
+      {
+        "capture_pts": 5.366666666666666,
+        "media_frame": 54,
+        "media_pts_ms": 900.0,
+        "media_pts_rational": "900",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.383333333333334,
+        "media_frame": 55,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.4,
+        "media_frame": 56,
+        "media_pts_ms": 933.3333333333334,
+        "media_pts_rational": "2800/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.416666666666667,
+        "media_frame": 57,
+        "media_pts_ms": 950.0,
+        "media_pts_rational": "950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.433333333333334,
+        "media_frame": 58,
+        "media_pts_ms": 966.6666666666666,
+        "media_pts_rational": "2900/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.45,
+        "media_frame": 59,
+        "media_pts_ms": 983.3333333333334,
+        "media_pts_rational": "2950/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.466666666666667,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6759272317021576,
+          "B": 0.001128158844765343
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.483333333333333,
+        "media_frame": 61,
+        "media_pts_ms": 1016.6666666666666,
+        "media_pts_rational": "3050/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6759272317021576,
+          "B": 0.001128158844765343
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.5,
+        "media_frame": 62,
+        "media_pts_ms": 1033.3333333333333,
+        "media_pts_rational": "3100/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6759272317021576,
+          "B": 0.001128158844765343
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.516666666666667,
+        "media_frame": 63,
+        "media_pts_ms": 1050.0,
+        "media_pts_rational": "1050",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6759272317021576,
+          "B": 0.001128158844765343
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.533333333333333,
+        "media_frame": 64,
+        "media_pts_ms": 1066.6666666666667,
+        "media_pts_rational": "3200/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6759272317021576,
+          "B": 0.001128158844765343
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.55,
+        "media_frame": 65,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6759272317021576,
+          "B": 0.001128158844765343
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.566666666666666,
+        "media_frame": 66,
+        "media_pts_ms": 1100.0,
+        "media_pts_rational": "1100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6759272317021576,
+          "B": 0.001128158844765343
+        },
+        "playback": true
+      }
+    ],
+    "failures": [],
+    "continuous_failures": [
+      {
+        "capture_pts": 6.966666666666667,
+        "media_frame": 150,
+        "media_pts_ms": 2500.0,
+        "media_pts_rational": "2500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-12"
+        ],
+        "distances": {
+          "A": 0.6761595939658819,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.216666666666667,
+        "media_frame": 165,
+        "media_pts_ms": 2750.0,
+        "media_pts_rational": "2750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-17"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.966666666666667,
+        "media_frame": 210,
+        "media_pts_ms": 3500.0,
+        "media_pts_rational": "3500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-32"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 8.616666666666667,
+        "media_frame": 249,
+        "media_pts_ms": 4150.0,
+        "media_pts_rational": "4150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-45"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 9.316666666666666,
+        "media_frame": 291,
+        "media_pts_ms": 4850.0,
+        "media_pts_rational": "4850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-59"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 10.316666666666666,
+        "media_frame": 351,
+        "media_pts_ms": 5850.0,
+        "media_pts_rational": "5850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-79"
+        ],
+        "distances": {
+          "A": 0.0008058017727639,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 10.666666666666666,
+        "media_frame": 372,
+        "media_pts_ms": 6200.0,
+        "media_pts_rational": "6200",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-86"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0015787099684258007
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 10.816666666666666,
+        "media_frame": 381,
+        "media_pts_ms": 6350.0,
+        "media_pts_rational": "6350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-89"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 10.916666666666666,
+        "media_frame": 387,
+        "media_pts_ms": 6450.0,
+        "media_pts_rational": "6450",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-91"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 10.966666666666667,
+        "media_frame": 390,
+        "media_pts_ms": 6500.0,
+        "media_pts_rational": "6500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-92"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0015787099684258007
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 11.016666666666667,
+        "media_frame": 393,
+        "media_pts_ms": 6550.0,
+        "media_pts_rational": "6550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-93"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 11.966666666666667,
+        "media_frame": 450,
+        "media_pts_ms": 7500.0,
+        "media_pts_rational": "7500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-112"
+        ],
+        "distances": {
+          "A": 0.6760642796729631,
+          "B": 0.0013531799729364006
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.166666666666666,
+        "media_frame": 522,
+        "media_pts_ms": 8700.0,
+        "media_pts_rational": "8700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-136"
+        ],
+        "distances": {
+          "A": 0.6761139311900733,
+          "B": 0.0015790660951951275
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.216666666666667,
+        "media_frame": 525,
+        "media_pts_ms": 8750.0,
+        "media_pts_rational": "8750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-137"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.766666666666667,
+        "media_frame": 558,
+        "media_pts_ms": 9300.0,
+        "media_pts_rational": "9300",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-148"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 14.466666666666667,
+        "media_frame": 600,
+        "media_pts_ms": 10000.0,
+        "media_pts_rational": "10000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-162"
+        ],
+        "distances": {
+          "A": 0.6759729272419628,
+          "B": 0.0009025270758122744
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 14.516666666666667,
+        "media_frame": 603,
+        "media_pts_ms": 10050.0,
+        "media_pts_rational": "10050",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-163"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 15.166666666666666,
+        "media_frame": 642,
+        "media_pts_ms": 10700.0,
+        "media_pts_rational": "10700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4432,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-176"
+        ],
+        "distances": {
+          "A": 0.6759233154778687,
+          "B": 0.0011276499774470004
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 15.466666666666667,
+        "media_frame": 660,
+        "media_pts_ms": 11000.0,
+        "media_pts_rational": "11000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-182"
+        ],
+        "distances": {
+          "A": 0.6758776258282814,
+          "B": 0.0013531799729364006
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 16.516666666666666,
+        "media_frame": 723,
+        "media_pts_ms": 12050.0,
+        "media_pts_rational": "12050",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-203"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 16.566666666666666,
+        "media_frame": 726,
+        "media_pts_ms": 12100.0,
+        "media_pts_rational": "12100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-204"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 16.616666666666667,
+        "media_frame": 729,
+        "media_pts_ms": 12150.0,
+        "media_pts_rational": "12150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-205"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 17.216666666666665,
+        "media_frame": 765,
+        "media_pts_ms": 12750.0,
+        "media_pts_rational": "12750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-217"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 18.566666666666666,
+        "media_frame": 846,
+        "media_pts_ms": 14100.0,
+        "media_pts_rational": "14100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-244"
+        ],
+        "distances": {
+          "A": 0.6760642796729631,
+          "B": 0.0013531799729364006
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 19.366666666666667,
+        "media_frame": 894,
+        "media_pts_ms": 14900.0,
+        "media_pts_rational": "14900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4432,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-260"
+        ],
+        "distances": {
+          "A": 0.6757366417594812,
+          "B": 0.0011276499774470004
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 19.666666666666668,
+        "media_frame": 912,
+        "media_pts_ms": 15200.0,
+        "media_pts_rational": "15200",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-266"
+        ],
+        "distances": {
+          "A": 0.6758776258282814,
+          "B": 0.0009023234829686443
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 20.366666666666667,
+        "media_frame": 954,
+        "media_pts_ms": 15900.0,
+        "media_pts_rational": "15900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-280"
+        ],
+        "distances": {
+          "A": 0.6758319232938522,
+          "B": 0.0006768953068592057
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 20.616666666666667,
+        "media_frame": 969,
+        "media_pts_ms": 16150.0,
+        "media_pts_rational": "16150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-285"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 20.666666666666668,
+        "media_frame": 972,
+        "media_pts_ms": 16200.0,
+        "media_pts_rational": "16200",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-286"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0015787099684258007
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 21.016666666666666,
+        "media_frame": 993,
+        "media_pts_ms": 16550.0,
+        "media_pts_rational": "16550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-293"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 23.966666666666665,
+        "media_frame": 1170,
+        "media_pts_ms": 19500.0,
+        "media_pts_rational": "19500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-352"
+        ],
+        "distances": {
+          "A": 0.6762508809020437,
+          "B": 0.0018038331454340473
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 24.366666666666667,
+        "media_frame": 1194,
+        "media_pts_ms": 19900.0,
+        "media_pts_rational": "19900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-360"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 24.566666666666666,
+        "media_frame": 1206,
+        "media_pts_ms": 20100.0,
+        "media_pts_rational": "20100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4432,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-364"
+        ],
+        "distances": {
+          "A": 0.6757366417594812,
+          "B": 0.0011276499774470004
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 24.616666666666667,
+        "media_frame": 1209,
+        "media_pts_ms": 20150.0,
+        "media_pts_rational": "20150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4962,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-365"
+        ],
+        "distances": {
+          "A": 0.00020153164046755341,
+          "B": 0.6755499153976311
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 24.716666666666665,
+        "media_frame": 1215,
+        "media_pts_ms": 20250.0,
+        "media_pts_rational": "20250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4962,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-367"
+        ],
+        "distances": {
+          "A": 0.00020153164046755341,
+          "B": 0.6755499153976311
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 25.266666666666666,
+        "media_frame": 1248,
+        "media_pts_ms": 20800.0,
+        "media_pts_rational": "20800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4432,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-378"
+        ],
+        "distances": {
+          "A": 0.6759233154778687,
+          "B": 0.0011276499774470004
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 25.316666666666666,
+        "media_frame": 1251,
+        "media_pts_ms": 20850.0,
+        "media_pts_rational": "20850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-379"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 25.366666666666667,
+        "media_frame": 1254,
+        "media_pts_ms": 20900.0,
+        "media_pts_rational": "20900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-380"
+        ],
+        "distances": {
+          "A": 0.6758776258282814,
+          "B": 0.0009023234829686443
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 25.866666666666667,
+        "media_frame": 1284,
+        "media_pts_ms": 21400.0,
+        "media_pts_rational": "21400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-390"
+        ],
+        "distances": {
+          "A": 0.6759729272419628,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 26.166666666666668,
+        "media_frame": 1302,
+        "media_pts_ms": 21700.0,
+        "media_pts_rational": "21700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-396"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0015787099684258007
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 27.366666666666667,
+        "media_frame": 1374,
+        "media_pts_ms": 22900.0,
+        "media_pts_rational": "22900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-420"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.002029312288613303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 28.066666666666666,
+        "media_frame": 1416,
+        "media_pts_ms": 23600.0,
+        "media_pts_rational": "23600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4432,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-434"
+        ],
+        "distances": {
+          "A": 0.6759233154778687,
+          "B": 0.0011276499774470004
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 28.116666666666667,
+        "media_frame": 1419,
+        "media_pts_ms": 23650.0,
+        "media_pts_rational": "23650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-435"
+        ],
+        "distances": {
+          "A": 0.0008058017727639,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 28.716666666666665,
+        "media_frame": 1455,
+        "media_pts_ms": 24250.0,
+        "media_pts_rational": "24250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-447"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 29.466666666666665,
+        "media_frame": 1500,
+        "media_pts_ms": 25000.0,
+        "media_pts_rational": "25000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-462"
+        ],
+        "distances": {
+          "A": 0.6760642796729631,
+          "B": 0.0013531799729364006
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.066666666666666,
+        "media_frame": 1536,
+        "media_pts_ms": 25600.0,
+        "media_pts_rational": "25600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-474"
+        ],
+        "distances": {
+          "A": 0.6758319232938522,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.716666666666665,
+        "media_frame": 1575,
+        "media_pts_ms": 26250.0,
+        "media_pts_rational": "26250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-487"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.766666666666666,
+        "media_frame": 1578,
+        "media_pts_ms": 26300.0,
+        "media_pts_rational": "26300",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-488"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.816666666666666,
+        "media_frame": 1581,
+        "media_pts_ms": 26350.0,
+        "media_pts_rational": "26350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-489"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 31.416666666666668,
+        "media_frame": 1617,
+        "media_pts_ms": 26950.0,
+        "media_pts_rational": "26950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-501"
+        ],
+        "distances": {
+          "A": 0.0008058017727639,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 31.866666666666667,
+        "media_frame": 1644,
+        "media_pts_ms": 27400.0,
+        "media_pts_rational": "27400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-510"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 32.06666666666667,
+        "media_frame": 1656,
+        "media_pts_ms": 27600.0,
+        "media_pts_rational": "27600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4428,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-514"
+        ],
+        "distances": {
+          "A": 0.6763005780346821,
+          "B": 0.0015790660951951275
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 32.11666666666667,
+        "media_frame": 1659,
+        "media_pts_ms": 27650.0,
+        "media_pts_rational": "27650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-515"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 32.166666666666664,
+        "media_frame": 1662,
+        "media_pts_ms": 27700.0,
+        "media_pts_rational": "27700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-516"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.266666666666666,
+        "media_frame": 1728,
+        "media_pts_ms": 28800.0,
+        "media_pts_rational": "28800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4433,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-538"
+        ],
+        "distances": {
+          "A": 0.6759689922480621,
+          "B": 0.0018034265103697023
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.46666666666667,
+        "media_frame": 1740,
+        "media_pts_ms": 29000.0,
+        "media_pts_rational": "29000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-542"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0015787099684258007
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.516666666666666,
+        "media_frame": 1743,
+        "media_pts_ms": 29050.0,
+        "media_pts_rational": "29050",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-543"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.166666666666664,
+        "media_frame": 1782,
+        "media_pts_ms": 29700.0,
+        "media_pts_rational": "29700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-556"
+        ],
+        "distances": {
+          "A": 0.6761595939658819,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.71666666666667,
+        "media_frame": 1815,
+        "media_pts_ms": 30250.0,
+        "media_pts_rational": "30250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-567"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.766666666666666,
+        "media_frame": 1818,
+        "media_pts_ms": 30300.0,
+        "media_pts_rational": "30300",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-568"
+        ],
+        "distances": {
+          "A": 0.6758776258282814,
+          "B": 0.0013531799729364006
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.81666666666667,
+        "media_frame": 1821,
+        "media_pts_ms": 30350.0,
+        "media_pts_rational": "30350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-569"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.833333333333336,
+        "media_frame": 1822,
+        "media_pts_ms": 30366.666666666668,
+        "media_pts_rational": "91100/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-569"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.86666666666667,
+        "media_frame": 1824,
+        "media_pts_ms": 30400.0,
+        "media_pts_rational": "30400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-570"
+        ],
+        "distances": {
+          "A": 0.6759729272419628,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 37.61666666666667,
+        "media_frame": 1989,
+        "media_pts_ms": 33150.0,
+        "media_pts_rational": "33150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-625"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 38.21666666666667,
+        "media_frame": 2025,
+        "media_pts_ms": 33750.0,
+        "media_pts_rational": "33750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-637"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 38.666666666666664,
+        "media_frame": 2052,
+        "media_pts_ms": 34200.0,
+        "media_pts_rational": "34200",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-646"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 38.86666666666667,
+        "media_frame": 2064,
+        "media_pts_ms": 34400.0,
+        "media_pts_rational": "34400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-650"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 38.916666666666664,
+        "media_frame": 2067,
+        "media_pts_ms": 34450.0,
+        "media_pts_rational": "34450",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-651"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 39.06666666666667,
+        "media_frame": 2076,
+        "media_pts_ms": 34600.0,
+        "media_pts_rational": "34600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-654"
+        ],
+        "distances": {
+          "A": 0.6761595939658819,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 39.21666666666667,
+        "media_frame": 2085,
+        "media_pts_ms": 34750.0,
+        "media_pts_rational": "34750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-657"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 40.016666666666666,
+        "media_frame": 2133,
+        "media_pts_ms": 35550.0,
+        "media_pts_rational": "35550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-673"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.6754089114495205
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 40.266666666666666,
+        "media_frame": 2148,
+        "media_pts_ms": 35800.0,
+        "media_pts_rational": "35800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-678"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 40.61666666666667,
+        "media_frame": 2169,
+        "media_pts_ms": 36150.0,
+        "media_pts_rational": "36150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-685"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 43.31666666666667,
+        "media_frame": 2331,
+        "media_pts_ms": 38850.0,
+        "media_pts_rational": "38850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-739"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 43.36666666666667,
+        "media_frame": 2334,
+        "media_pts_ms": 38900.0,
+        "media_pts_rational": "38900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-740"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 43.416666666666664,
+        "media_frame": 2337,
+        "media_pts_ms": 38950.0,
+        "media_pts_rational": "38950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-741"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 44.36666666666667,
+        "media_frame": 2394,
+        "media_pts_ms": 39900.0,
+        "media_pts_rational": "39900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4431,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-760"
+        ],
+        "distances": {
+          "A": 0.6760642796729631,
+          "B": 0.0013531799729364006
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 45.36666666666667,
+        "media_frame": 2454,
+        "media_pts_ms": 40900.0,
+        "media_pts_rational": "40900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4432,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-780"
+        ],
+        "distances": {
+          "A": 0.6759233154778687,
+          "B": 0.0011276499774470004
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 45.416666666666664,
+        "media_frame": 2457,
+        "media_pts_ms": 40950.0,
+        "media_pts_rational": "40950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-781"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 46.71666666666667,
+        "media_frame": 2535,
+        "media_pts_ms": 42250.0,
+        "media_pts_rational": "42250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-807"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 46.81666666666667,
+        "media_frame": 2541,
+        "media_pts_ms": 42350.0,
+        "media_pts_rational": "42350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-809"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 47.416666666666664,
+        "media_frame": 2577,
+        "media_pts_ms": 42950.0,
+        "media_pts_rational": "42950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-821"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 48.06666666666667,
+        "media_frame": 2616,
+        "media_pts_ms": 43600.0,
+        "media_pts_rational": "43600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-834"
+        ],
+        "distances": {
+          "A": 0.6761595939658819,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 48.11666666666667,
+        "media_frame": 2619,
+        "media_pts_ms": 43650.0,
+        "media_pts_rational": "43650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-835"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 49.416666666666664,
+        "media_frame": 2697,
+        "media_pts_ms": 44950.0,
+        "media_pts_rational": "44950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-861"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 49.46666666666667,
+        "media_frame": 2700,
+        "media_pts_ms": 45000.0,
+        "media_pts_rational": "45000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-862"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0015787099684258007
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 49.916666666666664,
+        "media_frame": 2727,
+        "media_pts_ms": 45450.0,
+        "media_pts_rational": "45450",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-871"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 50.766666666666666,
+        "media_frame": 2778,
+        "media_pts_ms": 46300.0,
+        "media_pts_rational": "46300",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-888"
+        ],
+        "distances": {
+          "A": 0.6758319232938522,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 50.81666666666667,
+        "media_frame": 2781,
+        "media_pts_ms": 46350.0,
+        "media_pts_rational": "46350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-889"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 52.766666666666666,
+        "media_frame": 2898,
+        "media_pts_ms": 48300.0,
+        "media_pts_rational": "48300",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-928"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 52.86666666666667,
+        "media_frame": 2904,
+        "media_pts_ms": 48400.0,
+        "media_pts_rational": "48400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-930"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 53.46666666666667,
+        "media_frame": 2940,
+        "media_pts_ms": 49000.0,
+        "media_pts_rational": "49000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-942"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 54.166666666666664,
+        "media_frame": 2982,
+        "media_pts_ms": 49700.0,
+        "media_pts_rational": "49700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-956"
+        ],
+        "distances": {
+          "A": 0.6761595939658819,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 54.21666666666667,
+        "media_frame": 2985,
+        "media_pts_ms": 49750.0,
+        "media_pts_rational": "49750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4964,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-957"
+        ],
+        "distances": {
+          "A": 0.0006043513295729251,
+          "B": 0.6754546736218807
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.46666666666667,
+        "media_frame": 3060,
+        "media_pts_ms": 51000.0,
+        "media_pts_rational": "51000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-982"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.56666666666667,
+        "media_frame": 3066,
+        "media_pts_ms": 51100.0,
+        "media_pts_rational": "51100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4430,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-984"
+        ],
+        "distances": {
+          "A": 0.6760186098970816,
+          "B": 0.0011279043537108053
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 56.166666666666664,
+        "media_frame": 3102,
+        "media_pts_ms": 51700.0,
+        "media_pts_rational": "51700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4429,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-996"
+        ],
+        "distances": {
+          "A": 0.6761595939658819,
+          "B": 0.0013534852244529664
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 56.21666666666667,
+        "media_frame": 3105,
+        "media_pts_ms": 51750.0,
+        "media_pts_rational": "51750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 4963,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-997"
+        ],
+        "distances": {
+          "A": 0.00040298206729800525,
+          "B": 0.675595657690681
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 56.75,
+        "media_frame": 3136,
+        "media_pts_ms": 52266.666666666664,
+        "media_pts_rational": "156800/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "None",
+        "expected_cue_ids": [],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 56.766666666666666,
+        "media_frame": 3136,
+        "media_pts_ms": 52266.666666666664,
+        "media_pts_rational": "156800/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "None",
+        "expected_cue_ids": [],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      }
+    ],
+    "seen_cue_ids": [
+      "A",
+      "B",
+      "cue-10",
+      "cue-100",
+      "cue-101",
+      "cue-102",
+      "cue-103",
+      "cue-104",
+      "cue-105",
+      "cue-106",
+      "cue-107",
+      "cue-108",
+      "cue-109",
+      "cue-11",
+      "cue-110",
+      "cue-111",
+      "cue-112",
+      "cue-113",
+      "cue-114",
+      "cue-115",
+      "cue-116",
+      "cue-117",
+      "cue-118",
+      "cue-119",
+      "cue-12",
+      "cue-120",
+      "cue-121",
+      "cue-122",
+      "cue-123",
+      "cue-124",
+      "cue-125",
+      "cue-126",
+      "cue-127",
+      "cue-128",
+      "cue-129",
+      "cue-13",
+      "cue-130",
+      "cue-131",
+      "cue-132",
+      "cue-133",
+      "cue-134",
+      "cue-135",
+      "cue-136",
+      "cue-137",
+      "cue-138",
+      "cue-139",
+      "cue-14",
+      "cue-140",
+      "cue-141",
+      "cue-142",
+      "cue-143",
+      "cue-144",
+      "cue-145",
+      "cue-146",
+      "cue-147",
+      "cue-148",
+      "cue-149",
+      "cue-15",
+      "cue-150",
+      "cue-151",
+      "cue-152",
+      "cue-153",
+      "cue-154",
+      "cue-155",
+      "cue-156",
+      "cue-157",
+      "cue-158",
+      "cue-159",
+      "cue-16",
+      "cue-160",
+      "cue-161",
+      "cue-162",
+      "cue-163",
+      "cue-164",
+      "cue-165",
+      "cue-166",
+      "cue-167",
+      "cue-168",
+      "cue-169",
+      "cue-17",
+      "cue-170",
+      "cue-171",
+      "cue-172",
+      "cue-173",
+      "cue-174",
+      "cue-175",
+      "cue-176",
+      "cue-177",
+      "cue-178",
+      "cue-179",
+      "cue-18",
+      "cue-180",
+      "cue-181",
+      "cue-182",
+      "cue-183",
+      "cue-184",
+      "cue-185",
+      "cue-186",
+      "cue-187",
+      "cue-188",
+      "cue-189",
+      "cue-19",
+      "cue-190",
+      "cue-191",
+      "cue-192",
+      "cue-193",
+      "cue-194",
+      "cue-195",
+      "cue-196",
+      "cue-197",
+      "cue-198",
+      "cue-199",
+      "cue-2",
+      "cue-20",
+      "cue-200",
+      "cue-201",
+      "cue-202",
+      "cue-203",
+      "cue-204",
+      "cue-205",
+      "cue-206",
+      "cue-207",
+      "cue-208",
+      "cue-209",
+      "cue-21",
+      "cue-210",
+      "cue-211",
+      "cue-212",
+      "cue-213",
+      "cue-214",
+      "cue-215",
+      "cue-216",
+      "cue-217",
+      "cue-218",
+      "cue-219",
+      "cue-22",
+      "cue-220",
+      "cue-221",
+      "cue-222",
+      "cue-223",
+      "cue-224",
+      "cue-225",
+      "cue-226",
+      "cue-227",
+      "cue-228",
+      "cue-229",
+      "cue-23",
+      "cue-230",
+      "cue-231",
+      "cue-232",
+      "cue-233",
+      "cue-234",
+      "cue-235",
+      "cue-236",
+      "cue-237",
+      "cue-238",
+      "cue-239",
+      "cue-24",
+      "cue-240",
+      "cue-241",
+      "cue-242",
+      "cue-243",
+      "cue-244",
+      "cue-245",
+      "cue-246",
+      "cue-247",
+      "cue-248",
+      "cue-249",
+      "cue-25",
+      "cue-250",
+      "cue-251",
+      "cue-252",
+      "cue-253",
+      "cue-254",
+      "cue-255",
+      "cue-256",
+      "cue-257",
+      "cue-258",
+      "cue-259",
+      "cue-26",
+      "cue-260",
+      "cue-261",
+      "cue-262",
+      "cue-263",
+      "cue-264",
+      "cue-265",
+      "cue-266",
+      "cue-267",
+      "cue-268",
+      "cue-269",
+      "cue-27",
+      "cue-270",
+      "cue-271",
+      "cue-272",
+      "cue-273",
+      "cue-274",
+      "cue-275",
+      "cue-276",
+      "cue-277",
+      "cue-278",
+      "cue-279",
+      "cue-28",
+      "cue-280",
+      "cue-281",
+      "cue-282",
+      "cue-283",
+      "cue-284",
+      "cue-285",
+      "cue-286",
+      "cue-287",
+      "cue-288",
+      "cue-289",
+      "cue-29",
+      "cue-290",
+      "cue-291",
+      "cue-292",
+      "cue-293",
+      "cue-294",
+      "cue-295",
+      "cue-296",
+      "cue-297",
+      "cue-298",
+      "cue-299",
+      "cue-3",
+      "cue-30",
+      "cue-300",
+      "cue-301",
+      "cue-302",
+      "cue-303",
+      "cue-304",
+      "cue-305",
+      "cue-306",
+      "cue-307",
+      "cue-308",
+      "cue-309",
+      "cue-31",
+      "cue-310",
+      "cue-311",
+      "cue-312",
+      "cue-313",
+      "cue-314",
+      "cue-315",
+      "cue-316",
+      "cue-317",
+      "cue-318",
+      "cue-319",
+      "cue-32",
+      "cue-320",
+      "cue-321",
+      "cue-322",
+      "cue-323",
+      "cue-324",
+      "cue-325",
+      "cue-326",
+      "cue-327",
+      "cue-328",
+      "cue-329",
+      "cue-33",
+      "cue-330",
+      "cue-331",
+      "cue-332",
+      "cue-333",
+      "cue-334",
+      "cue-335",
+      "cue-336",
+      "cue-337",
+      "cue-338",
+      "cue-339",
+      "cue-34",
+      "cue-340",
+      "cue-341",
+      "cue-342",
+      "cue-343",
+      "cue-344",
+      "cue-345",
+      "cue-346",
+      "cue-347",
+      "cue-348",
+      "cue-349",
+      "cue-35",
+      "cue-350",
+      "cue-351",
+      "cue-352",
+      "cue-353",
+      "cue-354",
+      "cue-355",
+      "cue-356",
+      "cue-357",
+      "cue-358",
+      "cue-359",
+      "cue-36",
+      "cue-360",
+      "cue-361",
+      "cue-362",
+      "cue-363",
+      "cue-364",
+      "cue-365",
+      "cue-366",
+      "cue-367",
+      "cue-368",
+      "cue-369",
+      "cue-37",
+      "cue-370",
+      "cue-371",
+      "cue-372",
+      "cue-373",
+      "cue-374",
+      "cue-375",
+      "cue-376",
+      "cue-377",
+      "cue-378",
+      "cue-379",
+      "cue-38",
+      "cue-380",
+      "cue-381",
+      "cue-382",
+      "cue-383",
+      "cue-384",
+      "cue-385",
+      "cue-386",
+      "cue-387",
+      "cue-388",
+      "cue-389",
+      "cue-39",
+      "cue-390",
+      "cue-391",
+      "cue-392",
+      "cue-393",
+      "cue-394",
+      "cue-395",
+      "cue-396",
+      "cue-397",
+      "cue-398",
+      "cue-399",
+      "cue-4",
+      "cue-40",
+      "cue-400",
+      "cue-401",
+      "cue-402",
+      "cue-403",
+      "cue-404",
+      "cue-405",
+      "cue-406",
+      "cue-407",
+      "cue-408",
+      "cue-409",
+      "cue-41",
+      "cue-410",
+      "cue-411",
+      "cue-412",
+      "cue-413",
+      "cue-414",
+      "cue-415",
+      "cue-416",
+      "cue-417",
+      "cue-418",
+      "cue-419",
+      "cue-42",
+      "cue-420",
+      "cue-421",
+      "cue-422",
+      "cue-423",
+      "cue-424",
+      "cue-425",
+      "cue-426",
+      "cue-427",
+      "cue-428",
+      "cue-429",
+      "cue-43",
+      "cue-430",
+      "cue-431",
+      "cue-432",
+      "cue-433",
+      "cue-434",
+      "cue-435",
+      "cue-436",
+      "cue-437",
+      "cue-438",
+      "cue-439",
+      "cue-44",
+      "cue-440",
+      "cue-441",
+      "cue-442",
+      "cue-443",
+      "cue-444",
+      "cue-445",
+      "cue-446",
+      "cue-447",
+      "cue-448",
+      "cue-449",
+      "cue-45",
+      "cue-450",
+      "cue-451",
+      "cue-452",
+      "cue-453",
+      "cue-454",
+      "cue-455",
+      "cue-456",
+      "cue-457",
+      "cue-458",
+      "cue-459",
+      "cue-46",
+      "cue-460",
+      "cue-461",
+      "cue-462",
+      "cue-463",
+      "cue-464",
+      "cue-465",
+      "cue-466",
+      "cue-467",
+      "cue-468",
+      "cue-469",
+      "cue-47",
+      "cue-470",
+      "cue-471",
+      "cue-472",
+      "cue-473",
+      "cue-474",
+      "cue-475",
+      "cue-476",
+      "cue-477",
+      "cue-478",
+      "cue-479",
+      "cue-48",
+      "cue-480",
+      "cue-481",
+      "cue-482",
+      "cue-483",
+      "cue-484",
+      "cue-485",
+      "cue-486",
+      "cue-487",
+      "cue-488",
+      "cue-489",
+      "cue-49",
+      "cue-490",
+      "cue-491",
+      "cue-492",
+      "cue-493",
+      "cue-494",
+      "cue-495",
+      "cue-496",
+      "cue-497",
+      "cue-498",
+      "cue-499",
+      "cue-5",
+      "cue-50",
+      "cue-500",
+      "cue-501",
+      "cue-502",
+      "cue-503",
+      "cue-504",
+      "cue-505",
+      "cue-506",
+      "cue-507",
+      "cue-508",
+      "cue-509",
+      "cue-51",
+      "cue-510",
+      "cue-511",
+      "cue-512",
+      "cue-513",
+      "cue-514",
+      "cue-515",
+      "cue-516",
+      "cue-517",
+      "cue-518",
+      "cue-519",
+      "cue-52",
+      "cue-520",
+      "cue-521",
+      "cue-522",
+      "cue-523",
+      "cue-524",
+      "cue-525",
+      "cue-526",
+      "cue-527",
+      "cue-528",
+      "cue-529",
+      "cue-53",
+      "cue-530",
+      "cue-531",
+      "cue-532",
+      "cue-533",
+      "cue-534",
+      "cue-535",
+      "cue-536",
+      "cue-537",
+      "cue-538",
+      "cue-539",
+      "cue-54",
+      "cue-540",
+      "cue-541",
+      "cue-542",
+      "cue-543",
+      "cue-544",
+      "cue-545",
+      "cue-546",
+      "cue-547",
+      "cue-548",
+      "cue-549",
+      "cue-55",
+      "cue-550",
+      "cue-551",
+      "cue-552",
+      "cue-553",
+      "cue-554",
+      "cue-555",
+      "cue-556",
+      "cue-557",
+      "cue-558",
+      "cue-559",
+      "cue-56",
+      "cue-560",
+      "cue-561",
+      "cue-562",
+      "cue-563",
+      "cue-564",
+      "cue-565",
+      "cue-566",
+      "cue-567",
+      "cue-568",
+      "cue-569",
+      "cue-57",
+      "cue-570",
+      "cue-571",
+      "cue-572",
+      "cue-573",
+      "cue-574",
+      "cue-575",
+      "cue-576",
+      "cue-577",
+      "cue-578",
+      "cue-579",
+      "cue-58",
+      "cue-580",
+      "cue-581",
+      "cue-582",
+      "cue-583",
+      "cue-584",
+      "cue-585",
+      "cue-586",
+      "cue-587",
+      "cue-588",
+      "cue-589",
+      "cue-59",
+      "cue-590",
+      "cue-591",
+      "cue-592",
+      "cue-593",
+      "cue-594",
+      "cue-595",
+      "cue-596",
+      "cue-597",
+      "cue-598",
+      "cue-599",
+      "cue-6",
+      "cue-60",
+      "cue-600",
+      "cue-601",
+      "cue-602",
+      "cue-603",
+      "cue-604",
+      "cue-605",
+      "cue-606",
+      "cue-607",
+      "cue-608",
+      "cue-609",
+      "cue-61",
+      "cue-610",
+      "cue-611",
+      "cue-612",
+      "cue-613",
+      "cue-614",
+      "cue-615",
+      "cue-616",
+      "cue-617",
+      "cue-618",
+      "cue-619",
+      "cue-62",
+      "cue-620",
+      "cue-621",
+      "cue-622",
+      "cue-623",
+      "cue-624",
+      "cue-625",
+      "cue-626",
+      "cue-627",
+      "cue-628",
+      "cue-629",
+      "cue-63",
+      "cue-630",
+      "cue-631",
+      "cue-632",
+      "cue-633",
+      "cue-634",
+      "cue-635",
+      "cue-636",
+      "cue-637",
+      "cue-638",
+      "cue-639",
+      "cue-64",
+      "cue-640",
+      "cue-641",
+      "cue-642",
+      "cue-643",
+      "cue-644",
+      "cue-645",
+      "cue-646",
+      "cue-647",
+      "cue-648",
+      "cue-649",
+      "cue-65",
+      "cue-650",
+      "cue-651",
+      "cue-652",
+      "cue-653",
+      "cue-654",
+      "cue-655",
+      "cue-656",
+      "cue-657",
+      "cue-658",
+      "cue-659",
+      "cue-66",
+      "cue-660",
+      "cue-661",
+      "cue-662",
+      "cue-663",
+      "cue-664",
+      "cue-665",
+      "cue-666",
+      "cue-667",
+      "cue-668",
+      "cue-669",
+      "cue-67",
+      "cue-670",
+      "cue-671",
+      "cue-672",
+      "cue-673",
+      "cue-674",
+      "cue-675",
+      "cue-676",
+      "cue-677",
+      "cue-678",
+      "cue-679",
+      "cue-68",
+      "cue-680",
+      "cue-681",
+      "cue-682",
+      "cue-683",
+      "cue-684",
+      "cue-685",
+      "cue-686",
+      "cue-687",
+      "cue-688",
+      "cue-689",
+      "cue-69",
+      "cue-690",
+      "cue-691",
+      "cue-692",
+      "cue-693",
+      "cue-694",
+      "cue-695",
+      "cue-696",
+      "cue-697",
+      "cue-698",
+      "cue-699",
+      "cue-7",
+      "cue-70",
+      "cue-700",
+      "cue-701",
+      "cue-702",
+      "cue-703",
+      "cue-704",
+      "cue-705",
+      "cue-706",
+      "cue-707",
+      "cue-708",
+      "cue-709",
+      "cue-71",
+      "cue-710",
+      "cue-711",
+      "cue-712",
+      "cue-713",
+      "cue-714",
+      "cue-715",
+      "cue-716",
+      "cue-717",
+      "cue-718",
+      "cue-719",
+      "cue-72",
+      "cue-720",
+      "cue-721",
+      "cue-722",
+      "cue-723",
+      "cue-724",
+      "cue-725",
+      "cue-726",
+      "cue-727",
+      "cue-728",
+      "cue-729",
+      "cue-73",
+      "cue-730",
+      "cue-731",
+      "cue-732",
+      "cue-733",
+      "cue-734",
+      "cue-735",
+      "cue-736",
+      "cue-737",
+      "cue-738",
+      "cue-739",
+      "cue-74",
+      "cue-740",
+      "cue-741",
+      "cue-742",
+      "cue-743",
+      "cue-744",
+      "cue-745",
+      "cue-746",
+      "cue-747",
+      "cue-748",
+      "cue-749",
+      "cue-75",
+      "cue-750",
+      "cue-751",
+      "cue-752",
+      "cue-753",
+      "cue-754",
+      "cue-755",
+      "cue-756",
+      "cue-757",
+      "cue-758",
+      "cue-759",
+      "cue-76",
+      "cue-760",
+      "cue-761",
+      "cue-762",
+      "cue-763",
+      "cue-764",
+      "cue-765",
+      "cue-766",
+      "cue-767",
+      "cue-768",
+      "cue-769",
+      "cue-77",
+      "cue-770",
+      "cue-771",
+      "cue-772",
+      "cue-773",
+      "cue-774",
+      "cue-775",
+      "cue-776",
+      "cue-777",
+      "cue-778",
+      "cue-779",
+      "cue-78",
+      "cue-780",
+      "cue-781",
+      "cue-782",
+      "cue-783",
+      "cue-784",
+      "cue-785",
+      "cue-786",
+      "cue-787",
+      "cue-788",
+      "cue-789",
+      "cue-79",
+      "cue-790",
+      "cue-791",
+      "cue-792",
+      "cue-793",
+      "cue-794",
+      "cue-795",
+      "cue-796",
+      "cue-797",
+      "cue-798",
+      "cue-799",
+      "cue-8",
+      "cue-80",
+      "cue-800",
+      "cue-801",
+      "cue-802",
+      "cue-803",
+      "cue-804",
+      "cue-805",
+      "cue-806",
+      "cue-807",
+      "cue-808",
+      "cue-809",
+      "cue-81",
+      "cue-810",
+      "cue-811",
+      "cue-812",
+      "cue-813",
+      "cue-814",
+      "cue-815",
+      "cue-816",
+      "cue-817",
+      "cue-818",
+      "cue-819",
+      "cue-82",
+      "cue-820",
+      "cue-821",
+      "cue-822",
+      "cue-823",
+      "cue-824",
+      "cue-825",
+      "cue-826",
+      "cue-827",
+      "cue-828",
+      "cue-829",
+      "cue-83",
+      "cue-830",
+      "cue-831",
+      "cue-832",
+      "cue-833",
+      "cue-834",
+      "cue-835",
+      "cue-836",
+      "cue-837",
+      "cue-838",
+      "cue-839",
+      "cue-84",
+      "cue-840",
+      "cue-841",
+      "cue-842",
+      "cue-843",
+      "cue-844",
+      "cue-845",
+      "cue-846",
+      "cue-847",
+      "cue-848",
+      "cue-849",
+      "cue-85",
+      "cue-850",
+      "cue-851",
+      "cue-852",
+      "cue-853",
+      "cue-854",
+      "cue-855",
+      "cue-856",
+      "cue-857",
+      "cue-858",
+      "cue-859",
+      "cue-86",
+      "cue-860",
+      "cue-861",
+      "cue-862",
+      "cue-863",
+      "cue-864",
+      "cue-865",
+      "cue-866",
+      "cue-867",
+      "cue-868",
+      "cue-869",
+      "cue-87",
+      "cue-870",
+      "cue-871",
+      "cue-872",
+      "cue-873",
+      "cue-874",
+      "cue-875",
+      "cue-876",
+      "cue-877",
+      "cue-878",
+      "cue-879",
+      "cue-88",
+      "cue-880",
+      "cue-881",
+      "cue-882",
+      "cue-883",
+      "cue-884",
+      "cue-885",
+      "cue-886",
+      "cue-887",
+      "cue-888",
+      "cue-889",
+      "cue-89",
+      "cue-890",
+      "cue-891",
+      "cue-892",
+      "cue-893",
+      "cue-894",
+      "cue-895",
+      "cue-896",
+      "cue-897",
+      "cue-898",
+      "cue-899",
+      "cue-9",
+      "cue-90",
+      "cue-900",
+      "cue-901",
+      "cue-902",
+      "cue-903",
+      "cue-904",
+      "cue-905",
+      "cue-906",
+      "cue-907",
+      "cue-908",
+      "cue-909",
+      "cue-91",
+      "cue-910",
+      "cue-911",
+      "cue-912",
+      "cue-913",
+      "cue-914",
+      "cue-915",
+      "cue-916",
+      "cue-917",
+      "cue-918",
+      "cue-919",
+      "cue-92",
+      "cue-920",
+      "cue-921",
+      "cue-922",
+      "cue-923",
+      "cue-924",
+      "cue-925",
+      "cue-926",
+      "cue-927",
+      "cue-928",
+      "cue-929",
+      "cue-93",
+      "cue-930",
+      "cue-931",
+      "cue-932",
+      "cue-933",
+      "cue-934",
+      "cue-935",
+      "cue-936",
+      "cue-937",
+      "cue-938",
+      "cue-939",
+      "cue-94",
+      "cue-940",
+      "cue-941",
+      "cue-942",
+      "cue-943",
+      "cue-944",
+      "cue-945",
+      "cue-946",
+      "cue-947",
+      "cue-948",
+      "cue-949",
+      "cue-95",
+      "cue-950",
+      "cue-951",
+      "cue-952",
+      "cue-953",
+      "cue-954",
+      "cue-955",
+      "cue-956",
+      "cue-957",
+      "cue-958",
+      "cue-959",
+      "cue-96",
+      "cue-960",
+      "cue-961",
+      "cue-962",
+      "cue-963",
+      "cue-964",
+      "cue-965",
+      "cue-966",
+      "cue-967",
+      "cue-968",
+      "cue-969",
+      "cue-97",
+      "cue-970",
+      "cue-971",
+      "cue-972",
+      "cue-973",
+      "cue-974",
+      "cue-975",
+      "cue-976",
+      "cue-977",
+      "cue-978",
+      "cue-979",
+      "cue-98",
+      "cue-980",
+      "cue-981",
+      "cue-982",
+      "cue-983",
+      "cue-984",
+      "cue-985",
+      "cue-986",
+      "cue-987",
+      "cue-988",
+      "cue-989",
+      "cue-99",
+      "cue-990",
+      "cue-991",
+      "cue-992",
+      "cue-993",
+      "cue-994",
+      "cue-995",
+      "cue-996",
+      "cue-997",
+      "cue-998",
+      "cue-999"
+    ],
+    "content_identity": "White glyph masks matched against actual paused A/B WGC reference pixels; threshold IoU distance <=0.4",
+    "ui_border_excluded_pixels": 2,
+    "pts_source": "Embedded media frame barcode; exact rational PTS from fixture FPS, independent of Clock",
+    "valid": true,
+    "passed": true,
+    "continuous_passed": false,
+    "exact_seek_last_frames": [
+      {
+        "capture_pts": 57.78333333333333,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.8,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.81666666666667,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.833333333333336,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.85,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.86666666666667,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.88333333333333,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.9,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.916666666666664,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.93333333333333,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.95,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.96666666666667,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4426,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6760225669957687,
+          "B": 0.00157942238267148
+        },
+        "playback": true
+      }
+    ],
+    "exact_seek_passed": true
+  },
+  {
+    "route": "html",
+    "fps": "60",
+    "viewport": [
+      499,
+      299,
+      858,
+      482
+    ],
+    "frames": 3590,
+    "barcode_valid_fraction": 1.0,
+    "references": {
+      "A": 5217,
+      "B": 4696
+    },
+    "boundary_rows": [
+      {
+        "capture_pts": 5.383333333333334,
+        "media_frame": 54,
+        "media_pts_ms": 900.0,
+        "media_pts_rational": "900",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.4,
+        "media_frame": 55,
+        "media_pts_ms": 916.6666666666666,
+        "media_pts_rational": "2750/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.416666666666667,
+        "media_frame": 56,
+        "media_pts_ms": 933.3333333333334,
+        "media_pts_rational": "2800/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.433333333333334,
+        "media_frame": 57,
+        "media_pts_ms": 950.0,
+        "media_pts_rational": "950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.45,
+        "media_frame": 58,
+        "media_pts_ms": 966.6666666666666,
+        "media_pts_rational": "2900/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.466666666666667,
+        "media_frame": 59,
+        "media_pts_ms": 983.3333333333334,
+        "media_pts_rational": "2950/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.483333333333333,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4694,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6314553990610329,
+          "B": 0.0008516074089844582
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.5,
+        "media_frame": 61,
+        "media_pts_ms": 1016.6666666666666,
+        "media_pts_rational": "3050/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4694,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6314553990610329,
+          "B": 0.0008516074089844582
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.516666666666667,
+        "media_frame": 62,
+        "media_pts_ms": 1033.3333333333333,
+        "media_pts_rational": "3100/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4694,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6314553990610329,
+          "B": 0.0008516074089844582
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.533333333333333,
+        "media_frame": 63,
+        "media_pts_ms": 1050.0,
+        "media_pts_rational": "1050",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4694,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6314553990610329,
+          "B": 0.0008516074089844582
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.55,
+        "media_frame": 64,
+        "media_pts_ms": 1066.6666666666667,
+        "media_pts_rational": "3200/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4694,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6314553990610329,
+          "B": 0.0008516074089844582
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.566666666666666,
+        "media_frame": 65,
+        "media_pts_ms": 1083.3333333333333,
+        "media_pts_rational": "3250/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4695,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6313173156586578,
+          "B": 0.0010642826734780758
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 5.583333333333333,
+        "media_frame": 66,
+        "media_pts_ms": 1100.0,
+        "media_pts_rational": "1100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0008514261387824606
+        },
+        "playback": true
+      }
+    ],
+    "failures": [],
+    "continuous_failures": [
+      {
+        "capture_pts": 7.033333333333333,
+        "media_frame": 153,
+        "media_pts_ms": 2550.0,
+        "media_pts_rational": "2550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-13"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.083333333333333,
+        "media_frame": 156,
+        "media_pts_ms": 2600.0,
+        "media_pts_rational": "2600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-14"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 7.133333333333334,
+        "media_frame": 159,
+        "media_pts_ms": 2650.0,
+        "media_pts_rational": "2650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-15"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 8.383333333333333,
+        "media_frame": 234,
+        "media_pts_ms": 3900.0,
+        "media_pts_rational": "3900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4699,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-40"
+        ],
+        "distances": {
+          "A": 0.6307649820491577,
+          "B": 0.000638433709299851
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 8.483333333333333,
+        "media_frame": 240,
+        "media_pts_ms": 4000.0,
+        "media_pts_rational": "4000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4699,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-42"
+        ],
+        "distances": {
+          "A": 0.6307649820491577,
+          "B": 0.000638433709299851
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 8.583333333333334,
+        "media_frame": 246,
+        "media_pts_ms": 4100.0,
+        "media_pts_rational": "4100",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-44"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 8.6,
+        "media_frame": 247,
+        "media_pts_ms": 4116.666666666667,
+        "media_pts_rational": "12350/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-44"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 9.083333333333334,
+        "media_frame": 276,
+        "media_pts_ms": 4600.0,
+        "media_pts_rational": "4600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-54"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 9.783333333333333,
+        "media_frame": 318,
+        "media_pts_ms": 5300.0,
+        "media_pts_rational": "5300",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-68"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 11.083333333333334,
+        "media_frame": 396,
+        "media_pts_ms": 6600.0,
+        "media_pts_rational": "6600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4658,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-94"
+        ],
+        "distances": {
+          "A": 0.6315133037694013,
+          "B": 0.015697921086126432
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 11.833333333333334,
+        "media_frame": 441,
+        "media_pts_ms": 7350.0,
+        "media_pts_rational": "7350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-109"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 12.433333333333334,
+        "media_frame": 477,
+        "media_pts_ms": 7950.0,
+        "media_pts_rational": "7950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-121"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 12.733333333333333,
+        "media_frame": 495,
+        "media_pts_ms": 8250.0,
+        "media_pts_rational": "8250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-127"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.183333333333334,
+        "media_frame": 522,
+        "media_pts_ms": 8700.0,
+        "media_pts_rational": "8700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-136"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.2,
+        "media_frame": 523,
+        "media_pts_ms": 8716.666666666666,
+        "media_pts_rational": "26150/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4659,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-136"
+        ],
+        "distances": {
+          "A": 0.6311850311850312,
+          "B": 0.015064714619138553
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.233333333333333,
+        "media_frame": 525,
+        "media_pts_ms": 8750.0,
+        "media_pts_rational": "8750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-137"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.283333333333333,
+        "media_frame": 528,
+        "media_pts_ms": 8800.0,
+        "media_pts_rational": "8800",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-138"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.3,
+        "media_frame": 529,
+        "media_pts_ms": 8816.666666666666,
+        "media_pts_rational": "26450/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-138"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.316666666666666,
+        "media_frame": 530,
+        "media_pts_ms": 8833.333333333334,
+        "media_pts_rational": "26500/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-138"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.333333333333334,
+        "media_frame": 531,
+        "media_pts_ms": 8850.0,
+        "media_pts_rational": "8850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5196,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-139"
+        ],
+        "distances": {
+          "A": 0.004407819087773093,
+          "B": 0.6308650519031141
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.35,
+        "media_frame": 532,
+        "media_pts_ms": 8866.666666666666,
+        "media_pts_rational": "26600/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5199,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-139"
+        ],
+        "distances": {
+          "A": 0.0038328861632809506,
+          "B": 0.6308288363082883
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.783333333333333,
+        "media_frame": 558,
+        "media_pts_ms": 9300.0,
+        "media_pts_rational": "9300",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-148"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.8,
+        "media_frame": 559,
+        "media_pts_ms": 9316.666666666666,
+        "media_pts_rational": "27950/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-148"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 13.816666666666666,
+        "media_frame": 560,
+        "media_pts_ms": 9333.333333333334,
+        "media_pts_rational": "28000/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-148"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 14.483333333333333,
+        "media_frame": 600,
+        "media_pts_ms": 10000.0,
+        "media_pts_rational": "10000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-162"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0010640561821664183
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 14.533333333333333,
+        "media_frame": 603,
+        "media_pts_ms": 10050.0,
+        "media_pts_rational": "10050",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-163"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 14.833333333333334,
+        "media_frame": 621,
+        "media_pts_ms": 10350.0,
+        "media_pts_rational": "10350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-169"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 15.133333333333333,
+        "media_frame": 639,
+        "media_pts_ms": 10650.0,
+        "media_pts_rational": "10650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-175"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.630947455523376
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 15.883333333333333,
+        "media_frame": 684,
+        "media_pts_ms": 11400.0,
+        "media_pts_rational": "11400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-190"
+        ],
+        "distances": {
+          "A": 0.6310411488539077,
+          "B": 0.00021290185224611454
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 16.383333333333333,
+        "media_frame": 714,
+        "media_pts_ms": 11900.0,
+        "media_pts_rational": "11900",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-200"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 16.4,
+        "media_frame": 715,
+        "media_pts_ms": 11916.666666666666,
+        "media_pts_rational": "35750/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-200"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 16.433333333333334,
+        "media_frame": 717,
+        "media_pts_ms": 11950.0,
+        "media_pts_rational": "11950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5208,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-201"
+        ],
+        "distances": {
+          "A": 0.0024908986395861276,
+          "B": 0.6322331169727938
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 17.883333333333333,
+        "media_frame": 804,
+        "media_pts_ms": 13400.0,
+        "media_pts_rational": "13400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4695,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-230"
+        ],
+        "distances": {
+          "A": 0.6311282971965199,
+          "B": 0.0010642826734780758
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 19.883333333333333,
+        "media_frame": 924,
+        "media_pts_ms": 15400.0,
+        "media_pts_rational": "15400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-270"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 20.283333333333335,
+        "media_frame": 948,
+        "media_pts_ms": 15800.0,
+        "media_pts_rational": "15800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-278"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 20.683333333333334,
+        "media_frame": 972,
+        "media_pts_ms": 16200.0,
+        "media_pts_rational": "16200",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-286"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 21.233333333333334,
+        "media_frame": 1005,
+        "media_pts_ms": 16750.0,
+        "media_pts_rational": "16750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-297"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 21.283333333333335,
+        "media_frame": 1008,
+        "media_pts_ms": 16800.0,
+        "media_pts_rational": "16800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-298"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 21.383333333333333,
+        "media_frame": 1014,
+        "media_pts_ms": 16900.0,
+        "media_pts_rational": "16900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-300"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 21.933333333333334,
+        "media_frame": 1047,
+        "media_pts_ms": 17450.0,
+        "media_pts_rational": "17450",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-311"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 22.433333333333334,
+        "media_frame": 1077,
+        "media_pts_ms": 17950.0,
+        "media_pts_rational": "17950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-321"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 22.633333333333333,
+        "media_frame": 1089,
+        "media_pts_ms": 18150.0,
+        "media_pts_rational": "18150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-325"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 22.883333333333333,
+        "media_frame": 1104,
+        "media_pts_ms": 18400.0,
+        "media_pts_rational": "18400",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-330"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 22.9,
+        "media_frame": 1105,
+        "media_pts_ms": 18416.666666666668,
+        "media_pts_rational": "55250/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-330"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 23.233333333333334,
+        "media_frame": 1125,
+        "media_pts_ms": 18750.0,
+        "media_pts_rational": "18750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5230,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-337"
+        ],
+        "distances": {
+          "A": 0.008198284080076263,
+          "B": 0.6312741312741312
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 23.283333333333335,
+        "media_frame": 1128,
+        "media_pts_ms": 18800.0,
+        "media_pts_rational": "18800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-338"
+        ],
+        "distances": {
+          "A": 0.630713989780417,
+          "B": 0.0008512449457331347
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 23.433333333333334,
+        "media_frame": 1137,
+        "media_pts_ms": 18950.0,
+        "media_pts_rational": "18950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-341"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 24.033333333333335,
+        "media_frame": 1173,
+        "media_pts_ms": 19550.0,
+        "media_pts_rational": "19550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5230,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-353"
+        ],
+        "distances": {
+          "A": 0.008198284080076263,
+          "B": 0.6312741312741312
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 24.683333333333334,
+        "media_frame": 1212,
+        "media_pts_ms": 20200.0,
+        "media_pts_rational": "20200",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-366"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0010640561821664183
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 25.483333333333334,
+        "media_frame": 1260,
+        "media_pts_ms": 21000.0,
+        "media_pts_rational": "21000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-382"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 26.033333333333335,
+        "media_frame": 1293,
+        "media_pts_ms": 21550.0,
+        "media_pts_rational": "21550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-393"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 27.383333333333333,
+        "media_frame": 1374,
+        "media_pts_ms": 22900.0,
+        "media_pts_rational": "22900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-420"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 27.4,
+        "media_frame": 1375,
+        "media_pts_ms": 22916.666666666668,
+        "media_pts_rational": "68750/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-420"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 27.433333333333334,
+        "media_frame": 1377,
+        "media_pts_ms": 22950.0,
+        "media_pts_rational": "22950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-421"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 28.133333333333333,
+        "media_frame": 1419,
+        "media_pts_ms": 23650.0,
+        "media_pts_rational": "23650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-435"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.630947455523376
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 28.833333333333332,
+        "media_frame": 1461,
+        "media_pts_ms": 24350.0,
+        "media_pts_rational": "24350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-449"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 28.85,
+        "media_frame": 1462,
+        "media_pts_ms": 24366.666666666668,
+        "media_pts_rational": "73100/3",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5212,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-449"
+        ],
+        "distances": {
+          "A": 0.0024899444550852325,
+          "B": 0.6314917127071823
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.283333333333335,
+        "media_frame": 1548,
+        "media_pts_ms": 25800.0,
+        "media_pts_rational": "25800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-478"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.383333333333333,
+        "media_frame": 1554,
+        "media_pts_ms": 25900.0,
+        "media_pts_rational": "25900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-480"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.883333333333333,
+        "media_frame": 1584,
+        "media_pts_ms": 26400.0,
+        "media_pts_rational": "26400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-490"
+        ],
+        "distances": {
+          "A": 0.630713989780417,
+          "B": 0.0008512449457331347
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 30.933333333333334,
+        "media_frame": 1587,
+        "media_pts_ms": 26450.0,
+        "media_pts_rational": "26450",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5230,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-491"
+        ],
+        "distances": {
+          "A": 0.008198284080076263,
+          "B": 0.6312741312741312
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 31.583333333333332,
+        "media_frame": 1626,
+        "media_pts_ms": 27100.0,
+        "media_pts_rational": "27100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4693,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-504"
+        ],
+        "distances": {
+          "A": 0.6312154696132597,
+          "B": 0.001489995742869306
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 32.233333333333334,
+        "media_frame": 1665,
+        "media_pts_ms": 27750.0,
+        "media_pts_rational": "27750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-517"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 32.28333333333333,
+        "media_frame": 1668,
+        "media_pts_ms": 27800.0,
+        "media_pts_rational": "27800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-518"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 32.333333333333336,
+        "media_frame": 1671,
+        "media_pts_ms": 27850.0,
+        "media_pts_rational": "27850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-519"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.083333333333336,
+        "media_frame": 1716,
+        "media_pts_ms": 28600.0,
+        "media_pts_rational": "28600",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-534"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.1,
+        "media_frame": 1717,
+        "media_pts_ms": 28616.666666666668,
+        "media_pts_rational": "85850/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-534"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.11666666666667,
+        "media_frame": 1718,
+        "media_pts_ms": 28633.333333333332,
+        "media_pts_rational": "85900/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-534"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.233333333333334,
+        "media_frame": 1725,
+        "media_pts_ms": 28750.0,
+        "media_pts_rational": "28750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-537"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.630947455523376
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 33.583333333333336,
+        "media_frame": 1746,
+        "media_pts_ms": 29100.0,
+        "media_pts_rational": "29100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-544"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.233333333333334,
+        "media_frame": 1785,
+        "media_pts_ms": 29750.0,
+        "media_pts_rational": "29750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5229,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-557"
+        ],
+        "distances": {
+          "A": 0.008009153318077803,
+          "B": 0.6314120242691671
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.333333333333336,
+        "media_frame": 1791,
+        "media_pts_ms": 29850.0,
+        "media_pts_rational": "29850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5229,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-559"
+        ],
+        "distances": {
+          "A": 0.008009153318077803,
+          "B": 0.6314120242691671
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 34.93333333333333,
+        "media_frame": 1827,
+        "media_pts_ms": 30450.0,
+        "media_pts_rational": "30450",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-571"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 35.63333333333333,
+        "media_frame": 1869,
+        "media_pts_ms": 31150.0,
+        "media_pts_rational": "31150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-585"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 36.28333333333333,
+        "media_frame": 1908,
+        "media_pts_ms": 31800.0,
+        "media_pts_rational": "31800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-598"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 36.983333333333334,
+        "media_frame": 1950,
+        "media_pts_ms": 32500.0,
+        "media_pts_rational": "32500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-612"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0008514261387824606
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 37.03333333333333,
+        "media_frame": 1953,
+        "media_pts_ms": 32550.0,
+        "media_pts_rational": "32550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-613"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 37.63333333333333,
+        "media_frame": 1989,
+        "media_pts_ms": 33150.0,
+        "media_pts_rational": "33150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-625"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 38.333333333333336,
+        "media_frame": 2031,
+        "media_pts_ms": 33850.0,
+        "media_pts_rational": "33850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-639"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 38.833333333333336,
+        "media_frame": 2061,
+        "media_pts_ms": 34350.0,
+        "media_pts_rational": "34350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5230,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-649"
+        ],
+        "distances": {
+          "A": 0.008198284080076263,
+          "B": 0.6310853675355124
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 39.03333333333333,
+        "media_frame": 2073,
+        "media_pts_ms": 34550.0,
+        "media_pts_rational": "34550",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-653"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 40.333333333333336,
+        "media_frame": 2151,
+        "media_pts_ms": 35850.0,
+        "media_pts_rational": "35850",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-679"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 40.35,
+        "media_frame": 2152,
+        "media_pts_ms": 35866.666666666664,
+        "media_pts_rational": "107600/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-679"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 40.36666666666667,
+        "media_frame": 2153,
+        "media_pts_ms": 35883.333333333336,
+        "media_pts_rational": "107650/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-679"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 40.43333333333333,
+        "media_frame": 2157,
+        "media_pts_ms": 35950.0,
+        "media_pts_rational": "35950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-681"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 41.13333333333333,
+        "media_frame": 2199,
+        "media_pts_ms": 36650.0,
+        "media_pts_rational": "36650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-695"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 41.733333333333334,
+        "media_frame": 2235,
+        "media_pts_ms": 37250.0,
+        "media_pts_rational": "37250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5230,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-707"
+        ],
+        "distances": {
+          "A": 0.008198284080076263,
+          "B": 0.6312741312741312
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 41.833333333333336,
+        "media_frame": 2241,
+        "media_pts_ms": 37350.0,
+        "media_pts_rational": "37350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-709"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 42.43333333333333,
+        "media_frame": 2277,
+        "media_pts_ms": 37950.0,
+        "media_pts_rational": "37950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-721"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.630947455523376
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 43.18333333333333,
+        "media_frame": 2322,
+        "media_pts_ms": 38700.0,
+        "media_pts_rational": "38700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4695,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-736"
+        ],
+        "distances": {
+          "A": 0.6311282971965199,
+          "B": 0.0006387055567383436
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 43.833333333333336,
+        "media_frame": 2361,
+        "media_pts_ms": 39350.0,
+        "media_pts_rational": "39350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-749"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 44.483333333333334,
+        "media_frame": 2400,
+        "media_pts_ms": 40000.0,
+        "media_pts_rational": "40000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-762"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0008514261387824606
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 45.583333333333336,
+        "media_frame": 2466,
+        "media_pts_ms": 41100.0,
+        "media_pts_rational": "41100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-784"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 46.233333333333334,
+        "media_frame": 2505,
+        "media_pts_ms": 41750.0,
+        "media_pts_rational": "41750",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-797"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 46.28333333333333,
+        "media_frame": 2508,
+        "media_pts_ms": 41800.0,
+        "media_pts_rational": "41800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-798"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 46.983333333333334,
+        "media_frame": 2550,
+        "media_pts_ms": 42500.0,
+        "media_pts_rational": "42500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-812"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 47.583333333333336,
+        "media_frame": 2586,
+        "media_pts_ms": 43100.0,
+        "media_pts_rational": "43100",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-824"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 47.63333333333333,
+        "media_frame": 2589,
+        "media_pts_ms": 43150.0,
+        "media_pts_rational": "43150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-825"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 47.88333333333333,
+        "media_frame": 2604,
+        "media_pts_ms": 43400.0,
+        "media_pts_rational": "43400",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-830"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 48.28333333333333,
+        "media_frame": 2628,
+        "media_pts_ms": 43800.0,
+        "media_pts_rational": "43800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-838"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 48.333333333333336,
+        "media_frame": 2631,
+        "media_pts_ms": 43850.0,
+        "media_pts_rational": "43850",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-839"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.630947455523376
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 48.93333333333333,
+        "media_frame": 2667,
+        "media_pts_ms": 44450.0,
+        "media_pts_rational": "44450",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-851"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 48.983333333333334,
+        "media_frame": 2670,
+        "media_pts_ms": 44500.0,
+        "media_pts_rational": "44500",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-852"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 49.083333333333336,
+        "media_frame": 2676,
+        "media_pts_ms": 44600.0,
+        "media_pts_rational": "44600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-854"
+        ],
+        "distances": {
+          "A": 0.6310411488539077,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 49.43333333333333,
+        "media_frame": 2697,
+        "media_pts_ms": 44950.0,
+        "media_pts_rational": "44950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-861"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.630947455523376
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 49.63333333333333,
+        "media_frame": 2709,
+        "media_pts_ms": 45150.0,
+        "media_pts_rational": "45150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-865"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 50.28333333333333,
+        "media_frame": 2748,
+        "media_pts_ms": 45800.0,
+        "media_pts_rational": "45800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-878"
+        ],
+        "distances": {
+          "A": 0.6310411488539077,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 51.28333333333333,
+        "media_frame": 2808,
+        "media_pts_ms": 46800.0,
+        "media_pts_rational": "46800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-898"
+        ],
+        "distances": {
+          "A": 0.6309901947244856,
+          "B": 0.0008514261387824606
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 51.63333333333333,
+        "media_frame": 2829,
+        "media_pts_ms": 47150.0,
+        "media_pts_rational": "47150",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-905"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 51.68333333333333,
+        "media_frame": 2832,
+        "media_pts_ms": 47200.0,
+        "media_pts_rational": "47200",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-906"
+        ],
+        "distances": {
+          "A": 0.6310411488539077,
+          "B": 0.00021290185224611454
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 51.733333333333334,
+        "media_frame": 2835,
+        "media_pts_ms": 47250.0,
+        "media_pts_rational": "47250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-907"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 52.38333333333333,
+        "media_frame": 2874,
+        "media_pts_ms": 47900.0,
+        "media_pts_rational": "47900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-920"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 52.43333333333333,
+        "media_frame": 2877,
+        "media_pts_ms": 47950.0,
+        "media_pts_rational": "47950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-921"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 53.733333333333334,
+        "media_frame": 2955,
+        "media_pts_ms": 49250.0,
+        "media_pts_rational": "49250",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5230,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-947"
+        ],
+        "distances": {
+          "A": 0.008198284080076263,
+          "B": 0.6312741312741312
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 54.38333333333333,
+        "media_frame": 2994,
+        "media_pts_ms": 49900.0,
+        "media_pts_rational": "49900",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-960"
+        ],
+        "distances": {
+          "A": 0.6310411488539077,
+          "B": 0.00021290185224611454
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 54.43333333333333,
+        "media_frame": 2997,
+        "media_pts_ms": 49950.0,
+        "media_pts_rational": "49950",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5231,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-961"
+        ],
+        "distances": {
+          "A": 0.008387342737323675,
+          "B": 0.6311362382790954
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.083333333333336,
+        "media_frame": 3036,
+        "media_pts_ms": 50600.0,
+        "media_pts_rational": "50600",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4694,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-974"
+        ],
+        "distances": {
+          "A": 0.6310773480662983,
+          "B": 0.001277139208173691
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.13333333333333,
+        "media_frame": 3039,
+        "media_pts_ms": 50650.0,
+        "media_pts_rational": "50650",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-975"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.18333333333333,
+        "media_frame": 3042,
+        "media_pts_ms": 50700.0,
+        "media_pts_rational": "50700",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4697,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-976"
+        ],
+        "distances": {
+          "A": 0.6308520922524513,
+          "B": 0.0006385696040868455
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.28333333333333,
+        "media_frame": 3048,
+        "media_pts_ms": 50800.0,
+        "media_pts_rational": "50800",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4698,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-978"
+        ],
+        "distances": {
+          "A": 0.6309030654515327,
+          "B": 0.0004257130693912303
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.3,
+        "media_frame": 3049,
+        "media_pts_ms": 50816.666666666664,
+        "media_pts_rational": "152450/3",
+        "published_pixels_identity": "None",
+        "white_glyph_pixels": 0,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-978"
+        ],
+        "distances": {
+          "A": 1.0,
+          "B": 1.0
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.483333333333334,
+        "media_frame": 3060,
+        "media_pts_ms": 51000.0,
+        "media_pts_rational": "51000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "A",
+        "expected_cue_ids": [
+          "cue-982"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 55.833333333333336,
+        "media_frame": 3081,
+        "media_pts_ms": 51350.0,
+        "media_pts_rational": "51350",
+        "published_pixels_identity": "A",
+        "white_glyph_pixels": 5232,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "cue-989"
+        ],
+        "distances": {
+          "A": 0.008576329331046312,
+          "B": 0.6309983452840596
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 56.8,
+        "media_frame": 3136,
+        "media_pts_ms": 52266.666666666664,
+        "media_pts_rational": "156800/3",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4695,
+        "expected_cue": "None",
+        "expected_cue_ids": [],
+        "distances": {
+          "A": 0.6313173156586578,
+          "B": 0.00021294718909710392
+        },
+        "playback": true
+      }
+    ],
+    "seen_cue_ids": [
+      "A",
+      "B",
+      "cue-10",
+      "cue-100",
+      "cue-101",
+      "cue-102",
+      "cue-103",
+      "cue-104",
+      "cue-105",
+      "cue-106",
+      "cue-107",
+      "cue-108",
+      "cue-109",
+      "cue-11",
+      "cue-110",
+      "cue-111",
+      "cue-112",
+      "cue-113",
+      "cue-114",
+      "cue-115",
+      "cue-116",
+      "cue-117",
+      "cue-118",
+      "cue-119",
+      "cue-12",
+      "cue-120",
+      "cue-121",
+      "cue-122",
+      "cue-123",
+      "cue-124",
+      "cue-125",
+      "cue-126",
+      "cue-127",
+      "cue-128",
+      "cue-129",
+      "cue-13",
+      "cue-130",
+      "cue-131",
+      "cue-132",
+      "cue-133",
+      "cue-134",
+      "cue-135",
+      "cue-136",
+      "cue-137",
+      "cue-138",
+      "cue-139",
+      "cue-14",
+      "cue-140",
+      "cue-141",
+      "cue-142",
+      "cue-143",
+      "cue-144",
+      "cue-145",
+      "cue-146",
+      "cue-147",
+      "cue-148",
+      "cue-149",
+      "cue-15",
+      "cue-150",
+      "cue-151",
+      "cue-152",
+      "cue-153",
+      "cue-154",
+      "cue-155",
+      "cue-156",
+      "cue-157",
+      "cue-158",
+      "cue-159",
+      "cue-16",
+      "cue-160",
+      "cue-161",
+      "cue-162",
+      "cue-163",
+      "cue-164",
+      "cue-165",
+      "cue-166",
+      "cue-167",
+      "cue-168",
+      "cue-169",
+      "cue-17",
+      "cue-170",
+      "cue-171",
+      "cue-172",
+      "cue-173",
+      "cue-174",
+      "cue-175",
+      "cue-176",
+      "cue-177",
+      "cue-178",
+      "cue-179",
+      "cue-18",
+      "cue-180",
+      "cue-181",
+      "cue-182",
+      "cue-183",
+      "cue-184",
+      "cue-185",
+      "cue-186",
+      "cue-187",
+      "cue-188",
+      "cue-189",
+      "cue-19",
+      "cue-190",
+      "cue-191",
+      "cue-192",
+      "cue-193",
+      "cue-194",
+      "cue-195",
+      "cue-196",
+      "cue-197",
+      "cue-198",
+      "cue-199",
+      "cue-2",
+      "cue-20",
+      "cue-200",
+      "cue-201",
+      "cue-202",
+      "cue-203",
+      "cue-204",
+      "cue-205",
+      "cue-206",
+      "cue-207",
+      "cue-208",
+      "cue-209",
+      "cue-21",
+      "cue-210",
+      "cue-211",
+      "cue-212",
+      "cue-213",
+      "cue-214",
+      "cue-215",
+      "cue-216",
+      "cue-217",
+      "cue-218",
+      "cue-219",
+      "cue-22",
+      "cue-220",
+      "cue-221",
+      "cue-222",
+      "cue-223",
+      "cue-224",
+      "cue-225",
+      "cue-226",
+      "cue-227",
+      "cue-228",
+      "cue-229",
+      "cue-23",
+      "cue-230",
+      "cue-231",
+      "cue-232",
+      "cue-233",
+      "cue-234",
+      "cue-235",
+      "cue-236",
+      "cue-237",
+      "cue-238",
+      "cue-239",
+      "cue-24",
+      "cue-240",
+      "cue-241",
+      "cue-242",
+      "cue-243",
+      "cue-244",
+      "cue-245",
+      "cue-246",
+      "cue-247",
+      "cue-248",
+      "cue-249",
+      "cue-25",
+      "cue-250",
+      "cue-251",
+      "cue-252",
+      "cue-253",
+      "cue-254",
+      "cue-255",
+      "cue-256",
+      "cue-257",
+      "cue-258",
+      "cue-259",
+      "cue-26",
+      "cue-260",
+      "cue-261",
+      "cue-262",
+      "cue-263",
+      "cue-264",
+      "cue-265",
+      "cue-266",
+      "cue-267",
+      "cue-268",
+      "cue-269",
+      "cue-27",
+      "cue-270",
+      "cue-271",
+      "cue-272",
+      "cue-273",
+      "cue-274",
+      "cue-275",
+      "cue-276",
+      "cue-277",
+      "cue-278",
+      "cue-279",
+      "cue-28",
+      "cue-280",
+      "cue-281",
+      "cue-282",
+      "cue-283",
+      "cue-284",
+      "cue-285",
+      "cue-286",
+      "cue-287",
+      "cue-288",
+      "cue-289",
+      "cue-29",
+      "cue-290",
+      "cue-291",
+      "cue-292",
+      "cue-293",
+      "cue-294",
+      "cue-295",
+      "cue-296",
+      "cue-297",
+      "cue-298",
+      "cue-299",
+      "cue-3",
+      "cue-30",
+      "cue-300",
+      "cue-301",
+      "cue-302",
+      "cue-303",
+      "cue-304",
+      "cue-305",
+      "cue-306",
+      "cue-307",
+      "cue-308",
+      "cue-309",
+      "cue-31",
+      "cue-310",
+      "cue-311",
+      "cue-312",
+      "cue-313",
+      "cue-314",
+      "cue-315",
+      "cue-316",
+      "cue-317",
+      "cue-318",
+      "cue-319",
+      "cue-32",
+      "cue-320",
+      "cue-321",
+      "cue-322",
+      "cue-323",
+      "cue-324",
+      "cue-325",
+      "cue-326",
+      "cue-327",
+      "cue-328",
+      "cue-329",
+      "cue-33",
+      "cue-330",
+      "cue-331",
+      "cue-332",
+      "cue-333",
+      "cue-334",
+      "cue-335",
+      "cue-336",
+      "cue-337",
+      "cue-338",
+      "cue-339",
+      "cue-34",
+      "cue-340",
+      "cue-341",
+      "cue-342",
+      "cue-343",
+      "cue-344",
+      "cue-345",
+      "cue-346",
+      "cue-347",
+      "cue-348",
+      "cue-349",
+      "cue-35",
+      "cue-350",
+      "cue-351",
+      "cue-352",
+      "cue-353",
+      "cue-354",
+      "cue-355",
+      "cue-356",
+      "cue-357",
+      "cue-358",
+      "cue-359",
+      "cue-36",
+      "cue-360",
+      "cue-361",
+      "cue-362",
+      "cue-363",
+      "cue-364",
+      "cue-365",
+      "cue-366",
+      "cue-367",
+      "cue-368",
+      "cue-369",
+      "cue-37",
+      "cue-370",
+      "cue-371",
+      "cue-372",
+      "cue-373",
+      "cue-374",
+      "cue-375",
+      "cue-376",
+      "cue-377",
+      "cue-378",
+      "cue-379",
+      "cue-38",
+      "cue-380",
+      "cue-381",
+      "cue-382",
+      "cue-383",
+      "cue-384",
+      "cue-385",
+      "cue-386",
+      "cue-387",
+      "cue-388",
+      "cue-389",
+      "cue-39",
+      "cue-390",
+      "cue-391",
+      "cue-392",
+      "cue-393",
+      "cue-394",
+      "cue-395",
+      "cue-396",
+      "cue-397",
+      "cue-398",
+      "cue-399",
+      "cue-4",
+      "cue-40",
+      "cue-400",
+      "cue-401",
+      "cue-402",
+      "cue-403",
+      "cue-404",
+      "cue-405",
+      "cue-406",
+      "cue-407",
+      "cue-408",
+      "cue-409",
+      "cue-41",
+      "cue-410",
+      "cue-411",
+      "cue-412",
+      "cue-413",
+      "cue-414",
+      "cue-415",
+      "cue-416",
+      "cue-417",
+      "cue-418",
+      "cue-419",
+      "cue-42",
+      "cue-420",
+      "cue-421",
+      "cue-422",
+      "cue-423",
+      "cue-424",
+      "cue-425",
+      "cue-426",
+      "cue-427",
+      "cue-428",
+      "cue-429",
+      "cue-43",
+      "cue-430",
+      "cue-431",
+      "cue-432",
+      "cue-433",
+      "cue-434",
+      "cue-435",
+      "cue-436",
+      "cue-437",
+      "cue-438",
+      "cue-439",
+      "cue-44",
+      "cue-440",
+      "cue-441",
+      "cue-442",
+      "cue-443",
+      "cue-444",
+      "cue-445",
+      "cue-446",
+      "cue-447",
+      "cue-448",
+      "cue-449",
+      "cue-45",
+      "cue-450",
+      "cue-451",
+      "cue-452",
+      "cue-453",
+      "cue-454",
+      "cue-455",
+      "cue-456",
+      "cue-457",
+      "cue-458",
+      "cue-459",
+      "cue-46",
+      "cue-460",
+      "cue-461",
+      "cue-462",
+      "cue-463",
+      "cue-464",
+      "cue-465",
+      "cue-466",
+      "cue-467",
+      "cue-468",
+      "cue-469",
+      "cue-47",
+      "cue-470",
+      "cue-471",
+      "cue-472",
+      "cue-473",
+      "cue-474",
+      "cue-475",
+      "cue-476",
+      "cue-477",
+      "cue-478",
+      "cue-479",
+      "cue-48",
+      "cue-480",
+      "cue-481",
+      "cue-482",
+      "cue-483",
+      "cue-484",
+      "cue-485",
+      "cue-486",
+      "cue-487",
+      "cue-488",
+      "cue-489",
+      "cue-49",
+      "cue-490",
+      "cue-491",
+      "cue-492",
+      "cue-493",
+      "cue-494",
+      "cue-495",
+      "cue-496",
+      "cue-497",
+      "cue-498",
+      "cue-499",
+      "cue-5",
+      "cue-50",
+      "cue-500",
+      "cue-501",
+      "cue-502",
+      "cue-503",
+      "cue-504",
+      "cue-505",
+      "cue-506",
+      "cue-507",
+      "cue-508",
+      "cue-509",
+      "cue-51",
+      "cue-510",
+      "cue-511",
+      "cue-512",
+      "cue-513",
+      "cue-514",
+      "cue-515",
+      "cue-516",
+      "cue-517",
+      "cue-518",
+      "cue-519",
+      "cue-52",
+      "cue-520",
+      "cue-521",
+      "cue-522",
+      "cue-523",
+      "cue-524",
+      "cue-525",
+      "cue-526",
+      "cue-527",
+      "cue-528",
+      "cue-529",
+      "cue-53",
+      "cue-530",
+      "cue-531",
+      "cue-532",
+      "cue-533",
+      "cue-534",
+      "cue-535",
+      "cue-536",
+      "cue-537",
+      "cue-538",
+      "cue-539",
+      "cue-54",
+      "cue-540",
+      "cue-541",
+      "cue-542",
+      "cue-543",
+      "cue-544",
+      "cue-545",
+      "cue-546",
+      "cue-547",
+      "cue-548",
+      "cue-549",
+      "cue-55",
+      "cue-550",
+      "cue-551",
+      "cue-552",
+      "cue-553",
+      "cue-554",
+      "cue-555",
+      "cue-556",
+      "cue-557",
+      "cue-558",
+      "cue-559",
+      "cue-56",
+      "cue-560",
+      "cue-561",
+      "cue-562",
+      "cue-563",
+      "cue-564",
+      "cue-565",
+      "cue-566",
+      "cue-567",
+      "cue-568",
+      "cue-569",
+      "cue-57",
+      "cue-570",
+      "cue-571",
+      "cue-572",
+      "cue-573",
+      "cue-574",
+      "cue-575",
+      "cue-576",
+      "cue-577",
+      "cue-578",
+      "cue-579",
+      "cue-58",
+      "cue-580",
+      "cue-581",
+      "cue-582",
+      "cue-583",
+      "cue-584",
+      "cue-585",
+      "cue-586",
+      "cue-587",
+      "cue-588",
+      "cue-589",
+      "cue-59",
+      "cue-590",
+      "cue-591",
+      "cue-592",
+      "cue-593",
+      "cue-594",
+      "cue-595",
+      "cue-596",
+      "cue-597",
+      "cue-598",
+      "cue-599",
+      "cue-6",
+      "cue-60",
+      "cue-600",
+      "cue-601",
+      "cue-602",
+      "cue-603",
+      "cue-604",
+      "cue-605",
+      "cue-606",
+      "cue-607",
+      "cue-608",
+      "cue-609",
+      "cue-61",
+      "cue-610",
+      "cue-611",
+      "cue-612",
+      "cue-613",
+      "cue-614",
+      "cue-615",
+      "cue-616",
+      "cue-617",
+      "cue-618",
+      "cue-619",
+      "cue-62",
+      "cue-620",
+      "cue-621",
+      "cue-622",
+      "cue-623",
+      "cue-624",
+      "cue-625",
+      "cue-626",
+      "cue-627",
+      "cue-628",
+      "cue-629",
+      "cue-63",
+      "cue-630",
+      "cue-631",
+      "cue-632",
+      "cue-633",
+      "cue-634",
+      "cue-635",
+      "cue-636",
+      "cue-637",
+      "cue-638",
+      "cue-639",
+      "cue-64",
+      "cue-640",
+      "cue-641",
+      "cue-642",
+      "cue-643",
+      "cue-644",
+      "cue-645",
+      "cue-646",
+      "cue-647",
+      "cue-648",
+      "cue-649",
+      "cue-65",
+      "cue-650",
+      "cue-651",
+      "cue-652",
+      "cue-653",
+      "cue-654",
+      "cue-655",
+      "cue-656",
+      "cue-657",
+      "cue-658",
+      "cue-659",
+      "cue-66",
+      "cue-660",
+      "cue-661",
+      "cue-662",
+      "cue-663",
+      "cue-664",
+      "cue-665",
+      "cue-666",
+      "cue-667",
+      "cue-668",
+      "cue-669",
+      "cue-67",
+      "cue-670",
+      "cue-671",
+      "cue-672",
+      "cue-673",
+      "cue-674",
+      "cue-675",
+      "cue-676",
+      "cue-677",
+      "cue-678",
+      "cue-679",
+      "cue-68",
+      "cue-680",
+      "cue-681",
+      "cue-682",
+      "cue-683",
+      "cue-684",
+      "cue-685",
+      "cue-686",
+      "cue-687",
+      "cue-688",
+      "cue-689",
+      "cue-69",
+      "cue-690",
+      "cue-691",
+      "cue-692",
+      "cue-693",
+      "cue-694",
+      "cue-695",
+      "cue-696",
+      "cue-697",
+      "cue-698",
+      "cue-699",
+      "cue-7",
+      "cue-70",
+      "cue-700",
+      "cue-701",
+      "cue-702",
+      "cue-703",
+      "cue-704",
+      "cue-705",
+      "cue-706",
+      "cue-707",
+      "cue-708",
+      "cue-709",
+      "cue-71",
+      "cue-710",
+      "cue-711",
+      "cue-712",
+      "cue-713",
+      "cue-714",
+      "cue-715",
+      "cue-716",
+      "cue-717",
+      "cue-718",
+      "cue-719",
+      "cue-72",
+      "cue-720",
+      "cue-721",
+      "cue-722",
+      "cue-723",
+      "cue-724",
+      "cue-725",
+      "cue-726",
+      "cue-727",
+      "cue-728",
+      "cue-729",
+      "cue-73",
+      "cue-730",
+      "cue-731",
+      "cue-732",
+      "cue-733",
+      "cue-734",
+      "cue-735",
+      "cue-736",
+      "cue-737",
+      "cue-738",
+      "cue-739",
+      "cue-74",
+      "cue-740",
+      "cue-741",
+      "cue-742",
+      "cue-743",
+      "cue-744",
+      "cue-745",
+      "cue-746",
+      "cue-747",
+      "cue-748",
+      "cue-749",
+      "cue-75",
+      "cue-750",
+      "cue-751",
+      "cue-752",
+      "cue-753",
+      "cue-754",
+      "cue-755",
+      "cue-756",
+      "cue-757",
+      "cue-758",
+      "cue-759",
+      "cue-76",
+      "cue-760",
+      "cue-761",
+      "cue-762",
+      "cue-763",
+      "cue-764",
+      "cue-765",
+      "cue-766",
+      "cue-767",
+      "cue-768",
+      "cue-769",
+      "cue-77",
+      "cue-770",
+      "cue-771",
+      "cue-772",
+      "cue-773",
+      "cue-774",
+      "cue-775",
+      "cue-776",
+      "cue-777",
+      "cue-778",
+      "cue-779",
+      "cue-78",
+      "cue-780",
+      "cue-781",
+      "cue-782",
+      "cue-783",
+      "cue-784",
+      "cue-785",
+      "cue-786",
+      "cue-787",
+      "cue-788",
+      "cue-789",
+      "cue-79",
+      "cue-790",
+      "cue-791",
+      "cue-792",
+      "cue-793",
+      "cue-794",
+      "cue-795",
+      "cue-796",
+      "cue-797",
+      "cue-798",
+      "cue-799",
+      "cue-8",
+      "cue-80",
+      "cue-800",
+      "cue-801",
+      "cue-802",
+      "cue-803",
+      "cue-804",
+      "cue-805",
+      "cue-806",
+      "cue-807",
+      "cue-808",
+      "cue-809",
+      "cue-81",
+      "cue-810",
+      "cue-811",
+      "cue-812",
+      "cue-813",
+      "cue-814",
+      "cue-815",
+      "cue-816",
+      "cue-817",
+      "cue-818",
+      "cue-819",
+      "cue-82",
+      "cue-820",
+      "cue-821",
+      "cue-822",
+      "cue-823",
+      "cue-824",
+      "cue-825",
+      "cue-826",
+      "cue-827",
+      "cue-828",
+      "cue-829",
+      "cue-83",
+      "cue-830",
+      "cue-831",
+      "cue-832",
+      "cue-833",
+      "cue-834",
+      "cue-835",
+      "cue-836",
+      "cue-837",
+      "cue-838",
+      "cue-839",
+      "cue-84",
+      "cue-840",
+      "cue-841",
+      "cue-842",
+      "cue-843",
+      "cue-844",
+      "cue-845",
+      "cue-846",
+      "cue-847",
+      "cue-848",
+      "cue-849",
+      "cue-85",
+      "cue-850",
+      "cue-851",
+      "cue-852",
+      "cue-853",
+      "cue-854",
+      "cue-855",
+      "cue-856",
+      "cue-857",
+      "cue-858",
+      "cue-859",
+      "cue-86",
+      "cue-860",
+      "cue-861",
+      "cue-862",
+      "cue-863",
+      "cue-864",
+      "cue-865",
+      "cue-866",
+      "cue-867",
+      "cue-868",
+      "cue-869",
+      "cue-87",
+      "cue-870",
+      "cue-871",
+      "cue-872",
+      "cue-873",
+      "cue-874",
+      "cue-875",
+      "cue-876",
+      "cue-877",
+      "cue-878",
+      "cue-879",
+      "cue-88",
+      "cue-880",
+      "cue-881",
+      "cue-882",
+      "cue-883",
+      "cue-884",
+      "cue-885",
+      "cue-886",
+      "cue-887",
+      "cue-888",
+      "cue-889",
+      "cue-89",
+      "cue-890",
+      "cue-891",
+      "cue-892",
+      "cue-893",
+      "cue-894",
+      "cue-895",
+      "cue-896",
+      "cue-897",
+      "cue-898",
+      "cue-899",
+      "cue-9",
+      "cue-90",
+      "cue-900",
+      "cue-901",
+      "cue-902",
+      "cue-903",
+      "cue-904",
+      "cue-905",
+      "cue-906",
+      "cue-907",
+      "cue-908",
+      "cue-909",
+      "cue-91",
+      "cue-910",
+      "cue-911",
+      "cue-912",
+      "cue-913",
+      "cue-914",
+      "cue-915",
+      "cue-916",
+      "cue-917",
+      "cue-918",
+      "cue-919",
+      "cue-92",
+      "cue-920",
+      "cue-921",
+      "cue-922",
+      "cue-923",
+      "cue-924",
+      "cue-925",
+      "cue-926",
+      "cue-927",
+      "cue-928",
+      "cue-929",
+      "cue-93",
+      "cue-930",
+      "cue-931",
+      "cue-932",
+      "cue-933",
+      "cue-934",
+      "cue-935",
+      "cue-936",
+      "cue-937",
+      "cue-938",
+      "cue-939",
+      "cue-94",
+      "cue-940",
+      "cue-941",
+      "cue-942",
+      "cue-943",
+      "cue-944",
+      "cue-945",
+      "cue-946",
+      "cue-947",
+      "cue-948",
+      "cue-949",
+      "cue-95",
+      "cue-950",
+      "cue-951",
+      "cue-952",
+      "cue-953",
+      "cue-954",
+      "cue-955",
+      "cue-956",
+      "cue-957",
+      "cue-958",
+      "cue-959",
+      "cue-96",
+      "cue-960",
+      "cue-961",
+      "cue-962",
+      "cue-963",
+      "cue-964",
+      "cue-965",
+      "cue-966",
+      "cue-967",
+      "cue-968",
+      "cue-969",
+      "cue-97",
+      "cue-970",
+      "cue-971",
+      "cue-972",
+      "cue-973",
+      "cue-974",
+      "cue-975",
+      "cue-976",
+      "cue-977",
+      "cue-978",
+      "cue-979",
+      "cue-98",
+      "cue-980",
+      "cue-981",
+      "cue-982",
+      "cue-983",
+      "cue-984",
+      "cue-985",
+      "cue-986",
+      "cue-987",
+      "cue-988",
+      "cue-989",
+      "cue-99",
+      "cue-990",
+      "cue-991",
+      "cue-992",
+      "cue-993",
+      "cue-994",
+      "cue-995",
+      "cue-996",
+      "cue-997",
+      "cue-998",
+      "cue-999"
+    ],
+    "content_identity": "White glyph masks matched against actual paused A/B WGC reference pixels; threshold IoU distance <=0.4",
+    "ui_border_excluded_pixels": 2,
+    "pts_source": "Embedded media frame barcode; exact rational PTS from fixture FPS, independent of Clock",
+    "valid": true,
+    "passed": true,
+    "continuous_passed": false,
+    "exact_seek_last_frames": [
+      {
+        "capture_pts": 57.75,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.766666666666666,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.78333333333333,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.8,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.81666666666667,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.833333333333336,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.85,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.86666666666667,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.88333333333333,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.9,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.916666666666664,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      },
+      {
+        "capture_pts": 57.93333333333333,
+        "media_frame": 60,
+        "media_pts_ms": 1000.0,
+        "media_pts_rational": "1000",
+        "published_pixels_identity": "B",
+        "white_glyph_pixels": 4696,
+        "expected_cue": "B",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "distances": {
+          "A": 0.6311792322562828,
+          "B": 0.0004258037044922291
+        },
+        "playback": true
+      }
+    ],
+    "exact_seek_passed": true
+  }
+]

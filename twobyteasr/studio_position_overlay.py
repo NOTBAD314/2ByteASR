@@ -299,7 +299,7 @@ class SubtitlePositionOverlay(QWidget):
             return
         self._compositor_last_attempt = signature
         self._compositor_publish_pending = True
-        QTimer.singleShot(0, self._publish_to_mpv)
+        QTimer.singleShot(0, self, self._publish_to_mpv)
 
     def _publish_to_mpv(self) -> None:
         self._compositor_publish_pending = False

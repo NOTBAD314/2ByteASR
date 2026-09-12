@@ -1,6 +1,20 @@
 """Rational media-frame timing; cue endpoints remain untouched."""
 from fractions import Fraction
 import math
+from functools import wraps
+
+
+def caption_sample_transaction(method):
+    """One observed frame owns cue selection and every visibility decision."""
+    @wraps(method)
+    def invoke(self,*args,**kwargs):
+        previous=getattr(self,'_caption_tick_time_ms',None)
+        sample=getattr(self,'_caption_sample_ms',None)
+        if previous is not None or not callable(sample):return method(self,*args,**kwargs)
+        self._caption_tick_time_ms=sample()
+        try:return method(self,*args,**kwargs)
+        finally:self._caption_tick_time_ms=previous
+    return invoke
 
 
 def project_frame_rate(project):

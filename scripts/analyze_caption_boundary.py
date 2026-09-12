@@ -1,5 +1,6 @@
 """Stream screen recording; retain 13 boundary thumbnails, never decoded-frame folders."""
 import argparse, collections, json
+from bisect import bisect_right
 from fractions import Fraction
 from pathlib import Path
 import av
@@ -12,6 +13,9 @@ def analyze(out):
     config=json.loads((out/'matrix.json').read_text('utf8'))
     fps=Fraction(config['fps']);reports=[]
     for case in result['cases']:
+        cues=case.get('cues',[dict(id='A',start=0,end=1000,pixels='A'),dict(id='B',start=1000+config['gap'],end=2000,pixels='B')])
+        starts=[cue['start'] for cue in cues];max_ends=[]
+        for cue in cues:max_ends.append(max(cue['end'],max_ends[-1] if max_ends else 0))
         rows=[];references={};thumbnails={};playing=False;seen_b=False;previous_number=None;stable_frames=0
         container=av.open(str(out/(case['id']+'-screen.mp4')))
         stream=container.streams.video[0]
@@ -20,6 +24,11 @@ def analyze(out):
         # GfxCapture includes the visible client, as does QWidget width/height.
         for frame in container.decode(stream):
             pixels=frame.to_ndarray(format='rgb24')
+            phase_playing=None
+            if case.get('phase_marker'):
+                mx,my=[round(value*case['dpr']) for value in case['phase_marker']]
+                color=pixels[my-2:my+3,mx-2:mx+3].mean(axis=(0,1))
+                phase_playing=bool(color[1]>150 and color[0]<100)
             video=pixels[y:y+h,x:x+w]
             if video.shape[:2]!=(h,w):raise ValueError('capture viewport mismatch')
             bits=[]
@@ -27,7 +36,10 @@ def analyze(out):
                 px=round((64+64*i)/1280*w);py=round(70/720*h)
                 bits.append(int(video[py-2:py+3,px-2:px+3].mean()>155))
             number=sum(b<<i for i,b in enumerate(bits[:12])) if bits[12:]==[0,1,0,1] else None
-            caption=video[round(h*.52):round(h*.98)]
+            # Fractional-DPI rounding can include the QWidget's one-pixel
+            # white right border. This centered fixture has a 3% safe margin;
+            # exclude two edge pixels of UI chrome, not subtitle content.
+            caption=video[round(h*.52):round(h*.98),2:-2]
             mask=caption.min(axis=2)>190
             count=int(mask.sum())
             stable_frames=stable_frames+1 if number==previous_number else 1
@@ -38,14 +50,20 @@ def analyze(out):
                 if stable_frames>=20 and count>100:
                     if number==round(float(fps)*.5) and not seen_b and 'A' not in references:references['A']=mask.copy()
                     if number==round(float(fps)*1.5) and not playing and 'B' not in references:references['B']=mask.copy()
+            if phase_playing is not None:playing=phase_playing
             distances={key:float(np.logical_xor(mask,ref).sum()/max(1,np.logical_or(mask,ref).sum())) for key,ref in references.items()}
             identity='None' if count<100 else min(distances,key=distances.get) if distances else 'Unknown'
             if identity not in ('None','Unknown') and distances[identity]>.4:identity='Unknown'
             pts=Fraction(number,1)/fps*1000 if number is not None else None
-            expected='A' if pts is not None and 0<=pts<1000 else 'B' if pts is not None and 1000+config['gap']<=pts<2000 else 'None'
+            active=[];index=bisect_right(starts,pts)-1 if pts is not None else -1
+            while index>=0 and max_ends[index]>pts:
+                if cues[index]['end']>pts:active.append(cues[index])
+                index-=1
+            active.reverse()
+            expected='+'.join(cue['pixels'] for cue in active) or 'None'
             row=dict(capture_pts=float(frame.pts*frame.time_base),media_frame=number,media_pts_ms=float(pts) if pts is not None else None,
                 media_pts_rational=str(pts) if pts is not None else None,published_pixels_identity=identity,
-                white_glyph_pixels=count,expected_cue=expected,distances=distances,playback=playing)
+                white_glyph_pixels=count,expected_cue=expected,expected_cue_ids=[cue['id'] for cue in active],distances=distances,playback=playing)
             rows.append(row)
             boundary=round(float(fps))
             if playing and number is not None and boundary-6<=number<=boundary+6 and number not in thumbnails:
@@ -54,16 +72,25 @@ def analyze(out):
         playback=[row for row in rows if row['playback'] and row['media_frame'] is not None]
         # The exact seek follows the monotone playback. Stop before its backwards jump.
         end=next((i for i in range(1,len(playback)) if playback[i]['media_frame']+2<playback[i-1]['media_frame']),len(playback))
+        after_play=(rows[next((i for i,row in enumerate(rows) if row is playback[-1]),len(rows))+1:] if case.get('phase_marker') and playback else playback[end:])
         playback=playback[:end]
-        boundary_rows=[row for row in playback if 900<=row['media_pts_ms']<=1100]
+        boundary=round(float(fps))
+        boundary_rows=[row for row in playback if boundary-6<=row['media_frame']<=boundary+6]
         report=dict(route=case['id'],fps=str(fps),viewport=[x,y,w,h],frames=len(rows),
             barcode_valid_fraction=sum(row['media_frame'] is not None for row in rows)/max(1,len(rows)),
             references={k:int(v.sum()) for k,v in references.items()},boundary_rows=boundary_rows,
             failures=[row for row in boundary_rows if row['published_pixels_identity']!=row['expected_cue']],
+            continuous_failures=[row for row in playback if row['published_pixels_identity']!=row['expected_cue']],
+            seen_cue_ids=sorted({cue_id for row in playback for cue_id in row['expected_cue_ids']}),
             content_identity='White glyph masks matched against actual paused A/B WGC reference pixels; threshold IoU distance <=0.4',
+            ui_border_excluded_pixels=2,
             pts_source='Embedded media frame barcode; exact rational PTS from fixture FPS, independent of Clock')
         report['valid']=bool(references.keys()=={'A','B'} and len(boundary_rows)>=12)
         report['passed']=report['valid'] and not report['failures']
+        report['continuous_passed']=report['valid'] and not report['continuous_failures'] and len(report['seen_cue_ids'])==config.get('count',2)
+        exact=[row for row in after_play if row['media_frame']==boundary]
+        report['exact_seek_last_frames']=exact[-12:]
+        report['exact_seek_passed']=bool(len(exact)>=12 and all(row['published_pixels_identity']==row['expected_cue'] for row in exact[-12:]))
         sheet=Image.new('RGB',(420*4,260*4),'#101018');draw=ImageDraw.Draw(sheet)
         for i,(number,im) in enumerate(sorted(thumbnails.items())):
             xx=i%4*420;yy=i//4*260;sheet.paste(im,(xx,yy+23))
@@ -73,7 +100,8 @@ def analyze(out):
         (out/(case['id']+'-frames.json')).write_text(json.dumps(rows,separators=(',',':')),'utf8')
         reports.append(report)
     (out/'boundary-pixels.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2),'utf8')
-    print(json.dumps([{k:v for k,v in r.items() if k not in ('boundary_rows','failures')}|{'failures':len(r['failures']),
+    print(json.dumps([{k:v for k,v in r.items() if k not in ('boundary_rows','failures','continuous_failures','seen_cue_ids','exact_seek_last_frames')}|{'failures':len(r['failures']),
+        'continuous_failures':len(r['continuous_failures']),'seen_cues':len(r['seen_cue_ids']),
         'boundary':[(row['media_frame'],row['published_pixels_identity']) for row in r['boundary_rows']]} for r in reports],ensure_ascii=False))
 
 

@@ -272,6 +272,8 @@ class SubtitleStudioPage(
 
     @project.setter
     def project(self, value: SubtitleProject | None) -> None:
+        clear=getattr(getattr(self,'video',None),'clear_caption_boundaries',None)
+        if callable(clear):clear()
         previous = self.session.runtime
         if previous is not None:
             previous.unsubscribe(self._consume_state_delta)
@@ -2598,6 +2600,7 @@ class SubtitleStudioPage(
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
+        self.video.clear_caption_boundaries()
         self._playback_gc_budget.close()
         caption_cache=getattr(self,'_caption_playback_cache',None)
         if caption_cache is not None:caption_cache.close()

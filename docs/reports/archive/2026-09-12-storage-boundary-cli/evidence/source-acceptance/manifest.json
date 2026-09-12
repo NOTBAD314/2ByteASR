@@ -1,0 +1,488 @@
+[
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-r1/result.json",
+    "file": "boundary-1000-r1/result.json",
+    "bytes": 729265,
+    "sha256": "1650426c5cb092b92fefcf0f5abda1f974fcfb61b590c91fb96d5bb7bad89227"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-r1/boundary-pixels.json",
+    "file": "boundary-1000-r1/boundary-pixels.json",
+    "bytes": 467382,
+    "sha256": "bcde24deade90f098607f768a749a76d6326ce0da2e70602d755c63abab67eb4"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-r1/matrix.json",
+    "file": "boundary-1000-r1/matrix.json",
+    "bytes": 476043,
+    "sha256": "ca5289f3b5694535e8b578f40ce6fde9d44c13b5e61962ae291dfe6a90a54038"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-r1/html-boundary-contact.jpg",
+    "file": "boundary-1000-r1/html-boundary-contact.jpg",
+    "bytes": 146743,
+    "sha256": "14c43aca7d7ca6c996d95654be51b65defcdbce1717c39dcbaa90e5540d542b7"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-r1/native-boundary-contact.jpg",
+    "file": "boundary-1000-r1/native-boundary-contact.jpg",
+    "bytes": 145734,
+    "sha256": "5561edec4d926d3713bec18ee5c24733cb7ca21b7fc501f2b2dc589ec6533d50"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-r1/static-boundary-contact.jpg",
+    "file": "boundary-1000-r1/static-boundary-contact.jpg",
+    "bytes": 151762,
+    "sha256": "4e8bc710045e08b40f076e77157df77acae2b985fd025f6828e073c28fc8e7c3"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-native-r2/result.json",
+    "file": "boundary-1000-native-r2/result.json",
+    "bytes": 161245,
+    "sha256": "6314c6535e9ddb828489b5ad1a6ac66515c6610d1d39ab1d8020852f6bc5cef9"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-native-r2/boundary-pixels.json",
+    "file": "boundary-1000-native-r2/boundary-pixels.json",
+    "bytes": 30036,
+    "sha256": "3e89e5fb4bb6f6bd1ecdb3b86fac52a0aef4123aa2672850fd4281b711a89ea5"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-native-r2/matrix.json",
+    "file": "boundary-1000-native-r2/matrix.json",
+    "bytes": 158757,
+    "sha256": "4aefd233b3a91efc2584771c39e0b3c9ba596ce5ba389fcc06c019a2c0b6eb62"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-native-r2/native-boundary-contact.jpg",
+    "file": "boundary-1000-native-r2/native-boundary-contact.jpg",
+    "bytes": 145734,
+    "sha256": "5561edec4d926d3713bec18ee5c24733cb7ca21b7fc501f2b2dc589ec6533d50"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-advanced-r2/result.json",
+    "file": "boundary-1000-advanced-r2/result.json",
+    "bytes": 566311,
+    "sha256": "2c4f2428c2e1b7a6a84a5cd76605e38d084a2502f97296e310fbba51c0ae4efa"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-advanced-r2/boundary-pixels.json",
+    "file": "boundary-1000-advanced-r2/boundary-pixels.json",
+    "bytes": 166526,
+    "sha256": "4bb411e45010dd9dcca6680441c0d2395f2b848c246a55bab020d54926c859c3"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-advanced-r2/matrix.json",
+    "file": "boundary-1000-advanced-r2/matrix.json",
+    "bytes": 317398,
+    "sha256": "f03aa3b0b8869c1ed365263893b93931aa833847ee19dcaf8e402c52e00b878c"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-advanced-r2/html-boundary-contact.jpg",
+    "file": "boundary-1000-advanced-r2/html-boundary-contact.jpg",
+    "bytes": 147604,
+    "sha256": "0ab13724a320cef6742a83a4dae7bbe2ba5febf92511ea83e82103a4eb98bf8e"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-1000-advanced-r2/static-boundary-contact.jpg",
+    "file": "boundary-1000-advanced-r2/static-boundary-contact.jpg",
+    "bytes": 148490,
+    "sha256": "e491bff17c6eed05f2a7885365ae605f2ea3188fc603ff692415cec3abff8bf0"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor20-r1/result.json",
+    "file": "boundary-actor20-r1/result.json",
+    "bytes": 64992,
+    "sha256": "52644cf52077f1a643e5f22dfb4eafa7248dfa65fc9d23229f7aa733e0ce4e9a"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor20-r1/boundary-pixels.json",
+    "file": "boundary-actor20-r1/boundary-pixels.json",
+    "bytes": 31336,
+    "sha256": "a411ec0295f495b81aff06cc21e1cf601c6ad640bf77ff470f3f3fda5e06ed42"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor20-r1/matrix.json",
+    "file": "boundary-actor20-r1/matrix.json",
+    "bytes": 6481,
+    "sha256": "1c8b7f649ce42d7a2a2fa5b79f23009e4b721c5d2d251e5155763e71979808b9"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor20-r1/html-boundary-contact.jpg",
+    "file": "boundary-actor20-r1/html-boundary-contact.jpg",
+    "bytes": 147666,
+    "sha256": "763f07915646541d5ac6f50bba83b3faa05ba9071f4c7eda59c9c5d4add6cb5c"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor20-r1/static-boundary-contact.jpg",
+    "file": "boundary-actor20-r1/static-boundary-contact.jpg",
+    "bytes": 148490,
+    "sha256": "e491bff17c6eed05f2a7885365ae605f2ea3188fc603ff692415cec3abff8bf0"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r1/result.json",
+    "file": "boundary-actor1000-r1/result.json",
+    "bytes": 1083023,
+    "sha256": "56855409e4bdda64b63066d882b375fbf629a739f406e0cbdecb5a3f3cb895bd"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r1/boundary-pixels.json",
+    "file": "boundary-actor1000-r1/boundary-pixels.json",
+    "bytes": 107340,
+    "sha256": "de046b6fa876822556e0f82fda6823773c57dd9147e465b3774f3ff1cb387beb"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r1/matrix.json",
+    "file": "boundary-actor1000-r1/matrix.json",
+    "bytes": 317398,
+    "sha256": "f03aa3b0b8869c1ed365263893b93931aa833847ee19dcaf8e402c52e00b878c"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r1/html-boundary-contact.jpg",
+    "file": "boundary-actor1000-r1/html-boundary-contact.jpg",
+    "bytes": 147636,
+    "sha256": "3d56c84ba770dbf215df62626beda659a7fe9f250c6d201496e54c6bdad7b662"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r1/static-boundary-contact.jpg",
+    "file": "boundary-actor1000-r1/static-boundary-contact.jpg",
+    "bytes": 148490,
+    "sha256": "e491bff17c6eed05f2a7885365ae605f2ea3188fc603ff692415cec3abff8bf0"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r2/result.json",
+    "file": "boundary-actor1000-r2/result.json",
+    "bytes": 1170390,
+    "sha256": "5f995211b87c8eacede58b7e416b4324b90802d6f8907f1b86779a50afee159a"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r2/boundary-pixels.json",
+    "file": "boundary-actor1000-r2/boundary-pixels.json",
+    "bytes": 100922,
+    "sha256": "09d6acbe6028d1782c6c4b8b5b08c3bf230298c8b4baf3759440eb20de8be5d9"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r2/matrix.json",
+    "file": "boundary-actor1000-r2/matrix.json",
+    "bytes": 317398,
+    "sha256": "f03aa3b0b8869c1ed365263893b93931aa833847ee19dcaf8e402c52e00b878c"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r2/html-boundary-contact.jpg",
+    "file": "boundary-actor1000-r2/html-boundary-contact.jpg",
+    "bytes": 147557,
+    "sha256": "c89d6f777f3b74ce02a72d49c15dbcc0710da0e6fc0cf2951a3ca766943255b5"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r2/static-boundary-contact.jpg",
+    "file": "boundary-actor1000-r2/static-boundary-contact.jpg",
+    "bytes": 148490,
+    "sha256": "e491bff17c6eed05f2a7885365ae605f2ea3188fc603ff692415cec3abff8bf0"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r3/result.json",
+    "file": "boundary-actor1000-r3/result.json",
+    "bytes": 1172420,
+    "sha256": "c30e98fdce246f8acda55a571d38bc37f9e379fc2522a59954d6624a19528aa5"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r3/boundary-pixels.json",
+    "file": "boundary-actor1000-r3/boundary-pixels.json",
+    "bytes": 92036,
+    "sha256": "eff0e7a18593a9e2cf9ce3462af1ba5ddfe5bb0f3d1cb296131c3a2f48f62b17"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r3/matrix.json",
+    "file": "boundary-actor1000-r3/matrix.json",
+    "bytes": 317398,
+    "sha256": "f03aa3b0b8869c1ed365263893b93931aa833847ee19dcaf8e402c52e00b878c"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r3/html-boundary-contact.jpg",
+    "file": "boundary-actor1000-r3/html-boundary-contact.jpg",
+    "bytes": 147544,
+    "sha256": "4adbaf92245df0522a6a75c78d1ad7ca045cd4517214fbe0dbb600158368a00b"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-actor1000-r3/static-boundary-contact.jpg",
+    "file": "boundary-actor1000-r3/static-boundary-contact.jpg",
+    "bytes": 148490,
+    "sha256": "e491bff17c6eed05f2a7885365ae605f2ea3188fc603ff692415cec3abff8bf0"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-20-dual5994/result.json",
+    "file": "boundary-20-dual5994/result.json",
+    "bytes": 69766,
+    "sha256": "6f5efb5e102b47268f8bb58652ffecb97f692ed8e2f29cdc760628697839d8f3"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-20-dual5994/boundary-pixels.json",
+    "file": "boundary-20-dual5994/boundary-pixels.json",
+    "bytes": 68941,
+    "sha256": "71838cfc44c74576d40ab6593b9fc610b41688aaa97743b6ff69bdc504f4d78e"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-20-dual5994/matrix.json",
+    "file": "boundary-20-dual5994/matrix.json",
+    "bytes": 9677,
+    "sha256": "76c84283275567d90b33d382e198ce90d9513f85c32fb5940a38d5d388dd03b6"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-20-dual5994/html-boundary-contact.jpg",
+    "file": "boundary-20-dual5994/html-boundary-contact.jpg",
+    "bytes": 146610,
+    "sha256": "3ff80784c070500a647d54a9e004339b72e2e1f9339fdc3cd9f037e8e9b0cfe8"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-20-dual5994/native-boundary-contact.jpg",
+    "file": "boundary-20-dual5994/native-boundary-contact.jpg",
+    "bytes": 145651,
+    "sha256": "c620d29ba6dec3000192b072105ea73154c7db9140efa2705ace3d8445fd2174"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-20-dual5994/static-boundary-contact.jpg",
+    "file": "boundary-20-dual5994/static-boundary-contact.jpg",
+    "bytes": 152004,
+    "sha256": "ac83c51a7ba2ca9c318e8e54fb3df60360b64164cced9f4fd9b2bfe9e5d5b1e1"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r1/result.json",
+    "file": "long-layout-125-r1/result.json",
+    "bytes": 1275,
+    "sha256": "a50b4b253d4328ad687094fff8fa1a71de659b90b8bf7368f7ecfda3a0c20f96"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r1/matrix.json",
+    "file": "long-layout-125-r1/matrix.json",
+    "bytes": 1047,
+    "sha256": "32a7f7853085901e234a8af93dbad475a6ade0abd64d5546d74c5b41c7343c70"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/result.json",
+    "file": "long-layout-125-r2/result.json",
+    "bytes": 75063,
+    "sha256": "906cc13bb22b46ebb130dbbbe376fc3b055be5d4798b2d18dac5acd652fe13f8"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/matrix.json",
+    "file": "long-layout-125-r2/matrix.json",
+    "bytes": 1047,
+    "sha256": "32a7f7853085901e234a8af93dbad475a6ade0abd64d5546d74c5b41c7343c70"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/html-0-heavy-wide-native.png",
+    "file": "long-layout-125-r2/html-0-heavy-wide-native.png",
+    "bytes": 157375,
+    "sha256": "e6643b7712c2a74e781c8909549e7a1a243cf2cc6a6d5d648e6b18119b9e1b77"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/html-1-heavy-wide-native.png",
+    "file": "long-layout-125-r2/html-1-heavy-wide-native.png",
+    "bytes": 158598,
+    "sha256": "1b233b8cfb9a74b5788040f56e163812737a91d6e3f1bf14ea3b24e9d26c3bb6"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/native-0-heavy-wide-native.png",
+    "file": "long-layout-125-r2/native-0-heavy-wide-native.png",
+    "bytes": 137839,
+    "sha256": "cda1017bf108faa5979da840acca29dbb38e5da5e35c02e41f2e82e520dc1572"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/native-1-heavy-wide-native.png",
+    "file": "long-layout-125-r2/native-1-heavy-wide-native.png",
+    "bytes": 146474,
+    "sha256": "7b59dcdc82245f429ed89d2ef809aeaf7336fdd5cb922bd0dbaf20d724363ccf"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/static-0-heavy-wide-native.png",
+    "file": "long-layout-125-r2/static-0-heavy-wide-native.png",
+    "bytes": 177191,
+    "sha256": "d90b10b1f33e0aee4f4c4844e8fda919d5c5ce1f7443492fffc4d88bf004b782"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-125-r2/static-1-heavy-wide-native.png",
+    "file": "long-layout-125-r2/static-1-heavy-wide-native.png",
+    "bytes": 195737,
+    "sha256": "7d9db69cbae2a071aa96bd6a970c4774fc30339b0c298ec5982b4241d2b301f7"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/result.json",
+    "file": "long-layout-150-r1/result.json",
+    "bytes": 71227,
+    "sha256": "d093540db1028ffe066514c65cf7aeb80584b08605e500274e66f77de8a8f720"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/matrix.json",
+    "file": "long-layout-150-r1/matrix.json",
+    "bytes": 1046,
+    "sha256": "a6151f0f5f9d72567efdba22dfd4ca42056280dac490937ef2031e4f6e3e4efb"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/html-0-heavy-wide-native.png",
+    "file": "long-layout-150-r1/html-0-heavy-wide-native.png",
+    "bytes": 265913,
+    "sha256": "23b75826c6f9cbfd82799f5dadf6daa7aacc9830ef26c290f2234f5c68518e76"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/html-1-heavy-wide-native.png",
+    "file": "long-layout-150-r1/html-1-heavy-wide-native.png",
+    "bytes": 259205,
+    "sha256": "9baf282f19818d8663d6a924debd305103edff50ccabfef07c9bb72bd840230a"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/native-0-heavy-wide-native.png",
+    "file": "long-layout-150-r1/native-0-heavy-wide-native.png",
+    "bytes": 175638,
+    "sha256": "86bc56878d684ad991de1c72487dfd1986696a2634949013646104d53ec047ff"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/native-1-heavy-wide-native.png",
+    "file": "long-layout-150-r1/native-1-heavy-wide-native.png",
+    "bytes": 183102,
+    "sha256": "412ac9e4577e83029c9c78194703dfdc3eb12703d4d6b943afe903334c097792"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/static-0-heavy-wide-native.png",
+    "file": "long-layout-150-r1/static-0-heavy-wide-native.png",
+    "bytes": 222976,
+    "sha256": "32f813d75a6a9e7a44fd5e132da2dfbe0b75cddab63958034e8ed23cf3f7d5c1"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-150-r1/static-1-heavy-wide-native.png",
+    "file": "long-layout-150-r1/static-1-heavy-wide-native.png",
+    "bytes": 241263,
+    "sha256": "179650411cc4de9688f503743964f1a4375b896941f362c046f5180d7611dbd3"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/result.json",
+    "file": "long-layout-175-r1/result.json",
+    "bytes": 71445,
+    "sha256": "7e2262afc14fbdeefffec30475835a1d925005e99363cb4a6e9cce375d20a5c9"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/matrix.json",
+    "file": "long-layout-175-r1/matrix.json",
+    "bytes": 1047,
+    "sha256": "d5a10a55e2680a1f57eb263762881ff208405d0e48c1d3717d274a66781d4689"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/html-0-heavy-wide-native.png",
+    "file": "long-layout-175-r1/html-0-heavy-wide-native.png",
+    "bytes": 344370,
+    "sha256": "c8cd26fe13c48c16e0492375db7620061d9894b1be9fc1cc5c7548bb9ba0daaf"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/html-1-heavy-wide-native.png",
+    "file": "long-layout-175-r1/html-1-heavy-wide-native.png",
+    "bytes": 336736,
+    "sha256": "9098a3d2403b6ae95df2e22d8cf757d3b1e19c17970766030ceaa8adb073107f"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/native-0-heavy-wide-native.png",
+    "file": "long-layout-175-r1/native-0-heavy-wide-native.png",
+    "bytes": 214540,
+    "sha256": "d19e075eceae41657b56f42d8ab7316700a86bc1f881ed1c4e5ae413829165ea"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/native-1-heavy-wide-native.png",
+    "file": "long-layout-175-r1/native-1-heavy-wide-native.png",
+    "bytes": 226979,
+    "sha256": "1c7587a729398603235270996e6d1f0ab37af0693c8bc82d19c387f1845b1c14"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/static-0-heavy-wide-native.png",
+    "file": "long-layout-175-r1/static-0-heavy-wide-native.png",
+    "bytes": 270489,
+    "sha256": "6bee03f28798484e5fc6b4aa2656908a35a3dd13bb739398e797dcc5297e8ed7"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-175-r1/static-1-heavy-wide-native.png",
+    "file": "long-layout-175-r1/static-1-heavy-wide-native.png",
+    "bytes": 296562,
+    "sha256": "e757aab46a0208e2c78456492110b5f8da91be78c9f574e48e988679f6632b12"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/result.json",
+    "file": "long-layout-200-r1/result.json",
+    "bytes": 70653,
+    "sha256": "4db50339d94c066d7455882a95ded84e43de86789c5a13f956dc71e511d7f86f"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/matrix.json",
+    "file": "long-layout-200-r1/matrix.json",
+    "bytes": 1046,
+    "sha256": "55991c72c9a8fdbd1570c3c46ca93de226ec354d3d8cce028668eccda1d3981b"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/html-0-heavy-wide-native.png",
+    "file": "long-layout-200-r1/html-0-heavy-wide-native.png",
+    "bytes": 442713,
+    "sha256": "34b58b02fe64e3d284e75540ebe77eb64595f8b8267f5df8ca8b3fb1a25896f7"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/html-1-heavy-wide-native.png",
+    "file": "long-layout-200-r1/html-1-heavy-wide-native.png",
+    "bytes": 437065,
+    "sha256": "9b3ee3616e6bd539219eea307032689ae49bfb5eddc067ab76b25ea91ecfb876"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/native-0-heavy-wide-native.png",
+    "file": "long-layout-200-r1/native-0-heavy-wide-native.png",
+    "bytes": 269698,
+    "sha256": "2da6bd5a848392d3b2af984ca3f2dc4abb1c2a1ab0cfa364da341f96c3ddfeeb"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/native-1-heavy-wide-native.png",
+    "file": "long-layout-200-r1/native-1-heavy-wide-native.png",
+    "bytes": 275834,
+    "sha256": "5b5ac694ba9926a5d1ac01d2a70ed15028eb5357839e24b67be9cef54061929b"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/static-0-heavy-wide-native.png",
+    "file": "long-layout-200-r1/static-0-heavy-wide-native.png",
+    "bytes": 322293,
+    "sha256": "456f3e1bf1f7cc5f6162c184b71041fd0a336b25ff071ffa2b1d4b4c4b47bc84"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/long-layout-200-r1/static-1-heavy-wide-native.png",
+    "file": "long-layout-200-r1/static-1-heavy-wide-native.png",
+    "bytes": 355542,
+    "sha256": "5ed49bcca33fad1b2e8b8c2d82205ff6936c9f7eb7efac5ff3b96444d30ad715"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-exports-r1/result.json",
+    "file": "exports/result.json",
+    "bytes": 15310,
+    "sha256": "db5d4d95de937fcda9330ce9741ee160da33d33bf720dde30df11a640e9ab8a1"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-exports-r1/html/contact.jpg",
+    "file": "exports/html/contact.jpg",
+    "bytes": 133865,
+    "sha256": "63af492a7b20fb4b6d0743e3c5b4c1de54cf5628ba378e92b7e5510901194b87"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-exports-r1/native/contact.jpg",
+    "file": "exports/native/contact.jpg",
+    "bytes": 135453,
+    "sha256": "75d03fa234f83262aaac594d176250e4399b7309f4f38495a57edba03d16f8b5"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/boundary-exports-r1/static/contact.jpg",
+    "file": "exports/static/contact.jpg",
+    "bytes": 138223,
+    "sha256": "289d16590369d54ab7d2286f49ffdd1b858d38060b74ebd723f5c7d46b210388"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/actor-boundary-unit-r1.xml",
+    "file": "actor-boundary-unit-r1.xml",
+    "bytes": 4442,
+    "sha256": "cb6072636d07dc40e90e30e9a1094380152ede21454c85ec7da2541419d7297c"
+  },
+  {
+    "source": "tmp/storage-boundary-cli-20260912/actor-boundary-unit-r2.xml",
+    "file": "actor-boundary-unit-r2.xml",
+    "bytes": 964,
+    "sha256": "8d11b0b04463f1d0023fe93c710657c4301c2f85a43f4108264722fe19796ab1"
+  }
+]

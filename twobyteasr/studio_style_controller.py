@@ -2476,6 +2476,8 @@ class StudioStyleController:
         selection_scope: SelectionScope | None = None,
     ) -> None:
         page = self.page
+        if getattr(page, '_close_requested', False):
+            return
         if not hasattr(page, "style_font"):
             return
         if page._updating_style_ui:

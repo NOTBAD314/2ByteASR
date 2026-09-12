@@ -1,6 +1,6 @@
 """Actual Qt/renderer geometry, independent screenshots and interaction checks."""
 import copy,json,time,traceback
-from PySide6.QtCore import QTimer,Qt
+from PySide6.QtCore import QTimer,Qt,QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -24,6 +24,8 @@ def start(window,out):
         diag=copy.deepcopy(p.position_overlay.geometry_diagnostics)
         diag['mpv']={key:p.video.controller.get_property(key) for key in ('sub-scale','sub-scale-by-window','sub-use-margins','sub-ass-force-margins','osd-dimensions')}
         diag.update(case=case['id'],phase=phase,selected=p.selected_cue_id,visible=p.position_overlay.isVisible())
+        result['last_geometry']={**diag,'actual_dpr':p.video.devicePixelRatioF(),'target_dpr':config['dpi'],
+            'screen':window.screen().name() if window.screen() else None}
         check(case['id']+' '+phase+' actual DPI',abs(p.video.devicePixelRatioF()-config['dpi'])<.02)
         check(case['id']+' '+phase+' selected visible',p.selected_cue_id==selected and p.position_overlay.isVisible())
         box=p.position_overlay._measured_bounds;outer=p.position_overlay._subtitle_rect()
@@ -64,6 +66,11 @@ def start(window,out):
                 p.undo_stack.setClean();p.open_project(out/(case['id']+'.2byteproj'))
                 wait(lambda:not p._readiness.active and p.video.controller and p.video.controller.running)
                 window.showNormal();window.resize(1400,900);window.raise_();window.activateWindow()
+                screen=QApplication.primaryScreen()
+                if screen is not None:
+                    window.windowHandle().setScreen(screen)
+                    window.move(screen.availableGeometry().topLeft()+QPoint(12,12))
+                    pump(.3)
                 p.volume_slider.setValue(0);p.video.set_paused(True);p._set_review_mode(False)
                 p.select_cue('sample');p._seek(1.5);pump(.4)
                 p.position_edit_button.setChecked(True)

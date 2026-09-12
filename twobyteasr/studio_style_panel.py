@@ -412,7 +412,7 @@ class StudioStylePanelMixin:
             control.toggled.connect(self._style_control_changed)
         self.style_alignment.currentIndexChanged.connect(self._sync_style_anchor)
         self.style_alignment.currentIndexChanged.connect(self._style_control_changed)
-        QTimer.singleShot(0, self._load_style_inspector)
+        QTimer.singleShot(0, self, self._load_style_inspector)
         return panel
 
     def _style_panel_p213(self) -> QWidget:

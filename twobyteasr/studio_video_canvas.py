@@ -327,6 +327,7 @@ class MpvCanvas(QFrame):
                     written_at=perf_counter()
                     posted = controller.post_raw_overlay(
                         overlay_id, path,
+                        cue_id=context.get('cue_id',''),
                         valid_when=lambda epoch=epoch:epoch==self._web_live_epoch,
                         on_applied=applied,
                         coalesce_key=f"web-overlay:{overlay_id}",
@@ -501,6 +502,27 @@ class MpvCanvas(QFrame):
         self._web_fast_queue.put(item)
         return True
 
+    def clear_caption_boundaries(self):
+        controller=self.controller
+        boundary=getattr(controller,'_caption_boundary_publisher',None)
+        if boundary is not None:boundary.close();controller._caption_boundary_publisher=None
+
+    def register_caption_boundary(self,token,snapshot,pixels,target_rect,frame_rate=None):
+        controller=self.controller
+        if not controller or not controller.running or not self._media_attached:return
+        from .caption_boundary_publisher import CaptionBoundaryPublisher,BoundaryPixels
+        boundary=getattr(controller,'_caption_boundary_publisher',None)
+        if boundary is None:
+            boundary=controller._caption_boundary_publisher=CaptionBoundaryPublisher(controller,self.ADVANCED_OVERLAY_ID,frame_rate)
+            if not hasattr(self,'_caption_boundary_metrics'):self._caption_boundary_metrics=[]
+            boundary.metrics=self._caption_boundary_metrics
+        raw=pixels.raw_geometry;bx,by,bw,bh=raw['bounds'];dpr=max(1.,float(self.devicePixelRatioF()))
+        x,y,w,h=[round(value*dpr) for value in target_rect.getRect()]
+        geometry=dict(x=round(x+bx*w/raw['source_width']),y=round(y+by*h/raw['source_height']),
+            width=raw['width'],height=raw['height'],stride=raw['stride'],
+            display_width=max(1,round(bw*w/raw['source_width'])),display_height=max(1,round(bh*h/raw['source_height'])))
+        boundary.register(token,BoundaryPixels(snapshot.cue_id,snapshot.start_ms,snapshot.end_ms,pixels,geometry))
+
     def publish_compositor_overlay(
         self,
         overlay_id: int,
@@ -515,6 +537,10 @@ class MpvCanvas(QFrame):
     ) -> bool:
         """Mirror a Qt-owned visual into mpv without creating another HWND."""
         if not self.controller or not self.controller.running or target_rect.isEmpty():
+            return False
+        boundary=getattr(self.controller,'_caption_boundary_publisher',None)
+        cue_id=(context or {}).get('cue_id','')
+        if int(overlay_id)==int(self.ADVANCED_OVERLAY_ID) and boundary is not None and cue_id and not boundary.allows(cue_id):
             return False
         # 四十三轮：媒体已卸载（换工程/回主页）后到达的迟到帧一律拒收——
         # 否则旧工程的字幕/特效 overlay 会被重新 add 回 mpv，钉死在新工程
@@ -551,6 +577,7 @@ class MpvCanvas(QFrame):
                     applied=bool(ok),alpha_nonzero=keep.raw_geometry['alpha_nonzero']))
                 del metrics[:-128]
             posted=self.controller.post_raw_overlay(int(overlay_id),prepared_pixels.raw_path,
+                cue_id=cue_id,
                 x=display.x(),y=display.y(),width=geometry['width'],height=geometry['height'],stride=geometry['stride'],
                 display_width=display.width(),display_height=display.height(),on_applied=applied,
                 valid_when=lambda epoch=epoch:epoch==self._web_live_epoch and self._media_attached,
@@ -572,7 +599,7 @@ class MpvCanvas(QFrame):
                 self._subtitle_raster_publisher=SubtitleRasterPublisher(self._compositor_overlay_dir)
             dpr=max(1.,float(self.devicePixelRatioF()))
             rect=QRect(round(target_rect.x()*dpr),round(target_rect.y()*dpr),round(target_rect.width()*dpr),round(target_rect.height()*dpr))
-            posted=self._subtitle_raster_publisher.submit(int(overlay_id),image,rect,max(0,min(1,float(opacity))),self.controller)
+            posted=self._subtitle_raster_publisher.submit(int(overlay_id),image,rect,max(0,min(1,float(opacity))),self.controller,cue_id=(context or {}).get('cue_id',''))
             if posted:
                 self._active_compositor_overlays.add(int(overlay_id))
                 self._compositor_overlay_contexts[int(overlay_id)]=dict(context or {})
@@ -697,13 +724,14 @@ class MpvCanvas(QFrame):
                 post = getattr(self.controller, "post_raw_overlay", None)
                 web_context = dict(context or {}) if (context or {}).get('web_worker_id') is not None else None
                 extra = {}
+                if (context or {}).get('cue_id'):extra['cue_id']=context['cue_id']
                 if web_context is not None:
                     epoch = self._web_live_epoch
                     def web_applied(ok, immutable_context=web_context, web_epoch=epoch):
                         self.web_initial_publication_metrics.append({**immutable_context,
                             'epoch':web_epoch,'applied':bool(ok),'applied_at':perf_counter(),
                             'channel':'initial_native_overlay'})
-                    extra = {'on_applied':web_applied, 'valid_when':lambda epoch=epoch:epoch==self._web_live_epoch}
+                    extra.update(on_applied=web_applied,valid_when=lambda epoch=epoch:epoch==self._web_live_epoch)
                 if not callable(post) or not post(int(overlay_id), path, **geometry, **extra):
                     self.controller.set_raw_overlay(int(overlay_id), path, **geometry)
                     if web_context is not None:
@@ -737,6 +765,9 @@ class MpvCanvas(QFrame):
             return False
         # 二十七轮：作废 web-live 快速通道的在途帧（否则发布线程可能在 remove
         # 之后把旧帧重新 add 回 mpv——用户看到"已消失的特效字又闪回来"）。
+        boundary=getattr(self.controller,'_caption_boundary_publisher',None)
+        if boundary is not None and details.get('cue_id') and not boundary.allows(details['cue_id']):
+            return False
         if overlay_id == int(self.ADVANCED_OVERLAY_ID):
             self._web_live_epoch += 1
             # 二十八轮：会话门——清场即关会话；迟到帧在 publish 入口被拒，
@@ -748,7 +779,8 @@ class MpvCanvas(QFrame):
         if self.controller and self.controller.running:
             try:
                 post = getattr(self.controller, "post_remove_overlay", None)
-                if not callable(post) or not post(overlay_id):
+                extra={'cue_id':details.get('cue_id')} if boundary is not None else {}
+                if not callable(post) or not post(overlay_id,**extra):
                     self.controller.remove_overlay(overlay_id)
             except RuntimeError:
                 pass

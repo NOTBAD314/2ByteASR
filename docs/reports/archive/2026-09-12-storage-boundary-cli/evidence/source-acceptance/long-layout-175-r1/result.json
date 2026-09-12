@@ -1,0 +1,2968 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "bounds": [
+        38,
+        301,
+        1117,
+        276
+      ],
+      "viewport": [
+        1190,
+        669
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 00000219a4331c80] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 00000219a4331c80] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-a73edd24f78c09ff5212,Source Han Sans SC Heavy,260.64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1"
+      ],
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        44.75,
+        680.0,
+        382.5
+      ],
+      "preview_viewport": [
+        680,
+        472
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.53125,
+        0.53125
+      ],
+      "overlay_rect": [
+        17.714285714285715,
+        212.84641255605382,
+        646.2857142857143,
+        165.80269058295963
+      ],
+      "measurement_count": 1,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 1190,
+          "h": 826,
+          "par": 1.0,
+          "aspect": 1.440678,
+          "mt": 78,
+          "mb": 79,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-0-heavy",
+      "phase": "wide",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        38,
+        380,
+        1155,
+        658
+      ],
+      "physical_selection_rect": [
+        31.0,
+        372.4812219730942,
+        1162.0,
+        662.6359304932736
+      ]
+    },
+    {
+      "bounds": [
+        21,
+        168,
+        625,
+        155
+      ],
+      "viewport": [
+        665,
+        374
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 0000029c01a9f800] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 0000029c01a9f800] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-a73edd24f78c09ff5212,Source Han Sans SC Heavy,260.64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1"
+      ],
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        125.125,
+        380.0,
+        213.75
+      ],
+      "preview_viewport": [
+        380,
+        464
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.296875,
+        0.296875
+      ],
+      "overlay_rect": [
+        8.0,
+        217.14104278074865,
+        365.14285714285717,
+        96.58622994652407
+      ],
+      "measurement_count": 2,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 665,
+          "h": 812,
+          "par": 1.0,
+          "aspect": 0.818966,
+          "mt": 219,
+          "mb": 219,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-0-heavy",
+      "phase": "resized",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        21,
+        388,
+        645,
+        545
+      ],
+      "physical_selection_rect": [
+        14.0,
+        379.99682486631013,
+        653.0,
+        549.0227272727273
+      ]
+    },
+    {
+      "bounds": [
+        157,
+        294,
+        350,
+        31
+      ],
+      "viewport": [
+        665,
+        374
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 000001f809e500c0] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 000001f809e500c0] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: default-scope-8151325dcd,Source Han Sans SC,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,3,0,1,7,0,2,40,40,42,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-09bc3a1eff2f33cace96,Source Han Sans SC Heavy,107.15,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,3,0,1,7,2,2,40,40,42,1"
+      ],
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        125.125,
+        380.0,
+        213.75
+      ],
+      "preview_viewport": [
+        380,
+        464
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.296875,
+        0.296875
+      ],
+      "overlay_rect": [
+        85.71428571428571,
+        289.15307486631013,
+        208.0,
+        25.717245989304814
+      ],
+      "measurement_count": 4,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 665,
+          "h": 812,
+          "par": 1.0,
+          "aspect": 0.818966,
+          "mt": 219,
+          "mb": 219,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-0-heavy",
+      "phase": "style-change",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        158,
+        513,
+        505,
+        544
+      ],
+      "physical_selection_rect": [
+        150.0,
+        506.01788101604274,
+        514.0,
+        551.0230614973262
+      ]
+    },
+    {
+      "bounds": [
+        120,
+        289,
+        425,
+        36
+      ],
+      "viewport": [
+        665,
+        374
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        125.125,
+        380.0,
+        213.75
+      ],
+      "preview_viewport": [
+        380,
+        464
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.296875,
+        0.296875
+      ],
+      "overlay_rect": [
+        64.57142857142857,
+        286.2954545454545,
+        250.85714285714286,
+        28.574866310160427
+      ],
+      "measurement_count": 6,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 665,
+          "h": 812,
+          "par": 1.0,
+          "aspect": 0.818966,
+          "mt": 219,
+          "mb": 219,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-0-heavy",
+      "phase": "scale-preview",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        120,
+        509,
+        544,
+        545
+      ],
+      "physical_selection_rect": [
+        113.0,
+        501.0170454545454,
+        552.0,
+        551.0230614973261
+      ]
+    },
+    {
+      "bounds": [
+        206,
+        258,
+        251,
+        65
+      ],
+      "viewport": [
+        665,
+        374
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 00000160200faec0] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 00000160200faec0] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: default-scope-8151325dcd,Source Han Sans SC,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,3,0,1,7,0,2,40,40,42,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-8f780ef075c6264cccda,Source Han Sans SC Heavy,260.64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1"
+      ],
+      "selected_id": "second",
+      "content_rect": [
+        0.0,
+        125.125,
+        380.0,
+        213.75
+      ],
+      "preview_viewport": [
+        380,
+        464
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.296875,
+        0.296875
+      ],
+      "overlay_rect": [
+        113.71428571428571,
+        268.5782085561498,
+        151.42857142857142,
+        45.149064171122994
+      ],
+      "measurement_count": 8,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 665,
+          "h": 812,
+          "par": 1.0,
+          "aspect": 0.818966,
+          "mt": 219,
+          "mb": 219,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-0-heavy",
+      "phase": "switch-cue",
+      "selected": "second",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        207,
+        478,
+        456,
+        545
+      ],
+      "physical_selection_rect": [
+        199.0,
+        470.0118649732621,
+        463.99999999999994,
+        549.0227272727273
+      ]
+    },
+    {
+      "bounds": [
+        320,
+        141,
+        569,
+        444
+      ],
+      "viewport": [
+        1208,
+        679
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 000001a18eb18f00] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 000001a18eb18f00] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-d794e8b8efee3d7aafe1,Source Han Sans SC Heavy,260.64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1"
+      ],
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        43.4375,
+        690.0,
+        388.125
+      ],
+      "preview_viewport": [
+        690,
+        475
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.5390625,
+        0.5390625
+      ],
+      "overlay_rect": [
+        178.7814569536424,
+        120.03488586156112,
+        333.0082781456954,
+        261.7960235640648
+      ],
+      "measurement_count": 9,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 1208,
+          "h": 831,
+          "par": 1.0,
+          "aspect": 1.45367,
+          "mt": 76,
+          "mb": 76,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-1-heavy",
+      "phase": "wide",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        321,
+        218,
+        888,
+        666
+      ],
+      "physical_selection_rect": [
+        312.8675496688742,
+        210.06105025773195,
+        895.6320364238411,
+        668.2040914948453
+      ]
+    },
+    {
+      "bounds": [
+        180,
+        80,
+        322,
+        251
+      ],
+      "viewport": [
+        682,
+        384
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 0000020347370640] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 0000020347370640] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-d794e8b8efee3d7aafe1,Source Han Sans SC Heavy,260.64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1"
+      ],
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        98.9325513196481,
+        165.515625,
+        192.1348973607038,
+        151.3935546875
+      ],
+      "measurement_count": 10,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-1-heavy",
+      "phase": "resized",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        182,
+        296,
+        502,
+        552
+      ],
+      "physical_selection_rect": [
+        173.13196480938416,
+        289.65234375,
+        509.36803519061584,
+        554.591064453125
+      ]
+    },
+    {
+      "bounds": [
+        270,
+        225,
+        142,
+        109
+      ],
+      "viewport": [
+        682,
+        384
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 0000026748f17380] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 0000026748f17380] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: default-scope-8151325dcd,Source Han Sans SC,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,3,0,1,7,0,2,40,40,42,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-40ef20c5148b5b0a93b7,Source Han Sans SC Heavy,107.15,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,3,0,1,7,2,2,40,40,42,1"
+      ],
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        150.39882697947215,
+        248.3525390625,
+        89.20234604105572,
+        70.2705078125
+      ],
+      "measurement_count": 12,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-1-heavy",
+      "phase": "style-change",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        271,
+        442,
+        411,
+        553
+      ],
+      "physical_selection_rect": [
+        263.19794721407624,
+        434.616943359375,
+        419.3020527859238,
+        557.59033203125
+      ]
+    },
+    {
+      "bounds": [
+        258,
+        206,
+        166,
+        127
+      ],
+      "viewport": [
+        682,
+        383
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        143.5366568914956,
+        237.80531984334203,
+        102.9266862170088,
+        80.74314621409921
+      ],
+      "measurement_count": 13,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-1-heavy",
+      "phase": "scale-preview",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        259,
+        423,
+        424,
+        551
+      ],
+      "physical_selection_rect": [
+        251.1891495601173,
+        416.1593097258486,
+        431.31085043988264,
+        557.4598156005222
+      ]
+    },
+    {
+      "bounds": [
+        211,
+        265,
+        257,
+        66
+      ],
+      "viewport": [
+        682,
+        384
+      ],
+      "renderer": "libass",
+      "font_selection": [
+        "[Parsed_ass_0 @ 0000021a739a34c0] fontselect: (Source Han Sans SC Heavy, 700, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy",
+        "[Parsed_ass_0 @ 0000021a739a34c0] fontselect: (Source Han Sans SC Heavy, 900, 0) -> SourceHanSansSC-Heavy, 0, SourceHanSansSC-Heavy"
+      ],
+      "ass_styles": [
+        "Style: Default,Source Han Sans SC Heavy,56,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,4,2,2,40,40,54,1",
+        "Style: default-scope-8151325dcd,Source Han Sans SC,74,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,3,0,1,7,0,2,40,40,42,1",
+        "Style: sample,Source Han Sans SC,180,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1",
+        "Style: resolved-8f780ef075c6264cccda,Source Han Sans SC Heavy,260.64,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,900,0,0,0,100,100,0,0,1,5,0,2,40,40,42,1"
+      ],
+      "selected_id": "second",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        116.65982404692082,
+        271.2041015625,
+        154.96480938416423,
+        45.705078125
+      ],
+      "measurement_count": 15,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "native-1-heavy",
+      "phase": "switch-cue",
+      "selected": "second",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        212,
+        482,
+        468,
+        552
+      ],
+      "physical_selection_rect": [
+        204.15469208211144,
+        474.607177734375,
+        475.34310850439886,
+        554.591064453125
+      ]
+    },
+    {
+      "bounds": [
+        20,
+        301,
+        1168,
+        294
+      ],
+      "viewport": [
+        1208,
+        679
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        43.4375,
+        690.0,
+        388.125
+      ],
+      "preview_viewport": [
+        690,
+        475
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.5390625,
+        0.5390625
+      ],
+      "overlay_rect": [
+        7.423841059602649,
+        211.49291237113403,
+        675.1523178807947,
+        176.0541237113402
+      ],
+      "measurement_count": 17,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 1208,
+          "h": 831,
+          "par": 1.0,
+          "aspect": 1.45367,
+          "mt": 76,
+          "mb": 76,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-0-heavy",
+      "phase": "wide",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        20,
+        377,
+        1187,
+        669
+      ],
+      "physical_selection_rect": [
+        12.991721854304636,
+        370.11259664948454,
+        1194.5082781456954,
+        678.2073131443299
+      ]
+    },
+    {
+      "bounds": [
+        20,
+        301,
+        1168,
+        294
+      ],
+      "viewport": [
+        1208,
+        679
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        2.4569536423841063,
+        217.06121134020617,
+        385.0860927152318,
+        102.98711340206185
+      ],
+      "measurement_count": 18,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-0-heavy",
+      "phase": "resized",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        11,
+        388,
+        669,
+        553
+      ],
+      "physical_selection_rect": [
+        4.299668874172186,
+        379.8571198453608,
+        678.2003311258279,
+        560.0845682989691
+      ]
+    },
+    {
+      "bounds": [
+        155,
+        299,
+        373,
+        37
+      ],
+      "viewport": [
+        682,
+        383
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        84.63636363636364,
+        291.0739229765013,
+        221.29912023460412,
+        29.19288511749347
+      ],
+      "measurement_count": 19,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-0-heavy",
+      "phase": "style-change",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        156,
+        517,
+        527,
+        552
+      ],
+      "physical_selection_rect": [
+        148.11363636363637,
+        509.3793652088773,
+        535.3870967741935,
+        560.4669141644908
+      ]
+    },
+    {
+      "bounds": [
+        114,
+        292,
+        455,
+        46
+      ],
+      "viewport": [
+        682,
+        383
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        61.19061583577712,
+        287.06445822454305,
+        268.1906158357771,
+        34.34791122715404
+      ],
+      "measurement_count": 20,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-0-heavy",
+      "phase": "scale-preview",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        116,
+        511,
+        567,
+        553
+      ],
+      "physical_selection_rect": [
+        107.08357771260997,
+        502.3628018929503,
+        576.4171554252199,
+        562.4716465404699
+      ]
+    },
+    {
+      "bounds": [
+        277,
+        299,
+        128,
+        37
+      ],
+      "viewport": [
+        682,
+        383
+      ],
+      "renderer": "live-raster",
+      "selected_id": "second",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        154.4017595307918,
+        291.0739229765013,
+        81.19648093841643,
+        29.19288511749347
+      ],
+      "measurement_count": 22,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-0-heavy",
+      "phase": "switch-cue",
+      "selected": "second",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        278,
+        517,
+        404,
+        552
+      ],
+      "physical_selection_rect": [
+        270.2030791788856,
+        509.3793652088773,
+        412.29692082111444,
+        560.4669141644908
+      ]
+    },
+    {
+      "bounds": [
+        304,
+        136,
+        600,
+        459
+      ],
+      "viewport": [
+        1208,
+        679
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        43.4375,
+        690.0,
+        388.125
+      ],
+      "preview_viewport": [
+        690,
+        475
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.5390625,
+        0.5390625
+      ],
+      "overlay_rect": [
+        169.64238410596028,
+        117.17682253313697,
+        350.71523178807945,
+        270.3702135493373
+      ],
+      "measurement_count": 24,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 1208,
+          "h": 831,
+          "par": 1.0,
+          "aspect": 1.45367,
+          "mt": 76,
+          "mb": 76,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-1-heavy",
+      "phase": "wide",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        305,
+        212,
+        903,
+        669
+      ],
+      "physical_selection_rect": [
+        296.8741721854305,
+        205.0594394329897,
+        910.6258278145697,
+        678.20731314433
+      ]
+    },
+    {
+      "bounds": [
+        304,
+        136,
+        600,
+        459
+      ],
+      "viewport": [
+        1208,
+        679
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        94.1456953642384,
+        163.75211708394698,
+        201.7086092715232,
+        156.29620765832107
+      ],
+      "measurement_count": 25,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-1-heavy",
+      "phase": "resized",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        173,
+        295,
+        510,
+        553
+      ],
+      "physical_selection_rect": [
+        164.7549668874172,
+        286.5662048969072,
+        517.7450331125827,
+        560.0845682989691
+      ]
+    },
+    {
+      "bounds": [
+        264,
+        223,
+        155,
+        113
+      ],
+      "viewport": [
+        682,
+        383
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        146.96774193548387,
+        247.542591383812,
+        96.63636363636364,
+        72.72421671018277
+      ],
+      "measurement_count": 26,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-1-heavy",
+      "phase": "style-change",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        265,
+        441,
+        418,
+        552
+      ],
+      "physical_selection_rect": [
+        257.19354838709677,
+        433.199534921671,
+        426.3071847507332,
+        560.4669141644908
+      ]
+    },
+    {
+      "bounds": [
+        247,
+        199,
+        189,
+        139
+      ],
+      "viewport": [
+        682,
+        383
+      ],
+      "renderer": "live-raster",
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        137.24633431085044,
+        233.79585509138383,
+        116.0791788856305,
+        87.61651436031332
+      ],
+      "measurement_count": 27,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-1-heavy",
+      "phase": "scale-preview",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        248,
+        419,
+        434,
+        553
+      ],
+      "physical_selection_rect": [
+        240.18108504398828,
+        409.1427464099217,
+        443.31964809384164,
+        562.47164654047
+      ]
+    },
+    {
+      "bounds": [
+        277,
+        299,
+        128,
+        37
+      ],
+      "viewport": [
+        682,
+        383
+      ],
+      "renderer": "live-raster",
+      "selected_id": "second",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "dpr": 1.75,
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        154.4017595307918,
+        291.0739229765013,
+        81.19648093841643,
+        29.19288511749347
+      ],
+      "measurement_count": 29,
+      "theme_id": "",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "static-1-heavy",
+      "phase": "switch-cue",
+      "selected": "second",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        278,
+        517,
+        404,
+        552
+      ],
+      "physical_selection_rect": [
+        270.2030791788856,
+        509.3793652088773,
+        412.29692082111444,
+        560.4669141644908
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        540
+      ],
+      "dpr": 1.75,
+      "fonts_ready": true,
+      "subject_rect": [
+        24.735674196230597,
+        290.7200491962306,
+        910.5286516075388,
+        212.0924508037694
+      ],
+      "roots": [
+        {
+          "rect": [
+            0,
+            0,
+            960,
+            540
+          ],
+          "style": {
+            "fontFamily": "\"Noto Sans SC\"",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "rect": [
+            29.234375,
+            295.21875,
+            901.53125,
+            201.59375
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "matrix(1, 0, 0, 1, -450.766, 0)",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(255, 255, 255)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "text_nodes": [
+        {
+          "rect": [
+            29.234375,
+            295.21875,
+            901.53125,
+            201.59375
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "2.5px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "bounds": [
+        27,
+        305,
+        905,
+        196
+      ],
+      "renderer": "html-live",
+      "worker_id": 2518449467904,
+      "content_key": "4c0be01f8f3069a29c28",
+      "configuration_generation": 1,
+      "clock_generation": 19,
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        43.4375,
+        690.0,
+        388.125
+      ],
+      "preview_viewport": [
+        690,
+        475
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "preview_scale": [
+        0.5390625,
+        0.5390625
+      ],
+      "overlay_rect": [
+        15.40625,
+        258.65625,
+        658.46875,
+        148.875
+      ],
+      "measurement_count": 31,
+      "theme_id": "selection-synthetic-html",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 1208,
+          "h": 831,
+          "par": 1.0,
+          "aspect": 1.45367,
+          "mt": 76,
+          "mb": 76,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "html-0-heavy",
+      "phase": "wide",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        38,
+        460,
+        1169,
+        697
+      ],
+      "physical_selection_rect": [
+        26.9609375,
+        452.6484375,
+        1179.28125,
+        713.1796875
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        540
+      ],
+      "dpr": 1.75,
+      "fonts_ready": true,
+      "subject_rect": [
+        24.735674196230597,
+        290.7200491962306,
+        910.5286516075388,
+        212.0924508037694
+      ],
+      "roots": [
+        {
+          "rect": [
+            0,
+            0,
+            960,
+            540
+          ],
+          "style": {
+            "fontFamily": "\"Noto Sans SC\"",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "rect": [
+            29.234375,
+            295.21875,
+            901.53125,
+            201.59375
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "matrix(1, 0, 0, 1, -450.766, 0)",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(255, 255, 255)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "text_nodes": [
+        {
+          "rect": [
+            29.234375,
+            295.21875,
+            901.53125,
+            201.59375
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "2.5px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "bounds": [
+        27,
+        305,
+        905,
+        196
+      ],
+      "renderer": "html-live",
+      "worker_id": 2518449467904,
+      "content_key": "4c0be01f8f3069a29c28",
+      "configuration_generation": 1,
+      "clock_generation": 19,
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        6.96875,
+        243.71875,
+        375.65625,
+        87.625
+      ],
+      "measurement_count": 32,
+      "theme_id": "selection-synthetic-html",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "html-0-heavy",
+      "phase": "resized",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        22,
+        434,
+        660,
+        568
+      ],
+      "physical_selection_rect": [
+        12.1953125,
+        426.5078125,
+        669.59375,
+        579.8515625
+      ]
+    },
+    {
+      "viewport": [
+        682,
+        384
+      ],
+      "dpr": 1.75,
+      "fonts_ready": true,
+      "subject_rect": [
+        209.22222,
+        277.831595,
+        263.55556,
+        81.449655
+      ],
+      "roots": [
+        {
+          "rect": [
+            0,
+            0,
+            682,
+            384
+          ],
+          "style": {
+            "fontFamily": "\"Noto Sans SC\"",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "rect": [
+            213,
+            281.609375,
+            256,
+            71.671875
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "64px",
+            "fontWeight": "900",
+            "lineHeight": "71.68px",
+            "letterSpacing": "normal",
+            "transform": "matrix(1, 0, 0, 1, -128, 0)",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(255, 255, 255)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "text_nodes": [
+        {
+          "rect": [
+            213,
+            281.609375,
+            256,
+            71.671875
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "64px",
+            "fontWeight": "900",
+            "lineHeight": "71.68px",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "1.77778px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "bounds": [
+        211,
+        288,
+        258,
+        69
+      ],
+      "renderer": "html-live",
+      "worker_id": 2519162000640,
+      "content_key": "b7adf4e850255dc4865c",
+      "configuration_generation": 1,
+      "clock_generation": 20,
+      "selected_id": "second",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        116.65982404692082,
+        284.34375,
+        155.5366568914956,
+        47.4189453125
+      ],
+      "measurement_count": 33,
+      "theme_id": "selection-synthetic-html",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "html-0-heavy",
+      "phase": "switch-cue",
+      "selected": "second",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        214,
+        506,
+        466,
+        568
+      ],
+      "physical_selection_rect": [
+        204.15469208211144,
+        497.6015625,
+        476.3438416422287,
+        580.584716796875
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        540
+      ],
+      "dpr": 1.75,
+      "fonts_ready": true,
+      "subject_rect": [
+        250.49676634933775,
+        189.91864134933775,
+        459.00646730132445,
+        312.89385865066225
+      ],
+      "roots": [
+        {
+          "rect": [
+            0,
+            0,
+            960,
+            540
+          ],
+          "style": {
+            "fontFamily": "\"Noto Sans SC\"",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "rect": [
+            255,
+            194.421875,
+            450,
+            302.390625
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "matrix(1, 0, 0, 1, -225, 0)",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(255, 255, 255)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "text_nodes": [
+        {
+          "rect": [
+            255,
+            194.421875,
+            450,
+            302.390625
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "2.5px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "bounds": [
+        254,
+        203,
+        453,
+        298
+      ],
+      "renderer": "html-live",
+      "worker_id": 2518664187840,
+      "content_key": "3e942d242e72e831d891",
+      "configuration_generation": 1,
+      "clock_generation": 23,
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        43.4375,
+        690.0,
+        388.125
+      ],
+      "preview_viewport": [
+        690,
+        475
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "preview_scale": [
+        0.5390625,
+        0.5390625
+      ],
+      "overlay_rect": [
+        178.5625,
+        185.34375,
+        333.59375,
+        222.1875
+      ],
+      "measurement_count": 36,
+      "theme_id": "selection-synthetic-html",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 1208,
+          "h": 831,
+          "par": 1.0,
+          "aspect": 1.45367,
+          "mt": 76,
+          "mb": 76,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "html-1-heavy",
+      "phase": "wide",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        322,
+        333,
+        887,
+        696
+      ],
+      "physical_selection_rect": [
+        312.484375,
+        324.3515625,
+        896.2734375,
+        713.1796875
+      ]
+    },
+    {
+      "viewport": [
+        960,
+        540
+      ],
+      "dpr": 1.75,
+      "fonts_ready": true,
+      "subject_rect": [
+        250.49676634933775,
+        189.91864134933775,
+        459.00646730132445,
+        312.89385865066225
+      ],
+      "roots": [
+        {
+          "rect": [
+            0,
+            0,
+            960,
+            540
+          ],
+          "style": {
+            "fontFamily": "\"Noto Sans SC\"",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "rect": [
+            255,
+            194.421875,
+            450,
+            302.390625
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "matrix(1, 0, 0, 1, -225, 0)",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(255, 255, 255)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "text_nodes": [
+        {
+          "rect": [
+            255,
+            194.421875,
+            450,
+            302.390625
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "90px",
+            "fontWeight": "900",
+            "lineHeight": "100.8px",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "2.5px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "bounds": [
+        254,
+        203,
+        453,
+        298
+      ],
+      "renderer": "html-live",
+      "worker_id": 2518664187840,
+      "content_key": "3e942d242e72e831d891",
+      "configuration_generation": 1,
+      "clock_generation": 23,
+      "selected_id": "sample",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        99.1875,
+        202.28125,
+        192.03125,
+        129.0625
+      ],
+      "measurement_count": 37,
+      "theme_id": "selection-synthetic-html",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "html-1-heavy",
+      "phase": "resized",
+      "selected": "sample",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        182,
+        362,
+        501,
+        567
+      ],
+      "physical_selection_rect": [
+        173.578125,
+        353.9921875,
+        509.6328125,
+        579.8515625
+      ]
+    },
+    {
+      "viewport": [
+        682,
+        384
+      ],
+      "dpr": 1.75,
+      "fonts_ready": true,
+      "subject_rect": [
+        209.22222,
+        277.831595,
+        263.55556,
+        81.449655
+      ],
+      "roots": [
+        {
+          "rect": [
+            0,
+            0,
+            682,
+            384
+          ],
+          "style": {
+            "fontFamily": "\"Noto Sans SC\"",
+            "fontSize": "16px",
+            "fontWeight": "400",
+            "lineHeight": "normal",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(0, 0, 0)"
+          }
+        },
+        {
+          "rect": [
+            213,
+            281.609375,
+            256,
+            71.671875
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "64px",
+            "fontWeight": "900",
+            "lineHeight": "71.68px",
+            "letterSpacing": "normal",
+            "transform": "matrix(1, 0, 0, 1, -128, 0)",
+            "strokeWidth": "0px",
+            "strokeColor": "rgb(255, 255, 255)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "text_nodes": [
+        {
+          "rect": [
+            213,
+            281.609375,
+            256,
+            71.671875
+          ],
+          "style": {
+            "fontFamily": "\"Source Han Sans SC Heavy\"",
+            "fontSize": "64px",
+            "fontWeight": "900",
+            "lineHeight": "71.68px",
+            "letterSpacing": "normal",
+            "transform": "none",
+            "strokeWidth": "1.77778px",
+            "strokeColor": "rgb(0, 0, 0)",
+            "fill": "rgb(255, 255, 255)"
+          }
+        }
+      ],
+      "bounds": [
+        211,
+        288,
+        258,
+        69
+      ],
+      "renderer": "html-live",
+      "worker_id": 2518664725376,
+      "content_key": "b7adf4e850255dc4865c",
+      "configuration_generation": 1,
+      "clock_generation": 24,
+      "selected_id": "second",
+      "content_rect": [
+        0.0,
+        123.8125,
+        390.0,
+        219.375
+      ],
+      "preview_viewport": [
+        390,
+        467
+      ],
+      "project_resolution": [
+        1280,
+        720
+      ],
+      "preview_scale": [
+        0.3046875,
+        0.3046875
+      ],
+      "overlay_rect": [
+        116.65982404692082,
+        284.34375,
+        155.5366568914956,
+        47.4189453125
+      ],
+      "measurement_count": 38,
+      "theme_id": "selection-synthetic-html",
+      "mpv": {
+        "sub-scale": 1.0,
+        "sub-scale-by-window": true,
+        "sub-use-margins": true,
+        "sub-ass-force-margins": false,
+        "osd-dimensions": {
+          "w": 683,
+          "h": 817,
+          "par": 1.0,
+          "aspect": 0.835985,
+          "mt": 216,
+          "mb": 217,
+          "ml": 0,
+          "mr": 0
+        }
+      },
+      "case": "html-1-heavy",
+      "phase": "switch-cue",
+      "selected": "second",
+      "visible": true,
+      "independent_visible_glyph_bbox": [
+        214,
+        506,
+        466,
+        568
+      ],
+      "physical_selection_rect": [
+        204.15469208211144,
+        497.6015625,
+        476.3438416422287,
+        580.584716796875
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "name": "native-0-heavy wide actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy wide selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy wide four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy wide actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy resized actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy resized selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy resized four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy resized actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy style-change actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy style-change selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy style-change four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy style-change actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy scale-preview actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy scale-preview selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy scale-preview four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy scale-preview actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy switch-cue actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy switch-cue selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy switch-cue four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy switch-cue actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy no handles during playback",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy no measurements during playback",
+      "passed": true
+    },
+    {
+      "name": "native-0-heavy null selected hides handles",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy wide actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy wide selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy wide four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy wide actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy resized actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy resized selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy resized four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy resized actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy style-change actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy style-change selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy style-change four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy style-change actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy scale-preview actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy scale-preview selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy scale-preview four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy scale-preview actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy switch-cue actual DPI",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy switch-cue selected visible",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy switch-cue four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy switch-cue actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy no handles during playback",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy no measurements during playback",
+      "passed": true
+    },
+    {
+      "name": "native-1-heavy null selected hides handles",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy wide actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy wide selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy wide four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy wide actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy resized actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy resized selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy resized four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy resized actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy style-change actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy style-change selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy style-change four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy style-change actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy scale-preview actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy scale-preview selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy scale-preview four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy scale-preview actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy switch-cue actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy switch-cue selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy switch-cue four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy switch-cue actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy no handles during playback",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy no measurements during playback",
+      "passed": true
+    },
+    {
+      "name": "static-0-heavy null selected hides handles",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy wide actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy wide selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy wide four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy wide actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy resized actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy resized selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy resized four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy resized actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy style-change actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy style-change selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy style-change four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy style-change actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy scale-preview actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy scale-preview selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy scale-preview four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy scale-preview actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy switch-cue actual DPI",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy switch-cue selected visible",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy switch-cue four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy switch-cue actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy no handles during playback",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy no measurements during playback",
+      "passed": true
+    },
+    {
+      "name": "static-1-heavy null selected hides handles",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy wide actual DPI",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy wide selected visible",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy wide four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy fonts loaded",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy wide actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy resized actual DPI",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy resized selected visible",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy resized four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy fonts loaded",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy resized actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy switch-cue actual DPI",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy switch-cue selected visible",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy switch-cue four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy fonts loaded",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy switch-cue actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy no handles during playback",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy no measurements during playback",
+      "passed": true
+    },
+    {
+      "name": "html-0-heavy null selected hides handles",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy wide actual DPI",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy wide selected visible",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy wide four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy fonts loaded",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy wide actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy resized actual DPI",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy resized selected visible",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy resized four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy fonts loaded",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy resized actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy switch-cue actual DPI",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy switch-cue selected visible",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy switch-cue four-pixel padding",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy fonts loaded",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy switch-cue actual white glyph contained",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy no handles during playback",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy no measurements during playback",
+      "passed": true
+    },
+    {
+      "name": "html-1-heavy null selected hides handles",
+      "passed": true
+    }
+  ],
+  "real_user_click": false,
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "43fc10b4e12ed9e3200484cd3a80def603e95ee2",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "8f4505bfd73918ce13d5cf5e0c297314c4545fc14b49f1df3c6fafbe16a16c68",
+    "source_file_count": 589,
+    "mode": "source"
+  },
+  "deselected_states": [
+    {
+      "id": "",
+      "visible": false
+    },
+    {
+      "id": "",
+      "visible": false
+    },
+    {
+      "id": "",
+      "visible": false
+    },
+    {
+      "id": "",
+      "visible": false
+    },
+    {
+      "id": "",
+      "visible": false
+    },
+    {
+      "id": "",
+      "visible": false
+    }
+  ],
+  "counts": {
+    "passed": 128,
+    "failed": 0
+  }
+}

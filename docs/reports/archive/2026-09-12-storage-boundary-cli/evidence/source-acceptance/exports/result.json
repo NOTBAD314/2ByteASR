@@ -1,0 +1,620 @@
+[
+  {
+    "route": "native",
+    "fps": "60",
+    "fully_decoded_frames": 240,
+    "expected_frames": 240,
+    "movie_sha256": "4b238255c0f6a736b78d9c91325f74aecc476d57c3e39fb267f06164f265c30c",
+    "bytes": 62854,
+    "boundary": [
+      {
+        "frame": 54,
+        "pts_ms": 900.0,
+        "pts_rational": "900",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11150,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.630712862377065
+        },
+        "passed": true
+      },
+      {
+        "frame": 55,
+        "pts_ms": 916.6666666666666,
+        "pts_rational": "2750/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11150,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.630712862377065
+        },
+        "passed": true
+      },
+      {
+        "frame": 56,
+        "pts_ms": 933.3333333333334,
+        "pts_rational": "2800/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11150,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.630712862377065
+        },
+        "passed": true
+      },
+      {
+        "frame": 57,
+        "pts_ms": 950.0,
+        "pts_rational": "950",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11150,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.630712862377065
+        },
+        "passed": true
+      },
+      {
+        "frame": 58,
+        "pts_ms": 966.6666666666666,
+        "pts_rational": "2900/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11150,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.630712862377065
+        },
+        "passed": true
+      },
+      {
+        "frame": 59,
+        "pts_ms": 983.3333333333334,
+        "pts_rational": "2950/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11150,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.630712862377065
+        },
+        "passed": true
+      },
+      {
+        "frame": 60,
+        "pts_ms": 1000.0,
+        "pts_rational": "1000",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10145,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6307227366255144,
+          "B": 0.0006895193065405832
+        },
+        "passed": true
+      },
+      {
+        "frame": 61,
+        "pts_ms": 1016.6666666666666,
+        "pts_rational": "3050/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10144,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6307870370370371,
+          "B": 0.0009849305623953512
+        },
+        "passed": true
+      },
+      {
+        "frame": 62,
+        "pts_ms": 1033.3333333333333,
+        "pts_rational": "3100/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10150,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6308414218679694,
+          "B": 0.00039397222495814047
+        },
+        "passed": true
+      },
+      {
+        "frame": 63,
+        "pts_ms": 1050.0,
+        "pts_rational": "1050",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10151,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6306891231679095,
+          "B": 9.850275807722617e-05
+        },
+        "passed": true
+      },
+      {
+        "frame": 64,
+        "pts_ms": 1066.6666666666667,
+        "pts_rational": "3200/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10151,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6306891231679095,
+          "B": 9.850275807722617e-05
+        },
+        "passed": true
+      },
+      {
+        "frame": 65,
+        "pts_ms": 1083.3333333333333,
+        "pts_rational": "3250/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10151,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6306891231679095,
+          "B": 9.850275807722617e-05
+        },
+        "passed": true
+      },
+      {
+        "frame": 66,
+        "pts_ms": 1100.0,
+        "pts_rational": "1100",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10152,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.630712862377065,
+          "B": 0.0
+        },
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  {
+    "route": "static",
+    "fps": "60",
+    "fully_decoded_frames": 240,
+    "expected_frames": 240,
+    "movie_sha256": "236459d398e00594b63397cb6f3a4c5caf46e9b1f5a422c5f3b5f9d3aff32e9b",
+    "bytes": 62504,
+    "boundary": [
+      {
+        "frame": 54,
+        "pts_ms": 900.0,
+        "pts_rational": "900",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11632,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6244860386621663
+        },
+        "passed": true
+      },
+      {
+        "frame": 55,
+        "pts_ms": 916.6666666666666,
+        "pts_rational": "2750/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11632,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6244860386621663
+        },
+        "passed": true
+      },
+      {
+        "frame": 56,
+        "pts_ms": 933.3333333333334,
+        "pts_rational": "2800/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11632,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6244860386621663
+        },
+        "passed": true
+      },
+      {
+        "frame": 57,
+        "pts_ms": 950.0,
+        "pts_rational": "950",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11632,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6244860386621663
+        },
+        "passed": true
+      },
+      {
+        "frame": 58,
+        "pts_ms": 966.6666666666666,
+        "pts_rational": "2900/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11632,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6244860386621663
+        },
+        "passed": true
+      },
+      {
+        "frame": 59,
+        "pts_ms": 983.3333333333334,
+        "pts_rational": "2950/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11632,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6244860386621663
+        },
+        "passed": true
+      },
+      {
+        "frame": 60,
+        "pts_ms": 1000.0,
+        "pts_rational": "1000",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10789,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6243941346094852,
+          "B": 0.0028701046199425977
+        },
+        "passed": true
+      },
+      {
+        "frame": 61,
+        "pts_ms": 1016.6666666666666,
+        "pts_rational": "3050/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10791,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6242714276949506,
+          "B": 0.0025
+        },
+        "passed": true
+      },
+      {
+        "frame": 62,
+        "pts_ms": 1033.3333333333333,
+        "pts_rational": "3100/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10782,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6244016202283049,
+          "B": 0.0009270418095856123
+        },
+        "passed": true
+      },
+      {
+        "frame": 63,
+        "pts_ms": 1050.0,
+        "pts_rational": "1050",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10782,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6244016202283049,
+          "B": 0.0009270418095856123
+        },
+        "passed": true
+      },
+      {
+        "frame": 64,
+        "pts_ms": 1066.6666666666667,
+        "pts_rational": "3200/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10782,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6244016202283049,
+          "B": 0.0009270418095856123
+        },
+        "passed": true
+      },
+      {
+        "frame": 65,
+        "pts_ms": 1083.3333333333333,
+        "pts_rational": "3250/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10782,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6244016202283049,
+          "B": 0.0009270418095856123
+        },
+        "passed": true
+      },
+      {
+        "frame": 66,
+        "pts_ms": 1100.0,
+        "pts_rational": "1100",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10782,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6244860386621663,
+          "B": 0.0
+        },
+        "passed": true
+      }
+    ],
+    "passed": true
+  },
+  {
+    "route": "html",
+    "fps": "60",
+    "fully_decoded_frames": 240,
+    "expected_frames": 240,
+    "movie_sha256": "4fa5158761e6c04e76f545665ef3a8159560fb8a933800a602add73e9e7571d0",
+    "bytes": 62201,
+    "boundary": [
+      {
+        "frame": 54,
+        "pts_ms": 900.0,
+        "pts_rational": "900",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11609,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6255612276277754
+        },
+        "passed": true
+      },
+      {
+        "frame": 55,
+        "pts_ms": 916.6666666666666,
+        "pts_rational": "2750/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11609,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6255612276277754
+        },
+        "passed": true
+      },
+      {
+        "frame": 56,
+        "pts_ms": 933.3333333333334,
+        "pts_rational": "2800/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11609,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6255612276277754
+        },
+        "passed": true
+      },
+      {
+        "frame": 57,
+        "pts_ms": 950.0,
+        "pts_rational": "950",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11609,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6255612276277754
+        },
+        "passed": true
+      },
+      {
+        "frame": 58,
+        "pts_ms": 966.6666666666666,
+        "pts_rational": "2900/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11609,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6255612276277754
+        },
+        "passed": true
+      },
+      {
+        "frame": 59,
+        "pts_ms": 983.3333333333334,
+        "pts_rational": "2950/3",
+        "expected_cue_ids": [
+          "A"
+        ],
+        "white_glyph_pixels": 11609,
+        "published_pixels_identity": "A",
+        "distances": {
+          "A": 0.0,
+          "B": 0.6255612276277754
+        },
+        "passed": true
+      },
+      {
+        "frame": 60,
+        "pts_ms": 1000.0,
+        "pts_rational": "1000",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10725,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6256845732570303,
+          "B": 0.0025127966496044673
+        },
+        "passed": true
+      },
+      {
+        "frame": 61,
+        "pts_ms": 1016.6666666666666,
+        "pts_rational": "3050/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10729,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6256075801390513,
+          "B": 0.0017685935027459741
+        },
+        "passed": true
+      },
+      {
+        "frame": 62,
+        "pts_ms": 1033.3333333333333,
+        "pts_rational": "3100/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10727,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6258151839547188,
+          "B": 0.0010243993294840753
+        },
+        "passed": true
+      },
+      {
+        "frame": 63,
+        "pts_ms": 1050.0,
+        "pts_rational": "1050",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10731,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.625738188976378,
+          "B": 0.000651890482398957
+        },
+        "passed": true
+      },
+      {
+        "frame": 64,
+        "pts_ms": 1066.6666666666667,
+        "pts_rational": "3200/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10731,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.625738188976378,
+          "B": 0.000651890482398957
+        },
+        "passed": true
+      },
+      {
+        "frame": 65,
+        "pts_ms": 1083.3333333333333,
+        "pts_rational": "3250/3",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10731,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.625738188976378,
+          "B": 0.000651890482398957
+        },
+        "passed": true
+      },
+      {
+        "frame": 66,
+        "pts_ms": 1100.0,
+        "pts_rational": "1100",
+        "expected_cue_ids": [
+          "B"
+        ],
+        "white_glyph_pixels": 10738,
+        "published_pixels_identity": "B",
+        "distances": {
+          "A": 0.6255612276277754,
+          "B": 0.0
+        },
+        "passed": true
+      }
+    ],
+    "passed": true
+  }
+]

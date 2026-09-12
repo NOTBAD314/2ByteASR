@@ -1,0 +1,41 @@
+{
+  "dpi": 2.0,
+  "cases": [
+    {
+      "id": "native-0-heavy",
+      "route": "native",
+      "font": "Source Han Sans SC",
+      "text": "只要打PVP顺手就给他做完了"
+    },
+    {
+      "id": "native-1-heavy",
+      "route": "native",
+      "font": "Source Han Sans SC",
+      "text": "第一行字幕\n第二行字幕\n第三行字幕"
+    },
+    {
+      "id": "static-0-heavy",
+      "route": "static",
+      "font": "Source Han Sans SC",
+      "text": "只要打PVP顺手就给他做完了"
+    },
+    {
+      "id": "static-1-heavy",
+      "route": "static",
+      "font": "Source Han Sans SC",
+      "text": "第一行字幕\n第二行字幕\n第三行字幕"
+    },
+    {
+      "id": "html-0-heavy",
+      "route": "html",
+      "font": "Source Han Sans SC",
+      "text": "只要打PVP顺手就给他做完了"
+    },
+    {
+      "id": "html-1-heavy",
+      "route": "html",
+      "font": "Source Han Sans SC",
+      "text": "第一行字幕\n第二行字幕\n第三行字幕"
+    }
+  ]
+}
