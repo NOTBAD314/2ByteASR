@@ -1,0 +1,544 @@
+{
+  "root": "C:\\Users\\12\\Desktop\\2ByteASR",
+  "tmp": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp",
+  "inventory_sha256": "b6eed9b8105e38d0215616e22c28c22e723649ee5c7ed46b4cc61927cefff483",
+  "candidate_manifest_sha256": "60641e7d6403837f2e1d843cbc9b372347ca5d6a3148d8186c660c06e7e01919",
+  "before_logical_bytes": 103240340943,
+  "before_allocated_bytes": 103551725944,
+  "delete_files": 132690,
+  "delete_logical_bytes": 78493081327,
+  "delete_allocated_bytes": 78623188408,
+  "keep_files": 105778,
+  "keep_logical_bytes": 24747259616,
+  "compressed_evidence_bytes": 137467459,
+  "categories": {
+    "duplicate_frame_matrix": {
+      "files": 28788,
+      "bytes": 5401383925,
+      "allocated": 5448542672
+    },
+    "completed_build_work_cache": {
+      "files": 307,
+      "bytes": 873459006,
+      "allocated": 874021952
+    },
+    "large_evidence_lossless_compressed": {
+      "files": 175,
+      "bytes": 1712826285,
+      "allocated": 1713184768
+    },
+    "temporary_font_copy": {
+      "files": 11816,
+      "bytes": 12344343676,
+      "allocated": 12370067456
+    },
+    "test_video_audio_raster": {
+      "files": 16660,
+      "bytes": 38589161098,
+      "allocated": 38607506560
+    },
+    "regenerable_cache": {
+      "files": 71774,
+      "bytes": 17121979242,
+      "allocated": 17154378976
+    },
+    "build_or_download_intermediate": {
+      "files": 3170,
+      "bytes": 2449928095,
+      "allocated": 2455486024
+    }
+  },
+  "directories": {
+    "balatro-entry-C.png": {
+      "files": 1,
+      "bytes": 420129,
+      "allocated": 421888
+    },
+    "crop_combo.png": {
+      "files": 1,
+      "bytes": 2760,
+      "allocated": 4096
+    },
+    "crop_combo2.png": {
+      "files": 1,
+      "bytes": 5156,
+      "allocated": 8192
+    },
+    "crop_combo3.png": {
+      "files": 1,
+      "bytes": 6404,
+      "allocated": 8192
+    },
+    "crop_combo4.png": {
+      "files": 1,
+      "bytes": 9311,
+      "allocated": 12288
+    },
+    "crop_combo_hd.png": {
+      "files": 1,
+      "bytes": 24413,
+      "allocated": 24576
+    },
+    "crop_sidebar.png": {
+      "files": 1,
+      "bytes": 10809,
+      "allocated": 12288
+    },
+    "mai_card_grab.png": {
+      "files": 1,
+      "bytes": 31702,
+      "allocated": 32768
+    },
+    "pyinstaller-round47.log": {
+      "files": 1,
+      "bytes": 17858,
+      "allocated": 20480
+    },
+    "pyinstaller-round48.log": {
+      "files": 1,
+      "bytes": 17866,
+      "allocated": 20480
+    },
+    "pyinstaller-round48b.log": {
+      "files": 1,
+      "bytes": 17847,
+      "allocated": 20480
+    },
+    "pyinstaller-round48c.log": {
+      "files": 1,
+      "bytes": 17846,
+      "allocated": 20480
+    },
+    "pyinstaller-round48d.log": {
+      "files": 1,
+      "bytes": 17845,
+      "allocated": 20480
+    },
+    "pyinstaller-round49.log": {
+      "files": 1,
+      "bytes": 16742,
+      "allocated": 20480
+    },
+    "shadow-cached.png": {
+      "files": 1,
+      "bytes": 4780,
+      "allocated": 8192
+    },
+    "shadow-fresh.png": {
+      "files": 1,
+      "bytes": 4780,
+      "allocated": 8192
+    },
+    "_archive-2026-09-07": {
+      "files": 6849,
+      "bytes": 3050287438,
+      "allocated": 3063127192
+    },
+    "visual-performance-tests": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "visible-playback-v2": {
+      "files": 26342,
+      "bytes": 7547780784,
+      "allocated": 7571082712
+    },
+    "v2-sync": {
+      "files": 163,
+      "bytes": 96169520,
+      "allocated": 96423696
+    },
+    "uv-profile-cache": {
+      "files": 1,
+      "bytes": 4815360,
+      "allocated": 4816896
+    },
+    "uv-cache": {
+      "files": 1,
+      "bytes": 611840,
+      "allocated": 614400
+    },
+    "ui-recovery-exe": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "ui-polish-recovery": {
+      "files": 663,
+      "bytes": 556141988,
+      "allocated": 557333024
+    },
+    "theme-track-playback": {
+      "files": 11106,
+      "bytes": 6798205531,
+      "allocated": 6819111144
+    },
+    "test-env": {
+      "files": 85,
+      "bytes": 14847326,
+      "allocated": 14995608
+    },
+    "studio-startup-audio": {
+      "files": 287,
+      "bytes": 195466802,
+      "allocated": 196008960
+    },
+    "studio-polish-release-entry": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "studio-polish-regression": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "studio-polish-build": {
+      "files": 94,
+      "bytes": 59501338,
+      "allocated": 59659024
+    },
+    "studio-polish": {
+      "files": 138,
+      "bytes": 92383091,
+      "allocated": 92607880
+    },
+    "studio-live-formal-gate": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "studio-four-regressions": {
+      "files": 539,
+      "bytes": 186065776,
+      "allocated": 186962912
+    },
+    "studio-audio-motion": {
+      "files": 113,
+      "bytes": 52759726,
+      "allocated": 52989952
+    },
+    "stage9-provider-snapshot": {
+      "files": 38,
+      "bytes": 49888014,
+      "allocated": 49918416
+    },
+    "speaker-recovery": {
+      "files": 537,
+      "bytes": 166081288,
+      "allocated": 166807904
+    },
+    "round52-verify": {
+      "files": 3,
+      "bytes": 1188651,
+      "allocated": 1196032
+    },
+    "round52-feedback": {
+      "files": 8,
+      "bytes": 1788662,
+      "allocated": 1802240
+    },
+    "review": {
+      "files": 47,
+      "bytes": 7633946,
+      "allocated": 7708672
+    },
+    "real-theme-clock": {
+      "files": 5455,
+      "bytes": 995319616,
+      "allocated": 998878392
+    },
+    "r8-tests": {
+      "files": 6,
+      "bytes": 393216,
+      "allocated": 393216
+    },
+    "r7-tests": {
+      "files": 6,
+      "bytes": 393216,
+      "allocated": 393216
+    },
+    "r5-contract-tests": {
+      "files": 15,
+      "bytes": 4090110,
+      "allocated": 4116480
+    },
+    "progressive-v2-theme": {
+      "files": 867,
+      "bytes": 571674747,
+      "allocated": 573144872
+    },
+    "preset-export-20260911": {
+      "files": 9868,
+      "bytes": 5796602477,
+      "allocated": 5802706000
+    },
+    "pixel-compare-r8": {
+      "files": 222,
+      "bytes": 13557081,
+      "allocated": 13683544
+    },
+    "pipeline-test": {
+      "files": 127,
+      "bytes": 11174115,
+      "allocated": 11362320
+    },
+    "pipeline-headed": {
+      "files": 35,
+      "bytes": 87541383,
+      "allocated": 87609344
+    },
+    "pipeline-frozen": {
+      "files": 131,
+      "bytes": 96268650,
+      "allocated": 96509952
+    },
+    "pipeline-build": {
+      "files": 14,
+      "bytes": 37618743,
+      "allocated": 37646624
+    },
+    "nle_audit": {
+      "files": 11,
+      "bytes": 608597,
+      "allocated": 634880
+    },
+    "name-playhead-receipt-20260912": {
+      "files": 21359,
+      "bytes": 8502193335,
+      "allocated": 8515488096
+    },
+    "motion-selection-20260912": {
+      "files": 9620,
+      "bytes": 5636185760,
+      "allocated": 5644713432
+    },
+    "material-tests": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "long-project-formal": {
+      "files": 28,
+      "bytes": 9441182,
+      "allocated": 9494544
+    },
+    "long-project": {
+      "files": 3493,
+      "bytes": 18324664625,
+      "allocated": 18330789448
+    },
+    "home-v2-exe": {
+      "files": 264,
+      "bytes": 136832976,
+      "allocated": 137271600
+    },
+    "four-p0-closeout": {
+      "files": 844,
+      "bytes": 179360765,
+      "allocated": 180054064
+    },
+    "font-probe": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "final-web-regression": {
+      "files": 16,
+      "bytes": 5482142,
+      "allocated": 5509136
+    },
+    "exe-second-launch": {
+      "files": 9,
+      "bytes": 2260648,
+      "allocated": 2281472
+    },
+    "dual-track-provider-recovery": {
+      "files": 5979,
+      "bytes": 2838333095,
+      "allocated": 2842410320
+    },
+    "default-exe-20260911": {
+      "files": 582,
+      "bytes": 58731113,
+      "allocated": 59233472
+    },
+    "death-stranding-frames": {
+      "files": 439,
+      "bytes": 624564967,
+      "allocated": 625463296
+    },
+    "cue-boundary": {
+      "files": 2800,
+      "bytes": 418200168,
+      "allocated": 420173424
+    },
+    "confirmed-speakers": {
+      "files": 268,
+      "bytes": 123291789,
+      "allocated": 123680672
+    },
+    "composition-regression": {
+      "files": 12,
+      "bytes": 5351056,
+      "allocated": 5378048
+    },
+    "closeout-20260909": {
+      "files": 14,
+      "bytes": 5482128,
+      "allocated": 5509120
+    },
+    "cli-playhead-html-20260911": {
+      "files": 16540,
+      "bytes": 12849742014,
+      "allocated": 12862228152
+    },
+    "caption-runtime-trials": {
+      "files": 1791,
+      "bytes": 460442652,
+      "allocated": 461987184
+    },
+    "caption-audit-20260910": {
+      "files": 50,
+      "bytes": 46252257,
+      "allocated": 46362624
+    },
+    "build-p0-closeout-20260909": {
+      "files": 14,
+      "bytes": 45694889,
+      "allocated": 45715744
+    },
+    "build-long-project-r8": {
+      "files": 15,
+      "bytes": 45664036,
+      "allocated": 45682976
+    },
+    "build-long-project-r7": {
+      "files": 15,
+      "bytes": 45658961,
+      "allocated": 45678880
+    },
+    "build-long-project-r6": {
+      "files": 15,
+      "bytes": 45652940,
+      "allocated": 45670688
+    },
+    "build-long-project-r5": {
+      "files": 15,
+      "bytes": 45648895,
+      "allocated": 45670688
+    },
+    "build-long-project-r4": {
+      "files": 15,
+      "bytes": 45641646,
+      "allocated": 45666592
+    },
+    "build-long-project-r3": {
+      "files": 15,
+      "bytes": 45638733,
+      "allocated": 45658400
+    },
+    "build-long-project-r2": {
+      "files": 15,
+      "bytes": 45637910,
+      "allocated": 45658400
+    },
+    "build-long-project-r1": {
+      "files": 1,
+      "bytes": 14504,
+      "allocated": 16384
+    },
+    "balatro-validation": {
+      "files": 184,
+      "bytes": 192758446,
+      "allocated": 193036288
+    },
+    "balatro-studio": {
+      "files": 1033,
+      "bytes": 93865721,
+      "allocated": 94604416
+    },
+    "balatro-reverse": {
+      "files": 4,
+      "bytes": 1063380,
+      "allocated": 1069056
+    },
+    "balatro-object-motion": {
+      "files": 1196,
+      "bytes": 444666322,
+      "allocated": 446106520
+    },
+    "balatro-material": {
+      "files": 1086,
+      "bytes": 355597118,
+      "allocated": 356831624
+    },
+    "balatro-initial-review": {
+      "files": 12,
+      "bytes": 12554588,
+      "allocated": 12570624
+    },
+    "balatro-frames": {
+      "files": 73,
+      "bytes": 80357446,
+      "allocated": 80498688
+    },
+    "balatro-build": {
+      "files": 516,
+      "bytes": 63104912,
+      "allocated": 63450160
+    },
+    "audio-tail-reference": {
+      "files": 2,
+      "bytes": 1757056,
+      "allocated": 1761280
+    },
+    "audio-index-pcm": {
+      "files": 24,
+      "bytes": 2294336,
+      "allocated": 2351104
+    },
+    "application-polish": {
+      "files": 461,
+      "bytes": 118054144,
+      "allocated": 118906400
+    }
+  },
+  "reparse_count": 507,
+  "protected_locations": [
+    {
+      "path": "_archive-2026-09-07/old-rounds/p8c-pycache/Users/12/Desktop/2ByteASR/.venv-main",
+      "reason": "Git or virtual environment"
+    },
+    {
+      "path": "_archive-2026-09-07/old-rounds/p62-pycache/Users/12/Desktop/2ByteASR/.venv-main",
+      "reason": "Git or virtual environment"
+    },
+    {
+      "path": "uv-profile-cache/archive-v0/ic5SP0U99wCTeLIa2lq4p",
+      "reason": "Git or virtual environment"
+    },
+    {
+      "path": "ui-recovery-exe/run-20260906-223429/previous-build/third_party/MOSS-Transcribe-Diarize/.git",
+      "reason": "Git or virtual environment"
+    },
+    {
+      "path": "pipeline-build/20260908-105337/first-verified-build/third_party/MOSS-Transcribe-Diarize/.git",
+      "reason": "Git or virtual environment"
+    },
+    {
+      "path": "long-project-formal/misparsed-basetemp/test_case_e_f_multiversion_whe0/main",
+      "reason": "Git or virtual environment"
+    },
+    {
+      "path": "long-project-formal/misparsed-basetemp/test_case_e_f_multiversion_whe0/moss",
+      "reason": "Git or virtual environment"
+    },
+    {
+      "path": "default-exe-20260911/previous-default-8f242df/third_party/MOSS-Transcribe-Diarize/.git",
+      "reason": "Git or virtual environment"
+    }
+  ],
+  "seconds": 22.84299999999712
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "path": "cleanup-plan.json",
+    "bytes": 12996,
+    "sha256": "5beeadf0ee3e9fb0e84a993728507c8906d2b49c4d7965d1e0b2b3c6916f30a5"
+  },
+  {
+    "path": "cleanup-result.json",
+    "bytes": 320692,
+    "sha256": "7739b00d222c0f66ca38607ff45facf1dae7b14aaf441f4cdace817a00d0e4f7"
+  },
+  {
+    "path": "delete_reviewed_tmp.py",
+    "bytes": 7134,
+    "sha256": "5f978fef9456e7a99be62d1f017eb1e907d40aa64c86e6208fa660102ee551d1"
+  },
+  {
+    "path": "deleted-files.jsonl.gz",
+    "bytes": 4506883,
+    "sha256": "4358bd6542c3cdce3f57623906ebd753e8bd236cdc71e23e8ed4a4bd41ce9c3b"
+  },
+  {
+    "path": "df50-budget-before.json",
+    "bytes": 4471,
+    "sha256": "fccce05641a3937db53cab91fd3b5c697b6e1b3e1a7c79e32cfe4f2bda3d6bc0"
+  },
+  {
+    "path": "extract_request_evidence.py",
+    "bytes": 4712,
+    "sha256": "93cababb28600d6571e7a431bc0f3175d1d0aba78ef604f86f55a9168618d26d"
+  },
+  {
+    "path": "history-preservation.json",
+    "bytes": 943,
+    "sha256": "61b4f61e377d39a62ad0b5ad84c4b344aaade0e4def78a8ef55b7e2f0479705f"
+  },
+  {
+    "path": "inventory-after.json",
+    "bytes": 1842981,
+    "sha256": "d3c0bfb2714002cd24b56d87e4e73c8b4bcb81a794efaf4d52d9d969b26b7823"
+  },
+  {
+    "path": "inventory.json",
+    "bytes": 2047558,
+    "sha256": "b6eed9b8105e38d0215616e22c28c22e723649ee5c7ed46b4cc61927cefff483"
+  },
+  {
+    "path": "inventory_after.py",
+    "bytes": 5098,
+    "sha256": "3385fec77e42326ee1f138ddf4ac07c7a3be6675f00983a34f9f1fbc55155043"
+  },
+  {
+    "path": "inventory_tmp.py",
+    "bytes": 4986,
+    "sha256": "7f27abff4fb5edbf5646d149ed0440359e396f50dcfb0f20dd38c8ce1bae10f8"
+  },
+  {
+    "path": "keep-files.jsonl.gz",
+    "bytes": 987569,
+    "sha256": "c9ad7a15cc970fe29bac64276e84b7dea6b6a2ebec60f7c364173922134360dc"
+  },
+  {
+    "path": "plan_cleanup.py",
+    "bytes": 6495,
+    "sha256": "b8ba6f64d286ffd0647099f2ccef196b1f5f1ac5b0d860dc055a88fdee403f14"
+  },
+  {
+    "path": "preserved-large-evidence.json",
+    "bytes": 69692,
+    "sha256": "e94703b345ab97773fa7188f56ea179c84e11d12916cd61b404e879e9a27d70e"
+  },
+  {
+    "path": "summary.json",
+    "bytes": 12738,
+    "sha256": "22a7f2859a5bec8c84060333673a28fc207e9afa1187071f89c669bb95717f1d"
+  }
+]

@@ -1,0 +1,18 @@
+[
+  {
+    "request_id": "cfd03cec2bc546fe9dd13dd5acd1589a",
+    "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\cfd03cec2bc546fe9dd13dd5acd1589a\\creative\\provider-original.txt",
+    "exists": true,
+    "bytes": 17560,
+    "sha256": "690064024e7c103e377419337bc7e8fa18640e9ca69d8fb2df641592db41b69d",
+    "archived_summary": "docs/reports/archive/2026-09-12-motion-selection/evidence/history-offline/result.json"
+  },
+  {
+    "request_id": "fbbc674ba397498e8d0d0c91ba017d81",
+    "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\fbbc674ba397498e8d0d0c91ba017d81\\creative\\provider-original.txt",
+    "exists": true,
+    "bytes": 25430,
+    "sha256": "fd1b3e7bee2a9814a2aefde2a82754f6ae09f8fb5376092382ab0d8a466471e1",
+    "archived_summary": "docs/reports/archive/2026-09-12-motion-selection/evidence/history-offline/result.json"
+  }
+]

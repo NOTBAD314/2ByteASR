@@ -1,0 +1,16 @@
+# 临时空间与字幕边界/CLI取证
+
+本目录保存续接任务的不可替代取证；当前实施状态见PROJECT_STATE及活动计划。清理完成不代表字幕、AI或冻结验收完成。
+
+清理前根tmp：238,468文件，逻辑103,240,340,943bytes，实际103,551,725,944bytes。只删除审核集合中的普通文件，逐批检查路径与进程，独占同一文件句柄完成SHA和删除，拒绝reparse。共删除131,226文件、逻辑77,840,252,495bytes、实际77,967,066,552bytes；卷可用空间净增77,869,457,408bytes（还受用户其他工作影响）。
+
+复查107,438文件、逻辑25,584,574,803bytes、实际25,774,365,632bytes；after包含本轮新增压缩证据和日志，仅排除正在写入的inventory输出。1,464个字体文件因Windows占用跳过，未强删或终止用户进程；507个reparse保留。保留模型权重8.886GB、旧包备份/来源未证实媒体5.707GB、小型日志/JSON3.433GB、审计/作者源码3.152GB、代表/失败图2.758GB，以及Git/虚拟环境等。大型日志175份先无损压缩并验证SHA后清理原件，压缩副本留在tmp/storage-boundary-cli-20260912/preserved-large-evidence，映射见清单。
+
+- [总量、分类、各目录、保留原因](evidence/cleanup/summary.json)
+- [逐文件删除SHA压缩manifest](evidence/cleanup/deleted-files.jsonl.gz)
+- [一二级目录、实际空间、mtime、类型、文档引用的清理前清单](evidence/cleanup/inventory.json) / [清理后清单](evidence/cleanup/inventory-after.json)
+- [占用跳过及各批结果](evidence/cleanup/cleanup-result.json) / [保留文件](evidence/cleanup/keep-files.jsonl.gz)
+- [大型证据压缩映射](evidence/cleanup/preserved-large-evidence.json) / [归档文件SHA](evidence/cleanup/files.json)
+- [df50原始payload预算](evidence/cleanup/df50-budget-before.json) / [cfd与fbbc安全摘要来源](evidence/cleanup/history-preservation.json)
+
+df50使用GrokCLIProvider / grok_oauth / grok-4.6，首次完整三稿在PROVIDER阶段0.113394秒失败，没有启动模型。prompt26,750UTF8bytes，适配后26,757bytes；schema8,793bytes同时嵌入prompt和--json-schema。单张原图1920×1080 JPEG311,221bytes（base64414,964），旧压缩后256×144 JPEG6,001bytes（base648,004）。--prompt-json36,824UTF8bytes；29个参数，应用计数39,686UTF16单位超过31,500，Windows实际转义后44,358含NUL，超过32,767。文本估计8,917tokens；未调用对应tokenizer，不将估算当实际模型计费。没有发送三稿源码、15帧或全工程字幕。后续预算与边界证据随实际实施追加。

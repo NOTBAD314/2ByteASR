@@ -1,0 +1,156 @@
+{
+  "request_id": "df50dee3b9534e348cdfb5949401ec12",
+  "provider": "grok_oauth",
+  "model": "grok-4.6",
+  "transport": "GrokCLIProvider --prompt-json argv",
+  "operation": "initial_full_three_candidate_generation",
+  "original_error": "截图与主题原文超过CLI输入预算，请仅修复一个局部并减少截图。",
+  "elapsed_seconds": 0.11339354515075684,
+  "historical_child_process_started": false,
+  "network_request_started": false,
+  "original_prompt": {
+    "utf8_bytes": 26750,
+    "utf16_units": 20218,
+    "characters": 20218,
+    "estimated_tokens_upper": 8917
+  },
+  "original_prompt_sha256": "3aa5e16286a77a6c0d4d4ad0b64ce7428be16c1d86c8a08a29b717784ccfb9f0",
+  "prompt_components": {
+    "instruction": {
+      "utf8_bytes": 231,
+      "utf16_units": 95,
+      "characters": 95,
+      "estimated_tokens_upper": 77
+    },
+    "创意上下文：": {
+      "utf8_bytes": 7809,
+      "utf16_units": 5390,
+      "characters": 5390,
+      "estimated_tokens_upper": 2603
+    },
+    "交付形状：": {
+      "utf8_bytes": 705,
+      "utf16_units": 521,
+      "characters": 521,
+      "estimated_tokens_upper": 235
+    },
+    "技术交付附录：": {
+      "utf8_bytes": 2159,
+      "utf16_units": 1418,
+      "characters": 1418,
+      "estimated_tokens_upper": 720
+    },
+    "作者源码与实际验收契约：": {
+      "utf8_bytes": 6381,
+      "utf16_units": 3843,
+      "characters": 3843,
+      "estimated_tokens_upper": 2127
+    },
+    "字段类型硬约束：": {
+      "utf8_bytes": 487,
+      "utf16_units": 355,
+      "characters": 355,
+      "estimated_tokens_upper": 163
+    },
+    "generated_source.name": {
+      "utf8_bytes": 8978,
+      "utf16_units": 8596,
+      "characters": 8596,
+      "estimated_tokens_upper": 2993
+    }
+  },
+  "adapted_prompt": {
+    "utf8_bytes": 26757,
+    "utf16_units": 20225,
+    "characters": 20225,
+    "estimated_tokens_upper": 8919
+  },
+  "schema_arg": {
+    "utf8_bytes": 8793,
+    "utf16_units": 8503,
+    "characters": 8503,
+    "estimated_tokens_upper": 2931
+  },
+  "images_before": [
+    {
+      "path": "C:\\Users\\12\\AppData\\Local\\2ByteASR\\SubtitleStudioPreview\\ai-context\\visual-design-2-2553f7cf.jpg",
+      "bytes": 311221,
+      "base64_bytes": 414964,
+      "size": [
+        1920,
+        1080
+      ],
+      "format": "JPEG",
+      "sha256": "f0c03d1e510ea28a55fd5ec25500e4dcddd3f48ee85d5f34686ea3cebbc58203",
+      "matches_ledger": true
+    }
+  ],
+  "images_after_old_compression": [
+    {
+      "bytes": 6001,
+      "base64_bytes": 8004,
+      "size": [
+        256,
+        144
+      ],
+      "format": "JPEG",
+      "sha256": "989d185275e78dd74b13a53d063d084ea0d259f96c1934cafa88519e5f12de09"
+    }
+  ],
+  "command_argument_count": 29,
+  "application_command_budget_units": 39686,
+  "application_limit": 31500,
+  "windows_quoted_command_utf16_units": 44358,
+  "command_utf8_bytes": 46421,
+  "payload_json": {
+    "utf8_bytes": 36824,
+    "utf16_units": 30292,
+    "characters": 30292,
+    "estimated_tokens_upper": 12275
+  },
+  "output_requested_tokens": 14000,
+  "source_scope": "No authored candidate source: new generation; full schema duplicated in prompt and --json-schema",
+  "three_candidate_sources_sent": false,
+  "fifteen_previews_sent": false,
+  "history_inlined_source": false,
+  "full_subtitle_project_sent": false,
+  "original_ledger_sha256": "8a82666d2d29666a538534682780f63f5b7814293df0ff09da5582b9fedc4504",
+  "failure_stack": [
+    {
+      "file": "caption_creative_pipeline.py",
+      "line": 297,
+      "function": "request_creative_options"
+    },
+    {
+      "file": "provider_service.py",
+      "line": 229,
+      "function": "complete"
+    },
+    {
+      "file": "provider_service.py",
+      "line": 100,
+      "function": "result"
+    },
+    {
+      "file": "provider_service.py",
+      "line": 745,
+      "function": "_worker"
+    },
+    {
+      "file": "provider_service.py",
+      "line": 942,
+      "function": "_execute"
+    },
+    {
+      "file": "provider_service.py",
+      "line": 865,
+      "function": "_execute"
+    },
+    {
+      "file": "ai_providers.py",
+      "line": 1094,
+      "function": "complete"
+    }
+  ],
+  "numeric_estimate_note": "Text token estimate is conservative UTF8 bytes/3; exact remote tokenizer/image token count unavailable; no model request occurred"
+}

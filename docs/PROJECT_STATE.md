@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-12 · 存储/相邻字幕/CLI续接进行中，清理里程碑完成**：在根tmp逐文件独占检查、SHA256记录、拒绝reparse后删除131,226文件，释放77,967,066,552bytes实际分配空间（逻辑77,840,252,495bytes）；tmp实际占用103,551,725,944→25,774,365,632bytes，后者含本轮新增证据。1,464个占用字体跳过、507个链接未触碰，源码/Git/权重/venv/现有dist/用户修改保留。三个指定请求已先提炼；df50为Grok4.6首次三稿，Windows转义后argv44,358 UTF16单位超限，模型未调用。清理明细及保留原因见[紧凑取证](reports/archive/2026-09-12-storage-boundary-cli/README.md)。[本轮计划](exec-plans/active/2026-09-12-storage-cue-boundary-cli-budget.md)继续执行字幕边界、预算与真实AI闭环等；尚未修改生产代码、未新调用Provider、未构建。
+
 **2026-09-12 · MotionSpec修复/真实选框独立包已交付，AI闭环仍开放**：新完整包 `dist/motion-selection-20260912-r1/2ByteASR/2ByteASR.exe`，构建6333101 / SourceSHA `0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae`。575输入/563原文件/296编译模块/4资源Build Truth零差异，完整16,270文件/1,769,279,149bytes；根默认启动器、旧包及用户README修改SHA保持，不push。
 
 validator白名单一次同Provider数字patch/严格diff/完整重验/代际取消receipt已实现；合成真实DeepSeek父c1564f73/repair3198d5f1仅rotationY121→80通过。历史两原稿存在，只改获准数字后仍有其他契约错误，外发历史修复被自动审批拒绝、未执行。正常UI三次87a3399c/70a3d711/9ece6688分别因DOM同构、字符串MotionSpec、data URI安全门失败，上限已用完，15帧/选择/应用/保存/新进程重开未过；新EXE未独立外发repair。
