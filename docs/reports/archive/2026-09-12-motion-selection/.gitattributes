@@ -1,0 +1,2 @@
+# Preserve raw provider/log bytes, including their original CRLF and whitespace.
+evidence/** -text -whitespace

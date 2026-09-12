@@ -1,0 +1,39 @@
+{
+  "command": [
+    "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "-m",
+    "PyInstaller",
+    "--noconfirm",
+    "--distpath",
+    "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1",
+    "--workpath",
+    "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\motion-selection-20260912\\build-work-r1",
+    "C:\\Users\\12\\Desktop\\2ByteASR\\packaging\\2byteasr_main.spec"
+  ],
+  "exit_code": 0,
+  "seconds": 86.72306599999865,
+  "exe": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+  "identity": {
+    "schema_version": 1,
+    "app_version": "0.2.0",
+    "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+    "git_dirty": true,
+    "build_time": "2026-09-12T06:53:36Z",
+    "build_channel": "acceptance-motion-selection",
+    "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+    "source_file_count": 575
+  },
+  "protected_before": {
+    "C:\\Users\\12\\Desktop\\2ByteASR\\2ByteASR.exe": "beb5937b847d4aba56725fc94ff4b0570a787e7c63c2e92b21a3d14f55650c3e",
+    "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\2ByteASR.exe": "fa02b3b91a6e21dc623f0acadbff0b58960cef1feb3df47bda656637c0f80d60",
+    "C:\\Users\\12\\Desktop\\2ByteASR\\docs\\reports\\archive\\2026-09-12-cli-playhead-html\\README.md": "1b38f754cc45d1db495a34f1d1fc4dc36bb328d9f57d1bca0aa73c40d5e0e3bf"
+  },
+  "protected_unchanged": {
+    "C:\\Users\\12\\Desktop\\2ByteASR\\2ByteASR.exe": true,
+    "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\2ByteASR.exe": true,
+    "C:\\Users\\12\\Desktop\\2ByteASR\\docs\\reports\\archive\\2026-09-12-cli-playhead-html\\README.md": true
+  },
+  "passed": true,
+  "exe_sha256": "ac782e40ba8c6323bfb7fab71a126f4119fc50a691aa9cff5638b72930302c76",
+  "exe_bytes": 12364332
+}

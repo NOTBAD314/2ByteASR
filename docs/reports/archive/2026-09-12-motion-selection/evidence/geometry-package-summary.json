@@ -1,0 +1,82 @@
+[
+  {
+    "dpi": 1.25,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "passed": true,
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    }
+  },
+  {
+    "dpi": 1.5,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "passed": true,
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    }
+  },
+  {
+    "dpi": 1.75,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "passed": true,
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    }
+  },
+  {
+    "dpi": 2.0,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "passed": true,
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    }
+  }
+]

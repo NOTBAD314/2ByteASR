@@ -1,8 +1,10 @@
 # 项目当前状态（唯一事实源）
 
-**2026-09-12 · MotionSpec 定点修复与真实选框，源码验收/独立构建进行中**：validator 数值叶节点白名单、一次同 Provider 严格 patch/diff/完整重验/代际取消 receipt 已实现。合成真实 DeepSeek 父 `c1564f73` / repair `3198d5f1` 仅 rotationY 121→80，完整三稿契约通过；历史两请求原稿存在，严格本地副本修复后仍各有其他技术错误。正常UI本轮三次生成额度已用完，因DOM同构、字符串MotionSpec、data URI安全门拒绝，15帧/应用/保存/新进程重开未通过。
+**2026-09-12 · MotionSpec修复/真实选框独立包已交付，AI闭环仍开放**：新完整包 `dist/motion-selection-20260912-r1/2ByteASR/2ByteASR.exe`，构建6333101 / SourceSHA `0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae`。575输入/563原文件/296编译模块/4资源Build Truth零差异，完整16,270文件/1,769,279,149bytes；根默认启动器、旧包及用户README修改SHA保持，不push。
 
-选框从实际libass/当前高级显示光栅/HTML同页主体alpha读取，4逻辑像素padding，修正mpv未加载随包Heavy字体、未选cue仍显示handles、拖动临时提升LIVE和多行规范化误判。源码125/150%DPI各24组512项已通过，175/200进行中；本人实际读图的同句/短句框吻合，超长单行原排版越画布、部分路径合并多行仍保留。16文件聚焦200通过/4旧基线同样失败；正规入口232通过/5失败（上限停止），编译通过，发布卫生旧问题保留。尚未构建本轮EXE，不能沿用旧包声称冻结通过。[活动计划](exec-plans/active/2026-09-12-motion-repair-selection-bounds.md)、[ADR-0029](adr/0029-numeric-patch-and-rendered-selection.md)。默认入口和用户修改保持，不push。
+validator白名单一次同Provider数字patch/严格diff/完整重验/代际取消receipt已实现；合成真实DeepSeek父c1564f73/repair3198d5f1仅rotationY121→80通过。历史两原稿存在，只改获准数字后仍有其他契约错误，外发历史修复被自动审批拒绝、未执行。正常UI三次87a3399c/70a3d711/9ece6688分别因DOM同构、字符串MotionSpec、data URI安全门失败，上限已用完，15帧/选择/应用/保存/新进程重开未过；新EXE未独立外发repair。
+
+选框改读实际libass/高级display raster/HTML同页主体alpha，4逻辑像素padding；修正mpv字体回退、未选择handles和拖动提升/多行匹配。源码四DPI96组2048门、EXE代表12组256门、源/包全屏装饰各18门通过，本人直接看图。超长单行越画布、多行被规范化等原排版限制保留。源/包P6.2各22门、取消各27门（513.389/398.475ms）；新EXE三路导出11.474/28.194/107.129秒，各3453帧/1080p60/全PTS网格/音频SHA/三尾帧/20cue像素通过，文件与源码一致，普通/静态相对旧包+1.10%/−4.08%。聚焦200过4旧败；正规入口232过5旧败后停止，卫生旧问题保留。离线自检源/新旧包同12过1败（2343.06>1814px）。严格播放/实际mpv PTS/旧HTML像素等价未扩张修复。[十项交接](reports/archive/2026-09-12-motion-selection/README.md)、[活动计划](exec-plans/active/2026-09-12-motion-repair-selection-bounds.md)保持开放。
 
 **2026-09-12 · 名称/播放头/完成页独立包已构建验收，严格门仍开放**：新完整包 `dist/name-playhead-receipt-20260912-r1/2ByteASR/2ByteASR.exe`，9683056 / SourceSHA `be435c60a9d3b5ae9c7c637956629c71bc21a271e02a3ef61d58bba21c483bdd`，570输入/558原文件/293编译模块/4资源Build Truth零差异。指定AI请求三稿本有name，旧适配器误验WebTheme包装；统一输入、一次元数据repair、安全fallback、完整验证和原子保存已实现，相关作者契约121项通过（非正常UI闭环）。源码六次真实生成均被技术/三稿门拒绝；最终包第七次661b三稿及15张实际预览技术通过，视觉reject_all，未应用/保存/新进程重开，碎笔画精确光栅原因仍待定位。
 

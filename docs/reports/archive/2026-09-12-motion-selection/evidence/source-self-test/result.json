@@ -1,0 +1,33 @@
+{
+  "passed": false,
+  "checks": {
+    "three_specs": true,
+    "single_semantic_text": true,
+    "no_script": true,
+    "negative_preferences": true,
+    "source_revision_parity": true,
+    "font_loaded": true,
+    "fitted_single_line": false,
+    "fragment_consensus": true,
+    "raw_prompt_exact": true,
+    "priority_raw_first": true,
+    "previous_three_rejected": true,
+    "accepted_history_separate": true,
+    "lost_balatro_stops": true
+  },
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+    "source_file_count": 575,
+    "mode": "source"
+  },
+  "requests": 0,
+  "preferences_choices": 0,
+  "preferences_trial_runs": 3
+}

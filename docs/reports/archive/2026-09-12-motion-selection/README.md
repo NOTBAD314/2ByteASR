@@ -1,6 +1,6 @@
 # MotionSpec 定点修复与字幕选框交接
 
-本轮已修改生产代码并执行真实Provider、headed与回归验证。**正常AI三稿闭环仍未通过**，不能以合成修复或几何通过替代。最终包与冻结验证正在收口，未记录的项目不计通过。
+本轮已修改生产代码并执行真实Provider、headed与回归验证。**正常AI三稿闭环仍未通过**，不能以合成修复或几何通过替代。完整独立包及冻结验证已执行，下文分别列出通过、失败和未验证项。
 
 ## 1. 根因
 
@@ -38,11 +38,11 @@ DeepSeek/deepseek-v4-pro，同一生产request_motion_patch和现有客户端。
 
 完整类型敏感结构diff只有这一条，完整三稿契约重验通过；原输入对象、name/id/HTML/CSS/appearance/其他track不变。[receipt](evidence/synthetic-real-repair-r2/result.json)、[真实返回patch](evidence/synthetic-real-repair-r2/ledger/repair-3198d5f184644ad9b17e2a87566addfd.json)。
 
-第一次独立合成请求返回根数组，被严格拒绝，原始记录保存在tmp/synthetic-real-repair。统一显式对象包装后，新独立请求才成功；不是一次生成内循环。此项是合成真实修复集成检查，不是正常UI创作闭环。
+第一次独立合成请求返回根数组，被严格拒绝，原始记录保存在tmp/motion-selection-20260912/synthetic-real-repair。统一显式对象包装后，新独立请求才成功；不是一次生成内循环。此项是合成真实修复集成检查，不是正常UI创作闭环。
 
 ## 4. 历史取证与本地重放
 
-两原稿均存在、未修改，均DeepSeek/deepseek-v4-pro文本、OpenAI compatible json_object路径。历史没有持久化effective prompt/HTTP正文；只能核对当时代码及堆栈中的共享schema/提示构造，不能补写为历史实发证据。新三轮prompt真实保存完整schema和rotationY minimum=-80/maximum=80。DeepSeek json_object不等于strict schema；Responses仍传真实schema，所有输出继续经过本地严格边界。
+两原稿均存在、未修改，ledger保存DeepSeek/deepseek-v4-pro文本输入，按当时代码映射为OpenAI compatible json_object路径。历史没有持久化effective prompt/HTTP正文；只能核对当时代码及堆栈中的共享schema/提示构造，不能补写为历史实发证据。新三轮prompt真实保存完整schema和rotationY minimum=-80/maximum=80。DeepSeek json_object不等于strict schema；Responses仍传真实schema，所有输出继续经过本地严格边界。
 
 | 请求ID | 只改获准字段的离线副本diff | 完整重验 |
 |---|---|---|
@@ -90,7 +90,7 @@ Astra直接看了多档普通/静态/HTML、拖动和全屏装饰图，未调用
 
 `run_tests.bat`，PYTEST_ADDOPTS=--maxfail=5：编译/compileall通过；**232 passed / 5 failed / 0 skipped**后停止，共42.610秒，不是全仓跑完。[日志](evidence/root-entry.log)。五项在入口HEAD对应三文件也失败，22过5败，[基线](evidence/baseline-root-r3.log)。发布卫生独立失败，旧备份/既有成片等原样保留，[日志](evidence/release-hygiene.log)。Node语法、git diff --check通过。
 
-源码P6.2正常入口22/22；三路真实输出普通11.288246秒、静态29.811348秒、HTML107.203971秒。完整独立解码每份3453帧/1920×1080/60fps，全部PTS严格递增且在60fps网格、同源音频SHA、三张唯一尾帧、20cue保持段有实际烧录像素。正常窗口取消27/27，513.3885ms，旧成片副本SHA不变、所属子进程清理通过。[源码回归](evidence/source-checks.json)、[全解码](evidence/full-decode-source/result.json)、[取消](evidence/source-cancel/result.json)。冻结结果和构建身份在最终收口节记录，未记录不计通过。
+源码P6.2正常入口22/22；三路真实输出普通11.288246秒、静态29.811348秒、HTML107.203971秒。完整独立解码每份3453帧/1920×1080/60fps，全部PTS严格递增且在60fps网格、同源音频SHA、三张唯一尾帧、20cue保持段有实际烧录像素。正常窗口取消27/27，513.3885ms，旧成片副本SHA不变、所属子进程清理通过。[源码回归](evidence/source-checks.json)、[全解码](evidence/full-decode-source/result.json)、[取消](evidence/source-cancel/result.json)。冻结结果见下表与构建节；全部请求/录像/工程均为隔离验证，不是USER VERIFIED。
 
 ## 8. 尚未通过
 
@@ -99,6 +99,8 @@ Astra直接看了多档普通/静态/HTML、拖动和全屏装饰图，未调用
 - 超长单行不裁切、多行保持、旧AI碎笔画精确光栅根因。
 - 严格连续播放四门、mpv实际视频帧PTS、旧HTML严格像素等价沿用原未过状态。
 - 全仓测试和发布卫生未过；旧失败不是通过。
+- 离线自检源/新包/旧包均12过1败：180px夹具实测2343.06px超过1814px，字体已加载。没有改字号或断言换取通过。
+- 新EXE没有另发真实Provider数值修复请求，包内代码一致性不冒充冻结真实API执行。
 
 ## 9. 提交与完整包
 
@@ -107,9 +109,46 @@ Astra直接看了多档普通/静态/HTML、拖动和全屏装饰图，未调用
 - a294482：validator白名单与一次完整修复事务。
 - e07455f：统一生产patch请求及真实合成Provider验证。
 - 13197b6：当前显示光栅/共享字体选框、诊断、headed审计。
+- 6333101：源码真实验证与四DPI证据归档，也是构建基线。
+- 最终交接提交仅文档/证据，最终HEAD在交付回复及仓库git log中记录；它与上述构建提交分开。
 
-用户已有上轮README修改及dist-prev-8f242df-prebuild保留。不push、不替换根默认启动器、不覆盖旧包。新完整onedir目标 `dist/motion-selection-20260912-r1/2ByteASR`；待最终构建与包内复验记录后才作为交付，不单发EXE。
+用户已有上轮README修改及dist-prev-8f242df-prebuild保留。不push、不替换根默认启动器、不覆盖旧包。新的完整包已构建并复验：
+
+- 目录：`dist/motion-selection-20260912-r1/2ByteASR`，16,270文件，1,769,279,149bytes（约1.65GiB）。
+- 启动：保留整个目录，在其中双击 `2ByteASR.exe`；根默认启动器仍指向旧默认包。
+- 构建提交：`6333101fafe442cd44d32c4c79a1a8f46d1bccc7`；其后仅交接文档/证据变动，无生产源码修改。
+- SourceSHA：`0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae`。
+- EXE：12,364,332bytes；SHA256 `ac782e40ba8c6323bfb7fab71a126f4119fc50a691aa9cff5638b72930302c76`。
+- 新dist/work/cache构建86.723秒；575输入/563原文件/296编译模块/4资源Build Truth零差异。
+- git_dirty=true包含保留的用户修改；不能写成clean构建。受保护根EXE、默认包EXE和用户README SHA前后相同。
+
+[Build Truth](evidence/build-truth.json)、[完整目录清单](evidence/package-files.json)、[包与保护文件摘要](evidence/package-summary.json)。证据目录按字节存储，防止Git换行转换改变原始响应/日志的SHA。
+
+完整清单含16,266个COLLECT构建文件及冻结验收生成的4个文件：启动日志、startup-trace及两个Remotion webpack缓存。它们原样保留并单独列出来源，不算作构建源码；未发现其他额外文件。[最终逐文件核对](evidence/delivery-verification.json)同时检查包内现存字节、构建输入、保护文件和本地链接。初次核对因这4个运行产物被严格拒绝，原失败日志在tmp保留，复验只允许这4个已核实路径。
 
 ## 10. 分层结论
 
 源码契约、合成真实Provider修复、源码headed、最终EXE、Astra本人读图、真人使用分别记录。USER VERIFIED未获得；合成修复不是正常三稿闭环，源码通过也不是冻结通过。
+
+
+## 冻结复验收口
+
+| 项目 | 源码 | 最终EXE |
+|---|---|---|
+| 四DPI真实几何 | 96组/2048过 | 每档三路同句Heavy代表组，共12组/256过 |
+| HTML scale1.15/字距行高/全屏装饰 | 18过 | 18过 |
+| P6.2正常入口 | 22过 | 22过 |
+| 正常取消 | 27过，513.3885ms | 27过，398.4746ms |
+| 普通导出 | 11.288246s | 11.474272s |
+| 静态高级导出 | 29.811348s | 28.194022s |
+| HTML导出 | 107.203971s | 107.128808s |
+| 全片解码/PTS/音频/三尾帧/20cue保持像素 | 三份通过 | 三份通过，与本轮源码各文件SHA一致 |
+| 离线caption自检（零网络） | 12过1败 | 12过1败，旧包也同败 |
+| 真实Provider数值patch | 合成真实请求通过 | 未独立外发 |
+| 正常AI15帧/选择/应用/保存/新进程重开 | 三轮技术拒绝 | 未执行，未追加第四次生成 |
+
+新EXE普通/静态相对旧9683056同条件实测11.349356/29.392647秒，变化+1.10%/−4.08%，本次≤10%回归门通过；单次串行样本不代表严格连续播放一帧性能通过。最终HTML相对112.386545秒为−4.68%，旧严格像素等价仍不通过。本人直接查看新EXE普通/静态/HTML选框、无选择截图及实际成片解码帧，成片无编辑handles；没有将旧HTML主题的构图质量评成新AI三稿通过。
+
+[包内步骤/命令](evidence/package-steps.json)、[导出](evidence/package-checks.json)、[完整解码](evidence/full-decode-package/result.json)、[取消](evidence/package-cancel/result.json)、[四DPI](evidence/geometry-package-summary.json)、[特殊HTML](evidence/geometry-special-package/result.json)、[离线新包](evidence/package-self-test/result.json)、[离线旧包对照](evidence/old-package-self-test/result.json)。
+
+所有临时调用与失败在 `tmp/motion-selection-20260912` 保留；[脚本快照](evidence/script-snapshots/run_package_checks.py)保留原调用内容，需按记录放回原tmp目录运行，其parents路径约定不适用于直接在归档目录启动。活动计划保持开放，不将未通过项移动到completed。

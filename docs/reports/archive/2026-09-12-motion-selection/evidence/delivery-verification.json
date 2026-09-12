@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "package_files": 16270,
+  "collect_entries": 16266,
+  "source_hash_differences": [],
+  "package_hash_differences": [],
+  "missing": [],
+  "extra_files": [
+    "2byteasr-startup.log",
+    "renderer/node_modules/.cache/webpack/remotion-production-4.0.513/f47622342996c167cf6bbc56067912dd/0.pack",
+    "renderer/node_modules/.cache/webpack/remotion-production-4.0.513/f47622342996c167cf6bbc56067912dd/index.pack",
+    "reports/startup-trace.jsonl"
+  ],
+  "runtime_generated_files": {
+    "2byteasr-startup.log": "Startup log from isolated frozen verification",
+    "reports/startup-trace.jsonl": "Startup trace from isolated frozen verification",
+    "renderer/node_modules/.cache/webpack/remotion-production-4.0.513/f47622342996c167cf6bbc56067912dd/0.pack": "Remotion webpack cache from frozen HTML export",
+    "renderer/node_modules/.cache/webpack/remotion-production-4.0.513/f47622342996c167cf6bbc56067912dd/index.pack": "Remotion webpack cache index from frozen HTML export"
+  },
+  "unexpected_files": [],
+  "links_checked": 33,
+  "broken_links": [],
+  "protected_unchanged": true,
+  "credential_findings": 0,
+  "seconds": 31.06300000000192
+}

@@ -20474,5 +20474,2645 @@
         "fonts_ready": true
       }
     ]
+  },
+  {
+    "mode": "geometry-package",
+    "dpi": 125,
+    "passed": true,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    },
+    "cases": [
+      {
+        "case": "native-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          216,
+          368,
+          419,
+          45
+        ],
+        "viewport": [
+          850,
+          478
+        ],
+        "content_rect": [
+          0.0,
+          44.75,
+          680.0,
+          382.5
+        ],
+        "preview_viewport": [
+          680,
+          472
+        ],
+        "preview_scale": [
+          0.53125,
+          0.53125
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          168.8,
+          335.2269874476987,
+          343.2,
+          44.00941422594142
+        ],
+        "independent_visible_glyph_bbox": [
+          217,
+          424,
+          634,
+          469
+        ],
+        "physical_selection_rect": [
+          211.0,
+          419.0337343096234,
+          640.0,
+          474.0455020920502
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          121,
+          205,
+          234,
+          26
+        ],
+        "viewport": [
+          475,
+          267
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          92.8,
+          285.24016853932585,
+          195.2,
+          28.814606741573034
+        ],
+        "independent_visible_glyph_bbox": [
+          121,
+          362,
+          354,
+          387
+        ],
+        "physical_selection_rect": [
+          116.0,
+          356.5502106741573,
+          360.0,
+          392.5684691011236
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          141,
+          210,
+          194,
+          23
+        ],
+        "viewport": [
+          475,
+          267
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          108.8,
+          289.2429775280899,
+          163.2,
+          26.412921348314608
+        ],
+        "independent_visible_glyph_bbox": [
+          144,
+          366,
+          334,
+          388
+        ],
+        "physical_selection_rect": [
+          136.0,
+          361.55372191011236,
+          340.0,
+          394.56987359550567
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          120,
+          206,
+          235,
+          27
+        ],
+        "viewport": [
+          475,
+          268
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          92.0,
+          285.42537313432837,
+          196.0,
+          29.534514925373134
+        ],
+        "independent_visible_glyph_bbox": [
+          121,
+          363,
+          354,
+          388
+        ],
+        "physical_selection_rect": [
+          115.0,
+          356.78171641791045,
+          360.0,
+          393.6998600746268
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          189,
+          205,
+          96,
+          26
+        ],
+        "viewport": [
+          475,
+          267
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          147.2,
+          285.24016853932585,
+          84.8,
+          28.814606741573034
+        ],
+        "independent_visible_glyph_bbox": [
+          191,
+          362,
+          284,
+          387
+        ],
+        "physical_selection_rect": [
+          184.0,
+          356.5502106741573,
+          290.0,
+          392.5684691011236
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          207,
+          369,
+          448,
+          56
+        ],
+        "viewport": [
+          862,
+          485
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          161.69605568445476,
+          334.7326030927835,
+          366.6078886310905,
+          52.81443298969072
+        ],
+        "independent_visible_glyph_bbox": [
+          208,
+          424,
+          654,
+          478
+        ],
+        "physical_selection_rect": [
+          202.12006960556846,
+          418.41575386597935,
+          660.3799303944315,
+          484.4337951030928
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          207,
+          369,
+          448,
+          56
+        ],
+        "viewport": [
+          862,
+          485
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          89.65429234338747,
+          286.71842783505156,
+          210.69141531322506,
+          33.329896907216494
+        ],
+        "independent_visible_glyph_bbox": [
+          118,
+          364,
+          370,
+          394
+        ],
+        "physical_selection_rect": [
+          112.06786542923433,
+          358.3980347938144,
+          375.4321345707657,
+          400.06040592783506
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          140,
+          213,
+          208,
+          27
+        ],
+        "viewport": [
+          488,
+          274
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          107.88524590163935,
+          290.3485401459854,
+          174.2295081967213,
+          29.617244525547445
+        ],
+        "independent_visible_glyph_bbox": [
+          141,
+          369,
+          347,
+          394
+        ],
+        "physical_selection_rect": [
+          134.8565573770492,
+          362.93567518248176,
+          352.64344262295083,
+          399.95723083941607
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          117,
+          207,
+          254,
+          34
+        ],
+        "viewport": [
+          488,
+          274
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          89.50409836065573,
+          285.54470802919707,
+          210.99180327868854,
+          35.221715328467155
+        ],
+        "independent_visible_glyph_bbox": [
+          118,
+          365,
+          369,
+          395
+        ],
+        "physical_selection_rect": [
+          111.88012295081967,
+          356.9308850364963,
+          375.61987704918033,
+          400.9580291970803
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          198,
+          213,
+          91,
+          27
+        ],
+        "viewport": [
+          488,
+          274
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          154.2377049180328,
+          290.3485401459854,
+          80.72540983606558,
+          29.617244525547445
+        ],
+        "independent_visible_glyph_bbox": [
+          199,
+          369,
+          289,
+          394
+        ],
+        "physical_selection_rect": [
+          192.797131147541,
+          362.93567518248176,
+          293.703893442623,
+          399.95723083941607
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          219,
+          403,
+          424,
+          47
+        ],
+        "viewport": [
+          862,
+          485
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          171.3016241299304,
+          361.94136597938143,
+          347.3967517401392,
+          45.61211340206186
+        ],
+        "independent_visible_glyph_bbox": [
+          221,
+          458,
+          642,
+          501
+        ],
+        "physical_selection_rect": [
+          214.12703016241298,
+          452.42670747422676,
+          648.3729698375871,
+          509.44184922680415
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          219,
+          403,
+          424,
+          47
+        ],
+        "viewport": [
+          862,
+          485
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          95.08352668213458,
+          302.097293814433,
+          199.83294663573085,
+          29.2590206185567
+        ],
+        "independent_visible_glyph_bbox": [
+          126,
+          383,
+          363,
+          407
+        ],
+        "physical_selection_rect": [
+          118.85440835266822,
+          377.62161726804123,
+          368.6455916473318,
+          414.1953930412371
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          195,
+          226,
+          97,
+          30
+        ],
+        "viewport": [
+          488,
+          274
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.25,
+        "overlay_rect": [
+          151.84016393442624,
+          300.75684306569343,
+          85.52049180327869,
+          32.019160583941606
+        ],
+        "independent_visible_glyph_bbox": [
+          197,
+          382,
+          290,
+          406
+        ],
+        "physical_selection_rect": [
+          189.80020491803282,
+          375.9460538321168,
+          296.70081967213116,
+          415.97000456204375
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      }
+    ]
+  },
+  {
+    "mode": "geometry-package",
+    "dpi": 150,
+    "passed": true,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    },
+    "cases": [
+      {
+        "case": "native-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          259,
+          442,
+          503,
+          54
+        ],
+        "viewport": [
+          1020,
+          574
+        ],
+        "content_rect": [
+          0.0,
+          44.75,
+          680.0,
+          382.5
+        ],
+        "preview_viewport": [
+          680,
+          472
+        ],
+        "preview_scale": [
+          0.53125,
+          0.53125
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          168.66666666666666,
+          335.2883275261324,
+          343.3333333333333,
+          43.98432055749129
+        ],
+        "independent_visible_glyph_bbox": [
+          260,
+          509,
+          761,
+          562
+        ],
+        "physical_selection_rect": [
+          253.0,
+          502.93249128919854,
+          768.0,
+          568.9089721254355
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          145,
+          247,
+          281,
+          31
+        ],
+        "viewport": [
+          570,
+          321
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          92.66666666666667,
+          285.59929906542055,
+          195.33333333333334,
+          28.64252336448598
+        ],
+        "independent_visible_glyph_bbox": [
+          146,
+          435,
+          425,
+          464
+        ],
+        "physical_selection_rect": [
+          139.0,
+          428.3989485981308,
+          432.0,
+          471.36273364485976
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          169,
+          252,
+          233,
+          28
+        ],
+        "viewport": [
+          570,
+          321
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          108.66666666666667,
+          288.92873831775705,
+          163.33333333333334,
+          26.64485981308411
+        ],
+        "independent_visible_glyph_bbox": [
+          170,
+          440,
+          400,
+          466
+        ],
+        "physical_selection_rect": [
+          163.0,
+          433.3931074766356,
+          408.0,
+          473.3603971962617
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          145,
+          248,
+          280,
+          31
+        ],
+        "viewport": [
+          570,
+          321
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          92.66666666666667,
+          286.26518691588785,
+          194.66666666666666,
+          28.64252336448598
+        ],
+        "independent_visible_glyph_bbox": [
+          145,
+          436,
+          425,
+          466
+        ],
+        "physical_selection_rect": [
+          139.0,
+          429.3977803738318,
+          431.0,
+          472.3615654205608
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          227,
+          247,
+          115,
+          31
+        ],
+        "viewport": [
+          570,
+          321
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          147.33333333333334,
+          285.59929906542055,
+          84.66666666666667,
+          28.64252336448598
+        ],
+        "independent_visible_glyph_bbox": [
+          229,
+          434,
+          341,
+          464
+        ],
+        "physical_selection_rect": [
+          221.0,
+          428.3989485981308,
+          348.0,
+          471.36273364485976
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          249,
+          443,
+          537,
+          67
+        ],
+        "viewport": [
+          1035,
+          582
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          162.0,
+          334.8659793814433,
+          366.0,
+          52.681056701030926
+        ],
+        "independent_visible_glyph_bbox": [
+          250,
+          508,
+          785,
+          573
+        ],
+        "physical_selection_rect": [
+          243.0,
+          502.29896907216494,
+          792.0,
+          581.3205541237113
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          249,
+          443,
+          537,
+          67
+        ],
+        "viewport": [
+          1035,
+          582
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          89.82608695652173,
+          286.7938144329897,
+          210.34782608695653,
+          33.25451030927835
+        ],
+        "independent_visible_glyph_bbox": [
+          141,
+          436,
+          444,
+          473
+        ],
+        "physical_selection_rect": [
+          134.7391304347826,
+          430.19072164948454,
+          450.2608695652174,
+          480.0724871134021
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          168,
+          256,
+          249,
+          32
+        ],
+        "viewport": [
+          585,
+          328
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          108.0,
+          291.032012195122,
+          174.0,
+          29.402439024390244
+        ],
+        "independent_visible_glyph_bbox": [
+          169,
+          443,
+          416,
+          473
+        ],
+        "physical_selection_rect": [
+          162.0,
+          436.54801829268297,
+          423.0,
+          480.6516768292683
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          140,
+          250,
+          305,
+          40
+        ],
+        "viewport": [
+          585,
+          328
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          89.33333333333333,
+          287.0190548780488,
+          211.33333333333334,
+          34.7530487804878
+        ],
+        "independent_visible_glyph_bbox": [
+          142,
+          438,
+          443,
+          474
+        ],
+        "physical_selection_rect": [
+          134.0,
+          430.5285823170732,
+          451.0,
+          482.6581554878049
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          238,
+          256,
+          109,
+          32
+        ],
+        "viewport": [
+          585,
+          328
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          154.66666666666666,
+          291.032012195122,
+          80.66666666666667,
+          29.402439024390244
+        ],
+        "independent_visible_glyph_bbox": [
+          239,
+          443,
+          346,
+          473
+        ],
+        "physical_selection_rect": [
+          232.0,
+          436.54801829268297,
+          353.0,
+          480.6516768292683
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          245,
+          448,
+          471,
+          53
+        ],
+        "viewport": [
+          960,
+          540
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          172.09375,
+          361.4375,
+          346.53125,
+          46.09375
+        ],
+        "independent_visible_glyph_bbox": [
+          265,
+          547,
+          771,
+          599
+        ],
+        "physical_selection_rect": [
+          258.140625,
+          542.15625,
+          777.9375,
+          611.296875
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          245,
+          448,
+          471,
+          53
+        ],
+        "viewport": [
+          960,
+          540
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          95.53125,
+          301.8125,
+          199.34375,
+          29.53125
+        ],
+        "independent_visible_glyph_bbox": [
+          151,
+          458,
+          436,
+          487
+        ],
+        "physical_selection_rect": [
+          143.296875,
+          452.71875,
+          442.3125,
+          497.015625
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          233,
+          273,
+          117,
+          34
+        ],
+        "viewport": [
+          585,
+          329
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.5,
+        "overlay_rect": [
+          151.33333333333334,
+          301.8470744680851,
+          86.0,
+          30.6709726443769
+        ],
+        "independent_visible_glyph_bbox": [
+          237,
+          458,
+          348,
+          487
+        ],
+        "physical_selection_rect": [
+          227.0,
+          452.77061170212767,
+          356.0,
+          498.777070668693
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      }
+    ]
+  },
+  {
+    "mode": "geometry-package",
+    "dpi": 175,
+    "passed": true,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    },
+    "cases": [
+      {
+        "case": "native-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          303,
+          515,
+          586,
+          63
+        ],
+        "viewport": [
+          1190,
+          669
+        ],
+        "content_rect": [
+          0.0,
+          44.75,
+          680.0,
+          382.5
+        ],
+        "preview_viewport": [
+          680,
+          472
+        ],
+        "preview_scale": [
+          0.53125,
+          0.53125
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          169.14285714285714,
+          335.2006726457399,
+          342.85714285714283,
+          44.02017937219731
+        ],
+        "independent_visible_glyph_bbox": [
+          304,
+          593,
+          888,
+          656
+        ],
+        "physical_selection_rect": [
+          296.0,
+          586.6011771300449,
+          896.0,
+          663.6364910313902
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          169,
+          288,
+          328,
+          36
+        ],
+        "viewport": [
+          665,
+          374
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          92.57142857142857,
+          285.72393048128345,
+          195.42857142857142,
+          28.574866310160427
+        ],
+        "independent_visible_glyph_bbox": [
+          170,
+          507,
+          496,
+          542
+        ],
+        "physical_selection_rect": [
+          162.0,
+          500.01687834224606,
+          504.0,
+          550.0228943850268
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          198,
+          294,
+          270,
+          31
+        ],
+        "viewport": [
+          665,
+          374
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          109.14285714285714,
+          289.15307486631013,
+          162.28571428571428,
+          25.717245989304814
+        ],
+        "independent_visible_glyph_bbox": [
+          199,
+          513,
+          466,
+          543
+        ],
+        "physical_selection_rect": [
+          191.0,
+          506.01788101604274,
+          475.0,
+          551.0230614973262
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          169,
+          289,
+          327,
+          36
+        ],
+        "viewport": [
+          665,
+          374
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          92.57142857142857,
+          286.2954545454545,
+          194.85714285714286,
+          28.574866310160427
+        ],
+        "independent_visible_glyph_bbox": [
+          169,
+          509,
+          496,
+          544
+        ],
+        "physical_selection_rect": [
+          162.0,
+          501.0170454545454,
+          503.0,
+          551.0230614973261
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          265,
+          288,
+          133,
+          35
+        ],
+        "viewport": [
+          665,
+          374
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          147.42857142857142,
+          285.72393048128345,
+          84.0,
+          28.003342245989305
+        ],
+        "independent_visible_glyph_bbox": [
+          267,
+          507,
+          397,
+          542
+        ],
+        "physical_selection_rect": [
+          258.0,
+          500.01687834224606,
+          405.0,
+          549.0227272727273
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          291,
+          517,
+          626,
+          78
+        ],
+        "viewport": [
+          1208,
+          679
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          162.21688741721854,
+          334.96124815905745,
+          365.5662251655629,
+          52.58578792341679
+        ],
+        "independent_visible_glyph_bbox": [
+          291,
+          593,
+          916,
+          669
+        ],
+        "physical_selection_rect": [
+          283.8795529801325,
+          586.1821842783505,
+          923.6204470198675,
+          678.2073131443299
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          291,
+          517,
+          626,
+          78
+        ],
+        "viewport": [
+          1208,
+          679
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          89.94867549668874,
+          286.8476620029455,
+          210.10264900662253,
+          33.20066273932253
+        ],
+        "independent_visible_glyph_bbox": [
+          164,
+          509,
+          517,
+          552
+        ],
+        "physical_selection_rect": [
+          157.41018211920527,
+          501.98340850515467,
+          525.0898178807947,
+          560.0845682989691
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          196,
+          299,
+          291,
+          37
+        ],
+        "viewport": [
+          682,
+          383
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          108.08211143695014,
+          291.0739229765013,
+          174.40762463343108,
+          29.19288511749347
+        ],
+        "independent_visible_glyph_bbox": [
+          197,
+          517,
+          486,
+          552
+        ],
+        "physical_selection_rect": [
+          189.14369501466274,
+          509.3793652088773,
+          494.3570381231672,
+          560.4669141644908
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          164,
+          292,
+          355,
+          46
+        ],
+        "viewport": [
+          682,
+          383
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          89.78299120234604,
+          287.06445822454305,
+          211.0058651026393,
+          34.34791122715404
+        ],
+        "independent_visible_glyph_bbox": [
+          166,
+          510,
+          517,
+          553
+        ],
+        "physical_selection_rect": [
+          157.12023460410558,
+          502.3628018929503,
+          526.3804985337242,
+          562.4716465404699
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          277,
+          299,
+          128,
+          37
+        ],
+        "viewport": [
+          682,
+          383
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          154.4017595307918,
+          291.0739229765013,
+          81.19648093841643,
+          29.19288511749347
+        ],
+        "independent_visible_glyph_bbox": [
+          278,
+          517,
+          404,
+          552
+        ],
+        "physical_selection_rect": [
+          270.2030791788856,
+          509.3793652088773,
+          412.29692082111444,
+          560.4669141644908
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          245,
+          448,
+          471,
+          53
+        ],
+        "viewport": [
+          960,
+          540
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          172.09375,
+          361.4375,
+          346.53125,
+          46.09375
+        ],
+        "independent_visible_glyph_bbox": [
+          310,
+          639,
+          900,
+          699
+        ],
+        "physical_selection_rect": [
+          301.1640625,
+          632.515625,
+          907.59375,
+          713.1796875
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          245,
+          448,
+          471,
+          53
+        ],
+        "viewport": [
+          960,
+          540
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          95.53125,
+          301.8125,
+          199.34375,
+          29.53125
+        ],
+        "independent_visible_glyph_bbox": [
+          176,
+          535,
+          508,
+          569
+        ],
+        "physical_selection_rect": [
+          167.1796875,
+          528.171875,
+          516.03125,
+          579.8515625
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          272,
+          318,
+          137,
+          39
+        ],
+        "viewport": [
+          682,
+          384
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 1.75,
+        "overlay_rect": [
+          151.5425219941349,
+          301.482421875,
+          86.34310850439883,
+          30.2802734375
+        ],
+        "independent_visible_glyph_bbox": [
+          276,
+          535,
+          407,
+          569
+        ],
+        "physical_selection_rect": [
+          265.19941348973606,
+          527.59423828125,
+          416.299853372434,
+          580.584716796875
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      }
+    ]
+  },
+  {
+    "mode": "geometry-package",
+    "dpi": 200,
+    "passed": true,
+    "counts": {
+      "passed": 64,
+      "failed": 0
+    },
+    "identity": {
+      "app_version": "0.2.0",
+      "git_sha": "6333101fafe442cd44d32c4c79a1a8f46d1bccc7",
+      "git_dirty": true,
+      "build_time": "2026-09-12T06:53:36Z",
+      "build_channel": "acceptance-motion-selection",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\motion-selection-20260912-r1\\2ByteASR\\2ByteASR.exe",
+      "source_sha256": "0908e32bc15144b0e3f7e6009305a6a373283fa94b0699a1f54fa3e1319eacae",
+      "source_file_count": 575,
+      "mode": "packaged"
+    },
+    "cases": [
+      {
+        "case": "native-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          346,
+          589,
+          669,
+          72
+        ],
+        "viewport": [
+          1360,
+          765
+        ],
+        "content_rect": [
+          0.0,
+          44.75,
+          680.0,
+          382.5
+        ],
+        "preview_viewport": [
+          680,
+          472
+        ],
+        "preview_scale": [
+          0.53125,
+          0.53125
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          169.0,
+          335.25,
+          342.5,
+          44.0
+        ],
+        "independent_visible_glyph_bbox": [
+          347,
+          679,
+          1015,
+          750
+        ],
+        "physical_selection_rect": [
+          338.0,
+          670.5,
+          1023.0,
+          758.5
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          193,
+          329,
+          375,
+          41
+        ],
+        "viewport": [
+          760,
+          428
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          92.5,
+          285.43282710280374,
+          195.5,
+          28.47605140186916
+        ],
+        "independent_visible_glyph_bbox": [
+          194,
+          579,
+          567,
+          619
+        ],
+        "physical_selection_rect": [
+          185.0,
+          570.8656542056075,
+          576.0,
+          627.8177570093458
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          226,
+          336,
+          309,
+          36
+        ],
+        "viewport": [
+          760,
+          428
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          109.0,
+          288.92873831775705,
+          162.5,
+          25.97897196261682
+        ],
+        "independent_visible_glyph_bbox": [
+          228,
+          586,
+          533,
+          621
+        ],
+        "physical_selection_rect": [
+          218.0,
+          577.8574766355141,
+          543.0,
+          629.8154205607477
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          193,
+          331,
+          374,
+          41
+        ],
+        "viewport": [
+          760,
+          428
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          92.5,
+          286.43165887850466,
+          195.0,
+          28.47605140186916
+        ],
+        "independent_visible_glyph_bbox": [
+          194,
+          581,
+          567,
+          621
+        ],
+        "physical_selection_rect": [
+          185.0,
+          572.8633177570093,
+          575.0,
+          629.8154205607476
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "native-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          303,
+          329,
+          152,
+          41
+        ],
+        "viewport": [
+          760,
+          428
+        ],
+        "content_rect": [
+          0.0,
+          125.125,
+          380.0,
+          213.75
+        ],
+        "preview_viewport": [
+          380,
+          464
+        ],
+        "preview_scale": [
+          0.296875,
+          0.296875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          147.5,
+          285.43282710280374,
+          84.0,
+          28.47605140186916
+        ],
+        "independent_visible_glyph_bbox": [
+          305,
+          579,
+          454,
+          619
+        ],
+        "physical_selection_rect": [
+          295.0,
+          570.8656542056075,
+          463.0,
+          627.8177570093458
+        ],
+        "renderer": "libass",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          332,
+          591,
+          716,
+          88
+        ],
+        "viewport": [
+          1380,
+          776
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          162.0,
+          335.03269974226805,
+          366.0,
+          52.01417525773196
+        ],
+        "independent_visible_glyph_bbox": [
+          333,
+          678,
+          1047,
+          765
+        ],
+        "physical_selection_rect": [
+          324.0,
+          670.0653994845361,
+          1056.0,
+          774.09375
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          332,
+          591,
+          716,
+          88
+        ],
+        "viewport": [
+          1380,
+          776
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          89.82608695652173,
+          286.88804768041234,
+          210.34782608695653,
+          32.87757731958763
+        ],
+        "independent_visible_glyph_bbox": [
+          188,
+          582,
+          592,
+          631
+        ],
+        "physical_selection_rect": [
+          179.65217391304347,
+          573.7760953608247,
+          600.3478260869565,
+          639.53125
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "style-change",
+        "bounds": [
+          224,
+          342,
+          332,
+          42
+        ],
+        "viewport": [
+          780,
+          438
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          108.0,
+          291.1053082191781,
+          174.0,
+          29.035958904109588
+        ],
+        "independent_visible_glyph_bbox": [
+          225,
+          590,
+          555,
+          631
+        ],
+        "physical_selection_rect": [
+          216.0,
+          582.2106164383562,
+          564.0,
+          640.2825342465753
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "scale-preview",
+        "bounds": [
+          188,
+          334,
+          404,
+          52
+        ],
+        "viewport": [
+          780,
+          438
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          90.0,
+          287.0984589041096,
+          210.0,
+          34.044520547945204
+        ],
+        "independent_visible_glyph_bbox": [
+          189,
+          583,
+          591,
+          632
+        ],
+        "physical_selection_rect": [
+          180.0,
+          574.1969178082192,
+          600.0,
+          642.2859589041095
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "static-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          317,
+          342,
+          146,
+          42
+        ],
+        "viewport": [
+          780,
+          438
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          154.5,
+          291.1053082191781,
+          81.0,
+          29.035958904109588
+        ],
+        "independent_visible_glyph_bbox": [
+          318,
+          590,
+          462,
+          631
+        ],
+        "physical_selection_rect": [
+          309.0,
+          582.2106164383562,
+          471.0,
+          640.2825342465753
+        ],
+        "renderer": "live-raster",
+        "fonts_ready": null
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "wide",
+        "bounds": [
+          245,
+          448,
+          471,
+          53
+        ],
+        "viewport": [
+          960,
+          540
+        ],
+        "content_rect": [
+          0.0,
+          43.4375,
+          690.0,
+          388.125
+        ],
+        "preview_viewport": [
+          690,
+          475
+        ],
+        "preview_scale": [
+          0.5390625,
+          0.5390625
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          172.09375,
+          361.4375,
+          346.53125,
+          46.09375
+        ],
+        "independent_visible_glyph_bbox": [
+          354,
+          730,
+          1028,
+          799
+        ],
+        "physical_selection_rect": [
+          344.1875,
+          722.875,
+          1037.25,
+          815.0625
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "resized",
+        "bounds": [
+          245,
+          448,
+          471,
+          53
+        ],
+        "viewport": [
+          960,
+          540
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          95.53125,
+          301.8125,
+          199.34375,
+          29.53125
+        ],
+        "independent_visible_glyph_bbox": [
+          201,
+          612,
+          581,
+          650
+        ],
+        "physical_selection_rect": [
+          191.0625,
+          603.625,
+          589.75,
+          662.6875
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      },
+      {
+        "case": "html-0-heavy",
+        "phase": "switch-cue",
+        "bounds": [
+          311,
+          363,
+          156,
+          45
+        ],
+        "viewport": [
+          780,
+          439
+        ],
+        "content_rect": [
+          0.0,
+          123.8125,
+          390.0,
+          219.375
+        ],
+        "preview_viewport": [
+          390,
+          467
+        ],
+        "preview_scale": [
+          0.3046875,
+          0.3046875
+        ],
+        "dpr": 2.0,
+        "overlay_rect": [
+          151.5,
+          301.2091400911162,
+          86.0,
+          30.487186788154897
+        ],
+        "independent_visible_glyph_bbox": [
+          315,
+          611,
+          464,
+          650
+        ],
+        "physical_selection_rect": [
+          303.0,
+          602.4182801822324,
+          475.0,
+          663.3926537585421
+        ],
+        "renderer": "html-live",
+        "fonts_ready": true
+      }
+    ]
   }
 ]
