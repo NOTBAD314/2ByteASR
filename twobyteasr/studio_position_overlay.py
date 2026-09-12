@@ -96,6 +96,9 @@ class SubtitlePositionOverlay(QWidget):
         self._origin_font_size = self.font_size
         self._snap_enabled = True
         self._inline_editing = False
+        self._requires_measured_bounds = False
+        self._measured_bounds = None
+        self.geometry_diagnostics = {}
         self._compositor_publish_pending = False
         self._compositor_last_attempt: tuple[object, ...] | None = None
         self.hide()
@@ -222,7 +225,7 @@ class SubtitlePositionOverlay(QWidget):
         theme = theme_definition(theme_key())
         accent = QColor(theme.accent)
         accent_dark = QColor(theme.accent_hover)
-        if self._inline_editing:
+        if self._inline_editing or (self._requires_measured_bounds and self._measured_bounds is None):
             return
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         rect = self._subtitle_rect()
@@ -284,6 +287,7 @@ class SubtitlePositionOverlay(QWidget):
             round(self.font_size, 2),
             self._hover_handle,
             self._inline_editing,
+            tuple(self._measured_bounds.getRect()) if self._measured_bounds is not None else None,
             tuple(self.geometry().getRect()),
         )
 
@@ -336,6 +340,8 @@ class SubtitlePositionOverlay(QWidget):
 
     def _rendered_text_rect(self) -> QRectF:
         """Conservative Qt approximation of the libass-rendered text block."""
+        if self._measured_bounds is not None:
+            return QRectF(self._measured_bounds)
         mapper = self._mapper()
         font = QFont(self.font_family)
         font.setPixelSize(max(1, round(
@@ -410,6 +416,8 @@ class SubtitlePositionOverlay(QWidget):
 
     def _subtitle_rect(self) -> QRectF:
         rect = self._rendered_text_rect()
+        if self._requires_measured_bounds:
+            return rect.adjusted(-4,-4,4,4) if self._measured_bounds is not None else QRectF()
         extra_x = rect.width() * self._composition_overflow
         extra_y = rect.height() * self._composition_overflow
         pad = self.SELECTION_PADDING
@@ -419,6 +427,15 @@ class SubtitlePositionOverlay(QWidget):
             pad + extra_x,
             pad + extra_y,
         )
+
+    def set_measured_bounds(self,rect):
+        self._measured_bounds=QRectF(rect) if rect is not None else None
+        if rect is None:
+            owner=self.parentWidget()
+            remover=getattr(owner,'remove_compositor_overlay',None)
+            if callable(remover):remover(owner.TRANSFORM_OVERLAY_ID)
+        self.update()
+        self._schedule_compositor_publish(force=True)
 
     @staticmethod
     def _handle_centers(rect: QRectF) -> dict[str, QPointF]:

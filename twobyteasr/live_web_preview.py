@@ -297,6 +297,7 @@ class LiveWebPreviewWorker(QObject):
     exited = Signal()
     configured = Signal(str)   # html/strip key（live_set 完成后）
     recorded = Signal(str)     # strip key（条带录制完成）
+    selection_geometry_ready = Signal(object, object)
 
     def __init__(
         self,
@@ -336,6 +337,10 @@ class LiveWebPreviewWorker(QObject):
         self.metrics = []
         self._configuration_generation = 0
         self._explicit_motion_clock = False
+        self._selection_geometry_request = None
+
+    def request_selection_geometry(self,key):
+        self._selection_geometry_request=key
 
     # ------------------------------------------------------------------
     # configuration
@@ -444,6 +449,7 @@ class LiveWebPreviewWorker(QObject):
         applied_clock_generation = None
         seq = 0
         failures = 0
+        paused_png = None
         try:
             while not self._stop.is_set():
                 generation_of_clock = getattr(self._time_provider, 'discontinuity_generation', lambda: None)
@@ -555,6 +561,7 @@ class LiveWebPreviewWorker(QObject):
                         if latest[2] != playing or abs(latest[0]-expected_now) > 60:
                             continue
                         if png:
+                            if not playing:paused_png=png
                             self.frame_ready.emit(WebFrame(png,id(self),content_key,generation,sync_clock_generation), cue, stage)
                         # Discard any frames from the state preceding sync.
                         seq, _ = service.live_latest(since_seq=0)
@@ -576,6 +583,17 @@ class LiveWebPreviewWorker(QObject):
                                 self.frame_ready.emit(WebFrame(png,id(self),content_key,generation,clock_generation), current[0], current[1])
                                 self._metric("frame_transport", t0)
                                 self.metrics[-1].update(getattr(service, 'last_live_frame_metrics', {}))
+                    geometry_key=self._selection_geometry_request
+                    if not playing and paused_png and geometry_key is not None:
+                        self._selection_geometry_request=None
+                        measured=service._live_request({'type':'live_selection_geometry'},timeout=5)['geometry']
+                        from .selection_geometry import alpha_bounds
+                        measured['bounds']=alpha_bounds(paused_png,measured['subject_rect']) if measured.get('subject_rect') else None
+                        measured.update(renderer='html-live',worker_id=id(self),content_key=content_key,
+                                        configuration_generation=generation,clock_generation=info_clock_generation)
+                        if (generation==self._configuration_generation and not self._stop.is_set()
+                                and generation_of_clock()==info_clock_generation):
+                            self.selection_geometry_ready.emit(geometry_key,measured)
                     failures = 0
                     self._stop.wait(.005 if playing else .010)
                 except RendererLiveRequestSuperseded:

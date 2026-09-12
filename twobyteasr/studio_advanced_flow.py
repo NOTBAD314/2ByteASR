@@ -2225,6 +2225,7 @@ class StudioAdvancedFlowMixin:
             and getattr(self, "export_workspace", None) is None
             and page_ready
             and cue_inside
+            and bool(self.selected_cue_id) and cue is not None and cue.id == self.selected_cue_id
             and bool(getattr(self.video, "_paused", True))
             and getattr(self, "position_edit_button", None) is not None
             and self.position_edit_button.isChecked()
@@ -2234,6 +2235,10 @@ class StudioAdvancedFlowMixin:
             transform.setVisible(transform_should_show)
             if transform_should_show:
                 transform.sync_to_video(self.video)
+                if not hasattr(self,'_selection_geometry'):
+                    from .selection_geometry import SelectionGeometryController
+                    self._selection_geometry=SelectionGeometryController(self)
+                self._selection_geometry.sync(cue,payload)
                 # Required stack: mpv -> Advanced -> interaction overlay.
                 transform.raise_()
                 transform._schedule_compositor_publish()

@@ -403,6 +403,7 @@ class StudioCueController:
                         getattr(page, "position_edit_button", None) is not None
                         and page.position_edit_button.isChecked()
                         and page.isVisible()
+                        and bool(getattr(page.video,'_paused',True))
                         and getattr(page, "export_workspace", None) is None
                     ):
                         page.position_overlay.show()

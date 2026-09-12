@@ -80,6 +80,8 @@ def mpv_startup_arguments(
 ) -> list[str]:
     if int(window_id) <= 0:
         raise ValueError("window_id must be a positive native HWND")
+    from .runtime_paths import detect_install_root
+    caption_fonts = detect_install_root() / 'assets' / 'fonts'
     arguments = [
         str(executable),
         "--no-config",
@@ -97,6 +99,9 @@ def mpv_startup_arguments(
         # Subtitle Studio owns the ASS style pipeline. mpv's default ASS
         # override can replace FontSize and make 52/500 appear nearly equal.
         "--sub-ass-override=no",
+        # Qt font registration is process-local. Native libass must load the
+        # same shipped faces as the authoring, measurement and export paths.
+        f"--sub-fonts-dir={caption_fonts}",
         "--hwdec=auto-safe",
         "--vo=gpu-next",
         "--gpu-api=d3d11",

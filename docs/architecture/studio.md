@@ -1,5 +1,9 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-12：MotionSpec 有限数值越界增加一次同 Provider 白名单 patch，typed validator error 为允许路径唯一来源；patch 后保留完整作者/HTML/CSS/DOM/身份验证及operation/generation/cancel守卫。新的实际请求持久化有效prompt/hash/schema/client类型，历史没有保存的HTTP正文不回填。
+
+编辑选框由 `selection_geometry` 消费当前实际渲染主体：libass 同字体光栅、高级最终显示光栅、HTML同worker字体ready和布局稳定后的语义主体/局部装饰alpha。暂停选中时事件驱动合并失效，播放/无选择隐藏；光栅viewport→contentRect→DPR单链路，4逻辑像素padding。mpv显式加载随包字体，避免Qt测量Heavy而mpv回退雅黑。详见[ADR-0029](../adr/0029-numeric-patch-and-rendered-selection.md)，验收限制以当前状态为准。
+
 2026-09-12：CLI操作由`RequestOperations`按种类保存独立token/request/generation；最终信号附带request_id，迟到或重复回调不能覆盖当前状态。结构化边界先校验Mapping/JSON/JSONL终态，再构建主题；deadline报timeout，草稿关闭不改写原始失败。
 
 本轮主题输入由`theme_metadata`统一规范化稳定`id`与1–80字符单行`name`：只解开独占WebTheme包装，别名theme_name/display_name/title只在边界迁移。其余内容合法但缺名才允许一次仅元数据repair，仍缺则安全唯一可编辑fallback并记录；错误类型/视觉错误不靠fallback通过。主题库和归档保存前完整验证；库以临时JSON/fsync/replace发布，归档还在发布前重读JSON/HTML。已有合法id保留，缺失才派生，重命名不更换id。DeepSeek chat使用JSON mode，完整Schema由提示与本地验证落实；Responses路径发送结构化Schema。正常播放消费不可变prepared cache，旧无id主题只在后台冷准备时确定性派生身份，不能声称所有旧工程已在load时一次迁移。草稿receive/ready/stage按身份、阶段、取消状态拒收旧回调；concepts_ready允许审核恢复重入，不是全链恰好一次保证。见[ADR-0028](../adr/0028-theme-metadata-input-and-publication.md)。

@@ -49,4 +49,5 @@
 - 合成夹具经同一生产request_motion_patch/同一DeepSeek客户端真实修复，父c1564f73294c4971a9cfae255d52db88 / repair3198d5f184644ad9b17e2a87566addfd，2.234s；唯一tracks[0].from.rotationY 121→80，严格diff及完整三稿验收通过。它是合成真实修复，不能冒充正常UI创作闭环。第一次独立合成请求返回根数组，被严格边界拒绝；补强生产显式对象包装后新独立请求成功，未在一次生成中循环。
 - 原生mpv未收到随包fonts目录，日志确认Heavy回退雅黑；现显式sub-fonts-dir，与FFmpeg/libass测量使用同份字体。静态最终显示光栅、HTML同页fonts.ready+稳定布局+真实alpha、原生实际ASS光栅经单一viewport→contentRect链路，外加4逻辑像素padding。
 - 175%DPI三路×四文本×两字体24组、344项几何/取消选择/播放检查通过；本人读图发现超长单行原排版超画布、静态多行被旧路径合并，不能据几何门宣称排版全通过。拓展字距/粗细/拖动缩放和切cue的真实测试又暴露native拖动临时提升LIVE的所有权差异，改为消费当时可见最终光栅，正在重验。
-- 16文件聚焦回归：15文件通过；p24b_overlay_geometry两旧测试桩缺resolved_caption，待入口HEAD独立重放确认。Node语法与diff空白检查通过。
+- 16文件聚焦回归：200通过/4失败/0跳过，14文件通过。p24b_overlay_geometry两旧测试桩缺resolved_caption；round19旧setInterval期望和缺position_overlay测试桩各失败。两文件在入口459a4b2完整必要资源副本分别1过2败、4过2败，失败一致。首次round19副本漏renderer/fonts而额外失败的无效基线日志亦保留。Node语法与diff空白检查通过。
+- 最新125%DPI完整24组512项通过，字距/粗细/描边、缩放预览、切cue、resize和无选择/播放隐藏均包括。本人查看原生/HTML同句及多行拖动截图，文字描边与选框一致；150/175/200继续串行。

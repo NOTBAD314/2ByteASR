@@ -673,6 +673,39 @@ const handleMessage = async (message) => {
     send({type: 'result', request_id: message.request_id, status: 'OK'});
     return;
   }
+  if (message.type === 'live_selection_geometry') {
+    const geometry=await liveState().page.evaluate(async()=>{
+      await document.fonts.ready;
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      const rect=e=>{const r=e.getBoundingClientRect();return [r.x,r.y,r.width,r.height];};
+      const style=e=>{const c=getComputedStyle(e);return {fontFamily:c.fontFamily,fontSize:c.fontSize,
+        fontWeight:c.fontWeight,lineHeight:c.lineHeight,letterSpacing:c.letterSpacing,transform:c.transform,
+        strokeWidth:c.webkitTextStrokeWidth,strokeColor:c.webkitTextStrokeColor,fill:c.webkitTextFillColor};};
+      const cue=document.querySelector('.wt-cue');
+      const text=Array.from(cue?.querySelectorAll('[data-caption-text]')||[]).filter(e=>!e.closest('[aria-hidden="true"]'));
+      const elements=new Set(text);
+      for(const e of text){for(let a=e.parentElement;a&&a!==cue;a=a.parentElement){
+        const r=a.getBoundingClientRect();if(r.width<innerWidth*.95&&r.height<innerHeight*.65)elements.add(a);
+      }}
+      // Include local decorations bound to a text group, excluding stage-wide effects.
+      for(const a of Array.from(elements))for(const e of a.querySelectorAll('*')){
+        const r=e.getBoundingClientRect();if(r.width<innerWidth*.95&&r.height<innerHeight*.65)elements.add(e);
+      }
+      const boxes=Array.from(elements).map(e=>{
+        const r=rect(e),s=getComputedStyle(e);
+        const b=parseFloat(s.webkitTextStrokeWidth)||0;
+        const scale=Math.max(r[2]/Math.max(1,e.offsetWidth),r[3]/Math.max(1,e.offsetHeight));
+        const pad=b*scale+2;return [r[0]-pad,r[1]-pad,r[2]+2*pad,r[3]+2*pad];
+      });
+      const x=Math.min(...boxes.map(r=>r[0])),y=Math.min(...boxes.map(r=>r[1]));
+      const right=Math.max(...boxes.map(r=>r[0]+r[2])),bottom=Math.max(...boxes.map(r=>r[1]+r[3]));
+      return {viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,fonts_ready:document.fonts.status==='loaded',
+        subject_rect:boxes.length?[x,y,right-x,bottom-y]:null,
+        roots:cue?[{rect:rect(cue),style:style(cue)},...Array.from(cue.children).map(e=>({rect:rect(e),style:style(e)}))]:[],
+        text_nodes:text.map(e=>({rect:rect(e),style:style(e)}))};
+    });
+    send({type:'result',request_id:message.request_id,status:'OK',geometry});return;
+  }
   if (message.type === 'live_diagnostics') {
     const diagnostics = await liveState().page.evaluate((selectors) => ({
       metrics: window.__2byteMetrics || {},
