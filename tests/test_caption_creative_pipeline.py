@@ -90,3 +90,26 @@ def test_every_fresh_request_uses_authored_route(monkeypatch):
     monkeypatch.setattr(caption_creative_pipeline,'request_creative_options',lambda *a,**k:calls.append(k) or sentinel)
     assert studio_ai.request_web_theme_design(None,'x','Balatro',{'models':{}},raw_user_prompt=' exact raw ')==sentinel
     assert calls[0]['raw_user_prompt']==' exact raw '
+
+
+def test_authored_route_honors_configured_cli_deadline_and_reports_stream(monkeypatch,tmp_path):
+    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='fake'))
+    calls=[];events=[]
+    class Client:
+        def capabilities(self):return SimpleNamespace(vision=False)
+        def complete(self,messages,**kwargs):
+            calls.append(kwargs)
+            kwargs['on_stream_event']('thinking','not copied into the phase record')
+            kwargs['on_stream_event']('delta','{invalid')
+            return '{invalid'
+    monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
+    with pytest.raises(Exception):
+        request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x',text='字幕')]),'x','Balatro',
+            {'models':{'ai_design_cli_timeout_seconds':300}},ledger_root=tmp_path,stage_event_callback=events.append)
+    assert calls[0]['timeout']==300
+    assert events[0]['timeout_seconds']==300 and events[-1]['output_chars']==8
+    assert events[-1]['status']=='complete'
+    assert 'not copied' not in json.dumps(events)
+    assert (tmp_path/'provider-invocation.json').is_file()

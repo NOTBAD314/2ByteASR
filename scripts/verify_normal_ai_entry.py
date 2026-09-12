@@ -28,6 +28,8 @@ def main():
     parser.add_argument('--service', choices=('deepseek', 'antigravity', 'grok_account', 'gemini'), default='deepseek')
     parser.add_argument('--model', default='deepseek-v4-pro')
     parser.add_argument('--timeout', type=int, default=2400)
+    parser.add_argument('--prepare-only',action='store_true',help='Build inspectable synthetic inputs without starting the app or a provider')
+    parser.add_argument('--generation-timeout',type=int,help='Override the provider wait only in this isolated audit configuration (1..900 s)')
     parser.add_argument('--prompt', default='设计三款清晰的游戏对白字幕：奶白厚字配深色轮廓，分别用折纸、细金属切面、柔和珐琅表现不同材质。主体只围绕字幕，背景透明，不做全屏板。完整保留句子，单行清楚可读；有限入场和退场，持住阶段安静。每个候选以及主题都必须有独立稳定 id 和简洁非空 name。')
     args = parser.parse_args()
     out = args.output.resolve()
@@ -45,6 +47,20 @@ def main():
     settings = copy.deepcopy(settings)
     activate_ai_service(settings, args.service)
     update_active_profile(settings, model=args.model)
+    if args.generation_timeout is not None:
+        if not 1<=args.generation_timeout<=900:parser.error('--generation-timeout must be 1..900 seconds')
+        settings['models']['ai_design_cli_timeout_seconds']=args.generation_timeout
+    if args.service in ('grok_account','antigravity'):
+        # This audit uses the CLI's existing account. No API credential (even
+        # a legacy flat setting) belongs in its isolated configuration copy.
+        def clear_api_credentials(value):
+            if isinstance(value,dict):
+                for key,item in value.items():
+                    if any(token in key.lower() for token in ('api_key','access_token','refresh_token')):value[key]=''
+                    else:clear_api_credentials(item)
+            elif isinstance(value,list):
+                for item in value:clear_api_credentials(item)
+        clear_api_credentials(settings)
     config = out/'config'
     config.mkdir()
     settings_module.save_runtime_settings(settings, config)
@@ -79,8 +95,18 @@ def main():
     hydrate_media_contract(project, probe_media_identity(str(media)))
     save_project(project, out/'fixture.2byteproj')
     (out/'run-config.json').write_text(json.dumps(dict(service=args.service, model=args.model, prompt=args.prompt,
+        generation_timeout_override=args.generation_timeout,
         review_timeout_seconds=max(60, args.timeout-180), source_settings_sha256=hashlib.sha256(original).hexdigest()),
         ensure_ascii=False, indent=2), encoding='utf8')
+    if args.prepare_only:
+        image=out/'synthetic-input-1500ms.png'
+        run_hidden_subprocess([root/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-ss','1.5','-i',media,'-frames:v','1',image],
+            check=True,timeout=15,capture_output=True,purpose='inspectable synthetic AI input; no provider call')
+        (out/'provider-input-scope.json').write_text(json.dumps(dict(service=args.service,model=args.model,
+            prompt=args.prompt,subtitles=[cue.text for cue in project.cues],image=str(image),image_sha256=hashlib.sha256(image.read_bytes()).hexdigest(),
+            image_source='ffmpeg testsrc2 synthetic video',provider_calls=0,credentials_copied=False),ensure_ascii=False,indent=2),'utf8')
+        print(json.dumps(dict(prepared=True,provider_calls=0,output=str(out))))
+        return 0
     command = [str(args.exe.resolve())] if args.exe else [sys.executable, str(root/'quick_start.py')]
     combined = dict(passed=False, source_settings_unchanged=False, processes=[])
     started = time.monotonic()

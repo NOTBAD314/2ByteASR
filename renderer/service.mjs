@@ -731,7 +731,10 @@ const handleMessage = async (message) => {
             const r=e.getBoundingClientRect();let opacity=1;
             for(let p=e;p&&p!==document.body;p=p.parentElement){const c=getComputedStyle(p);opacity*=c.visibility==='hidden'||c.display==='none'?0:Number(c.opacity);}
             const c=getComputedStyle(e);
-            return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],opacity,fontFamily:c.fontFamily,fontSize:c.fontSize};
+            return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],opacity,fontFamily:c.fontFamily,fontSize:c.fontSize,
+              fontWeight:c.fontWeight,color:c.color,textFillColor:c.webkitTextFillColor,
+              textStrokeWidth:c.webkitTextStrokeWidth,textStrokeColor:c.webkitTextStrokeColor,
+              paintOrder:c.paintOrder,whiteSpace:c.whiteSpace,lineHeight:c.lineHeight};
           });
       })(),
       words: Array.from(document.querySelectorAll('.wt-cue .wt-w')).map(e => {

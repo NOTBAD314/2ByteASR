@@ -1,0 +1,10 @@
+{
+  "fps": "30",
+  "gap": 0,
+  "cases": [
+    {
+      "id": "html",
+      "route": "html"
+    }
+  ]
+}

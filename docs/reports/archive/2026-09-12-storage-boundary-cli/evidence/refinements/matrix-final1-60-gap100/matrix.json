@@ -1,0 +1,18 @@
+{
+  "fps": "60",
+  "gap": 100,
+  "cases": [
+    {
+      "id": "native",
+      "route": "native"
+    },
+    {
+      "id": "static",
+      "route": "static"
+    },
+    {
+      "id": "html",
+      "route": "html"
+    }
+  ]
+}

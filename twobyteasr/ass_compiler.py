@@ -165,18 +165,35 @@ def _style_anchor_position(
 
 
 def _dialogue_line(
-    *, start_ms: int, end_ms: int, style_id: str, speaker: str, text: str
+    *, start_ms: int, end_ms: int, style_id: str, speaker: str, text: str, frame_rate=None
 ) -> str:
+    from .caption_frame_time import ass_frame_ms
+    display_start=ass_frame_ms(start_ms,frame_rate)
+    display_end=ass_frame_ms(end_ms,frame_rate)
+    if start_ms%10 or end_ms%10:
+        # ASS event headers only carry centiseconds. Its fade envelope carries
+        # milliseconds: keep the exact half-open interval inside a containing
+        # event, including a real one-millisecond gap at a video frame.
+        display_start=int(start_ms)//10*10
+        display_end=(int(end_ms)+9)//10*10
+        offset=int(start_ms)-display_start
+        stop=int(end_ms)-display_start
+        fades=re.findall(r'\\fad\((\d+),(\d+)\)',text)
+        if not re.search(r'\\fade\(',text):
+            fade_in,fade_out=map(int,fades[-1]) if fades else (0,0)
+            text=re.sub(r'\\fad\(\d+,\d+\)','',text)
+            text=('{'+rf'\fade(255,0,255,{offset},{min(stop,offset+fade_in)},'
+                  +f'{max(offset,stop-fade_out)},{stop})'+'}'+text)
     return "Dialogue: 0,{start},{end},{style},{speaker},0,0,0,,{text}".format(
-        start=_ass_time(start_ms),
-        end=_ass_time(end_ms),
+        start=_ass_time(display_start),
+        end=_ass_time(display_end),
         style=_ass_style_name(style_id),
         speaker=speaker,
         text=text,
     )
 
 
-def compile_ass(project: SubtitleProject) -> str:
+def compile_ass(project: SubtitleProject, *, frame_rate=None) -> str:
     project.validate()
     play_res_x = max(1, int(project.render_settings.get("play_res_x", 1920)))
     play_res_y = max(1, int(project.render_settings.get("play_res_y", 1080)))
@@ -184,8 +201,11 @@ def compile_ass(project: SubtitleProject) -> str:
     translations = metadata.get("translations") if isinstance(metadata, Mapping) else None
     state = getattr(project, "studio_state", None)
     bilingual = bool(state.get("bilingual_mode")) if isinstance(state, Mapping) else False
+    from .caption_frame_time import project_frame_rate
+    if frame_rate is None:frame_rate=project_frame_rate(project)
     return _compile_ass_records(
         cues=project.cues,
+        frame_rate=frame_rate,
         styles=project.styles,
         speakers=project.speakers,
         effects=project.effects,
@@ -209,6 +229,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
     translations = metadata.get("translations") if isinstance(metadata, Mapping) else None
     return _compile_ass_records(
         cues=revision.cues,
+        frame_rate=getattr(revision,'frame_rate',None),
         styles=revision.styles,
         speakers=revision.speakers,
         effects=effects if isinstance(effects, Mapping) else {},
@@ -229,6 +250,7 @@ def _compile_ass_records(
     play_res_x: int,
     play_res_y: int,
     translations: Mapping[str, str] | None = None,
+    frame_rate=None,
 ) -> str:
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
     known_styles = {style.id for style in styles}
@@ -284,7 +306,7 @@ def _compile_ass_records(
         cue_duration = cue.end_ms - cue.start_ms
         text = compile_effect_text(text, effect, cue_duration_ms=cue_duration)
         resolved_style = cue_styles[cue.id]
-        lines.append(f"; CaptionStyle cue={cue.id} hash={caption.style_hash} lines=1 width={caption.measured_width:g}")
+        lines.append(f"; CaptionStyle cue={cue.id} hash={caption.style_hash} lines={caption.line_count} width={caption.measured_width:g}")
         # Static appearance belongs to the resolved style; legacy recipe tags
         # may animate placement/opacity but cannot repaint fill/stroke/shadow.
         ass_override = rf"\q2\b{resolved_style.font_weight}\fs{_ass_number(resolved_style.font_size)}"
@@ -304,6 +326,7 @@ def _compile_ass_records(
                         style_id=style_id,
                         speaker=speaker,
                         text=segment_text,
+                        frame_rate=frame_rate,
                     )
                 )
             settled_at = motion_segments[-1][1]
@@ -333,6 +356,7 @@ def _compile_ass_records(
                         style_id=style_id,
                         speaker=speaker,
                         text=settled_text,
+                        frame_rate=frame_rate,
                     )
                 )
             continue
@@ -355,6 +379,7 @@ def _compile_ass_records(
                 style_id=style_id,
                 speaker=speaker,
                 text=text,
+                frame_rate=frame_rate,
             )
         )
         if translations:
@@ -377,6 +402,7 @@ def _compile_ass_records(
                         style_id=style_id,
                         speaker=speaker,
                         text="{" + sub_override + "}" + escape_ass_text(translation),
+                        frame_rate=frame_rate,
                     )
                 )
     return "\n".join(lines) + "\n"

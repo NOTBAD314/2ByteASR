@@ -1,0 +1,482 @@
+[
+  {
+    "round": 1,
+    "request_id": "1c41e1a98159487a8ab6bc91b1e4ff7c",
+    "result": {
+      "passed": false,
+      "phase": "generate",
+      "real_user_click": false,
+      "user_verified": false,
+      "checks": [
+        {
+          "name": "configured model retained by actual provider registry",
+          "passed": true
+        },
+        {
+          "name": "configured service retained by actual provider registry",
+          "passed": true
+        },
+        {
+          "name": "generate three directions visible and enabled",
+          "passed": true
+        },
+        {
+          "name": "ordinary generation created real provider worker",
+          "passed": true
+        }
+      ],
+      "actual_buttons": [
+        "generate three directions"
+      ],
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.39,
+          "phase": "PROVIDER",
+          "request_id": "1c41e1a98159487a8ab6bc91b1e4ff7c",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 90.953,
+          "phase": "FAILED",
+          "request_id": "1c41e1a98159487a8ab6bc91b1e4ff7c",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "03f3de72850147b450da247a3e66b7b9837eebcb",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "acc07d21ca1a805e8cdcc5b1c094722958810697d70bb37dff82299b8e24dfbf",
+        "source_file_count": 583,
+        "mode": "source"
+      },
+      "provider": {
+        "service": "grok_account",
+        "provider": "grok_oauth",
+        "model": "grok-4.6",
+        "transport": "grok_cli",
+        "endpoint_host": null
+      },
+      "request_id": "1c41e1a98159487a8ab6bc91b1e4ff7c",
+      "error": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\normal_ai_entry_audit.py\", line 132, in run\n    raise AssertionError('Real provider flow failed: '+drafts.category+' '+drafts.error)\nAssertionError: Real provider flow failed: timeout AI CLI 请求超时。\n",
+      "failure": {
+        "category": "timeout",
+        "error": "AI CLI 请求超时。",
+        "phase": "FAILED",
+        "request_id": "1c41e1a98159487a8ab6bc91b1e4ff7c"
+      },
+      "elapsed_seconds": 91.047
+    },
+    "provider_phase": null,
+    "input_budget": {
+      "operation": "generate",
+      "policy": {
+        "input_tokens": 16384,
+        "output_tokens": 14336,
+        "context_tokens": 32768,
+        "images": 3,
+        "image_side": 960,
+        "image_bytes": 160000,
+        "payload_bytes": 1000000
+      },
+      "text_utf8_bytes": 27411,
+      "schema_utf8_bytes": 8793,
+      "images": [
+        {
+          "index": 0,
+          "source_width": 1280,
+          "source_height": 720,
+          "source_format": "JPEG",
+          "source_bytes": 107680,
+          "source_sha256": "f738bbf832251d7f3983c97e4cca4fcdf6432f8d2dd24f23667208b58fc7d298",
+          "crop": null,
+          "width": 960,
+          "height": 540,
+          "format": "JPEG",
+          "quality": 82,
+          "bytes": 30326,
+          "base64_bytes": 40436,
+          "sha256": "aa75cf469346f0b0feb97351ca9c6cf313175fca3c8c4bd9e001a75be3223fbf"
+        }
+      ],
+      "image_count": 1,
+      "payload_utf8_bytes": 78749,
+      "input_token_estimate": 14372,
+      "image_token_reserve": 2304,
+      "output_token_reserve": 14000,
+      "combined_token_reserve": 28372,
+      "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+      "source_scope": {
+        "kind": "three_new_candidates",
+        "candidate_ids": [
+          "A",
+          "B",
+          "C"
+        ]
+      },
+      "image_limit": 3,
+      "passed": true,
+      "duplicate_schema_bytes_removed": 8738,
+      "inline_argv_utf16_units": 64730,
+      "transport": "official_prompt_file",
+      "file_bytes": 59772,
+      "file_sha256": "cb86d203dc86ccc43dab70d205d6324c75a129558f8ae4c08e01349b1c64e027",
+      "argv_utf16_units": 10678,
+      "argv_limit": 31500,
+      "transmitted_prompt_utf8_bytes": 18680,
+      "transmitted_input_token_estimate": 11462,
+      "transmitted_combined_token_reserve": 25462
+    },
+    "repairs": [],
+    "errors": []
+  },
+  {
+    "round": 2,
+    "request_id": "f155db1789384511ab6efffa30274252",
+    "result": {
+      "passed": false,
+      "phase": "generate",
+      "real_user_click": false,
+      "user_verified": false,
+      "checks": [
+        {
+          "name": "configured model retained by actual provider registry",
+          "passed": true
+        },
+        {
+          "name": "configured service retained by actual provider registry",
+          "passed": true
+        },
+        {
+          "name": "generate three directions visible and enabled",
+          "passed": true
+        },
+        {
+          "name": "ordinary generation created real provider worker",
+          "passed": true
+        }
+      ],
+      "actual_buttons": [
+        "generate three directions"
+      ],
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.438,
+          "phase": "PROVIDER",
+          "request_id": "f155db1789384511ab6efffa30274252",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 301.813,
+          "phase": "FAILED",
+          "request_id": "f155db1789384511ab6efffa30274252",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "03f3de72850147b450da247a3e66b7b9837eebcb",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "bbaecea0b51e71b2820e5acec925b2521f039cd23453bc9895728d09bee23b87",
+        "source_file_count": 583,
+        "mode": "source"
+      },
+      "provider": {
+        "service": "grok_account",
+        "provider": "grok_oauth",
+        "model": "grok-4.6",
+        "transport": "grok_cli",
+        "endpoint_host": null
+      },
+      "request_id": "f155db1789384511ab6efffa30274252",
+      "error": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\normal_ai_entry_audit.py\", line 132, in run\n    raise AssertionError('Real provider flow failed: '+drafts.category+' '+drafts.error)\nAssertionError: Real provider flow failed: provider_total_timeout 三稿生成达到配置的总时限\n",
+      "failure": {
+        "category": "provider_total_timeout",
+        "error": "三稿生成达到配置的总时限",
+        "phase": "FAILED",
+        "request_id": "f155db1789384511ab6efffa30274252"
+      },
+      "elapsed_seconds": 301.906
+    },
+    "provider_phase": {
+      "name": "authored_generation",
+      "label": "生成三份作者源码",
+      "request_id": "f155db1789384511ab6efffa30274252/authored",
+      "started_monotonic": 35378.406,
+      "last_output_monotonic": 35640.921,
+      "status": "running",
+      "timeout_seconds": 300.0,
+      "inactivity_seconds": 240.0,
+      "provider_state": "thinking",
+      "output_chars": 0
+    },
+    "input_budget": {
+      "operation": "generate",
+      "policy": {
+        "input_tokens": 16384,
+        "output_tokens": 14336,
+        "context_tokens": 32768,
+        "images": 3,
+        "image_side": 960,
+        "image_bytes": 160000,
+        "payload_bytes": 1000000
+      },
+      "text_utf8_bytes": 27411,
+      "schema_utf8_bytes": 8793,
+      "images": [
+        {
+          "index": 0,
+          "source_width": 1280,
+          "source_height": 720,
+          "source_format": "JPEG",
+          "source_bytes": 107680,
+          "source_sha256": "f738bbf832251d7f3983c97e4cca4fcdf6432f8d2dd24f23667208b58fc7d298",
+          "crop": null,
+          "width": 960,
+          "height": 540,
+          "format": "JPEG",
+          "quality": 82,
+          "bytes": 30326,
+          "base64_bytes": 40436,
+          "sha256": "aa75cf469346f0b0feb97351ca9c6cf313175fca3c8c4bd9e001a75be3223fbf"
+        }
+      ],
+      "image_count": 1,
+      "payload_utf8_bytes": 78749,
+      "input_token_estimate": 14372,
+      "image_token_reserve": 2304,
+      "output_token_reserve": 14000,
+      "combined_token_reserve": 28372,
+      "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+      "source_scope": {
+        "kind": "three_new_candidates",
+        "candidate_ids": [
+          "A",
+          "B",
+          "C"
+        ]
+      },
+      "image_limit": 3,
+      "passed": true,
+      "duplicate_schema_bytes_removed": 8738,
+      "inline_argv_utf16_units": 64776,
+      "transport": "official_prompt_file",
+      "file_bytes": 59772,
+      "file_sha256": "c791f0a32080991c3d12fb536fbc73d04675ebb6d2f4ff79856748be45b11b01",
+      "argv_utf16_units": 10724,
+      "argv_limit": 31500,
+      "transmitted_prompt_utf8_bytes": 18680,
+      "transmitted_input_token_estimate": 11462,
+      "transmitted_combined_token_reserve": 25462
+    },
+    "repairs": [],
+    "errors": []
+  },
+  {
+    "round": 3,
+    "request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+    "result": {
+      "passed": false,
+      "phase": "generate",
+      "real_user_click": false,
+      "user_verified": false,
+      "checks": [
+        {
+          "name": "configured model retained by actual provider registry",
+          "passed": true
+        },
+        {
+          "name": "configured service retained by actual provider registry",
+          "passed": true
+        },
+        {
+          "name": "generate three directions visible and enabled",
+          "passed": true
+        },
+        {
+          "name": "ordinary generation created real provider worker",
+          "passed": true
+        }
+      ],
+      "actual_buttons": [
+        "generate three directions"
+      ],
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.532,
+          "phase": "PROVIDER",
+          "request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 565.375,
+          "phase": "FAILED",
+          "request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "03f3de72850147b450da247a3e66b7b9837eebcb",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "419fce1f1bcb81992eb5ab49181070816819f1552062204a630d1b9c73265197",
+        "source_file_count": 584,
+        "mode": "source"
+      },
+      "provider": {
+        "service": "grok_account",
+        "provider": "grok_oauth",
+        "model": "grok-4.6",
+        "transport": "grok_cli",
+        "endpoint_host": null
+      },
+      "request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+      "error": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\normal_ai_entry_audit.py\", line 132, in run\n    raise AssertionError('Real provider flow failed: '+drafts.category+' '+drafts.error)\nAssertionError: Real provider flow failed: timeout AI CLI 请求超时。\n",
+      "failure": {
+        "category": "timeout",
+        "error": "AI CLI 请求超时。",
+        "phase": "FAILED",
+        "request_id": "93bb28c142df46b8b0d7b053e2cf9700"
+      },
+      "elapsed_seconds": 565.469
+    },
+    "provider_phase": {
+      "name": "authored_generation",
+      "label": "生成三份作者源码",
+      "request_id": "93bb28c142df46b8b0d7b053e2cf9700/authored",
+      "started_monotonic": 36205.578,
+      "last_output_monotonic": 36703.625,
+      "status": "complete",
+      "timeout_seconds": 900.0,
+      "inactivity_seconds": 240.0,
+      "provider_state": "complete",
+      "output_chars": 9212,
+      "finished_monotonic": 36704.0
+    },
+    "input_budget": {
+      "operation": "regenerate_candidate",
+      "policy": {
+        "input_tokens": 10000,
+        "output_tokens": 8000,
+        "context_tokens": 24576,
+        "images": 1,
+        "image_side": 960,
+        "image_bytes": 160000,
+        "payload_bytes": 600000
+      },
+      "text_utf8_bytes": 16687,
+      "schema_utf8_bytes": 8670,
+      "images": [],
+      "image_count": 0,
+      "payload_utf8_bytes": 26861,
+      "input_token_estimate": 8453,
+      "image_token_reserve": 0,
+      "output_token_reserve": 8000,
+      "combined_token_reserve": 16453,
+      "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+      "source_scope": {
+        "kind": "single_candidate",
+        "candidate_index": 0,
+        "other_candidates": "DOM signatures only"
+      },
+      "image_limit": 1,
+      "passed": true,
+      "duplicate_schema_bytes_removed": 8615,
+      "inline_argv_utf16_units": 15363,
+      "transport": "official_prompt_file",
+      "file_bytes": 8079,
+      "file_sha256": "1f1173bd68bcbeda9ab877b028ff0fe3e19082b9e5813d05a053ceca8775995f",
+      "argv_utf16_units": 10532,
+      "argv_limit": 31500,
+      "transmitted_prompt_utf8_bytes": 8079,
+      "transmitted_input_token_estimate": 5583,
+      "transmitted_combined_token_reserve": 13583
+    },
+    "repairs": [
+      {
+        "parent_request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+        "repair_request_id": "34c0ab9525714094bbf78975e7cc9714",
+        "operation": "regenerate_candidate",
+        "candidate_index": 0,
+        "provider": "grok_oauth",
+        "model": "grok-4.6",
+        "allowed_paths": [
+          "candidates[0]"
+        ],
+        "status": "rejected",
+        "actual_cost_usd": null,
+        "error": "AI CLI 请求超时。",
+        "elapsed_seconds": 65.20300000000134
+      }
+    ],
+    "errors": [
+      {
+        "candidate_index": 0,
+        "path": "candidates[0].MaterialContract",
+        "category": "structural",
+        "repair": "regenerate",
+        "constraint": "材质没有实际图层：.og-plate"
+      },
+      {
+        "candidate_index": 1,
+        "path": "candidates[1]",
+        "category": "dom_collision",
+        "repair": "regenerate",
+        "conflicts_with": 0,
+        "signature": ""
+      },
+      {
+        "candidate_index": 1,
+        "path": "candidates[1].MaterialContract",
+        "category": "structural",
+        "repair": "regenerate",
+        "constraint": "材质没有实际图层：.mt-bezel"
+      },
+      {
+        "candidate_index": 2,
+        "path": "candidates[2]",
+        "category": "dom_collision",
+        "repair": "regenerate",
+        "conflicts_with": 0,
+        "signature": ""
+      },
+      {
+        "candidate_index": 2,
+        "path": "candidates[2].MaterialContract",
+        "category": "structural",
+        "repair": "regenerate",
+        "constraint": "材质没有实际图层：.en-well"
+      }
+    ]
+  }
+]

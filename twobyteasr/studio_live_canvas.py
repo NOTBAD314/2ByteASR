@@ -370,6 +370,8 @@ class AdvancedLiveCanvas(QLabel):
             # and the publisher crops to it. There is deliberately no
             # re-anchoring branch: shifting a full-canvas raster to an
             # in-bitmap offset pushed subtitles off-screen.
+            prepared=getattr(self,'_prepared_raw_pixels',None)
+            extra={'prepared_pixels':prepared[1]} if prepared and prepared[0]==self._display_source.cacheKey() and self._display_opacity>=.999 else {}
             publisher(
                 self._owner.ADVANCED_OVERLAY_ID,
                 self._display_source,
@@ -387,6 +389,7 @@ class AdvancedLiveCanvas(QLabel):
                     else "",
                 ),
                 context=self._overlay_context("AdvancedLiveCanvas._publish_to_mpv"),
+                **extra,
             )
 
     def publish_web_frame(self, payload, image_size=None) -> bool:

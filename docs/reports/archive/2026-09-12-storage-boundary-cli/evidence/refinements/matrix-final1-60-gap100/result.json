@@ -1,0 +1,907 @@
+{
+  "cases": [
+    {
+      "id": "native",
+      "route": "native",
+      "window_size": [
+        1200,
+        887
+      ],
+      "viewport": [
+        295.0,
+        192.0,
+        480.0,
+        270.0
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 33888.5643074
+        },
+        {
+          "name": "B-reference",
+          "at": 33890.3776628
+        },
+        {
+          "name": "play",
+          "at": 33891.7831773
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 33894.9087373
+        }
+      ],
+      "record_started": 33887.0688862,
+      "worker_metrics": [],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 33884.6626584,
+          "finished": 33884.6685818,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              276,
+              354,
+              288,
+              42
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 288,
+            "height": 42,
+            "stride": 1152,
+            "bytes": 48384,
+            "alpha_nonzero": 8181
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 33884.6687205,
+          "finished": 33884.6836492,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              273,
+              356,
+              294,
+              40
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 294,
+            "height": 40,
+            "stride": 1176,
+            "bytes": 47040,
+            "alpha_nonzero": 8231
+          }
+        }
+      ],
+      "native_prepared_publications": [],
+      "recorder_exit": 0
+    },
+    {
+      "id": "static",
+      "route": "static",
+      "window_size": [
+        1200,
+        820
+      ],
+      "viewport": [
+        285.0,
+        170.6875,
+        490.0,
+        275.625
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 33899.9694362
+        },
+        {
+          "name": "B-reference",
+          "at": 33901.7822628
+        },
+        {
+          "name": "play",
+          "at": 33903.1889781
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 33906.3158409
+        }
+      ],
+      "record_started": 33898.4765319,
+      "worker_metrics": [],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 33884.6626584,
+          "finished": 33884.6685818,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              276,
+              354,
+              288,
+              42
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 288,
+            "height": 42,
+            "stride": 1152,
+            "bytes": 48384,
+            "alpha_nonzero": 8181
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 33884.6687205,
+          "finished": 33884.6836492,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              273,
+              356,
+              294,
+              40
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 294,
+            "height": 40,
+            "stride": 1176,
+            "bytes": 47040,
+            "alpha_nonzero": 8231
+          }
+        },
+        {
+          "cue_id": "A",
+          "started": 33895.7656467,
+          "finished": 33895.7739107,
+          "route": "static",
+          "bytes": 1650792,
+          "raw_geometry": {
+            "bounds": [
+              274,
+              356,
+              310,
+              52
+            ],
+            "source_width": 858,
+            "source_height": 481,
+            "width": 310,
+            "height": 52,
+            "stride": 1240,
+            "bytes": 64480,
+            "alpha_nonzero": 16120
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 33895.7740194,
+          "finished": 33895.7859214,
+          "route": "static",
+          "bytes": 1650792,
+          "raw_geometry": {
+            "bounds": [
+              271,
+              358,
+              316,
+              50
+            ],
+            "source_width": 858,
+            "source_height": 481,
+            "width": 316,
+            "height": 50,
+            "stride": 1264,
+            "bytes": 63200,
+            "alpha_nonzero": 15799
+          }
+        }
+      ],
+      "native_prepared_publications": [
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33895.869474,
+          "applied_at": 33895.8764258,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33895.8744322,
+          "applied_at": 33895.8784386,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33896.029904,
+          "applied_at": 33896.0919025,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 33895.7859214,
+          "posted_at": 33900.4787838,
+          "applied_at": 33900.4878955,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33902.2880978,
+          "applied_at": 33902.2900972,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 33895.7859214,
+          "posted_at": 33904.2479591,
+          "applied_at": 33904.2492634,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 33895.7859214,
+          "posted_at": 33904.2556923,
+          "applied_at": 33904.2585735,
+          "applied": true,
+          "alpha_nonzero": 15799
+        }
+      ],
+      "recorder_exit": 0
+    },
+    {
+      "id": "html",
+      "route": "html",
+      "window_size": [
+        1200,
+        820
+      ],
+      "viewport": [
+        285.0,
+        157.1875,
+        490.0,
+        275.625
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 33912.4701228
+        },
+        {
+          "name": "B-reference",
+          "at": 33914.2814738
+        },
+        {
+          "name": "play",
+          "at": 33915.6897637
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 33918.8139861
+        }
+      ],
+      "record_started": 33910.9736554,
+      "worker_metrics": [
+        {
+          "phase": "page_load",
+          "duration_ms": 1157.8714000061154,
+          "wall": 33907.468,
+          "seeks": 0,
+          "domSwaps": 1,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 0,
+          "cuePoolMisses": 1,
+          "domMs": 0.5
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 61.28960000205552,
+          "wall": 33907.531,
+          "driver_ms": 2.3009000000001834,
+          "settle_ms": 0.0005000000001018634,
+          "capture_ms": 57.959100000000035,
+          "total_ms": 60.281,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 45.26040000200737,
+          "wall": 33907.64,
+          "driver_ms": 0.9074000000000524,
+          "settle_ms": 0.0007999999997991836,
+          "capture_ms": 39.054700000000594,
+          "total_ms": 39.98,
+          "sync_reason": "clock_drift",
+          "drift_ms": 500.0
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3235000005806796,
+          "wall": 33912.015,
+          "seeks": 2,
+          "domSwaps": 2,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 1,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.20000000298023224
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 55.16409999836469,
+          "wall": 33912.062,
+          "driver_ms": 1.4876000000003842,
+          "settle_ms": 0.0007999999979801942,
+          "capture_ms": 53.16700000000128,
+          "total_ms": 54.67,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.3021999984630384,
+          "wall": 33913.812,
+          "seeks": 3,
+          "domSwaps": 3,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 2,
+          "cuePoolMisses": 1,
+          "domMs": 0.10000000149011612,
+          "animationCount": 0,
+          "seekMs": 0.3999999985098839
+        },
+        {
+          "phase": "seek",
+          "duration_ms": 68.07670000125654,
+          "wall": 33913.875,
+          "driver_ms": 1.368000000002212,
+          "settle_ms": 0.000499999998282874,
+          "capture_ms": 66.34700000000157,
+          "total_ms": 67.73,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.5366000006906688,
+          "wall": 33914.718,
+          "sync_reason": "pause_change",
+          "drift_ms": 66.667
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 31.833799999731127,
+          "wall": 33914.812,
+          "cdp_interval_ms": 933.5992000000006,
+          "cdp_ack_ms": 0.18330000000059954,
+          "latest_age_ms": 25,
+          "skipped_sequences": 7,
+          "frame_source": "screencast",
+          "captured_ms": 1789208602941.124
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 34.694499998295214,
+          "wall": 33914.875,
+          "cdp_interval_ms": 66.3127999999997,
+          "cdp_ack_ms": 0.2580999999991036,
+          "latest_age_ms": 20,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603007.58
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 49.65809999703197,
+          "wall": 33914.953,
+          "cdp_interval_ms": 66.74569999999949,
+          "cdp_ack_ms": 0.2283000000024913,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603074.309
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.74069999862695,
+          "wall": 33915.015,
+          "cdp_interval_ms": 61.855600000002596,
+          "cdp_ack_ms": 0.1603999999970256,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603136.3079
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.52630000660429,
+          "wall": 33915.078,
+          "cdp_interval_ms": 61.79959999999846,
+          "cdp_ack_ms": 0.23119999999835272,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603197.854
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 53.05010000301991,
+          "wall": 33915.14,
+          "cdp_interval_ms": 76.83759999999893,
+          "cdp_ack_ms": 0.22379999999975553,
+          "latest_age_ms": 30,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603274.543
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.027199996984564,
+          "wall": 33915.203,
+          "cdp_interval_ms": 61.332399999999325,
+          "cdp_ack_ms": 0.17710000000079162,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603336.093
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.430699998978525,
+          "wall": 33915.265,
+          "cdp_interval_ms": 60.901300000001356,
+          "cdp_ack_ms": 0.3074000000015076,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603396.967
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.56350000225939,
+          "wall": 33915.328,
+          "cdp_interval_ms": 60.98250000000189,
+          "cdp_ack_ms": 0.2396999999982654,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603457.813
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 37.70410000288393,
+          "wall": 33915.39,
+          "cdp_interval_ms": 62.17959999999948,
+          "cdp_ack_ms": 0.13429999999789288,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603520.246
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 39.95430000213673,
+          "wall": 33915.453,
+          "cdp_interval_ms": 60.86139999999796,
+          "cdp_ack_ms": 0.1628000000018801,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603581.049
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.5520999993314,
+          "wall": 33915.515,
+          "cdp_interval_ms": 60.37220000000161,
+          "cdp_ack_ms": 0.1673000000009779,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603641.216
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 56.08309999661287,
+          "wall": 33915.593,
+          "cdp_interval_ms": 79.33710000000065,
+          "cdp_ack_ms": 0.20449999999982538,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603720.734
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 42.46609999972861,
+          "wall": 33915.656,
+          "cdp_interval_ms": 70.25599999999758,
+          "cdp_ack_ms": 0.17799999999988358,
+          "latest_age_ms": 22,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603791.009
+        },
+        {
+          "phase": "cue_dom",
+          "duration_ms": 1.8502000020816922,
+          "wall": 33915.781,
+          "seeks": 5,
+          "domSwaps": 4,
+          "cueBuilds": 2,
+          "prepareMs": 0.10000000149011612,
+          "cuePoolHits": 3,
+          "cuePoolMisses": 1,
+          "domMs": 0,
+          "animationCount": 0,
+          "seekMs": 0.10000000149011612
+        },
+        {
+          "phase": "play",
+          "duration_ms": 1.0855000000447035,
+          "wall": 33915.781,
+          "sync_reason": "initial",
+          "drift_ms": null
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.33830000029411167,
+          "wall": 33915.781,
+          "cdp_interval_ms": 150.28180000000066,
+          "cdp_ack_ms": 0.16150000000197906,
+          "latest_age_ms": 1,
+          "skipped_sequences": 21,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603941.3208
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 0.3369999976712279,
+          "wall": 33915.796,
+          "cdp_interval_ms": 10.23070000000007,
+          "cdp_ack_ms": 0.17339999999967404,
+          "latest_age_ms": 1,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208603951.638
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.195400001015514,
+          "wall": 33915.89,
+          "cdp_interval_ms": 62.010699999998906,
+          "cdp_ack_ms": 0.2622000000010303,
+          "latest_age_ms": 33,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604013.5159
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 59.52189999516122,
+          "wall": 33915.968,
+          "cdp_interval_ms": 77.83940000000075,
+          "cdp_ack_ms": 0.3411999999989348,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604091.227
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 41.10439999931259,
+          "wall": 33916.031,
+          "cdp_interval_ms": 62.83300000000236,
+          "cdp_ack_ms": 0.2227999999995518,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604154.146
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 36.73729999718489,
+          "wall": 33916.093,
+          "cdp_interval_ms": 70.6987999999983,
+          "cdp_ack_ms": 0.3532999999988533,
+          "latest_age_ms": 22,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604224.644
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 44.92549999849871,
+          "wall": 33916.171,
+          "cdp_interval_ms": 66.95030000000042,
+          "cdp_ack_ms": 0.5187000000005355,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604291.159
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 66.89180000103079,
+          "wall": 33916.25,
+          "cdp_interval_ms": 62.16229999999996,
+          "cdp_ack_ms": 0.33729999999923166,
+          "latest_age_ms": 52,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604353.83
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 32.69459999864921,
+          "wall": 33916.296,
+          "cdp_interval_ms": 70.53499999999985,
+          "cdp_ack_ms": 0.19540000000051805,
+          "latest_age_ms": 22,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604424.391
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 43.94489999685902,
+          "wall": 33916.359,
+          "cdp_interval_ms": 66.96359999999913,
+          "cdp_ack_ms": 0.37559999999939464,
+          "latest_age_ms": 32,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604491.238
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 57.60569999984,
+          "wall": 33916.437,
+          "cdp_interval_ms": 79.51380000000063,
+          "cdp_ack_ms": 0.194100000000617,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604571.104
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 40.46849999576807,
+          "wall": 33916.5,
+          "cdp_interval_ms": 61.454499999999825,
+          "cdp_ack_ms": 0.18409999999857973,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604632.5369
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 53.71640000521438,
+          "wall": 33916.578,
+          "cdp_interval_ms": 62.648700000001554,
+          "cdp_ack_ms": 0.17510000000038417,
+          "latest_age_ms": 46,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604695.142
+        },
+        {
+          "phase": "frame_transport",
+          "duration_ms": 56.99570000433596,
+          "wall": 33916.64,
+          "cdp_interval_ms": 76.46359999999913,
+          "cdp_ack_ms": 0.19350000000122236,
+          "latest_age_ms": 31,
+          "skipped_sequences": 0,
+          "frame_source": "screencast",
+          "captured_ms": 1789208604771.6711
+        }
+      ],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 33884.6626584,
+          "finished": 33884.6685818,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              276,
+              354,
+              288,
+              42
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 288,
+            "height": 42,
+            "stride": 1152,
+            "bytes": 48384,
+            "alpha_nonzero": 8181
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 33884.6687205,
+          "finished": 33884.6836492,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              273,
+              356,
+              294,
+              40
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 294,
+            "height": 40,
+            "stride": 1176,
+            "bytes": 47040,
+            "alpha_nonzero": 8231
+          }
+        },
+        {
+          "cue_id": "A",
+          "started": 33895.7656467,
+          "finished": 33895.7739107,
+          "route": "static",
+          "bytes": 1650792,
+          "raw_geometry": {
+            "bounds": [
+              274,
+              356,
+              310,
+              52
+            ],
+            "source_width": 858,
+            "source_height": 481,
+            "width": 310,
+            "height": 52,
+            "stride": 1240,
+            "bytes": 64480,
+            "alpha_nonzero": 16120
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 33895.7740194,
+          "finished": 33895.7859214,
+          "route": "static",
+          "bytes": 1650792,
+          "raw_geometry": {
+            "bounds": [
+              271,
+              358,
+              316,
+              50
+            ],
+            "source_width": 858,
+            "source_height": 481,
+            "width": 316,
+            "height": 50,
+            "stride": 1264,
+            "bytes": 63200,
+            "alpha_nonzero": 15799
+          }
+        },
+        {
+          "cue_id": "A",
+          "started": 33907.2341584,
+          "finished": 33908.5170851,
+          "route": "html",
+          "bytes": 1654224,
+          "raw_geometry": null
+        },
+        {
+          "cue_id": "B",
+          "started": 33908.5171502,
+          "finished": 33908.5746636,
+          "route": "html",
+          "bytes": 1654224,
+          "raw_geometry": null
+        }
+      ],
+      "native_prepared_publications": [
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33895.869474,
+          "applied_at": 33895.8764258,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33895.8744322,
+          "applied_at": 33895.8784386,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33896.029904,
+          "applied_at": 33896.0919025,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 33895.7859214,
+          "posted_at": 33900.4787838,
+          "applied_at": 33900.4878955,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 33895.7739107,
+          "posted_at": 33902.2880978,
+          "applied_at": 33902.2900972,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 33895.7859214,
+          "posted_at": 33904.2479591,
+          "applied_at": 33904.2492634,
+          "applied": true,
+          "alpha_nonzero": 15799
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 33895.7859214,
+          "posted_at": 33904.2556923,
+          "applied_at": 33904.2585735,
+          "applied": true,
+          "alpha_nonzero": 15799
+        }
+      ],
+      "recorder_exit": 0
+    }
+  ],
+  "error": "",
+  "real_user_click": false,
+  "fixture": "A[0,1000), B[1000+gap,2000), no animation",
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "03f3de72850147b450da247a3e66b7b9837eebcb",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "e80780ea2f95451136dbe025edcbd6d9c384a081c6c0b0968383445bab20540a",
+    "source_file_count": 583,
+    "mode": "source"
+  }
+}

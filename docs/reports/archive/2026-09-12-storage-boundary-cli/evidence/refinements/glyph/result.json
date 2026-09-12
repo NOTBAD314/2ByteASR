@@ -1,0 +1,312 @@
+{
+  "source": "tmp\\name-playhead-receipt-20260912\\normal-ai-final-exe\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\661bcccc171345f689bb850d6eba8944\\creative\\provider-original.txt",
+  "sha256": "4bf0999a1e52e526e5a1014887e7345d2b04973b22f5a3480880dec7421c64b4",
+  "cases": [
+    {
+      "id": "A",
+      "variant": "legacy-paint-order",
+      "white_fill_pixels": 994,
+      "alpha_nonzero": 19677,
+      "alpha_bbox": [
+        13,
+        6,
+        599,
+        98
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "3px",
+          "textStrokeColor": "rgb(58, 46, 42)",
+          "paintOrder": "normal",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "A",
+      "variant": "host-default",
+      "white_fill_pixels": 6510,
+      "alpha_nonzero": 19677,
+      "alpha_bbox": [
+        13,
+        6,
+        599,
+        98
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "3px",
+          "textStrokeColor": "rgb(58, 46, 42)",
+          "paintOrder": "stroke",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "A",
+      "variant": "no-stroke",
+      "white_fill_pixels": 6810,
+      "alpha_nonzero": 19450,
+      "alpha_bbox": [
+        13,
+        6,
+        599,
+        98
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "0px",
+          "textStrokeColor": "rgb(58, 46, 42)",
+          "paintOrder": "stroke",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "variant": "legacy-paint-order",
+      "white_fill_pixels": 2566,
+      "alpha_nonzero": 21033,
+      "alpha_bbox": [
+        0,
+        12,
+        629,
+        96
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "2px",
+          "textStrokeColor": "rgb(96, 96, 96)",
+          "paintOrder": "normal",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "variant": "host-default",
+      "white_fill_pixels": 6790,
+      "alpha_nonzero": 21033,
+      "alpha_bbox": [
+        0,
+        12,
+        629,
+        96
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "2px",
+          "textStrokeColor": "rgb(96, 96, 96)",
+          "paintOrder": "stroke",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "B",
+      "variant": "no-stroke",
+      "white_fill_pixels": 7920,
+      "alpha_nonzero": 21029,
+      "alpha_bbox": [
+        0,
+        12,
+        629,
+        96
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "0px",
+          "textStrokeColor": "rgb(96, 96, 96)",
+          "paintOrder": "stroke",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "variant": "legacy-paint-order",
+      "white_fill_pixels": 2565,
+      "alpha_nonzero": 34946,
+      "alpha_bbox": [
+        12,
+        0,
+        600,
+        96
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "2px",
+          "textStrokeColor": "rgb(160, 144, 128)",
+          "paintOrder": "normal",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "variant": "host-default",
+      "white_fill_pixels": 6805,
+      "alpha_nonzero": 34946,
+      "alpha_bbox": [
+        12,
+        0,
+        600,
+        96
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "2px",
+          "textStrokeColor": "rgb(160, 144, 128)",
+          "paintOrder": "stroke",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    },
+    {
+      "id": "C",
+      "variant": "no-stroke",
+      "white_fill_pixels": 7950,
+      "alpha_nonzero": 34942,
+      "alpha_bbox": [
+        12,
+        0,
+        600,
+        96
+      ],
+      "computed": [
+        {
+          "text": "这次终于找到出口了",
+          "rect": [
+            23.1875,
+            11.59375,
+            565.5,
+            67
+          ],
+          "opacity": 1,
+          "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\", sans-serif",
+          "fontSize": "58px",
+          "fontWeight": "400",
+          "color": "rgb(255, 255, 255)",
+          "textFillColor": "rgb(255, 255, 255)",
+          "textStrokeWidth": "0px",
+          "textStrokeColor": "rgb(160, 144, 128)",
+          "paintOrder": "stroke",
+          "whiteSpace": "pre-wrap",
+          "lineHeight": "normal"
+        }
+      ]
+    }
+  ]
+}

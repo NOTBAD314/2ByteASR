@@ -280,6 +280,10 @@ class SubtitleStudioPage(
         if cache is not None:
             cache.close()
             self._caption_playback_cache = None
+        pixels = getattr(self, '_caption_pixel_cache', None)
+        if pixels is not None:
+            pixels.close()
+            self._caption_pixel_cache = None
         self.session.active_cue_id = ""
         self.session.active_cue_ids = frozenset()
         self._active_video_preview_key = ""
@@ -2597,6 +2601,8 @@ class SubtitleStudioPage(
         self._playback_gc_budget.close()
         caption_cache=getattr(self,'_caption_playback_cache',None)
         if caption_cache is not None:caption_cache.close()
+        pixel_cache=getattr(self,'_caption_pixel_cache',None)
+        if pixel_cache is not None:pixel_cache.close()
         runner=getattr(self,'_live_raster_runner',None)
         if runner is not None:runner.close()
         thumbnails=getattr(getattr(self,'timeline',None),'_thumbnails',None)

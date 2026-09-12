@@ -511,6 +511,7 @@ class MpvCanvas(QFrame):
         source_bounds: QRect | None = None,
         phase: str = "",
         context: Mapping[str, object] | None = None,
+        prepared_pixels=None,
     ) -> bool:
         """Mirror a Qt-owned visual into mpv without creating another HWND."""
         if not self.controller or not self.controller.running or target_rect.isEmpty():
@@ -533,6 +534,33 @@ class MpvCanvas(QFrame):
         if image.isNull():
             self.remove_compositor_overlay(overlay_id, context=context)
             return False
+        if prepared_pixels is not None and prepared_pixels.raw_path is not None and callable(getattr(self.controller,'post_raw_overlay',None)):
+            # The cropped premultiplied bytes are already on disk. Do not put
+            # a ready boundary through another raster/crop/write worker.
+            if self._subtitle_raster_publisher is not None:self._subtitle_raster_publisher.revoke(int(overlay_id))
+            geometry=prepared_pixels.raw_geometry;bx,by,bw,bh=geometry['bounds']
+            dpr=max(1.,float(self.devicePixelRatioF()))
+            target=QRect(round(target_rect.x()*dpr),round(target_rect.y()*dpr),round(target_rect.width()*dpr),round(target_rect.height()*dpr))
+            display=QRect(round(target.x()+bx*target.width()/geometry['source_width']),round(target.y()+by*target.height()/geometry['source_height']),
+                max(1,round(bw*target.width()/geometry['source_width'])),max(1,round(bh*target.height()/geometry['source_height'])))
+            epoch=self._web_live_epoch;posted_at=perf_counter();cue_id=(context or {}).get('cue_id','')
+            metrics=getattr(self,'_prepared_caption_publications',None)
+            if metrics is None:metrics=self._prepared_caption_publications=[]
+            def applied(ok,keep=prepared_pixels):
+                metrics.append(dict(cue_id=cue_id,prepared_at=keep.finished,posted_at=posted_at,applied_at=perf_counter(),
+                    applied=bool(ok),alpha_nonzero=keep.raw_geometry['alpha_nonzero']))
+                del metrics[:-128]
+            posted=self.controller.post_raw_overlay(int(overlay_id),prepared_pixels.raw_path,
+                x=display.x(),y=display.y(),width=geometry['width'],height=geometry['height'],stride=geometry['stride'],
+                display_width=display.width(),display_height=display.height(),on_applied=applied,
+                valid_when=lambda epoch=epoch:epoch==self._web_live_epoch and self._media_attached,
+                coalesce_key=f'caption-prepared:{overlay_id}')
+            if posted:
+                action='UPDATE' if int(overlay_id) in self._active_compositor_overlays else 'CREATE'
+                self._active_compositor_overlays.add(int(overlay_id))
+                self._compositor_overlay_contexts[int(overlay_id)]=dict(context or {})
+                self._trace_compositor_event(action,int(overlay_id),context)
+                return True
         if (int(overlay_id)==int(self.ADVANCED_OVERLAY_ID) and not self._paused
                 and (context or {}).get('web_worker_id') is None
                 and str((context or {}).get('caller','')).startswith('AdvancedLiveCanvas.')
@@ -1543,7 +1571,8 @@ class MpvCanvas(QFrame):
             observed_monotonic_ts=float(observation['observed_monotonic_ts']),
             playback_rate=float(observation.get('playback_rate',self._playback_rate)),
             paused=bool(observation.get('paused',self._paused)),seeking=bool(observation.get('seeking',False)),
-            source='cached_video_frame',presentation_media_ms=self.visual_position()*1000.,align_forward=True)
+            source='cached_video_frame',presentation_media_ms=self.visual_position()*1000.,align_forward=True,
+            observed_perf_counter_ts=observation.get('observed_perf_counter_ts'))
         if accepted:
             self._last_mpv_time_pos_ms=float(observation['position'])*1000.
             self._adopt_playback_snapshot(snapshot,emit=False)
@@ -1735,6 +1764,7 @@ class MpvCanvas(QFrame):
                 seeking=seeking,
                 source=source,
                 presentation_media_ms=self.visual_position() * 1000.0,
+                observed_perf_counter_ts=observation.get('observed_perf_counter_ts'),
             )
             if accepted:
                 self._adopt_playback_snapshot(clock_snapshot)

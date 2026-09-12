@@ -54,6 +54,26 @@ def test_close_discards_an_inflight_frame(monkeypatch):
     assert not ready and cache.get('old') is None
 
 
+def test_packed_file_is_ready_before_handoff_and_has_explicit_teardown(monkeypatch,tmp_path):
+    import gc
+    def render(*args,**kwargs):
+        image=QImage(40,20,QImage.Format_ARGB32);image.fill(0)
+        for y in range(4,12):
+            for x in range(7,25):image.setPixel(x,y,0xffffffff)
+        return image
+    monkeypatch.setattr('twobyteasr.advanced_live_renderer.render_live_snapshot',render)
+    cache=CaptionPixelCache(raw_folder=tmp_path);ready=[];cache.ready.connect(ready.append)
+    cache.request('B',SimpleNamespace(cue_id='B'),None,40,20,1)
+    pump_until(lambda:ready)
+    prepared=cache.get('B');path=prepared.raw_path
+    assert prepared.raw_geometry['bounds']==(7,4,18,8)
+    assert prepared.raw_geometry['alpha_nonzero']==144 and path.stat().st_size==18*8*4
+    cache.close();cache._thread.join(3)
+    assert path.exists()  # An in-flight actor may retain this prepared object.
+    del prepared;gc.collect()
+    assert not path.exists()
+
+
 def test_fresh_frame_anchor_crosses_boundary_without_filling_a_real_gap():
     clock=PlaybackClock(now=0)
     clock.force_position(970,paused=False,now=1,reason='fixture')
@@ -66,3 +86,14 @@ def test_fresh_frame_anchor_crosses_boundary_without_filling_a_real_gap():
         observed_monotonic_ts=1.002,playback_rate=1,paused=False,seeking=False,now=1.002,align_forward=True)
     assert accepted
     assert [name for name,start,end in cues if start<=snapshot.presentation_media_ms<end]==['B']
+
+
+def test_media_frame_sampling_uses_arrival_age_without_a_second_position_counter():
+    from fractions import Fraction
+    clock=PlaybackClock(now=0)
+    clock.force_position(1000,paused=False,now=1,reason='fixture')
+    clock.observe(1000,source_generation=0,actor_sequence=1,observed_monotonic_ts=1,
+        observed_perf_counter_ts=10,playback_rate=1,paused=False,seeking=False,now=1)
+    assert clock.media_frame_ms(Fraction(60),now_perf=10.015)==1000
+    assert clock.media_frame_ms(Fraction(60),now_perf=10.018)==Fraction(3050,3)
+    assert 1<clock.milliseconds_until_media_frame(Fraction(3050,3),Fraction(60),now_perf=10.015)<2

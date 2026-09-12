@@ -7,6 +7,8 @@ from collections import OrderedDict
 from dataclasses import dataclass
 import threading
 import time
+import uuid
+from pathlib import Path
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QImage
 
@@ -17,13 +19,22 @@ class PreparedPixels:
     png: bytes | None
     started: float
     finished: float
+    raw_path: object = None
+    raw_geometry: object = None
+
+    def __del__(self):
+        # The actor callback retains this object until the immutable file has
+        # been consumed. Eviction/close then removes only this owned leaf.
+        if self.raw_path is not None:
+            try:self.raw_path.unlink(missing_ok=True)
+            except OSError:pass
 
 
 class CaptionPixelCache(QObject):
     ready = Signal(object)
     failed = Signal(object, str)
 
-    def __init__(self, parent=None, *, budget_bytes=32*1024*1024):
+    def __init__(self, parent=None, *, budget_bytes=32*1024*1024, raw_folder=None):
         super().__init__(parent)
         self._budget=budget_bytes
         self._lock=threading.Lock()
@@ -34,6 +45,7 @@ class CaptionPixelCache(QObject):
         self._inflight=None
         self._thread=None
         self.metrics=[]
+        self.raw_folder=Path(raw_folder) if raw_folder is not None else None
         if parent is not None: parent.destroyed.connect(self.close)
 
     def get(self, key):
@@ -78,16 +90,31 @@ class CaptionPixelCache(QObject):
                         png=service.live_frame(cue_ms=0,stage_ms=snapshot.start_ms)
                         image=QImage.fromData(png)
                     if image.isNull():raise ValueError('Empty prepared caption raster')
-                    value=PreparedPixels(image,png,started,time.perf_counter())
+                    raw_path=None;geometry=None
+                    if self.raw_folder is not None:
+                        import numpy as np
+                        from PySide6.QtCore import QRect
+                        packed=image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+                        alpha=np.ndarray((packed.height(),packed.width(),4),dtype=np.uint8,buffer=packed.constBits(),strides=(packed.bytesPerLine(),4,1))[:,:,3]
+                        rows=np.flatnonzero(np.any(alpha,axis=1));cols=np.flatnonzero(np.any(alpha,axis=0))
+                        bounds=QRect(int(cols[0]),int(rows[0]),int(cols[-1]-cols[0]+1),int(rows[-1]-rows[0]+1)) if rows.size and cols.size else QRect(0,0,1,1)
+                        cropped=packed.copy(bounds)
+                        self.raw_folder.mkdir(parents=True,exist_ok=True)
+                        raw_path=self.raw_folder/(uuid.uuid4().hex+'.rgba')
+                        raw_path.write_bytes(cropped.constBits())
+                        geometry=dict(bounds=bounds.getRect(),source_width=packed.width(),source_height=packed.height(),
+                            width=cropped.width(),height=cropped.height(),stride=cropped.bytesPerLine(),bytes=cropped.sizeInBytes(),
+                            alpha_nonzero=int(np.count_nonzero(alpha)))
+                    value=PreparedPixels(image,png,started,time.perf_counter(),raw_path,geometry)
                     with self._lock:
                         if self._closed:return
                         self._images[key]=value
-                        total=sum(v.image.sizeInBytes()+len(v.png or b'') for v in self._images.values())
+                        total=sum(v.image.sizeInBytes()+len(v.png or b'')+(v.raw_geometry or {}).get('bytes',0) for v in self._images.values())
                         while total>self._budget and len(self._images)>1:
                             _,old=self._images.popitem(last=False)
-                            total-=old.image.sizeInBytes()+len(old.png or b'')
+                            total-=old.image.sizeInBytes()+len(old.png or b'')+(old.raw_geometry or {}).get('bytes',0)
                     self.metrics.append(dict(cue_id=snapshot.cue_id,started=started,finished=value.finished,
-                                             route='html' if web else 'static',bytes=image.sizeInBytes()))
+                                             route='html' if web else 'static',bytes=image.sizeInBytes(),raw_geometry=geometry))
                     self.metrics=self.metrics[-128:]
                     self.ready.emit(key)
                 except Exception as exc:

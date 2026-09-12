@@ -40,6 +40,18 @@ def fit_single_line(text, family, bold, size, spacing, max_width, scale_x,
     return face.full_name, not reason, float(size), round(width, 3), width > max_width
 
 
+@lru_cache(maxsize=4096)
+def layout_caption(text,family,bold,size,spacing,max_width,scale_x,weight=0,style_name='',filename='',face_index=0):
+    from PIL import ImageFont
+    from .font_metadata import resolve_local_face
+    from .caption_text_layout import wrap_caption_text
+    face,reason=resolve_local_face(family,weight,style_name,bold,filename,face_index)
+    font=ImageFont.truetype(face.file,1000,index=face.index)
+    def measure(value):return (font.getlength(value)/1000*size+max(0,len(value)-1)*spacing)*scale_x
+    result=wrap_caption_text(text,measure,max_width)
+    return face.full_name,not reason,result,(sum(font.getmetrics())/1000*size)
+
+
 @dataclass(frozen=True,slots=True)
 class ResolvedCaptionStyle:
     style_json: str
@@ -70,11 +82,15 @@ def resolve_caption_style(styles,speakers,cue,recipes,play_res_x=1920):
     style=visual.style
     payload=recipe_payload_for_style(recipes,cue.style_id)
     recipe=StyleRecipe.from_dict(payload) if payload else StyleRecipe(name=style.name,motion={})
-    text=one_line_text(cue.text)
     max_width=max(1,float(play_res_x)-max(40,style.margin_l)-max(40,style.margin_r)-2*(max(style.outline_width,style.outline2_width)+style.shadow+4))
-    family,loaded,size,width,requires_split=fit_single_line(text,style.font_family,style.bold,
+    family,loaded,layout,line_height=layout_caption(cue.text,style.font_family,style.bold,
         style.font_size,style.spacing,max_width,style.scale_x/100,
         style.font_weight,style.font_style_name,style.font_file,style.font_face_index)
+    text=layout.text;size=style.font_size;width=round(max(layout.widths,default=0),3)
+    # Pathological amounts of text retain the existing explicit split flag;
+    # the common long-line case wraps without modifying cue data or size.
+    height_limit=max(1.,float(play_res_x)*9/16-2*max(32,style.margin_v))
+    requires_split=layout.overflow or len(layout.lines)*line_height*style.scale_y/100>height_limit
     from .font_metadata import resolve_local_face
     face, warning = resolve_local_face(style.font_family, style.font_weight, style.font_style_name,
         style.bold, style.font_file, style.font_face_index)
@@ -84,10 +100,11 @@ def resolve_caption_style(styles,speakers,cue,recipes,play_res_x=1920):
         recipe=_materialize_recipe_appearance(recipe,style,visual.appearance_override)
     else:
         recipe.typography.update(fontFamily=family,fontSize=size)
-    recipe.layout.update(singleLine=True,maxWidthPx=max_width,fitLocked=True)
+    recipe.layout.update(singleLine=len(layout.lines)==1,maxWidthPx=max_width,fitLocked=True,
+        lineCount=len(layout.lines),lineHeightPx=line_height)
     encode=lambda value:json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'))
     return ResolvedCaptionStyle(encode(asdict(style)),encode(recipe.to_dict()),text,max_width,width,loaded,requires_split,
-        font_face_json=encode(asdict(face)),font_warning=warning)
+        line_count=len(layout.lines),font_face_json=encode(asdict(face)),font_warning=warning)
 
 
 def split_overlong_caption_commands(project,cue_ids,stack,changed=None):

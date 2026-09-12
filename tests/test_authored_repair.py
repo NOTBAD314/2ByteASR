@@ -39,6 +39,34 @@ def test_collects_independent_errors_without_mutating_original(tmp_path):
     assert len({i['path'] for i in issues if i['repair']=='patch'})==len([i for i in issues if i['repair']=='patch'])
 
 
+def test_unreadable_out_of_range_opacity_has_one_intersected_patch(tmp_path):
+    rows=candidates();rows[0]['generated_source']['motionSpec']['tracks'][0]['from']['opacity']=-1
+    ledger=ThemeLedger(tmp_path,'Balatro');ledger.value['require_readable_first_frame']=True
+    issues=collect_issues({'candidates':rows},ledger)
+    matching=[i for i in issues if i['path']=='candidates[0].generated_source.motionSpec.tracks[0].from.opacity']
+    assert len(matching)==1
+    assert matching[0]['replacement_schema']['minimum']==.55
+    assert {'numeric_range','first_frame_visibility'}<=set(matching[0]['categories'])
+
+
+def test_child_budget_uses_remaining_parent_and_retains_failed_invocation(tmp_path):
+    from twobyteasr.authored_repair import provider_callbacks
+    from twobyteasr.ai_providers import AIProviderError
+    calls=[]
+    class Client:
+        transport='grok_cli'
+        def complete(self,messages,**kwargs):
+            calls.append(kwargs);raise AIProviderError('fixture timeout',category='timeout')
+        def invocation_trace(self):return {'request_id':'child-fixture','timeout_seconds':12,'reported_usage':None}
+    patch,_=provider_callbacks(Client(),'parent',remaining_seconds=lambda:12,trace_root=tmp_path)
+    with pytest.raises(AIProviderError) as caught:patch([dict(path='x',replacement_schema={'type':'number'})],'repair',{})
+    assert calls[0]['timeout']==12 and caught.value.repair_receipt['provider_request_id']=='child-fixture'
+    assert json.loads((tmp_path/'invocation-repair.json').read_text('utf8'))['request_id']=='child-fixture'
+    patch,_=provider_callbacks(Client(),'parent',remaining_seconds=lambda:0)
+    with pytest.raises(AIProviderError,match='总时限'):patch([dict(path='x',replacement_schema={'type':'number'})],'no-call',{})
+    assert len(calls)==1
+
+
 def test_all_local_paths_one_request_and_stage_bytes_preserved(tmp_path):
     data=broken();before=copy.deepcopy(data);calls=[];ledger=ThemeLedger(tmp_path,'Balatro')
     def patch(issues,*args):calls.append(issues);return reply(issues)

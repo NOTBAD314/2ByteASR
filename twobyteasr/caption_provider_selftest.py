@@ -31,7 +31,9 @@ def main(output):
     checks={'three_specs':len(themes)==3,'single_semantic_text':all(theme['cueHtml'].count('data-semantic-text')==1 for theme in themes),
         'no_script':all('<script' not in theme['cueHtml'] for theme in themes),'negative_preferences':len(prefs['negative_rules'])>=4,
         'source_revision_parity':compile_ass(project)==compile_ass_revision(StudioRevisionStore(project).render),
-        'font_loaded':snapshot.resolved_caption.font_loaded,'fitted_single_line':snapshot.resolved_caption.measured_width<=snapshot.resolved_caption.max_width,
+        'font_loaded':snapshot.resolved_caption.font_loaded,'wrapped_inside_safe_width':snapshot.resolved_caption.measured_width<=snapshot.resolved_caption.max_width,
+        'font_size_180_retained':snapshot.resolved_caption.style.font_size==180,
+        'two_display_lines':snapshot.resolved_caption.line_count==2,
         'fragment_consensus':consensus['selected_text']=='哦还有送球的还有送球的'}
     raw='  Balatro 原始要求\n不能改写 '
     ledger=ThemeLedger(out/'creative-ledger',raw)

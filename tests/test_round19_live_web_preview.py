@@ -10,7 +10,7 @@ import pytest
 
 pytestqt = pytest.importorskip("PySide6")
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, QRectF
 from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication
 
@@ -55,6 +55,9 @@ class _FakeSnapshot:
         self.text = text
         self.style_recipe = recipe
 
+    def stable_hash(self):
+        return self.cue_id+':'+self.text
+
 
 def test_words_wrapper_rejected():
     payload = builtin_web_themes()["doom95"].to_dict()
@@ -76,7 +79,10 @@ def test_archive_html_live_driver_variants():
     assert "__2byteSeek" in live and "setInterval" not in live
     assert "--wt-dur: 2.000s" in live
     replay = theme_archive_html(doom, sample_text="测试")
-    assert "__2byteSeek" in replay and "setInterval" in replay
+    # The shared async replay awaits play before arming its next timeout;
+    # an interval would overlap in-flight browser operations.
+    assert '__2byteSeek' in replay and 'setTimeout(replay' in replay
+    assert 'setInterval' not in replay and '__2byteStopReplay' in replay
 
 
 def test_live_worker_configure_dedup_and_gate(monkeypatch):
@@ -125,6 +131,7 @@ def test_ensure_web_live_preview_takeover_and_breaker(monkeypatch):
             super().__init__()
             self.configured: list[dict] = []
             self.started = False
+            self._width=kwargs['width'];self._height=kwargs['height']
             created.append(self)
 
         def mark_dirty(self) -> None:
@@ -164,6 +171,12 @@ def test_ensure_web_live_preview_takeover_and_breaker(monkeypatch):
             self._web_live_snapshot = None
             self._web_live_cue_id = ""
             self._web_live_last_frame_at = 0.0
+            # Current rendering binds to the actual viewport and Clock. The
+            # old fixture predated those required collaborators.
+            self.position_overlay=SimpleNamespace(_content_rect=lambda:QRectF(0,0,1280,720))
+            self.video=SimpleNamespace(devicePixelRatioF=lambda:1.,playback_position_snapshot=lambda:SimpleNamespace(
+                paused=True,playback_generation=1,presentation_media_ms=10500,playback_rate=1.))
+            self.advanced_cue_overlay=SimpleNamespace(_snapshot=None)
 
     harness = _Harness()
     snapshot = _FakeSnapshot(cue.id, cue.text, recipe)
@@ -181,6 +194,9 @@ def test_ensure_web_live_preview_takeover_and_breaker(monkeypatch):
     # 时间戳过期 → 恢复。
     harness._web_live_failed_at = time.monotonic() - 60.0
     assert harness._ensure_web_live_preview(cue, snapshot)
+    harness._web_live_watchdog_timer.stop()
+    harness._web_frame_decode_runner.close()
+    worker.stop()
 
 
 # 1x1 PNG（offscreen 下 QImage.save(QBuffer) 会 abort，用真实 base64 常量替代）。

@@ -38,3 +38,27 @@ def test_theme_inline_markers_preserve_values_and_normal_multiline():
         assert result['name']=='雪绒'
         assert result['palette']['text']=='#AABBCC'
         assert result['cueCss']=='.x {opacity:1}'
+
+
+def test_grok_structured_result_is_the_payload_not_the_wrapper():
+    from twobyteasr.ai_providers import _extract_cli_text
+    value={'candidates':[{'id':'A'}]}
+    packet={'type':'result','result':'','structured_output':value}
+    assert json.loads(_extract_cli_text(json.dumps(packet)))==value
+    state={'text':'','thinking':'','finished':False};events=[]
+    CLIProvider._consume_cli_stream_line(json.dumps(packet),state,lambda *x:events.append(x))
+    assert json.loads(state['final'])==value and state['terminal_result']
+
+
+def test_thinking_message_end_waits_for_structured_result(tmp_path,monkeypatch):
+    import sys
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    script=tmp_path/'late_structured_result.py'
+    script.write_text('import json,time\n'
+        'print(json.dumps({"type":"stream_event","event":{"type":"content_block_delta","delta":{"thinking":"fixture"}}}),flush=True)\n'
+        'print(json.dumps({"type":"stream_event","event":{"type":"message_stop"}}),flush=True)\n'
+        'time.sleep(.25)\n'
+        'print(json.dumps({"type":"result","result":"","structured_output":{"name":"actual body"}}),flush=True)\n',encoding='utf8')
+    provider=GrokCLIProvider(executable=sys.executable)
+    result=provider._run_cli_stream([sys.executable,str(script)],purpose='fixture late structured body',timeout=3,on_stream_event=lambda *a:None)
+    assert json.loads(result)=={'name':'actual body'}

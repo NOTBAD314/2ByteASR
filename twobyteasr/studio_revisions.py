@@ -211,6 +211,7 @@ class SubtitleRenderRevision:
     preview_key: str = ""
     generation_metadata: FrozenJSON = ""
     studio_state: FrozenJSON = ""
+    frame_rate: object = None
 
     @property
     def compile_key(self) -> tuple[str, int, int, str]:
@@ -317,6 +318,7 @@ class StudioRevisionStore:
 
     def _capture_render(self, revision: int) -> SubtitleRenderRevision:
         settings = self.project.render_settings
+        from .caption_frame_time import project_frame_rate
         return SubtitleRenderRevision(
             project_id=str(self.project.project_id),
             revision_id=int(revision),
@@ -331,6 +333,7 @@ class StudioRevisionStore:
             style_recipes=self._recipes,
             generation_metadata=freeze_json(self.project.generation_metadata or {}),
             studio_state=freeze_json(self.project.studio_state or {}),
+            frame_rate=project_frame_rate(self.project),
         )
 
     def _capture_persistence(self, generation: int) -> PersistenceRevision:

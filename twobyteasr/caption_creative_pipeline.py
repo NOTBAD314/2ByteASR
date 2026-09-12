@@ -249,7 +249,8 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
         concepts=concepts,selected_concept_id='',quality={'design_version':4,'creative_version':VERSION,'ledger_path':str(ledger.root/'ledger.json')})
 
 def request_creative_options(project,cue_id,instruction,settings,*,reference_frames=(),raw_user_prompt=None,
-        ledger_root=None,request_id='',cancel_check=None,stage_callback=None,**unused):
+        ledger_root=None,request_id='',cancel_check=None,stage_callback=None,deadline_seconds=None,
+        on_stream_text=None,stage_event_callback=None,**unused):
     from .provider_registry import GLOBAL_PROVIDER_REGISTRY
     from .provider_service import GLOBAL_PROVIDER_SERVICE
     from .studio_project import studio_data_root
@@ -304,11 +305,41 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         client_type=type(client).__name__)
     (ledger.root/'provider-prompt.txt').write_bytes(prompt.encode('utf8'))
     ledger.save()
-    if stage_callback:stage_callback('按原始要求创作三个独立构图 · 最长90秒')
+    from .theme_generation_policy import ThemeGenerationLimits
+    limits=ThemeGenerationLimits.from_settings(settings.get('models',{}),deadline_seconds)
+    if stage_callback:stage_callback(f'按原始要求创作三个独立构图 · 最长{limits.concepts:g}秒')
     started=time.monotonic()
+    beat=started;last_progress=0.;last_flush=started;pending=[]
+    phase=dict(name='authored_generation',label='生成三份作者源码',request_id=request_id+'/authored',
+        started_monotonic=started,last_output_monotonic=started,status='running',timeout_seconds=limits.concepts,
+        inactivity_seconds=limits.inactivity,provider_state='starting',output_chars=0)
+    def phase_event():
+        ledger.value['provider_phase']=dict(phase);ledger.save()
+        if stage_event_callback:stage_event_callback(dict(phase))
+    def stream_event(kind,detail):
+        nonlocal beat,last_progress,last_flush
+        beat=time.monotonic();phase['last_output_monotonic']=beat
+        phase['provider_state']={'thinking':'thinking','thinking_end':'awaiting_body','delta':'streaming','final':'complete','stderr':'stderr'}.get(kind,'active')
+        if kind=='delta':phase['output_chars']+=len(str(detail));pending.append(str(detail))
+        if pending and on_stream_text and beat-last_flush>=.25:
+            on_stream_text(''.join(pending));pending.clear();last_flush=beat
+        if beat-last_progress>=1 or kind in ('final','thinking_end'):
+            phase_event();last_progress=beat
+    def generation_cancelled():
+        from .ai_providers import AIProviderError
+        if cancel_check and cancel_check():return True
+        if time.monotonic()-started>limits.concepts:raise AIProviderError('三稿生成达到配置的总时限',category='provider_total_timeout')
+        if time.monotonic()-beat>limits.inactivity:raise AIProviderError('三稿生成长时间无输出活动',category='provider_inactivity_timeout')
+        return False
+    phase_event()
     try:
-        raw_response=client.complete([{'role':'user','content':message}],timeout=89,max_tokens=14000,json_schema=AUTHORED_OUTPUT_SCHEMA,
-            cancel_check=cancel_check,operation_kind='generate',input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']})
+        raw_response=client.complete([{'role':'user','content':message}],timeout=limits.concepts,max_tokens=14000,json_schema=AUTHORED_OUTPUT_SCHEMA,
+            cancel_check=generation_cancelled,on_stream_event=stream_event,operation_kind='generate',
+            input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']})
+        phase.update(status='complete',provider_state='complete',finished_monotonic=time.monotonic());phase_event()
+        from .provider_diagnostics import redact_diagnostics
+        generation_trace=getattr(client,'invocation_trace',lambda:{})()
+        (ledger.root/'generation-invocation.json').write_text(json.dumps(redact_diagnostics(generation_trace),ensure_ascii=False,indent=2),'utf8')
         ledger.value['input_budget']=getattr(client,'last_timings',{}).get('request_budget')
         if cancel_check and cancel_check():
             from .ai_providers import AIProviderError
@@ -334,15 +365,19 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
                 timeout=25,max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check,
                 operation_kind='local_patch',input_scope={'allowed_paths':[field['path'] for field in fields],'kind':'metadata_only'})
         from .authored_repair import provider_callbacks
-        repair_technical,regenerate_candidate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback)
+        repair_technical,regenerate_candidate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
+            remaining_seconds=lambda:limits.concepts-(time.monotonic()-started),trace_root=ledger.root)
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
             metadata_repair=repair_names,technical_repair=repair_technical,candidate_regenerate=regenerate_candidate,
             cancel_check=cancel_check,request_id=request_id)
     except Exception as exc:
         import threading, traceback
         from .provider_diagnostics import redact_diagnostics
+        if phase.get('status')!='complete':
+            phase.update(status='failed',finished_monotonic=time.monotonic(),error_category=getattr(exc,'category','provider_error'))
+            phase_event()
         trace=getattr(client,'invocation_trace',lambda:{})()
-        ledger.value['input_budget']=trace.get('timings',{}).get('request_budget')
+        ledger.value.setdefault('input_budget',trace.get('timings',{}).get('request_budget'))
         ledger.value['failure_diagnostics'] = redact_diagnostics({
             'request_id': request_id, 'operation': 'caption_generation',
             'worker': threading.current_thread().name, 'elapsed_seconds': time.monotonic()-started,
@@ -355,6 +390,10 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         ledger.value.update(status='failed',error=type(exc).__name__+': '+str(exc)[:500]);ledger.save()
         # No fallback direction, old brief, or different provider.
         exc.trace_path=str(ledger.root/'ledger.json');raise
+    finally:
+        from .provider_diagnostics import redact_diagnostics
+        trace=getattr(client,'invocation_trace',lambda:{})()
+        (ledger.root/'provider-invocation.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
 
 def resume_authored(design,instruction,*,render_validator=None,raw_user_prompt=None,**unused):
     from .studio_ai import AIWebThemeSuggestion

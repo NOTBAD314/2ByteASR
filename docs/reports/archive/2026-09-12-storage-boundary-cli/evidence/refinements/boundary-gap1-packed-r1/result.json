@@ -1,0 +1,227 @@
+{
+  "cases": [
+    {
+      "id": "static",
+      "route": "static",
+      "window_size": [
+        1200,
+        887
+      ],
+      "viewport": [
+        295.0,
+        192.0,
+        480.0,
+        270.0
+      ],
+      "dpr": 1.75,
+      "phases": [
+        {
+          "name": "A-reference",
+          "at": 32263.1910323
+        },
+        {
+          "name": "B-reference",
+          "at": 32265.000533
+        },
+        {
+          "name": "play",
+          "at": 32266.4077047
+        },
+        {
+          "name": "exact-seek-1000",
+          "at": 32269.548266
+        }
+      ],
+      "record_started": 32261.6952655,
+      "worker_metrics": [],
+      "pixel_cache_metrics": [
+        {
+          "cue_id": "A",
+          "started": 32257.5583682,
+          "finished": 32257.5737422,
+          "route": "static",
+          "bytes": 2486400,
+          "raw_geometry": {
+            "bounds": [
+              337,
+              439,
+              376,
+              63
+            ],
+            "source_width": 1050,
+            "source_height": 592,
+            "width": 376,
+            "height": 63,
+            "stride": 1504,
+            "bytes": 94752,
+            "alpha_nonzero": 23688
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 32257.5737989,
+          "finished": 32257.5791082,
+          "route": "static",
+          "bytes": 2486400,
+          "raw_geometry": {
+            "bounds": [
+              334,
+              441,
+              382,
+              61
+            ],
+            "source_width": 1050,
+            "source_height": 592,
+            "width": 382,
+            "height": 61,
+            "stride": 1528,
+            "bytes": 93208,
+            "alpha_nonzero": 23302
+          }
+        },
+        {
+          "cue_id": "A",
+          "started": 32259.5075009,
+          "finished": 32259.5177636,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              265,
+              349,
+              310,
+              52
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 310,
+            "height": 52,
+            "stride": 1240,
+            "bytes": 64480,
+            "alpha_nonzero": 16120
+          }
+        },
+        {
+          "cue_id": "B",
+          "started": 32259.5178467,
+          "finished": 32259.5256607,
+          "route": "static",
+          "bytes": 1585920,
+          "raw_geometry": {
+            "bounds": [
+              262,
+              351,
+              316,
+              50
+            ],
+            "source_width": 840,
+            "source_height": 472,
+            "width": 316,
+            "height": 50,
+            "stride": 1264,
+            "bytes": 63200,
+            "alpha_nonzero": 15798
+          }
+        }
+      ],
+      "native_prepared_publications": [
+        {
+          "cue_id": "A",
+          "prepared_at": 32257.5737422,
+          "posted_at": 32257.6381732,
+          "applied_at": 32257.6445553,
+          "applied": false,
+          "alpha_nonzero": 23688
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 32257.5737422,
+          "posted_at": 32257.6445168,
+          "applied_at": 32257.7670562,
+          "applied": true,
+          "alpha_nonzero": 23688
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 32257.5737422,
+          "posted_at": 32259.0435985,
+          "applied_at": 32259.0459266,
+          "applied": true,
+          "alpha_nonzero": 23688
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 32257.5737422,
+          "posted_at": 32259.262552,
+          "applied_at": 32259.3944882,
+          "applied": true,
+          "alpha_nonzero": 23688
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 32257.5737422,
+          "posted_at": 32259.4351216,
+          "applied_at": 32259.4380651,
+          "applied": true,
+          "alpha_nonzero": 23688
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 32259.5177636,
+          "posted_at": 32259.5442706,
+          "applied_at": 32259.5509213,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 32259.5256607,
+          "posted_at": 32263.6944671,
+          "applied_at": 32263.701818,
+          "applied": true,
+          "alpha_nonzero": 15798
+        },
+        {
+          "cue_id": "A",
+          "prepared_at": 32259.5177636,
+          "posted_at": 32265.5053963,
+          "applied_at": 32265.5096082,
+          "applied": true,
+          "alpha_nonzero": 16120
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 32259.5256607,
+          "posted_at": 32267.3817022,
+          "applied_at": 32267.3849628,
+          "applied": true,
+          "alpha_nonzero": 15798
+        },
+        {
+          "cue_id": "B",
+          "prepared_at": 32259.5256607,
+          "posted_at": 32267.4007031,
+          "applied_at": 32267.4025103,
+          "applied": true,
+          "alpha_nonzero": 15798
+        }
+      ],
+      "recorder_exit": 0
+    }
+  ],
+  "error": "",
+  "real_user_click": false,
+  "fixture": "A[0,1000), B[1000+gap,2000), no animation",
+  "identity": {
+    "app_version": "0.2.0",
+    "git_sha": "782d478fab6dae874bb94b9c3de929560f6f4690",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "stable",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "59a15c9988a29ad88b814af5e7cd3ef951b50e7e9cac6cb53c8cc1d7e33a3079",
+    "source_file_count": 583,
+    "mode": "source"
+  }
+}

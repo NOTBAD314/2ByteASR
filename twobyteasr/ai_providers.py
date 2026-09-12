@@ -92,9 +92,11 @@ def _extract_cli_text(stdout: str) -> str:
     if isinstance(payload, str):
         return payload
     if isinstance(payload, dict):
+        for key in ('structured_output','structuredOutput'):
+            if isinstance(payload.get(key),dict):return json.dumps(payload[key],ensure_ascii=False)
         for key in ("result", "response", "output", "content", "text", "message"):
             value = payload.get(key)
-            if isinstance(value, str):
+            if isinstance(value, str) and value:
                 return value
             if isinstance(value, dict):
                 for nested in ("content", "text", "result"):
@@ -655,7 +657,7 @@ class CLIProvider(AIProvider):
                 emit("stderr", line.strip()[-600:])
         def response_complete():
             if state.get('tool_use') and not state.get('final'):return False
-            if state.get('final') or state.get('finished'):
+            if state.get('final') or state.get('finished') and (state.get('text') or state.get('terminal_result')):
                 return True
             if not complete_json_early:return False
             text=str(state.get('text') or '').strip()
@@ -718,6 +720,7 @@ class CLIProvider(AIProvider):
             result = result if isinstance(result, dict) else {}
             state["final"] = str(result.get("response") or "")
             state['finished']=True
+            state['terminal_result']=True
             emit('final',state['final'])
             return
         kind = str(payload.get("type") or "")
@@ -725,7 +728,7 @@ class CLIProvider(AIProvider):
             inner = payload.get("event")
             inner = inner if isinstance(inner, dict) else {}
             if inner.get('type')=='message_start':
-                state.update(text='',thinking='',final=None,finished=False,tool_use=False,stop_reason=None)
+                state.update(text='',thinking='',final=None,finished=False,tool_use=False,stop_reason=None,terminal_result=False)
             if inner.get('type')=='content_block_start' and (inner.get('content_block') or {}).get('type')=='tool_use':
                 state['tool_use']=True
                 emit('tool_request',str((inner.get('content_block') or {}).get('name','')))
@@ -765,8 +768,10 @@ class CLIProvider(AIProvider):
             return
         if kind == "result":
             result = payload.get("result")
-            state["final"] = str(result if isinstance(result, str) else (result or {}).get("response", "") or "")
+            structured=payload.get('structured_output',payload.get('structuredOutput'))
+            state["final"] = json.dumps(structured,ensure_ascii=False) if isinstance(structured,dict) else str(result if isinstance(result, str) else (result or {}).get("response", "") or "")
             state['finished']=True
+            state['terminal_result']=True
             emit('final',state['final'])
 
     def _discover_executable(self) -> str:

@@ -1,0 +1,86 @@
+{
+  "passed": false,
+  "source_settings_unchanged": true,
+  "processes": [
+    {
+      "phase": "generate",
+      "exit_code": 0,
+      "result": {
+        "passed": false,
+        "phase": "generate",
+        "real_user_click": false,
+        "user_verified": false,
+        "checks": [
+          {
+            "name": "configured model retained by actual provider registry",
+            "passed": true
+          },
+          {
+            "name": "configured service retained by actual provider registry",
+            "passed": true
+          },
+          {
+            "name": "generate three directions visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "ordinary generation created real provider worker",
+            "passed": true
+          }
+        ],
+        "actual_buttons": [
+          "generate three directions"
+        ],
+        "states": [
+          {
+            "label": "generating",
+            "elapsed_seconds": 1.532,
+            "phase": "PROVIDER",
+            "request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "label": "failed",
+            "elapsed_seconds": 565.375,
+            "phase": "FAILED",
+            "request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          }
+        ],
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "03f3de72850147b450da247a3e66b7b9837eebcb",
+          "git_dirty": true,
+          "build_time": "not-built",
+          "build_channel": "stable",
+          "packaged": false,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+          "source_sha256": "419fce1f1bcb81992eb5ab49181070816819f1552062204a630d1b9c73265197",
+          "source_file_count": 584,
+          "mode": "source"
+        },
+        "provider": {
+          "service": "grok_account",
+          "provider": "grok_oauth",
+          "model": "grok-4.6",
+          "transport": "grok_cli",
+          "endpoint_host": null
+        },
+        "request_id": "93bb28c142df46b8b0d7b053e2cf9700",
+        "error": "Traceback (most recent call last):\n  File \"C:\\Users\\12\\Desktop\\2ByteASR\\twobyteasr\\normal_ai_entry_audit.py\", line 132, in run\n    raise AssertionError('Real provider flow failed: '+drafts.category+' '+drafts.error)\nAssertionError: Real provider flow failed: timeout AI CLI 请求超时。\n",
+        "failure": {
+          "category": "timeout",
+          "error": "AI CLI 请求超时。",
+          "phase": "FAILED",
+          "request_id": "93bb28c142df46b8b0d7b053e2cf9700"
+        },
+        "elapsed_seconds": 565.469
+      }
+    }
+  ],
+  "elapsed_seconds": 576.281
+}

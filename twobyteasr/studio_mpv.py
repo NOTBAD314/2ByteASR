@@ -342,10 +342,12 @@ class _MpvCommandActor:
         *,
         source: str = "property_change",
     ) -> None:
+        notification=None
         with self._properties_lock:
             self._property_sequence += 1
             self._properties[str(name)] = value
             if str(name) in {"time-pos", "playback-time"} and value is not None:
+                changed=self._position_observation.get('position')!=value or self._position_observation.get('source_generation')!=self._source_generation
                 playback_mark("mpv_time_pos", media_ms=float(value)*1000, generation=self._source_generation)
                 self._position_observation = {
                     "source": str(source),
@@ -354,12 +356,18 @@ class _MpvCommandActor:
                     ),
                     "actor_sequence": self._property_sequence,
                     "observed_monotonic_ts": time.monotonic(),
+                    "observed_perf_counter_ts": time.perf_counter(),
                     "position": value,
                     "seek_target": self._seek_target,
                     "paused": bool(self._properties.get('pause', True)),
                     "playback_rate": float(self._properties.get('speed') or 1.),
                     "seeking": bool(self._properties.get('seeking', False)),
                 }
+                if changed:notification=dict(self._position_observation)
+        observer=getattr(self.controller,'_position_observer',None)
+        if notification is not None and callable(observer):
+            try:observer(notification)
+            except RuntimeError:pass  # A closed Qt recipient cannot revive playback.
 
     def begin_seek(self, generation: int, target: float) -> None:
         """Advance the controller-owned epoch before the matching command."""
@@ -1218,6 +1226,7 @@ class MpvController:
         return response.get("data", default)
 
     def close(self) -> None:
+        self._position_observer=None
         actor = self._actor
         self._actor = None
         if actor is not None:

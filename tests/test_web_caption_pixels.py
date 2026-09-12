@@ -65,13 +65,12 @@ def test_entire_cue_and_smaller_preview_keep_geometry(tmp_path,renderer):
         else:
             assert box is not None
             assert abs((box[2]-box[0])-1345*width/1920)<=3
-    # A genuinely narrow authored well reports overflow; it never changes 90px.
+    # A narrow authored well wraps stably at its real width, retaining 90px.
     theme['cueCss']=theme['cueCss'].replace('1799.2px','700px')
     renderer.live_set(theme_archive_html(theme,sample_text=TEXTS[1],duration_seconds=1,auto_replay=False),width=1920,height=1080)
     image=Image.open(BytesIO(renderer.live_frame(cue_ms=500,stage_ms=500,timeout=15)))
-    # Overflow may be clipped by the VIDEO edge; inspect the authored size,
-    # not a cropped raster extent, to prove that no auto-fit took place.
-    box=image.getchannel('A').getbbox();assert box[2]-box[0]>1000
+    box=image.getchannel('A').getbbox()
+    assert box is not None and box[2]-box[0]<=700 and box[3]-box[1]>100
     diagnostic=renderer._live_request({'type':'live_diagnostics'},timeout=15)['diagnostics']
     assert all(run['fontSize']=='90px' for run in diagnostic['semantic_text_runs'])
 
@@ -82,6 +81,38 @@ def test_theme_own_font_does_not_inherit_another_faces_weight():
     other=effective_appearance({'appearance':{'fontFamily':'Microsoft YaHei UI','bold':True}},
         {'fontFamily':'Source Han Sans SC Heavy','fontWeight':900})
     assert other['fontWeight']==700
+
+
+@pytest.mark.parametrize('text',['只要打PVP顺手就给他做完了','第一行\n第二行\n第三行'])
+def test_long_and_explicit_lines_match_live_and_export(tmp_path,renderer,text):
+    p,theme=fixture(text);p.styles[0].font_size=180
+    theme['appearance']['fontSize']=180
+    p.style_recipes['default']=StyleRecipe('wrapped',engine='remotion',web_theme=theme).to_dict()
+    before=deepcopy(p.to_dict())
+    props=compile_composition_data(p,width=1920,height=1080,fps=60,start_seconds=0,duration_seconds=2)
+    job=RendererJob(str(tmp_path/'wrapped.png'),props,30,job_kind='diagnostic')
+    renderer.submit([job],timeout=90).result(100).require_job(job)
+    exported=Image.open(job.output).getchannel('A').getbbox()
+    renderer.live_set(theme_archive_html(theme,sample_text=props['cues'][0]['text'],duration_seconds=1,auto_replay=False),width=1920,height=1080)
+    live=Image.open(BytesIO(renderer.live_frame(cue_ms=500,stage_ms=500,timeout=15))).getchannel('A').getbbox()
+    assert live is not None and exported is not None
+    assert max(abs(a-b) for a,b in zip(live,exported))<=2
+    assert exported[2]-exported[0]<=1814 and exported[3]-exported[1]>180
+    assert p.to_dict()==before
+
+
+def test_default_stroke_keeps_thin_pixel_font_fill(renderer):
+    import numpy as np
+    _,theme=fixture('这次终于找到出口了')
+    theme['appearance'].update(fontFamily='Cubic 11',fontWeight=400,fontSize=58)
+    theme['cueCss']+=' .lettering{-webkit-text-stroke:3px #302020;}'
+    html=theme_archive_html(theme,sample_text='这次终于找到出口了',duration_seconds=1,auto_replay=False)
+    counts=[]
+    for suffix in ('','<style>[data-caption-text]{paint-order:normal!important}</style>'):
+        renderer.live_set(html.replace('</head>',suffix+'</head>'),width=1920,height=1080)
+        pixels=np.asarray(Image.open(BytesIO(renderer.live_frame(cue_ms=500,stage_ms=500,timeout=15))).convert('RGBA'))
+        counts.append(int(((pixels[:,:,:3].min(axis=2)>235)&(pixels[:,:,3]>220)).sum()))
+    assert counts[0]>counts[1]*2.5
 
 
 def test_production_preflight_rejects_transparent_caption(tmp_path):

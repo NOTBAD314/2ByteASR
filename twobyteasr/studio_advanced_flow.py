@@ -104,7 +104,7 @@ class StudioAdvancedFlowMixin:
         store=getattr(self,'_revision_store',None)
         revision=store.render if store is not None else None
         return (getattr(revision,'project_id',''),getattr(revision,'mapping_revision',0),
-                getattr(revision,'visual_revision',0),prepared.snapshot_hash,*self._caption_pixel_target(prepared))
+                getattr(revision,'visual_revision',0),prepared.pixel_content_key or prepared.snapshot_hash,*self._caption_pixel_target(prepared))
 
     def _prepare_caption_pixels(self, cue_ids):
         prepared_cues=[self._prepared_caption(cue_id) for cue_id in cue_ids]
@@ -113,7 +113,7 @@ class StudioAdvancedFlowMixin:
         cache=getattr(self,'_caption_pixel_cache',None)
         if cache is None:
             from .caption_pixel_cache import CaptionPixelCache
-            cache=self._caption_pixel_cache=CaptionPixelCache(self)
+            cache=self._caption_pixel_cache=CaptionPixelCache(self,raw_folder=self.video._compositor_overlay_dir/'caption-prepared')
             cache.ready.connect(self._caption_pixels_ready)
             cache.failed.connect(lambda key,error:self._studio_trace('CAPTION_PIXELS_FAILED',key=str(key),error=error))
         for prepared in prepared_cues:
@@ -318,6 +318,7 @@ class StudioAdvancedFlowMixin:
         frame=WebFrame(pixels.png,id(worker),worker.strip_key,worker._configuration_generation,
                        self.video.playback_position_snapshot().playback_generation)
         frame.decoded_image=pixels.image
+        frame.prepared_pixels=pixels
         self._publish_web_live_frame(frame,now_ms-cue.start_ms,now_ms,snapshot,self.advanced_cue_overlay)
         self._studio_trace('CAPTION_PIXELS_HANDOFF',cue_id=cue.id,prepared_at=pixels.finished,stage_ms=now_ms)
 
@@ -657,6 +658,8 @@ class StudioAdvancedFlowMixin:
             pixmap = QPixmap.fromImage(image)
             self._advanced_cue_pixmap = QPixmap(pixmap)
             self._web_live_mirror_at = now
+            prepared_pixels=getattr(data,'prepared_pixels',None)
+            overlay._prepared_raw_pixels=(pixmap.cacheKey(),prepared_pixels) if prepared_pixels is not None and prepared_pixels.raw_path is not None else None
             try:
                 overlay.set_visual(pixmap, snapshot, animate_graph=False, **self._caption_binding_options(snapshot))
             except Exception:
@@ -1003,6 +1006,8 @@ class StudioAdvancedFlowMixin:
             # the untransformed source raster from the previous generation.
             self.advanced_cue_overlay._transform_preview = {}
             self._subtitle_transform_handoff_cue_id = ""
+        prepared_pixels=self._prepared_caption_pixels(snapshot)
+        self.advanced_cue_overlay._prepared_raw_pixels=(pixmap.cacheKey(),prepared_pixels) if prepared_pixels is not None and prepared_pixels.raw_path is not None else None
         self.advanced_cue_overlay.set_visual(pixmap, snapshot, animate_graph=True)
         if getattr(self, "_subtitle_transform_interactive", False):
             self.advanced_cue_overlay.set_transform_preview(self._live_transform_overrides.get(snapshot.cue_id, {}))
@@ -1912,7 +1917,8 @@ class StudioAdvancedFlowMixin:
     def _selected_cue_is_at_playhead(self, cue: StudioCue | None) -> bool:
         if cue is None or not hasattr(self, "timeline"):
             return False
-        playhead = int(getattr(self.timeline, "playhead_ms", 0) or 0)
+        sample=getattr(self,'_caption_sample_ms',None)
+        playhead=sample() if callable(sample) else int(getattr(self.timeline, "playhead_ms", 0) or 0)
         return int(cue.start_ms) <= playhead < int(cue.end_ms)
 
     def _subtitle_live_interaction_owns(self, cue_id):
@@ -1927,7 +1933,8 @@ class StudioAdvancedFlowMixin:
             return timing.cue_at_playhead()
         if not self.project or not hasattr(self, "timeline"):
             return None
-        playhead = int(getattr(self.timeline, "playhead_ms", 0) or 0)
+        sample=getattr(self,'_caption_sample_ms',None)
+        playhead=sample() if callable(sample) else int(getattr(self.timeline, "playhead_ms", 0) or 0)
         runtime = self.session.runtime
         candidates = list(runtime.cues_at(playhead)) if runtime else [
             cue for cue in self.project.cues
@@ -1977,7 +1984,8 @@ class StudioAdvancedFlowMixin:
     @measured('activate_renderer')
     def _activate_selected_advanced_if_needed(self, *, force: bool = False) -> None:
         cue = self._renderer_cue_at_playhead()
-        playhead_ms = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
+        sample=getattr(self,'_caption_sample_ms',None)
+        playhead_ms=sample() if callable(sample) else int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
         audio_cue_inside = bool(
             cue is not None and int(cue.start_ms) <= playhead_ms < int(cue.end_ms)
         )
@@ -2251,7 +2259,12 @@ class StudioAdvancedFlowMixin:
             snapshot_hash=snapshot_hash,
             request_key=request_key,
         )
-        native_should_show = desired_owner == VisualOwner.NATIVE
+        # libass already evaluates its timed events against media PTS. A GUI
+        # gap must not suppress it one frame early or restore it one frame
+        # late; an empty native event interval naturally contains no pixels.
+        native_should_show = desired_owner == VisualOwner.NATIVE or (
+            desired_owner==VisualOwner.NONE and cue is None and page_ready
+            and bool(getattr(self.video,'_native_subtitle_visible',False)))
         if not native_should_show:
             self.video.set_native_subtitle_visible(False)
         if canvas is not None:

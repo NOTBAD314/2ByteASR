@@ -1223,17 +1223,18 @@ def substitute_placeholders(
     translation: str = "",
 ) -> str:
     """Fill the v1 placeholders (Python side mirrors the TSX runtime)."""
+    from .caption_text_layout import normalized_caption_text
+    text = normalized_caption_text(text or '')
     escaped = (
         str(text or "")
         .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
-        .replace("\r", " ").replace("\n", " ")
     )
     escaped = '<span data-caption-text="true">' + escaped + '</span>'
     words = '<span data-caption-text="true">' + "".join(
         f'<span class="wt-w">{char.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}</span>'
-        if not char.isspace() else " "
+        if not char.isspace() else char
         for char in str(text or "")
     ) + '</span>'
     speaker_escaped = (
@@ -1360,13 +1361,13 @@ window.__2bytePrepareCue = function (text, speaker) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
   var s = String(text == null ? '' : text);
-  s=s.replace(/[\\r\\n]+/g,' ');
+  s=s.replace(/\\r\\n|[\\r\\u2028\\u2029]/g,'\\n');
   var escaped = '<span data-caption-text="true">'+esc(s)+'</span>';
   var words = '';
   var chars = Array.from(s);
   for (var i = 0; i < chars.length; i++) {
     var ch = chars[i];
-    words += /\\s/.test(ch) ? ' ' : '<span class="wt-w">' + esc(ch) + '</span>';
+    words += /\\s/.test(ch) ? ch : '<span class="wt-w">' + esc(ch) + '</span>';
   }
   words='<span data-caption-text="true">'+words+'</span>';
   var html = template

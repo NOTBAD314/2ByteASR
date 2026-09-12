@@ -23,14 +23,33 @@ class RepairResponse:
     receipt: dict
 
 
-def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None):
+def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None,remaining_seconds=None,trace_root=None):
     """Shared production callbacks for UI generation and authorized replay."""
     from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
     def receipt():
         trace=getattr(client,'invocation_trace',lambda:getattr(client,'last_invocation_trace',{}))()
         return dict(provider_request_id=trace.get('request_id'),input_budget=trace.get('timings',{}).get('request_budget')
                     or getattr(client,'last_timings',{}).get('request_budget'),
-                    reported_usage=trace.get('reported_usage'),actual_cost_usd=trace.get('actual_cost_usd'))
+                    reported_usage=trace.get('reported_usage'),actual_cost_usd=trace.get('actual_cost_usd'),
+                    invocation_seconds=trace.get('timings',{}).get('total_seconds'),timeout_seconds=trace.get('timeout_seconds'))
+    def complete(repair_id,messages,**kwargs):
+        try:return client.complete(messages,**kwargs)
+        except Exception as exc:
+            exc.repair_receipt=receipt();raise
+        finally:
+            if trace_root is not None:
+                from pathlib import Path
+                from .provider_diagnostics import redact_diagnostics
+                trace=getattr(client,'invocation_trace',lambda:{})()
+                (Path(trace_root)/f'invocation-{repair_id}.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
+    def seconds(api_limit,cli_limit):
+        transport=getattr(client,'transport','');transport=getattr(transport,'value',transport)
+        limit=cli_limit if str(transport).endswith('_cli') else api_limit
+        if remaining_seconds is not None:limit=min(limit,float(remaining_seconds()))
+        if limit<=0:
+            from .ai_providers import AIProviderError
+            raise AIProviderError('修复前已达到本次生成总时限',category='provider_total_timeout')
+        return limit
     def patch(issues,repair_id,schema):
         numeric=all(issue['replacement_schema'].get('type') in ('number','integer','boolean') for issue in issues)
         if stage_callback:stage_callback(f'定点修复 {len(issues)} 个技术字段 · 完整重验')
@@ -38,7 +57,7 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
               '数值必须为有限数字，不用百分比字符串；selector只从已有内容class选择，不能更改宿主。'
               '返回严格JSON patches，每个path恰好一次。禁止返回完整主题或其他候选。\n'+canonical(dict(
                   parent_request_id=parent_request_id,repair_request_id=repair_id,issues=issues))+'\nJSON Schema：'+canonical(schema))
-        raw=client.complete([{'role':'user','content':text}],timeout=45,max_tokens=4096,json_schema=schema,
+        raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(45,90),max_tokens=4096,json_schema=schema,
             operation_kind='numeric_patch' if numeric else 'local_patch',
             input_scope={'allowed_paths':[issue['path'] for issue in issues],'kind':'validator_owned_leaves_and_css_values'},cancel_check=cancel_check)
         return RepairResponse(raw,receipt())
@@ -48,7 +67,7 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
               '保持原始主题和该候选的设计意图，修复所有列出错误，使用独立DOM标签层级。主文字第一个有效帧必须可读，'
               'build的正文opacity从1开始，使用位移或缩放等可见动作，装饰可以透明入场。\n'+canonical(brief)
               +'\n实际技术契约：'+AUTHORED_TECHNICAL_DELIVERY+'\nJSON Schema：'+canonical(schema))
-        raw=client.complete([{'role':'user','content':text}],timeout=65,max_tokens=8000,json_schema=schema,
+        raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(65,300),max_tokens=8000,json_schema=schema,
             operation_kind='regenerate_candidate',input_scope={'kind':'single_candidate','candidate_index':brief['candidate_index'],
                 'other_candidates':'DOM signatures only'},cancel_check=cancel_check)
         return RepairResponse(raw,receipt())
@@ -153,6 +172,19 @@ def collect_issues(payload,ledger):
     from .web_theme import sanitize_html,sanitize_css,_FORBIDDEN_CSS_TOKENS
     issues=[];seen=set()
     def add(index,path,category,*,schema=None,value=None,exists=True,**details):
+        # One transaction value per path, with the intersection of every
+        # independent constraint (e.g. negative AND unreadable opacity).
+        prior=next((row for row in issues if row['path']==path and row.get('replacement_schema')),None)
+        if prior is not None and schema is not None:
+            prior.setdefault('categories',[prior['category']])
+            if category not in prior['categories']:prior['categories'].append(category)
+            current=prior['replacement_schema']
+            if schema.get('type')==current.get('type') and schema.get('type') in ('number','integer'):
+                for key,combine in (('minimum',max),('maximum',min)):
+                    if key in schema:current[key]=combine(current.get(key,schema[key]),schema[key])
+            elif schema!=current:
+                prior['replacement_schema']={'allOf':[current,schema]}
+            return
         key=(path,category)
         if key in seen:return
         seen.add(key)
@@ -379,7 +411,9 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             remaining=collect_issues(working,ledger)
             if any(issue['repair']=='patch' for issue in remaining):raise ValueError('Technical patch still violates local constraints')
             record['status']='applied'
-        except Exception as exc:record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
+        except Exception as exc:
+            record.update(getattr(exc,'repair_receipt',{}))
+            record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
         finally:record['elapsed_seconds']=time.monotonic()-started;ledger.save()
     regenerated=set()
     while True:
@@ -411,7 +445,9 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             check();record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
             if any(i['candidate_index']==index for i in collect_issues(working,ledger)):raise ValueError('Regenerated candidate still fails complete contract')
             record['status']='applied'
-        except Exception as exc:record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
+        except Exception as exc:
+            record.update(getattr(exc,'repair_receipt',{}))
+            record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
         finally:record['elapsed_seconds']=time.monotonic()-started;ledger.save()
     check();validate(working);check()
     ledger.value['technical_repaired_payload_hash']=digest(working);ledger.save()

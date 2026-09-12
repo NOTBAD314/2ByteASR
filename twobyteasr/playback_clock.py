@@ -26,6 +26,7 @@ class PlaybackPositionSnapshot:
     seeking: bool
     exact_seek_pending: bool
     source: str
+    observed_perf_counter_ts: float | None = None
 
 
 class PlaybackClock:
@@ -53,6 +54,7 @@ class PlaybackClock:
         self._actor_sequence = 0
         self._observed_media_ms = 0.0
         self._observed_monotonic_ts = current
+        self._observed_perf_counter_ts = None
         self._presentation_anchor_ms = 0.0
         self._presentation_anchor_ts = current
         self._playback_rate = 1.0
@@ -120,7 +122,34 @@ class PlaybackClock:
             seeking=self._seeking,
             exact_seek_pending=self._exact_seek_pending,
             source=self._source,
+            observed_perf_counter_ts=self._observed_perf_counter_ts,
         )
+
+    def media_frame_ms(self, rate, *, now_perf=None):
+        """Discrete CFR sample derived from this Clock's latest observation.
+
+        QPC retains sub-frame arrival age on Windows/Python 3.10, where the
+        monotonic timestamp alone is quantized to a roughly 15 ms tick.
+        """
+        if self._paused or self._exact_seek_pending or rate is None:
+            return self._snapshot.presentation_media_ms
+        from .caption_frame_time import observed_frame_ms
+        import math
+        frame=observed_frame_ms(self._observed_media_ms,rate)
+        if self._observed_perf_counter_ts is None or self._seeking:return frame
+        now=time.perf_counter() if now_perf is None else now_perf
+        elapsed=max(0.,now-self._observed_perf_counter_ts)*self._playback_rate
+        steps=math.floor(elapsed*rate)
+        return frame+steps*1000/rate
+
+    def milliseconds_until_media_frame(self, target_ms, rate, *, now_perf=None):
+        if rate is None or self._observed_perf_counter_ts is None:
+            return max(0.,float(target_ms)-self._snapshot.presentation_media_ms)/max(.1,self._playback_rate)
+        from .caption_frame_time import observed_frame_ms
+        base=observed_frame_ms(self._observed_media_ms,rate)
+        now=time.perf_counter() if now_perf is None else now_perf
+        return max(0.,float(target_ms-base)/max(.1,self._playback_rate)
+                   -max(0.,now-self._observed_perf_counter_ts)*1000)
 
     def _record(self, event: str, *, accepted: bool, reason: str) -> None:
         payload = asdict(self._snapshot)
@@ -276,6 +305,7 @@ class PlaybackClock:
         now: float | None = None,
         presentation_media_ms: float | None = None,
         align_forward: bool = False,
+        observed_perf_counter_ts: float | None = None,
     ) -> tuple[PlaybackPositionSnapshot, bool, str]:
         current_ts = time.monotonic() if now is None else float(now)
         previous_snapshot_ms = self._snapshot.presentation_media_ms
@@ -353,6 +383,7 @@ class PlaybackClock:
         self._actor_sequence = sequence
         self._observed_media_ms = observed
         self._observed_monotonic_ts = float(observed_monotonic_ts)
+        self._observed_perf_counter_ts = observed_perf_counter_ts
         self._playback_rate = min(8.0, max(0.1, float(playback_rate)))
         self._paused = bool(paused)
         self._seeking = bool(seeking)

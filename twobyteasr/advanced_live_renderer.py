@@ -799,7 +799,7 @@ def render_live_snapshot(
     font = QFont(snapshot.font_family)
     font.setPixelSize(max(1, round(float(snapshot.font_size) * type_scale)))
     font.setWeight(QFont.Weight(max(1, min(1000, int(snapshot.font_weight)))))
-    face = snapshot.resolved_caption
+    face = getattr(snapshot,'resolved_caption',None)
     if face is not None:
         font.setStyleName(face.style.font_style_name)
     font.setItalic(bool(snapshot.italic))
@@ -810,8 +810,12 @@ def render_live_snapshot(
     metrics = QFontMetricsF(font)
     line_height = max(1.0, metrics.height())
     path = QPainterPath()
-    for index, line in enumerate(str(snapshot.text).split("\n") or [""]):
-        path.addText(QPointF(0.0, metrics.ascent() + index * line_height), font, line or " ")
+    lines=str(snapshot.text).split('\n') or ['']
+    widths=[metrics.horizontalAdvance(line) for line in lines]
+    widest=max(widths,default=0.)
+    for index,line in enumerate(lines):
+        offset=(widest-widths[index])*float(snapshot.anchor_x)
+        path.addText(QPointF(offset, metrics.ascent() + index * line_height), font, line or ' ')
     bounds = path.boundingRect()
     local_x = -bounds.left() - bounds.width() * float(snapshot.anchor_x)
     local_y = -bounds.top() - bounds.height() * float(snapshot.anchor_y)

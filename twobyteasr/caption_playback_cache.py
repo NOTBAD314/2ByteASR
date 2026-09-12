@@ -1,7 +1,7 @@
 """Prepare immutable caption snapshots off the GUI thread for cue transitions."""
 from __future__ import annotations
 from collections import OrderedDict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 import threading
 from PySide6.QtCore import QObject, Signal
 
@@ -16,6 +16,7 @@ class PreparedCaption:
     snapshot_hash: str
     route: object
     web: object = None
+    pixel_content_key: str = ''
 
 
 def materialize_caption_project(revision):
@@ -110,7 +111,13 @@ class PlaybackCaptionCache(QObject):
                         speaker = next((item.name or '' for item in project.speakers if item.id==cue.speaker_id), '')
                         web = prepare_web_configuration(theme,snapshot.text,speaker,(cue.end_ms-cue.start_ms)/1000.,
                             snapshot.style_recipe.get('layout',{}).get('webPlacement'))
-                    prepared = PreparedCaption(snapshot,snapshot.stable_hash(),route,web)
+                    # Repeated caption text can share first-frame pixels while
+                    # keeping cue identity/revision guards on publication.
+                    # A legacy persistent stage depends on absolute time.
+                    pixel_key=(web.strip_key if web is not None and not str(theme.get('stageHtml','')).strip()
+                        else snapshot.stable_hash() if web is not None
+                        else replace(snapshot,cue_id='',start_ms=0,end_ms=0,appearance_generation=0).stable_hash())
+                    prepared = PreparedCaption(snapshot,snapshot.stable_hash(),route,web,pixel_key)
                     with self._lock:
                         if self._closed: break
                         self._frames[(*key,cue_id)] = prepared

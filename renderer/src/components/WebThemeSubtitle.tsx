@@ -66,10 +66,10 @@ const substitutePlaceholders = (
   speaker: string,
   translation = '',
 ): string => {
-  text=text.replace(/[\r\n\u2028\u2029]+/g,' ');
+  text=text.replace(/\r\n|[\r\u2028\u2029]/g,'\n');
   const escapedText = `<span data-caption-text="true">${escapeHtml(text)}</span>`;
   const words = '<span data-caption-text="true">'+Array.from(text)
-    .map((char) => (/\s/.test(char) ? ' ' : `<span class="wt-w">${escapeHtml(char)}</span>`))
+    .map((char) => (/\s/.test(char) ? char : `<span class="wt-w">${escapeHtml(char)}</span>`))
     .join('')+'</span>';
   const escapedSpeaker = escapeHtml(speaker);
   const escapedTranslation = escapeHtml(translation);

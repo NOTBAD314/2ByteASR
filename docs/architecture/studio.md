@@ -378,6 +378,10 @@ LIVE保留整个构图，物理viewport超过960×540等量面积时整体缩放
 首次normal overlay与fast发布均保存包含worker/content/configuration/PlaybackClock seek generation的不可变native ACK；同cue重入可重绑，旧代际不能复活已清层。Web mmap槽仍须等ACK后复用。页面内取消只在await边界生效，不抢断已发CDP请求；暂停相同代际的小幅Clock观察校正不重截图。50ms无推帧后可对同一当前页面实际捕图，需在返回和Qt交付时双重核验身份；不以缓存位图伪造新帧。LIVE整构图像素预算与导出原分辨率独立。时间轴诊断使用单一代际trace timer，几何相同不重设；这些实现不意味着所有性能门已通过，当前失败见收口交接。
 # Web字幕placement（2026-09-10）
 
+2026-09-12边界补充：PlaybackClock保留mpv事件的单调接收时间，以同一观察恢复有理数视频帧采样；cue仍按半开区间选择，不延长旧cue。后台CaptionPixelCache预取真实首帧并打包透明裁切BGRA，mpv actor在边界发布同代际cue/raster/geometry，ACK持有文件寿命；换工程/关闭撤销缓存。缓存上限32MiB，重复内容共享像素、身份仍逐cue核验。ASS不以厘秒四舍五入吞掉1ms真实间隙，非整厘秒边界用有限alpha envelope。
+
+文本显示补充：ResolvedCaptionStyle在字体加载后按安全宽度软换行，保存的cue原文/字号/时间不变，显式换行保留；Qt/ASS/Remotion使用同一显示文本。HTML以已加载字体和作者明确文本区域完成一次稳定排版，忽略临时收缩宽度，播放tick不重新测量。默认不透明正文先描边后填充，避免Cubic11细笔画被居中描边覆盖；作者显式paint-order/透明填充仍保留。
+
 cue.transform.web_placement是可选归一化位置；旧position_x/y按PlayRes只读兼容。VisualCueSnapshot.layout.webPlacement传到LIVE configure/live_text与Remotion WebThemeCue，HTML档案亦用同一webThemeClock.js。宿主subtitle-placement与作者theme-motion/wt-cue分层，位置变更不再被播放时丢弃。见[ADR-0018](../adr/0018-web-subtitle-placement.md)；真实Studio/成片门进度以当前活计划为准。
 
 ## 独立预览合成与filmstrip（2026-09-10）

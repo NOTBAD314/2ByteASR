@@ -11,9 +11,11 @@ class ThemeGenerationLimits:
     @classmethod
     def from_settings(cls, models, override=None):
         value = override or models.get('ai_design_cli_timeout_seconds') or models.get('ai_design_timeout_seconds') or 90
-        try: base = max(1., min(90., float(value)))
+        # Respect the existing user setting. The authored route must not turn
+        # a configured 300 s CLI budget into an unconditional 89/90 s limit.
+        try: base = max(1., min(900., float(value)))
         except (ValueError, TypeError): base = 90.
-        return cls(base,base,min(45.,base))
+        return cls(base,base,min(45. if base<=90 else 240.,base))
 
 
 SUBTITLE_CODE_SYSTEM = '''你是字幕主题设计师。只实现输入 selected_concept 的一个完整轻量主题。
@@ -44,7 +46,7 @@ letterSpacing=1
 约束：
 - stage 两节使用空 div 和 display:none CSS 保持透明；不添加暗角、全屏光晕、背景板。全部可见元素留在 x=5%..95%、y=75%..95%，紧贴字幕。
 - 必须声明 .wt-cue{position:absolute;inset:0;width:100%;height:100%} 建立全画布坐标；内层字幕簇 bottom:5%，left:50%，用 translateX(-50%) 居中。字不能被物件遮挡。
-- 文本必须消费 font-family:var(--wt-font);font-size:var(--wt-size)，中文粗体与清晰描边。长句由显示前fitText缩小，严禁画面内换行。
+- 文本必须消费 font-family:var(--wt-font);font-size:var(--wt-size)，中文粗体与清晰描边。保留用户显式换行；长句在安全区域内显示前稳定软换行，字号保持，不裁字。
 - 使用 HTML div/span/i/b/strong 或内联 SVG；SVG 必须 viewBox。禁止 script/事件属性/@import/外链 url。CSS 括号配对。
 - 所有 keyframes 以 wt- 开头；入场和出场作用于内层字幕簇，transform/opacity 为主；出场 delay:calc(var(--wt-dur) - 0.4s)。同元素的延迟出场使用 forwards，不能用 backwards/both 覆盖入场。正文不循环。
 - 最多一个有语义的局部细节动作；禁止infinite、随机粒子、正文弹跳。物件材质与 brief 一致，无须底板；如果有底板，用主题渐变而非普通黑条。

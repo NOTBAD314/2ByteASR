@@ -22,7 +22,7 @@
       const loaded=true;
       if(root.firstElementChild!==first)return null;
       const scope=root.closest('.wt-scope');
-      const available=(scope?.clientWidth||1920)*.90;
+      const available=(scope?.clientWidth||1920)*.94;
       const context=document.createElement('canvas').getContext('2d');
       const records=nodes.map(node=>{
         const css=getComputedStyle(node);
@@ -30,25 +30,46 @@
         const size=parseFloat(css.fontSize)||52;
         context.font=`${css.fontStyle} ${css.fontWeight} ${size}px ${family}`;
         const spacing=parseFloat(css.letterSpacing)||0;
-        const measured=context.measureText(node.textContent).width+Math.max(0,node.textContent.length-1)*spacing;
+        const measured=Math.max(...node.textContent.split('\n').map(line=>context.measureText(line).width+Math.max(0,Array.from(line).length-1)*spacing));
         // Legacy themes may have a narrower authored text well beside a
         // mascot. Use its real layout width, not the whole video safe width.
         // A stroke layer is often a max-content grid item. Its own width
         // can exceed the authored text well, so include bounded ancestors.
         let usable=available, parent=node.parentElement;
         while(parent && parent!==root){
-          if(parent.clientWidth>0)usable=Math.min(usable,parent.clientWidth);
+          // Ignore shrink-to-fit widths: their pre-wrap width may have been
+          // resolved using a temporary face. Only authored bounded wells
+          // constrain the caption, otherwise the video safe width does.
+          const typed=parent.computedStyleMap?.();
+          const width=String(typed?.get('width')||'auto');
+          const maxWidth=String(typed?.get('max-width')||'none');
+          if(parent.clientWidth>0 && (!['auto','max-content','min-content','fit-content'].includes(width)||maxWidth!=='none'))
+            usable=Math.min(usable,parent.clientWidth);
           parent=parent.parentElement;
         }
         return {node,family,size,spacing,measured,usable};
       });
       for(const row of records){
-        for(const [key,value] of Object.entries({whiteSpace:'nowrap',wordBreak:'keep-all',overflowWrap:'normal',
+        for(const [key,value] of Object.entries({whiteSpace:'pre-wrap',wordBreak:'normal',overflowWrap:'anywhere',
+          display:'inline-block',maxWidth:`${row.usable}px`,boxSizing:'border-box',
           fontFamily:row.family,fontSize:`${row.size}px`,letterSpacing:`${row.spacing}px`})) row.node.style[key]=value;
+        const css=getComputedStyle(row.node);
+        // Chromium normally paints a centered stroke OVER the fill. On thin
+        // pixel faces that erases the body. Preserve explicit paint orders
+        // and transparent authored fills; make the default body readable.
+        if(css.paintOrder==='normal' && css.webkitTextFillColor!=='transparent' && css.webkitTextFillColor!=='rgba(0, 0, 0, 0)')
+          row.node.style.paintOrder='stroke fill';
       }
-      const result={fontLoaded:loaded,lineCount:nodes.length?1:0,maxWidth:available,
-        overflow:records.some(row=>row.measured>row.usable),
-        fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size,width:row.measured})),locked:true};
+      // Resolve once behind the font barrier, never during playback ticks.
+      // A Range reports actual rendered line boxes, including per-word spans.
+      for(const row of records){
+        const range=document.createRange();range.selectNodeContents(row.node);
+        row.lines=new Set(Array.from(range.getClientRects()).filter(r=>r.width>0&&r.height>0).map(r=>Math.round(r.top))).size;
+        row.width=row.node.getBoundingClientRect().width;
+      }
+      const result={fontLoaded:loaded,lineCount:Math.max(0,...records.map(row=>row.lines)),maxWidth:available,
+        overflow:records.some(row=>row.node.scrollWidth>row.node.clientWidth+1),
+        fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size,width:row.width,unwrappedWidth:row.measured,lineCount:row.lines})),locked:true};
       root.__captionLayout=result;
       root.style.visibility='';
       return result;

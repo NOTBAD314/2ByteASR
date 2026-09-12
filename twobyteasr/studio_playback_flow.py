@@ -5,7 +5,7 @@ from __future__ import annotations
 from .playback_probe import measured
 
 from collections.abc import Mapping
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, QObject, Signal
 from .studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from .studio_helpers import _format_ms, format_timeline_timecode
 from .studio_sequence_mapper import (source_to_timeline, timeline_to_source)
@@ -13,8 +13,32 @@ from .studio_widgets import _icon
 from .style_recipe import (recipe_payload_for_style, route_recipe)
 from .visual_runtime import VisualOwner
 
+
+class _CaptionFrameBridge(QObject):
+    observed=Signal(object)
+
 class StudioPlaybackFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
+
+    def _caption_sample_ms(self, milliseconds=None):
+        """Use the Clock's observed frame for captions and smooth time for UI."""
+        cached=getattr(self,'_caption_tick_time_ms',None)
+        if cached is not None:return cached
+        value=self.timeline.playhead_ms if milliseconds is None else milliseconds
+        video=self.video;clock=getattr(video,'_playback_clock',None)
+        if (clock is None or video._paused or clock.exact_seek_pending
+                or not getattr(video,'_media_has_video',True)):return value
+        from .caption_frame_time import project_frame_rate
+        cache=getattr(self,'_caption_rate_cache',None)
+        store=getattr(self,'_revision_store',None)
+        key=(id(self.project),getattr(getattr(store,'render',None),'mapping_revision',0))
+        if cache is None or cache[0]!=key:
+            cache=self._caption_rate_cache=(key,project_frame_rate(self.project))
+        value=clock.media_frame_ms(cache[1])
+        if getattr(self,'_playback_mode','source')=='mapped' and self.project:
+            mapped=source_to_timeline(sequence_of(self.project),int(value))
+            if mapped is not None:value=mapped.timeline_ms
+        return value
 
     @measured('qt_position')
     def _position_changed(self, seconds: float, *, defer_follow: bool = False, _bypass_throttle: bool = False) -> None:
@@ -136,12 +160,16 @@ class StudioPlaybackFlowMixin:
         # Several owner/cache checks share this GUI tick. Read widget/DPI
         # geometry once, without caching across edits, resizes or queued work.
         previous=getattr(self,'_caption_tick_geometry',None)
+        previous_time=getattr(self,'_caption_tick_time_ms',None)
+        sampler=getattr(self,'_caption_sample_ms',None)
+        self._caption_tick_time_ms=sampler(milliseconds) if callable(sampler) else milliseconds
         size=getattr(self,'_advanced_preview_size',None)
         self._caption_tick_geometry=size() if callable(size) else None
         try:
             self._apply_project_playhead_frame(milliseconds,defer_follow=defer_follow)
         finally:
             self._caption_tick_geometry=previous
+            self._caption_tick_time_ms=previous_time
 
     def _apply_project_playhead_frame(self, milliseconds: int, *, defer_follow: bool = False) -> None:
         milliseconds = max(0, int(milliseconds))
@@ -208,12 +236,23 @@ class StudioPlaybackFlowMixin:
         clock=getattr(self.video,'_playback_clock',None)
         runtime=getattr(getattr(self,'session',None),'runtime',None)
         if clock is None or runtime is None or self.video._paused:return
+        controller=getattr(self.video,'controller',None)
+        if controller is not None and hasattr(controller,'observed_position'):
+            bridge=getattr(self,'_caption_frame_bridge',None)
+            if bridge is None:
+                bridge=self._caption_frame_bridge=_CaptionFrameBridge(self)
+                bridge.observed.connect(self._caption_observation_ready)
+            controller._position_observer=bridge.observed.emit
         from bisect import bisect_right
-        next_index=bisect_right(runtime._cue_starts,milliseconds)
-        times=[cue.end_ms for cue in runtime.cues_at(milliseconds) if cue.end_ms>milliseconds]
+        sample=self._caption_sample_ms(milliseconds)
+        next_index=bisect_right(runtime._cue_starts,sample)
+        times=[cue.end_ms for cue in runtime.cues_at(sample) if cue.end_ms>sample]
         if next_index<len(runtime._cue_starts):times.append(runtime._cue_starts[next_index])
         if not times:return
         boundary=min(times)
+        from .caption_frame_time import first_frame_ms,project_frame_rate
+        frame_rate=project_frame_rate(self.project)
+        boundary=first_frame_ms(boundary,frame_rate)
         key=(id(self.project),clock.generation,boundary,float(self.video._playback_rate))
         timer=getattr(self,'_caption_boundary_timer',None)
         if timer is None:
@@ -221,11 +260,26 @@ class StudioPlaybackFlowMixin:
             timer.setSingleShot(True);timer.setTimerType(Qt.PreciseTimer)
             timer.timeout.connect(self._caption_boundary_due)
         import math
-        delay=max(1,math.ceil((boundary-milliseconds)/max(.1,self.video._playback_rate)))
+        delay=max(1,math.ceil(clock.milliseconds_until_media_frame(boundary,frame_rate)))
         if (key==getattr(self,'_caption_boundary_deadline',None) and timer.isActive()
                 and timer.remainingTime()<=delay+1):return
         self._caption_boundary_deadline=key
         timer.start(delay)
+
+    def _caption_observation_ready(self, observation):
+        """An arriving media frame can make a prepared boundary due immediately.
+
+        Steady frames do no layout, rasterization or UI repaint here. Waiting
+        for the next 16 ms visual tick would miss a short genuine gap's exit.
+        """
+        key=getattr(self,'_caption_boundary_deadline',None)
+        clock=getattr(self.video,'_playback_clock',None)
+        if (key is None or clock is None or self.video._paused or getattr(self,'_close_requested',False)
+                or observation.get('source_generation')!=clock.generation):return
+        self.video._observe_cached_video_clock()
+        from .caption_frame_time import project_frame_rate
+        if clock.media_frame_ms(project_frame_rate(self.project))>=key[2]:
+            self._caption_boundary_due()
 
     def _caption_boundary_due(self):
         key=getattr(self,'_caption_boundary_deadline',None)
@@ -234,6 +288,16 @@ class StudioPlaybackFlowMixin:
         if (key is None or clock is None or self.video._paused or id(self.project)!=key[0]
                 or clock.generation!=key[1]):return
         self.video._observe_cached_video_clock()
+        from .caption_frame_time import project_frame_rate
+        frame_rate=project_frame_rate(self.project)
+        if clock.media_frame_ms(frame_rate)<key[2]:
+            # A clock correction moved the deadline. Re-arm only this timer;
+            # repainting the whole UI every millisecond here delays the very
+            # first eligible frame we are trying to publish.
+            import math
+            self._caption_boundary_deadline=key
+            self._caption_boundary_timer.start(max(1,math.ceil(clock.milliseconds_until_media_frame(key[2],frame_rate))))
+            return
         elapsed=getattr(self.video,'_clock',None)
         seconds=clock.sample_presentation(source='caption_boundary',
             elapsed_ms=elapsed.nsecsElapsed()/1_000_000 if elapsed is not None else None).presentation_media_ms/1000.
@@ -278,6 +342,8 @@ class StudioPlaybackFlowMixin:
     @measured('active_cues')
     def _update_active_cues(self, milliseconds: int) -> None:
         from .studio_runtime_state import state_for
+        sample=getattr(self,'_caption_sample_ms',None)
+        if callable(sample):milliseconds=sample(milliseconds)
         session = self.session
         runtime = session.runtime
         if self.project is not None and runtime is None:
