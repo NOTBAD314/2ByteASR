@@ -31,7 +31,7 @@ class _NativePaints(QAbstractNativeEventFilter):
             from ctypes.wintypes import MSG
             msg = MSG.from_address(int(message))
             if msg.message in (0x000F, 0x0014, 0x0113):  # PAINT, ERASEBKGND, TIMER
-                probe.mark('windows_message', message=int(msg.message), hwnd=int(msg.hwnd or 0))
+                probe.mark('windows_message', message=int(msg.message), hwnd=int(msg.hWnd or 0))
         return False, 0
 
 

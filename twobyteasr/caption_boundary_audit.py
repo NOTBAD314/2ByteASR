@@ -1,5 +1,5 @@
 """Opt-in real HWND capture and controller telemetry; bounded to three short cases."""
-import json, subprocess, time, traceback
+import json, os, subprocess, time, traceback
 from pathlib import Path
 from PySide6.QtCore import QTimer, Qt, QPoint
 from PySide6.QtTest import QTest
@@ -86,7 +86,14 @@ def start(window, out):
                 case['phases'].append(dict(name='B-reference',at=time.perf_counter()));pump(.5)
                 seek(0);pump(.9)
                 case['phases'].append(dict(name='play',at=time.perf_counter()))
-                QTest.mouseClick(p.play_button,Qt.LeftButton);phase_marker(True);pump(config.get('play_seconds',2.3))
+                QTest.mouseClick(p.play_button,Qt.LeftButton);phase_marker(True)
+                if os.environ.get('TWOBYTEASR_BOUNDARY_NATIVE_PROBE')=='1':
+                    def capture_playing(current_case=case):
+                        current_case['playing_capture']=dict(at=time.perf_counter(),clock_ms=p.video.playback_position_snapshot().presentation_media_ms)
+                        p.video.controller.screenshot_to_file(out/(current_case['id']+'-playing-mpv.png'))
+                        window.grab().save(str(out/(current_case['id']+'-playing-qt.png')))
+                    QTimer.singleShot(1300,window,capture_playing)
+                pump(config.get('play_seconds',2.3))
                 phase_marker(False)
                 case['phases'].append(dict(name='pause-requested',at=time.perf_counter()))
                 p.video.set_paused(True);seek(1000);pump(.8)

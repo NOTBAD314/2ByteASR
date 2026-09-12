@@ -8,7 +8,9 @@ import numpy as np
 from PIL import Image,ImageDraw
 
 
-def analyze(out):
+def analyze(out, *, calibrated=False):
+    destination=out/"analysis-calibrated" if calibrated else out
+    if calibrated:destination.mkdir(exist_ok=False)
     result=json.loads((out/'result.json').read_text('utf8'))
     config=json.loads((out/'matrix.json').read_text('utf8'))
     fps=Fraction(config['fps']);reports=[]
@@ -17,6 +19,8 @@ def analyze(out):
         starts=[cue['start'] for cue in cues];max_ends=[]
         for cue in cues:max_ends.append(max(cue['end'],max_ends[-1] if max_ends else 0))
         rows=[];references={};thumbnails={};playing=False;seen_b=False;previous_number=None;stable_frames=0
+        reference_candidates={"A":[],"B":[]};clock_offset=None;reference_times={}
+        phase_times={p["name"]:p["at"] for p in case.get("phases",[])}
         container=av.open(str(out/(case['id']+'-screen.mp4')))
         stream=container.streams.video[0]
         sx=sy=case['dpr']
@@ -50,6 +54,23 @@ def analyze(out):
                 if stable_frames>=20 and count>100:
                     if number==round(float(fps)*.5) and not seen_b and 'A' not in references:references['A']=mask.copy()
                     if number==round(float(fps)*1.5) and not playing and 'B' not in references:references['B']=mask.copy()
+            if calibrated and clock_offset is None:
+                for name,target in (("A",round(float(fps)*.5)),("B",round(float(fps)*1.5))):
+                    if number==target and stable_frames>=5 and count>100:
+                        reference_candidates[name].append((float(frame.pts*frame.time_base),mask.copy()))
+                if phase_playing and 'play' in phase_times:
+                    # Align capture PTS to the visible green transition; choose the
+                    # middle of the explicit settled-reference plateau, not the
+                    # first stale image after an asynchronous seek.
+                    clock_offset=phase_times['play']-float(frame.pts*frame.time_base)
+                    for name in ('A','B'):
+                        target=phase_times[name+'-reference']-clock_offset+.2
+                        if not reference_candidates[name]:raise ValueError('missing settled '+name+' reference')
+                        stamp,reference=min(reference_candidates[name],key=lambda item:abs(item[0]-target))
+                        if abs(stamp-target)>.15:raise ValueError('settled reference outside recorded phase')
+                        references[name]=reference
+                        reference_times[name]=dict(capture_pts=stamp,target_pts=target)
+                    reference_candidates.clear()
             if phase_playing is not None:playing=phase_playing
             distances={key:float(np.logical_xor(mask,ref).sum()/max(1,np.logical_or(mask,ref).sum())) for key,ref in references.items()}
             identity='None' if count<100 else min(distances,key=distances.get) if distances else 'Unknown'
@@ -89,6 +110,16 @@ def analyze(out):
         report['passed']=report['valid'] and not report['failures']
         report['continuous_passed']=report['valid'] and not report['continuous_failures'] and len(report['seen_cue_ids'])==config.get('count',2)
         exact=[row for row in after_play if row['media_frame']==boundary]
+        if calibrated:
+            if clock_offset is None:raise ValueError('missing visible playback marker')
+            start=phase_times['exact-seek-1000']-clock_offset
+            exact=[row for row in rows if start<=row['capture_pts']<=start+.3 and row['media_frame']==boundary and not row['playback']]
+            release=phase_times['rapid-scrub-release']-clock_offset
+            scrub=[row for row in rows if release-.1<=row['capture_pts']<=release+.2 and not row['playback']]
+            report.update(reference_calibration=reference_times,clock_offset=clock_offset,
+                capture_alignment_note="Visible marker alignment; one capture frame plus unmeasured click/display delay. Settled windows exclude scrub.",
+                exact_window_capture_pts=[start,start+.3],scrub_last_frames=scrub,
+                scrub_passed=bool(len(scrub)>=12 and all(row['published_pixels_identity']==row['expected_cue'] for row in scrub)))
         report['exact_seek_last_frames']=exact[-12:]
         report['exact_seek_passed']=bool(len(exact)>=12 and all(row['published_pixels_identity']==row['expected_cue'] for row in exact[-12:]))
         sheet=Image.new('RGB',(420*4,260*4),'#101018');draw=ImageDraw.Draw(sheet)
@@ -96,14 +127,14 @@ def analyze(out):
             xx=i%4*420;yy=i//4*260;sheet.paste(im,(xx,yy+23))
             row=next((r for r in boundary_rows if r['media_frame']==number),None)
             draw.text((xx+5,yy+5),f"frame {number}  {float(Fraction(number)/fps):.6f}s  {row['published_pixels_identity'] if row else '?'}",fill='white')
-        sheet.save(out/(case['id']+'-boundary-contact.jpg'),quality=93)
-        (out/(case['id']+'-frames.json')).write_text(json.dumps(rows,separators=(',',':')),'utf8')
+        sheet.save(destination/(case['id']+'-boundary-contact.jpg'),quality=93)
+        (destination/(case['id']+'-frames.json')).write_text(json.dumps(rows,separators=(',',':')),'utf8')
         reports.append(report)
-    (out/'boundary-pixels.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2),'utf8')
-    print(json.dumps([{k:v for k,v in r.items() if k not in ('boundary_rows','failures','continuous_failures','seen_cue_ids','exact_seek_last_frames')}|{'failures':len(r['failures']),
+    (destination/'boundary-pixels.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2),'utf8')
+    print(json.dumps([{k:v for k,v in r.items() if k not in ('boundary_rows','failures','continuous_failures','seen_cue_ids','exact_seek_last_frames','scrub_last_frames')}|{'failures':len(r['failures']),
         'continuous_failures':len(r['continuous_failures']),'seen_cues':len(r['seen_cue_ids']),
         'boundary':[(row['media_frame'],row['published_pixels_identity']) for row in r['boundary_rows']]} for r in reports],ensure_ascii=False))
 
 
 if __name__=='__main__':
-    parser=argparse.ArgumentParser();parser.add_argument('folder',type=Path);analyze(parser.parse_args().folder)
+    parser=argparse.ArgumentParser();parser.add_argument('folder',type=Path);parser.add_argument('--calibrated',action='store_true');args=parser.parse_args();analyze(args.folder,calibrated=args.calibrated)
