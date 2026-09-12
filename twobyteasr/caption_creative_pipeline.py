@@ -176,13 +176,29 @@ def adapt_candidate(candidate,ledger):
     ledger.value['candidates'].append(row);ledger.save()
     return row
 
-def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,cancel_check=None,request_id=''):
+def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,motion_repair=None,cancel_check=None,request_id=''):
     from .studio_ai import AIWebThemeSuggestion
     if not isinstance(payload,dict) or not isinstance(payload.get('candidates'),list) or len(payload['candidates'])!=3:
         raise ValueError('$.candidates: 需要恰好三个独立候选；请按交付结构重试。')
     rows=[normalize_theme_input(row,path=f'candidates[{i}]') for i,row in enumerate(copy.deepcopy(payload['candidates']))]
     for i,row in enumerate(rows):validate_id(row.get('id'),f'candidates[{i}].id')
     if len({r['id'] for r in rows})!=3:raise ValueError('$.candidates.id: 三个候选标识必须不同；请修正重复标识后重试。')
+    if motion_repair is not None:
+        from .motion_spec_repair import repair_numeric_once
+        for i, row in enumerate(rows):
+            row['generated_source'] = normalize_theme_input(row.get('generated_source'),
+                path=f'candidates[{i}].generated_source')
+        def validate_complete(value):
+            # Same full acceptance path, isolated from receipts/candidates and
+            # without any network callbacks. No partial draft is published.
+            probe = copy.copy(ledger)
+            probe.value = copy.deepcopy(ledger.value)
+            probe.value['candidates'] = []
+            probe.save = lambda: None
+            return accept_authored_set(value,probe,provider,model,cancel_check=cancel_check,request_id=request_id)
+        rows = repair_numeric_once({'candidates': rows},validate=validate_complete,repair=motion_repair,
+            ledger=ledger,provider=provider,model=model,parent_request_id=request_id or ledger.root.name,
+            cancel_check=cancel_check)['candidates']
     def metadata_event(event,fields):
         ledger.value.setdefault('metadata_events',[]).append(dict(event=event,**fields));ledger.save()
     sources={f'candidates[{i}].generated_source':row.get('generated_source') for i,row in enumerate(rows)}
@@ -271,6 +287,10 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         message=[{'type':'text','text':prompt}]+[{'type':'image_url','image_url':{'url':'data:image/png;base64,'+base64.b64encode(Path(p).read_bytes()).decode()}} for p in references]
         delivery_record.update(transport='image_url_base64',pixels_attached=True)
     ledger.value['provider_inputs'].append(delivery_record);ledger.save()
+    ledger.value['technical_delivery'] = dict(prompt_sha256=digest(prompt), schema=AUTHORED_OUTPUT_SCHEMA,
+        client_type=type(client).__name__)
+    (ledger.root/'provider-prompt.txt').write_bytes(prompt.encode('utf8'))
+    ledger.save()
     if stage_callback:stage_callback('按原始要求创作三个独立构图 · 最长90秒')
     started=time.monotonic()
     try:
@@ -298,8 +318,14 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
             # responses are rejected by the common metadata boundary.
             return client.complete([{'role':'user','content':'只补全下面字段的简短中文主题名称。仅输出 {"names":[{"path":"原path","name":"1–80字单行名称"}]}。不得输出或修改视觉内容。字段：'+canonical(fields)}],
                 timeout=25,max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check)
+        def repair_motion(issues, repair_id, schema):
+            if stage_callback:stage_callback('修正 MotionSpec 越界字段 · 仅一次定点修复')
+            content='只修复 validator 列出的数值叶节点。保持原动作意图，在各闭区间内选取有限数字。仅输出严格 JSON {"patches":[{"candidate_index":0,"path":"精确白名单路径","value":数值}]}。禁止输出完整主题、名称、HTML、CSS或任何额外字段。\n'+canonical(dict(
+                parent_request_id=request_id,repair_request_id=repair_id,issues=issues))
+            return client.complete([{'role':'user','content':content}],timeout=25,max_tokens=1800,
+                json_schema=schema,cancel_check=cancel_check)
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
-            metadata_repair=repair_names,cancel_check=cancel_check,request_id=request_id)
+            metadata_repair=repair_names,motion_repair=repair_motion,cancel_check=cancel_check,request_id=request_id)
     except Exception as exc:
         import threading, traceback
         from .provider_diagnostics import redact_diagnostics

@@ -15,6 +15,15 @@ CLIP_PATH_PATTERN=r'(?:inset|polygon)\([\d.%,\s-]+\)'
 ORIGIN_PATTERN=r'[\d.]+% [\d.]+%'
 STEPS_PATTERN=r'steps\((?:[2-9]|[12]\d|3[0-2])\)'
 
+
+class MotionRangeError(ValueError):
+    """A validator-owned numeric leaf diagnostic, never parsed from prose."""
+    def __init__(self, path, value, low, high):
+        self.path, self.value, self.low, self.high = path, value, low, high
+        self.repairable = (not isinstance(value, bool) and isinstance(value, (int, float))
+                           and math.isfinite(value) and not low <= value <= high)
+        super().__init__(f'{path}: MotionSpec 数值必须介于 {low} 与 {high}；请只修正该字段后重试。')
+
 # Provider output uses the same finite vocabulary as local validation. JSON
 # Schema cannot express cross-track overlap or equal from/to property sets;
 # validate_motion_spec remains the authority for those relationships.
@@ -43,7 +52,7 @@ def validate_motion_spec(value):
         raise ValueError('motionSpec 必须为 version=1、runtime=gsap 的对象')
     def number(v,low,high,path='motionSpec'):
         if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not low<=v<=high:
-            raise ValueError(f'{path}: MotionSpec 数值必须介于 {low} 与 {high}；请只修正该字段后重试。')
+            raise MotionRangeError(path, v, low, high)
         return float(v)
     result=dict(version=1,runtime='gsap',buildMs=number(value.get('buildMs',320),0,800,'motionSpec.buildMs'),resolveMs=number(value.get('resolveMs',180),0,500,'motionSpec.resolveMs'),tracks=[])
     tracks=value.get('tracks')

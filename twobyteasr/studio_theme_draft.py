@@ -114,6 +114,14 @@ class StudioThemeDraftController(QObject):
         self._save_state()
         self._tick()
 
+    def provider_request_current(self, operation, generation, cancel):
+        """Thread-safe identity reads shared by generation and one-shot repair."""
+        return bool(not cancel.is_set() and self.operation == operation and self.phase == 'PROVIDER'
+                    and self.current is not None and self.current.generation == generation
+                    and self.page._ai_request_generation == generation
+                    and self.page.project is self.project
+                    and not getattr(self.page, '_close_requested', False))
+
     def _refresh_concept_choice(self):
         combo=getattr(self.page,'ai_concept_choice',None)
         if combo is None:return
@@ -245,7 +253,7 @@ class StudioThemeDraftController(QObject):
                         progress=lambda text:self.stage.emit(operation,text))
                 result=request_web_theme_design(self.request_project,draft.cue_id,self.instruction,self.settings,
                     effect_scope=draft.scope,request_id=draft.request_id,render_validator=validate,
-                    resume_design=design,cancel_check=cancel.is_set,raw_user_prompt=raw_user_prompt,
+                    resume_design=design,cancel_check=lambda:not self.provider_request_current(operation,draft.generation,cancel),raw_user_prompt=raw_user_prompt,
                     concepts_only=not bool(design.get('concepts')) or hero_pending,
                     stage_callback=lambda text:self.stage.emit(operation,text),
                     stage_event_callback=lambda event:self.compiler_event.emit(operation,event),

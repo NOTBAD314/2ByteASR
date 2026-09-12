@@ -187,7 +187,7 @@ class StudioAIFlowMixin:
                         concepts_only=True,
                         reference_frames=(reference,) if reference else (),
                         raw_user_prompt=raw_user_prompt,ledger_root=render_root.parent/'creative',
-                        cancel_check=lambda: cancel_event.is_set() or self._close_requested,
+                        cancel_check=lambda: not drafts.provider_request_current(provider_operation,generation,cancel_event),
                         stage_callback=report_stage,
                         stage_event_callback=lambda event:drafts.compiler_event.emit(provider_operation,event),
                         on_stream_text=lambda chunk: self.ai_stream_line_signal.emit(
