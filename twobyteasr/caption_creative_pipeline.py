@@ -6,6 +6,7 @@ from __future__ import annotations
 import base64,copy,hashlib,json,re,time,uuid
 from pathlib import Path
 from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recover_generated_names, validate_name, validate_id
+from .theme_motion import MOTION_OUTPUT_SCHEMA
 
 VERSION='caption-creative-source-3'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
@@ -17,7 +18,7 @@ FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','�
 WEB_THEME_OUTPUT_SCHEMA={'type':'object','required':['name','palette','cueHtml','cueCss','stageHtml','stageCss','motionSpec'],
     'properties':{'name':NAME_SCHEMA,'id':ID_SCHEMA,'palette':{'type':'object'},'appearance':{'type':'object'},
         'concept':{'type':'string'},'notes':{'type':'string'},'cueHtml':{'type':'string'},'cueCss':{'type':'string'},
-        'stageHtml':{'type':'string'},'stageCss':{'type':'string'},'motionSpec':{'type':'object'}}}
+        'stageHtml':{'type':'string'},'stageCss':{'type':'string'},'motionSpec':MOTION_OUTPUT_SCHEMA}}
 AUTHORED_OUTPUT_SCHEMA={'type':'object','required':['candidates'],'properties':{'candidates':{'type':'array',
     'minItems':3,'maxItems':3,'items':{'type':'object','required':['id','name','composition_family',
         'art_direction_contract','design_spec','ColorRole','MaterialContract','MotionContract','generated_source'],

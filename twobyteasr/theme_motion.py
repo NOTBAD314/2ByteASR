@@ -10,6 +10,32 @@ NUMERIC={'opacity':(0,1),'x':(-1920,1920),'y':(-1080,1080),'xPercent':(-100,100)
 EASES={'none','power1.in','power1.out','power1.inOut','power2.in','power2.out','power2.inOut',
        'power3.in','power3.out','power3.inOut','sine.in','sine.out','sine.inOut','expo.out','expo.in'}
 SELECTOR=re.compile(r'^\.[A-Za-z][\w-]*(?:(?:\s+|\s*>\s*)\.[A-Za-z][\w-]*)*(?::(?:first-child|last-child|nth-child\([1-9]\d?\)|nth-last-child\([1-9]\d?\)))?$')
+HOST_SELECTORS=('.wt-cue','.wt-stage','.wt-scope','.subtitle-placement','.theme-motion')
+CLIP_PATH_PATTERN=r'(?:inset|polygon)\([\d.%,\s-]+\)'
+ORIGIN_PATTERN=r'[\d.]+% [\d.]+%'
+STEPS_PATTERN=r'steps\((?:[2-9]|[12]\d|3[0-2])\)'
+
+# Provider output uses the same finite vocabulary as local validation. JSON
+# Schema cannot express cross-track overlap or equal from/to property sets;
+# validate_motion_spec remains the authority for those relationships.
+MOTION_STATE_SCHEMA={'type':'object','minProperties':1,'additionalProperties':False,
+    'properties':{**{prop:{'type':'number','minimum':low,'maximum':high} for prop,(low,high) in NUMERIC.items()},
+        'clipPath':{'type':'string','maxLength':180,'pattern':'^'+CLIP_PATH_PATTERN+'$'},
+        'transformOrigin':{'type':'string','pattern':'^'+ORIGIN_PATTERN+'$'}}}
+MOTION_OUTPUT_SCHEMA={'type':'object','required':['version','runtime','tracks'],
+    'properties':{'version':{'const':1},'runtime':{'const':'gsap'},
+        'buildMs':{'type':'number','minimum':0,'maximum':800},
+        'resolveMs':{'type':'number','minimum':0,'maximum':500},
+        'tracks':{'type':'array','minItems':1,'maxItems':32,'items':{'type':'object',
+            'required':['selector','phase','from','to'],'properties':{
+                'selector':{'type':'string','pattern':SELECTOR.pattern,
+                    'not':{'pattern':'|'.join(re.escape(s) for s in HOST_SELECTORS)}},
+                'phase':{'enum':['build','breathe','resolve']},
+                'start':{'type':'number','minimum':0,'maximum':1},
+                'end':{'type':'number','minimum':0,'maximum':1},
+                'ease':{'anyOf':[{'enum':sorted(EASES)},{'type':'string','pattern':'^'+STEPS_PATTERN+'$'}]},
+                'repeat':{'type':'integer','minimum':0,'maximum':24},'yoyo':{'type':'boolean'},
+                'from':MOTION_STATE_SCHEMA,'to':MOTION_STATE_SCHEMA}}}}}
 
 
 def validate_motion_spec(value):
@@ -19,22 +45,24 @@ def validate_motion_spec(value):
         if isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or not low<=v<=high:
             raise ValueError(f'{path}: MotionSpec 数值必须介于 {low} 与 {high}；请只修正该字段后重试。')
         return float(v)
-    result=dict(version=1,runtime='gsap',buildMs=number(value.get('buildMs',320),0,800),resolveMs=number(value.get('resolveMs',180),0,500),tracks=[])
+    result=dict(version=1,runtime='gsap',buildMs=number(value.get('buildMs',320),0,800,'motionSpec.buildMs'),resolveMs=number(value.get('resolveMs',180),0,500,'motionSpec.resolveMs'),tracks=[])
     tracks=value.get('tracks')
     if not isinstance(tracks,list) or not 1<=len(tracks)<=32:raise ValueError('MotionSpec 需要1–32条有限动作')
     ownership={};breathe=0
     for track_index,row in enumerate(tracks):
         if not isinstance(row,dict):raise ValueError('MotionSpec track必须是对象')
         selector=str(row.get('selector',''))
-        if not SELECTOR.fullmatch(selector) or any(s in selector for s in ('.wt-cue','.wt-stage','.wt-scope','.subtitle-placement','.theme-motion')):
-            raise ValueError('MotionSpec selector必须限定在主题内容class内，不能动画宿主placement')
+        if any(s in selector for s in HOST_SELECTORS):
+            raise ValueError(f'motionSpec.tracks[{track_index}].selector: 不能动画宿主placement；请只定位cueHtml内部内容class。')
+        if not SELECTOR.fullmatch(selector):
+            raise ValueError(f'motionSpec.tracks[{track_index}].selector: 选择器语法只支持单class、class后代/子级链与末尾有限子项伪类；不支持.a.b、逗号、ID或标签，请为目标内容使用独立class。')
         phase=row.get('phase')
         if phase not in ('build','breathe','resolve'):raise ValueError('MotionSpec phase无效')
         if phase=='breathe':breathe+=1
-        start=number(row.get('start',0),0,1);end=number(row.get('end',1),0,1)
+        start=number(row.get('start',0),0,1,f'motionSpec.tracks[{track_index}].start');end=number(row.get('end',1),0,1,f'motionSpec.tracks[{track_index}].end')
         if end<=start:raise ValueError('MotionSpec动作必须有正的有限时长')
         ease=row.get('ease','power2.out')
-        if ease not in EASES and not re.fullmatch(r'steps\((?:[2-9]|[12]\d|3[0-2])\)',ease):raise ValueError('MotionSpec easing不在有限白名单内')
+        if ease not in EASES and not re.fullmatch(STEPS_PATTERN,ease):raise ValueError('MotionSpec easing不在有限白名单内')
         repeat=row.get('repeat',0)
         if isinstance(repeat,bool) or not isinstance(repeat,int) or not 0<=repeat<=24:
             raise ValueError('MotionSpec repeat 必须为0–24的有限整数')
@@ -49,8 +77,8 @@ def validate_motion_spec(value):
             item={}
             for prop,v in state.items():
                 if prop in NUMERIC:item[prop]=number(v,*NUMERIC[prop],path=f'motionSpec.tracks[{track_index}].{state_name}.{prop}')
-                elif prop=='clipPath' and isinstance(v,str) and len(v)<=180 and re.fullmatch(r'(?:inset|polygon)\([\d.%,\s-]+\)',v):item[prop]=v
-                elif prop=='transformOrigin' and isinstance(v,str) and re.fullmatch(r'[\d.]+% [\d.]+%',v):item[prop]=v
+                elif prop=='clipPath' and isinstance(v,str) and len(v)<=180 and re.fullmatch(CLIP_PATH_PATTERN,v):item[prop]=v
+                elif prop=='transformOrigin' and isinstance(v,str) and re.fullmatch(ORIGIN_PATTERN,v):item[prop]=v
                 else:raise ValueError(f'MotionSpec不支持属性/值：{prop}')
             clean.append(item)
         for prop in before:
