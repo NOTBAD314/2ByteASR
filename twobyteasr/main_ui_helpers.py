@@ -15,12 +15,7 @@ APP_ICON_SOURCE_PATH = APP_ROOT / "assets" / "2byteasr-icon-transparent.png"
 APP_ICON_FALLBACK_PATH = APP_ROOT / "assets" / "2byteasr-icon.jpg"
 APP_ICON_PATH = APP_ROOT / "assets" / "app_icon.ico"  # Dedicated Taskbar/app icon (face-zoomed)
 LAST_MEDIA_DIRECTORY_KEY = "paths/last_media_directory"
-SUPPORTED_MEDIA_SUFFIXES = frozenset(
-    {
-        ".mp4", ".mov", ".mkv", ".webm", ".flv", ".avi",
-        ".mp3", ".wav", ".m4a", ".flac", ".aac",
-    }
-)
+from .media_intake import SUPPORTED_MEDIA_SUFFIXES
 GUI_PROFILE_ENABLED = os.environ.get("TWOBYTEASR_GUI_PROFILE") == "1"
 
 # 云端模型“配置类失败”特征：与本地模型损坏（模型工坊修复路径）不同，
@@ -113,7 +108,7 @@ def _select_media_paths(parent=None, settings=None):
         parent,
         "请选择一个或多个原视频 / 音频文件",
         _media_dialog_initial_directory(settings),
-        "视频 / 音频 (*.mp4 *.mov *.mkv *.webm *.mp3 *.wav *.m4a *.flac *.aac)",
+        "视频 / 音频 (" + " ".join("*" + ext for ext in sorted(SUPPORTED_MEDIA_SUFFIXES)) + ")",
     )
     _remember_media_directory(paths, settings)
     return list(paths)

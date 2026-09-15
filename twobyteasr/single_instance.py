@@ -3,15 +3,21 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import time
+import uuid
 import os
 from pathlib import Path
 
-from PySide6.QtCore import QObject
+from PySide6.QtCore import QObject, Signal, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 
 class SingleInstanceGuard(QObject):
     """Own a local endpoint and distinguish a live GUI from a stale endpoint."""
+
+    paths_received = Signal(list)
+    MAX_MESSAGE = 1024 * 1024
 
     PING = b"2byteasr-ping\n"
     PONG = b"2byteasr-pong\n"
@@ -20,10 +26,15 @@ class SingleInstanceGuard(QObject):
         super().__init__(parent)
         self.name = str(name)
         self.server = QLocalServer(self)
+        self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self.server.newConnection.connect(self._answer_pending_connections)
         self._owns_endpoint = False
         self._mutex_handle: int | None = None
         self._last_owner_responded = False
+        self._requests = []
+        self._seen_requests = {}
+        self._buffers = {}
+        self._receiver_ready = False
 
     @classmethod
     def application_name(cls, root: str | Path | None = None) -> str:
@@ -111,20 +122,95 @@ class SingleInstanceGuard(QObject):
         socket.disconnectFromServer()
         return self.PONG in response
 
+    def enable_receiver(self):
+        self._receiver_ready = True
+        pending, self._requests = self._requests, []
+        for paths in pending:
+            self.paths_received.emit(paths)
+
+    def forward(self, paths, *, timeout_ms=1500, request_id=None):
+        request_id = request_id or uuid.uuid4().hex
+        payload = json.dumps({"version": 1, "id": request_id, "paths": list(paths)},
+                             ensure_ascii=False).encode("utf-8") + b"\n"
+        if len(payload) > self.MAX_MESSAGE:
+            return False
+        socket = QLocalSocket()
+        deadline = time.monotonic() + timeout_ms / 1000
+        remaining = lambda: max(1, int((deadline - time.monotonic()) * 1000))
+        socket.connectToServer(self.name)
+        if not socket.waitForConnected(remaining()):
+            socket.abort()
+            return False
+        socket.write(payload)
+        socket.flush()
+        response = bytearray()
+        while time.monotonic() < deadline:
+            if socket.bytesAvailable() or socket.waitForReadyRead(remaining()):
+                response.extend(bytes(socket.readAll()))
+                if b"\n" in response:
+                    break
+            else:
+                break
+        socket.abort()
+        try:
+            reply = json.loads(response.split(b"\n", 1)[0])
+            return reply.get("accepted") is True and reply.get("id") == request_id
+        except (ValueError, TypeError):
+            return False
+
     def _answer_pending_connections(self) -> None:
         while self.server.hasPendingConnections():
             socket = self.server.nextPendingConnection()
             if socket is None:
                 continue
+            self._buffers[socket] = bytearray()
+            socket.disconnected.connect(lambda current=socket: self._forget_socket(current))
             socket.readyRead.connect(lambda current=socket: self._answer_socket(current))
+            timer = QTimer(socket)
+            timer.setSingleShot(True)
+            timer.timeout.connect(socket.abort)
+            timer.start(5000)
             if socket.bytesAvailable():
                 self._answer_socket(socket)
 
+    def _forget_socket(self, socket):
+        self._buffers.pop(socket, None)
+        socket.deleteLater()
+
     def _answer_socket(self, socket: QLocalSocket) -> None:
-        request = bytes(socket.readAll())
-        if self.PING in request:
-            socket.write(self.PONG)
-            socket.flush()
+        request = self._buffers.setdefault(socket, bytearray())
+        request.extend(bytes(socket.readAll()))
+        if len(request) > self.MAX_MESSAGE:
+            socket.abort()
+            return
+        if b"\n" not in request:
+            return
+        line = bytes(request).split(b"\n", 1)[0]
+        if line + b"\n" == self.PING:
+            response = self.PONG
+        else:
+            try:
+                payload = json.loads(line)
+                paths, request_id = payload["paths"], payload["id"]
+                if (payload.get("version") != 1 or not isinstance(request_id, str)
+                    or not 1 <= len(request_id) <= 64 or not isinstance(paths, list)
+                    or len(paths) > 4096 or any(not isinstance(p, str) or "\0" in p for p in paths)):
+                    raise ValueError("invalid request")
+                if request_id not in self._seen_requests:
+                    if not self._receiver_ready and len(self._requests) >= 64:
+                        raise ValueError("startup queue full")
+                    self._seen_requests[request_id] = True
+                    if len(self._seen_requests) > 1024:
+                        self._seen_requests.pop(next(iter(self._seen_requests)))
+                    if self._receiver_ready:
+                        self.paths_received.emit(paths)
+                    else:
+                        self._requests.append(paths)
+                response = json.dumps({"id": request_id, "accepted": True}).encode() + b"\n"
+            except (ValueError, KeyError, TypeError):
+                response = b'{"accepted":false}\n'
+        socket.write(response)
+        socket.flush()
         socket.disconnectFromServer()
 
     @property

@@ -21,7 +21,6 @@ import traceback
 from twobyteasr.startup_trace import mark as _startup_mark
 
 
-_startup_mark("PYTHON_ENTRY")
 
 
 PIPELINE_BUILD_ID = "2026.08.10-v7.18-asr-result-schema-v2"
@@ -169,6 +168,25 @@ def main() -> int:
 
     multiprocessing.freeze_support()
     os.environ["TWOBYTEASR_PROCESS_ROLE"] = "main-gui"
+    from twobyteasr.media_intake import parse_media_arguments
+    media_arguments = parse_media_arguments(sys.argv[1:])
+    _startup_mark("PYTHON_ENTRY")
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.single_instance import SingleInstanceGuard
+    app = QApplication.instance() or QApplication([sys.argv[0]])
+    _startup_mark("EARLY_QT_READY")
+    instance_guard = SingleInstanceGuard(SingleInstanceGuard.application_name(application_root()))
+    if not instance_guard.acquire():
+        if instance_guard.forward(media_arguments):
+            return 0
+        # A crashed owner releases the OS mutex. A hung live owner is not safe to steal.
+        if not instance_guard.acquire():
+            _show_error("2ByteASR 暂时无法接收文件",
+                        "现有实例未确认接收。请稍后重试；如窗口无响应，请关闭该实例后重开。文件没有被修改。")
+            return 2
+    _startup_mark("EARLY_INSTANCE_OWNER")
+    app._instance_guard = instance_guard
+    app.aboutToQuit.connect(instance_guard.release)
     # Ensure we have a record even for very early interpreter crashes.
     packaged = bool(getattr(sys, "frozen", False))
     if packaged:
@@ -236,7 +254,8 @@ def main() -> int:
             moss_firered_pipeline,
             None,
             select_media=False,
-            initial_paths=sys.argv[1:],
+            initial_paths=media_arguments,
+            instance_guard=instance_guard,
         )
         _append_startup_log(f"run_desktop_app returned {rc}")
     except SystemExit as exit_request:

@@ -53,6 +53,7 @@ internal static class TwoByteAsrLauncher
                 packagedInfo.FileName = packagedApp;
                 packagedInfo.Arguments = packagedArguments.ToString().TrimStart();
                 packagedInfo.WorkingDirectory = Path.GetDirectoryName(packagedApp);
+                packagedInfo.EnvironmentVariables["TWOBYTEASR_INVOKER_CWD"] = Environment.CurrentDirectory;
                 packagedInfo.UseShellExecute = false;
                 packagedInfo.CreateNoWindow = true;
                 packagedInfo.EnvironmentVariables["TWOBYTEASR_PROCESS_START_MS"] =

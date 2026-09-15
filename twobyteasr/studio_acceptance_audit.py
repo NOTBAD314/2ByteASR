@@ -75,6 +75,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'windows-file-workflow':
+        from .windows_file_workflow_audit import start
+        start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'terminology-polish':
         from .terminology_polish_audit import start
         start(window,output)

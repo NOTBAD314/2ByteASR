@@ -5568,18 +5568,8 @@ class MainWindow(QWidget):
 
     @staticmethod
     def _supported_paths(paths):
-        accepted = []
-        seen = set()
-        for raw_path in paths or ():
-            path = Path(str(raw_path)).expanduser()
-            if not path.is_file() or path.suffix.lower() not in SUPPORTED_MEDIA_SUFFIXES:
-                continue
-            resolved = str(path.resolve())
-            identity = os.path.normcase(resolved)
-            if identity not in seen:
-                accepted.append(resolved)
-                seen.add(identity)
-        return accepted
+        from .media_intake import validate_media_paths
+        return validate_media_paths(paths, check_readable=False)[0]
 
     def _set_drop_active(self, active: bool):
         if not hasattr(self, "media_frame"):
@@ -6232,8 +6222,13 @@ class MainWindow(QWidget):
             return
         paths = _select_media_paths(self)
         if paths:
-            self.media_paths = self._supported_paths(paths)
-            self._refresh_media_summary()
+            self.import_media(paths, replace=True)
+
+    def import_media(self, paths, *, replace=False):
+        from .desktop_intake import DesktopIntake
+        if not hasattr(self, "_desktop_intake"):
+            self._desktop_intake = DesktopIntake(self)
+        self._desktop_intake.submit(paths, replace=replace)
 
     def dragEnterEvent(self, event):
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
@@ -6275,9 +6270,7 @@ class MainWindow(QWidget):
             event.ignore()
             return
         # 追加而非替换：提示文案是“可继续拖入另一批素材”，第二批应与第一批合并
-        self.media_paths = _merge_media_paths(self.media_paths, accepted)
-        _remember_media_directory(accepted)
-        self._refresh_media_summary()
+        self.import_media(paths)
         event.acceptProposedAction()
 
     def _auto_enable_terms(self, value: str):
@@ -8779,6 +8772,7 @@ def run_desktop_app(
     *,
     select_media: bool = True,
     initial_paths=(),
+    instance_guard=None,
 ) -> int:
     _configure_windows_app_identity()
     app = QApplication.instance() or QApplication(sys.argv)
@@ -8805,7 +8799,7 @@ def run_desktop_app(
     apply_application_theme(app)
     _register_bundled_fonts()
     app.setFont(_app_font())
-    instance_guard = _acquire_instance_lock()
+    instance_guard = instance_guard or _acquire_instance_lock()
     if instance_guard is None:
         _show_error(
             "2ByteASR 已在运行",
@@ -8814,7 +8808,7 @@ def run_desktop_app(
         return 2
     app._instance_guard = instance_guard
     app.aboutToQuit.connect(instance_guard.release)
-    media_paths = MainWindow._supported_paths(initial_paths)
+    media_paths = []
     # 四十八轮（agy EXE 评审发现）：argv 里的 .2byteproj 工程此前被
     # _supported_paths（只认媒体后缀）丢弃 → 传工程启动回退识别首页。
     # 工程参数直接进 Studio 编辑态（与"最近工程卡片"同一条 open_studio_project 链）。
@@ -8824,13 +8818,19 @@ def run_desktop_app(
         if candidate.is_file() and candidate.suffix.lower() in {".2byteasrproj", ".2byteproj"}:
             startup_project_path = str(candidate.resolve())
             break
-    if select_media and not media_paths and not startup_project_path:
+    if select_media and not initial_paths and not startup_project_path:
         media_paths = _select_media_paths()
         if not media_paths:
             instance_guard.release()
             return 0
     _startup_mark("SETTINGS_LOADED")
-    window = MainWindow(media_paths, legacy, pipeline, startup_self_test)
+    window = MainWindow([], legacy, pipeline, startup_self_test)
+    from .desktop_intake import DesktopIntake
+    window._desktop_intake = DesktopIntake(window)
+    instance_guard.paths_received.connect(window._desktop_intake.receive_external)
+    QTimer.singleShot(0, instance_guard.enable_receiver)
+    if media_paths or (initial_paths and not startup_project_path):
+        QTimer.singleShot(0, lambda: window.import_media(media_paths or initial_paths))
     if startup_project_path:
         # 首帧后再开工程：窗口刚 show 时 splitter 尺寸未定，立即打开会把
         # 时间线宿主压扁（EXE 实测 39px）。等布局稳定后走同一条编辑链。
