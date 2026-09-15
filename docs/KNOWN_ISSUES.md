@@ -5,6 +5,10 @@
 
 ## 🔴 用户可见故障
 
+### 2026-09-15：ASR离线自检夹具缺少coverage回执（自检债务）
+
+`stage9_acceptance_audit.sender`仍返回旧`cues/edits`模拟内容，缺少校对v3要求的完整`checked_ids`；生产校对因此正确执行一次格式修复，使自检`len(sent)==2`断言失败。源码和独立验收包e632528均为3次模拟请求，same_http_snapshot/exact_text/cache_replay/provider_idle检查正常，实际联网/CLI均0。真实正常UI的6批96条缓存重放及保存重开在该包通过。暂不修改生产或断言掩盖差异；应补齐模拟回执并校验polish成功覆盖后再关闭。证据`tmp/acceptance-package-20260915/{source-asr-selftest,asr-selftest,package-verification.json}`。
+
 ### 2026-09-12：严格字幕交界、重叠与native播放重影未关闭
 
 单说话人60fps native1000句零错帧；三路短无缝与1ms空隙生产导出各13边界帧通过，但不能泛化。最新1000条高级静态27/HTML39个采样仍为上一cue；观察线程投递队列通常<1ms，部分overlay IPC确认跨视频刷新，尚未将位图变更绑定同一呈现帧。双说话人24fps静态20句另有2个旧cue采样，59.94fps的100ms重叠静态/HTML各6个采样只显示单cue。入口为`CaptionBoundaryPublisher`、`StudioAdvancedFlowMixin._prepare_caption_pixels`及单cue前景合成。

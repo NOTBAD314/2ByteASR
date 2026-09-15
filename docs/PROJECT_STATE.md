@@ -1,5 +1,9 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-15 · 独立验收包已按追加指令生成**：`dist/cli-acceptance-20260915/2ByteASR/2ByteASR.exe`，e632528 / SourceSHA `f4207a1c16a207df89bf1efbad670ca75da2c3f3dbfc1752a82bb64ee755c58a`（597输入），与2753项完整回归的生产源码相同。Build Truth585原文件/309编译模块零差异；包内正常UI6批96条15.9秒、保存新进程重开通过，用户配置不变，新增模型调用0；字幕离线15门和清理构建目录后复验通过。ASR旧离线夹具缺coverage回执，源/包均出现3次模拟请求而断言期望2次，明确未计通过并录入KNOWN_ISSUES。默认包保持8cd1730；高级短cue/重叠/严格播放/AI旧门仍未过。包内身份、使用说明及清理回执见[打包计划](exec-plans/completed/2026-09-15-independent-acceptance-package.md)。
+
+本次独立包16292文件/1641792312字节，无重解析链接，随包有SHA清单。追加tmp清理删除1280个生成缓存/本轮构建中间目录、1917文件/8936835985字节；tmp逻辑48641528718→39795288777字节（48.64→39.80GB），起止扫描错误0。旧37环境及用户数据/验收原件保留，默认入口与用户README哈希保持；本次独立打包/清理计划完成，原CLI未过项计划仍active。
+
 **2026-09-15 · Windows 桌面工作流**：正式根 `2ByteASR.exe` 转交默认完整 `dist/2ByteASR`，本轮最终包8cd1730，SourceSHA `10e750e46b296a0f9546a30972d04d66cb06664ffb6d727430b26f0eb37bb110`，597构建输入/585原文件/309编译模块，Build Truth零差异。新增轻量CLI、现有single-instance多文件转交及统一异步媒体入口；23项相关测试通过。此包包含构建时其他并行任务代码，**不代表旧字幕/播放/AI严格门已通过**。默认旧包和启动器可从 `tmp/windows-file-workflow/default-backup/` 恢复。原生DOpus Everything Local/Global已验证范围；Listary动作配置已保存，实际菜单点击受桌面工具接口限制，计划仍active。详见 [Windows工作流](integrations/windows-file-workflow.md)、ADR0034和活动计划。
 
 **2026-09-15 · 本轮字幕修复与默认包身份**：默认EXE现为上文另一任务的8cd1730。本轮对最终源码cfa30d4 / SourceSHA `f4207a1c16a207df89bf1efbad670ca75da2c3f3dbfc1752a82bb64ee755c58a`（597输入）只读核对，309编译模块均相同，唯一原文件差异是最终更新的回归脚本 `scripts/run_test_suite.py`。当前默认包包含本轮生产修复，但不是最终源码完全同字节的字幕验收包，播放/AI门仍未通过。下文“默认旧包99df3e1”仅指报错/接手时。最终源码正常UI缓存重放17.0秒、6批/96条、保存新进程重开通过，新增模型调用0；一次完整314文件回归2753 passed/0 failed/0 errors/0 skipped，所有进程正常退出，编译/发布卫生/起止源码及测试指纹全部通过。用户已有README哈希不变。详见[精简交接](reports/archive/2026-09-15-cli-terminology/README.md)。
