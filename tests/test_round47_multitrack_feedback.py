@@ -168,7 +168,9 @@ def test_audio_master_command_toggles_to_mix_all_and_back():
     assert audio_master_track_id(project) == "V1"
     stack.undo()
     # 回到构造时默认（follow_active_video，无配置 master）。
-    assert audio_master_mode(project) in {"follow_active_video", "manual"}
+    assert audio_master_mode(project) == 'mix_all'
+    assert audio_master_track_id(project) == ''
+    assert not any(t.soloed for t in (*project.video_tracks,*project.audio_tracks))
 
 
 # ---------------------------------------------------------------------------

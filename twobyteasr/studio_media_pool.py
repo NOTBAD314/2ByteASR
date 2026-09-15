@@ -606,6 +606,9 @@ def effective_audio_master_track_id(
 def set_audio_master_track(project: SubtitleProject, track_id: str) -> None:
     track_by_id(project, track_id)
     project.studio_state["audio_master_track_id"] = str(track_id)
+    # This legacy setter is an explicit user/command choice. Import and
+    # hydration never call it; their default remains mix_all.
+    project.studio_state["audio_master_mode"] = "manual"
 
 
 def media_usage(project: SubtitleProject) -> dict[str, bool]:

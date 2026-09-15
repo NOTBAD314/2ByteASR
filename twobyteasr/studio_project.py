@@ -750,9 +750,9 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
     for asset in project.media_pool:
         if materialize_unreferenced_audio is not True and asset.asset_id not in materialize_unreferenced_audio:continue
         video_metadata = _mapping(asset.video_metadata)
-        has_video = bool(video_metadata.get("has_video", True)) and bool(
-            int(video_metadata.get("width", 0) or 0) or int(video_metadata.get("height", 0) or 0)
-        )
+        # Missing dimensions are unknown, not evidence of pure audio. A
+        # metadata-less video import must not gain a duplicate standalone A.
+        has_video = video_metadata.get("has_video") is not False
         if not _asset_has_audio(asset) or asset.asset_id in video_asset_ids or asset.asset_id in audio_asset_ids:
             continue
         if has_video:
