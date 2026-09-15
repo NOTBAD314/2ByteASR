@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-15 · CLI 词库/校对 P0 正在实施，未交付新包**：入口 acdc3b84；精确失败任务 c9e07c7c46644307939735d276c8f3fa 来自默认旧包 99df3e1 / Grok4.6，日志对应 33636/30509 字符守卫及多批 CreateProcess 前失败。当前源码已含上轮 Grok 文件输入，另发现检索被禁、通用重试/装箱和并发适配器所有权缺口。首轮传输复现 5过6败，修后定向22过；校对/断句/缓存/Codex另一组38过。均为隔离离线测试，真实CLI生产闭环、完成汇总、旧播放门及一次完整回归待续；默认旧EXE保持。见[本轮计划](exec-plans/active/2026-09-15-cli-terminology-polish.md)。
+
 **2026-09-12 · 存储/字幕交界/CLI本轮收尾，未达到新包条件**：生产源码冻结于`9cc8544`，SourceSHA `93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b`（590输入）。完整309文件主跑为2699 passed/0 failed/0 JUnit errors/1 skipped，另1文件进程崩溃；缺失拼接媒体改为自生成实际视频，诊断测试持有QApplication到清理结束，两完整文件复测15 passed。按文件最新结果合并覆盖2702 passed/0 failed/0 errors/0 skipped，明确来自主跑+补测两轮，编译与发布卫生通过。[完整原始结果](reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/summary.json)、[最新逐文件覆盖](reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/current-test-coverage.json)。
 
 已通过：df50官方文件输入argv44358→10671；cfd/fbbc三次DeepSeek技术重放；180px长句/显式换行三路四DPI512门；单说话人native1000条；三路1ms间隙短导出各13边界帧；P6.2 22门；三路57.55秒导出各3453帧完整解码/PTS/音频/20句正文；真实取消932.554ms/27门。

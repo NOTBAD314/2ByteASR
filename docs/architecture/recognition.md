@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-15 CLI 预算收口（实施中）：provider_input_budget 分开记录输入字符/UTF8、序列化大小、输入与输出 token 预留及经过 processes.canonical_subprocess_command 的实际 Windows UTF16 命令长度。Grok prompt-file、agy 单 user event stdin、Codex stdin 复用 CLIProvider 进程边界。broker 每个 CLI 请求独立适配器进程/诊断状态；polishing 按最终 messages 装箱，整条异常仅局部回退，子批次沿原外层并发池顺序执行。polished-v31 / correction-edits-v2 版本化失效旧成功缓存，不删除旧数据。真实 CLI 与完整 UI 闭环尚待本轮验收。
+
 2026-09-10追加：caption_arbitration按cue中文字符做最小编辑对齐，将FireRed/Qwen双路局部支持与争议首字分开。原短同音安全规则保留、数量不自动替换；候选/时间/对齐/来源/理由经SpeechSegment进入asr_evidence。模型刷新不能覆盖studio_state.manual_caption_text。文本共识不等于声学验证，详见ADR-0023。
 
 > 深入转写/仲裁/断句/输出时读本文。总览见根目录 `ARCHITECTURE.md`。

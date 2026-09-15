@@ -657,6 +657,12 @@ def run_cached_api_batch(
     diagnostics=None,
 ):
     """逐批保存成功的 DashScope 结果；单批失败不会拖累其余批次缓存。"""
+    owner = get_runtime_context()
+    def require_current():
+        if get_runtime_context() is not owner or bool(getattr(owner.cancellation_token,'is_cancelled',False)):
+            from .service import CancelledError
+            raise CancelledError('已取消或被替换的任务不能读取/写入本次校对结果。')
+    require_current()
     if stage not in ("polished", "grouped"):
         raise ValueError(f"不支持的 API 逐批缓存阶段：{stage}")
     from .asr_provider_snapshot import GroupedBatchResult, GROUP_CACHE_VERSION, task_provider_snapshot
@@ -706,6 +712,7 @@ def run_cached_api_batch(
 
     with capture_review_items() as batch_review_items:
         value = runner()
+    require_current()
     extend_review_items(batch_review_items)
     used_fallback = any(
         item.get("category") in set(fallback_categories)
@@ -716,6 +723,7 @@ def run_cached_api_batch(
         and validator is not None and validator(value)
     )
     if not used_fallback and validated_ai:
+        require_current()
         os.makedirs(batch_dir, exist_ok=True)
         atomic_write_json(
             cache_path,

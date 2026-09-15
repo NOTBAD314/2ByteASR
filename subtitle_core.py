@@ -633,7 +633,7 @@ def validate_grouping_boundaries_with_llm(
     try:
         from twobyteasr.ai_providers import provider_for_stage
         content = provider_for_stage(snapshot.execution_settings(), "group", sender=post_chat_completion).complete(
-            messages, stage="grouped_validate", max_tokens=min(4096, max(512, total_length * 2)),
+            messages, stage="grouped_validate", operation_kind='group', max_tokens=min(4096, max(512, total_length * 2)),
             temperature=0.0, timeout=snapshot.timeout_policy.total, _timeout_policy=snapshot.timeout_policy,
             request_diagnostics=diag, enable_thinking=False, response_format={"type": "json_object"},
             cancel_check=lambda: bool(getattr(get_runtime_context().cancellation_token, "is_cancelled", False)),
@@ -1670,7 +1670,7 @@ CACHE_STAGE_VERSIONS = {
 
 # API 阶段只依赖各自逻辑版本，不再散列整个 6800 行模块。以后修改时间轴、
 # 输出或日志不会无故让全文校对和全文断句缓存失效。
-POLISH_LOGIC_VERSION = "polish-v30-provider-scoped-structured-output"
+POLISH_LOGIC_VERSION = "polish-v31-budgeted-requests-and-partial-cache"
 GROUP_LOGIC_VERSION = "group-v59-word-safe-comfort-length"
 TIMING_LOGIC_VERSION = "timing-v10-reading-rate-guard"
 

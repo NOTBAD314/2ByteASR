@@ -64,6 +64,39 @@ POLISH_OUTPUT_TOKENS = 4096
 POLISH_RETRY_OUTPUT_TOKENS = (8192, 16384)
 STRUCTURED_SPLIT_MAX_DEPTH = 3
 
+
+class PolishBatchResult(dict):
+    def __init__(self, values=(), *, succeeded=None, failures=None, batches=1):
+        super().__init__(values)
+        self.succeeded = set(self) if succeeded is None else set(succeeded)
+        self.failures = dict(failures or {})
+        self.batches = batches
+
+
+def _scoped_correction_body(body):
+    """Keep all editable evidence; select glossary material relevant to this batch."""
+    text = '\n'.join(str(row.get(key) or '') for row in body['cues'] for key in (
+        'primary_text', 'firered_aed_asr', 'moss_asr', 'qwen3_asr', 'firered_llm_asr'))
+    related = set()
+    for row in body['cues']:
+        for item in row.get('nearby_glossary_candidates', []):
+            if isinstance(item, str):
+                related.add(item)
+            elif isinstance(item, dict):
+                related.update(str(v) for v in item.values() if isinstance(v, str))
+    def relevant(value):
+        return bool(value) and (str(value) in text or str(value) in related)
+    body['glossary_reference'] = [x for x in body['glossary_reference'] if relevant(x)]
+    body['repeated_moss_term_candidates'] = [x for x in body['repeated_moss_term_candidates'] if relevant(x.get('term'))]
+    body['approved_global_term_mappings'] = [x for x in body['approved_global_term_mappings'] if relevant(x.get('from')) or relevant(x.get('to'))]
+    evidence = dict(body['enabled_glossary_evidence'])
+    evidence['canonical_terms'] = [x for x in evidence.get('canonical_terms', []) if relevant(x)]
+    evidence['aliases'] = [x for x in evidence.get('aliases', []) if relevant(x.get('alias')) or relevant(x.get('canonical'))]
+    evidence['wrong_to_correct_mappings'] = [x for x in evidence.get('wrong_to_correct_mappings', []) if relevant(x.get('wrong')) or relevant(x.get('correct'))]
+    body['enabled_glossary_evidence'] = evidence
+    body['context_access'] = 'context_before/context_after are read-only; only cues IDs are editable'
+    return body
+
 def call_correction_api(
     segment_batch,
     glossary,
@@ -79,8 +112,19 @@ def call_correction_api(
     batch_index=None,
     batch_total=None,
     _split_depth=0,
+    _messages_only=False,
+    _planned=False,
+    _cache_context=None,
+    _retry_budget=None,
 ):
     runtime_context = get_runtime_context()
+    cancelled = lambda: (get_runtime_context() is not runtime_context or bool(
+        getattr(runtime_context.cancellation_token, 'is_cancelled', False)))
+    if not _messages_only and cancelled():
+        from .service import CancelledError
+        raise CancelledError('校对任务已取消。')
+    if _retry_budget is None:
+        _retry_budget = [max(0, API_RETRIES-1)]
 
     baseline = {
         segment.segment_id: clean_subtitle_text(segment.text)
@@ -97,7 +141,7 @@ def call_correction_api(
             batch_index=batch_index,
             batch_total=batch_total,
         )
-        return baseline
+        return PolishBatchResult(baseline, succeeded=(), failures={x:'configuration_error' for x in baseline})
 
     if active_canonical_replacements():
         mapping_summary = "、".join(
@@ -204,7 +248,52 @@ def call_correction_api(
             for segment in segment_batch
         ],
     }
+    messages = [
+        {'role':'system','content':prompt},
+        {'role':'user','content':json.dumps(_scoped_correction_body(request_body),ensure_ascii=False,separators=(',',':'))},
+    ]
+    if _messages_only:
+        return messages
+    from .provider_input_budget import pack_items, failure_category, retry_delay, wait_retry
     from twobyteasr.asr_provider_snapshot import task_provider_snapshot, request_record
+    if not _planned:
+        def build(child):
+            return call_correction_api(child,glossary,context_before,context_after,media_title,
+                project_context,stable_term_candidates,approved_global_mappings,verified_terms,
+                glossary_evidence=glossary_evidence,_messages_only=True)
+        parts, rejected = pack_items(segment_batch,build,operation='polish',max_tokens=POLISH_OUTPUT_TOKENS)
+        if rejected or len(parts) > 1:
+            result = PolishBatchResult(baseline,succeeded=(),batches=0)
+            for cue, report in rejected:
+                result.failures[cue.segment_id]='request_too_large'
+                add_review_item(cue.start,'校对回退','单条字幕完整请求超过模型预算，仅此条保留原文。',cue.text,
+                    priority=3,severity='warning',batch_index=batch_index,batch_total=batch_total)
+                record_run_event('polishing_api_fallback',batch_index=batch_index,cue_ids=[cue.segment_id],
+                    category='request_too_large',request_budget=report)
+            record_run_event('llm_input_batch_split',stage='polished',batch_index=batch_index,
+                source_cue_count=len(segment_batch),child_cue_counts=[len(x) for x in parts],
+                rejected_ids=[x.segment_id for x,_ in rejected])
+            for number, child in enumerate(parts,1):
+                def run_child():
+                    return call_correction_api(child,glossary,context_before,context_after,media_title,
+                        project_context,stable_term_candidates,approved_global_mappings,verified_terms,
+                        glossary_evidence=glossary_evidence,abort_event=abort_event,
+                        batch_index=f'{batch_index}.{number}',batch_total=batch_total,_planned=True,
+                        _cache_context=_cache_context,_retry_budget=_retry_budget,_split_depth=_split_depth)
+                if _cache_context is None:
+                    value=run_child()
+                else:
+                    value=run_cached_api_batch('polished',_cache_context,
+                        {'protocol':'correction-edits-v2-budgeted','messages':build(child)},run_child,
+                        decoder=lambda v:{int(k):text for k,text in (v or {}).items()},
+                        fallback_categories=('校对回退',),provider_snapshot=task_provider_snapshot('polish'))
+                if set(value) != {x.segment_id for x in child}:
+                    raise ValueError('校对子批次合并 ID 不完整或越权。')
+                result.update(value)
+                result.succeeded.update(getattr(value,'succeeded',set(value)))
+                result.failures.update(getattr(value,'failures',{}))
+                result.batches+=getattr(value,'batches',1)
+            return result
     from twobyteasr.ai_providers import provider_for_stage
     snapshot = task_provider_snapshot("polish")
     endpoint = snapshot.endpoint()
@@ -218,21 +307,16 @@ def call_correction_api(
         started = time.perf_counter()
         try:
             return provider.complete(
-                working_messages, stage="polished", batch_index=batch_index,
+                working_messages, stage="polished", batch_index=batch_index, operation_kind='polish',
                 max_tokens=POLISH_OUTPUT_TOKENS, temperature=0.0,
                 timeout=snapshot.timeout_policy.total, _timeout_policy=snapshot.timeout_policy,
                 request_diagnostics=diag,
-                cancel_check=lambda: bool(abort_event is not None and abort_event.is_set()) or bool(
-                    getattr(get_runtime_context().cancellation_token, "is_cancelled", False)),
+                cancel_check=lambda: cancelled() or bool(abort_event is not None and abort_event.is_set()),
                 enable_thinking=False, response_format={"type": "json_object"},
             )
         finally:
             diag["total_duration_ms"] = round((time.perf_counter()-started)*1000, 3)
             record_run_event("asr_provider_request", **diag)
-    messages = [
-        {"role": "system", "content": prompt},
-        {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
-    ]
 
     last_error = None
     last_category = "request_error"
@@ -328,10 +412,16 @@ def call_correction_api(
                         f"           {segment.text} -> {corrected}"
                     )
                 validated[segment.segment_id] = corrected
-            return validated
+            if cancelled():
+                from .service import CancelledError
+                raise CancelledError('校对任务已取消，丢弃迟到结果。')
+            return PolishBatchResult(validated)
         except Exception as exc:
             last_error = exc
-            last_category = getattr(exc, "category", "request_error")
+            last_category = failure_category(exc)
+            if cancelled() or last_category == 'cancelled':
+                from .service import CancelledError
+                raise CancelledError('校对任务已取消。') from exc
             if content:
                 diagnostics = get_last_llm_response_diagnostics()
                 if diagnostics.get("finish_reason") in {"length", "max_tokens"}:
@@ -373,10 +463,13 @@ def call_correction_api(
                 "structured_output_truncated_before_answer",
             }:
                 break
+            delay=retry_delay(exc,attempt)
+            if delay is None or _retry_budget[0] <= 0:
+                break
             if attempt < API_RETRIES:
+                _retry_budget[0] -= 1
                 if content:
                     working_messages = messages + [
-                        {"role": "assistant", "content": content[:6000]},
                         {
                             "role": "user",
                             "content": (
@@ -393,9 +486,10 @@ def call_correction_api(
                     attempt=attempt + 1,
                     category=(category if content else getattr(exc, "category", "request_error")),
                 )
-                delay = 2 ** (attempt - 1)
                 print(f"   [重试] 云端校对暂未成功，{delay} 秒后重试（{attempt}/{API_RETRIES}）")
-                time.sleep(delay)
+                if not wait_retry(delay,cancelled):
+                    from .service import CancelledError
+                    raise CancelledError('校对任务已取消。')
 
     if (
         last_category in {
@@ -416,9 +510,9 @@ def call_correction_api(
             child_cue_counts=[midpoint, len(segment_batch) - midpoint],
             category=last_category,
         )
-        merged = {}
+        merged = PolishBatchResult(succeeded=(),batches=0)
         for child in (segment_batch[:midpoint], segment_batch[midpoint:]):
-            merged.update(call_correction_api(
+            child_result=call_correction_api(
                 child,
                 glossary,
                 context_before,
@@ -433,7 +527,12 @@ def call_correction_api(
                 batch_index=batch_index,
                 batch_total=batch_total,
                 _split_depth=_split_depth + 1,
-            ))
+                _cache_context=_cache_context,_retry_budget=_retry_budget,
+            )
+            merged.update(child_result)
+            merged.succeeded.update(getattr(child_result,'succeeded',set(child_result)))
+            merged.failures.update(getattr(child_result,'failures',{}))
+            merged.batches+=getattr(child_result,'batches',1)
         return merged
 
     print(f"   [警告] 云端校对失败，当前批次保留 ASR 原文：{last_error}")
@@ -454,7 +553,7 @@ def call_correction_api(
         batch_index=batch_index,
         batch_total=batch_total,
     )
-    return baseline
+    return PolishBatchResult(baseline,succeeded=(),failures={x:last_category for x in baseline})
 
 
 def boundary_overlap_length(left, right, limit=3):
@@ -840,6 +939,7 @@ def polish_subtitles(segments, media_title, cache_context=None):
                 abort_event=correction_abort_event,
                 batch_index=index,
                 batch_total=len(batches),
+                _cache_context=cache_context,
             )
         with capture_review_items() as review_items:
             if cache_context is not None:
@@ -864,11 +964,13 @@ def polish_subtitles(segments, media_title, cache_context=None):
             cue_count=len(batch),
             elapsed_seconds=round(elapsed_seconds, 3),
         )
-        adjudicated_ids = (
+        adjudicated_ids = getattr(batch_result, 'succeeded', None)
+        if adjudicated_ids is None:
+            adjudicated_ids = (
             set()
             if any(item.get("category") == "校对回退" for item in review_items)
             else {segment.segment_id for segment in batch}
-        )
+            )
         return index, batch_result, review_items, adjudicated_ids
 
     results = {}
@@ -897,7 +999,11 @@ def polish_subtitles(segments, media_title, cache_context=None):
             results[("adjudicated", index)] = adjudicated_ids
             extend_review_items(review_items)
     for index in range(1, len(jobs) + 1):
+        if set(results[index]) & set(polished_by_id):
+            raise ValueError('校对合并返回重复字幕 ID。')
         polished_by_id.update(results[index])
+    if set(polished_by_id) != set(baseline_by_id):
+        raise ValueError('校对合并返回缺失或未知字幕 ID。')
 
     adjudicated_ids = set().union(*(
         results.get(("adjudicated", index), set())
@@ -938,8 +1044,16 @@ def polish_subtitles(segments, media_title, cache_context=None):
         segment.text = normalize_output_text(
             polished_by_id.get(segment.segment_id, segment.text)
         )
-        if not content_only(segment.text):
-            continue
-        segment.segment_id = len(normalized_segments) + 1
         normalized_segments.append(segment)
+    success_batches=sum(not getattr(results[index],'failures',{}) for index in range(1,len(jobs)+1))
+    failure_counts={}
+    for index in range(1,len(jobs)+1):
+        for category in getattr(results[index],'failures',{}).values():
+            failure_counts[category]=failure_counts.get(category,0)+1
+    summary=dict(success_batches=success_batches,fallback_batches=len(jobs)-success_batches,
+        success_cues=len(adjudicated_ids),fallback_cues=len(segments)-len(adjudicated_ids),
+        failure_categories=failure_counts,terminology=getattr(get_runtime_context(),'terminology_status',{}),
+        retry_action='retry_failed_polish',retry_reuses_successful_batches=True)
+    get_runtime_context().polishing_summary=summary
+    record_run_event('polishing_summary',**summary)
     return apply_final_segment_boundary_dedup(normalized_segments)

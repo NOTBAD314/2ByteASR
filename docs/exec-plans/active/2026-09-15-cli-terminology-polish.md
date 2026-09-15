@@ -1,0 +1,53 @@
+# CLI 词库核验与校对生产闭环
+
+## Goal
+按 2026-09-15 用户完整续接要求，先关闭词库/校对长输入 P0，再继续现有字幕边界、重叠、native 重影、AI 三稿闭环与严格播放门。共享传输及预算，不建立平行客户端。
+
+## Non-goals
+不改用户配置、工程/识别 schema、默认旧 EXE；不切换 Provider，不 push，不覆盖已有 README 修改。不删除旧缓存、环境、原片、唯一参考或 tmp 外文件；仅清理本轮拥有的可重建文件。无外部视觉审核。
+
+## Acceptance criteria
+- [ ] 运行路径/HEAD/SourceSHA/Provider/CLI 版本与历史错误逐项取证。
+- [ ] 术语、校对、断句、设计/精修/数值 patch 统一独立字符/字节/最终启动链 UTF16/token 预算及脱敏诊断。
+- [ ] 官方长输入协议；并发请求资源隔离、取消/超时/子进程退出后清理；模型预算仍生效。
+- [ ] 最终请求按 cue/候选边界预算分批；完整 ID、speaker、时序守恒；单条异常有界降级。
+- [ ] 联网有实际检索证据，保留已核验词及原自动改名门槛，全局冲突拒绝，三种核验状态独立。
+- [ ] 确定性错误不退避原样重试；局部成功缓存复用、回退不缓存；完成汇总及重试入口准确。
+- [ ] 29999/30000/30001/30509/33636、转义、超上下文、四并发、取消/超时、合并/部分失败与设计回归。
+- [ ] 同一已有 Grok CLI、隔离正常 UI、合成原神 13 词/80 候选/6 批等价工作量真实完成；保存新进程重开，真实费用/未知费用分别记录。
+- [ ] 后续旧问题按用户顺序实证；严格四门不放宽，旧 HTML 同 SHA 已知副本核查。
+- [ ] 最终同版本完整回归一次；满足已有构建门才一次独立包，否则准确源码入口/版本。更新状态/架构/精简交接并小步提交。
+
+## Current state
+入口 HEAD acdc3b84c2a3c7ecc1d188edf06afc9ec47e8b1a；已有用户修改 docs/reports/archive/2026-09-12-cli-playhead-html/README.md 保留。README(6).md 未以该名称提供，用户点名的正式交接为 docs/reports/archive/2026-09-12-storage-boundary-cli/README.md。已读取完整粘贴要求、AGENTS、架构总览、最新状态/对应计划及验证/Recognition 架构；其余活动文档继续按导航展开。
+
+## Tasks
+1. 只读版本、失败调用链、CLI 协议、tmp 起始体积与保护文件指纹。
+2. 复现当前生产入口；共享预算/传输/诊断和确定性错误分类。
+3. 按最终请求动态拆分、核验证据/状态、局部缓存和完成汇总。
+4. 定向自动化与真实隔离 UI 闭环，逐项记结果。
+5. 接续旧播放/AI 门，最终完整回归、交付版本及本轮 tmp 收尾。
+
+## Verification strategy
+复用 .venv-main；测试只隔离进程、QSettings、TEMP 和数据，禁止每文件复制依赖环境。原失败保留；真实调用与离线 fixture 明确标记。本轮工作目录 tmp/cli-terminology-20260915。真实调用使用既有 Grok 会话及 grok-4.6，配置仅隔离副本；不得读取/复制凭据。性能测试串行、无构建/编码并跑；所有 UI 结论须 runtime/像素证据。
+
+## Findings
+- 只读 CIM 查询没有运行中的 2ByteASR/Python/Grok/agy 实例。
+- 默认 dist/2ByteASR/2byteasr_build.json 和用户最后 build_identity 同为 99df3e1 / SourceSHA 6300cf30ea5491fd06dc940722bb1c7f617beae7d91a488cefe779b61aa43b6e（536 输入），frozen 路径是默认 dist。根 C# 启动器优先该 EXE。
+- 精确失败日志 auto_asr_20260912_215146_62284_a4af9e.jsonl，job c9e07c7c46644307939735d276c8f3fa，grok_account/grok-4.6。33636/30509 是旧字符守卫；多个批次 cli_pid=null 后 WinError206，具体抛出操作仍需旧代码/进程日志及隔离复现确认。
+- 当前 CLIProvider.complete 已统一 prepare_input，Grok >8000 argv 或图片使用 prompt-file。polishing/domain_terms 均走 provider_for_stage broker；当前问题不是仅设计入口接入。
+- Grok _request_command 默认 disable-web-search/deny*/空 tools；domain_terms 传 enable_search 未进入该命令，提示词联网不能算真实检索。
+- polishing 的 request_too_large 未进入拆分集合，仍进入通用时间退避；domain_terms 同样任意异常重试。broker 持有共享 adapter 的可变进程/诊断字段，需要并发所有权审计。
+- 当前 .venv-main 存在；沙箱内原生 psutil DLL 拒绝加载，后续必要原生验证使用审批后的同一环境，绝不通过新建环境绕开。
+
+## Decisions
+用户新消息授权本轮真实合成核验与正常生成；旧报告中上一轮调用次数上限/不再外发是历史数据，不是本轮指令。保持实际任务 Provider；用户随后 DeepSeek 成功日志不作为 Grok 修复证据。
+
+## Progress
+- 第一实现里程碑（尚非 P0 完成）：新增生产边界复现原为 5 过/6 败，共享文件/stdin、实际启动链预算、CreateProcess 206 分类、agy 思考/正文区分及 broker 请求实例隔离后，4 文件 22 项通过。随后校对完整请求装箱/单条拒绝/部分结果元数据、取消缓存守卫、断句确定性失败先拆分、Codex 共享输入预算及两个旧设计 argv 守卫清除，5 文件 38 项通过。两组运行分别记录，不合并称完整回归。证据 tmp/cli-terminology-20260915/{baseline,transport-r1,pipeline-r1}。
+- 本机 Grok 1.0.5 (5115b46bc9)、agy 1.2.1；官方 agy headless 文档明确 event=user/message.content 的 NDJSON、关闭 stdin 后等待当前 turn 完成，schema 接受文件路径。参考 https://antigravity.google/docs/cli/headless/ 。尚未真实模型验收，不把 mock 参数检查当真实收到正文。
+- SourceSHA 入场仍为 93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b（590）；tmp 660844 普通文件、逻辑 42698806998 B，3849 reparse 跳过，无扫描错误。GetCompressedFileSize 返回与逻辑字节相同，不能据此断言磁盘 allocation 四舍五入统计等于上轮口径；最终需按同口径复扫。用户最后活动 profile 已为 DeepSeek，隔离验收明确重用失败任务已有的 grok_account/grok-4.6，不修改当前用户设置。
+- 初始只读审计进行中，尚未生产修改、外发模型调用、清理或构建。
+
+## Blockers
+尚无需要用户输入的阻塞。剩余验收未执行，不宣称完成。

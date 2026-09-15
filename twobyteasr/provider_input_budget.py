@@ -32,6 +32,9 @@ POLICIES={
     'numeric_patch':InputPolicy(6000,4096,12288,0,0,0,128_000),
     'visual_feedback':InputPolicy(8000,6000,16384,1,960,120_000,400_000),
     'general':InputPolicy(32768,16384,65536,3,768,160_000,1_500_000),
+    'polish':InputPolicy(20000,8192,32768,0,0,0,180_000),
+    'domain_terms':InputPolicy(18000,8192,32768,0,0,0,160_000),
+    'group':InputPolicy(20000,8192,32768,0,0,0,180_000),
 }
 
 
@@ -51,11 +54,15 @@ def measure(messages,schema,max_tokens,operation,images,scope=None):
         content=message.get('content','')
         if isinstance(content,list):text.extend(str(block.get('text','')) for block in content if block.get('type')=='text')
         else:text.append(str(content))
-    text_bytes=len('\n'.join(text).encode('utf8'))
+    text_value='\n'.join(text)
+    text_bytes=len(text_value.encode('utf8'))
     schema_bytes=len(compact(schema).encode('utf8')) if schema is not None else 0
     image_tokens=sum(256+1024*math.ceil(item['width']*item['height']/(512*512)) for item in images)
-    estimate=math.ceil((text_bytes+schema_bytes)/3)+image_tokens
-    return dict(operation=operation,policy=asdict(POLICIES[operation]),text_utf8_bytes=text_bytes,
+    # Reserve the CLI role delimiters and protocol envelope as well as text.
+    # Model tokenization is unknown; this is an application bound, not billing.
+    envelope_bytes=sum(len(str(m.get('role','user')).encode('utf8'))+6 for m in messages)
+    estimate=math.ceil((text_bytes+schema_bytes+envelope_bytes)/3)+image_tokens
+    return dict(operation=operation,policy=asdict(POLICIES[operation]),input_characters=len(text_value),text_utf8_bytes=text_bytes,
         schema_utf8_bytes=schema_bytes,images=images,image_count=len(images),
         payload_utf8_bytes=len(compact(messages).encode('utf8'))+schema_bytes,
         input_token_estimate=estimate,image_token_reserve=image_tokens,output_token_reserve=int(max_tokens),
@@ -123,3 +130,78 @@ def prepare_input(messages, *, schema=None, max_tokens=3500, operation='general'
 
 def windows_argv_units(command):
     return len(subprocess.list2cmdline(list(command)).encode('utf-16-le'))//2+1
+
+
+def launch_budget(command):
+    """Measure the actual wrapper passed to CreateProcess, including cmd.exe."""
+    from .processes import canonical_subprocess_command
+    launch = [str(x) for x in canonical_subprocess_command(command)]
+    shell = any(str(x).lower().endswith(('cmd.exe', '.cmd', '.bat')) for x in launch[:5])
+    return dict(argv_utf16_units=windows_argv_units(launch), argv_limit=8000 if shell else 31500,
+                launch_chain=[str(x) for x in launch[:1]], shell_wrapper=shell)
+
+
+def pack_items(items, build_messages, *, operation, max_tokens, schema=None):
+    """Greedily pack complete items using their final serialized requests.
+
+    A rejected singleton is returned separately with its budget report. No text,
+    JSON, or editable item is truncated. The caller must report its fallback.
+    """
+    batches, rejected, current = [], [], []
+    for item in items:
+        trial = [*current, item]
+        try:
+            prepare_input(build_messages(trial), schema=schema, max_tokens=max_tokens, operation=operation)
+        except InputBudgetError:
+            if current:
+                batches.append(current)
+                current = []
+            try:
+                prepare_input(build_messages([item]), schema=schema, max_tokens=max_tokens, operation=operation)
+            except InputBudgetError as exc:
+                rejected.append((item, exc.report))
+            else:
+                current = [item]
+        else:
+            current = trial
+    if current:
+        batches.append(current)
+    return batches, rejected
+
+
+DETERMINISTIC_FAILURES = frozenset({
+    'request_too_large', 'payload_too_large', 'transport_length',
+    'authentication_required', 'cancelled', 'permission_denied', 'forbidden',
+    'configuration_error', 'not_installed', 'unsupported_cli', 'unsupported_search',
+    'model_unavailable',
+})
+
+
+def failure_category(error):
+    if getattr(error, 'winerror', None) == 206:
+        return 'transport_length'
+    return str(getattr(error, 'category', 'request_error'))
+
+
+def retry_delay(error, attempt):
+    """Bound server retry hints; deterministic failures never sleep."""
+    if failure_category(error) in DETERMINISTIC_FAILURES:
+        return None
+    response = getattr(error, 'response', None)
+    if getattr(response, 'status_code', None) in {400, 401, 403, 404}:
+        return None
+    hint = getattr(response, 'headers', {}).get('Retry-After') if response is not None else None
+    try:
+        return min(30.0, max(0.0, float(hint))) if hint is not None else min(8, 2 ** (attempt - 1))
+    except (ValueError, TypeError):
+        return min(8, 2 ** (attempt - 1))
+
+
+def wait_retry(seconds, cancel_check):
+    import time
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        if cancel_check():
+            return False
+        time.sleep(min(.05, max(0, until-time.monotonic())))
+    return not cancel_check()

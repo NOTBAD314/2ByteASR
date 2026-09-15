@@ -2545,9 +2545,7 @@ def refine_web_theme_design(
                         progress(f"CLI 输出：{detail[-120:]}")
 
             from .web_theme_compiler import REPAIR_SYSTEM
-            transport = str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
-            if transport in ('antigravity_cli','grok_cli') and len((REPAIR_SYSTEM+attempt_prompt).encode('utf-16-le'))//2 > 30500:
-                raise AIProviderError('完整原文超过当前CLI传输长度；保留原稿',category='payload_too_large')
+            # The shared provider owns file/stdin transport and model budgets.
             response_text = provider.complete(
                 [
                     {"role": "system", "content": REPAIR_SYSTEM},

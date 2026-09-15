@@ -208,11 +208,8 @@ def compile_theme(project,cue_id,instruction,runtime_settings=None,*,deadline_se
         nonlocal beat
         name={'理解字幕与画面':'art_direction','生成三个概念':'concepts','编写选定主题':'theme_code'}.get(phase,'hero' if phase.startswith('静态英雄帧') else 'theme_repair' if '修复' in phase else 'visual_review')
         begin_phase(name,phase,limits.theme if name in ('theme_code','theme_repair','hero') else budget)
-        transport=str(getattr(getattr(provider,'transport',None),'value',getattr(provider,'transport','')))
-        from .ai_providers import _messages_prompt
-        prompt_chars=len(_messages_prompt([dict(role='system',content=system),dict(role='user',content=prompt)]).encode('utf-16-le'))//2
-        if transport in ('antigravity_cli','grok_cli') and prompt_chars>30000:
-            raise AIProviderError('当前CLI无法容纳完整修复原文；已保留草稿，请缩小修改范围',category='payload_too_large')
+        # Shared adapter enforces context and actual transport budgets, including
+        # file/stdin. A prompt-character argv guard is invalid here.
         pending=[];partial=[];last_flush=time.monotonic();call_started=last_flush
         def event(kind,detail):
             nonlocal beat,last_flush

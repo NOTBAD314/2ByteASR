@@ -216,6 +216,16 @@ class CodexCLIProvider(CLIProvider):
         return command
 
     def complete(self,messages,*,timeout=120,cancel_check=None,json_schema=None,on_stream_event=None,**kwargs):
+        from .provider_input_budget import prepare_input, InputBudgetError, launch_budget
+        try:
+            messages,budget=prepare_input(messages,schema=json_schema,max_tokens=kwargs.get('max_tokens',3500),
+                operation=kwargs.get('operation_kind','general'),scope=kwargs.get('input_scope'),
+                crops=kwargs.get('image_crops'),comparison=kwargs.get('image_comparison',False))
+        except InputBudgetError as exc:
+            self.last_timings={'request_budget':exc.report}
+            if kwargs.get('request_diagnostics') is not None:
+                kwargs['request_diagnostics'].update(request_budget=exc.report,failure_stage='local_budget')
+            raise AIProviderError(str(exc),category='request_too_large') from exc
         self._verify_capabilities(cancel_check)
         seconds=max(timeout) if isinstance(timeout,tuple) else float(timeout)
         with tempfile.TemporaryDirectory(prefix="2byte-codex-design-") as directory:
@@ -254,11 +264,21 @@ class CodexCLIProvider(CLIProvider):
                 if kind in ('error','turn.failed'):
                     errors.append(redact_diagnostics(str(event.get('message') or event.get('error') or event)))
                 elif on_stream_event:on_stream_event('stage',str(kind))
-            prompt="You are a subtitle design provider. Return only the requested design. Do not use tools or inspect files.\n"+_messages_prompt(plain)
+            prompt="Return only the requested response. Do not use tools or inspect files.\n"+_messages_prompt(plain)
+            command=self._exec_command(root,schema_path,images)
+            budget.update(launch_budget(command),transport='official_stdin',
+                          transmitted_prompt_utf8_bytes=len(prompt.encode('utf8')))
             try:
-                result=self._run_cli_command(self._exec_command(root,schema_path,images),purpose='Codex isolated design request',
-                    timeout=seconds,cancel_check=cancel_check,cwd=root,input_text=prompt,on_line=consume)
+                result=self._run_cli_command(command,purpose='Codex isolated completion request',
+                    timeout=seconds,cancel_check=cancel_check,cwd=root,input_text=prompt,on_line=consume,
+                    request_diagnostics=kwargs.get('request_diagnostics'))
             except subprocess.TimeoutExpired as exc:raise AIProviderError("Codex 设计请求超时。",category='timeout') from exc
+            finally:
+                self.last_timings['request_budget']=budget
+                self.last_invocation_trace['request_budget']=budget
+                if kwargs.get('request_diagnostics') is not None:
+                    kwargs['request_diagnostics'].update(request_budget=budget,
+                        cli_version=getattr(self,'cli_version','unknown'),timings=dict(self.last_timings))
             if result.returncode or errors:
                 detail=redact_diagnostics('\n'.join(errors) or (result.stderr or result.stdout)[-800:])
                 category='authentication_required' if self._auth_error(detail) or '401' in detail else 'provider_error'

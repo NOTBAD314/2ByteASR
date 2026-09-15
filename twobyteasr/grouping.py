@@ -390,6 +390,7 @@ def call_grouping_api(
             content = provider.complete(
                 working_messages,
                 stage="grouped",
+                operation_kind='group',
                 batch_index=batch_index,
                 max_tokens=GROUPING_OUTPUT_TOKENS,
                 temperature=0.0,
@@ -653,10 +654,13 @@ def call_grouping_api(
                 "structured_output_truncated_before_answer",
             }:
                 break
+            from .provider_input_budget import retry_delay, wait_retry
+            delay=retry_delay(exc,attempt)
+            if delay is None:
+                break
             if attempt < GROUPING_API_RETRIES:
                 if content:
                     working_messages = messages + [
-                        {"role": "assistant", "content": content[:6000]},
                         {
                             "role": "user",
                             "content": (
@@ -673,16 +677,18 @@ def call_grouping_api(
                     attempt=attempt + 1,
                     category=last_category,
                 )
-                delay = 2 ** (attempt - 1)
                 print(
                     f"   [重试] 断句建议暂未成功，{delay} 秒后重试（{attempt}/{GROUPING_API_RETRIES}）"
                 )
-                time.sleep(delay)
+                if not wait_retry(delay,lambda: bool(getattr(get_runtime_context().cancellation_token,'is_cancelled',False))):
+                    from .service import CancelledError
+                    raise CancelledError('断句任务已取消。')
 
     if (
         last_category in {
             "structured_output_truncated",
             "structured_output_truncated_before_answer",
+            "request_too_large", "payload_too_large", "transport_length",
         }
         and len(segment_batch) > 1
         and _split_depth < STRUCTURED_SPLIT_MAX_DEPTH

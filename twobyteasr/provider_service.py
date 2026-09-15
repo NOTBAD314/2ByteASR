@@ -84,6 +84,7 @@ class ProviderRequestHandle:
     _error: BaseException | None = None
     request_timeout_seconds: float | None = None
     timeout_category: str = "timeout"
+    trace: dict[str, Any] = field(default_factory=dict)
 
     def cancel(self) -> None:
         self._cancelled.set()
@@ -226,7 +227,10 @@ class AIClient(AIProvider):
                     if diagnostics is not None and handle.timeout_category == "queue_timeout":
                         diagnostics["queue_wait_ms"] = round((time.monotonic()-handle.submitted_monotonic)*1000, 3)
                     raise AIProviderError("ASR请求超时。", category=handle.timeout_category)
-        value = handle.result(max(0.1, wait_seconds) + 1.0)
+        try:
+            value = handle.result(max(0.1, wait_seconds) + 1.0)
+        finally:
+            self._last_request_trace = copy.deepcopy(handle.trace)
         self.last_timings = {**self.invocation_trace().get("timings", {}), "total_seconds": time.monotonic() - started}
         return str(value)
 
@@ -328,6 +332,8 @@ class AIClient(AIProvider):
 
     def invocation_trace(self) -> dict[str, Any]:
         """Return the redaction-ready trace from the actual owned adapter."""
+        if getattr(self, '_last_request_trace', None):
+            return copy.deepcopy(self._last_request_trace)
         return self._service.invocation_trace(
             self._settings, self._stage, sender=self._sender,
         )
@@ -727,8 +733,8 @@ class ProviderService:
             sequence = self._sequence
             self._handles[request_id] = handle
         self._queue.put(_QueuedProviderRequest(
-            -int(priority), sequence, handle, runtime, tuple(messages),
-            dict(schema) if isinstance(schema, Mapping) else None,
+            -int(priority), sequence, handle, runtime, tuple(copy.deepcopy(messages)),
+            copy.deepcopy(dict(schema)) if isinstance(schema, Mapping) else None,
             dict(kwargs), cancel_check, callbacks,
         ))
         self._ensure_workers()
@@ -851,6 +857,8 @@ class ProviderService:
         if callback:
             callback(handle.request_id)
         assert runtime.adapter is not None
+        fork = getattr(runtime.adapter, 'fork_request', None)
+        adapter = fork() if callable(fork) else runtime.adapter
         retry_count = 0
         last_error: BaseException | None = None
         while retry_count <= 1:
@@ -867,13 +875,18 @@ class ProviderService:
                 kwargs["_total_deadline"] = handle.deadline_monotonic
             kwargs["cancel_check"] = cancel_check
             kwargs["stage"] = kwargs.pop("_adapter_stage", "")
+            diagnostics = kwargs.get('request_diagnostics')
+            if diagnostics is not None:
+                diagnostics['request_id'] = handle.request_id
             try:
                 if request.schema is not None:
-                    value = runtime.adapter.structured_complete(
+                    value = adapter.structured_complete(
                         request.messages, request.schema, **kwargs,
                     )
                 else:
-                    value = runtime.adapter.complete(request.messages, **kwargs)
+                    value = adapter.complete(request.messages, **kwargs)
+                if cancel_check():
+                    raise AIProviderError('AI 请求已取消，丢弃迟到结果。', category='cancelled')
                 runtime.failure_count = 0
                 runtime.circuit_open_until = 0.0
                 runtime.health = ProviderHealth(
@@ -888,7 +901,7 @@ class ProviderService:
                     "request_id": handle.request_id,
                     "model": str(getattr(runtime.adapter, "model", "")),
                     "queue_ms": round(queue_ms, 3),
-                    "first_response_ms": (float(runtime.adapter.last_timings["first_stdout_seconds"])*1000 if getattr(runtime.adapter,"last_timings",{}).get("first_stdout_seconds") is not None else None),
+                    "first_response_ms": (float(adapter.last_timings["first_stdout_seconds"])*1000 if getattr(adapter,"last_timings",{}).get("first_stdout_seconds") is not None else None),
                     "total_ms": round(total_ms, 3),
                     "retry_count": retry_count,
                     "status": "OK",
@@ -914,6 +927,15 @@ class ProviderService:
                 if policy is not None or not retryable or retry_count >= 1 or handle.cancelled:
                     break
                 retry_count += 1
+            finally:
+                handle.trace = copy.deepcopy(getattr(adapter, 'last_invocation_trace', {}))
+                handle.trace['timings'] = copy.deepcopy(getattr(adapter, 'last_timings', {}))
+                handle.trace['request_id'] = handle.request_id
+                if adapter is not runtime.adapter:
+                    # Last-completed UI diagnostics only. Never transfer process
+                    # ownership or mutable dictionaries from a live request.
+                    runtime.adapter.last_invocation_trace = copy.deepcopy(handle.trace)
+                    runtime.adapter.last_timings = copy.deepcopy(handle.trace['timings'])
         assert last_error is not None
         category = str(getattr(last_error, "category", "provider_error"))
         if category not in {
@@ -926,6 +948,8 @@ class ProviderService:
             "provider_total_timeout", "provider_inactivity_timeout",
             "queue_timeout", "connect_timeout", "read_idle_timeout", "total_timeout",
             "empty_response", "format_mismatch", "parse_failure", "text_mutation_rejected",
+            "request_too_large", "payload_too_large", "transport_length", "permission_denied",
+            "unsupported_search",
         }:
             runtime.failure_count += 1
             if runtime.failure_count >= self._circuit_failures:
