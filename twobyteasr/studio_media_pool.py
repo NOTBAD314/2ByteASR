@@ -193,7 +193,7 @@ def add_media_asset(
     )
     asset.validate()
     project.media_pool.append(asset)
-    sync_linked_av_contract(project, materialize_unreferenced_audio=True)
+    sync_linked_av_contract(project, materialize_unreferenced_audio={asset.asset_id})
     return asset
 
 
@@ -623,6 +623,7 @@ def relink_media_asset(
     source: str | Path,
     *,
     fingerprint: str = "",
+    identity: Mapping[str, Any] | None = None,
 ) -> MediaAsset:
     asset = asset_by_id(project, asset_id)
     asset.canonical_source = str(Path(source).absolute())
@@ -632,6 +633,19 @@ def relink_media_asset(
     # UI callers validate the candidate asynchronously before this mutation.
     asset.offline = False
     asset.relink_state = "relinked"
+    asset.proxy_identity = ''
+    if identity is not None:
+        asset.duration_ms=max(0,int(identity.get('duration_ms') or 0))
+        for kind in ('video','audio'):
+            metadata=dict(getattr(asset,kind+'_metadata'))
+            metadata.update(has_video=bool(identity.get('has_video'))) if kind=='video' else metadata.update(has_audio=bool(identity.get('has_audio')))
+            for key in ('width','height','fps','rotation') if kind=='video' else ('sample_rate','channels'):
+                metadata[key]=identity.get(key,0)
+            metadata.update(codec=identity.get(kind+'_codec',''),timebase=identity.get(kind+'_timebase',''),
+                start_time_ms=identity.get(kind+'_start_ms',0),first_pts_ms=identity.get(kind+'_first_pts_ms',0),
+                source_start_ms=identity.get('source_start_ms',identity.get('container_start_ms',0)))
+            if kind=='audio':metadata['sample_timeline_origin_ms']=identity.get('sample_timeline_origin_ms',metadata['start_time_ms'])
+            setattr(asset,kind+'_metadata',metadata)
     return asset
 
 

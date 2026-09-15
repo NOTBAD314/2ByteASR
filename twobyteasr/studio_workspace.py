@@ -798,6 +798,10 @@ class StudioWorkspaceBuilder:
             "fa5s.layer-group", "新建视频轨", page._add_video_track
         )
         timeline_toolbar.addWidget(page.add_video_track_button)
+        from .studio_track_delete import add_subtitle_track
+        page.add_subtitle_track_button = page._tool_button(
+            'fa5s.closed-captioning', '新建字幕轨 · 按 T 在此轨添加字幕', lambda: add_subtitle_track(page))
+        timeline_toolbar.addWidget(page.add_subtitle_track_button)
         page.selection_tool_button = page._tool_button("fa5s.mouse-pointer", "选择工具 (V)", lambda: page._set_timeline_tool("selection"))
         page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)——按住拖动选切分点，松开切开", lambda: page._set_timeline_tool("razor"))
         # 2026-09-03（用户需求重做）：合并工具点选字幕后按住向左/右拖动即定向
@@ -1972,6 +1976,10 @@ class StudioWorkspaceBuilder:
         page.ai_generate.setObjectName("studioPrimary")
         page.ai_generate.clicked.connect(page._request_ai_suggestion)
         actions.addWidget(page.ai_generate)
+        page.ai_resume_saved_button=QPushButton('继续已保存的 AI 草稿…')
+        page.ai_resume_saved_button.setObjectName('studioButton')
+        page.ai_resume_saved_button.clicked.connect(lambda:page._theme_drafts().open_saved_response())
+        actions.addWidget(page.ai_resume_saved_button)
         probe_row = QHBoxLayout()
         probe_row.setSpacing(7)
         page.ai_test_connection = QPushButton("测试连接")

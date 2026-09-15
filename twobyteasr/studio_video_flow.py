@@ -761,6 +761,7 @@ class StudioVideoFlowMixin:
         else:
             return
         self.undo_stack.push(media_graph_command(project, label, mutate))
+        if hasattr(self,'media_availability'):self.media_availability.refresh()
 
     def _audio_track_action(self, audio_track_id: str, action: str) -> None:
         project = self.project
@@ -792,6 +793,7 @@ class StudioVideoFlowMixin:
                     if action == 'solo':
                         working.studio_state['audio_solo_track_ids'] = [key for key in working.studio_state.get('audio_solo_track_ids', []) if key != audio_track_id]
                 self.undo_stack.push(media_graph_command(project, 'Solo / 独听音轨' if action == 'solo' else '音轨静音', mutate))
+                if hasattr(self,'media_availability'):self.media_availability.refresh()
 
     def _show_track_gain(self, track_id="") -> None:
         from .studio_track_gain import show_track_gain

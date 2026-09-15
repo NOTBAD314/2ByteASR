@@ -63,3 +63,29 @@ def test_bad_and_unprepared_cues_do_not_suppress_healthy_peers(app, monkeypatch)
     assert not np.any(pixels[80:130])
     assert np.count_nonzero(pixels[145:195])>100
     renderer.close()
+
+
+def test_static_visual_graph_does_not_force_continuous_animation(app):
+    from dataclasses import replace
+    from twobyteasr.caption_scene import animated_caption
+    item=prepared(1)[0][1]
+    snapshot=replace(item.snapshot,style_recipe={'visualGraph':{'motionGraph':{'tracks':[]}}})
+    assert not animated_caption(replace(item,snapshot=snapshot))
+    snapshot=replace(snapshot,style_recipe={'visualGraph':{'motionGraph':{'tracks':[{'target':'text'}]}}})
+    assert animated_caption(replace(item,snapshot=snapshot))
+
+
+def test_active_set_half_open_overlap_empty_hidden_and_authored_order():
+    from twobyteasr.caption_scene import active_cues
+    cues=[StudioCue('a',0,100,'A','S0'),StudioCue('b',50,150,'B','S1'),StudioCue('c',200,250,'C','S2')]
+    page=SimpleNamespace(project=SimpleNamespace(cues=cues),session=SimpleNamespace(runtime=None),
+        timeline=SimpleNamespace(hidden_speakers=set(),_speaker_ids=['S1','EMPTY','S0','S2']),_subtitle_track_visibility={})
+    assert [c.id for c in active_cues(page,49)]==['a']
+    assert [c.id for c in active_cues(page,50)]==['a','b']  # top row paints last
+    assert [c.id for c in active_cues(page,100)]==['b']
+    assert not active_cues(page,150)
+    assert [c.id for c in active_cues(page,200)]==['c']
+    page.timeline.hidden_speakers.add('S0')
+    assert [c.id for c in active_cues(page,75)]==['b']
+    page._subtitle_track_visibility['S1']=False
+    assert not active_cues(page,75)

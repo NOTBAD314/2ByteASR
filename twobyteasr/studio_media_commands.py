@@ -144,6 +144,13 @@ class MediaGraphCommand(QUndoCommand):
                 else:self.project.studio_state.pop(key, None)
             if relinks:
                 self.project.media.path = relinks.get(self.project.media.path, self.project.media.path)
+                primary_asset=next((a for a in self.project.media_pool if a.canonical_source==self.project.media.path),None)
+                if primary_asset:
+                    self.project.media.duration_ms=primary_asset.duration_ms
+                    self.project.media.width=int(primary_asset.video_metadata.get('width') or 0)
+                    self.project.media.height=int(primary_asset.video_metadata.get('height') or 0)
+                    self.project.media.fingerprint=primary_asset.fingerprint
+                    self.project.media.display_name=primary_asset.display_name
                 sequence.source_path = relinks.get(sequence.source_path, sequence.source_path)
                 for segment in sequence.segments:
                     segment.source_path = relinks.get(segment.source_path, segment.source_path)

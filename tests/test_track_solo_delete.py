@@ -97,7 +97,7 @@ def test_header_focus_text_delete_clip_selection_and_empty_track_layout(project,
     calls=[]
     page=SimpleNamespace(project=project,timeline=timeline,undo_stack=QUndoStack(),save_state=QLabel(),
         _editing_has_focus=lambda:editor.hasFocus(),cue_controller=SimpleNamespace(delete_current=lambda:calls.append('clip')),
-        select_cue=lambda *_:None,_ensure_subtitle_renderer_active=lambda:None)
+        select_cue=lambda *_:None,ensure_active_subtitle_renderer=lambda **_:None)
     timeline.track_delete_requested.connect(lambda kind,tid:delete_track(page,kind,tid))
     window.show();window.activateWindow();QTest.qWait(30)
     assert timeline.speaker_ids()==['S2','EMPTY','S1']
@@ -120,3 +120,47 @@ def test_header_focus_text_delete_clip_selection_and_empty_track_layout(project,
     assert 'EMPTY' not in {s.id for s in project.speakers}
     page.undo_stack.undo();assert 'EMPTY' in timeline.speaker_ids()
     window.close()
+
+
+def test_deleted_standalone_audio_does_not_resurrect_on_probe_or_new_import(project,app,tmp_path):
+    from twobyteasr.studio_project import hydrate_media_contract
+    audio=add_media_asset(project,tmp_path/'voice.wav',duration_ms=3000,
+        video_metadata={'has_video':False},audio_metadata={'has_audio':True})
+    tid=next(t.id for t in project.audio_tracks if any(c.asset_id==audio.asset_id for c in t.clips))
+    stack=QUndoStack();stack.push(DeleteTrackCommand(project,'audio',tid))
+    hydrate_media_contract(project,{'duration_ms':5000,'width':160,'height':90,'has_video':True,'has_audio':True})
+    add_media_asset(project,tmp_path/'another.wav',duration_ms=3000,
+        video_metadata={'has_video':False},audio_metadata={'has_audio':True})
+    assert not any(c.asset_id==audio.asset_id for t in project.audio_tracks for c in t.clips)
+
+
+def test_add_empty_subtitle_track_is_reversible_and_preserves_order(project,app):
+    from twobyteasr.studio_track_delete import AddSubtitleTrackCommand
+    timeline=WaveformTimeline();timeline.set_project(project)
+    page=SimpleNamespace(project=project,timeline=timeline,_populate_speakers=lambda:None,ensure_active_subtitle_renderer=lambda **_:None)
+    before=copy.deepcopy(project.speakers);order=list(project.studio_state['speaker_track_order'])
+    stack=QUndoStack();command=AddSubtitleTrackCommand(page);stack.push(command)
+    assert len(project.speakers)==4 and timeline.selected_track_header==('subtitle',command.speaker.id)
+    assert timeline.speaker_ids()==order+[command.speaker.id]
+    stack.undo();assert project.speakers==before and project.studio_state['speaker_track_order']==order
+    stack.redo();assert timeline.speaker_ids()==order+[command.speaker.id]
+
+
+def test_single_key_press_deletes_one_track_and_next_press_is_not_debounced(tmp_path,monkeypatch):
+    from tests.test_studio_style_controller import _page,_finish
+    from twobyteasr.studio_track_delete import AddSubtitleTrackCommand
+    app,page=_page(tmp_path,monkeypatch)
+    try:
+        page.show();page.activateWindow();QTest.qWait(40)
+        original=[c.id for c in page.project.cues]
+        for _ in range(2):
+            page.undo_stack.push(AddSubtitleTrackCommand(page))
+            sid=page.project.speakers[-1].id;timeline=page.timeline
+            rect=timeline._track_layout()[0][sid]
+            QTest.mouseClick(timeline,Qt.LeftButton,pos=QPoint(75,round(rect.center().y())))
+            before=page.undo_stack.index()
+            QTest.keyClick(timeline,Qt.Key_Delete)
+            assert sid not in {s.id for s in page.project.speakers}
+            assert [c.id for c in page.project.cues]==original
+            assert page.undo_stack.index()==before+1
+    finally:_finish(page)

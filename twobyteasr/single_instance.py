@@ -43,6 +43,12 @@ class SingleInstanceGuard(QObject):
             identity = str(installation.resolve()).casefold()
         except (OSError, ValueError):
             identity = str(installation).casefold()
+        # Verified isolated acceptance runs own an endpoint. They must never
+        # forward a test project to another source or frozen GUI instance.
+        if os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR'):
+            from .studio_acceptance_audit import audit_directory
+            output = audit_directory()
+            if output is not None:identity += '|acceptance:'+str(output).casefold()
         suffix = hashlib.sha1(identity.encode("utf-8", "replace")).hexdigest()[:12]
         return f"2ByteASR-{suffix}"
 

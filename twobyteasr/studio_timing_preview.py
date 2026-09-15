@@ -176,6 +176,7 @@ class CueTimingPreview(QObject):
 
     def present(self):
         page = self.page
+        if getattr(page,'_present_caption_scene',lambda:False)():return page.subtitle_visibility_trace(reason='timing_preview')
         canvas = page.advanced_cue_overlay
         cue = self.cue_at_playhead() if self.active else None
         frame = self.frames.get(cue.id) if cue else None

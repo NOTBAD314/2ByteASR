@@ -643,10 +643,12 @@ class MpvCanvas(QFrame):
         # Crop transparent margins in C++ before writing the raw bridge file.
         # Advanced frames are normally 1280x720 but only the subtitle/card is
         # opaque, so this keeps drag and motion updates small.
+        pixmap = QPixmap.fromImage(image)
         bounds = (
             QRect(source_bounds).intersected(image.rect())
             if source_bounds is not None and not source_bounds.isEmpty()
-            else QRegion(QPixmap.fromImage(image).mask()).boundingRect().intersected(
+            else image.rect() if not pixmap.hasAlphaChannel()
+            else QRegion(pixmap.mask()).boundingRect().intersected(
                 image.rect()
             )
         )
@@ -1198,6 +1200,14 @@ class MpvCanvas(QFrame):
         )
         if accepted:
             self._adopt_playback_snapshot(snapshot)
+            if (self._startup_state != 'READY' and not self._media_has_video
+                    and int(payload.get('decoded_bytes') or 0)>0):
+                # Audio-only readiness is owned by the real audio endpoint.
+                # _reconcile_position deliberately skips mpv in this mode,
+                # so waiting for its video/frame gate can never complete.
+                play_requested = self._startup_play_requested
+                self._set_startup_state('READY', media_clock_seconds=observed_ms/1000.)
+                if play_requested:QTimer.singleShot(0, lambda:self.set_paused(False))
         return accepted
 
     def _emit_initial_video_size(self) -> None:

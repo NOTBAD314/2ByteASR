@@ -837,9 +837,13 @@ class StudioCueController:
         project_duration = int(project.media.duration_ms or 0)
         if project_duration:
             start = min(start, max(0, project_duration - duration))
-        speaker_id = ""
+        header = getattr(page.timeline, 'selected_track_header', None)
+        speaker_id = header[1] if header and header[0] == 'subtitle' else ""
+        if speaker_id in page.timeline.locked_speakers:
+            page.save_state.setText('轨道已锁定，请先解锁')
+            return
         selected_id = self.session.selected_cue_id
-        if selected_id:
+        if selected_id and not speaker_id:
             current = self.session._cue_lookup.get(selected_id)
             speaker_id = current.speaker_id if current else ""
         if not speaker_id:

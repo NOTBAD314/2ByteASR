@@ -9,6 +9,42 @@ from .studio_runtime_state import DirtyDomain as D, state_for
 from .studio_edit_sequence import sequence_of, replace_runtime_sequence
 
 
+class AddSubtitleTrackCommand(QUndoCommand):
+    def __init__(self, page):
+        super().__init__('新建字幕轨道')
+        import uuid
+        from .studio_project import StudioSpeaker
+        self.page, self.project = page, page.project
+        self.speaker = StudioSpeaker('S'+uuid.uuid4().hex[:10], name=f'字幕轨 {len(page.project.speakers)+1}')
+        self.before_order = list(page.project.studio_state.get('speaker_track_order', []))
+        self.before_header = page.timeline.selected_track_header
+
+    def _apply(self, forward):
+        page, project = self.page, self.project
+        dirty = D.CUE_MODEL | D.CUE_TIMING | D.TIMELINE_INDEX | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW | D.AUTOSAVE | D.TIMELINE_PIXELS
+        with state_for(project).transaction(project, action_id=self.text(), dirty=dirty):
+            if forward:
+                project.speakers.append(copy.deepcopy(self.speaker))
+                project.studio_state['speaker_track_order'] = self.before_order+[self.speaker.id]
+            else:
+                project.speakers = [s for s in project.speakers if s.id != self.speaker.id]
+                project.studio_state['speaker_track_order'] = list(self.before_order)
+        if page.project is project:
+            page._populate_speakers()
+            page.timeline.reindex_project()
+            page.timeline.selected_track_header = ('subtitle',self.speaker.id) if forward else self.before_header
+            page.timeline.setFocus()
+            page.timeline.update()
+            page.ensure_active_subtitle_renderer(reason='add_subtitle_track')
+
+    def redo(self):self._apply(True)
+    def undo(self):self._apply(False)
+
+
+def add_subtitle_track(page):
+    if page.project is not None:page.undo_stack.push(AddSubtitleTrackCommand(page))
+
+
 class DeleteTrackCommand(QUndoCommand):
     def __init__(self, project, kind, track_id, page=None):
         super().__init__('删除字幕轨道' if kind == 'subtitle' else '删除音视频轨组' if kind == 'video' else '删除音轨')
@@ -26,7 +62,7 @@ class DeleteTrackCommand(QUndoCommand):
         self.selected_after = self.selected_before
         self.ui_before = {}
         if page is not None:
-            for key in ('selected_track_header','selected_id','selected_ids','selected_video_track_id',
+            for key in ('selection_scope','selected_track_header','selected_id','selected_ids','selected_video_track_id',
                         'selected_video_clip_id','selected_audio_track_id','selected_segment_id','selected_segment_ids',
                         'hidden_speakers','locked_speakers'):
                 if hasattr(page.timeline,key):self.ui_before[key] = copy.deepcopy(getattr(page.timeline,key))
@@ -72,6 +108,8 @@ class DeleteTrackCommand(QUndoCommand):
             if self.after_state.get('audio_master_track_id') in videos | audios:
                 self.after_state['audio_master_track_id'] = ''
                 self.after_state['audio_master_mode'] = 'mix_all'
+            if not self.after['video_tracks'] and not self.after['audio_tracks']:
+                self.after_sequence.segments=[];self.after_sequence.empty_timeline=True;self.sequence_changed=True
             self.dirty = D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.MEDIA_TIMING | D.VIDEO_COMPOSITION | D.TIMELINE_INDEX
         self.dirty |= D.AUTOSAVE | D.TIMELINE_PIXELS
         self.state_keys = {key for key in self.before_state.keys() | self.after_state.keys()
@@ -92,9 +130,7 @@ class DeleteTrackCommand(QUndoCommand):
                 replace_runtime_sequence(project,copy.deepcopy(self.before_sequence if undo else self.after_sequence))
         page = self.page
         if page is not None and page.project is project:
-            if undo:
-                for key,value in self.ui_before.items():setattr(page.timeline,key,copy.deepcopy(value))
-            else:
+            if not undo:
                 page.timeline.selected_track_header = None
                 page.timeline.selected_video_clip_id = ''
                 page.timeline.selected_segment_id = '';page.timeline.selected_segment_ids.clear()
@@ -103,7 +139,10 @@ class DeleteTrackCommand(QUndoCommand):
                     page.timeline.locked_speakers.discard(self.track_id)
             page.timeline.reindex_project()
             if selected:page.select_cue(selected)
-            page._ensure_subtitle_renderer_active()
+            if undo:
+                for key,value in self.ui_before.items():setattr(page.timeline,key,copy.deepcopy(value))
+                page.timeline.update()
+            page.ensure_active_subtitle_renderer(reason='delete_track_undo' if undo else 'delete_track')
 
     def redo(self):self._apply(False)
     def undo(self):self._apply(True)

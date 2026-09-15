@@ -306,7 +306,8 @@ class AudioClip:
         self.timeline_in_ms = max(0, int(self.timeline_in_ms or 0))
         expected_out = self.timeline_in_ms + (self.source_out_ms - self.source_in_ms)
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
-        if self.timeline_out_ms - self.timeline_in_ms != self.source_out_ms - self.source_in_ms:
+        if (not self.linked_video_clip_id
+                and self.timeline_out_ms - self.timeline_in_ms != self.source_out_ms - self.source_in_ms):
             self.timeline_out_ms = expected_out
         self.stream_index = max(0, int(self.stream_index or 0))
         self.linked_video_clip_id = str(self.linked_video_clip_id or "").strip()
@@ -747,6 +748,7 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
     video_asset_ids = {clip.asset_id for track in project.video_tracks for clip in track.clips}
     audio_asset_ids = {clip.asset_id for track in project.audio_tracks for clip in track.clips}
     for asset in project.media_pool:
+        if materialize_unreferenced_audio is not True and asset.asset_id not in materialize_unreferenced_audio:continue
         video_metadata = _mapping(asset.video_metadata)
         has_video = bool(video_metadata.get("has_video", True)) and bool(
             int(video_metadata.get("width", 0) or 0) or int(video_metadata.get("height", 0) or 0)
@@ -852,7 +854,8 @@ def hydrate_media_contract(
         project.media.width = int(target.video_metadata.get("width", 0) or 0)
         project.media.height = int(target.video_metadata.get("height", 0) or 0)
     _repair_primary_media_contract(project)
-    _ensure_linked_av_contract(project, materialize_unreferenced_audio=True)
+    # Re-probing an existing asset must not restore a deliberately deleted lane.
+    _ensure_linked_av_contract(project)
     return target
 
 

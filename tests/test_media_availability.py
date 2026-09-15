@@ -92,3 +92,19 @@ def test_gap_clock_advances_after_seek_and_rejects_late_decoder():
                                   observed_monotonic_ts=time.monotonic(), playback_rate=1,
                                   paused=True, seeking=False)
     assert not accepted
+
+
+def test_relink_updates_probe_metadata_but_keeps_clip_edits_and_undo(tmp_path):
+    app=QApplication.instance() or QApplication([])
+    p=SubtitleProject(media=StudioMedia(str(tmp_path/'old.mp4'),duration_ms=5000,width=1920,height=1080));p.validate()
+    clip=p.video_tracks[0].clips[0];clip.source_in_ms=100;clip.source_out_ms=4100;clip.playback_rate=2
+    clip.transform.rotation=17
+    clip.timeline_out_ms=2000
+    from twobyteasr.studio_project import sync_linked_av_contract
+    sync_linked_av_contract(p)
+    before=copy.deepcopy((p.media_pool,p.video_tracks,p.audio_tracks));asset=p.media_pool[0]
+    stack=QUndoStack();stack.push(media_graph_command(p,'relink',lambda w:relink_media_asset(w,asset.asset_id,str(tmp_path/'new.mp4'),
+        identity=dict(duration_ms=5500,width=1280,height=720,has_video=True,has_audio=True,video_codec='h264',audio_codec='aac'))))
+    assert p.media.width==1280 and p.media.height==720 and p.media_pool[0].duration_ms==5500
+    assert p.video_tracks==before[1] and p.audio_tracks==before[2]
+    stack.undo();assert (p.media_pool,p.video_tracks,p.audio_tracks)==before

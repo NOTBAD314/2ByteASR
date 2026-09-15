@@ -68,6 +68,16 @@ def test_audio_external_clock_is_adopted_by_project_clock():
     canvas.deleteLater()
 
 
+def test_audio_endpoint_completes_its_startup_without_waiting_for_mpv_frame():
+    _app()
+    sample=dict(state='SYNCED',source_path='audio.wav',estimated_source_ms=1000,clock_sequence=1,
+        source_generation=1,clock_monotonic_ts=1.,paused=True,effective_rate=1.,decoded_bytes=4096)
+    canvas=MpvCanvas();canvas._duration=10.;canvas._startup_state='MEDIA_OPENING';canvas._media_has_video=False
+    canvas.set_external_clock_provider(lambda:sample,enabled=True)
+    assert canvas._observe_external_clock() and canvas._startup_state=='READY'
+    canvas.deleteLater()
+
+
 def test_review_audit_action_requires_current_project(tmp_path, monkeypatch):
     project = SubtitleProject(
         media=StudioMedia(path="", duration_ms=1000),

@@ -102,7 +102,7 @@ class StudioMediaAvailability(QObject):
         path = result['path']
         command = media_graph_command(project, '重新链接素材',
             lambda working: relink_media_asset(working, asset_id, path,
-                                               fingerprint=str(identity.get('fingerprint') or '')))
+                                               fingerprint=str(identity.get('fingerprint') or ''),identity=identity))
         # Publish verified health before the undo command triggers renderer hydration.
         project._media_availability = {**getattr(project, '_media_availability', {}), path: result}
         page.undo_stack.push(command)
@@ -121,6 +121,14 @@ class StudioMediaAvailability(QObject):
         self.banner.setVisible(bool(missing))
         if missing:
             detail = '全部素材脱机 · 字幕和时间轴仍可编辑、播放' if len(missing) == len(project.media_pool) else '可用素材和字幕可继续编辑、播放'
+            from .audio_playback_graph import solo_track_ids
+            selected=solo_track_ids(project)
+            linked={g.video_track_id:g.audio_track_id for g in project.av_track_groups}
+            bad={a.asset_id for a in missing}
+            silent_solos=[t.name for t in (*project.video_tracks,*project.audio_tracks)
+                          if (t.id in selected or linked.get(t.id) in selected)
+                          and any(c.asset_id in bad and c.timeline_in_ms<=self.page.timeline.playhead_ms<c.timeline_out_ms for c in t.clips)]
+            if silent_solos:detail+=' · 独听素材脱机：'+ '、'.join(dict.fromkeys(silent_solos))+'（关闭 S 恢复混音）'
             self.label.setText(f'{len(missing)} 个素材脱机 · {detail}')
             states = getattr(project, '_media_availability', {})
             self.label.setToolTip('\n'.join(
@@ -130,7 +138,7 @@ class StudioMediaAvailability(QObject):
 
     def show_gap(self, timeline_ms):
         page = self.page
-        if not getattr(page.video, '_clock_only', False):
+        if not (getattr(page.video, '_clock_only', False) or not getattr(page.video, '_media_has_video', True)):
             return
         offline = {a.asset_id: a for a in page.project.media_pool if a.offline}
         active = {c.asset_id for t in page.project.video_tracks if t.enabled for c in t.clips
@@ -148,6 +156,7 @@ class StudioMediaAvailability(QObject):
         painter.end()
         from .studio_mpv import VIDEO_OVERLAY_ID
         page.video.publish_compositor_overlay(VIDEO_OVERLAY_ID, image, page.video.rect(),
+                                               source_bounds=image.rect(),
                                                context={'caller':'offline_placeholder'})
 
     def check(self):

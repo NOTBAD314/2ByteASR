@@ -19,6 +19,11 @@ class PreparedCaption:
     pixel_content_key: str = ''
 
 
+@dataclass(frozen=True)
+class FailedCaption:
+    error: str
+
+
 def materialize_caption_project(revision):
     """Called on a worker; JSON, font and recipe work never runs in playback GUI."""
     from .studio_project import SubtitleProject, StudioCue, SubtitleStyle, StudioSpeaker, StudioMedia
@@ -45,7 +50,7 @@ class PlaybackCaptionCache(QObject):
         super().__init__(parent)
         self._lock = threading.Lock()
         self._frames = OrderedDict()
-        self._failures = set()
+        self._failures = OrderedDict()
         self._pending = None
         self._running = False
         self._closed = False
@@ -62,6 +67,9 @@ class PlaybackCaptionCache(QObject):
         key = (*revision_key(revision,width,height), cue_id)
         with self._lock:
             return self._frames.get(key)
+
+    def failure(self, revision, cue_id, width, height):
+        with self._lock:return self._failures.get((*revision_key(revision,width,height),cue_id))
 
     def prepare(self, revision, cue_ids, width, height):
         group = revision_key(revision,width,height)
@@ -134,7 +142,9 @@ class PlaybackCaptionCache(QObject):
                         ready_ids.append(cue_id)
                     except Exception as exc:
                         with self._lock:
-                            self._failures.add((*key, cue_id))
+                            self._failures[(*key, cue_id)] = FailedCaption(f'{type(exc).__name__}: {exc}')
+                            while len(self._failures)>96:self._failures.popitem(last=False)
+                        ready_ids.append(cue_id)
                         try: self.failed.emit(f'{cue_id}: {type(exc).__name__}: {exc}')
                         except RuntimeError: pass
                 if ready_ids and not self._closed: self.ready.emit(key, tuple(ready_ids))
