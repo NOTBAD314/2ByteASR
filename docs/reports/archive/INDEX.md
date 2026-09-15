@@ -1,5 +1,7 @@
 # 历史报告归档索引（docs/reports/archive/）
 
+- 2026-09-15 · [词库/校对长输入修复与剩余验收](2026-09-15-cli-terminology/README.md) · `unique`：旧包/原生Win206复现、Grok真实6批/搜索/coverage/局部缓存、native重影修复、未过播放与AI门、单轮回归及自有临时环境账本。
+
 - 2026-09-12 · [临时空间、字幕边界与CLI交接](2026-09-12-storage-boundary-cli/README.md) · `unique`：两轮删除88.91GB分配量、最终tmp44.02GB、API/CLI及逐帧证据、2702项多轮最新覆盖；严格门未全过，无新包。
 
 - 2026-09-12 · [MotionSpec定点修复与字幕选框](2026-09-12-motion-selection/README.md) · `unique`：严格历史重放、真实合成Providerpatch、三次正常UI失败、96组四DPI光栅选框与独立包证据；AI闭环仍开放。
