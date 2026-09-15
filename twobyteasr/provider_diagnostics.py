@@ -33,6 +33,31 @@ def command_phase(purpose):
     return '模型请求'
 
 
+def collect_search_evidence(packet, evidence):
+    """Only completed tool-result envelopes count, never assistant prose."""
+    if not isinstance(packet,dict):
+        return
+    message=packet.get('message') or {}
+    blocks=message.get('content',[]) if isinstance(message,dict) else []
+    for block in blocks if isinstance(blocks,list) else []:
+        if not isinstance(block,dict):
+            continue
+        if block.get('type')=='web_search_tool_result' and isinstance(block.get('content'),list):
+            urls=[x['url'] for x in block['content'] if isinstance(x,dict) and
+                  x.get('type')=='web_search_result' and str(x.get('url','')).startswith('https://')]
+            if urls:
+                key=str(block.get('tool_use_id',''))
+                if not any(row.get('tool_use_id')==key for row in evidence):
+                    evidence.append({'tool':'web_search','tool_use_id':key,'urls':list(dict.fromkeys(urls))})
+    step=packet.get('step_update') or {}
+    if (packet.get('event')=='step_update' and step.get('state')=='DONE'
+            and step.get('step_type')=='tool' and step.get('tool_name') in {'search_web','web_search'}):
+        info=step.get('tool_info') or {}
+        if info.get('output') and not info.get('error'):
+            evidence.append({'tool':step['tool_name'],'step_index':step.get('step_index'),
+                'urls':list(dict.fromkeys(re.findall(r'https://[^\s<>"\\]+',str(info['output']))))})
+
+
 def diagnostic_phases(trace):
     """Seven measured phases. Missing work is explicit, never reported as zero latency."""
     history = list(trace.get('process_history') or [])

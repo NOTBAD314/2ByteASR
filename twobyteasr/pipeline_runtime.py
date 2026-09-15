@@ -232,6 +232,8 @@ def complete_media_run(
                         "asr_manifest_key": str(getattr(runtime_context, "asr_manifest_key", "") or ""),
                         "asr_provisional_cues": list(getattr(runtime_context, "asr_provisional_cues", ()) or ()),
                         "speaker_recovery": dict(getattr(runtime_context, "speaker_recovery", {}) or {}),
+                        "terminology_status": dict(getattr(runtime_context,"terminology_status",{}) or {}),
+                        "polishing_summary": dict(getattr(runtime_context,"polishing_summary",{}) or {}),
                     },
                     glossary_ids=getattr(runtime_context, "enabled_glossary_ids", ()),
                     target_project_path=str(

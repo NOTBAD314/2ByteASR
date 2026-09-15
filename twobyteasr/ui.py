@@ -5559,8 +5559,8 @@ class MainWindow(QWidget):
             if box.clickedButton() is open_button:
                 self._open_ai_provider_config()
                 return
-        self.media_paths = _merge_media_paths(
-            self.media_paths, [f.media_path for f in failed])
+        self.media_paths = _merge_media_paths([], [f.media_path for f in failed])
+        self._retry_cached_failed=True
         self._switch_page(0)
         self._refresh_media_summary()
         # 已完成阶段会命中阶段缓存，重试只重跑失败部分
@@ -7881,15 +7881,15 @@ class MainWindow(QWidget):
                 output_review_track=self.review_track.isChecked(),
                 output_jianying_txt=self.jianying_txt.isChecked(),
                 output_speaker_tracks=self.speaker_tracks.isChecked(),
-                force_refresh_polish=self.refresh_polish.isChecked(),
-                force_refresh_group=self.refresh_group.isChecked(),
+                force_refresh_polish=self.refresh_polish.isChecked() and not getattr(self,'_retry_cached_failed',False),
+                force_refresh_group=self.refresh_group.isChecked() and not getattr(self,'_retry_cached_failed',False),
                 expected_speakers=(
                     int(self.expected_speakers.currentText())
                     if self.expected_speakers.currentText().isdigit()
                     else 0
                 ),
                 dialogue_coverage_mode=coverage_mode,
-                overwrite_policy=str(self.overwrite.currentData()),
+                overwrite_policy='overwrite' if getattr(self,'_retry_cached_failed',False) else str(self.overwrite.currentData()),
                 studio_project_path=str(
                     (getattr(self, "_studio_recognition_context", None) or {}).get(
                         "project_path", ""
@@ -7936,6 +7936,7 @@ class MainWindow(QWidget):
                 from .ui_motion import recognition_launch_cue
                 recognition_launch_cue(self.pages.currentWidget())
             self.worker.start()
+            self._retry_cached_failed=False
             launched = True
         finally:
             if not launched:
@@ -8221,6 +8222,9 @@ class MainWindow(QWidget):
         review_total = 0
         high_risk = 0
         cue_total = 0
+        polish_details={}
+        retry_partial_paths=set()
+        from .main_ui_helpers import polishing_completion_details
         for media_result in result.results:
             report_path = getattr(media_result, "report_json_path", "")
             if not report_path:
@@ -8230,6 +8234,10 @@ class MainWindow(QWidget):
             except (OSError, ValueError, TypeError):
                 continue
             report_result = report.get("result", {}) if isinstance(report, dict) else {}
+            lines,retry=polishing_completion_details(report if isinstance(report,dict) else {})
+            polish_details[media_result.media_path]=lines
+            if retry:
+                retry_partial_paths.add(media_result.media_path)
             cue_total += int(report_result.get("cue_count", 0) or 0)
             counts = report.get("review_severity_counts", {}) if isinstance(report, dict) else {}
             review_total += sum(int(counts.get(key, 0) or 0) for key in ("error", "warning", "review"))
@@ -8243,6 +8251,9 @@ class MainWindow(QWidget):
             )
         elif hasattr(self, "result_review_summary"):
             self.result_review_summary.setText("")
+        if retry_partial_paths and not failure_count and not cancel_count:
+            self.result_title.setText('字幕已生成，部分校对待完成')
+            self.result_icon.setPixmap(_icon('fa5s.exclamation-circle',AMBER).pixmap(QSize(72,72)))
         rows = []
         self._last_studio_project = ""
         completion_theme = _active_theme_definition()
@@ -8255,6 +8266,7 @@ class MainWindow(QWidget):
             }.get(item.status, (item.status, completion_theme.text_muted, completion_theme.panel))
             status_text, status_color, background = status_spec
             details = []
+            details.extend(html.escape(line) for line in polish_details.get(item.media_path,[]))
             if item.srt_path:
                 details.append(f"字幕：{html.escape(item.srt_path)}")
                 self._last_srt_dir = str(Path(item.srt_path).parent)
@@ -8285,8 +8297,9 @@ class MainWindow(QWidget):
         if hasattr(self, "result_details_toggle"):
             self.result_details_toggle.setChecked(bool(failure_count or cancel_count))
         self._last_failed_items = [
-            item for item in result.results if item.status == "failed"
+            item for item in result.results if item.status == "failed" or item.media_path in retry_partial_paths
         ]
+        self.retry_failed_button.setText('重试未完成校对' if retry_partial_paths else '重试失败项')
         self.retry_failed_button.setVisible(bool(self._last_failed_items))
         if hasattr(self, "open_studio_result_button"):
             self.open_studio_result_button.setVisible(bool(self._last_studio_project))

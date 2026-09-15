@@ -273,7 +273,10 @@ def call_grouping_api(
     _split_depth=0,
     provider_snapshot=None,
     batch_diagnostics=None,
+    _retry_budget=None,
 ):
+    from .provider_input_budget import RetryBudget
+    _retry_budget=_retry_budget if _retry_budget is not None else RetryBudget(GROUPING_API_RETRIES-1)
     from .asr_provider_snapshot import (
         task_provider_snapshot, request_record, classify_request_error,
         GroupedBatchResult, validate_grouped_text, restore_source_text,
@@ -659,6 +662,8 @@ def call_grouping_api(
             if delay is None:
                 break
             if attempt < GROUPING_API_RETRIES:
+                if not _retry_budget.take():
+                    break
                 if content:
                     working_messages = messages + [
                         {
@@ -718,6 +723,7 @@ def call_grouping_api(
                 _split_depth=_split_depth + 1,
                 provider_snapshot=snapshot,
                 batch_diagnostics=batch_diagnostics,
+                _retry_budget=_retry_budget,
             ))
         return child_cues
 
@@ -806,6 +812,8 @@ def group_subtitles(
             batches.append((speaker, batch))
     jobs = []
     grouping_abort_event = threading.Event()
+    from .provider_input_budget import RetryBudget
+    retry_budget=RetryBudget(GROUPING_API_RETRIES-1)
     for index, (speaker, batch) in enumerate(batches, 1):
         dependency = {
             "use_ai": use_ai,
@@ -842,6 +850,7 @@ def group_subtitles(
                 batch_total=len(batches),
                 provider_snapshot=snapshot,
                 batch_diagnostics=batch_diag,
+                _retry_budget=retry_budget,
             )
         with capture_review_items() as review_items:
             if cache_context is not None:

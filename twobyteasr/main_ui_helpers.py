@@ -41,6 +41,34 @@ def _is_ai_config_failure(error_text) -> bool:
     return any(marker in text for marker in AI_CONFIG_FAILURE_MARKERS)
 
 
+def polishing_completion_details(report):
+    """Read persisted task evidence for the completion page and retry action."""
+    polish=report.get('polishing_summary') or {}
+    terms=report.get('terminology_summary') or report.get('terminology_status') or polish.get('terminology') or {}
+    lines=[]
+    if polish:
+        lines.append(f"校对成功 {polish.get('success_batches',0)} 批 / {polish.get('success_cues',0)} 条；"
+                     f"ASR 回退 {polish.get('fallback_batches',0)} 批 / {polish.get('fallback_cues',0)} 条")
+        categories=polish.get('failure_categories') or {}
+        names={'request_too_large':'单条请求超过模型预算','transport_length':'CLI 启动参数超限',
+               'timeout':'超时','rate_limited':'限流','authentication_required':'需要登录',
+               'permission_denied':'权限拒绝','request_error':'请求失败',
+               'structured_output_truncated':'输出不完整','parse_failure':'输出解析失败'}
+        if categories:
+            lines.append('失败原因：'+'、'.join(f'{names.get(k,k)} {v} 条' for k,v in categories.items()))
+    if terms:
+        state=terms.get('status')
+        label={'success':'已完成联网核验','partial':'联网核验部分完成','failed':'联网核验失败',
+               'not_run':'未执行联网核验'}.get(state,'联网核验状态未知')
+        if terms.get('cached'):
+            label+='（复用已核验结果）'
+        lines.append(f"{label}：已检查 {terms.get('verified_count',0)} 条，未核验 {terms.get('unverified_count',0)} 条")
+    retry=bool(polish.get('fallback_cues')) or terms.get('status') in {'failed','partial'}
+    if retry:
+        lines.append('可重试未完成部分；复用已有识别和成功校对缓存。')
+    return lines,retry
+
+
 def _merge_media_paths(existing, incoming):
     """Append incoming media paths, de-duplicated by normalized absolute path."""
     merged = []

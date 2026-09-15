@@ -11,6 +11,7 @@ import json
 import math
 import re
 import subprocess
+import threading
 from dataclasses import dataclass,asdict
 
 
@@ -60,7 +61,7 @@ def measure(messages,schema,max_tokens,operation,images,scope=None):
     image_tokens=sum(256+1024*math.ceil(item['width']*item['height']/(512*512)) for item in images)
     # Reserve the CLI role delimiters and protocol envelope as well as text.
     # Model tokenization is unknown; this is an application bound, not billing.
-    envelope_bytes=sum(len(str(m.get('role','user')).encode('utf8'))+6 for m in messages)
+    envelope_bytes=256+sum(len(str(m.get('role','user')).encode('utf8'))+6 for m in messages)
     estimate=math.ceil((text_bytes+schema_bytes+envelope_bytes)/3)+image_tokens
     return dict(operation=operation,policy=asdict(POLICIES[operation]),input_characters=len(text_value),text_utf8_bytes=text_bytes,
         schema_utf8_bytes=schema_bytes,images=images,image_count=len(images),
@@ -194,7 +195,26 @@ def retry_delay(error, attempt):
     try:
         return min(30.0, max(0.0, float(hint))) if hint is not None else min(8, 2 ** (attempt - 1))
     except (ValueError, TypeError):
-        return min(8, 2 ** (attempt - 1))
+        try:
+            from email.utils import parsedate_to_datetime
+            from datetime import datetime, timezone
+            return min(30.0,max(0.0,(parsedate_to_datetime(hint)-datetime.now(timezone.utc)).total_seconds()))
+        except (ValueError,TypeError,OverflowError):
+            return min(8, 2 ** (attempt - 1))
+
+
+class RetryBudget:
+    """One bounded pool of retries, shared by siblings and split children."""
+    def __init__(self, count):
+        self.remaining=max(0,int(count))
+        self._lock=threading.Lock()
+
+    def take(self):
+        with self._lock:
+            if not self.remaining:
+                return False
+            self.remaining-=1
+            return True
 
 
 def wait_retry(seconds, cancel_check):

@@ -47,7 +47,11 @@
 - 第一实现里程碑（尚非 P0 完成）：新增生产边界复现原为 5 过/6 败，共享文件/stdin、实际启动链预算、CreateProcess 206 分类、agy 思考/正文区分及 broker 请求实例隔离后，4 文件 22 项通过。随后校对完整请求装箱/单条拒绝/部分结果元数据、取消缓存守卫、断句确定性失败先拆分、Codex 共享输入预算及两个旧设计 argv 守卫清除，5 文件 38 项通过。两组运行分别记录，不合并称完整回归。证据 tmp/cli-terminology-20260915/{baseline,transport-r1,pipeline-r1}。
 - 本机 Grok 1.0.5 (5115b46bc9)、agy 1.2.1；官方 agy headless 文档明确 event=user/message.content 的 NDJSON、关闭 stdin 后等待当前 turn 完成，schema 接受文件路径。参考 https://antigravity.google/docs/cli/headless/ 。尚未真实模型验收，不把 mock 参数检查当真实收到正文。
 - SourceSHA 入场仍为 93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b（590）；tmp 660844 普通文件、逻辑 42698806998 B，3849 reparse 跳过，无扫描错误。GetCompressedFileSize 返回与逻辑字节相同，不能据此断言磁盘 allocation 四舍五入统计等于上轮口径；最终需按同口径复扫。用户最后活动 profile 已为 DeepSeek，隔离验收明确重用失败任务已有的 grok_account/grok-4.6，不修改当前用户设置。
-- 初始只读审计进行中，尚未生产修改、外发模型调用、清理或构建。
+- 第二实现里程碑：Windows request Job Object 在 suspended spawn 后绑定、只终止所属进程树，确认子进程退出后清理输入。实际本地 Python CLI 协议夹具覆盖四并发、取消、超时和孙进程持有 stdout；transport-r2 为27过。该夹具是本地协议测试，不计为真实模型收到正文。
+- 联网改用 Grok 实际 web_search，收集 completed tool-result；agy 官方 NDJSON 解析器负向探针明确在第0模型 turn 拒绝不支持的 block。术语去重/有限上下文/语境优先级、批次 checked_ids/unchecked_ids、全局冲突拒绝与三态汇总已实现。空映射不再自动代表整批核验完成。
+- 校对子批次独立缓存，成功部分复用、权限拒绝不重试；输入/输出两种拆分共用总重试池。stage/api cache 都拒绝取消迟到写入。完成页显示批次/字幕计数、原因和重试入口；任务状态保存在现有 generation_metadata 字典，未变更工程 schema。界面像素闭环仍待验证。
+- pipeline-r3：4个实际存在文件44过1败，另2个文件参数名称错误未运行；旧注入测试需改用命中词库的文本才能同时验证相关词库裁剪。pipeline-r4 新增超长cue在旧 SequenceMatcher 等值路径耗时，停止已确认属于本轮的测试进程树，日志保留。提前做完整目标正文最低预算检查及完全相同 ASR 快速返回后，pipeline-r5 五文件62过/0败/0错，编译/卫生通过；包括12项新增预算/核验/缓存/重试/迟到结果测试。
+- 真实调用账本（均合成，当前3次Grok模型调用；AI主题正常生成0）：grok-long 为33636字符/84632原文UTF8，首中尾3标记完整返回，8.156s，argv34456→962 UTF16，费用未知；grok-search 首轮实际检索后web_fetch权限拒绝，50.016s，input46045/output800/cache33280，费用$0.0786002，失败原件保留；grok-search-r2 仅允许服务器web_search，33.656s完成，2份实际搜索结果，input18730/output1404/cache4992，费用$0.0264492。仅两次已知费用合计$0.1050494，长传输费用未知，不计为0。证据都在 tmp/cli-terminology-20260915 对应目录。尚未完成正常UI的6批校对闭环。
 
 ## Blockers
 尚无需要用户输入的阻塞。剩余验收未执行，不宣称完成。

@@ -124,7 +124,8 @@ def call_correction_api(
         from .service import CancelledError
         raise CancelledError('校对任务已取消。')
     if _retry_budget is None:
-        _retry_budget = [max(0, API_RETRIES-1)]
+        from .provider_input_budget import RetryBudget
+        _retry_budget = RetryBudget(API_RETRIES-1)
 
     baseline = {
         segment.segment_id: clean_subtitle_text(segment.text)
@@ -142,6 +143,55 @@ def call_correction_api(
             batch_total=batch_total,
         )
         return PolishBatchResult(baseline, succeeded=(), failures={x:'configuration_error' for x in baseline})
+
+    if _messages_only:
+        # Reject a target that alone exceeds the model budget before costly
+        # ASR difference/phonetic hints; this is a lower bound, not truncation.
+        from .provider_input_budget import prepare_input
+        prepare_input([{'role':'user','content':json.dumps(
+            [{'id':cue.segment_id,'primary_text':cue.text} for cue in segment_batch],
+            ensure_ascii=False,separators=(',',':'))}],operation='polish',
+            max_tokens=POLISH_OUTPUT_TOKENS,scope={'kind':'target_lower_bound'})
+    from .provider_input_budget import pack_items, failure_category, retry_delay, wait_retry
+    from twobyteasr.asr_provider_snapshot import task_provider_snapshot, request_record
+    if not _planned and not _messages_only:
+        def build(child):
+            return call_correction_api(child,glossary,context_before,context_after,media_title,
+                project_context,stable_term_candidates,approved_global_mappings,verified_terms,
+                glossary_evidence=glossary_evidence,_messages_only=True)
+        parts, rejected = pack_items(segment_batch,build,operation='polish',max_tokens=POLISH_OUTPUT_TOKENS)
+        if rejected or len(parts) > 1:
+            result = PolishBatchResult(baseline,succeeded=(),batches=0)
+            for cue, report in rejected:
+                result.failures[cue.segment_id]='request_too_large'
+                add_review_item(cue.start,'校对回退','单条字幕完整请求超过模型预算，仅此条保留原文。',cue.text,
+                    priority=3,severity='warning',batch_index=batch_index,batch_total=batch_total)
+                record_run_event('polishing_api_fallback',batch_index=batch_index,cue_ids=[cue.segment_id],
+                    category='request_too_large',request_budget=report)
+            record_run_event('llm_input_batch_split',stage='polished',batch_index=batch_index,
+                source_cue_count=len(segment_batch),child_cue_counts=[len(x) for x in parts],
+                rejected_ids=[x.segment_id for x,_ in rejected])
+            for number, child in enumerate(parts,1):
+                def run_child():
+                    return call_correction_api(child,glossary,context_before,context_after,media_title,
+                        project_context,stable_term_candidates,approved_global_mappings,verified_terms,
+                        glossary_evidence=glossary_evidence,abort_event=abort_event,
+                        batch_index=f'{batch_index}.{number}',batch_total=batch_total,_planned=True,
+                        _cache_context=_cache_context,_retry_budget=_retry_budget,_split_depth=_split_depth)
+                if _cache_context is None:
+                    value=run_child()
+                else:
+                    value=run_cached_api_batch('polished',_cache_context,
+                        {'protocol':'correction-edits-v2-budgeted','messages':build(child)},run_child,
+                        decoder=lambda v:{int(k):text for k,text in (v or {}).items()},
+                        fallback_categories=('校对回退',),provider_snapshot=task_provider_snapshot('polish'))
+                if set(value) != {x.segment_id for x in child}:
+                    raise ValueError('校对子批次合并 ID 不完整或越权。')
+                result.update(value)
+                result.succeeded.update(getattr(value,'succeeded',set(value)))
+                result.failures.update(getattr(value,'failures',{}))
+                result.batches+=getattr(value,'batches',1)
+            return result
 
     if active_canonical_replacements():
         mapping_summary = "、".join(
@@ -254,46 +304,6 @@ def call_correction_api(
     ]
     if _messages_only:
         return messages
-    from .provider_input_budget import pack_items, failure_category, retry_delay, wait_retry
-    from twobyteasr.asr_provider_snapshot import task_provider_snapshot, request_record
-    if not _planned:
-        def build(child):
-            return call_correction_api(child,glossary,context_before,context_after,media_title,
-                project_context,stable_term_candidates,approved_global_mappings,verified_terms,
-                glossary_evidence=glossary_evidence,_messages_only=True)
-        parts, rejected = pack_items(segment_batch,build,operation='polish',max_tokens=POLISH_OUTPUT_TOKENS)
-        if rejected or len(parts) > 1:
-            result = PolishBatchResult(baseline,succeeded=(),batches=0)
-            for cue, report in rejected:
-                result.failures[cue.segment_id]='request_too_large'
-                add_review_item(cue.start,'校对回退','单条字幕完整请求超过模型预算，仅此条保留原文。',cue.text,
-                    priority=3,severity='warning',batch_index=batch_index,batch_total=batch_total)
-                record_run_event('polishing_api_fallback',batch_index=batch_index,cue_ids=[cue.segment_id],
-                    category='request_too_large',request_budget=report)
-            record_run_event('llm_input_batch_split',stage='polished',batch_index=batch_index,
-                source_cue_count=len(segment_batch),child_cue_counts=[len(x) for x in parts],
-                rejected_ids=[x.segment_id for x,_ in rejected])
-            for number, child in enumerate(parts,1):
-                def run_child():
-                    return call_correction_api(child,glossary,context_before,context_after,media_title,
-                        project_context,stable_term_candidates,approved_global_mappings,verified_terms,
-                        glossary_evidence=glossary_evidence,abort_event=abort_event,
-                        batch_index=f'{batch_index}.{number}',batch_total=batch_total,_planned=True,
-                        _cache_context=_cache_context,_retry_budget=_retry_budget,_split_depth=_split_depth)
-                if _cache_context is None:
-                    value=run_child()
-                else:
-                    value=run_cached_api_batch('polished',_cache_context,
-                        {'protocol':'correction-edits-v2-budgeted','messages':build(child)},run_child,
-                        decoder=lambda v:{int(k):text for k,text in (v or {}).items()},
-                        fallback_categories=('校对回退',),provider_snapshot=task_provider_snapshot('polish'))
-                if set(value) != {x.segment_id for x in child}:
-                    raise ValueError('校对子批次合并 ID 不完整或越权。')
-                result.update(value)
-                result.succeeded.update(getattr(value,'succeeded',set(value)))
-                result.failures.update(getattr(value,'failures',{}))
-                result.batches+=getattr(value,'batches',1)
-            return result
     from twobyteasr.ai_providers import provider_for_stage
     snapshot = task_provider_snapshot("polish")
     endpoint = snapshot.endpoint()
@@ -301,9 +311,9 @@ def call_correction_api(
         validate_endpoint(endpoint, "字幕校对模型")
     provider = provider_for_stage(snapshot.execution_settings(), "polish", sender=post_chat_completion)
 
-    def _send(working_messages):
+    def _send(working_messages, attempt):
         diag = request_record(snapshot, stage="polished", batch_id=batch_index,
-                              input_characters=sum(len(x.text) for x in segment_batch))
+                              input_characters=sum(len(x.text) for x in segment_batch),attempt=attempt)
         started = time.perf_counter()
         try:
             return provider.complete(
@@ -324,7 +334,7 @@ def call_correction_api(
     for attempt in range(1, API_RETRIES + 1):
         content = ""
         try:
-            content = _send(working_messages)
+            content = _send(working_messages, attempt)
             returned_items = parse_qwen_json(content)
             expected_ids = [segment.segment_id for segment in segment_batch]
             returned_ids = [int(item.get("id")) for item in returned_items]
@@ -464,10 +474,11 @@ def call_correction_api(
             }:
                 break
             delay=retry_delay(exc,attempt)
-            if delay is None or _retry_budget[0] <= 0:
+            if delay is None:
                 break
             if attempt < API_RETRIES:
-                _retry_budget[0] -= 1
+                if not _retry_budget.take():
+                    break
                 if content:
                     working_messages = messages + [
                         {
@@ -511,8 +522,9 @@ def call_correction_api(
             category=last_category,
         )
         merged = PolishBatchResult(succeeded=(),batches=0)
-        for child in (segment_batch[:midpoint], segment_batch[midpoint:]):
-            child_result=call_correction_api(
+        for child_index,child in enumerate((segment_batch[:midpoint], segment_batch[midpoint:]),1):
+            def run_child():
+                return call_correction_api(
                 child,
                 glossary,
                 context_before,
@@ -524,11 +536,23 @@ def call_correction_api(
                 verified_terms,
                 glossary_evidence=glossary_evidence,
                 abort_event=abort_event,
-                batch_index=batch_index,
+                batch_index=f'{batch_index}.{child_index}',
                 batch_total=batch_total,
                 _split_depth=_split_depth + 1,
                 _cache_context=_cache_context,_retry_budget=_retry_budget,
-            )
+                )
+            if _cache_context is None:
+                child_result=run_child()
+            else:
+                child_messages=call_correction_api(child,glossary,context_before,context_after,media_title,
+                    project_context,stable_term_candidates,approved_global_mappings,verified_terms,
+                    glossary_evidence=glossary_evidence,_messages_only=True)
+                child_result=run_cached_api_batch('polished',_cache_context,
+                    {'protocol':'correction-edits-v2-budgeted','messages':child_messages},run_child,
+                    decoder=lambda v:{int(k):text for k,text in (v or {}).items()},
+                    fallback_categories=('校对回退',),provider_snapshot=snapshot)
+            if set(child_result)!={cue.segment_id for cue in child} or set(child_result)&set(merged):
+                raise ValueError('校对拆分返回缺失、重复或未知字幕 ID。')
             merged.update(child_result)
             merged.succeeded.update(getattr(child_result,'succeeded',set(child_result)))
             merged.failures.update(getattr(child_result,'failures',{}))
@@ -896,6 +920,8 @@ def polish_subtitles(segments, media_title, cache_context=None):
     polished_by_id = {}
     jobs = []
     correction_abort_event = threading.Event()
+    from .provider_input_budget import RetryBudget
+    retry_budget=RetryBudget(API_RETRIES-1)
     for index, batch in enumerate(batches, 1):
         first_index = index_by_id[batch[0].segment_id]
         last_index = index_by_id[batch[-1].segment_id]
@@ -940,6 +966,7 @@ def polish_subtitles(segments, media_title, cache_context=None):
                 batch_index=index,
                 batch_total=len(batches),
                 _cache_context=cache_context,
+                _retry_budget=retry_budget,
             )
         with capture_review_items() as review_items:
             if cache_context is not None:
@@ -963,6 +990,8 @@ def polish_subtitles(segments, media_title, cache_context=None):
             batch_total=len(batches),
             cue_count=len(batch),
             elapsed_seconds=round(elapsed_seconds, 3),
+            success_cues=len(getattr(batch_result,'succeeded',set(batch_result))),
+            fallback_cues=len(getattr(batch_result,'failures',{})),
         )
         adjudicated_ids = getattr(batch_result, 'succeeded', None)
         if adjudicated_ids is None:
@@ -1045,7 +1074,8 @@ def polish_subtitles(segments, media_title, cache_context=None):
             polished_by_id.get(segment.segment_id, segment.text)
         )
         normalized_segments.append(segment)
-    success_batches=sum(not getattr(results[index],'failures',{}) for index in range(1,len(jobs)+1))
+    success_batches=sum(len(results.get(('adjudicated',index),set()))==len(jobs[index-1][1])
+                        for index in range(1,len(jobs)+1))
     failure_counts={}
     for index in range(1,len(jobs)+1):
         for category in getattr(results[index],'failures',{}).values():

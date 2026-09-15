@@ -90,3 +90,51 @@ def test_winerror206_from_createprocess_is_deterministic(monkeypatch):
         provider._run_cli_command([sys.executable, '-V'], purpose='test request', timeout=1)
     assert caught.value.category == 'transport_length'
     assert provider.last_timings['failure_stage'] == 'process_start'
+
+
+@pytest.mark.skipif(sys.platform != 'win32',reason='Windows process-job contract')
+def test_exited_cli_cannot_leave_descendant_holding_input_resources(tmp_path):
+    import psutil
+    worker=tmp_path/'owned.py'
+    worker.write_text("import subprocess,sys\np=subprocess.Popen([sys.executable,'-c','import time;time.sleep(45)'])\nprint(p.pid,flush=True)\n",encoding='utf8')
+    provider=CLIProvider(executable=sys.executable)
+    result=provider._run_cli_command([sys.executable,str(worker)],purpose='owned descendant fixture',timeout=4)
+    assert not psutil.pid_exists(int(result.stdout.strip()))
+    assert provider.last_timings['cleanup_complete']
+
+
+def test_four_real_processes_do_not_share_payloads_or_sessions(monkeypatch,tmp_path):
+    import time
+    monkeypatch.setattr('tempfile.tempdir',str(tmp_path))
+    worker=tmp_path/'fixture_cli.py'
+    worker.write_text("import json,sys,time\nfrom pathlib import Path\na=sys.argv\np=Path(a[a.index('--prompt-file')+1])\ntime.sleep(.08)\nprint(json.dumps({'response':json.dumps({'body':p.read_text('utf8'),'session':a[a.index('--session-id')+1]})}))\n",encoding='utf8')
+    base=GrokCLIProvider(executable=sys.executable,model='fixture')
+    monkeypatch.setattr(base,'_request_command',lambda prompt,schema,stream=False:
+        [sys.executable,str(worker),'-p',prompt,'--cwd',str(tmp_path)])
+    bodies=[f'批次{i} 中文😀 引号" 路径\\\n'+'x'*30509 for i in range(4)]
+    def run(body):
+        provider=base.fork_request()
+        return json.loads(provider.complete([dict(role='user',content=body)],timeout=5))
+    with ThreadPoolExecutor(4) as pool:
+        responses=list(pool.map(run,bodies))
+    assert [x['body'] for x in responses]==['[USER]\n'+x for x in bodies]
+    assert len({x['session'] for x in responses})==4
+    assert not list(tmp_path.glob('2b-*/p.txt'))
+
+
+@pytest.mark.parametrize('cancel', [True,False])
+def test_real_cli_cancel_or_timeout_cleans_owned_request(monkeypatch,tmp_path,cancel):
+    import time
+    monkeypatch.setattr('tempfile.tempdir',str(tmp_path))
+    worker=tmp_path/'slow_cli.py'
+    worker.write_text('import time\ntime.sleep(45)\n',encoding='utf8')
+    provider=GrokCLIProvider(executable=sys.executable)
+    monkeypatch.setattr(provider,'_request_command',lambda prompt,schema,stream=False:
+        [sys.executable,str(worker),'-p',prompt,'--cwd',str(tmp_path)])
+    began=time.monotonic()
+    with pytest.raises(AIProviderError) as caught:
+        provider.complete([dict(role='user',content='中文'*1000)],timeout=.3 if not cancel else 4,
+            cancel_check=(lambda:time.monotonic()-began>.3) if cancel else None)
+    assert caught.value.category==('cancelled' if cancel else 'timeout')
+    assert time.monotonic()-began<5
+    assert not list(tmp_path.glob('2b-*/p.txt'))

@@ -39,6 +39,8 @@ class RuntimeContext:
     speaker_recovery: dict[str, Any] = field(default_factory=dict)
     job_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     provider_snapshot: Any | None = None
+    terminology_status: dict[str, Any] = field(default_factory=dict)
+    polishing_summary: dict[str, Any] = field(default_factory=dict)
 
     def reset_for_media(self) -> None:
         """Clear output/report state while retaining queue-wide discovered terms."""
@@ -46,6 +48,8 @@ class RuntimeContext:
         self.asr_provisional_cues.clear()
         self.asr_manifest_key = ""
         self.speaker_recovery.clear()
+        self.terminology_status.clear()
+        self.polishing_summary.clear()
 
 
 _CONTEXT_LOCK = threading.RLock()

@@ -216,6 +216,8 @@ class CodexCLIProvider(CLIProvider):
         return command
 
     def complete(self,messages,*,timeout=120,cancel_check=None,json_schema=None,on_stream_event=None,**kwargs):
+        if kwargs.get('enable_search'):
+            raise AIProviderError('当前 Codex 适配器未验证联网检索能力。',category='unsupported_search')
         from .provider_input_budget import prepare_input, InputBudgetError, launch_budget
         try:
             messages,budget=prepare_input(messages,schema=json_schema,max_tokens=kwargs.get('max_tokens',3500),

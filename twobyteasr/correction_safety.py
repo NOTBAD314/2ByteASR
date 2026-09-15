@@ -324,7 +324,7 @@ def build_asr_difference_hints(primary, alternate):
     """把两套 ASR 的每处差异显式列给 Qwen，避免只修正第一个错词。"""
     primary_content = content_only(primary)
     alternate_content = content_only(alternate)
-    if not primary_content or not alternate_content:
+    if not primary_content or not alternate_content or primary_content == alternate_content:
         return []
     hints = []
     matcher = SequenceMatcher(

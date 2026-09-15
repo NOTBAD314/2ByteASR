@@ -557,6 +557,12 @@ def run_cached_stage(
     extra_signature=None,
     should_cache=lambda value: True,
 ):
+    owner=get_runtime_context()
+    def require_current():
+        if get_runtime_context() is not owner or bool(getattr(owner.cancellation_token,'is_cancelled',False)):
+            from .service import CancelledError
+            raise CancelledError('阶段缓存任务已取消，拒绝迟到结果。')
+    require_current()
     signature = cache_stage_signature(stage, extra_signature)
     cache_path = _stage_cache_path(stage, cache_context, signature)
     dependency_hash = stable_digest(extra_signature) if extra_signature is not None else ""
@@ -580,6 +586,16 @@ def run_cached_stage(
         if stage == "grouped" and not reasons and not _grouped_stage_text_valid(decoder(payload.get("data")), extra_signature):
             reasons.append("text_mismatch")
         if not reasons:
+            require_current()
+            if stage=='polished':
+                owner.terminology_status=dict(payload.get('terminology_status') or {})
+                owner.polishing_summary=dict(payload.get('polishing_summary') or {})
+                if owner.terminology_status:
+                    owner.terminology_status['cached']=True
+                    record_run_event('domain_term_verification_summary',**owner.terminology_status)
+                if owner.polishing_summary:
+                    owner.polishing_summary['cached']=True
+                    record_run_event('polishing_summary',**owner.polishing_summary)
             extend_review_items(payload.get("review_items", []))
             try:
                 os.utime(cache_context["cache_dir"], None)
@@ -596,11 +612,14 @@ def run_cached_stage(
 
     with capture_review_items() as stage_review_items:
         value = runner()
+    require_current()
     extend_review_items(stage_review_items)
     used_fallback = any(
         item.get("category") in ("漏句回退", "校对回退", "断句回退")
         for item in stage_review_items
     )
+    if stage=='polished' and (getattr(owner,'terminology_status',{}) or {}).get('status') in {'failed','partial'}:
+        used_fallback=True
     verified_group = stage != "grouped" or (
         getattr(value, "origin", None) == "ai" and getattr(value, "validated", False)
         and _grouped_stage_text_valid(value, extra_signature))
@@ -618,6 +637,8 @@ def run_cached_stage(
                 "runtime_version": (extra_signature.get("runtime_version") if isinstance(extra_signature, dict) else "") or PIPELINE_BUILD_ID,
                 "upstream_artifact_hashes": (extra_signature.get("upstream_artifact_hashes") if isinstance(extra_signature, dict) else {}),
                 "review_items": stage_review_items,
+                **({'terminology_status':getattr(owner,'terminology_status',{}),
+                    'polishing_summary':getattr(owner,'polishing_summary',{})} if stage=='polished' else {}),
                 "data": encoder(value),
             },
         )

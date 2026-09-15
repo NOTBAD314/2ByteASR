@@ -42,6 +42,8 @@ class _FakeCLIProvider:
 
     def complete(self, messages, **kwargs):
         self.calls.append((list(messages), dict(kwargs)))
+        if kwargs.get('enable_search') and kwargs.get('request_diagnostics') is not None:
+            kwargs['request_diagnostics']['search_evidence']=[{'tool':'web_search','urls':['https://example.com/term']}]
         return self.content
 
     def validate(self, **kwargs):
@@ -53,13 +55,14 @@ def _patch_domain_terms_common(monkeypatch):
     monkeypatch.setattr(
         domain_terms_module,
         "collect_global_term_disputes",
-        lambda *a, **k: [{"from": "听桥", "to": "听潮"}],
+        lambda *a, **k: [{"id":1,"primary_text":"听桥的声音","speaker":"S01"}],
     )
-    monkeypatch.setattr(
-        domain_terms_module,
-        "get_runtime_context",
-        lambda: SimpleNamespace(game_name="测试游戏", discovered_terms=set()),
-    )
+    from twobyteasr.runtime import RuntimeContext
+    from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
+    owner=RuntimeContext(game_name='测试游戏')
+    snapshot=resolve_provider_snapshot(subtitle_core.RUNTIME_SETTINGS)
+    monkeypatch.setattr(domain_terms_module,'get_runtime_context',lambda:owner)
+    monkeypatch.setattr('twobyteasr.asr_provider_snapshot.task_provider_snapshot',lambda *a:snapshot)
     monkeypatch.setattr(
         domain_terms_module, "record_run_event", lambda *a, **k: None,
     )
@@ -133,7 +136,7 @@ def test_domain_terms_antigravity_cli_dispatches_too(monkeypatch):
     assert provider.calls
 
 
-def test_domain_terms_http_missing_key_still_fails_fast(monkeypatch):
+def test_domain_terms_unsupported_search_does_not_send_request(monkeypatch):
     monkeypatch.setattr(subtitle_core, "RUNTIME_SETTINGS", {
         "models": {"ai_service": "deepseek"},
         "switches": {},
@@ -149,13 +152,14 @@ def test_domain_terms_http_missing_key_still_fails_fast(monkeypatch):
             "api_key": "",
         },
     )
-    with pytest.raises(RuntimeError, match="缺少 API 密钥"):
-        domain_terms_module.discover_global_domain_term_mappings(
-            [_segment(1, "听桥的声音")], "测试游戏", [], [], [{"term": "听潮"}]
-        )
+    provider=_FakeCLIProvider()
+    monkeypatch.setattr(ai_providers,'provider_for_stage',lambda *a,**k:provider)
+    result=domain_terms_module.discover_global_domain_term_mappings(
+        [_segment(1,'听桥的声音')],'测试游戏',[],[],[{'term':'听潮'}])
+    assert result.status=='failed' and not provider.calls
 
 
-def test_domain_terms_http_sends_via_post_chat_completion(monkeypatch):
+def test_domain_terms_http_without_search_cannot_claim_official_verification(monkeypatch):
     monkeypatch.setattr(subtitle_core, "RUNTIME_SETTINGS", {
         "models": {"ai_service": "deepseek"},
         "switches": {},
@@ -179,13 +183,10 @@ def test_domain_terms_http_sends_via_post_chat_completion(monkeypatch):
 
     monkeypatch.setattr(domain_terms_module, "post_chat_completion", _fake_post)
 
-    domain_terms_module.discover_global_domain_term_mappings(
+    result=domain_terms_module.discover_global_domain_term_mappings(
         [_segment(1, "听桥的声音")], "测试游戏", [], [], [{"term": "听潮"}]
     )
-    assert http_calls, "HTTP 传输必须仍走 post_chat_completion"
-    _, kwargs = http_calls[0]
-    assert kwargs.get("model") == "deepseek-v4-flash"
-    assert kwargs.get("stage") == "domain_terms"
+    assert http_calls==[] and result.status=='failed'
 
 
 # ------------------------------------------------- 断句二轮校验（只移竖线）

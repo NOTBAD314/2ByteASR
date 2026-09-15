@@ -467,6 +467,7 @@ def popen_hidden_subprocess(
     process_factory: Callable[..., Any] | None = None,
     log_command: Iterable[object] | None = None,
     visible_console: bool = False,
+    own_process_tree: bool = False,
     **kwargs,
 ):
     """Start a hidden child and instrument it when ``wait``/``poll`` completes.
@@ -510,7 +511,16 @@ def popen_hidden_subprocess(
         kwargs.setdefault("stdout", subprocess.DEVNULL)
         kwargs.setdefault("stderr", subprocess.DEVNULL)
     started = time.perf_counter()
+    if own_process_tree and os.name=='nt':
+        kwargs['creationflags']=int(kwargs.get('creationflags',0))|0x4  # CREATE_SUSPENDED
     process = (process_factory or subprocess.Popen)(command_list, **kwargs)
+    if own_process_tree and os.name=='nt':
+        from .process_job import RequestProcessJob
+        try:
+            process._request_job=RequestProcessJob(process)
+        except BaseException:
+            process.kill();process.wait(timeout=3)
+            raise
     _note_child_start()
     _record_child_process(
         recorded_command_list,

@@ -150,6 +150,10 @@ def record_media_event(event, **payload):
             _active_report["cache"].setdefault("accepted", []).append({"stage": payload.get("stage", "unknown"), "reason": payload.get("reason", "")})
         elif event == "CACHE_REJECTED":
             _active_report["cache"].setdefault("rejected", []).append({"stage": payload.get("stage", "unknown"), "reason": payload.get("reason", "")})
+        elif event == 'polishing_summary':
+            _active_report['polishing_summary']=dict(payload)
+        elif event == 'domain_term_verification_summary':
+            _active_report['terminology_summary']=dict(payload)
 
 
 def _write_report(report):
@@ -249,7 +253,13 @@ def _write_report(report):
                 "profile_term_mapping_applied",
             }
         )
-        if term_completed:
+        verification=report.get('terminology_summary',{})
+        if verification:
+            status=verification.get('status')
+            term_status={'success':'核验成功','partial':'核验部分成功，仍有候选未核验',
+                         'failed':'核验未执行或失败，本次不更新术语','not_run':'核验未执行'}.get(status,'核验状态未知')
+            term_status+=f"；已核验 {verification.get('verified_count',0)} / {verification.get('candidate_count',0)} 条证据"
+        elif term_completed:
             term_status = (
                 f"已检索 {term_started[-1].get('candidate_count', 0)} 条候选，"
                 f"采纳 {term_completed[-1].get('accepted_count', 0)} 组，"
@@ -264,6 +274,13 @@ def _write_report(report):
             term_status = "命中校对缓存，沿用上次已核验术语结果"
         else:
             term_status = "未执行或没有可检索正文"
+        summary=report.get('polishing_summary',{})
+        if summary:
+            lines.extend(['','校对结果：',
+                f"- 成功：{summary.get('success_batches',0)} 批 / {summary.get('success_cues',0)} 条字幕",
+                f"- ASR 原文回退：{summary.get('fallback_batches',0)} 批 / {summary.get('fallback_cues',0)} 条字幕",
+                '- 失败分类：'+json.dumps(summary.get('failure_categories',{}),ensure_ascii=False),
+                '- 可在识别记录中重试失败项；保留已成功校对子批次缓存。'])
         lines.extend([
             "",
             *(["降级说明：AI 校对或断句部分回退到本地，请查看待复核项和 JSON 事件。", ""]
