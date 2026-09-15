@@ -92,6 +92,8 @@ class StudioMediaPoolPanel(QWidget):
         self.assets.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.assets.setRootIsDecorated(False)
         self.assets.setUniformRowHeights(True)
+        # Keep at least several selectable rows when the timeline is tall.
+        self.assets.setMinimumHeight(140)
         self.assets.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.assets.header().setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
         self.assets.header().setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
@@ -172,6 +174,9 @@ class StudioMediaPoolPanel(QWidget):
         usage = media_usage(project)
         for asset in project.media_pool:
             state = "离线" if asset.offline else "已使用" if usage.get(asset.asset_id) else "未使用"
+            health = getattr(project, '_media_availability', {}).get(asset.canonical_source, {})
+            if asset.offline:
+                state = health.get('reason', state)
             item = QTreeWidgetItem(
                 [asset.display_name, state, _format_duration(asset.duration_ms)]
             )
@@ -272,6 +277,9 @@ class StudioMediaPoolPanel(QWidget):
             )
 
     def _relink_selected(self) -> None:
+        if self.relink_button.text() == '取消检查':
+            self.page.media_availability.cancel_relink()
+            return
         project = self.page.project
         asset_id = self.selected_asset_id()
         if project is None or not asset_id:
@@ -280,19 +288,12 @@ class StudioMediaPoolPanel(QWidget):
             (asset for asset in project.media_pool if asset.asset_id == asset_id),
             None,
         )
-        initial = str(Path(current.canonical_source).parent) if current else ""
         path, _selected = QFileDialog.getOpenFileName(
-            self, "重新定位素材", initial, MEDIA_FILTER
+            self, "重新定位素材", "", MEDIA_FILTER
         )
         if not path:
             return
-        self.page.undo_stack.push(
-            media_graph_command(
-                project,
-                "重新定位媒体素材",
-                lambda working: relink_media_asset(working, asset_id, path),
-            )
-        )
+        self.page.media_availability.begin_relink(asset_id, path)
 
     def _remove_unused(self) -> None:
         project = self.page.project

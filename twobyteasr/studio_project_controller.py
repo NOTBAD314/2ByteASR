@@ -18,6 +18,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox, QToolTip
 from .studio_fonts import missing_project_fonts
 from .processes import run_hidden_subprocess
 from .studio_helpers import media_relink_warning, probe_media_identity
+from .media_availability import media_available
 from .studio_project import (
     PROJECT_SUFFIX,
     ProjectValidationError,
@@ -259,52 +260,15 @@ class StudioProjectController:
         project = self.session.project
         if not project:
             return
-        current = Path(project.media.path)
-        path, _selected = QFileDialog.getOpenFileName(
-            page,
-            "重新定位源媒体",
-            str(current.parent if current.parent.is_dir() else Path.home()),
-            "媒体文件 (*.mp4 *.mkv *.mov *.webm *.flv *.avi *.wav *.mp3 *.m4a *.flac *.aac);;所有文件 (*)",
-        )
-        if not path:
+        asset = next((a for a in project.media_pool if a.canonical_source == project.media.path), None)
+        if asset is None:
+            page.media_availability.show_media()
             return
-        try:
-            identity = probe_media_identity_fn(path)
-        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
-            message_box_fn(
-                page,
-                QMessageBox.Icon.Critical,
-                "无法验证所选媒体",
-                f"没有修改工程媒体路径。\n\n{exc}",
-            )
-            return
-        warning = media_relink_warning(project.media, identity)
-        if warning:
-            answer = message_box_fn(
-                page,
-                QMessageBox.Icon.Warning,
-                "所选媒体可能不是原素材",
-                warning + "\n\n仍要绑定这个文件吗？",
-                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
-                QMessageBox.StandardButton.Cancel,
-            )
-            if answer != QMessageBox.StandardButton.Yes:
-                return
-        project.media.path = str(Path(path).resolve())
-        if not project.media.duration_ms:
-            project.media.duration_ms = int(identity.get("duration_ms") or 0)
-        project.media.fingerprint = str(identity.get("fingerprint") or "")
-        project.media.width = int(identity.get("width") or 0)
-        project.media.height = int(identity.get("height") or 0)
-        page.position_overlay.set_video_size(
-            project.media.width or 1920,
-            project.media.height or 1080,
-        )
-        page.relink_button.hide()
-        page._changed()
-        ready_subtitle = str(page._preview_path) if page._preview_path and page._preview_path.is_file() else ""
-        page.video.load(project.media.path, ready_subtitle)
-        page._generate_project_waveforms()
+        path, _ = QFileDialog.getOpenFileName(
+            page, "重新定位源媒体", "",
+            "媒体文件 (*.mp4 *.mkv *.mov *.webm *.flv *.avi *.wav *.mp3 *.m4a *.flac *.aac);;所有文件 (*)")
+        if path:
+            page.media_availability.begin_relink(asset.asset_id, path)
 
     def _attach_media_to_current(
         self,
@@ -452,7 +416,7 @@ class StudioProjectController:
             if hasattr(page, "_studio_startup_media_path"):
                 page._studio_startup_media_path = str(project.media.path or "")
             primary_asset = project.media_pool[0] if project.media_pool else None
-            needs_contract_probe = bool(project.media.path and Path(project.media.path).is_file()) and bool(
+            needs_contract_probe = media_available(project, project.media.path) and bool(
                 primary_asset is None
                 or int(primary_asset.duration_ms or 0) <= 0
                 or "has_video" not in primary_asset.video_metadata
@@ -758,9 +722,11 @@ class StudioProjectController:
         profile["ASS 后台调度"] = perf_counter() - profile_mark
         profile_mark = perf_counter()
         untitled = not str(project.media.path or "").strip()
-        media_exists = bool(project.media.path) and Path(project.media.path).is_file()
+        media_exists = media_available(project, project.media.path)
         page.relink_button.setVisible(not media_exists and not untitled)
-        if media_exists:
+        playable_source = project.media.path if media_exists else next(
+            (asset.canonical_source for asset in project.media_pool if not asset.offline), '')
+        if playable_source:
             page._set_media_ingest_state("READY")
             page._studio_trace("MEDIA_LOAD", media_path=project.media.path)
             page._studio_trace("P74C_T3_MPV_LOAD_REQUEST", media_path=project.media.path)
@@ -784,7 +750,7 @@ class StudioProjectController:
                         restore_seconds = restore_source_seconds(
                             sequence_of(project), playhead_ms
                         )
-                    page.video.load(project.media.path, "", start_seconds=restore_seconds)
+                    page.video.load(playable_source, "", start_seconds=restore_seconds)
                 page._studio_mark_startup_milestone("MPV_FILE_LOADED", media_path=str(getattr(page.video, "_media_path", "") or project.media.path))
                 page._studio_trace("P74C_T4_MPV_PATH", media_path=str(getattr(page.video, "_media_path", "") or project.media.path))
                 page._preview_timer.start(0)
@@ -826,8 +792,13 @@ class StudioProjectController:
                 )
                 page.save_state.setToolTip("使用链条按钮重新定位源媒体，工程字幕仍可编辑。")
             page._preview_timer.start(0)
+            if not untitled:
+                page._set_media_ingest_state("READY")
+                page._sync_multitrack_preview_at(playhead_ms)
         if hasattr(page, "_sync_video_empty_state"):
             page._sync_video_empty_state()
+        if hasattr(page, 'media_availability'):
+            page.media_availability.refresh()
         if hasattr(page, "highlight_panel"):
             from .studio_edit_sequence import sequence_of
             sequence = sequence_of(project)

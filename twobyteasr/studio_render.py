@@ -867,6 +867,11 @@ def run_render_job(
 ) -> Path:
     if job.video_graph:
         validate_export_config(job)
+        from .media_availability import export_sources, probe_sources, require_available
+        start_ms = (job.start_seconds or 0) * 1000
+        end_ms = start_ms + job.duration_seconds * 1000 if job.duration_seconds else float('inf')
+        sources = export_sources(job.video_graph, start_ms, end_ms)
+        require_available(probe_sources(sources, decode=True, timeout=6, cancel_check=cancelled))
         if Path(job.output_path).exists() and not job.overwrite_existing:
             raise FileExistsError(f"输出文件已存在: {job.output_path}")
         from .video_export import prepared_video_job

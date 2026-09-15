@@ -267,6 +267,14 @@ class PlaybackClock:
             self._pause_target = bool(paused)
         return snapshot
 
+    def begin_unattached_position(self, target_ms: float, *, paused: bool) -> PlaybackPositionSnapshot:
+        """A timeline gap has no decoder acknowledgement to wait for."""
+        self._generation += 1
+        self._seek_target_ms = None
+        self._exact_seek_pending = self._seeking = False
+        self._pause_target = None
+        return self.force_position(target_ms, paused=paused, reason="timeline_without_media")
+
     def begin_seek(
         self,
         target_ms: float,

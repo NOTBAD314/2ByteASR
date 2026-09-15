@@ -24,12 +24,12 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery','visible-playback','speaker-workflow','caption-runtime','normal-ai','p62-regression','selection-geometry','caption-boundary','terminology-polish'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery','visible-playback','speaker-workflow','caption-runtime','normal-ai','p62-regression','selection-geometry','caption-boundary','terminology-polish','user-failures'}:
         # Rendering saved themes must not spend the task's model-request
         # budget through an automatic readiness probe.
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'speaker-workflow', 'caption-runtime', 'p62-regression','selection-geometry','caption-boundary'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'speaker-workflow', 'caption-runtime', 'p62-regression','selection-geometry','caption-boundary','user-failures'}:
         import socket
         connect = socket.socket.connect
         def local_only(sock, address):
@@ -82,6 +82,10 @@ def start_acceptance(window) -> None:
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'terminology-polish':
         from .terminology_polish_audit import start
         start(window,output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'user-failures':
+        from .user_acceptance_audit import start
+        start(window, output)
         return
     gate = getattr(window.studio_page, '_readiness', None)
     if gate is not None and gate.active:

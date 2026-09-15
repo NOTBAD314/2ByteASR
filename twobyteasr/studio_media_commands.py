@@ -87,6 +87,11 @@ class MediaGraphCommand(QUndoCommand):
         dirty = DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
         if pool_changed:
             dirty |= DirtyDomain.MEDIA_POOL
+        old_sources = {asset.asset_id: asset.canonical_source for asset in self.project.media_pool}
+        relinks = {old_sources[asset.asset_id]: asset.canonical_source for asset in media_pool
+                   if asset.asset_id in old_sources and old_sources[asset.asset_id] != asset.canonical_source}
+        if relinks:
+            dirty |= DirtyDomain.MEDIA_TIMING | DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.SEQUENCE_STRUCTURE
         if tracks_changed:
             dirty |= DirtyDomain.VIDEO_TRACKS
             if _video_timing_signature(video_tracks) != _video_timing_signature(
@@ -126,6 +131,11 @@ class MediaGraphCommand(QUndoCommand):
             self.project.video_tracks = copy.deepcopy(video_tracks)
             self.project.audio_tracks = copy.deepcopy(audio_tracks)
             self.project.av_track_groups = copy.deepcopy(av_track_groups)
+            if relinks:
+                self.project.media.path = relinks.get(self.project.media.path, self.project.media.path)
+                sequence.source_path = relinks.get(sequence.source_path, sequence.source_path)
+                for segment in sequence.segments:
+                    segment.source_path = relinks.get(segment.source_path, segment.source_path)
             sequence_of(self.project).video_track_locked = target_primary_lock
 
     def redo(self) -> None:

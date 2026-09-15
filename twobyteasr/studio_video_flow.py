@@ -1398,113 +1398,29 @@ class StudioVideoFlowMixin:
                                 'seek_token':self.video.playback_position_snapshot().playback_generation})
             scene.prewarm(warm)
         audio_layers = self._multitrack_audio_layers(timeline_ms)
-        standalone = next(
-            (item for item in audio_layers if item.get("audio_only_source")),
-            None,
-        ) or next(
-            (item for item in audio_layers if item.get("audio_only")),
-            None,
-        )
-        if scene is None:
-            self._multitrack_composition_active = False
-            if standalone is not None and hasattr(self, "audio_engine"):
-                from .studio_media_pool import audio_master_track_id
-                master_track_id = audio_master_track_id(self.project)
-                if not master_track_id:
-                    # mix_all 取消了唯一 master——纯音频工程仍需要单一引擎出声，
-                    # 回退到 standalone 轨。
-                    master_track_id = str(standalone.get("track_id") or "")
-                elif standalone.get("audio_only_source"):
-                    master_track_id = str(standalone.get("track_id") or master_track_id)
-                elif not any(
-                    str(item.get("track_id") or "") == master_track_id
-                    for item in audio_layers
-                ):
-                    master_track_id = str(standalone.get("track_id") or master_track_id)
-                self._silence_mix_audio_engines()
-                self._audio_playback_graph.configure(master_track_id=master_track_id, solo_track_ids=())
-                decision = self._audio_playback_graph.decide(
-                    audio_layers, base_track_id=master_track_id,
-                    volume=float(self.volume_slider.value()) / 100.0,
-                )
-                self._audio_playback_decision = decision
-                snapshot = self.video.playback_position_snapshot()
-                self.audio_engine.synchronize(
-                    standalone, audible=decision.has_owner and not decision.mpv_output_enabled,
-                    paused=bool(snapshot.paused),
-                    transport_rate=float(getattr(self, "_shuttle_speed", 1.0) or 1.0),
-                    volume=float(self.volume_slider.value()) / 100.0,
-                )
-            return
         layers = self._multitrack_preview_layers(timeline_ms)
         self._multitrack_composition_active = False
-        if not layers:
-            from .studio_media_pool import media_graph_duration_ms
-            if timeline_ms >= media_graph_duration_ms(self.project) > 0:
+        if scene is None or not layers:
+            if scene is not None:
                 scene.suspend()
-                if hasattr(self, "audio_engine"):
-                    self.audio_engine.finish_playback()
-                return
-            audio_layers = self._multitrack_audio_layers(timeline_ms)
-            standalone = next(
-                (item for item in audio_layers if item.get("audio_only_source")),
-                None,
-            ) or next(
-                (item for item in audio_layers if item.get("audio_only")),
-                None,
-            )
-            if standalone is not None and hasattr(self, "audio_engine"):
-                from .studio_media_pool import audio_master_track_id
-                master_track_id = audio_master_track_id(self.project)
-                if not master_track_id:
-                    # mix_all 取消了唯一 master——纯音频工程仍需要单一引擎出声，
-                    # 回退到 standalone 轨。
-                    master_track_id = str(standalone.get("track_id") or "")
-                elif standalone.get("audio_only_source"):
-                    master_track_id = str(standalone.get("track_id") or master_track_id)
-                elif not any(
-                    str(item.get("track_id") or "") == master_track_id
-                    for item in audio_layers
-                ):
-                    master_track_id = str(standalone.get("track_id") or master_track_id)
-                self._silence_mix_audio_engines()
-                self._audio_playback_graph.configure(master_track_id=master_track_id, solo_track_ids=())
-                decision = self._audio_playback_graph.decide(
-                    audio_layers,
-                    base_track_id=master_track_id,
-                    volume=float(self.volume_slider.value()) / 100.0,
-                )
-                self._audio_playback_decision = decision
-                snapshot = self.video.playback_position_snapshot()
-                self.audio_engine.synchronize(
-                    standalone,
-                    audible=decision.has_owner and not decision.mpv_output_enabled,
-                    paused=bool(snapshot.paused),
-                    transport_rate=float(getattr(self, "_shuttle_speed", 1.0) or 1.0),
-                    volume=float(self.volume_slider.value()) / 100.0,
-                )
-                # 五十二轮（headed 实录）：播放头越过 graph 尾后目标可能落入
-                # audio-only 兜底（关联音轨 clip 范围可比视频 clip 长），此分支
-                # 曾直接 return——叠加层场景保留 stale _layers 与已发布 overlay
-                # 位图=「clip 播完最后一帧残留」的另一条路径。不变量：无视频层
-                # ⇒ 场景必 suspend。
-                scene.suspend()
-                if hasattr(self, "video_audio_owner_label"):
-                    self.video_audio_owner_label.setText(
-                        f"当前声音：{decision.audible_track_id or master_track_id or '-'} · "
-                        f"{'启用' if decision.has_owner else '静音'} · 单一引擎"
-                    )
-                return
-            scene.suspend()
-            self._silence_mix_audio_engines()
+            decision = self._audio_playback_graph.consume_resolved(audio_layers)
+            self._audio_playback_decision = decision
+            snapshot = self.video.playback_position_snapshot()
             if hasattr(self, "audio_engine"):
-                    self.audio_engine.synchronize(
-                        None,
-                    audible=False,
-                    paused=True,
-                    transport_rate=1.0,
-                    volume=0.0,
-                )
+                if decision.mix_mode:
+                    self.audio_engine.synchronize_mix(decision.secondary_layers,
+                        paused=bool(snapshot.paused),
+                        transport_rate=float(getattr(self, "_shuttle_speed", 1.0) or 1.0),
+                        volume=float(self.volume_slider.value()) / 100.0)
+                else:
+                    layer = next((x for x in audio_layers if x['track_id'] == decision.audible_track_id), None)
+                    self.audio_engine.synchronize(layer, audible=decision.has_owner,
+                        paused=bool(snapshot.paused),
+                        transport_rate=float(getattr(self, "_shuttle_speed", 1.0) or 1.0),
+                        volume=float(self.volume_slider.value()) / 100.0)
+            self._silence_mix_audio_engines()
+            if hasattr(self, 'media_availability'):
+                self.media_availability.show_gap(timeline_ms)
             return
         if hasattr(self, "position_overlay"):
             scene.set_video_size(self.position_overlay.video_width, self.position_overlay.video_height)
@@ -1599,7 +1515,7 @@ class StudioVideoFlowMixin:
                     self._sync_video_compositor(timeline_ms)
                     self._composition_keep_resynced = True
                 return None
-            self._audio_only_subtitle_active = False
+            self._audio_only_subtitle_active = True
             self.video.set_external_clock_enabled(False)
             self.video.set_project_time_mapping(enabled=False)
             scene = getattr(self, "video_compositor", None)
@@ -1617,7 +1533,8 @@ class StudioVideoFlowMixin:
             from .studio_media_pool import media_graph_duration_ms
 
             media_path = str(self.project.media.path or "") if self.project else ""
-            media_exists = bool(media_path) and Path(media_path).is_file()
+            from .media_availability import media_available
+            media_exists = media_available(self.project, media_path) if self.project else False
             degenerate = bool(
                 self.project is not None and media_graph_duration_ms(self.project) <= 0
             )
@@ -1655,9 +1572,10 @@ class StudioVideoFlowMixin:
                 return None
             if self._active_video_preview_key != "__gap__":
                 self._composition_keep_resynced = False
-                suspend = getattr(self.video, "suspend_media_async", None)
-                if callable(suspend):
-                    suspend()
+                self._playback_mode = "multitrack"
+                self.video.enter_timeline_gap(timeline_ms, timeline_duration_ms(self.project))
+                if hasattr(self, 'media_availability'):
+                    self.media_availability.show_gap(timeline_ms)
                 self._active_video_preview_key = "__gap__"
                 self._active_video_preview_track_id = ""
                 self._active_video_preview_clip_id = ""

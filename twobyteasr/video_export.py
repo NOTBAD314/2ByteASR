@@ -35,6 +35,7 @@ def capture_video_graph(project) -> dict:
     return dict(media_pool=[asdict(x) for x in project.media_pool],
                 audio_mix=capture_audio_mix(project),
                 video_tracks=[asdict(x) for x in project.video_tracks],
+                audio_tracks=[asdict(x) for x in project.audio_tracks],
                 width=project.media.width or 1920, height=project.media.height or 1080,
                 fps=next((float((a.video_metadata or {}).get("fps") or 0.) for a in project.media_pool
                           if a.canonical_source == project.media.path), 0.),

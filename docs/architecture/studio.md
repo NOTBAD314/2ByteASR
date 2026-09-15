@@ -1,5 +1,11 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-16 媒体可用性与无源区间（验收中）
+
+`media_availability` 将文件系统/解码探测放入可终止spawn进程，逐路径超时、取消回收；GUI只消费缓存，以项目对象和完整路径列表拒绝过期结果，刷新既有 `offline/relink_state`，不增项目schema。正常重定位先后台验证，再推入媒体图撤销命令；同asset路径变化同时重绑主媒体与sequence/segment源引用，编辑时序保持。文件变化签名触发重探，正常3秒巡检复用解码身份。
+
+无可用媒体的时间线区间继续使用唯一PlaybackClock；无解码器ACK的定位通过明确的 `begin_unattached_position` 增代并清除等待，MpvCanvas忽略旧mpv观测但保留字幕面。返回可用片段恢复原媒体时钟。纯音频/无视频场景消费与导出相同的resolved音频集合，避免重新指定一个隐式master。导出按范围检查使用素材，缺失时明确要求重新链接，避免静默略过。实现与初步正常窗口/定向测试见9月16日活动计划，完整矩阵尚未完成。
+
 2026-09-15取证：`scripts/analyze_caption_boundary.py` 分别报告空白、错误cue集合和每条cue首个实际采样帧。重叠A+B必须同时存在各自独有白字像素，不能凭非空或单cue相似度算通过。同位置原生cue会相互遮挡；高级GUI仍只有一个活动渲染cue，观察线程的多匹配分支交还GUI，完整重叠呈现尚未实现。
 
 `scripts/match_visible_frame_pts.py` 是离线验证入口：已知video viewport及无遮挡ROI，完整解码源文件有理PTS，再匹配WGC画面像素；支持不等间隔PTS，不按标称FPS插值。重复/弱匹配明确不确定，不把最近候选写成已知PTS。该方法独立于应用Clock/内嵌条码，不证明显示器扫描时间，也不代表当前mpv提供了缺失的video-pts属性。无条码CFR正常UI样例131个播放采样匹配、8个不确定；VFR时间戳语义由离线测试覆盖，未宣称任意视频可唯一匹配。

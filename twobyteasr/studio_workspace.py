@@ -379,6 +379,9 @@ class StudioWorkspaceBuilder:
         page.teach_banner.hide()
         outer.addWidget(page.teach_banner)
 
+        from .studio_media_availability import StudioMediaAvailability
+        page.media_availability = StudioMediaAvailability(page, outer)
+
         page.workspace_splitter = QSplitter(Qt.Orientation.Vertical)
         page.workspace_splitter.setObjectName("studioWorkspaceSplitter")
         page.workspace_splitter.setChildrenCollapsible(False)

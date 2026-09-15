@@ -141,6 +141,13 @@ class StudioReadiness(QObject):
             try:
                 from .studio_project import load_project
                 value, error = load_project(path), ''
+                from .media_availability import apply_availability, probe_sources
+                results = probe_sources(
+                    [a.canonical_source for a in value.media_pool],
+                    decode=True,
+                    cancel_check=lambda: epoch != self.generation or not self.active,
+                )
+                apply_availability(value, results)
             except Exception as exc:
                 value, error = None, str(exc)
             try:

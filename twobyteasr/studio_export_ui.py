@@ -1538,7 +1538,14 @@ class StudioExportWorkspace(QWidget):
             media = Path(self.project.media.path)
             ass = Path(self.ass_path)
             start, duration, effective_duration = self._range_seconds()
-            if not media.is_file(): raise FileNotFoundError(f"源视频不存在：{media}")
+            # The worker performs bounded filesystem/decode checks immediately
+            # before rendering; cached offline state can explain the failure now.
+            from .media_availability import export_sources, require_available
+            from .video_export import capture_video_graph
+            sources = export_sources(capture_video_graph(self.project), (start or 0) * 1000,
+                                     ((start or 0) + effective_duration) * 1000)
+            health = getattr(self.project, '_media_availability', {})
+            require_available({p: health[p] for p in sources if p in health})
             if not ass.is_file(): raise FileNotFoundError(f"字幕文件不存在：{ass}")
             if not self.ffmpeg.is_file(): raise FileNotFoundError(f"FFmpeg 不存在：{self.ffmpeg}")
             target.directory.mkdir(parents=True, exist_ok=True)

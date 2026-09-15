@@ -653,12 +653,13 @@ def relink_media_asset(
     fingerprint: str = "",
 ) -> MediaAsset:
     asset = asset_by_id(project, asset_id)
-    asset.canonical_source = str(Path(source).resolve())
+    asset.canonical_source = str(Path(source).absolute())
     if fingerprint:
         asset.fingerprint = fingerprint
     asset.display_name = Path(asset.canonical_source).name
-    asset.offline = not Path(asset.canonical_source).is_file()
-    asset.relink_state = "offline" if asset.offline else "relinked"
+    # UI callers validate the candidate asynchronously before this mutation.
+    asset.offline = False
+    asset.relink_state = "relinked"
     return asset
 
 

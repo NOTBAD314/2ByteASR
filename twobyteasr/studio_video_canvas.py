@@ -52,6 +52,7 @@ class MpvCanvas(QFrame):
         self.controller: MpvController | None = None
         self._media_path = ""
         self._media_attached = False
+        self._clock_only = False
         self._ass_path = ""
         self._subtitle_load_attempts = 0
         self._base_time = 0.0
@@ -546,7 +547,7 @@ class MpvCanvas(QFrame):
         # 否则旧工程的字幕/特效 overlay 会被重新 add 回 mpv，钉死在新工程
         # 的视频层上（用户实录"上一个工程的字幕一直卡在上面"）。新工程
         # attach 媒体后 _media_attached 回 True，正常发布不受影响。
-        if not self._media_attached:
+        if not (self._media_attached or self._clock_only):
             page = self._studio_page()
             trace = getattr(page, "_studio_trace", None)
             if callable(trace):
@@ -580,7 +581,7 @@ class MpvCanvas(QFrame):
                 cue_id=cue_id,
                 x=display.x(),y=display.y(),width=geometry['width'],height=geometry['height'],stride=geometry['stride'],
                 display_width=display.width(),display_height=display.height(),on_applied=applied,
-                valid_when=lambda epoch=epoch:epoch==self._web_live_epoch and self._media_attached,
+                valid_when=lambda epoch=epoch:epoch==self._web_live_epoch and (self._media_attached or self._clock_only),
                 coalesce_key=f'caption-prepared:{overlay_id}')
             if posted:
                 action='UPDATE' if int(overlay_id) in self._active_compositor_overlays else 'CREATE'
@@ -844,6 +845,7 @@ class MpvCanvas(QFrame):
         self.set_native_subtitle_visible(True)
 
     def load(self, media_path: str, ass_path: str = "", *, start_seconds: float | None = None) -> None:
+        self._clock_only = False
         self._media_path = media_path
         self._ass_path = ass_path
         self._video_display_size = (0, 0)
@@ -884,7 +886,8 @@ class MpvCanvas(QFrame):
     def switch_media_async(self, media_path: str, ass_path: str = "") -> bool:
         """Switch the resident mpv source through the actor without GUI IPC."""
 
-        source = str(Path(media_path).resolve())
+        self._clock_only = False
+        source = str(Path(media_path).absolute())
         self._media_path = source
         self._ass_path = str(ass_path or "")
         self._video_display_size = (0, 0)
@@ -912,11 +915,12 @@ class MpvCanvas(QFrame):
     ) -> bool:
         """Atomically rebind mpv and seek while project time stays authoritative."""
 
+        self._clock_only = False
         controller = self.controller
         post = getattr(controller, "post_load_at", None)
         if controller is None or not controller.running or not callable(post):
             return False
-        source = str(Path(media_path).resolve())
+        source = str(Path(media_path).absolute())
         target = max(0.0, float(source_seconds))
         display_seconds = max(0, int(project_ms)) / 1000.0
         trace = self._active_seek_trace
@@ -965,8 +969,26 @@ class MpvCanvas(QFrame):
         self.video_display_size_changed.emit(0, 0)
         return True
 
+    def enter_timeline_gap(self, project_ms: int, duration_ms: int) -> None:
+        """Keep the project clock and caption surface alive without a source."""
+        if self._clock_only:
+            return
+        paused = self._paused
+        self.clear_caption_boundaries()
+        self.suspend_media_async()
+        self._clock_only = True
+        self._media_path = ''
+        self._startup_state = 'READY'
+        self._playback_source_dead = False
+        self._duration = max(0, duration_ms) / 1000.0
+        self._duration_override = self._duration
+        snapshot = self._playback_clock.begin_unattached_position(project_ms, paused=paused)
+        self._adopt_playback_snapshot(snapshot)
+        self._timer.start()
+
     def enter_empty_playback_state(self) -> None:
         """Clear the current frame/subtitles while preserving the mpv process."""
+        self._clock_only = False
         for overlay_id in tuple(self._active_compositor_overlays):
             self.remove_compositor_overlay(overlay_id, force=True)
         if self.controller and self.controller.running and self._media_attached:
@@ -1588,7 +1610,7 @@ class MpvCanvas(QFrame):
         Waiting for the 150 ms lifecycle reconcile left the interpolation
         behind media frames even after their observations were in memory.
         """
-        if self._paused or self._external_clock_active() or not self.controller:return
+        if self._clock_only or self._paused or self._external_clock_active() or not self.controller:return
         get_observation=getattr(self.controller,'observed_position',None)
         if not callable(get_observation):return
         observation=get_observation()
@@ -1610,6 +1632,8 @@ class MpvCanvas(QFrame):
             self._adopt_playback_snapshot(snapshot,emit=False)
 
     def _reconcile_position(self) -> None:
+        if self._clock_only:
+            return
         # Audio-only projects have no meaningful mpv frame clock. Keep mpv's
         # idle/eof observations from stopping the ProjectClock; AudioEngine is
         # the physical source clock and is sampled above.
@@ -1896,6 +1920,12 @@ class MpvCanvas(QFrame):
         accurate: bool = True,
         project_ms: int | None = None,
     ) -> None:
+        if self._clock_only:
+            target_ms = max(0, int(project_ms if project_ms is not None else seconds * 1000))
+            snapshot = self._playback_clock.begin_unattached_position(target_ms, paused=self._paused)
+            self._eof_reached = False
+            self._adopt_playback_snapshot(snapshot)
+            return
         if not self.controller:
             return
         target = self._clamp_position(seconds)
@@ -1942,6 +1972,12 @@ class MpvCanvas(QFrame):
         self.mark_seek_stage("T3_seek_command_posted", accurate=bool(accurate))
 
     def set_paused(self, paused: bool) -> None:
+        if self._clock_only:
+            self._eof_reached = False
+            snapshot = self._playback_clock.set_local_state(
+                self.visual_position() * 1000, paused=paused, reason='timeline_gap_pause')
+            self._adopt_playback_snapshot(snapshot)
+            return
         if paused:
             self._buffered_play_pending = False
             self._buffered_play_timer.stop()
