@@ -43,3 +43,10 @@ def test_diagnostics_copy_and_hidden_timer():
     panel.close()
     assert not panel.timer.isActive()
     parent.close()
+    # Delete while Python still owns both wrappers; returning with this
+    # parent/child reference cycle can leave Qt's widget registry dangling
+    # before the generic teardown enumerates allWidgets on Windows.
+    from PySide6.QtCore import QCoreApplication, QEvent
+    panel.deleteLater()
+    parent.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)

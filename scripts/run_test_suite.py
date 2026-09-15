@@ -41,7 +41,9 @@ def main():
         source_sha,source_count=source_snapshot_sha256(ROOT)
         digest=hashlib.sha256()
         discovered=files if args.files else sorted(p.relative_to(ROOT).as_posix() for p in (ROOT/'tests').glob('test_*.py'))
-        inputs=sorted({file.split('::',1)[0] for file in discovered}|{'scripts/run_test_suite.py','scripts/isolated_pytest.py'})
+        inputs=sorted({file.split('::',1)[0] for file in discovered}
+            |{path.relative_to(ROOT).as_posix() for path in (ROOT/'tests').rglob('*.py')}
+            |{'scripts/run_test_suite.py','scripts/isolated_pytest.py'})
         for name in inputs:
             digest.update(name.encode('utf8'));digest.update(b'\0')
             path=ROOT/name

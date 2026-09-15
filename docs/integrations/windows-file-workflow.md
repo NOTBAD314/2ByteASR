@@ -11,7 +11,7 @@
 
 ## 1. CLI 与正式入口
 
-本机正式入口 `C:\Users\12\Desktop\2ByteASR\2ByteASR.exe`；C# 启动器转交同仓库 `dist\2ByteASR\2ByteASR.exe`。源码入口是 `quick_start.py`，GUI 由 `twobyteasr/ui.py` 创建。
+正式入口为项目根目录的 `2ByteASR.exe`；C# 启动器转交同仓库 `dist\2ByteASR\2ByteASR.exe`。源码入口是 `quick_start.py`，GUI 由 `twobyteasr/ui.py` 创建。下文以 `D:\Apps\2ByteASR` 为示例安装目录，配置时替换为实际目录。
 
 ```bat
 2ByteASR.exe
@@ -43,7 +43,7 @@ IPC 使用版本 1 的换行 JSON，携带请求 ID 和路径数组；ACK 表示
 
 ```text
 @nodeselect
-"C:\Users\12\Desktop\2ByteASR\2ByteASR.exe" {allfilepath$}
+"D:\Apps\2ByteASR\2ByteASR.exe" {allfilepath$}
 ```
 
 不要给整个 `{allfilepath$}` 再包一对引号。该代码让 Opus 按其官方规则展开并引用多个选中文件。非媒体由应用友好过滤。
@@ -66,7 +66,7 @@ Find QUERYENGINE=everythingglobal QUERY {dlgstring|Everything Global — 所有�
 在当前用户 `Preferences.json` 的 Actions 增加 `2ByteASR`：
 
 ```text
-Path: C:\Users\12\Desktop\2ByteASR\2ByteASR.exe
+Path: D:\Apps\2ByteASR\2ByteASR.exe
 Parameter: "{action_path}"
 Hotkey: 0
 ```

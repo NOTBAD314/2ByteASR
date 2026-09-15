@@ -19,7 +19,7 @@
 - [ ] 最终同版本完整回归一次；满足已有构建门才一次独立包，否则准确源码入口/版本。更新状态/架构/精简交接并小步提交。
 
 ## Current state
-入口 HEAD acdc3b84c2a3c7ecc1d188edf06afc9ec47e8b1a；已有用户修改 docs/reports/archive/2026-09-12-cli-playhead-html/README.md 保留。README(6).md 未以该名称提供，用户点名的正式交接为 docs/reports/archive/2026-09-12-storage-boundary-cli/README.md。已读取完整粘贴要求、AGENTS、架构总览、最新状态/对应计划及验证/Recognition 架构；其余活动文档继续按导航展开。
+入口 HEAD acdc3b84c2a3c7ecc1d188edf06afc9ec47e8b1a；已有用户修改 docs/reports/archive/2026-09-12-cli-playhead-html/README.md 保留。README(6).md 未以该名称提供，用户点名的正式交接为 docs/reports/archive/2026-09-12-storage-boundary-cli/README.md。完整粘贴要求、AGENTS、架构总览、PROJECT_STATE、当前活动文档及相关验证/Recognition/Studio架构已分段阅读；历史停止/外发规则按本轮用户明确指令处理，不扩张为其他旧计划的功能开发。
 
 ## Tasks
 1. 只读版本、失败调用链、CLI 协议、tmp 起始体积与保护文件指纹。
@@ -44,6 +44,8 @@
 用户新消息授权本轮真实合成核验与正常生成；旧报告中上一轮调用次数上限/不再外发是历史数据，不是本轮指令。保持实际任务 Provider；用户随后 DeepSeek 成功日志不作为 Grok 修复证据。
 
 ## Progress
+- 首轮314文件完整结束：2745 passed/6 failed/0 JUnit errors/0 skipped，另1文件Qt进程AV，不能遗漏退出码；发布卫生因另一任务新文档本机路径失败，源码与测试指纹也在并行提交后变化。原件full-regression-final保留。五个旧夹具补真实协议：agent_response、agy stdin/进程pid、polish完整checked_ids、样式视觉事务、Qt窗口持强引用期显式删除；Ctrl+A代码与100ms门不动。六失败文件完整复核70过，编译/卫生/指纹均过；集成文档仅改可移植示例路径。执行器指纹补含tests/conftest及辅助Python文件。下一步锁定最终版本一次完整回归，不把该70项补测拼进最终全绿数字。
+- 收尾取证：只查两份删除清单和已知preset-export/cli-playhead-html目录，确认旧95,582,880字节HTML视频已删除，无同SHA副本，基线缺失无法复验。all-real-call-ledger分开P0 21次与正常AI 1次，已知$0.56424048+2次未知；未再次请求模型。50ms静态唯一失败精确为媒体2.500秒cue-12应A却见B。314文件完整回归从df19515开始，期间另一任务提交d2f22da；原跑保留，结束时指纹门不能当作最终同版本通过，需在代码稳定后单独完整运行。
 - 第五里程碑：advanced50ms 为60fps/20条无动画身份夹具，静态649帧中连续1帧不符，HTML651帧零失败；不把短样例HTML通过推广为1000条或所有动画首帧已修。overlap100ms 三路各6个重叠帧未满足完整可读cue集合；亲看接触表，native是同作者位置A/B叠字，静态/HTML为单cue所有权，不能把二者写成同一个根因。新增union像素判据要求每cue独有字形>=85%且至少100像素，保持单体IoU 0.4；相同/遮挡字形不能证明多cue。空白与首帧内容分列。strict-light保留224cue/双speaker/动画/面板，112起点全部采样；四门实测38.3562/45.1652/33.2225/12.2072ms，仅心跳过，没有调阈值。
 - 通用离线PTS取证入口scripts/match_visible_frame_pts.py：复用本轮7.91MB无条码30秒testsrc源，独立WGC正常UI录像588帧；直接解码1800源帧的有理PTS，用无遮挡ROI逐像素匹配，全局最近距离有界剪枝。379帧唯一匹配/209不确定；播放期131匹配/8不确定/0无匹配。输出不会给不确定帧伪造PTS，不声称mpv提供原生PTS或显示器扫描时间。VFR时间戳、重复帧、错误画面和全搜索等价测试4过，重叠判据3过。旧录像/输出未覆写。
 - 环境损坏集成测试复用本轮新建main/moss两个槽，environment-preflight 19项/576.25秒通过；未改旧37环境。完整回归执行器新增开始/结束生产SourceSHA及测试输入SHA核对，防止不同代码轮次拼为一次全绿。另一并行用户任务的Windows文件接入已提交f4e464a，本轮不修改或回退其文件。

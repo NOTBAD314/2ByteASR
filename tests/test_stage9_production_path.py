@@ -24,12 +24,13 @@ def test_stage8_stage9_preflight_share_snapshot_despite_stale_modules(context, m
     def sender(messages, **kwargs):
         calls.append(kwargs)
         data=json.loads(messages[-1]['content'])
-        return json.dumps({'cues':[{'id':1,'edits':[]}]}) if kwargs['stage']=='polished' else json.dumps({'boundaries':[data['total_length']]})
+        return json.dumps({'checked_ids':[cue['id'] for cue in data['cues']],'cues':[]}) if kwargs['stage']=='polished' else json.dumps({'boundaries':[data['total_length']]})
     monkeypatch.setattr(polishing,"post_chat_completion",sender)
     monkeypatch.setattr(grouping,"post_chat_completion",sender)
     pipeline._preflight_cloud_stages(core)
     row=segment(core)
-    polishing.call_correction_api([row], [], "", "", "test", "", [], [], [])
+    polished=polishing.call_correction_api([row], [], "", "", "test", "", [], [], [])
+    assert polished.succeeded == {row.segment_id} and not polished.failures
     result=grouping.call_grouping_api([row],provider_snapshot=ctx.provider_snapshot)
     assert result.validated and ''.join(c.text for c in result)==row.text
     assert len(calls)==2

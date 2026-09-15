@@ -41,7 +41,7 @@ def test_cli_drains_large_stderr_and_finishes_json_without_eof(tmp_path):
     code=tmp_path/'stream.py'
     code.write_text("import json,sys,time\nsys.stderr.write('x'*200000);sys.stderr.flush()\n"
         "value=json.dumps({'brief':{'safe':True},'concepts':[1,2,3]})\n"
-        "sys.stdout.write(json.dumps({'event':'step_update','step_update':{'text_delta':value}}));sys.stdout.flush()\n"
+        "sys.stdout.write(json.dumps({'event':'step_update','step_update':{'step_type':'agent_response','text_delta':value}}));sys.stdout.flush()\n"
         "time.sleep(20)\n",encoding='utf8')
     provider=GrokCLIProvider(executable=sys.executable)
     started=time.monotonic()
@@ -55,7 +55,7 @@ def test_cli_drains_large_stderr_and_finishes_json_without_eof(tmp_path):
 def test_cli_does_not_accept_truncated_json(tmp_path):
     from twobyteasr.ai_providers import GrokCLIProvider,AIProviderError
     code=tmp_path/'truncated.py'
-    code.write_text("import json,sys,time\nprint(json.dumps({'event':'step_update','step_update':{'text_delta':'{\\\"brief\\\":'}}),flush=True)\ntime.sleep(20)\n",encoding='utf8')
+    code.write_text("import json,sys,time\nprint(json.dumps({'event':'step_update','step_update':{'step_type':'agent_response','text_delta':'{\\\"brief\\\":'}}),flush=True)\ntime.sleep(20)\n",encoding='utf8')
     provider=GrokCLIProvider(executable=sys.executable)
     with pytest.raises(AIProviderError,match='超时'):
         provider._run_cli_stream([sys.executable,str(code)],purpose='fixture truncated request',timeout=.7,

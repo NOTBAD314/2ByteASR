@@ -498,10 +498,12 @@ def test_generate_failure_category_is_exact(category, expected):
 def test_antigravity_process_trace_records_execution_contract(monkeypatch):
     class Process:
         returncode = 0
+        pid = 123
         def __init__(self):
             from io import StringIO
-            self.stdout=StringIO('{"response":"2ByteASR_OK"}\n')
+            self.stdout=StringIO('{"event":"result","result":{"status":"SUCCESS","response":"2ByteASR_OK"}}\n')
             self.stderr=StringIO('')
+            self.stdin=StringIO()
 
         @staticmethod
         def poll():
@@ -518,8 +520,10 @@ def test_antigravity_process_trace_records_execution_contract(monkeypatch):
     provider = AntigravityCLIProvider(executable="agy.exe")
     assert provider.complete([{"role": "user", "content": "secret prompt"}], timeout=42.0) == "2ByteASR_OK"
     trace = provider.last_invocation_trace
-    assert trace["purpose"] == "Antigravity CLI request"
-    assert trace["command"][trace["command"].index("-p") + 1] == "<redacted-prompt>"
+    assert trace["purpose"] == "Antigravity CLI streaming request"
+    assert "-p" not in trace["command"]
+    assert trace["request_budget"]["transport"] == "official_stdin_ndjson"
+    assert "secret prompt" not in json.dumps(trace)
     assert trace["working_directory"]
     assert trace["timeout_seconds"] == 42.0
     assert trace["exit_code"] == 0

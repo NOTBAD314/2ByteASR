@@ -99,6 +99,13 @@ def _advanced_page(monkeypatch, tmp_path) -> tuple[SubtitleStudioPage, object, Q
     style.name = "Gradient"
     page.project.styles.append(style)
     page.project.style_recipes["gradient"] = recipe.to_dict()
+    # A structural model notification does not publish changed style data.
+    # Commit this authored fixture through the same visual revision domain
+    # used by production style commands before preparing any raster.
+    from twobyteasr.studio_runtime_state import DirtyDomain
+    with page.session.runtime.transaction(page.project, action_id="fixture_gradient_style",
+            dirty=DirtyDomain.CUE_STYLE, affected_cue_ids=(cue.id,)):
+        pass
     page.cue_controller.model_changed()
     page.select_cue("cue")
     snapshot = build_visual_cue_snapshot(page.project, cue.id, width=1280, height=720)
