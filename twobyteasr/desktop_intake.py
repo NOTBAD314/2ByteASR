@@ -27,6 +27,10 @@ class DesktopIntake(QObject):
             window.show()
         window.raise_()
         window.activateWindow()
+        import os
+        if os.name == "nt":
+            import ctypes
+            ctypes.windll.user32.SetForegroundWindow(ctypes.c_void_p(int(window.winId())))
         if paths:
             self.submit(paths)
 

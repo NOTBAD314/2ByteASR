@@ -141,6 +141,16 @@ class SingleInstanceGuard(QObject):
         if not socket.waitForConnected(remaining()):
             socket.abort()
             return False
+        if os.name == "nt":
+            socket.write(b"OWNER\n")
+            socket.flush()
+            if socket.bytesAvailable() or socket.waitForReadyRead(remaining()):
+                try:
+                    owner_pid = int(bytes(socket.readAll()).strip())
+                    import ctypes
+                    ctypes.windll.user32.AllowSetForegroundWindow(owner_pid)
+                except (ValueError, OSError):
+                    pass
         socket.write(payload)
         socket.flush()
         response = bytearray()
@@ -186,6 +196,11 @@ class SingleInstanceGuard(QObject):
         if b"\n" not in request:
             return
         line = bytes(request).split(b"\n", 1)[0]
+        if line == b"OWNER":
+            request.clear()
+            socket.write(str(os.getpid()).encode("ascii") + b"\n")
+            socket.flush()
+            return
         if line + b"\n" == self.PING:
             response = self.PONG
         else:
