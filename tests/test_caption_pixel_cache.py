@@ -97,3 +97,25 @@ def test_media_frame_sampling_uses_arrival_age_without_a_second_position_counter
     assert clock.media_frame_ms(Fraction(60),now_perf=10.015)==1000
     assert clock.media_frame_ms(Fraction(60),now_perf=10.018)==Fraction(3050,3)
     assert 1<clock.milliseconds_until_media_frame(Fraction(3050,3),Fraction(60),now_perf=10.015)<2
+
+
+def test_background_preparation_keeps_native_cues_native_and_authored_advanced(monkeypatch):
+    from twobyteasr.caption_playback_cache import PlaybackCaptionCache
+    from twobyteasr.studio_project import SubtitleProject,StudioCue,StudioSpeaker,SubtitleStyle,StudioMedia
+    from twobyteasr.studio_revisions import StudioRevisionStore
+    from twobyteasr.style_recipe import StyleRecipe
+    project=SubtitleProject(media=StudioMedia('fixture.mp4',duration_ms=3000),speakers=[StudioSpeaker('one'),StudioSpeaker('two')],
+        styles=[SubtitleStyle(id='default',name='default'),SubtitleStyle(id='plain',name='plain')],cues=[
+            StudioCue('A',0,1000,'甲甲甲甲','one',style_id='plain'),
+            StudioCue('B',1000,2000,'乙乙乙乙','two',style_id='plain'),
+            StudioCue('C',2000,3000,'高级字幕','two',style_id='advanced')])
+    project.style_recipes['advanced']=StyleRecipe('advanced',engine='remotion',motion={}).to_dict()
+    store=StudioRevisionStore(project);cache=PlaybackCaptionCache();errors=[]
+    cache.failed.connect(errors.append)
+    try:
+        cache.prepare(store.render,('A','B','C'),840,472)
+        pump_until(lambda:errors or cache.prepared(store.render,'C',840,472) is not None)
+        assert not errors
+        assert [cache.prepared(store.render,cue,840,472).route.engine for cue in ('A','B','C')]==['native','native','remotion']
+        assert cache.prepared(store.render,'A',840,472).snapshot.style_recipe['layout']['fitLocked']
+    finally:cache.close()

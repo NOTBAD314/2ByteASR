@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-15 更新：原生双说话人重影已在当前源码关闭**。后台预取对带测量字段的快照误判高级路由，额外向mpv发布第二份字；现与前景仲裁共用原始recipe路由。相同24fps合成工程589个WGC帧，边界/连续/seek/scrub全部通过，原失败17/60降为0/0。普通/高级预取6项回归通过。AI三稿正常UI另真实调用Grok一次，原300秒预算内只有思考、正文0，未进入预览/应用，费用未知；名称补全也已扣除主请求已用预算。P0缓存UI同提交重放与新进程重开通过（新增调用0）；真实Grok累计22次，已知费用仍$0.56424048，另2次未知。高级首帧/重叠、严格四门与最终完整回归继续执行，未构建新包。
+
 **2026-09-15 · Grok词库/校对正常UI闭环通过，继续播放与最终回归，未交付新包**：失败任务来自默认旧包99df3e1/Grok4.6，旧字符守卫与CreateProcess argv上限两种根因。真实33636字符首中尾标记完整返回；合成25800字符/34435UTF16 argv原生复现CreateProcess WinError206，当前共享文件传输不再把正文塞入参数。正常UI的13已核验词/80候选/96条合成证据，经6批真实搜索全部检查；6外批/12实际校对子请求全部成功，完整checked_ids回执、正文/speaker/时序/保存新进程重开通过。首轮术语预算失败原件保留，修重复上下文后复用6个成功校对缓存、0重复校对请求。当前21次真实Grok（18 UI+3探针），已知$0.56424048，另1次费用未知。新近五文件70项通过，最终同版本全仓回归及旧播放/AI三稿门尚待完成；默认旧EXE保持。见[本轮计划](exec-plans/active/2026-09-15-cli-terminology-polish.md)。
 
 **2026-09-12 · 存储/字幕交界/CLI本轮收尾，未达到新包条件**：生产源码冻结于`9cc8544`，SourceSHA `93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b`（590输入）。完整309文件主跑为2699 passed/0 failed/0 JUnit errors/1 skipped，另1文件进程崩溃；缺失拼接媒体改为自生成实际视频，诊断测试持有QApplication到清理结束，两完整文件复测15 passed。按文件最新结果合并覆盖2702 passed/0 failed/0 errors/0 skipped，明确来自主跑+补测两轮，编译与发布卫生通过。[完整原始结果](reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/summary.json)、[最新逐文件覆盖](reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/current-test-coverage.json)。

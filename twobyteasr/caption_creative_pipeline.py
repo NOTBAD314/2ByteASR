@@ -359,11 +359,19 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         ledger.save()
         def repair_names(fields):
             if stage_callback:stage_callback('补全主题名称 · 保留全部视觉内容')
+            from .ai_providers import AIProviderError
+            remaining=limits.concepts-(time.monotonic()-started)
+            if remaining<=0:
+                raise AIProviderError('名称补全前已达到本次生成总时限',category='provider_total_timeout')
             # This synchronous worker call has one result; duplicates and late
             # responses are rejected by the common metadata boundary.
-            return client.complete([{'role':'user','content':'只补全下面字段的简短中文主题名称。仅输出 {"names":[{"path":"原path","name":"1–80字单行名称"}]}。不得输出或修改视觉内容。字段：'+canonical(fields)}],
-                timeout=25,max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check,
-                operation_kind='local_patch',input_scope={'allowed_paths':[field['path'] for field in fields],'kind':'metadata_only'})
+            try:
+                return client.complete([{'role':'user','content':'只补全下面字段的简短中文主题名称。仅输出 {"names":[{"path":"原path","name":"1–80字单行名称"}]}。不得输出或修改视觉内容。字段：'+canonical(fields)}],
+                    timeout=min(25,remaining),max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check,
+                    operation_kind='local_patch',input_scope={'allowed_paths':[field['path'] for field in fields],'kind':'metadata_only'})
+            finally:
+                trace=getattr(client,'invocation_trace',lambda:{})()
+                (ledger.root/'metadata-invocation.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
         from .authored_repair import provider_callbacks
         repair_technical,regenerate_candidate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
             remaining_seconds=lambda:limits.concepts-(time.monotonic()-started),trace_root=ledger.root)

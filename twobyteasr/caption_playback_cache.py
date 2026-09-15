@@ -101,13 +101,19 @@ class PlaybackCaptionCache(QObject):
                         if self._closed: break
                         if (*key,cue_id) in self._frames: continue
                     snapshot = build_visual_cue_snapshot(project, cue_id, width=width, height=height, fps=30.)
-                    from .style_recipe import route_recipe
-                    route = route_recipe(snapshot.style_recipe)
+                    from .style_recipe import route_recipe,recipe_payload_for_style,RecipeRoute
+                    cue = project._studio_state_runtime.cue_by_id[cue_id]
+                    # Resolved snapshots add layout/font measurement fields.
+                    # Those are presentation data, not authored capabilities.
+                    # Routing that enriched payload promoted plain ASS cues
+                    # and the boundary worker drew a second text layer while
+                    # the foreground owner correctly remained NATIVE.
+                    payload=recipe_payload_for_style(project.style_recipes,cue.style_id)
+                    route = route_recipe(payload) if payload else RecipeRoute('native',())
                     web = None
                     theme = snapshot.style_recipe.get('webTheme')
                     if theme:
                         from .live_web_preview import prepare_web_configuration
-                        cue = project._studio_state_runtime.cue_by_id[cue_id]
                         speaker = next((item.name or '' for item in project.speakers if item.id==cue.speaker_id), '')
                         web = prepare_web_configuration(theme,snapshot.text,speaker,(cue.end_ms-cue.start_ms)/1000.,
                             snapshot.style_recipe.get('layout',{}).get('webPlacement'))

@@ -10,7 +10,7 @@ def start(window, out):
     p = window.studio_page
     config = json.loads((out/'matrix.json').read_text('utf8'))
     result = dict(cases=[], error='', real_user_click=False, fixture='A[0,1000), B[1000+gap,2000), no animation')
-    rows=[];events=[];active=[''];recorder=None
+    rows=[];events=[];active=[''];recorder=None;commands=[];restore_send=None
     marker=QFrame(window);marker.setGeometry(12,12,12,12)
     def phase_marker(playing):
         marker.setStyleSheet('background:'+('#20e040' if playing else '#e02040')+';border:0;')
@@ -54,7 +54,7 @@ def start(window, out):
         p.timecode_input.setText(f'00:00:{ms//1000:02d}.{ms%1000:03d}')
         QTest.keyClick(p.timecode_input,Qt.Key_Return)
     def run():
-        nonlocal recorder
+        nonlocal recorder,restore_send
         try:
             from .processes import popen_hidden_subprocess
             from .build_identity import load_build_identity
@@ -64,6 +64,16 @@ def start(window, out):
                 p.video._caption_boundary_metrics=[]
                 p._web_live_duplicate_pixels=0
                 wait(lambda:not p._readiness.active and p.video.controller and p.video.controller.running)
+                if os.environ.get('TWOBYTEASR_BOUNDARY_NATIVE_PROBE')=='1' and restore_send is None:
+                    controller=p.video.controller;restore_send=controller._send
+                    def observed_send(command,*args,**kwargs):
+                        if command and command[0] not in ('get_property','observe_property'):
+                            row=dict(at=time.perf_counter(),command=list(command))
+                            if command[0]=='sub-add' and Path(command[1]).is_file():
+                                row['ass']=Path(command[1]).read_text('utf8')
+                            commands.append(row)
+                        return restore_send(command,*args,**kwargs)
+                    controller._send=observed_send
                 window.showNormal();window.resize(1200,820);window.raise_();window.activateWindow()
                 p.volume_slider.setValue(0);p.video.set_paused(True);p._set_review_mode(False)
                 active[0]=case['id'];p.select_cue('A');seek(500);pump(2)
@@ -90,8 +100,22 @@ def start(window, out):
                 if os.environ.get('TWOBYTEASR_BOUNDARY_NATIVE_PROBE')=='1':
                     def capture_playing(current_case=case):
                         current_case['playing_capture']=dict(at=time.perf_counter(),clock_ms=p.video.playback_position_snapshot().presentation_media_ms)
+                        controller=p.video.controller
+                        diagnostics=controller.subtitle_diagnostics()
+                        for name in ('video-pts','video-frame-info','estimated-vf-fps','interpolation','blend-subtitles','secondary-sid','sub-text','sub-ass-extradata','vo','video-out-params','display-fps'):
+                            try:diagnostics[name]=controller.get_property(name)
+                            except RuntimeError as exc:diagnostics[name]={'unavailable':str(exc)}
+                        diagnostics['active_compositor_overlays']=list(p.video._active_compositor_overlays)
+                        diagnostics['compositor_contexts']=dict(p.video._compositor_overlay_contexts)
+                        current_case['native_diagnostics']=diagnostics
+                        ass=Path(diagnostics.get('studio_subtitle_path',''))
+                        if ass.is_file():(out/(current_case['id']+'-playing.ass')).write_bytes(ass.read_bytes())
                         p.video.controller.screenshot_to_file(out/(current_case['id']+'-playing-mpv.png'))
                         window.grab().save(str(out/(current_case['id']+'-playing-qt.png')))
+                        if os.environ.get('TWOBYTEASR_BOUNDARY_HIDE_PROBE')=='1':
+                            controller.set_subtitle_visible(False)
+                            QTimer.singleShot(80,window,lambda:controller.screenshot_to_file(out/'native-hidden-sub.png'))
+                            QTimer.singleShot(180,window,lambda:controller.set_subtitle_visible(True))
                     QTimer.singleShot(1300,window,capture_playing)
                 pump(config.get('play_seconds',2.3))
                 phase_marker(False)
@@ -126,6 +150,8 @@ def start(window, out):
             p.video.controller.screenshot_to_file(out/'failure-native.png');pump(.2)
         finally:
             timer.stop();active[0]='';p._studio_trace=original_trace
+            if restore_send is not None:p.video.controller._send=restore_send
+            if commands:(out/'mpv-commands.json').write_text(json.dumps(commands,ensure_ascii=False,indent=2),'utf8')
             marker.hide();marker.deleteLater()
             if recorder and recorder.poll() is None:
                 recorder.stdin.write(b'q\n');recorder.stdin.flush()
