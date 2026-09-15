@@ -1,0 +1,97 @@
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+from twobyteasr.provider_stream import chat_body, StreamProtocolError
+from twobyteasr.structured_output import response_object, StructuredResponseError
+
+
+def event(content=None, finish=None, **extra):
+    return ('data: '+json.dumps(dict(id='request-framing', choices=[dict(index=0,
+        delta={} if content is None else {'content': content}, finish_reason=finish)], **extra), ensure_ascii=False)+'\r\n\r\n').encode('utf8')
+
+
+def test_every_byte_boundary_and_character_delta_has_one_final_body():
+    body = json.dumps({'name': '三轨中文字幕', 'cueCss': '.x {color:red}'}, ensure_ascii=False, indent=2)
+    raw = b': ping\n\n'+b''.join(event(c) for c in body)+event(finish='stop')+b'data: [DONE]\n\n'
+    for width in (1, 2, 3, 7, 1024, len(raw)):
+        diagnostics = {}; notifications = []
+        result = chat_body((raw[i:i+width] for i in range(0, len(raw), width)), diagnostics,
+                           lambda *args: notifications.append(args))
+        assert response_object(result) == json.loads(body)
+        assert sum(kind == 'final' for kind, _ in notifications) == 1
+        assert diagnostics['content_chars'] == len(body)
+        assert diagnostics['completed'] and diagnostics['finish_reason'] == 'stop'
+
+
+@pytest.mark.parametrize('raw,category', [
+    (event('{')+event(finish='length'), 'structured_output_truncated'),
+    (event('{}'), 'structured_output_truncated'),
+    (event('{}')+b'data: [DONE]\n\n', 'structured_output_truncated'),
+    (event('{}')+event(finish='stop')+event('bad'), 'conflicting_final'),
+    (b'data: []\n\n', 'provider_protocol_error'),
+    (b'data: {broken}\n\n', 'provider_protocol_error'),
+    (event('{}')+b'data: \xe4\xb8', 'structured_output_truncated'),
+])
+def test_incomplete_or_conflicting_streams_are_never_success(raw, category):
+    with pytest.raises(StreamProtocolError) as exc:
+        chat_body([raw], {})
+    assert exc.value.category == category
+
+
+def test_thinking_and_progress_do_not_pollute_body_and_cancel_wins():
+    packet = {'id':'request-framing', 'choices':[{'delta':{'reasoning_content':'隐藏思考'}, 'finish_reason':None}]}
+    raw = ('data: '+json.dumps(packet)+'\n\n').encode()+event('{"ok":true}')+event(finish='stop')+b'data: [DONE]\n\n'
+    assert chat_body([raw], {}) == '{"ok":true}'
+    with pytest.raises(StreamProtocolError) as exc:
+        chat_body([raw], {}, cancel_check=lambda: True)
+    assert exc.value.category == 'cancelled'
+
+
+def test_pretty_truncated_body_does_not_become_jsonl_and_strings_are_not_redecoded():
+    with pytest.raises(StructuredResponseError) as exc:
+        response_object('{\n  "candidates": [\n    {"cueCss": "box-shadow:0 0 30px rgba')
+    assert exc.value.category == 'structured_output_truncated'
+    assert 'jsonl' not in str(exc.value) and 'length=1' not in str(exc.value)
+    with pytest.raises(ValueError, match='received str'):
+        response_object(json.dumps('{"name":"double encoded"}'))
+    assert response_object('\n{"type":"progress"}\n\n{"type":"final","result":{"ok":true}}\n') == {'ok': True}
+    with pytest.raises(StructuredResponseError) as exc:
+        response_object('{"type":"progress"}\n{"type":"cancelled"}')
+    assert exc.value.category == 'cancelled'
+
+
+def test_provider_keeps_finish_metadata_and_does_not_retry(monkeypatch):
+    from twobyteasr.ai_providers import OpenAICompatibleProvider, AIProviderError
+    from twobyteasr.llm_adapter import LLMRequestError
+    # Test the production HTTP provider, with one local transport invocation.
+    provider = OpenAICompatibleProvider(endpoint=dict(provider='deepseek', model='fixture', api_key='fixture', url='https://api.deepseek.com/chat/completions', base_url='https://api.deepseek.com'))
+    calls = []
+    def failed(*args, **kwargs):
+        calls.append(kwargs)
+        raise LLMRequestError('truncated', category='structured_output_truncated')
+    monkeypatch.setattr('twobyteasr.llm_adapter.post_chat_completion_stream', failed)
+    monkeypatch.setattr(provider, '_sender', lambda *a, **kw: pytest.fail('must not retry non-streaming'))
+    with pytest.raises(AIProviderError) as exc:
+        provider.complete([{'role':'user','content':'JSON'}], on_stream_event=lambda *_:None)
+    assert exc.value.category == 'structured_output_truncated' and len(calls) == 1
+
+
+def test_real_cli_conflicting_finals_and_nonzero_exit(monkeypatch, tmp_path):
+    from twobyteasr.ai_providers import CLIProvider, AIProviderError
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path/'local'))
+    for content, category in [
+        ([{'type':'result','result':'{"a":1}'}, {'type':'result','result':'{"a":2}'}], 'conflicting_final'),
+        ([{'type':'result','result':'{"a":1}'}], 'nonzero_exit'),
+        ([{'type':'assistant','message':{'content':[{'type':'text','text':'{"a":'}], 'stop_reason':'max_tokens'}}], 'structured_output_truncated'),
+    ]:
+        script = tmp_path/'emit.py'
+        script.write_text('import sys\nprint('+repr('\n'.join(json.dumps(x) for x in content))+', flush=True)\nsys.exit(7)\n', 'utf8')
+        provider = CLIProvider(executable=sys.executable)
+        with pytest.raises(AIProviderError) as exc:
+            provider._run_cli_stream([sys.executable, str(script)], purpose='fixture response framing', timeout=3)
+        assert exc.value.category == category

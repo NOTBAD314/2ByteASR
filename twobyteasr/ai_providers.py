@@ -327,24 +327,17 @@ class OpenAICompatibleProvider(AIProvider):
                     on_stream_event=on_stream_event,
                     cancel_check=cancel_check,
                 )
-                if text:
-                    return text
-                try:
-                    on_stream_event("stage", "流式返回为空，改为整段请求")
-                except Exception:
-                    pass
+                return text
             except LLMRequestError as exc:
-                if str(getattr(exc, "category", "")) == "cancelled":
-                    raise AIProviderError("AI 请求已取消。", category="cancelled") from exc
-                try:
-                    on_stream_event("stage", f"流式不可用（{getattr(exc, 'category', 'error')}），改为整段请求")
-                except Exception:
-                    pass
-            except Exception:
-                try:
-                    on_stream_event("stage", "流式不可用，改为整段请求")
-                except Exception:
-                    pass
+                raise AIProviderError(str(exc), category=exc.category) from exc
+            finally:
+                from .llm_adapter import get_last_llm_response_diagnostics
+                diagnostics = get_last_llm_response_diagnostics()
+                self.last_invocation_trace = dict(provider_id=self.provider_id, model=self.model,
+                    request_id=diagnostics.get('request_id'), response_boundary=diagnostics,
+                    reported_usage={key: diagnostics[key] for key in ('prompt_tokens', 'completion_tokens', 'total_tokens', 'reasoning_tokens')
+                                    if diagnostics.get(key) is not None} or None,
+                    timings=dict(getattr(self, 'last_timings', {})))
         elif on_stream_event is not None:
             try:
                 on_stream_event("stage", "HTTP 请求进行中")
@@ -633,6 +626,8 @@ class CLIProvider(AIProvider):
                     except (OSError,ValueError):pass
                 threading.Thread(target=feed,daemon=True).start()
             while process.poll() is None:
+                if _cancelled(cancel_check):
+                    raise AIProviderError(f"AI CLI {phase}已取消。",category="cancelled")
                 if stop_when is not None and stop_when():
                     self.last_timings["response_complete"] = True
                     try:process.wait(timeout=.25)
@@ -749,9 +744,11 @@ class CLIProvider(AIProvider):
                 request_diagnostics['search_evidence']=search_evidence
         if state.get('terminal_error'):
             detail=str(state['terminal_error'])
-            category='permission_denied' if any(x in detail.lower() for x in ('permission','cancelled','denied')) else 'model'
+            category=state.get('terminal_category') or ('permission_denied' if any(x in detail.lower() for x in ('permission','cancelled','denied')) else 'model')
             raise AIProviderError('CLI 请求终态失败：'+redact_diagnostics(detail),category=category)
-        if result.returncode != 0 and not self.last_timings.get('response_complete'):
+        if _cancelled(cancel_check):
+            raise AIProviderError('AI CLI 请求已取消',category='cancelled')
+        if result.returncode != 0 and not self.last_timings.get('terminal_cleanup_requested'):
             detail = redact_diagnostics((result.stderr or result.stdout)[-600:])
             category = "authentication_required" if self._auth_error(detail) else "nonzero_exit"
             raise AIProviderError(detail or f"AI CLI 返回 {result.returncode}", category=category)
@@ -775,6 +772,15 @@ class CLIProvider(AIProvider):
             return
         if not isinstance(payload, dict):
             return
+        def final_text(value):
+            previous = state.get('final')
+            if previous and str(previous).strip() != str(value).strip():
+                state.update(terminal_error='多个互相冲突的final正文',terminal_category='conflicting_final')
+                return
+            state['final'] = value
+        def stop_reason(reason):
+            if reason == 'max_tokens':
+                state.update(terminal_error='Provider正文达到输出上限',terminal_category='structured_output_truncated')
         event = str(payload.get("event") or "")
         if event == "step_update":
             step = payload.get("step_update")
@@ -794,7 +800,7 @@ class CLIProvider(AIProvider):
             result = result if isinstance(result, dict) else {}
             if result.get('status') not in (None,'SUCCESS','success'):
                 state['terminal_error']=str(result.get('error') or result.get('status'))
-            state["final"] = str(result.get("response") or "")
+            final_text(str(result.get("response") or ""))
             state['finished']=True
             state['terminal_result']=True
             emit('final',state['final'])
@@ -810,6 +816,7 @@ class CLIProvider(AIProvider):
                 emit('tool_request',str((inner.get('content_block') or {}).get('name','')))
             if inner.get('type')=='message_delta' and (inner.get('delta') or {}).get('stop_reason'):
                 state['stop_reason']=inner['delta']['stop_reason']
+                stop_reason(state['stop_reason'])
             if inner.get('type')=='content_block_stop' and state.get('thinking') and not state.get('text'):
                 emit('thinking_end','')
             if inner.get('type')=='message_stop' and not state.get('tool_use') and state.get('stop_reason')!='tool_use':
@@ -836,8 +843,9 @@ class CLIProvider(AIProvider):
             if text and not tool_use:
                 # The complete assistant message is authoritative, even when
                 # a prefix arrived through partial events first.
-                state['text']=text;state['final']=text
+                state['text']=text;final_text(text)
                 emit('final',text)
+            stop_reason(message.get('stop_reason'))
             if message.get('stop_reason') in ('end_turn','stop_sequence','max_tokens'):
                 state['finished']=True
                 if not text:emit('thinking_end','')
@@ -847,7 +855,7 @@ class CLIProvider(AIProvider):
                 state['terminal_error']=str(payload.get('errors') or payload.get('subtype') or 'model_error')
             result = payload.get("result")
             structured=payload.get('structured_output',payload.get('structuredOutput'))
-            state["final"] = json.dumps(structured,ensure_ascii=False) if isinstance(structured,dict) else str(result if isinstance(result, str) else (result or {}).get("response", "") or "")
+            final_text(json.dumps(structured,ensure_ascii=False) if isinstance(structured,dict) else str(result if isinstance(result, str) else (result or {}).get("response", "") or ""))
             state['finished']=True
             state['terminal_result']=True
             emit('final',state['final'])

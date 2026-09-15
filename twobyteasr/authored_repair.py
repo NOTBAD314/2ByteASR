@@ -55,6 +55,8 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         if stage_callback:stage_callback(f'定点修复 {len(issues)} 个技术字段 · 完整重验')
         text=('只修改白名单路径，保留全部未授权字段。CSS路径中的value@start:end只表示一个声明值，不能返回整段CSS。'
               '数值必须为有限数字，不用百分比字符串；selector只从已有内容class选择，不能更改宿主。'
+              '本协议不接受.a.b复合选择器！只能用已有单一class（如.left，必须对应原目标），或空格/大于号分隔的后代class；不得凭空创建class。'
+              'opacity范围0..1；xPercent/yPercent范围-100..100。主字幕首帧opacity至少0.55，装饰可以透明。'
               '返回严格JSON patches，每个path恰好一次。禁止返回完整主题或其他候选。\n'+canonical(dict(
                   parent_request_id=parent_request_id,repair_request_id=repair_id,issues=issues))+'\nJSON Schema：'+canonical(schema))
         raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(45,90),max_tokens=4096,json_schema=schema,
@@ -330,7 +332,11 @@ def patch_schema(issues):
 
 def apply_patch_transaction(payload,response,issues):
     from .structured_output import response_object
-    response=response_object(response);jsonschema.validate(response,patch_schema(issues))
+    response=response_object(response)
+    try:jsonschema.validate(response,patch_schema(issues))
+    except jsonschema.ValidationError as exc:
+        path=path_text(list(exc.absolute_path))
+        raise ValueError(f'$.{path}: Provider修复不符合{exc.validator}约束；原候选保留') from None
     allowed={issue['path']:issue for issue in issues};seen=set();output=copy.deepcopy(payload);css={}
     for patch in response['patches']:
         path=patch['path'];issue=allowed[path]
@@ -430,6 +436,8 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             from .caption_creative_pipeline import AUTHORED_OUTPUT_SCHEMA
             brief=dict(candidate_index=index,candidate_id=working['candidates'][index]['id'],
                 requested_theme=ledger.value['raw_user_prompt'],issues=[i for i in issues if i['candidate_index']==index],
+                require_readable_first_frame=bool(ledger.value.get('require_readable_first_frame')),
+                first_frame_constraint='主字幕首帧opacity至少0.55；保留材质与其余入场、持住、退场动作。装饰可以从透明入场。',
                 previous_design=working['candidates'][index].get('design_spec'),
                 other_structures=[dict(candidate_index=i,signature=''.join(re.findall(r'</?[a-zA-Z]+',row['generated_source']['cueHtml'])))
                                   for i,row in enumerate(working['candidates']) if i!=index])
@@ -443,7 +451,32 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             changes=changed_paths(before,working)
             if any(not path.startswith(f'candidates[{index}].') for path in changes):raise ValueError('Regeneration changed a different candidate')
             check();record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
-            if any(i['candidate_index']==index for i in collect_issues(working,ledger)):raise ValueError('Regenerated candidate still fails complete contract')
+            remaining=[i for i in collect_issues(working,ledger) if i['candidate_index']==index]
+            if remaining:
+                # A regenerated structure can introduce a small typed error.
+                # Permit one scoped transaction within the shared two-patch
+                # budget, then validate again; never delete a failing row.
+                patch_count=sum(r['operation'] in ('technical_patch','regenerated_candidate_patch') for r in receipts)
+                if any(i['repair']!='patch' for i in remaining) or patch_request is None or patch_count>=2:
+                    raise ValueError('Regenerated candidate contract failed: '+', '.join(i['path']+': '+i['category'] for i in remaining))
+                patch_id=uuid.uuid4().hex
+                repair_record=dict(parent_request_id=parent_request_id,repair_request_id=patch_id,
+                    operation='regenerated_candidate_patch',candidate_index=index,provider=provider,model=model,
+                    allowed_paths=[i['path'] for i in remaining],status='requesting',actual_cost_usd=None)
+                receipts.append(repair_record);ledger.save()
+                try:
+                    patch=patch_request(copy.deepcopy(remaining),patch_id,patch_schema(remaining));check()
+                    if isinstance(patch,RepairResponse):repair_record.update(patch.receipt);patch=patch.value
+                    (ledger.root/f'technical-{patch_id}.json').write_text(canonical(patch),'utf8')
+                    before_patch=working
+                    working,patch_changes=apply_patch_transaction(working,patch,remaining);check()
+                    repair_record.update(changed_paths=patch_changes,before_hash=digest(before_patch),after_hash=digest(working))
+                    remaining=[i for i in collect_issues(working,ledger) if i['candidate_index']==index]
+                    if remaining:raise ValueError('Regenerated candidate patch rejected: '+', '.join(i['path'] for i in remaining))
+                    repair_record['status']='applied'
+                except Exception as exc:
+                    repair_record.update(status='rejected',error=str(exc)[:500]);raise
+                finally:ledger.save()
             record['status']='applied'
         except Exception as exc:
             record.update(getattr(exc,'repair_receipt',{}))

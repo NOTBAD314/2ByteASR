@@ -413,15 +413,19 @@ class StudioAIFlowMixin:
         self.ai_test_connection.setText("取消检测")
         def work():
             models=()
+            def progress_signal(message):
+                if event.is_set():return
+                try:self.ai_provider_progress_signal.emit(generation,str(message))
+                except RuntimeError:event.set()  # Page closed during the probe.
             try:
                 if refresh_models:
-                    self.ai_provider_progress_signal.emit(generation,"正在刷新模型列表；会话状态保持独立")
+                    progress_signal("正在刷新模型列表；会话状态保持独立")
                     models=client.discover_models(timeout=20,cancel_check=event.is_set,refresh=True)
                     state="SESSION READY" if ready else "AUTH REQUIRED" if cached and str(getattr(cached.state,"value",cached.state))=="AUTH_REQUIRED" else "UNKNOWN"
                     message=(str(cached.message)+" · " if cached else "")+f"已刷新 {len(models)} 个模型；当前选择保持不变"
                 else:
                     status=client.validate(timeout=20,use_cache=not force,cancel_check=event.is_set,
-                        on_progress=lambda message:self.ai_provider_progress_signal.emit(generation,str(message)))
+                        on_progress=progress_signal)
                     models=status.models
                     state="SESSION READY" if status.authenticated else "AUTH REQUIRED" if status.available else "OFFLINE"
                     message=str(status.message)
@@ -434,7 +438,8 @@ class StudioAIFlowMixin:
                 from .provider_diagnostics import redact_diagnostics
                 state='CANCELLED' if event.is_set() else "SESSION READY" if refresh_models and ready else "ERROR"
                 message='当前请求已取消' if event.is_set() else redact_diagnostics(str(exc))
-            self.ai_provider_probe_signal.emit(generation,state,message,{'request_id':operation.request_id,'models':models})
+            try:self.ai_provider_probe_signal.emit(generation,state,message,{'request_id':operation.request_id,'models':models})
+            except RuntimeError:event.set()
         threading.Thread(target=work,daemon=True,name="studio-ai-provider-probe").start()
 
     def _ai_provider_progress(self,generation,message):

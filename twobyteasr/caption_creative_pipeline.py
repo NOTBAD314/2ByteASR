@@ -292,6 +292,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt+='\n首帧硬约束：主文字在cue的t=0必须已完整可读。正文及作者祖先的build from.opacity用1，scaleX/scaleY至少0.85，不用全裁切或大幅出屏作为初态；通过小幅位移、倾角、局部材质建立动作。装饰允许从透明入场。真正的cue空隙仍需完全清空。'
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
+    prompt+='\n三稿必须使用不同DOM层级（只更换class、颜色、文案不算）；提交前比较各cueHtml的标签嵌套序列，不能相同。主字幕从第0帧就需可读，build阶段主字opacity不得低于0.55，装饰可透明入场；保留各自材质、构图及完整入场/持续/退场特色。'
+    prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -309,7 +311,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     limits=ThemeGenerationLimits.from_settings(settings.get('models',{}),deadline_seconds)
     if stage_callback:stage_callback(f'按原始要求创作三个独立构图 · 最长{limits.concepts:g}秒')
     started=time.monotonic()
-    beat=started;last_progress=0.;last_flush=started;pending=[]
+    beat=started;last_progress=0.;last_flush=started;pending=[];body_parts=[]
     phase=dict(name='authored_generation',label='生成三份作者源码',request_id=request_id+'/authored',
         started_monotonic=started,last_output_monotonic=started,status='running',timeout_seconds=limits.concepts,
         inactivity_seconds=limits.inactivity,provider_state='starting',output_chars=0)
@@ -320,7 +322,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         nonlocal beat,last_progress,last_flush
         beat=time.monotonic();phase['last_output_monotonic']=beat
         phase['provider_state']={'thinking':'thinking','thinking_end':'awaiting_body','delta':'streaming','final':'complete','stderr':'stderr'}.get(kind,'active')
-        if kind=='delta':phase['output_chars']+=len(str(detail));pending.append(str(detail))
+        if kind=='delta':
+            phase['output_chars']+=len(str(detail));pending.append(str(detail));body_parts.append(str(detail))
         if pending and on_stream_text and beat-last_flush>=.25:
             on_stream_text(''.join(pending));pending.clear();last_flush=beat
         if beat-last_progress>=1 or kind in ('final','thinking_end'):
@@ -381,6 +384,10 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     except Exception as exc:
         import threading, traceback
         from .provider_diagnostics import redact_diagnostics
+        if body_parts and not (ledger.root/'provider-original.txt').exists():
+            partial=''.join(body_parts)
+            (ledger.root/'provider-partial.txt').write_text(partial,encoding='utf8')
+            ledger.value['partial_body']=dict(chars=len(partial),sha256=digest(partial),completed=False)
         if phase.get('status')!='complete':
             phase.update(status='failed',finished_monotonic=time.monotonic(),error_category=getattr(exc,'category','provider_error'))
             phase_event()

@@ -25,8 +25,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--settings', type=Path)
-    parser.add_argument('--service', choices=('deepseek', 'antigravity', 'grok_account', 'gemini'), default='deepseek')
-    parser.add_argument('--model', default='deepseek-v4-pro')
+    parser.add_argument('--service', choices=('deepseek', 'antigravity', 'grok_account', 'gemini'))
+    parser.add_argument('--model')
     parser.add_argument('--timeout', type=int, default=2400)
     parser.add_argument('--prepare-only',action='store_true',help='Build inspectable synthetic inputs without starting the app or a provider')
     parser.add_argument('--generation-timeout',type=int,help='Override the provider wait only in this isolated audit configuration (1..900 s)')
@@ -40,13 +40,15 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     from twobyteasr import settings as settings_module
-    from twobyteasr.llm_config import activate_ai_service, update_active_profile
+    from twobyteasr.llm_config import activate_ai_service, update_active_profile, get_active_service, active_service_values
     source = (args.settings or Path(os.environ['LOCALAPPDATA'])/'2ByteASR'/settings_module.SETTINGS_FILENAME).resolve()
     original = source.read_bytes()
     settings, _ = settings_module._merge_known_settings(settings_module.DEFAULT_SETTINGS, json.loads(original))
     settings = copy.deepcopy(settings)
-    activate_ai_service(settings, args.service)
-    update_active_profile(settings, model=args.model)
+    if args.service:activate_ai_service(settings, args.service)
+    if args.model:update_active_profile(settings, model=args.model)
+    args.service=get_active_service(settings)
+    args.model=active_service_values(settings)['model']
     if args.generation_timeout is not None:
         if not 1<=args.generation_timeout<=900:parser.error('--generation-timeout must be 1..900 seconds')
         settings['models']['ai_design_cli_timeout_seconds']=args.generation_timeout
