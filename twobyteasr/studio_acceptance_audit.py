@@ -24,7 +24,7 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery','visible-playback','speaker-workflow','caption-runtime','normal-ai','p62-regression','selection-geometry','caption-boundary'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery','visible-playback','speaker-workflow','caption-runtime','normal-ai','p62-regression','selection-geometry','caption-boundary','terminology-polish'}:
         # Rendering saved themes must not spend the task's model-request
         # budget through an automatic readiness probe.
         from .studio_ai_flow import StudioAIFlowMixin
@@ -75,6 +75,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'terminology-polish':
+        from .terminology_polish_audit import start
+        start(window,output)
+        return
     gate = getattr(window.studio_page, '_readiness', None)
     if gate is not None and gate.active:
         from PySide6.QtCore import QTimer

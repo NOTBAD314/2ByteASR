@@ -127,3 +127,28 @@ def test_cli_exit_diagnostic_uses_owned_process_without_launch(monkeypatch):
         provider.complete([],request_diagnostics=diag)
     assert classify_request_error(error.value)=='cli_exit'
     assert diag['cli_pid']==1234 and diag['cli_exit_code']==3
+
+
+def test_bailian_search_uses_official_source_metadata_without_changing_host_or_model(monkeypatch):
+    import requests
+    calls=[]
+    class Response:
+        status_code=200
+        headers={}
+        def iter_content(self,chunk_size):
+            yield json.dumps({'output':{'choices':[{'message':{'content':'{"mappings":[]}'},'finish_reason':'stop'}],
+                'search_info':{'search_results':[{'url':'https://example.org/official'}]}},
+                'usage':{'input_tokens':12,'output_tokens':4}}).encode()
+        def close(self):pass
+    def post(url,**kwargs):calls.append((url,kwargs['json']));return Response()
+    monkeypatch.setattr(requests,'post',post)
+    messages=[{'role':'user','content':'完整合成正文'}];diag={}
+    assert complete(messages,model='qwen-plus',api_key='fixture',provider='bailian',
+        url='https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',max_tokens=4096,
+        extra_body={'enable_search':True},request_diagnostics=diag)=='{"mappings":[]}'
+    url,body=calls[0]
+    assert url=='https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation'
+    assert body['model']=='qwen-plus' and body['input']['messages']==messages
+    assert body['parameters']['search_options']['enable_source'] is True
+    assert diag['search_evidence'][0]['urls']==['https://example.org/official']
+    assert diag['reported_usage']==[{'input_tokens':12,'output_tokens':4}]

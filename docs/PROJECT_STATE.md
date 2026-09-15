@@ -1,6 +1,6 @@
 # 项目当前状态（唯一事实源）
 
-**2026-09-15 · CLI 词库/校对 P0 正在验收，未交付新包**：入口 acdc3b84；失败任务来自默认旧包99df3e1/Grok4.6。共享文件/stdin、实际启动链预算、请求独占进程树及分批/重试/缓存已实现；Grok真实33636字符3标记完整返回（8.156s，argv34456→962 UTF16），实际两次搜索结果验证成功（33.656s）；首轮搜索权限失败原件保留。新增异常长cue在提示词计算前拒绝，核验逐条ID/三态与完成页重试已接入。最新五文件62项通过、编译/卫生通过；正常UI六批润色/保存重开、旧播放问题、一次最终完整回归仍待续，不能把长输入发送成功当校对闭环。默认旧EXE不变。见[本轮计划](exec-plans/active/2026-09-15-cli-terminology-polish.md)。
+**2026-09-15 · Grok词库/校对正常UI闭环通过，继续播放与最终回归，未交付新包**：失败任务来自默认旧包99df3e1/Grok4.6，旧字符守卫与CreateProcess argv上限两种根因。真实33636字符首中尾标记完整返回；合成25800字符/34435UTF16 argv原生复现CreateProcess WinError206，当前共享文件传输不再把正文塞入参数。正常UI的13已核验词/80候选/96条合成证据，经6批真实搜索全部检查；6外批/12实际校对子请求全部成功，完整checked_ids回执、正文/speaker/时序/保存新进程重开通过。首轮术语预算失败原件保留，修重复上下文后复用6个成功校对缓存、0重复校对请求。当前21次真实Grok（18 UI+3探针），已知$0.56424048，另1次费用未知。新近五文件70项通过，最终同版本全仓回归及旧播放/AI三稿门尚待完成；默认旧EXE保持。见[本轮计划](exec-plans/active/2026-09-15-cli-terminology-polish.md)。
 
 **2026-09-12 · 存储/字幕交界/CLI本轮收尾，未达到新包条件**：生产源码冻结于`9cc8544`，SourceSHA `93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b`（590输入）。完整309文件主跑为2699 passed/0 failed/0 JUnit errors/1 skipped，另1文件进程崩溃；缺失拼接媒体改为自生成实际视频，诊断测试持有QApplication到清理结束，两完整文件复测15 passed。按文件最新结果合并覆盖2702 passed/0 failed/0 errors/0 skipped，明确来自主跑+补测两轮，编译与发布卫生通过。[完整原始结果](reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/summary.json)、[最新逐文件覆盖](reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/current-test-coverage.json)。
 

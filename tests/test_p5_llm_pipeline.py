@@ -431,7 +431,7 @@ def test_snapshot_truncation_splits_polish_batch_without_hidden_transport_retry(
         return _Response({
             "choices": [{
                 "finish_reason": "stop",
-                "message": {"content": '{"cues":[]}'},
+                "message": {"content": json.dumps({"checked_ids":[item["id"] for item in json.loads(body["messages"][1]["content"])["cues"]],"cues":[]})},
             }]
         })
 
@@ -502,7 +502,7 @@ def test_polish_prompt_keeps_injection_text_inside_untrusted_json(monkeypatch):
 
     def fake_post(url, **kwargs):
         calls.append(kwargs["json"])
-        return _Response({"choices": [{"finish_reason": "stop", "message": {"content": '{"cues":[]}'}}]})
+        return _Response({"choices": [{"finish_reason": "stop", "message": {"content": '{"checked_ids":[101],"cues":[]}'}}]})
 
     monkeypatch.setattr("requests.post", fake_post)
     monkeypatch.setattr(

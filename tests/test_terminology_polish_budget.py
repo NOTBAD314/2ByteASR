@@ -46,7 +46,7 @@ def test_complete_request_splits_and_reuses_only_successful_children(context,mon
         prepare_input(messages,max_tokens=kwargs['max_tokens'],operation='polish')
         if ids[0] in failing:
             raise AIProviderError('explicit permission denial',category='permission_denied')
-        return '{"cues":[]}'
+        return json.dumps({'checked_ids':[item['id'] for item in json.loads(messages[1]['content'])['cues']],'cues':[]})
     monkeypatch.setattr('twobyteasr.ai_providers.provider_for_stage',lambda *a,**k:SimpleNamespace(complete=complete))
     first=call(rows,cache)
     assert first.succeeded=={101,103} and first.failures=={102:'permission_denied'}
@@ -66,7 +66,7 @@ def test_single_abnormal_cue_does_not_drop_neighbors_or_repeat(context,monkeypat
     calls=[]
     def complete(messages,**kwargs):
         calls.extend(item['id'] for item in json.loads(messages[1]['content'])['cues'])
-        return '{"cues":[]}'
+        return json.dumps({'checked_ids':[item['id'] for item in json.loads(messages[1]['content'])['cues']],'cues':[]})
     monkeypatch.setattr('twobyteasr.ai_providers.provider_for_stage',lambda *a,**k:SimpleNamespace(complete=complete))
     result=call(rows)
     assert calls==[7,9] and result.failures=={8:'request_too_large'}
@@ -78,7 +78,7 @@ def test_unknown_or_duplicate_edit_ids_are_rejected(context,monkeypatch,ids):
     attempts=[]
     def complete(*a,**k):
         attempts.append(1)
-        return json.dumps({'cues':[{'id':i,'text':'越权内容'} for i in ids]})
+        return json.dumps({'checked_ids':[11],'cues':[{'id':i,'text':'越权内容'} for i in ids]})
     monkeypatch.setattr('twobyteasr.ai_providers.provider_for_stage',lambda *a,**k:SimpleNamespace(complete=complete))
     monkeypatch.setattr(polishing,'API_RETRIES',1)
     result=call([cue(11,'原文')])
@@ -115,6 +115,32 @@ def test_prose_claiming_search_without_tool_evidence_fails_once(context,monkeypa
     result=domain_terms.discover_global_domain_term_mappings([cue(1,'这是候选名字')],'原神',[],['枫原万叶'],[])
     assert result.status=='failed' and not result.checked_ids and len(calls)==1
     assert owner.terminology_status['failure_categories']=={'search_evidence_missing':1}
+
+
+def test_many_candidates_share_complete_evidence_without_repeated_contexts(context,monkeypatch):
+    terms=[{'term':f'角色{i}号','moss_segment_count':2} for i in range(80)]
+    text='，'.join(x['term'] for x in terms)+'。这些名称尚未确定。'
+    rows=[cue(1,text),cue(2,text)]
+    owner,calls=term_fixture(monkeypatch,context,{'checked_ids':[1,2],'unchecked_ids':[],'mappings':[]})
+    result=domain_terms.discover_global_domain_term_mappings(rows,'原神',[],['阿蕾奇诺'],terms)
+    assert result.status=='success' and len(calls)==1
+    messages=calls[0]
+    prepare_input(messages,max_tokens=4096,operation='domain_terms')
+    body=json.loads(messages[1]['content'])
+    assert len(body['repeated_moss_term_candidates'])==80
+    assert [r['primary_text'] for r in body['asr_disputes']]==[domain_terms.clean_subtitle_text(text)]*2
+    assert all('contexts' not in x and x['context_ids']==[1,2] for x in body['repeated_moss_term_candidates'])
+    assert body['verified_game_terms']==['阿蕾奇诺']
+
+
+@pytest.mark.parametrize('checked',[None,[],[11,11],[12],[True]])
+def test_missing_or_invalid_coverage_receipt_never_counts_as_success(context,monkeypatch,checked):
+    def complete(*a,**k):
+        return json.dumps({'checked_ids':checked,'cues':[]})
+    monkeypatch.setattr('twobyteasr.ai_providers.provider_for_stage',lambda *a,**k:SimpleNamespace(complete=complete))
+    monkeypatch.setattr(polishing,'API_RETRIES',1)
+    result=call([cue(11,'未检查正文')])
+    assert not result.succeeded and result.failures and result[11]=='未检查正文'
 
 
 def test_candidate_dedup_retains_unlisted_name_and_contextual_fragments():
@@ -158,3 +184,27 @@ def test_completion_summary_exposes_partial_success_and_retry():
         'terminology_summary':{'status':'partial','verified_count':60,'unverified_count':20}})
     assert retry and '4 批 / 80 条' in lines[0] and '2 批 / 40 条' in lines[0]
     assert any('联网核验部分完成' in line for line in lines)
+
+
+def test_grouping_final_request_packing_reuses_successful_children(context,monkeypatch):
+    from twobyteasr import grouping
+    _,owner,cache=context
+    rows=[cue(i,'测验正文'+str(i)) for i in (21,22,23)]
+    for row in rows:row.speaker='S01'
+    messages=grouping.call_grouping_api([rows[0]],_messages_only=True)
+    _,report=prepare_input(messages,schema=grouping.GROUPING_SCHEMA,max_tokens=4096,operation='group')
+    monkeypatch.setitem(POLICIES,'group',replace(POLICIES['group'],input_tokens=report['input_token_estimate']+1))
+    calls=[];failed={22}
+    def complete(messages,**kwargs):
+        prepare_input(messages,schema=kwargs['json_schema'],max_tokens=4096,operation='group')
+        body=json.loads(messages[1]['content']);ids=[r['id'] for r in body['segments']]
+        calls.append(ids)
+        if ids[0] in failed:raise AIProviderError('denied',category='permission_denied')
+        return json.dumps({'boundaries':[body['total_length']]})
+    monkeypatch.setattr(grouping,'provider_for_stage',lambda *a,**k:SimpleNamespace(complete=complete))
+    first=grouping.call_grouping_api(rows,_cache_context=cache)
+    assert not first.validated and calls==[[21],[22],[23]]
+    failed.clear();owner.review_items.clear()
+    second=grouping.call_grouping_api(rows,_cache_context=cache)
+    assert second.validated and calls==[[21],[22],[23],[22]]
+    assert ''.join(x.text for x in second)==''.join(x.text for x in rows)

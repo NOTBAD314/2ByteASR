@@ -14,7 +14,7 @@ import time
 def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
              timeout=(10, 120), provider="custom", base_url="", enable_thinking=False,
              response_format=None, request_diagnostics=None, cancel_check=None,
-             _total_deadline=None, protocol="chat", json_schema=None, **ignored):
+             _total_deadline=None, protocol="chat", json_schema=None, extra_body=None, **ignored):
     import requests
     from .llm_adapter import LLMRequestError, extract_chat_message_text, llm_provider_capabilities
     from .asr_provider_snapshot import classify_request_error
@@ -38,6 +38,28 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
             body["enable_thinking"] = bool(enable_thinking)
         if response_format is not None:
             body["response_format"] = response_format
+    dashscope_search=bool(provider=='bailian' and (extra_body or {}).get('enable_search'))
+    if dashscope_search:
+        from urllib.parse import urlsplit,urlunsplit
+        endpoint=urlsplit(url)
+        suffix='/compatible-mode/v1/chat/completions'
+        if (endpoint.scheme!='https' or not (endpoint.hostname or '').endswith('.aliyuncs.com')
+                or not endpoint.path.endswith(suffix) or protocol=='responses'):
+            raise LLMRequestError('该端点未验证可返回检索来源的百炼协议。',category='unsupported_search')
+        # Source metadata is only supported by the official DashScope API,
+        # not its Chat Completions compatibility endpoint. Same host/account,
+        # same model and the same bounded HTTP transport own this request.
+        url=urlunsplit(endpoint._replace(path=endpoint.path[:-len(suffix)]+
+            '/api/v1/services/aigc/text-generation/generation'))
+        parameters={k:v for k,v in body.items() if k not in {'model','messages'}}
+        parameters.update(enable_search=True,result_format='message',search_options={
+            'forced_search':True,'search_strategy':'turbo','enable_source':True})
+        body={'model':model,'input':{'messages':list(messages)},'parameters':parameters}
+        diag['search_protocol']='dashscope_with_sources'
+    elif extra_body:
+        # Preserve supported caller options without allowing an extra-body
+        # object to replace the immutable model or target text.
+        body.update({k:v for k,v in extra_body.items() if k not in body})
 
     done = threading.Event()
     stop = threading.Event()
@@ -127,6 +149,15 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
         payload=json.loads(raw)
     except (ValueError, UnicodeError) as exc:
         raise LLMRequestError("HTTP响应不是合法JSON。", category="parse_failure") from exc
+    if isinstance(payload.get('usage'),dict):
+        diag['reported_usage']=[{k:v for k,v in payload['usage'].items()
+            if isinstance(v,(int,float)) and not isinstance(v,bool)}]
+    if dashscope_search:
+        output=payload.get('output',{})
+        urls=[row['url'] for row in output.get('search_info',{}).get('search_results',[])
+              if isinstance(row,dict) and str(row.get('url','')).startswith('https://')]
+        diag['search_evidence']=([{'tool':'dashscope_web_search','urls':list(dict.fromkeys(urls))}] if urls else [])
+        payload=output
     try:
         if protocol=="responses":
             content="".join(part.get("text", "") for item in payload.get("output", []) for part in item.get("content", []) if part.get("type")=="output_text")

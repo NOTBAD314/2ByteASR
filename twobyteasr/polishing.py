@@ -19,6 +19,7 @@ from twobyteasr.correction import (
     discover_global_domain_term_mappings,
     nearby_glossary_candidates,
     parse_qwen_json,
+    parse_qwen_object,
     repair_with_user_glossary_terms,
     reference_differences_are_compatible,
     select_relevant_game_lexicon_terms,
@@ -182,7 +183,7 @@ def call_correction_api(
                     value=run_child()
                 else:
                     value=run_cached_api_batch('polished',_cache_context,
-                        {'protocol':'correction-edits-v2-budgeted','messages':build(child)},run_child,
+                        {'protocol':'correction-edits-v3-coverage','messages':build(child)},run_child,
                         decoder=lambda v:{int(k):text for k,text in (v or {}).items()},
                         fallback_categories=('校对回退',),provider_snapshot=task_provider_snapshot('polish'))
                 if set(value) != {x.segment_id for x in child}:
@@ -228,7 +229,8 @@ def call_correction_api(
 9. 数字格式必须按语境统一：百分比、伤害、威力、生命值等界面数值用阿拉伯数字（如“12%”“威力加40”）；普通口语数量用中文（如“一万”“十六层”“一个”）。“一百八十八”这类不带万/亿的明确三位数可写“188”。禁止“1万”“百分之1万”以及同一句无必要地混用中文数词和阿拉伯数字。
 10. 当 confidence 低于 0.82、reference_consensus 至少 0.82，且 FireRed/Qwen3 对整段高度一致时，才允许较大补丁；本地仍会做长度、数量和多模型证据验证。
 11. 一条字幕可以有多个互不重叠的小补丁。没有可靠修改就返回空 edits。
-12. 只返回 JSON：{{"cues":[{{"id":1,"edits":[{{"from":"食物","to":"实物","basis":"moss+qwen3+context"}}]}}]}}。"""
+12. checked_ids 必须逐条列出本批全部已检查的 cues ID，顺序与输入一致，不得缺失、重复或包含只读上下文 ID；即使没有修改也必须列出全部 ID。cues 仍然只放有修改的字幕。
+13. 只返回 JSON：{{"checked_ids":[1],"cues":[{{"id":1,"edits":[{{"from":"食物","to":"实物","basis":"moss+qwen3+context"}}]}}]}}。"""
 
     request_body = {
         "project_title": media_title,
@@ -335,8 +337,12 @@ def call_correction_api(
         content = ""
         try:
             content = _send(working_messages, attempt)
-            returned_items = parse_qwen_json(content)
             expected_ids = [segment.segment_id for segment in segment_batch]
+            parsed=parse_qwen_object(content)
+            if parsed.get('checked_ids') != expected_ids or any(type(x) is not int for x in parsed.get('checked_ids',[])):
+                from .ai_providers import AIProviderError
+                raise AIProviderError('校对检查回执缺失、重复、调序或含有未知 ID。请返回本批全部 checked_ids。',category='coverage_mismatch')
+            returned_items = parse_qwen_json(content)
             returned_ids = [int(item.get("id")) for item in returned_items]
             expected_set = set(expected_ids)
             if (
@@ -425,6 +431,8 @@ def call_correction_api(
             if cancelled():
                 from .service import CancelledError
                 raise CancelledError('校对任务已取消，丢弃迟到结果。')
+            record_run_event('polishing_batch_validated',batch_index=batch_index,batch_total=batch_total,
+                checked_ids=expected_ids,edited_ids=returned_ids,protocol='correction-edits-v3-coverage')
             return PolishBatchResult(validated)
         except Exception as exc:
             last_error = exc
@@ -548,7 +556,7 @@ def call_correction_api(
                     project_context,stable_term_candidates,approved_global_mappings,verified_terms,
                     glossary_evidence=glossary_evidence,_messages_only=True)
                 child_result=run_cached_api_batch('polished',_cache_context,
-                    {'protocol':'correction-edits-v2-budgeted','messages':child_messages},run_child,
+                    {'protocol':'correction-edits-v3-coverage','messages':child_messages},run_child,
                     decoder=lambda v:{int(k):text for k,text in (v or {}).items()},
                     fallback_categories=('校对回退',),provider_snapshot=snapshot)
             if set(child_result)!={cue.segment_id for cue in child} or set(child_result)&set(merged):
@@ -850,6 +858,12 @@ def filter_untrusted_polished_text(
 
 
 def polish_subtitles(segments, media_title, cache_context=None):
+    owner=get_runtime_context()
+    def require_current():
+        if get_runtime_context() is not owner or bool(getattr(owner.cancellation_token,'is_cancelled',False)):
+            from .service import CancelledError
+            raise CancelledError('校对任务已取消，结果不再写入。')
+    require_current()
     from twobyteasr.asr_provider_snapshot import task_provider_snapshot
     snapshot = task_provider_snapshot("polish")
     print(
@@ -903,6 +917,7 @@ def polish_subtitles(segments, media_title, cache_context=None):
         segments,
         approved_global_mappings,
     )
+    require_current()
     all_global_mappings = learned_mappings + approved_global_mappings
     glossary_evidence = (
         enabled_glossary_adjudication_evidence()
@@ -1068,6 +1083,7 @@ def polish_subtitles(segments, media_title, cache_context=None):
                 f"{candidate} -> {filtered}"
             )
         polished_by_id[segment.segment_id] = filtered
+    require_current()
     normalized_segments = []
     for segment in segments:
         segment.text = normalize_output_text(

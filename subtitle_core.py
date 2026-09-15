@@ -1670,7 +1670,7 @@ CACHE_STAGE_VERSIONS = {
 
 # API 阶段只依赖各自逻辑版本，不再散列整个 6800 行模块。以后修改时间轴、
 # 输出或日志不会无故让全文校对和全文断句缓存失效。
-POLISH_LOGIC_VERSION = "polish-v31-budgeted-requests-and-partial-cache"
+POLISH_LOGIC_VERSION = "polish-v32-explicit-coverage-and-partial-cache"
 GROUP_LOGIC_VERSION = "group-v59-word-safe-comfort-length"
 TIMING_LOGIC_VERSION = "timing-v10-reading-rate-guard"
 

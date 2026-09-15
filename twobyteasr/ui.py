@@ -8295,7 +8295,7 @@ class MainWindow(QWidget):
         if not studio_context:
             self._switch_page(2)
         if hasattr(self, "result_details_toggle"):
-            self.result_details_toggle.setChecked(bool(failure_count or cancel_count))
+            self.result_details_toggle.setChecked(bool(failure_count or cancel_count or polish_details))
         self._last_failed_items = [
             item for item in result.results if item.status == "failed" or item.media_path in retry_partial_paths
         ]

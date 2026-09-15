@@ -51,7 +51,7 @@ class ProviderSnapshot:
     protocol: str
     capabilities: tuple[str, ...]
     timeout_policy: TimeoutPolicy = field(default_factory=TimeoutPolicy)
-    prompt_versions: tuple[tuple[str, str], ...] = (("polished", "correction-edits-v2-budgeted"), ("grouped", GROUP_PROMPT_VERSION))
+    prompt_versions: tuple[tuple[str, str], ...] = (("polished", "correction-edits-v3-coverage"), ("grouped", GROUP_PROMPT_VERSION))
     _endpoint: tuple[tuple[str, str], ...] = field(default=(), repr=False, compare=False)
 
     @property

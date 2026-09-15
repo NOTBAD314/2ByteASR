@@ -704,7 +704,15 @@ def _discover_term_batch(
         "project_context": project_context,
         "glossary_reference": [term for term in glossary if any(term in str(row) for row in disputes)],
         "verified_game_terms": verified_terms,
-        "repeated_moss_term_candidates": [term for term in stable_term_candidates
+        # The complete current primary_text already supplies the representative
+        # context. Repeating three quoted contexts per candidate can make even
+        # a singleton request exceed the budget when many terms share a cue.
+        # Keep corpus frequency/priority, and reference current evidence IDs.
+        "repeated_moss_term_candidates": [
+            {key: value for key, value in term.items() if key != 'contexts'} | {
+                'context_ids': [row['id'] for row in disputes
+                    if term['term'] in row['primary_text']][:3]}
+            for term in stable_term_candidates
             if any(term['term'] in row['primary_text'] for row in disputes)],
         "asr_disputes": disputes,
     }
@@ -727,6 +735,7 @@ def _discover_term_batch(
     for attempt in range(1, API_RETRIES + 1):
         diag=request_record(snapshot,stage='domain_terms',batch_id=_batch_id,attempt=attempt,
             input_characters=sum(len(x['primary_text']) for x in disputes))
+        attempt_started=time.perf_counter()
         try:
             if cancelled():
                 raise AIProviderError('术语核验已取消。',category='cancelled')
@@ -761,6 +770,7 @@ def _discover_term_batch(
                     or len(set(checked+unchecked))!=len(checked+unchecked)
                     or not set(checked+unchecked)<=expected_ids):
                 raise ValueError('术语核验返回重复、未知或无效字幕 ID。')
+            diag['validator_result']='checked_ids_and_search_evidence'
             record_run_event(
                 "domain_term_search_response",
                 game=runtime_context.game_name,
@@ -894,6 +904,9 @@ def _discover_term_batch(
         except Exception as exc:
             last_error = exc
             category=failure_category(exc)
+            diag['fallback_reason']=category
+            if not diag.get('failure_stage'):
+                diag['failure_stage']='output_parse' if category in {'request_error','parse_failure','format_mismatch'} else 'model'
             if cancelled() or category=='cancelled':
                 from .service import CancelledError
                 raise CancelledError('术语核验已取消。') from exc
@@ -918,6 +931,7 @@ def _discover_term_batch(
             else:
                 break
         finally:
+            diag['total_duration_ms']=round((time.perf_counter()-attempt_started)*1000,3)
             record_run_event('asr_provider_request',**diag)
     print(f"   [警告] 联网术语表决失败，本次不自动改专名：{last_error}")
     return TermVerificationResult(failures={row['id']:failure_category(last_error) for row in disputes})

@@ -578,6 +578,11 @@ class CLIProvider(AIProvider):
                             if self.last_timings['first_'+name+'_seconds'] is None:
                                 self.last_timings['first_'+name+'_seconds']=time.perf_counter()-started
                             self.last_timings['last_'+name+'_seconds']=time.perf_counter()-started
+                            if request_diagnostics is not None:
+                                now=round((time.perf_counter()-started)*1000,3)
+                                if request_diagnostics.get('first_activity_ms') is None:
+                                    request_diagnostics['first_activity_ms']=now
+                                request_diagnostics['last_activity_ms']=now
                             buffers[name].append(text)
                             pending += text
                             while '\n' in pending:
@@ -632,6 +637,7 @@ class CLIProvider(AIProvider):
                     self.last_timings["response_complete"] = True
                     try:process.wait(timeout=.25)
                     except subprocess.TimeoutExpired:pass
+                    self.last_timings['terminal_cleanup_requested']=process.poll() is None
                     break
                 if _cancelled(cancel_check):
                     raise AIProviderError(f"AI CLI {phase}已取消。",category="cancelled")
@@ -705,6 +711,11 @@ class CLIProvider(AIProvider):
                 except ValueError:
                     pass
                 self._consume_cli_stream_line(line, state, emit)
+                if str(state.get('final') or state.get('text') or '').strip():
+                    if self.last_timings.get('first_body_seconds') is None:
+                        self.last_timings['first_body_seconds']=time.monotonic()-stream_started
+                    if request_diagnostics is not None and request_diagnostics.get('ttft_ms') is None:
+                        request_diagnostics['ttft_ms']=round(self.last_timings['first_body_seconds']*1000,3)
             elif line.strip():
                 emit("stderr", line.strip()[-600:])
         def response_complete():
@@ -1197,7 +1208,7 @@ class CLIProvider(AIProvider):
         search = bool(_kwargs.get('enable_search'))
         if search and self.transport not in (AITransport.GROK_CLI, AITransport.ANTIGRAVITY_CLI):
             raise AIProviderError('当前 CLI 未验证联网检索协议。', category='unsupported_search')
-        streaming = (on_stream_event is not None or search or self.transport == AITransport.ANTIGRAVITY_CLI) and bool(self._stream_output_args())
+        streaming = (on_stream_event is not None or search or self._private_asr_request or self.transport == AITransport.ANTIGRAVITY_CLI) and bool(self._stream_output_args())
         from .provider_input_budget import prepare_input,InputBudgetError,windows_argv_units,compact,launch_budget
         diag = _kwargs.get('request_diagnostics')
         if diag is None:

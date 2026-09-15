@@ -69,6 +69,11 @@ __all__ = [
 GROUPING_OUTPUT_TOKENS = 4096
 GROUPING_RETRY_OUTPUT_TOKENS = (8192, 16384)
 STRUCTURED_SPLIT_MAX_DEPTH = 3
+GROUPING_SCHEMA = {
+    'type':'object',
+    'properties':{'boundaries':{'type':'array','items':{'type':'integer'}}},
+    'required':['boundaries'],
+}
 
 def cues_from_resegmented_texts(
     segment_batch,
@@ -274,6 +279,9 @@ def call_grouping_api(
     provider_snapshot=None,
     batch_diagnostics=None,
     _retry_budget=None,
+    _messages_only=False,
+    _packed=False,
+    _cache_context=None,
 ):
     from .provider_input_budget import RetryBudget
     _retry_budget=_retry_budget if _retry_budget is not None else RetryBudget(GROUPING_API_RETRIES-1)
@@ -373,6 +381,60 @@ def call_grouping_api(
         {"role": "system", "content": prompt},
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
     ]
+    if _messages_only:
+        return messages
+
+    def run_child(child, child_id):
+        def execute():
+            return call_grouping_api(child,
+                protect_all_source_boundaries=protect_all_source_boundaries,
+                protected_after_segment_ids=protected_after_segment_ids,
+                firered_tokens=firered_tokens,speech_regions=speech_regions,
+                abort_event=abort_event,batch_index=child_id,batch_total=batch_total,
+                _split_depth=_split_depth+1,provider_snapshot=snapshot,
+                batch_diagnostics=batch_diagnostics,_retry_budget=_retry_budget,
+                _cache_context=_cache_context)
+        if _cache_context is None:
+            return execute()
+        return run_cached_api_batch('grouped',_cache_context,
+            {'protocol':'numeric-boundaries-v1-packed','segments':serialize_segments(child),
+             'messages':build_messages(child)},execute,
+            encoder=serialize_cues,decoder=deserialize_cues,
+            fallback_categories=('断句回退',),provider_snapshot=snapshot,
+            validator=lambda values:validate_grouped_text(child,values))
+
+    def build_messages(child):
+        return call_grouping_api(child,
+            protect_all_source_boundaries=protect_all_source_boundaries,
+            protected_after_segment_ids=protected_after_segment_ids,
+            firered_tokens=firered_tokens,speech_regions=speech_regions,
+            provider_snapshot=snapshot,_messages_only=True,_retry_budget=_retry_budget)
+
+    if not _packed:
+        from .provider_input_budget import pack_items
+        packed,rejected=pack_items(segment_batch,build_messages,
+            operation='group',max_tokens=GROUPING_OUTPUT_TOKENS,schema=GROUPING_SCHEMA)
+        if rejected or len(packed)>1:
+            rejected_ids={item.segment_id for item,_ in rejected}
+            by_first={batch[0].segment_id:batch for batch in packed}
+            combined=[]
+            all_validated=not rejected
+            child_count=0
+            for item in segment_batch:
+                if item.segment_id in rejected_ids:
+                    add_review_item(item.start,'断句回退','单条完整字幕超过模型预算，仅此条使用本地断句。',
+                        item.text,priority=3,severity='warning',batch_index=batch_index,batch_total=batch_total)
+                    record_run_event('grouping_api_fallback',batch_index=batch_index,
+                        category='request_too_large',source_ids=[item.segment_id],failure_stage='local_budget')
+                    combined.extend(fallback_group([item],firered_tokens,speech_regions))
+                elif item.segment_id in by_first:
+                    child_count+=1
+                    child_result=run_child(by_first[item.segment_id],f'{batch_index}.{child_count}')
+                    all_validated=all_validated and bool(getattr(child_result,'validated',False))
+                    combined.extend(child_result)
+            if not restore_source_text(segment_batch,combined):
+                raise ValueError('分批断句未保持完整正文与顺序。')
+            return GroupedBatchResult(combined,validated=all_validated,origin='ai' if all_validated else 'fallback')
     group_settings = snapshot.endpoint()
     provider = provider_for_stage(snapshot.execution_settings(), "group", sender=post_chat_completion)
     print(
@@ -410,11 +472,7 @@ def call_grouping_api(
                     '最后一个整数必须等于 user 数据中的 total_length。'
                 ),
                 structured_retry_max_tokens=GROUPING_RETRY_OUTPUT_TOKENS,
-                json_schema={
-                    "type": "object",
-                    "properties": {"boundaries": {"type": "array", "items": {"type": "integer"}}},
-                    "required": ["boundaries"],
-                },
+                json_schema=GROUPING_SCHEMA,
             )
             diag["raw_response_length"] = len(content)
             if not str(content).strip():
@@ -710,22 +768,12 @@ def call_grouping_api(
             category=last_category,
         )
         child_cues = []
-        for child in (segment_batch[:midpoint], segment_batch[midpoint:]):
-            child_cues.extend(call_grouping_api(
-                child,
-                protect_all_source_boundaries=protect_all_source_boundaries,
-                protected_after_segment_ids=protected_after_segment_ids,
-                firered_tokens=firered_tokens,
-                speech_regions=speech_regions,
-                abort_event=abort_event,
-                batch_index=batch_index,
-                batch_total=batch_total,
-                _split_depth=_split_depth + 1,
-                provider_snapshot=snapshot,
-                batch_diagnostics=batch_diagnostics,
-                _retry_budget=_retry_budget,
-            ))
-        return child_cues
+        all_validated=True
+        for part,child in enumerate((segment_batch[:midpoint],segment_batch[midpoint:]),1):
+            child_result=run_child(child,f'{batch_index}.{part}')
+            all_validated=all_validated and bool(getattr(child_result,'validated',False))
+            child_cues.extend(child_result)
+        return GroupedBatchResult(child_cues,validated=all_validated,origin='ai' if all_validated else 'fallback')
 
     print(f"   [警告] 断句连续失败，当前批次使用本地均衡分段：{last_error}")
     record_run_event(
@@ -851,6 +899,7 @@ def group_subtitles(
                 provider_snapshot=snapshot,
                 batch_diagnostics=batch_diag,
                 _retry_budget=retry_budget,
+                _cache_context=cache_context,
             )
         with capture_review_items() as review_items:
             if cache_context is not None:

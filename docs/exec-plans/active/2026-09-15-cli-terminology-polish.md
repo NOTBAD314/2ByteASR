@@ -44,6 +44,10 @@
 用户新消息授权本轮真实合成核验与正常生成；旧报告中上一轮调用次数上限/不再外发是历史数据，不是本轮指令。保持实际任务 Provider；用户随后 DeepSeek 成功日志不作为 Grok 修复证据。
 
 ## Progress
+- 第三里程碑：校对协议升为 correction-edits-v3-coverage/polish-v32，必须完整同序 checked_ids 才计成功；coverage-r2 六文件78过，后续 group-search-r1 五文件70过，分别记录，未称全量。实际正常UI首轮因验收接线错误两次未进Provider；第三次12个真实校对子请求完成全部96条，但术语固定候选重复上下文使单条仍超预算。该失败原件与错误的脚本 passed（漏检术语状态）均保留，断言已补齐。候选改引用现有完整证据ID、保留频率/优先级后，第四次正常UI完成6批真实检索/96条证据/80候选/13已核验词；6个校对外批全部缓存命中、0重复校对调用。首次校对及重试分别309.3/333.1秒。阿雷奇诺经本地已核验词修为阿蕾奇诺，证据不足的洛琪娜保留；网络核验无达到门槛的新映射。正常保存、新进程重开正文/ID/speaker/时间/状态通过。运行与重开期间另有源码演进，各自SourceSHA已记录，最终同版本复验仍待执行。
+- 正常UI真实调用18次（12校对+6搜索），已返回费用$0.45919128；连同前述3次探针，本轮当前21次Grok，已知费用$0.56424048，另1次长输入探针费用未知。每请求ID/阶段/用量/耗时/预算/文件SHA/清理在 tmp/cli-terminology-20260915/p0-real-ledger.json。实际纯合成25800字符、转义后34435UTF16的旧式argv，在 subprocess.Popen/CreateProcessW 原生抛WinError206，模型进程未启动；排除素材标题与文件创建路径。
+- 断句也按最终系统提示+JSON+schema在完整segment边界装箱，异常单条回退，成功子批次独立缓存且共享总重试池。HTTP百炼原 extra_body 在ASR专用transport被遗漏；同一HTTP边界改用同host/模型的官方DashScope检索来源协议，纯结构来源证据才计成功（官方文档 https://help.aliyun.com/zh/model-studio/web-search ，该协议定向测试通过，未真实调用百炼）。
+- 完成页全部校对任务默认展开任务汇总；真实重试已验证成功/失败两种标题与重试按钮，展开后的最终像素复验待缓存重放。测试执行器继续复用 .venv-main；只有环境损坏/离线安装集成测试保留2个可重置槽位，替代每个用例留一套环境，不触碰旧37个venv。
 - 第一实现里程碑（尚非 P0 完成）：新增生产边界复现原为 5 过/6 败，共享文件/stdin、实际启动链预算、CreateProcess 206 分类、agy 思考/正文区分及 broker 请求实例隔离后，4 文件 22 项通过。随后校对完整请求装箱/单条拒绝/部分结果元数据、取消缓存守卫、断句确定性失败先拆分、Codex 共享输入预算及两个旧设计 argv 守卫清除，5 文件 38 项通过。两组运行分别记录，不合并称完整回归。证据 tmp/cli-terminology-20260915/{baseline,transport-r1,pipeline-r1}。
 - 本机 Grok 1.0.5 (5115b46bc9)、agy 1.2.1；官方 agy headless 文档明确 event=user/message.content 的 NDJSON、关闭 stdin 后等待当前 turn 完成，schema 接受文件路径。参考 https://antigravity.google/docs/cli/headless/ 。尚未真实模型验收，不把 mock 参数检查当真实收到正文。
 - SourceSHA 入场仍为 93ca5591bc92d82eeeaea492459093ad1f76516279a53e3e85fcfc9084797f8b（590）；tmp 660844 普通文件、逻辑 42698806998 B，3849 reparse 跳过，无扫描错误。GetCompressedFileSize 返回与逻辑字节相同，不能据此断言磁盘 allocation 四舍五入统计等于上轮口径；最终需按同口径复扫。用户最后活动 profile 已为 DeepSeek，隔离验收明确重用失败任务已有的 grok_account/grok-4.6，不修改当前用户设置。

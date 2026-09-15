@@ -177,6 +177,9 @@ class _FakeCLIProvider:
 
     def complete(self, messages, **kwargs):
         self.calls.append((list(messages), dict(kwargs)))
+        if self.content=='{"cues":[]}' and kwargs.get('operation_kind')=='polish':
+            import json
+            return json.dumps({'checked_ids':[item['id'] for item in json.loads(messages[1]['content'])['cues']],'cues':[]})
         return self.content
 
     def validate(self, **kwargs):

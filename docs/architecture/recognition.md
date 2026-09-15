@@ -1,6 +1,6 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
-2026-09-15 CLI 预算收口（实施中）：provider_input_budget 分开记录输入字符/UTF8、序列化大小、输入与输出 token 预留及经过 processes.canonical_subprocess_command 的实际 Windows UTF16 命令长度。Grok prompt-file、agy 单 user event stdin、Codex stdin 复用 CLIProvider 进程边界。broker 每个 CLI 请求独立适配器进程/诊断状态，Windows Job Object 绑定进程树，退出后清理短输入目录。polishing 按最终 messages 装箱，整条异常仅局部回退，子批次沿原外层并发池顺序执行，共用线程安全重试池。polished-v31 / correction-edits-v2 版本化失效旧成功缓存，不删除旧数据。成功子批次独立复用、取消后不得写入阶段或批次缓存。联网必须有完成的搜索工具结果及逐条检查ID；全局合并拒绝矛盾映射。核验/校对汇总写入报告与既有 generation_metadata，完成页重试复用识别及成功校对。真实Grok长传输和检索分别通过，完整UI闭环尚待本轮验收。
+2026-09-15 CLI 预算收口：provider_input_budget 分开记录输入字符/UTF8、序列化大小、输入与输出 token 预留及经过 processes.canonical_subprocess_command 的实际 Windows UTF16 命令长度。Grok prompt-file、agy 单 user event stdin、Codex stdin 复用 CLIProvider 进程边界。broker 每个 CLI 请求独立适配器进程/诊断状态，Windows Job Object 绑定进程树，退出后清理短输入目录。polishing/grouping 按最终 messages/schema 装箱，整条异常仅局部回退，子批次沿原外层并发池顺序执行，共用线程安全重试池。polish-v32 / correction-edits-v3-coverage 要求完整同序 checked_ids，版本化失效旧成功缓存，不删除旧数据。成功子批次独立复用、取消后不得写入阶段或批次缓存。联网必须有完成的搜索工具结果及逐条检查ID；候选引用当前完整证据，保留全局频率而不重复抄上下文，全局合并拒绝矛盾映射。百炼由同一HTTP边界使用同host/模型的官方DashScope来源元数据，不把模型自述当检索证据。核验/校对汇总写入报告与既有 generation_metadata，完成页默认展开并提供复用成功工作的重试。真实Grok正常UI完成6批搜索与6批/96条校对，保存新进程重开通过；失败重试复用全部已成功校对，详细证据见本轮计划。
 
 2026-09-10追加：caption_arbitration按cue中文字符做最小编辑对齐，将FireRed/Qwen双路局部支持与争议首字分开。原短同音安全规则保留、数量不自动替换；候选/时间/对齐/来源/理由经SpeechSegment进入asr_evidence。模型刷新不能覆盖studio_state.manual_caption_text。文本共识不等于声学验证，详见ADR-0023。
 
