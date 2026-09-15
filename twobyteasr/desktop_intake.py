@@ -67,6 +67,10 @@ class DesktopIntake(QObject):
             return
         w = self.window
         if accepted:
+            # New home media must not retain a previous Studio recognition target.
+            w._studio_recognition_context = None
+            if hasattr(w, "settings_scroll"):
+                w._switch_page(w.settings_scroll)
             w.media_paths = _merge_media_paths([] if replace else w.media_paths, accepted)
             _remember_media_directory(accepted)
             w._refresh_media_summary()

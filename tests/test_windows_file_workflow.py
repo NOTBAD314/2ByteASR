@@ -96,6 +96,7 @@ def test_async_intake_reuses_media_state_and_defers_while_busy(tmp_path,monkeypa
         def __init__(self):
             super().__init__();self.media_paths=[];self._run_in_progress=True;self.worker=None
             self.header_status=QLabel(self);self.refreshes=0
+            self._studio_recognition_context={"old_project":True}
         def _refresh_media_summary(self): self.refreshes+=1
     w=Window();receiver=DesktopIntake(w)
     a,b=tmp_path/"a.mp4",tmp_path/"b.wav";a.write_bytes(b"a");b.write_bytes(b"b")
@@ -106,6 +107,7 @@ def test_async_intake_reuses_media_state_and_defers_while_busy(tmp_path,monkeypa
     deadline=time.monotonic()+3
     while len(w.media_paths)!=2 and time.monotonic()<deadline:QTest.qWait(20)
     assert w.media_paths==[str(a),str(b)] and w.refreshes==2
+    assert w._studio_recognition_context is None
     w.close();w.deleteLater();QTest.qWait(20)
 
 def test_help_does_not_load_pipeline_or_qt():
