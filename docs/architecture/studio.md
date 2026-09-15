@@ -1,5 +1,11 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-16 重叠cue集合前景（验收中）
+
+`CaptionScene` 在重叠cue出现时成为该工程的字幕前景所有者，随后单cue/空窗也由集合处理，单条编辑选择不决定可见集合。每条cue保留作者位置、缩放和时间，依时间轴轨序合成到同一个不可变RGBA，再经mpv一个字幕overlay上传。原生/静态高级由共享Qt光栅和动画图采样；HTML由独立 `WebSceneCache` 的最多3个浏览器租约处理，浏览器等待不阻塞其他静态像素。缓存按字节淘汰（静态64MiB、HTML48MiB），不是轨数上限。
+
+准备失败按cue隔离。上传在GUI和actor两处校验工程对象、mapping/visual revision、seek generation、当前活动集合；旧单cue生产者被入口守卫拒绝，换工程/关闭释放集合状态。trace记录expected_cue_ids、每cue路由/位置/alpha、合成提交。完整性能、短cue预热与交互矩阵仍在9月16日活动计划中验证。
+
 ## 2026-09-16 媒体可用性与无源区间（验收中）
 
 `media_availability` 将文件系统/解码探测放入可终止spawn进程，逐路径超时、取消回收；GUI只消费缓存，以项目对象和完整路径列表拒绝过期结果，刷新既有 `offline/relink_state`，不增项目schema。正常重定位先后台验证，再推入媒体图撤销命令；同asset路径变化同时重绑主媒体与sequence/segment源引用，编辑时序保持。文件变化签名触发重探，正常3秒巡检复用解码身份。

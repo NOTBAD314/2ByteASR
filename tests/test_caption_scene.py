@@ -1,0 +1,65 @@
+"""Every active cue contributes pixels; malformed siblings cannot erase them."""
+import os
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+from types import SimpleNamespace
+import numpy as np
+import pytest
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QImage
+from twobyteasr.caption_scene import SceneRasterizer
+from twobyteasr.caption_playback_cache import PreparedCaption
+from twobyteasr.studio_project import StudioMedia, StudioCue, StudioSpeaker, SubtitleStyle, SubtitleProject
+from twobyteasr.style_recipe import RecipeRoute
+from twobyteasr.visual_snapshot import build_visual_cue_snapshot
+
+
+@pytest.fixture(scope='module')
+def app():
+    return QApplication.instance() or QApplication([])
+
+
+def prepared(count):
+    p = SubtitleProject(media=StudioMedia('', width=600, height=480, duration_ms=3000),
+        render_settings={'play_res_x':600,'play_res_y':480},
+        cues=[StudioCue(f'cue-{i}', 0, 2000, f'TRACK {i+1}', speaker_id=f'S{i}', style_id=f'style{i}') for i in range(count)],
+        speakers=[StudioSpeaker(f'S{i}') for i in range(count)],
+        styles=[SubtitleStyle(f'style{i}', f'style{i}', font_size=40, outline_width=0, shadow=0,
+            position_x=300, position_y=60+65*i) for i in range(count)])
+    return [(cue.id, PreparedCaption(snapshot:=build_visual_cue_snapshot(p, cue.id, width=600, height=480),
+             snapshot.stable_hash(), RecipeRoute('native', ()))) for cue in p.cues]
+
+
+def alpha(image):
+    image = image.convertToFormat(QImage.Format_RGBA8888)
+    return np.ndarray((image.height(), image.width(), 4), dtype=np.uint8,
+        buffer=image.constBits(), strides=(image.bytesPerLine(),4,1))[:,:,3].copy()
+
+
+@pytest.mark.parametrize('count', [1,2,3,4,6])
+def test_authored_rows_all_have_pixels_at_original_locations(app, count):
+    renderer=SceneRasterizer()
+    image, rows=renderer.frame(prepared(count), 500, 600, 480)
+    assert len(rows)==count and all(r['status']=='rendered' for r in rows)
+    pixels=alpha(image)
+    for i in range(count):
+        assert np.count_nonzero(pixels[max(0,15+i*65):65+i*65]) > 100
+    assert not np.any(pixels[:, :100]) and not np.any(pixels[:,500:])
+    renderer.close()
+
+
+def test_bad_and_unprepared_cues_do_not_suppress_healthy_peers(app, monkeypatch):
+    import twobyteasr.advanced_live_renderer as live
+    original=live.render_live_snapshot
+    def render(snapshot, **kwargs):
+        if snapshot.cue_id=='cue-1': raise ValueError('invalid style fixture')
+        return original(snapshot, **kwargs)
+    monkeypatch.setattr(live,'render_live_snapshot',render)
+    renderer=SceneRasterizer()
+    inputs=prepared(3)+[('empty-track',None)]
+    image, rows=renderer.frame(inputs, 500, 600,480)
+    assert [r['status'] for r in rows]==['rendered','failed','rendered','pending']
+    pixels=alpha(image)
+    assert np.count_nonzero(pixels[15:65])>100
+    assert not np.any(pixels[80:130])
+    assert np.count_nonzero(pixels[145:195])>100
+    renderer.close()

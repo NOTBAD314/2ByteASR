@@ -223,6 +223,11 @@ class StudioReadiness(QObject):
             # and visible renderer have a result, not after their scheduling.
             worker = getattr(page, '_web_live_worker', None)
             web_ready = worker is None or bool(getattr(page.video, '_web_last_decoded', None))
+            scene = getattr(page, '_caption_scene', None)
+            if getattr(scene, 'active', False):
+                state = scene.trace()
+                web_ready = (len(state['cue_pixels']) == len(state['expected_cue_ids'])
+                             and all(row['status'] != 'pending' for row in state['cue_pixels']))
             if page._preview_path is not None or not page.project.cues:
                 if web_ready:
                     self.mark('准备字幕')

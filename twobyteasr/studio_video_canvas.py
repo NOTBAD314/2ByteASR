@@ -537,6 +537,10 @@ class MpvCanvas(QFrame):
         prepared_pixels=None,
     ) -> bool:
         """Mirror a Qt-owned visual into mpv without creating another HWND."""
+        scene = getattr(self._studio_page(), '_caption_scene', None)
+        if (getattr(scene, 'active', False) and int(overlay_id) == self.ADVANCED_OVERLAY_ID
+                and (context or {}).get('caller') != 'CaptionScene'):
+            return False
         if not self.controller or not self.controller.running or target_rect.isEmpty():
             return False
         boundary=getattr(self.controller,'_caption_boundary_publisher',None)
@@ -581,7 +585,8 @@ class MpvCanvas(QFrame):
                 cue_id=cue_id,
                 x=display.x(),y=display.y(),width=geometry['width'],height=geometry['height'],stride=geometry['stride'],
                 display_width=display.width(),display_height=display.height(),on_applied=applied,
-                valid_when=lambda epoch=epoch:epoch==self._web_live_epoch and (self._media_attached or self._clock_only),
+                valid_when=lambda epoch=epoch:epoch==self._web_live_epoch and (self._media_attached or self._clock_only)
+                    and ((context or {}).get('caller')!='CaptionScene' or scene.still_current((context or {}).get('scene_token'))),
                 coalesce_key=f'caption-prepared:{overlay_id}')
             if posted:
                 action='UPDATE' if int(overlay_id) in self._active_compositor_overlays else 'CREATE'
@@ -752,6 +757,10 @@ class MpvCanvas(QFrame):
         force: bool = False,
     ) -> bool:
         overlay_id = int(overlay_id)
+        scene = getattr(self._studio_page(), '_caption_scene', None)
+        if (getattr(scene, 'active', False) and overlay_id == self.ADVANCED_OVERLAY_ID
+                and (context or {}).get('caller') != 'CaptionScene' and not force):
+            return False
         details = dict(self._compositor_overlay_contexts.get(overlay_id, {}))
         details.update(dict(context or {}))
         illegal = bool(details.get("cue_active") and details.get("scene_alive")
@@ -795,6 +804,8 @@ class MpvCanvas(QFrame):
 
     def set_native_subtitle_visible(self, visible: bool) -> None:
         """Apply owner-driven libass visibility without GUI-thread IPC."""
+        if getattr(getattr(self._studio_page(), '_caption_scene', None), 'active', False):
+            visible = False
         visible = bool(visible)
         controller = self.controller
         if (

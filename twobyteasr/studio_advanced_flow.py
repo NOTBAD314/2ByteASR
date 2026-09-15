@@ -49,6 +49,19 @@ class _WebLiveBridge(QObject):
 class StudioAdvancedFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _present_caption_scene(self):
+        if self.project is None or not self.isVisible() or getattr(self, '_empty_playback_state', False):
+            return False
+        from .caption_scene import CaptionScene, active_cues
+        milliseconds = self._caption_sample_ms()
+        cues = active_cues(self, milliseconds)
+        scene = getattr(self, '_caption_scene', None)
+        if scene is None:
+            if len(cues) < 2:
+                return False
+            scene = self._caption_scene = CaptionScene(self)
+        return scene.present(cues, milliseconds)
+
     @measured('prepare_window')
     def _prepare_caption_window(self, milliseconds):
         store = getattr(self, '_revision_store', None)
@@ -108,6 +121,9 @@ class StudioAdvancedFlowMixin:
                 getattr(revision,'visual_revision',0),prepared.pixel_content_key or prepared.snapshot_hash,*self._caption_pixel_target(prepared))
 
     def _prepare_caption_pixels(self, cue_ids):
+        if getattr(getattr(self, '_caption_scene', None), 'active', False):
+            self._present_caption_scene()
+            return
         direct=(not getattr(self.video,'_paused',True) and getattr(self,'_playback_mode','source')=='source'
             and not getattr(self,'_subtitle_transform_interactive',False)
             and not getattr(self,'_live_edit_text_overrides',{})
@@ -999,6 +1015,8 @@ class StudioAdvancedFlowMixin:
         self, pixmap: QPixmap, snapshot, identity, live_key: str,
         memory_hit: bool, elapsed_ms: float,
     ) -> float:
+        if getattr(getattr(self, '_caption_scene', None), 'active', False):
+            return elapsed_ms
         active_snapshot = (getattr(self, "_web_live_snapshot", None)
             if self._web_live_preview_enabled() and getattr(self, "_web_live_worker", None)
             else getattr(self, "_advanced_preview_snapshot", None))
@@ -1095,6 +1113,8 @@ class StudioAdvancedFlowMixin:
         force: bool = False,
         queue_fidelity: bool = True,
     ) -> None:
+        if self._present_caption_scene():
+            return
         if getattr(getattr(self, "_cue_timing_preview", None), "active", False):
             return
         if not self.project or not hasattr(self, "advanced_preview_image"):
@@ -1587,6 +1607,8 @@ class StudioAdvancedFlowMixin:
         *,
         pixmap: QPixmap | None = None,
     ) -> None:
+        if getattr(getattr(self, '_caption_scene', None), 'active', False):
+            return
         if not hasattr(self, "advanced_preview_image"):
             return
         if self._web_live_is_fresh() and str(
@@ -2025,6 +2047,8 @@ class StudioAdvancedFlowMixin:
     @measured('activate_renderer')
     @caption_sample_transaction
     def _activate_selected_advanced_if_needed(self, *, force: bool = False) -> None:
+        if self._present_caption_scene():
+            return
         cue = self._renderer_cue_at_playhead()
         sample=getattr(self,'_caption_sample_ms',None)
         playhead_ms=sample() if callable(sample) else int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
@@ -2180,6 +2204,8 @@ class StudioAdvancedFlowMixin:
     @caption_sample_transaction
     def ensure_active_subtitle_renderer(self, *, reason: str = "sync") -> dict[str, object]:
         """Commit exactly one foreground owner without creating a new window."""
+        if self._present_caption_scene():
+            return self.subtitle_visibility_trace(reason=reason)
         timing = getattr(self, "_cue_timing_preview", None)
         if timing is not None and timing.active:
             return timing.present()
@@ -2489,7 +2515,7 @@ class StudioAdvancedFlowMixin:
             and hasattr(controller, "applied_visual_state")
             else {}
         )
-        return {
+        result = {
             "reason": str(reason),
             "cue_id": cue.id if cue else "",
             "start_ms": int(cue.start_ms) if cue else 0,
@@ -2557,3 +2583,9 @@ class StudioAdvancedFlowMixin:
             "video_device_pixel_ratio": float(self.video.devicePixelRatioF()),
             "z_order": "mpv V1 < bitmap V2+ < subtitle foreground < transform",
         }
+        scene = getattr(self, '_caption_scene', None)
+        if getattr(scene, 'active', False):
+            result.update(scene.trace())
+            result['renderer_route'] = 'advanced'
+            result['foreground_owner_cue_id'] = ownership.cue_id
+        return result

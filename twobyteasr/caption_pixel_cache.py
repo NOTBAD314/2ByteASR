@@ -30,6 +30,27 @@ class PreparedPixels:
             except OSError:pass
 
 
+def prepared_pixels(image, png, started, raw_folder=None):
+    """Pack immutable pixels on a worker before a GUI/actor handoff."""
+    raw_path = geometry = None
+    if raw_folder is not None:
+        import numpy as np
+        from PySide6.QtCore import QRect
+        packed = image.convertToFormat(QImage.Format_ARGB32_Premultiplied)
+        alpha = np.ndarray((packed.height(), packed.width(), 4), dtype=np.uint8,
+            buffer=packed.constBits(), strides=(packed.bytesPerLine(), 4, 1))[:, :, 3]
+        rows = np.flatnonzero(np.any(alpha, axis=1)); cols = np.flatnonzero(np.any(alpha, axis=0))
+        bounds = QRect(int(cols[0]), int(rows[0]), int(cols[-1]-cols[0]+1), int(rows[-1]-rows[0]+1)) if rows.size and cols.size else QRect(0, 0, 1, 1)
+        cropped = packed.copy(bounds)
+        Path(raw_folder).mkdir(parents=True, exist_ok=True)
+        raw_path = Path(raw_folder)/(uuid.uuid4().hex+'.rgba')
+        raw_path.write_bytes(cropped.constBits())
+        geometry = dict(bounds=bounds.getRect(), source_width=packed.width(), source_height=packed.height(),
+            width=cropped.width(), height=cropped.height(), stride=cropped.bytesPerLine(),
+            bytes=cropped.sizeInBytes(), alpha_nonzero=int(np.count_nonzero(alpha)))
+    return PreparedPixels(image, png, started, time.perf_counter(), raw_path, geometry)
+
+
 class CaptionPixelCache(QObject):
     ready = Signal(object)
     failed = Signal(object, str)

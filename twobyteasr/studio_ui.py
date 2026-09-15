@@ -278,6 +278,10 @@ class SubtitleStudioPage(
         if previous is not None:
             previous.unsubscribe(self._consume_state_delta)
         self.session.project = value
+        scene = getattr(self, '_caption_scene', None)
+        if scene is not None:
+            scene.close()
+            self._caption_scene = None
         cache = getattr(self, '_caption_playback_cache', None)
         if cache is not None:
             cache.close()
@@ -2597,6 +2601,8 @@ class SubtitleStudioPage(
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
+        scene = getattr(self, '_caption_scene', None)
+        if scene is not None: scene.close()
         self.video.clear_caption_boundaries()
         self._playback_gc_budget.close()
         caption_cache=getattr(self,'_caption_playback_cache',None)

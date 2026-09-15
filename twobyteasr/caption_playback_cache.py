@@ -45,6 +45,7 @@ class PlaybackCaptionCache(QObject):
         super().__init__(parent)
         self._lock = threading.Lock()
         self._frames = OrderedDict()
+        self._failures = set()
         self._pending = None
         self._running = False
         self._closed = False
@@ -66,7 +67,7 @@ class PlaybackCaptionCache(QObject):
         group = revision_key(revision,width,height)
         with self._lock:
             if self._closed: return
-            missing = tuple(cue_id for cue_id in cue_ids if (*group,cue_id) not in self._frames)
+            missing = tuple(cue_id for cue_id in cue_ids if (*group,cue_id) not in self._frames and (*group,cue_id) not in self._failures)
             if not missing: return
             self._pending = (revision, missing, width, height)
             self._wake.set()
@@ -100,36 +101,42 @@ class PlaybackCaptionCache(QObject):
                     with self._lock:
                         if self._closed: break
                         if (*key,cue_id) in self._frames: continue
-                    snapshot = build_visual_cue_snapshot(project, cue_id, width=width, height=height, fps=30.)
-                    from .style_recipe import route_recipe,recipe_payload_for_style,RecipeRoute
-                    cue = project._studio_state_runtime.cue_by_id[cue_id]
-                    # Resolved snapshots add layout/font measurement fields.
-                    # Those are presentation data, not authored capabilities.
-                    # Routing that enriched payload promoted plain ASS cues
-                    # and the boundary worker drew a second text layer while
-                    # the foreground owner correctly remained NATIVE.
-                    payload=recipe_payload_for_style(project.style_recipes,cue.style_id)
-                    route = route_recipe(payload) if payload else RecipeRoute('native',())
-                    web = None
-                    theme = snapshot.style_recipe.get('webTheme')
-                    if theme:
-                        from .live_web_preview import prepare_web_configuration
-                        speaker = next((item.name or '' for item in project.speakers if item.id==cue.speaker_id), '')
-                        web = prepare_web_configuration(theme,snapshot.text,speaker,(cue.end_ms-cue.start_ms)/1000.,
-                            snapshot.style_recipe.get('layout',{}).get('webPlacement'))
-                    # Repeated caption text can share first-frame pixels while
-                    # keeping cue identity/revision guards on publication.
-                    # A legacy persistent stage depends on absolute time.
-                    pixel_key=(web.strip_key if web is not None and not str(theme.get('stageHtml','')).strip()
-                        else snapshot.stable_hash() if web is not None
-                        else replace(snapshot,cue_id='',start_ms=0,end_ms=0,appearance_generation=0).stable_hash())
-                    prepared = PreparedCaption(snapshot,snapshot.stable_hash(),route,web,pixel_key)
-                    with self._lock:
-                        if self._closed: break
-                        self._frames[(*key,cue_id)] = prepared
-                        self.prepared_count += 1
-                        while len(self._frames)>96: self._frames.popitem(last=False)
-                    ready_ids.append(cue_id)
+                    try:
+                        snapshot = build_visual_cue_snapshot(project, cue_id, width=width, height=height, fps=30.)
+                        from .style_recipe import route_recipe,recipe_payload_for_style,RecipeRoute
+                        cue = project._studio_state_runtime.cue_by_id[cue_id]
+                        # Resolved snapshots add layout/font measurement fields.
+                        # Those are presentation data, not authored capabilities.
+                        # Routing that enriched payload promoted plain ASS cues
+                        # and the boundary worker drew a second text layer while
+                        # the foreground owner correctly remained NATIVE.
+                        payload=recipe_payload_for_style(project.style_recipes,cue.style_id)
+                        route = route_recipe(payload) if payload else RecipeRoute('native',())
+                        web = None
+                        theme = snapshot.style_recipe.get('webTheme')
+                        if theme:
+                            from .live_web_preview import prepare_web_configuration
+                            speaker = next((item.name or '' for item in project.speakers if item.id==cue.speaker_id), '')
+                            web = prepare_web_configuration(theme,snapshot.text,speaker,(cue.end_ms-cue.start_ms)/1000.,
+                                snapshot.style_recipe.get('layout',{}).get('webPlacement'))
+                        # Repeated caption text can share first-frame pixels while
+                        # keeping cue identity/revision guards on publication.
+                        # A legacy persistent stage depends on absolute time.
+                        pixel_key=(web.strip_key if web is not None and not str(theme.get('stageHtml','')).strip()
+                            else snapshot.stable_hash() if web is not None
+                            else replace(snapshot,cue_id='',start_ms=0,end_ms=0,appearance_generation=0).stable_hash())
+                        prepared = PreparedCaption(snapshot,snapshot.stable_hash(),route,web,pixel_key)
+                        with self._lock:
+                            if self._closed: break
+                            self._frames[(*key,cue_id)] = prepared
+                            self.prepared_count += 1
+                            while len(self._frames)>96: self._frames.popitem(last=False)
+                        ready_ids.append(cue_id)
+                    except Exception as exc:
+                        with self._lock:
+                            self._failures.add((*key, cue_id))
+                        try: self.failed.emit(f'{cue_id}: {type(exc).__name__}: {exc}')
+                        except RuntimeError: pass
                 if ready_ids and not self._closed: self.ready.emit(key, tuple(ready_ids))
             except Exception as exc:
                 try: self.failed.emit(f'{type(exc).__name__}: {exc}')
@@ -140,4 +147,5 @@ class PlaybackCaptionCache(QObject):
             self._closed=True
             self._pending=None
             self._frames.clear()
+            self._failures.clear()
             self._wake.set()

@@ -119,6 +119,10 @@ def start(window, out):
                     consumed_audio=(audio.get('sink_consumed_rms', 0)>0) == config.get('has_audio',True),
                     notification=page.media_availability.banner.isVisible(),
                 )
+                if config.get('expected_cue_count'):
+                    result['checks']['all_cues_prepared'] = all(len(row['caption'].get('rendered_cue_ids', ())) == config['expected_cue_count'] for row in result['steps'])
+                    result['checks']['all_cues_expected'] = all(len(row['caption'].get('expected_cue_ids', ())) == config['expected_cue_count'] for row in result['steps'])
+                    result['checks']['all_cues_have_pixels'] = all(len(row['caption'].get('cue_pixels', ())) == config['expected_cue_count'] and all(c.get('alpha_nonzero',0)>0 for c in row['caption']['cue_pixels']) for row in result['steps'])
                 finish()
         except Exception:
             result['error'] = traceback.format_exc()
