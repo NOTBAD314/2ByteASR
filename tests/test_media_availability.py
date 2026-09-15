@@ -108,3 +108,31 @@ def test_relink_updates_probe_metadata_but_keeps_clip_edits_and_undo(tmp_path):
     assert p.media.width==1280 and p.media.height==720 and p.media_pool[0].duration_ms==5500
     assert p.video_tracks==before[1] and p.audio_tracks==before[2]
     stack.undo();assert (p.media_pool,p.video_tracks,p.audio_tracks)==before
+
+
+def test_primary_lane_marks_only_offline_segments_and_skips_their_thumbnails():
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QImage, QPainter
+    from twobyteasr.studio_edit_sequence import EditSequence, VideoSegment
+    from twobyteasr.studio_video_track import paint_video_track
+    from twobyteasr.timeline_theme import timeline_palette
+    app=QApplication.instance() or QApplication([])
+    image=QImage(1000,80,QImage.Format_ARGB32_Premultiplied);image.fill(0)
+    labels=[];painted_sources=[]
+    class Painter(QPainter):
+        def drawText(self,*args):
+            labels.append(str(args[-1]))
+            return super().drawText(*args)
+    class Filmstrip:
+        def paint(self,painter,rect,path,*args):painted_sources.append(path)
+    sequence=EditSequence(source_path='missing.mp4',source_duration_ms=2000,segments=[
+        VideoSegment('missing','missing.mp4',0,1000,0,1000),
+        VideoSegment('healthy','healthy.mp4',0,1000,1000,2000)])
+    painter=Painter(image)
+    try:
+        paint_video_track(painter,sequence,timeline_palette(),QRectF(0,0,1000,70),230,1000,
+            lambda ms:230+ms*.38,'',Filmstrip(),False,offline_sources={'missing.mp4'})
+    finally:painter.end()
+    assert '媒体脱机 · missing.mp4' in labels
+    assert 'healthy.mp4' in labels and '媒体脱机 · healthy.mp4' not in labels
+    assert painted_sources==['healthy.mp4']

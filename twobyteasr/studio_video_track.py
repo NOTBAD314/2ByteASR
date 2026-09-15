@@ -294,6 +294,7 @@ def paint_video_track(
     hovered_action: str = "",
     role_label: str = "",
     paint_stats: dict | None = None,
+    offline_sources: set[str] | None = None,
 ) -> None:
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     video_border = QColor(getattr(palette, "video_clip_border", "") or palette.clip_selected_border)
@@ -317,6 +318,7 @@ def paint_video_track(
     painter.save()
     painter.setClipRect(QRectF(header_width, track.top(), max(0.0, content_right - header_width), track.height()))
     visible_segments = tuple(segments) if segments is not None else tuple(sequence.segments)
+    offline_sources = offline_sources or set()
     content_width = max(1.0, content_right - header_width)
     # Long overviews can have only a few hundred clips while every block is
     # still narrower than a readable label.  Count-vs-pixel alone kept that
@@ -325,13 +327,15 @@ def paint_video_track(
     dense_lod = len(visible_segments) > 240 or average_width < 12.0
     if dense_lod:
         occupied: list[tuple[int, int]] = []
+        offline_spans: list[tuple[int, int]] = []
         selected_set = set(selected_ids or ()) | ({selected_id} if selected_id else set())
         for segment in visible_segments:
             if segment.id in selected_set:
                 continue
             left = max(round(header_width), round(time_to_x(segment.timeline_in_ms)))
             right = min(round(content_right), max(left + 1, round(time_to_x(segment.timeline_out_ms))))
-            occupied.append((left, right))
+            spans = offline_spans if (segment.source_path or sequence.source_path) in offline_sources else occupied
+            spans.append((left, right))
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(video_fill)
         for left, right in _merged_pixel_spans(occupied):
@@ -340,6 +344,9 @@ def paint_video_track(
             painter.drawRect(
                 QRectF(left, track.top() + 8, right - left + 1, track.height() - 16)
             )
+        painter.setBrush(QColor(palette.playhead))
+        for left, right in _merged_pixel_spans(offline_spans):
+            painter.drawRect(QRectF(left, track.top() + 8, right - left + 1, track.height() - 16))
         visible_segments = tuple(
             item for item in visible_segments if item.id in selected_set
         )
@@ -357,15 +364,18 @@ def paint_video_track(
             track.height() - 16,
         )
         selected = segment.id == selected_id or segment.id in (selected_ids or set())
-        painter.setPen(QPen(QColor(palette.clip_selected_border) if selected else video_border, 2.0 if selected else 1.2))
+        source = segment.source_path or sequence.source_path
+        offline = source in offline_sources
+        border = QColor(palette.playhead) if offline else video_border
+        painter.setPen(QPen(QColor(palette.clip_selected_border) if selected else border, 2.0 if selected else 1.2))
         painter.setBrush(video_fill.lighter(108 if index % 2 == 0 else 96))
         painter.drawRoundedRect(block, 5, 5)
         if selected:
             painter.setPen(QPen(QColor(palette.clip_selected_border), 2))
             painter.setBrush(rgba_color(palette.clip_selected_glow))
             painter.drawRoundedRect(block.adjusted(-1, -1, 1, 1), 6, 6)
-        thumb_width = min(88, max(0, int(block.width()) - 18))
-        filmstrip = thumbnails is not None and hasattr(thumbnails, 'paint')
+        thumb_width = 0 if offline else min(88, max(0, int(block.width()) - 18))
+        filmstrip = thumbnails is not None and hasattr(thumbnails, 'paint') and not offline
         if filmstrip:
             thumbnails.paint(painter,block.adjusted(1,1,-1,-1),segment.source_path or sequence.source_path,
                 left,right,segment.source_in_ms,segment.source_out_ms)
@@ -388,7 +398,9 @@ def paint_video_track(
         font.setPointSize(10)
         font.setBold(True)
         painter.setFont(font)
-        name_text = Path(segment.source_path or sequence.source_path).name or "源视频"
+        name_text = Path(source).name or "源视频"
+        if offline:
+            name_text = f"媒体脱机 · {name_text}"
         text_left = block.left() + (86 if thumb_width >= 40 else 10)
         if filmstrip:
             label_width=min(block.width()-16,painter.fontMetrics().horizontalAdvance(name_text)+12)

@@ -1214,6 +1214,7 @@ class WaveformTimeline(QWidget):
             tracks[0] if tracks else None,
         )
         primary_id = primary.id if primary is not None else "V1"
+        offline_sources = {asset.canonical_source for asset in self.project.media_pool if asset.offline} if self.project else set()
         thumbnails = self._thumbnails if self.filmstrip_visible else None
         if thumbnails is not None:
             from .video_filmstrip import FilmstripView,filmstrip_tiles,filmstrip_lod_ms
@@ -1233,6 +1234,8 @@ class WaveformTimeline(QWidget):
                     lod=filmstrip_lod_ms((right-left)*1000/max(1,sout-sin),height)
                     views.append(FilmstripView(path,visible,nearby,int(focus),f'{track_id}:{owner}',int(sin),int(sout),lod))
             for segment in sequence.segments:
+                if (segment.source_path or sequence.source_path) in offline_sources:
+                    continue
                 collect(segment.source_path or sequence.source_path,segment.timeline_in_ms,segment.timeline_out_ms,
                         segment.source_in_ms,segment.source_out_ms,primary_id,segment.id)
             media={asset.asset_id:asset for asset in self.project.media_pool} if self.project else {}
@@ -1269,6 +1272,7 @@ class WaveformTimeline(QWidget):
             ),
             role_label=self._video_header_role(primary_id),
             paint_stats=getattr(self, '_paint_item_counts', None),
+            offline_sources=offline_sources,
         )
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         for track in (item for item in tracks if item is not primary):

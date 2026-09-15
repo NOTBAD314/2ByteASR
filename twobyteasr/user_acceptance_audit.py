@@ -271,6 +271,26 @@ def run_audio_matrix(window,out,config,result,snapshot):
         QTest.mouseClick(redo,Qt.LeftButton);pump(1.5)
         checks['relink_redo']=page.project.media_pool[0].canonical_source==config['relink_path'] and edits()==original_edits
         record('relink-redone',[440,880])
+        # The remaining offline V2 must produce a readable failure through
+        # the ordinary export button, with no successful partial output.
+        from PySide6.QtWidgets import QPushButton
+        QTest.mouseClick(page.studio_render_button,Qt.LeftButton)
+        wait(lambda:page.export_workspace is not None,3,'offline export panel');pump(.3)
+        ui=page.export_workspace
+        for widget,value in ((ui.filename,'offline-must-fail'),(ui.directory,str(out))):
+            old=QApplication.clipboard().text();QApplication.clipboard().setText(value)
+            QTest.mouseClick(widget,Qt.LeftButton);QTest.keyClick(widget,Qt.Key_A,Qt.ControlModifier)
+            QTest.keyClick(widget,Qt.Key_V,Qt.ControlModifier);QApplication.clipboard().setText(old)
+        QTest.mouseClick(ui.export_button,Qt.LeftButton)
+        wait(lambda:ui.pages.currentWidget() is ui.failure_page,8,'missing-media export failure')
+        message=ui.failure_reason.text();result['missing_export_message']=message
+        checks['missing_export_rejected']='重新链接' in message and 'video-660.mp4' in message and not (out/'offline-must-fail.mp4').exists()
+        assert checks['missing_export_rejected'],message
+        pump(.4)
+        snapshot('missing-export-failure')
+        QTest.mouseClick(next(b for b in ui.failure_page.findChildren(QPushButton) if b.text()=='返回设置'),Qt.LeftButton)
+        QTest.mouseClick(next(b for b in ui.setup_page.findChildren(QPushButton) if b.text().startswith('← 返回')),Qt.LeftButton)
+        pump(.5)
     else:
         record('mix-all',[440,660,880]);button('A1',178);record('solo-one',[440])
         button('A2',178);record('solo-two',[440,660]);button('A1',120);record('mute-wins',[660])
