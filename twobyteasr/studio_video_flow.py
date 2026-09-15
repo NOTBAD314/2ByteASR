@@ -1396,6 +1396,8 @@ class StudioVideoFlowMixin:
             scene.prewarm(warm)
         audio_layers = self._multitrack_audio_layers(timeline_ms)
         layers = self._multitrack_preview_layers(timeline_ms)
+        if layers and hasattr(self,'media_availability'):
+            self.media_availability.clear_gap()
         self._multitrack_composition_active = False
         if scene is None or not layers:
             if scene is not None:

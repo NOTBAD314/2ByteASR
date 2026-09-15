@@ -20,6 +20,7 @@ class StudioMediaAvailability(QObject):
         self.cancelled = threading.Event()
         self.relink_generation = 0
         self.relink_cancel = threading.Event()
+        self.gap_visible = False
         self.banner = QFrame(page)
         self.banner.setObjectName('studioMediaWarning')
         row = QHBoxLayout(self.banner)
@@ -41,7 +42,7 @@ class StudioMediaAvailability(QObject):
 
     def show_media(self):
         self.page._show_context_panel()
-        self.page.context_drawer.setCurrentWidget(self.page.media_pool_panel)
+        self.page.context_drawer.setCurrentIndex(self.page.media_pool_tab_index)
 
     def cancel_relink(self):
         self.relink_generation += 1
@@ -158,6 +159,13 @@ class StudioMediaAvailability(QObject):
         page.video.publish_compositor_overlay(VIDEO_OVERLAY_ID, image, page.video.rect(),
                                                source_bounds=image.rect(),
                                                context={'caller':'offline_placeholder'})
+        self.gap_visible = True
+
+    def clear_gap(self):
+        if self.gap_visible:
+            from .studio_mpv import VIDEO_OVERLAY_ID
+            self.page.video.remove_compositor_overlay(VIDEO_OVERLAY_ID,force=True)
+            self.gap_visible = False
 
     def check(self):
         page = self.page

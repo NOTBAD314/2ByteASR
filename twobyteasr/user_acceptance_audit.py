@@ -252,10 +252,17 @@ def run_audio_matrix(window,out,config,result,snapshot):
             QApplication.clipboard().setText(config['relink_path']);QTest.mouseClick(field,Qt.LeftButton)
             QTest.keyClick(field,Qt.Key_A,Qt.ControlModifier);QTest.keyClick(field,Qt.Key_V,Qt.ControlModifier)
             QApplication.clipboard().setText(old);QTest.keyClick(field,Qt.Key_Return)
-        QTimer.singleShot(250,fill);QTest.mouseClick(page.media_pool_panel.relink_button,Qt.LeftButton)
+        from PySide6.QtWidgets import QScrollArea
+        parent=page.media_pool_panel.parentWidget()
+        while parent:
+            if isinstance(parent,QScrollArea):parent.ensureWidgetVisible(page.media_pool_panel.relink_button)
+            parent=parent.parentWidget()
+        pump(.1);QTimer.singleShot(250,fill);QTest.mouseClick(page.media_pool_panel.relink_button,Qt.LeftButton)
         wait(lambda:page.project.media_pool[0].canonical_source==config['relink_path'],10,'normal relink')
         pump(1.5);checks['relink_preserves_edits']=edits()==original_edits
         record('relinked-mix',[440,880]);snapshot('relinked')
+        checks['relink_removes_placeholder']=not page.media_availability.gap_visible
+        assert checks['relink_removes_placeholder']
         undo=next(w for w in page.findChildren(QToolButton) if w.toolTip()=='撤销 (Ctrl+Z)')
         QTest.mouseClick(undo,Qt.LeftButton);pump(1.5)
         checks['relink_undo']=page.project.media_pool[0].canonical_source==old_path and edits()==original_edits

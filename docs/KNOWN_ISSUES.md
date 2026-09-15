@@ -5,6 +5,10 @@
 
 ## 🔴 用户可见故障
 
+### 2026-09-16：高级短cue与严格播放门仍开放
+
+本轮多活动字幕集合与用户脱机/删轨问题修复后，60fps/20cue实际WGC逐帧：native无空白/错字；静态首帧20/20正确但最后cue提前空白1帧；HTML在2650ms的50ms cue首帧仍是旧字。224cue双轨HTML light：P99 66.9498ms、移动max104.3021ms、heartbeat69.7692ms、P95差9.5091ms，原阈值20/33.4/50/4ms全部未过。源文件与历史默认性能媒体不同，不称同输入回归对照。旧HTML原始基线仍缺失。本轮独立测试包按用户明确授权交付，不能提升为稳定版或将这些门标绿。证据 `tmp/user-acceptance-20260916/{boundary-20,strict-light-r2}`。
+
 ### 2026-09-15：ASR离线自检夹具缺少coverage回执（自检债务）
 
 `stage9_acceptance_audit.sender`仍返回旧`cues/edits`模拟内容，缺少校对v3要求的完整`checked_ids`；生产校对因此正确执行一次格式修复，使自检`len(sent)==2`断言失败。源码和独立验收包e632528均为3次模拟请求，same_http_snapshot/exact_text/cache_replay/provider_idle检查正常，实际联网/CLI均0。真实正常UI的6批96条缓存重放及保存重开在该包通过。暂不修改生产或断言掩盖差异；应补齐模拟回执并校验polish成功覆盖后再关闭。证据`tmp/acceptance-package-20260915/{source-asr-selftest,asr-selftest,package-verification.json}`。

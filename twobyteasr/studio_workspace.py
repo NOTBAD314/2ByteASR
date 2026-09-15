@@ -744,7 +744,7 @@ class StudioWorkspaceBuilder:
 
         page.media_pool_panel = StudioMediaPoolPanel(page)
         page.media_pool_tab_index = page.context_drawer.addTab(
-            page.media_pool_panel, QIcon(), "素材"
+            self._scroll_context_panel(page.media_pool_panel), QIcon(), "素材"
         )
         for index, tip in enumerate(("AI设计", "检查", "样式", "视频", "剪辑助手", "素材")):
             page.context_drawer.setTabToolTip(index, tip)
