@@ -120,6 +120,18 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         session.live_set(html, width=1280, height=720, timeout=12.)
         for index, seconds in enumerate((.06,.30,.72,1.74,2.49,2.91)):
             check()
+            if index==5 and draft.theme.get('motionSpec') and result['frames']:
+                # Track fractions are local to the resolve phase. A valid
+                # short exit can start after the old fixed 2.91 s sample.
+                # Sample the actual bound text exit, preserving the same
+                # pixel-change threshold and all six independent frames.
+                exits=[t for t in result['frames'][-1]['diagnostics'].get('motion_map',[])
+                       if t.get('affects_text') and t.get('targets',0)>0 and t.get('phase')=='resolve'
+                       and 1.5<float(t.get('start',0))<float(t.get('end',0))<=3.05]
+                if exits and all(float(t['start'])>=seconds for t in exits):
+                    exit_track=min(exits,key=lambda t:float(t['start']))
+                    seconds=min(2.99,float(exit_track['start'])+.65*(float(exit_track['end'])-float(exit_track['start'])))
+                    result['tail_sample_reason']='inside resolved text exit interval'
             progress(f'校验分镜 {index+1}/6')
             frame_start = time.perf_counter()
             png = session.live_pause(cue_ms=seconds*1000,stage_ms=seconds*1000,timeout=4.)

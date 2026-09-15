@@ -21,6 +21,11 @@ class ThemeConceptDialog(QDialog):
             inside.addWidget(picture)
             description=QLabel(concept['composition']);description.setWordWrap(True);inside.addWidget(description,1)
             choose=QPushButton('采用这个方向');choose.setObjectName('studioPrimary')
+            review=concept.get('visual_review',{})
+            if review.get('accepted') is False:
+                failure=QLabel('未通过画面审核：'+str(review.get('notes','')));failure.setWordWrap(True)
+                failure.setStyleSheet('color:#ef9696');inside.addWidget(failure)
+                choose.setEnabled(False)
             choose.clicked.connect(lambda checked=False,key=concept['id']:self.choose(key));inside.addWidget(choose)
             row.addWidget(card,1)
         cancel=QPushButton('保留方案，稍后选择');cancel.clicked.connect(self.reject);layout.addWidget(cancel)

@@ -23,6 +23,24 @@ class RepairResponse:
     receipt: dict
 
 
+def compact_patch_context(issues):
+    """Send shared evidence once, while retaining every editable leaf constraint."""
+    contexts = {}; rows = []
+    for original in issues:
+        row = copy.deepcopy(original)
+        context = row.pop('context', None)
+        if context:
+            # Selector replacement depends on the actual DOM. CSS values and
+            # variables are unchanged by this operation, and need not be echoed.
+            if row.get('category') == 'selector':
+                context = {'parent_structure': context.get('parent_structure', [])}
+            key = digest(context)[:16]
+            contexts[key] = context
+            row['context_ref'] = key
+        rows.append(row)
+    return dict(issues=rows, contexts=contexts)
+
+
 def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None,remaining_seconds=None,trace_root=None):
     """Shared production callbacks for UI generation and authorized replay."""
     from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
@@ -33,7 +51,12 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
                     reported_usage=trace.get('reported_usage'),actual_cost_usd=trace.get('actual_cost_usd'),
                     invocation_seconds=trace.get('timings',{}).get('total_seconds'),timeout_seconds=trace.get('timeout_seconds'))
     def complete(repair_id,messages,**kwargs):
-        try:return client.complete(messages,**kwargs)
+        try:
+            raw=client.complete(messages,**kwargs)
+            if trace_root is not None:
+                from pathlib import Path
+                (Path(trace_root)/f'technical-{repair_id}.json').write_text(canonical(raw),'utf8')
+            return raw
         except Exception as exc:
             exc.repair_receipt=receipt();raise
         finally:
@@ -57,15 +80,19 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
               '数值必须为有限数字，不用百分比字符串；selector只从已有内容class选择，不能更改宿主。'
               '本协议不接受.a.b复合选择器！只能用已有单一class（如.left，必须对应原目标），或空格/大于号分隔的后代class；不得凭空创建class。'
               'opacity范围0..1；xPercent/yPercent范围-100..100。主字幕首帧opacity至少0.55，装饰可以透明。'
-              '返回严格JSON patches，每个path恰好一次。禁止返回完整主题或其他候选。\n'+canonical(dict(
-                  parent_request_id=parent_request_id,repair_request_id=repair_id,issues=issues))+'\nJSON Schema：'+canonical(schema))
+              '返回 {"patches":[{"candidate_index":0,"path":"原path","value":"符合该replacement_schema的值"}]}。'
+              '每个path恰好一次，context_ref指向共享DOM/CSS证据。禁止返回完整主题或其他候选。\n'+canonical(dict(
+                  parent_request_id=parent_request_id,repair_request_id=repair_id,**compact_patch_context(issues))))
         raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(45,90),max_tokens=4096,json_schema=schema,
             operation_kind='numeric_patch' if numeric else 'local_patch',
             input_scope={'allowed_paths':[issue['path'] for issue in issues],'kind':'validator_owned_leaves_and_css_values'},cancel_check=cancel_check)
         return RepairResponse(raw,receipt())
     def regenerate(brief,repair_id,schema):
         if stage_callback:stage_callback(f"仅重做候选 {brief['candidate_id']} · 其余源码保持")
-        text=('仅生成下面指定的一个完整候选对象，id必须保持。其他候选仅提供DOM结构签名，不要输出或修改它们。'
+        schema=copy.deepcopy(schema)
+        schema['properties']['id']={**schema['properties']['id'],'const':brief['candidate_id']}
+        text=(f'顶层JSON必须是单个候选对象，第一字段为"id":{canonical(brief["candidate_id"])}。不要包candidates数组、candidate或generated_source外壳。'
+              '其他候选仅提供DOM结构签名，不要输出或修改它们。'
               '保持原始主题和该候选的设计意图，修复所有列出错误，使用独立DOM标签层级。主文字第一个有效帧必须可读，'
               'build的正文opacity从1开始，使用位移或缩放等可见动作，装饰可以透明入场。\n'+canonical(brief)
               +'\n实际技术契约：'+AUTHORED_TECHNICAL_DELIVERY+'\nJSON Schema：'+canonical(schema))
@@ -151,6 +178,50 @@ def local_context(source,selector):
     return dict(parent_structure=nodes.chains,css_variables={d['property']:d['value'] for d in declarations if d['property'].startswith('--')},
         related_declarations=[{k:d[k] for k in ('selector','property','value')} for d in declarations
                               if classes.intersection(re.findall(r'\.([A-Za-z][\w-]*)',d['selector']))])
+
+
+def selector_targets(markup, selector):
+    """Match the authored class-only CSS subset, including compound classes.
+
+    This is validation, not a new executable selector language. Motion still
+    uses SELECTOR; conversion is allowed only for the exact same DOM nodes.
+    """
+    selector=str(selector).strip()
+    part=r'(?:\.[A-Za-z][\w-]*)+'
+    if not re.fullmatch(part+r'(?:(?:\s*>\s*|\s+)'+part+r')*',selector):return None
+    tokens=re.findall(part+r'|>',selector)
+    class Nodes(HTMLParser):
+        def __init__(self):super().__init__();self.rows=[];self.stack=[]
+        def handle_starttag(self,tag,attrs):
+            index=len(self.rows);self.rows.append((set(dict(attrs).get('class','').split()),self.stack[-1] if self.stack else None))
+            if tag not in ('br','hr','img','input','meta','link'):self.stack.append(index)
+        def handle_startendtag(self,tag,attrs):
+            self.handle_starttag(tag,attrs)
+            if self.stack and self.stack[-1]==len(self.rows)-1:self.stack.pop()
+        def handle_endtag(self,tag):
+            if self.stack:self.stack.pop()
+    dom=Nodes();dom.feed(markup)
+    def match(node,end):
+        if node is None or not set(re.findall(r'\.([A-Za-z][\w-]*)',tokens[end]))<=dom.rows[node][0]:return False
+        if end==0:return True
+        parent=dom.rows[node][1]
+        if tokens[end-1]=='>':return match(parent,end-2)
+        while parent is not None:
+            if match(parent,end-1):return True
+            parent=dom.rows[parent][1]
+        return False
+    return {index for index in range(len(dom.rows)) if match(index,len(tokens)-1)}
+
+
+def equivalent_motion_selector(markup, selector):
+    targets=selector_targets(markup,selector)
+    if not targets:return None
+    # Prefer an existing unique leaf class. Never animate its parent merely
+    # because the parent's selector happens to pass the JSON Schema.
+    for name in reversed(re.findall(r'\.([A-Za-z][\w-]*)',str(selector))):
+        candidate='.'+name
+        if SELECTOR.fullmatch(candidate) and candidate not in HOST_SELECTORS and selector_targets(markup,candidate)==targets:return candidate
+    return None
 
 
 def semantic_body_classes(markup):
@@ -266,7 +337,9 @@ def collect_issues(payload,ledger):
             if any(i['candidate_index']==index and i.get('replacement_schema',{}).get('const')==target for i in issues):continue
         if '.motionSpec.tracks[' in path and path.endswith('.selector'):
             source=candidates[index].get('generated_source',{})
-            add(index,path,'selector',schema=copy.deepcopy(schema),value=error.instance,
+            equivalent=equivalent_motion_selector(source.get('cueHtml',''),error.instance)
+            add(index,path,'target_selector' if equivalent else 'selector',
+                schema={**copy.deepcopy(schema),**({'const':equivalent} if equivalent else {})},value=error.instance,
                 context=local_context(source,str(error.instance)))
         elif path.endswith('.MaterialContract.selectors') and isinstance(error.instance,str):
             selectors=[value.strip() for value in error.instance.split(',') if value.strip()]
@@ -387,7 +460,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             before_hash=digest(before),after_hash=digest(working),validation=verify(working),status='applied'))
         ledger.save()
     issues=collect_issues(working,ledger)
-    exact=[issue for issue in issues if issue['category'] in ('role_name','value_type')
+    exact=[issue for issue in issues if issue['category'] in ('role_name','value_type','target_selector')
            and 'const' in issue.get('replacement_schema',{})]
     if exact:
         # These are exact metadata conversions, with no aesthetic choice:
@@ -401,7 +474,8 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             operation='local_exact_metadata',model_calls=0,actual_cost_usd=0,allowed_paths=[i['path'] for i in exact],
             changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working),status='applied'))
         ledger.save();issues=collect_issues(working,ledger)
-    patchable=[issue for issue in issues if issue['repair']=='patch']
+    structural={issue['candidate_index'] for issue in issues if issue['repair']=='regenerate'}
+    patchable=[issue for issue in issues if issue['repair']=='patch' and issue['candidate_index'] not in structural]
     if patchable:
         if patch_request is None:raise ValueError('Technical patch required: '+', '.join(i['path'] for i in patchable))
         check();request_id=uuid.uuid4().hex;started=time.monotonic()
@@ -415,7 +489,8 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             before=working;working,changes=apply_patch_transaction(working,raw,patchable);check()
             record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
             remaining=collect_issues(working,ledger)
-            if any(issue['repair']=='patch' for issue in remaining):raise ValueError('Technical patch still violates local constraints')
+            patched_indices={issue['candidate_index'] for issue in patchable}
+            if any(issue['repair']=='patch' and issue['candidate_index'] in patched_indices for issue in remaining):raise ValueError('Technical patch still violates local constraints')
             record['status']='applied'
         except Exception as exc:
             record.update(getattr(exc,'repair_receipt',{}))
@@ -425,7 +500,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
     while True:
         check();issues=collect_issues(working,ledger)
         if not issues:break
-        index=issues[0]['candidate_index']
+        index=next((i['candidate_index'] for i in issues if i['repair']=='regenerate'),issues[0]['candidate_index'])
         if index in regenerated or len(regenerated)>=3 or regenerate_request is None:
             raise ValueError('Candidate repair budget exhausted: '+', '.join(i['path'] for i in issues))
         regenerated.add(index);request_id=uuid.uuid4().hex;started=time.monotonic();before=copy.deepcopy(working)
@@ -435,7 +510,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
         try:
             from .caption_creative_pipeline import AUTHORED_OUTPUT_SCHEMA
             brief=dict(candidate_index=index,candidate_id=working['candidates'][index]['id'],
-                requested_theme=ledger.value['raw_user_prompt'],issues=[i for i in issues if i['candidate_index']==index],
+                requested_theme=ledger.value['raw_user_prompt'],**compact_patch_context([i for i in issues if i['candidate_index']==index]),
                 require_readable_first_frame=bool(ledger.value.get('require_readable_first_frame')),
                 first_frame_constraint='主字幕首帧opacity至少0.55；保留材质与其余入场、持住、退场动作。装饰可以从透明入场。',
                 previous_design=working['candidates'][index].get('design_spec'),

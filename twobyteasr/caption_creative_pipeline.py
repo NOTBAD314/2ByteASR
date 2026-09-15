@@ -92,16 +92,19 @@ class ThemeLedger:
         row['rendered_previews']=frames
         if review is not None:
             scores=review.get('scores',{})
-            if (scores.get('theme',0)<8 or not review.get('pixels_inspected')
+            accepted=review.get('accepted',scores.get('theme',0)>=8)
+            if (accepted and scores.get('theme',0)<8 or not review.get('pixels_inspected')
                     or not all(k in scores for k in ('color','material','composition','typography'))):
                 raise ValueError('主题服从低于8或没有实际看图，候选不得展示')
-            row['visual_review']=dict(review,user_approval=False,preview_hash=row['rendered_preview_hash'])
+            if not accepted and not str(review.get('notes','')).strip():raise ValueError('拒绝候选需要保留实际看图原因')
+            row['visual_review']=dict(review,accepted=bool(accepted),user_approval=False,preview_hash=row['rendered_preview_hash'])
         self.stage('rendered_preview',{'theme':self.value['theme'],'frames':frames},candidate_id=candidate_id)
         self.save()
 
 def reviewed_concepts(concepts,*,raw_user_prompt=None):
     """Never trust a score detached from the files and source actually reviewed."""
-    if len(concepts)!=3:raise ValueError('必须恰好三个通过审核的候选')
+    if len(concepts)!=3:raise ValueError('必须保留全部三个候选及其审核结果')
+    accepted_count=0
     for concept in concepts:
         ledger=ThemeLedger.open(concept['ledger_path'])
         if raw_user_prompt is not None and digest(raw_user_prompt)!=ledger.value['raw_prompt_hash']:
@@ -111,13 +114,17 @@ def reviewed_concepts(concepts,*,raw_user_prompt=None):
             raise ValueError('源码与审核对象不一致')
         review=row.get('visual_review',{})
         frames=row.get('rendered_previews',[])
-        if len(frames)<5 or not review.get('pixels_inspected') or review.get('scores',{}).get('theme',0)<8:
+        accepted=review.get('accepted',review.get('scores',{}).get('theme',0)>=8)
+        if (len(frames)<5 or not review.get('pixels_inspected') or accepted and review.get('scores',{}).get('theme',0)<8
+                or not accepted and not review.get('notes')):
             raise ValueError('预览已保存，尚待实际看图审核；未开放方向选择')
         hashes=[reference_record(f['path'],'preview')['sha256'] for f in frames]
         if None in hashes or digest(canonical(hashes))!=review.get('preview_hash'):
             raise ValueError('预览文件已改变，需要重新审核')
         if any(reference_record(r['path'],r['role'])['sha256']!=r['sha256'] for r in ledger.value['reference_files']):
             raise ValueError('参考文件已改变，禁止复用旧brief')
+        accepted_count+=bool(accepted)
+    if not accepted_count:raise ValueError('三个候选均未通过实际看图审核，已保留失败原因，不能选择或应用')
     return True
 
 def validate_material_contract(contract,theme):
@@ -286,7 +293,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         'MotionContract':'entrance/hold/exit语义对象','generated_source':{'name':'必填，1–80字单行显示名',
             'concept':'作者概念','appearance':{},'palette':{'primary':'#334455','text':'#FFFFFF'},
             'cueHtml':'完整作者HTML','cueCss':'完整作者CSS','stageHtml':'','stageCss':'','motionSpec':{}}}]}
-    prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
+    prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n'
+    prompt+='实际画布是1920×1080，缩小时等比。宿主只提供全画布，不会居中或移到底部：作者必须给自己的构图容器明确的absolute定位，正文完整落在x=3%..97%、y=55%..95%安全区。不能让根仅有position:relative从左上角开始排版。移动或旋转的内层与静态定位外层分开；高光/扫光必须裁在对应字面或材质局部，不能飞出孤立白矩形。三份均检验这一点。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
     prompt+='\n首帧硬约束：主文字在cue的t=0必须已完整可读。正文及作者祖先的build from.opacity用1，scaleX/scaleY至少0.85，不用全裁切或大幅出屏作为初态；通过小幅位移、倾角、局部材质建立动作。装饰允许从透明入场。真正的cue空隙仍需完全清空。'
@@ -294,6 +302,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
     prompt+='\n三稿必须使用不同DOM层级（只更换class、颜色、文案不算）；提交前比较各cueHtml的标签嵌套序列，不能相同。主字幕从第0帧就需可读，build阶段主字opacity不得低于0.55，装饰可透明入场；保留各自材质、构图及完整入场/持续/退场特色。'
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
+    prompt+='\nMaterialContract.selectors也只列实际存在的独立.class，不列后代、复合class或伪元素；该.class需作为完整选择器原样出现在cueCss，并确实对应cueHtml中具有该class的材质层。三个DOM应有真正不同的标签层级、材质层和装饰形态，独立完成每一稿后再合并JSON。'
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -410,6 +419,54 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         trace=getattr(client,'invocation_trace',lambda:{})()
         (ledger.root/'provider-invocation.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
 
+def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None):
+    """An explicit retry reuses immutable provider bytes, with the same provider.
+
+    Failed technical patches are not replayed: they may have changed the target
+    of an animation. The original source is validated again under current code.
+    """
+    from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from .provider_service import GLOBAL_PROVIDER_SERVICE
+    from .structured_output import response_object
+    from .authored_repair import provider_callbacks
+    from .ai_providers import AIProviderError
+    prior=ThemeLedger.open(path)
+    original=prior.value.get('raw_response',{})
+    source=Path(original.get('path',''))
+    if source.stat().st_size>4*1024*1024:raise ValueError('保存的响应超过正文上限')
+    raw=source.read_bytes()
+    if digest(raw)!=original.get('sha256'):raise ValueError('保存的原始响应已改变，无法继续该草稿')
+    selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+    if (original.get('provider'),original.get('model'))!=(selection.provider,selection.model):
+        raise ValueError('请在设置中选择生成此草稿时的 Provider 和模型后再继续')
+    if int(prior.value.get('explicit_resume_count',0))>=2:raise ValueError('该草稿已达到两次继续修复上限，请保留诊断后调整设计要求')
+    if cancel_check and cancel_check():raise AIProviderError('字幕生成已取消',category='cancelled')
+    parsed=response_object(raw.decode('utf8'))
+    retained=prior.value.get('candidates',[])
+    if len(retained)==3 and all(digest(canonical(c.get('generated_source',{})))==c.get('generated_source_hash') for c in retained):
+        # These are previously accepted technical transactions with provenance,
+        # not guesses at how to salvage an incomplete response. Validate again.
+        parsed={'candidates':copy.deepcopy(retained)}
+    if not any(c.id==cue_id for c in project.cues):raise ValueError('当前字幕已不存在')
+    ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'],
+        references=[(r['path'],r['role']) for r in prior.value.get('reference_files',[])],
+        positive=prior.value.get('accepted_positive_references',[]),negative=prior.value.get('negative_references',[]))
+    ledger.value.update(require_readable_first_frame=True,explicit_resume_count=int(prior.value.get('explicit_resume_count',0))+1,
+        resumed_from=dict(ledger=str(Path(path).absolute()),request_id=prior.root.parent.name,sha256=original['sha256']),
+        creative_context=prior.value.get('creative_context',{}))
+    ledger.value['prior_technical_repairs']=copy.deepcopy(prior.value.get('technical_repairs',[]))
+    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
+    client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
+    started=time.monotonic()
+    patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
+        remaining_seconds=lambda:180-(time.monotonic()-started),trace_root=ledger.root)
+    try:
+        return accept_authored_set(parsed,ledger,selection.provider,selection.model,
+            technical_repair=patch,candidate_regenerate=regenerate,cancel_check=cancel_check,request_id=request_id)
+    except Exception as exc:
+        ledger.value.update(status='failed',error=type(exc).__name__+': '+str(exc)[:500]);ledger.save();raise
+
+
 def resume_authored(design,instruction,*,render_validator=None,raw_user_prompt=None,**unused):
     from .studio_ai import AIWebThemeSuggestion
     selected=next((c for c in design['concepts'] if c['id']==design.get('selected_concept_id')),None)
@@ -417,6 +474,9 @@ def resume_authored(design,instruction,*,render_validator=None,raw_user_prompt=N
     raw=design.get('brief',{}).get('raw_user_prompt','')
     if digest(raw)!=selected['raw_prompt_hash']:raise ValueError('原始要求已改变，禁止复用旧主题brief')
     reviewed_concepts(design['concepts'],raw_user_prompt=raw if raw_user_prompt is None else raw_user_prompt)
+    selected_ledger=ThemeLedger.open(selected['ledger_path'])
+    review=next(c for c in selected_ledger.value['candidates'] if c['id']==selected['id']).get('visual_review',{})
+    if not review.get('accepted',review.get('scores',{}).get('theme',0)>=8):raise ValueError('所选候选未通过实际看图审核，不能应用')
     theme=copy.deepcopy(selected['authored_theme'])
     evidence=render_validator(theme,35.) if render_validator else None
     return AIWebThemeSuggestion(theme=theme,source='ai',message='按已选创意源码生成；没有重新设计',

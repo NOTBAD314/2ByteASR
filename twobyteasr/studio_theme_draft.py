@@ -142,6 +142,7 @@ class StudioThemeDraftController(QObject):
 
     def _render_concepts(self):
         from .theme_art_direction_v2 import preview_theme
+        self.page.ai_suggestion_card.show()
         self.cancel_event=threading.Event()
         self.operation=self.current.request_id+'/concept-previews/'+uuid.uuid4().hex
         operation=self.operation;cancel=self.cancel_event
@@ -199,6 +200,10 @@ class StudioThemeDraftController(QObject):
                 self._set_phase('VISUAL_REVIEW',str(exc));self.page.ai_concept_choice.hide()
                 self.page.ai_suggestion_title.setText('候选已保存 · 等待实际看图审核')
                 return
+            from .caption_creative_pipeline import ThemeLedger
+            for concept in self.design['concepts']:
+                ledger=ThemeLedger.open(concept['ledger_path'])
+                concept['visual_review']=next(c for c in ledger.value['candidates'] if c['id']==concept['id']).get('visual_review',{})
         self._set_phase('CHOOSING','三个方向已就绪，选择后才生成完整动画')
         self.page.ai_suggestion_card.show();self._refresh_concept_choice()
         from .theme_concept_dialog import ThemeConceptDialog
@@ -220,6 +225,10 @@ class StudioThemeDraftController(QObject):
         self.render()
 
     def retry_theme_code(self):
+        saved=getattr(self,'root',Path())/'creative'/'ledger.json'
+        if self.phase=='FAILED' and not self.design and saved.is_file():
+            self.continue_saved_response(saved)
+            return
         if (self.current is None or not (self.design.get('concepts') or self.design.get('brief'))
                 or self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW','VISUAL_REVIEW'}
                 or self.page.project is not self.project):return
@@ -265,6 +274,42 @@ class StudioThemeDraftController(QObject):
                         self.recoverable_failure.emit(operation,exc.preview_theme,str(exc),getattr(exc,'category','render_error'))
                     else:self.failed.emit(operation,str(exc),getattr(exc,'category','provider_error'))
         threading.Thread(target=work,daemon=True,name='theme-code-retry').start()
+
+    def open_saved_response(self):
+        from PySide6.QtWidgets import QFileDialog
+        if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
+        path,_=QFileDialog.getOpenFileName(self.page,'继续已保存的 AI 草稿',str(getattr(self,'root','')),'AI 草稿记录 (ledger.json)')
+        if path:self.continue_saved_response(path)
+
+    def continue_saved_response(self,path):
+        if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} or not self.page.project:return
+        from .caption_creative_pipeline import ThemeLedger,resume_saved_response
+        from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+        try:
+            prior=ThemeLedger.open(path)
+            cue_id=self.page.selected_cue_id
+            if not cue_id:raise ValueError('请先选择要预览的字幕')
+            selection=GLOBAL_PROVIDER_REGISTRY.selection(GLOBAL_PROVIDER_REGISTRY.settings(),stage='polish')
+            self.page._ai_request_generation+=1
+            self.page._ai_last_instruction=prior.value['raw_user_prompt']
+            self.page.ai_prompt.setPlainText(prior.value['raw_user_prompt'])
+            draft=self.begin(self.page._ai_request_generation,cue_id,provider=selection.provider,model=selection.model)
+        except Exception as exc:
+            self.page._show_studio_hint('无法继续草稿：'+str(exc));return
+        operation,cancel=self.operation,self.cancel_event
+        self.page._ai_request_active=True;self.page._ai_cancel_event=cancel
+        self.page.ai_suggestion_card.show()
+        self.page.ai_generate.setText('取消生成');self.page._show_ai_progress_bar(True)
+        self._set_phase('PROVIDER','继续已保存的三稿 · 仅修复未通过的技术字段')
+        def work():
+            try:
+                result=resume_saved_response(path,self.request_project,cue_id,self.settings,ledger_root=self.root/'creative',
+                    request_id=draft.request_id,cancel_check=lambda:not self.provider_request_current(operation,draft.generation,cancel),
+                    stage_callback=lambda text:self.stage.emit(operation,text))
+                if not cancel.is_set():self.page.ai_web_theme_signal.emit(draft.generation,cue_id,result)
+            except Exception as exc:
+                if not cancel.is_set():self.failed.emit(operation,str(exc),getattr(exc,'category','provider_error'))
+        threading.Thread(target=work,daemon=True,name='theme-saved-response-retry').start()
 
     def receive(self, generation, cue_id, suggestion):
         if (self.current is None or generation!=self.current.generation
@@ -323,6 +368,8 @@ class StudioThemeDraftController(QObject):
             hero_pending=any(c.get('design') and not c.get('hero_theme') for c in self.design.get('concepts', []))
             retry_code.setText('重试三个方向' if only_brief else '重试静态英雄帧' if hero_pending else '生成所选方案' if self.phase=='CHOOSING' else '重试主题代码')
             retry_code.setEnabled((only_brief or hero_pending or bool(self.design.get('concepts')) and (self.design.get('schema_version')!=2 or bool(self.design.get('selected_concept_id')))) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
+            if self.phase=='FAILED' and not self.design and (getattr(self,'root',Path())/'creative'/'provider-original.txt').is_file():
+                retry_code.setText('继续修复已保存的三稿');retry_code.setEnabled(True)
         combo=getattr(self.page,'ai_concept_choice',None)
         if combo is not None:combo.setEnabled(self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         if self.phase=='VISUAL_REVIEW':

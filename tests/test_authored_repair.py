@@ -145,3 +145,46 @@ def test_exact_legacy_metadata_conversion_preserves_colors_and_selectors(tmp_pat
     assert ledger.value['technical_repairs'][0]['operation']=='local_exact_metadata'
     assert ledger.value['technical_repairs'][0]['model_calls']==0
     assert [row['ColorRole'] for row in ledger.value['candidates']]==[row['ColorRole'] for row in source]
+
+
+def test_repeated_selector_context_fits_budget_without_dropping_paths(tmp_path):
+    from twobyteasr.authored_repair import provider_callbacks, patch_schema
+    from twobyteasr.provider_input_budget import prepare_input
+    data=broken();issues=collect_issues(data,ThemeLedger(tmp_path,'Balatro'))
+    selector=next(i for i in issues if i['category']=='selector')
+    repeated=[]
+    for index in range(12):
+        issue=copy.deepcopy(selector);issue['path']=f'candidates[0].generated_source.motionSpec.tracks[{index}].selector'
+        repeated.append(issue)
+    calls=[]
+    class Client:
+        transport='openai_compatible'
+        def complete(self,messages,**kwargs):
+            prepared,budget=prepare_input(messages,schema=kwargs['json_schema'],max_tokens=kwargs['max_tokens'],
+                operation=kwargs['operation_kind'],scope=kwargs['input_scope'])
+            calls.append((prepared,budget));return {'patches':[]}
+    patch,_=provider_callbacks(Client(),'parent')
+    patch(repeated,'repair',patch_schema(repeated))
+    prompt=calls[0][0][0]['content']
+    assert all(i['path'] in prompt for i in repeated)
+    assert prompt.count('parent_structure')==1 and calls[0][1]['passed']
+
+
+def test_does_not_patch_a_candidate_that_needs_structural_regeneration(tmp_path):
+    originals=candidates();rows=copy.deepcopy(originals)
+    rows[1]=copy.deepcopy(rows[0]);rows[1]['id']='B'
+    rows[1]['generated_source']['motionSpec']['tracks'][0]['from']['opacity']=-1
+    calls=[]
+    result=accept_authored_set({'candidates':rows},ThemeLedger(tmp_path,'Balatro'),'fixture','model',
+        technical_repair=lambda *a:pytest.fail('replaced structure must not consume a patch request'),
+        candidate_regenerate=lambda brief,*args:(calls.append(brief) or originals[1]))
+    assert len(result.concepts)==3 and len(calls)==1
+
+
+def test_selector_conversion_preserves_exact_nodes_and_never_chooses_parent():
+    from twobyteasr.authored_repair import equivalent_motion_selector,selector_targets
+    html='<div class="outer"><i class="shard left"></i><i class="shard right"></i></div>'
+    assert equivalent_motion_selector(html,'.shard.left')=='.left'
+    assert selector_targets(html,'.outer > .shard.left')==selector_targets(html,'.left')=={1}
+    ambiguous='<div class="outer"><i class="shard left"></i><i class="shard"></i><i class="left"></i></div>'
+    assert equivalent_motion_selector(ambiguous,'.shard.left') is None

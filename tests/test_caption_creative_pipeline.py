@@ -115,6 +115,46 @@ def test_authored_route_honors_configured_cli_deadline_and_reports_stream(monkey
     assert (tmp_path/'provider-invocation.json').is_file()
 
 
+def test_rejected_peers_are_retained_but_cannot_be_selected(tmp_path):
+    ledger,result=authored(tmp_path);paths=review(ledger)
+    ledger.record_preview('B',paths,dict(accepted=False,pixels_inspected=True,reviewer='test fixture',
+        notes='字被裁切，拒绝应用',scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
+    assert reviewed_concepts(result.concepts)
+    assert [c['id'] for c in ledger.value['candidates']]==list('ABC')
+    design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
+    with pytest.raises(ValueError,match='所选候选未通过'):resume_authored(design,'')
+    for ident in 'AC':
+        ledger.record_preview(ident,paths,dict(accepted=False,pixels_inspected=True,notes='不可读',
+            scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
+    with pytest.raises(ValueError,match='三个候选均未通过'):reviewed_concepts(result.concepts)
+
+
+def test_saved_response_revalidates_retained_source_without_new_generation(tmp_path,monkeypatch):
+    from twobyteasr import caption_creative_pipeline as pipeline
+    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    prior,result=authored(tmp_path/'prior');prior.raw_response(json.dumps({'candidates':candidates()}),'test','test')
+    monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='test'))
+    class Client:
+        def complete(self,*a,**k):raise AssertionError('Retained valid sources must not request another generation')
+    monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
+    # The first-frame contract is deliberately disabled only on this test's
+    # authored fixture, whose animation was designed before that requirement.
+    original=pipeline.accept_authored_set
+    def accept(data,ledger,*a,**k):
+        ledger.value['require_readable_first_frame']=False
+        return original(data,ledger,*a,**k)
+    monkeypatch.setattr(pipeline,'accept_authored_set',accept)
+    project=SimpleNamespace(cues=[SimpleNamespace(id='x')])
+    resumed=pipeline.resume_saved_response(prior.root/'ledger.json',project,'x',{},ledger_root=tmp_path/'new',request_id='retry')
+    assert [c['authored_theme'] for c in resumed.concepts]==[c['authored_theme'] for c in result.concepts]
+    saved=ThemeLedger.open(tmp_path/'new'/'ledger.json').value
+    assert saved['explicit_resume_count']==1 and saved['resumed_from']['sha256']==prior.value['raw_response']['sha256']
+    (prior.root/'provider-original.txt').write_text('{}','utf8')
+    with pytest.raises(ValueError,match='原始响应已改变'):
+        pipeline.resume_saved_response(prior.root/'ledger.json',project,'x',{},ledger_root=tmp_path/'bad',request_id='tampered')
+
+
 @pytest.mark.parametrize('elapsed,expected_calls',[(292,2),(301,1)])
 def test_metadata_repair_consumes_remaining_generation_budget(monkeypatch,tmp_path,elapsed,expected_calls):
     from twobyteasr import caption_creative_pipeline as pipeline

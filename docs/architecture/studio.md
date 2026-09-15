@@ -58,6 +58,8 @@ HTML导出仍经ExportWorkspace→队列/RenderJob→AdvancedRenderer。完整�
 
 2026-09-11当前：所有新主题请求由caption_creative_pipeline保存原始prompt/参考hash，接收三份作者自有DOM/CSS/MotionSpec；安全适配不重新设计，无本地结构枚举回退。真实预览进入VISUAL_REVIEW，只有绑定当前源码/参考/图片hash的实际看图审核才能开放三稿选择；默认不自动应用。旧三稿全部用户3/10负例，明确认可的Balatro历史作品单独记录。共享字体布局按真实最窄祖先测量；共面描边先flat合成再投影。详见ADR-0026，旧ADR-0024只保留历史与旧设计恢复兼容。
 
+2026-09-16：已保存的原始响应可从正常文件框继续，限定原 Provider/模型、原文 hash 与两次显式继续；已技术通过的三稿逐条重验后复用，不重复整套调用。复合 motion selector 仅在原 DOM 匹配节点集合完全相同时转换为既有单 class。实际视觉审核保留全部三稿及拒绝原因，只开放通过候选的按钮，下游应用再次核对所选稿审核和源码/图片/参考 hash；不能借失败同伴绕过单稿审核。六帧末帧在合法文本退场晚于固定抽样点时按绑定动画区间取样，像素差阈值不变。详见 ADR-0036。
+
 本日材质返修：creative-source-2将实际打包/系统字体名、用户revision_feedback与材质原则传入新请求；ColorRole检查数值范围，配色比例不再写死。透明外画布与实体物件分离，保持纹理须作用在字面，禁止无依据的大幅固定计分。MotionSpec v1兼容新增breathe专用repeat(0..24)/yoyo、steps(2..32)、backgroundPositionX/Y；区间覆盖所有循环，runtime缩短单次duration，短cue每次至少120ms以限制循环密度。Python/Remotion将字体栈每个命名字体加引号（Cubic 11数字名不能裸写），同字节Cubic随离线资源分发，保存格式未变。
 
 2026-09-10追加：RenderCueDTO/持久化保留base_preset_id与appearance_generation；ASS与VisualCueSnapshot共用ResolvedCaptionStyle和缓存字体测量。VisualGraph使用max-content/nowrap，Web显式fonts.load→测量锁定→显现。审核Enter先提交并切行，seek/检查器按generation延后，人工文本独立持久保护。边界见ADR-0023。

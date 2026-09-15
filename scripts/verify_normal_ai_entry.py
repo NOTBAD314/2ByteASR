@@ -27,6 +27,7 @@ def main():
     parser.add_argument('--settings', type=Path)
     parser.add_argument('--service', choices=('deepseek', 'antigravity', 'grok_account', 'gemini'))
     parser.add_argument('--model')
+    parser.add_argument('--resume-ledger',type=Path,help='Use the ordinary saved-draft file chooser; no new three-candidate generation')
     parser.add_argument('--timeout', type=int, default=2400)
     parser.add_argument('--prepare-only',action='store_true',help='Build inspectable synthetic inputs without starting the app or a provider')
     parser.add_argument('--generation-timeout',type=int,help='Override the provider wait only in this isolated audit configuration (1..900 s)')
@@ -97,6 +98,7 @@ def main():
     hydrate_media_contract(project, probe_media_identity(str(media)))
     save_project(project, out/'fixture.2byteproj')
     (out/'run-config.json').write_text(json.dumps(dict(service=args.service, model=args.model, prompt=args.prompt,
+        resume_ledger=str(args.resume_ledger.resolve()) if args.resume_ledger else '',
         generation_timeout_override=args.generation_timeout,
         review_timeout_seconds=max(60, args.timeout-180), source_settings_sha256=hashlib.sha256(original).hexdigest()),
         ensure_ascii=False, indent=2), encoding='utf8')

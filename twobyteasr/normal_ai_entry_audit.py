@@ -11,7 +11,7 @@ import traceback
 
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QPushButton
+from PySide6.QtWidgets import QApplication, QPushButton, QFileDialog, QLineEdit
 
 
 def start(window, out):
@@ -76,8 +76,11 @@ def start(window, out):
         write(phase+'-result.json', result)
 
     def native_frame(label):
-        # The native mpv pixels and Qt UI screenshot are distinct evidence.
-        page.video.controller.screenshot_to_file(out/(label+'-native.png'))
+        from .processes import run_hidden_subprocess
+        from .runtime_paths import detect_install_root
+        run_hidden_subprocess([detect_install_root()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-f','lavfi','-i',
+            f'gfxcapture=hwnd={int(window.winId())}:max_framerate=10:capture_cursor=0','-vf','hwdownload,format=bgra',
+            '-frames:v','1','-y',out/(label+'-native.png')],timeout=10,purpose='normal AI actual window pixels')
 
     def library_themes():
         from .style_presets import StylePresetStore
@@ -121,7 +124,17 @@ def start(window, out):
             page._show_context_panel()
             page.context_drawer.setCurrentIndex(0)
             page.ai_prompt.setPlainText(config['prompt'])
-            click(page.ai_generate, 'generate three directions')
+            if config.get('resume_ledger'):
+                QApplication.setAttribute(Qt.AA_DontUseNativeDialogs,True)
+                def choose_saved():
+                    dialog=next(w for w in QApplication.topLevelWidgets() if isinstance(w,QFileDialog) and w.isVisible())
+                    field=dialog.findChild(QLineEdit,'fileNameEdit')
+                    clipboard=QApplication.clipboard();old=clipboard.text();clipboard.setText(config['resume_ledger'])
+                    QTest.mouseClick(field,Qt.LeftButton);QTest.keyClick(field,Qt.Key_A,Qt.ControlModifier)
+                    QTest.keyClick(field,Qt.Key_V,Qt.ControlModifier);clipboard.setText(old);QTest.keyClick(field,Qt.Key_Return)
+                QTimer.singleShot(300,choose_saved)
+                click(page.ai_resume_saved_button,'continue saved provider response')
+            else:click(page.ai_generate, 'generate three directions')
             drafts = page._theme_drafts()
             check('ordinary generation created real provider worker', page._ai_request_active and drafts.phase=='PROVIDER')
             result['request_id'] = drafts.current.request_id
